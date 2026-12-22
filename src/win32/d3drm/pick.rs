@@ -63,7 +63,7 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let there = places(cpu, &order, render::IDENTITY)?;
     let (_, view) = frame::transform::camera(cpu, camera);
     let ray = Ray::new(&viewport::lens(cpu, at), [args[1], args[2]]);
-    let mut picks: Vec<Pick> = Vec::new();
+    let mut found_at: Vec<(f64, Pick)> = Vec::new();
     for (i, (&(node, _), place)) in order.iter().zip(&there).enumerate() {
         for mesh in scene::visuals(cpu, node) {
             let found = scene::state(cpu, |s| {
@@ -72,10 +72,11 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let hit = |(id, group)| Some((id as u32, ray.first(group, place, &view)?));
                 groups.filter_map(hit).collect::<Vec<_>>()
             });
-            for (group, (face, depth)) in found {
-                let position = [args[1] as i32 as f32, args[2] as i32 as f32, depth];
+            for (group, (face, z)) in found {
+                let point = [args[1], args[2]].map(|v| v as i32 as f32);
+                let position = [point[0], point[1], ray.depth(z)];
                 // Of two at one depth the later comes first.
-                let to = picks.partition_point(|p| p.position[2] < depth);
+                let to = found_at.partition_point(|&(before, _)| before < z);
                 let pick = Pick {
                     mesh,
                     frames: path(&order, i),
@@ -83,7 +84,7 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     group,
                     position,
                 };
-                picks.insert(to, pick);
+                found_at.insert(to, (z, pick));
             }
         }
     }
@@ -93,6 +94,11 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(array) = com::new_interface(cpu, dll_index(), PICKED, 0, 0) else {
         return Some(E_OUTOFMEMORY);
     };
+    if !cpu.bus.guest_probe(array, com::HEADER as usize, true) {
+        com::free_interface(cpu, array);
+        return None;
+    }
+    let picks = found_at.into_iter().map(|(_, pick)| pick).collect();
     scene::state(cpu, |s| s.picked.insert(array, Picked { refs: 1, picks }));
     com::write_out(cpu, args[3], array);
     Some(0)
@@ -144,8 +150,8 @@ impl Ray {
     }
 
     /// The nearest face of a group that faces the camera on this line, and
-    /// its depth. The log has no group with two such faces.
-    fn first(&self, group: &Group, place: &[f32; 16], view: &[f32; 16]) -> Option<(u32, f32)> {
+    /// how far away it is. The log has no group with two such faces.
+    fn first(&self, group: &Group, place: &[f32; 16], view: &[f32; 16]) -> Option<(u32, f64)> {
         let seen: Vec<[f64; 3]> = group
             .vertices
             .iter()
@@ -167,7 +173,7 @@ impl Ray {
                 }
             }
         }
-        best.map(|(face, z)| (face, self.depth(z)))
+        best
     }
 
     /// How far along the line a triangle is, between the front and the

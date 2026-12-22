@@ -386,6 +386,32 @@ pub(super) fn hold(cpu: &mut Cpu, at: u32) -> bool {
     }
 }
 
+/// Bring in the list of viewports.
+pub(super) fn reach_links(cpu: &mut Cpu) {
+    let _ = links(cpu);
+}
+
+/// Bring in what the last release of a viewport touches.
+pub(super) fn reach(cpu: &mut Cpu, at: u32) {
+    if !hold(cpu, at) || !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        return;
+    }
+    reach_links(cpu);
+    let mut seen = std::collections::HashSet::new();
+    let mut node = callbacks();
+    while cpu.bus.guest_probe(node, 4, true) {
+        node = cpu.bus.guest_read_32(node);
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        cpu.bus.guest_probe(node, CALLBACK_SIZE, true);
+    }
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    super::reach(cpu, owner);
+    let camera = cpu.bus.guest_read_32(at + CAMERA);
+    super::frame::reach(cpu, &[camera]);
+}
+
 /// The viewports of a device, the oldest first.
 pub(super) fn of_device(cpu: &mut Cpu, device: u32) -> Option<Vec<u32>> {
     let mut list = links(cpu)?;
@@ -396,18 +422,26 @@ pub(super) fn of_device(cpu: &mut Cpu, device: u32) -> Option<Vec<u32>> {
 
 pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next {
     let at = task.var(0);
+    if task.step == 0 {
+        // The callback of one before it can have taken a reference.
+        let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+        if n != 0 {
+            cpu.bus.guest_write_32(at + REFS, n);
+            return after(cpu, task, n);
+        }
+    }
     // Windows 98 SE passes the original Object (Viewport1) to the
     // cdecl callback even for final Release through Viewport2.
     match take_callback(cpu, at, None) {
         Ok(Some((target, arg))) => return Next::call(target, &[at, arg], 1),
-        Err(()) => return Next::Done(D3DRMERR_BADVALUE),
+        Err(()) => return after(cpu, task, D3DRMERR_BADVALUE),
         Ok(None) => {}
     }
     let Some(nodes) = links(cpu) else {
-        return Next::Done(D3DRMERR_BADVALUE);
+        return after(cpu, task, D3DRMERR_BADVALUE);
     };
     let Some(i) = nodes.iter().position(|&n| n == at) else {
-        return Next::Done(D3DRMERR_BADVALUE);
+        return after(cpu, task, D3DRMERR_BADVALUE);
     };
     let prev = if i == 0 { head() } else { nodes[i - 1] + NEXT };
     let next = cpu.bus.guest_read_32(at + NEXT);
@@ -426,17 +460,22 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
     com::free_interface(cpu, at);
+    after(cpu, task, 0)
+}
+
+/// Go on after the end of the task's first viewport: with the next one, then
+/// with what went with the cameras' frames, in the task for it.
+fn after(cpu: &mut Cpu, task: &mut Task, result: u32) -> Next {
     if task.vars.len() > 1 {
         task.vars.remove(0);
         return Next::call(0, &[], 0);
     }
-    // What went with the camera's frame goes now, in the task for it.
     let leaving = super::visual::take_leaving(cpu);
     if leaving.is_empty() {
-        return Next::Done(0);
+        return Next::Done(result);
     }
     task.kind = task::RETAINED_DESTROY;
-    task.vars = std::iter::once(0).chain(leaving).collect();
+    task.vars = std::iter::once(result).chain(leaving).collect();
     Next::call(0, &[], 0)
 }
 
@@ -688,6 +727,7 @@ pub(super) fn view_of(cpu: &mut Cpu, at: u32) -> Option<super::render::View> {
     projection[14] = -lens.front * projection[10];
     Some(super::render::View {
         device,
+        wrapper,
         quality,
         mode,
         area,

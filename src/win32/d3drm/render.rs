@@ -20,6 +20,8 @@ type Matrix = [f32; 16];
 pub(super) struct View {
     /// The immediate mode device's id.
     pub device: u32,
+    /// The Retained Mode device's block.
+    pub wrapper: u32,
     pub quality: u32,
     /// Device2's SetRenderMode.
     pub mode: u32,
@@ -307,7 +309,7 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     }
     // It stays on once a group with a material was drawn, also for groups
     // without one.
-    let shone = scene::state(cpu, |s| *s.shone);
+    let shone = scene::state(cpu, |s| s.shone.contains(&view.wrapper));
     set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
@@ -471,7 +473,11 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
     }
     if look.gloss {
         set_state(cpu, view.device, d3d::RS_SPECULARENABLE, 1);
-        scene::state(cpu, |s| *s.shone = true);
+        scene::state(cpu, |s| {
+            if !s.shone.contains(&view.wrapper) {
+                s.shone.push(view.wrapper);
+            }
+        });
     }
     if matches!(filter, 4 | 6) {
         // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
@@ -643,9 +649,9 @@ fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
 /// How much of each channel the lights give a vertex. The ambient ones
 /// give 1 at most together, the others add up past it: ten point lights
 /// turn a group of a tenth of white nearly white (shine-win98se.txt,
-/// "diffuse alone"). The vertex belongs to a frame at `origin`: a parallel point light shines on
-/// all of it the way from the light to there, and not at all when it is
-/// there itself.
+/// "diffuse alone"). The vertex belongs to a frame at `origin`: a parallel
+/// point light shines on all of it the way from the light to there, and
+/// not at all when it is there itself.
 fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3]) -> [f32; 3] {
     let mut sum = [0.0f32; 3];
     let mut ambient = [0.0f32; 3];
@@ -688,8 +694,9 @@ struct Spot {
 /// every vertex of it. A camera at that place has no direction and leaves
 /// the light's. Under a point or a spot light it also fades with the
 /// vertex's distance from the light, as the frame's own axes measure it.
-/// This gives each of the 60 pixels of shine-win98se.txt. A spot light's
-/// cone is a choice: the log has it only where it is whole.
+/// This gives each pixel of shine-win98se.txt's lines without attenuation,
+/// which no call can set yet. A spot light's cone is a choice: the log has
+/// it only where it is whole.
 fn highlight(lamps: &[Lamp], there: &Spot, place: &Matrix, material: &Material) -> [f32; 3] {
     let mut sum = [0.0f32; 3];
     if material.power <= 0.0 {
@@ -991,6 +998,10 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
         image(cpu, texture.image)?
     } else {
         let (id, s) = given(cpu, texture)?;
+        // It has no pixels until the program restores it.
+        if surface::lost(cpu, id) {
+            return None;
+        }
         if s.caps[0] & surface::DDSCAPS_TEXTURE == 0 {
             return Some(([s.width, s.height], [1, 1], vec![0]));
         }
@@ -1058,10 +1069,10 @@ mod tests {
     /// from the middle in degrees).
     #[test]
     fn lit_colors_land_in_the_steps_of_the_logs() {
-        assert_eq!(channel(255.0, step(0.75)), 192);
-        assert_eq!(channel(127.0, step(0.5)), 64);
-        assert_eq!(channel(255.0, step(0.5)), 128);
-        assert_eq!(channel(255.0, step(1.0)), 255);
+        assert_eq!(channel(255.0 * step(0.75)), 192);
+        assert_eq!(channel(127.0 * step(0.5)), 64);
+        assert_eq!(channel(255.0 * step(0.5)), 128);
+        assert_eq!(channel(255.0 * step(1.0)), 255);
         let new = [0.4, 0.5];
         let wide = [0.8, 1.2];
         for (half, angles, green) in [
@@ -1077,7 +1088,7 @@ mod tests {
             (3.7598, wide, 136),
         ] {
             let cosine = 10.0 / (100.0 + 2.0 * half * half).sqrt();
-            let lit = channel(255.0, cosine * cone(cosine, angles));
+            let lit = channel(255.0 * cosine * cone(cosine, angles));
             assert_eq!(lit & !3, green, "{half} {angles:?}");
         }
     }

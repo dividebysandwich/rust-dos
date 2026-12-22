@@ -7599,6 +7599,7 @@ fn a_retained_pick_and_the_lists_find_what_is_there() {
     const LIST: u32 = 0x78;
     const ITEM: u32 = 0x7c;
     const NONE: u32 = 0x84;
+    const SECOND: u32 = 0x8c;
     const WHERE: u32 = 0x900;
     const PLACE: u32 = 0xa00;
     const IID_RM_MESH: u32 = 0xa80;
@@ -7640,9 +7641,15 @@ fn a_retained_pick_and_the_lists_find_what_is_there() {
         c.com(a, l, LIST, 4, &[Arg::I(0), Arg::At(ITEM)])?;
         c.com(a, l, ITEM, 2, &[])?;
         c.com(a, l, LIST, 2, &[])?;
+        // Two viewports go with the list.
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(RM_SCENE)];
+        args.extend([0, 0, 80, 40].map(Arg::I));
+        args.push(Arg::At(SECOND));
+        c.com(a, l, ROOT2, 20, &args)?;
         c.com(a, l, WRAPPER, 23, &[Arg::At(LIST)])?;
         c.com(a, l, RM_PORT, 2, &[])?;
-        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(NONE)])?;
+        c.com(a, l, SECOND, 2, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(2), Arg::At(NONE)])?;
         c.com(a, l, LIST, 2, &[])?;
         c.com(a, l, WRAPPER, 23, &[Arg::At(LIST)])?;
         c.com(a, l, LIST, 3, &[])?;
@@ -7655,11 +7662,12 @@ fn a_retained_pick_and_the_lists_find_what_is_there() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
-    let expected = [2, 2, BAD_VALUE, 2, 1, 2, 1, BAD_VALUE, 2];
+    let expected = [2, 2, BAD_VALUE, 2, 1, 2, 1, 1, BAD_VALUE, 2];
     assert_eq!(other, expected, "{r:X?}");
     let at = |i: u32| peek(&cpu, base + i);
     assert_eq!(at(FOUND), at(NEAR));
-    assert_eq!(at(LAST), at(ARM));
+    // An array gives a frame's first interface, CreateFrame its second.
+    assert_eq!(at(LAST) + 8, at(ARM));
     let place = |i: u32| f32::from_bits(at(WHERE + i));
     assert_eq!([at(WHERE), at(WHERE + 4)], [1, 0]);
     assert_eq!([place(8), place(12)], [76.0, 44.0]);

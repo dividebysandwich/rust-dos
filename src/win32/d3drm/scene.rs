@@ -45,10 +45,11 @@ pub(in crate::win32) struct State {
     /// The devices' render modes that aren't 0, by the wrapper's block.
     pub(super) render_modes: Since<VISUALS_SAVED, BTreeMap<u32, u32>>,
     pub(super) materials: Since<SURFACES_SAVED, BTreeMap<u32, material::Material>>,
-    /// A group with a material was drawn, which leaves its mark on the
-    /// device (`render::begin`).
-    pub(super) shone: Since<SURFACES_SAVED, bool>,
-    /// The devices' blocks, in the order they were made.
+    /// The devices that drew a group with a material, which leaves its mark
+    /// on them (`render::begin`).
+    pub(super) shone: Since<SURFACES_SAVED, Vec<u32>>,
+    /// The devices' blocks, in the order they were made. One from a state
+    /// saved before this isn't there, so GetDevices leaves it out.
     pub(super) devices: Since<SURFACES_SAVED, Vec<u32>>,
     /// Their buffer counts that aren't 1.
     pub(super) buffers: Since<SURFACES_SAVED, BTreeMap<u32, u32>>,
@@ -464,6 +465,19 @@ fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
     !cpu.bus.guest_faulted()
 }
 
+/// Bring in what the end of each of `items` touches, before any gives a
+/// reference up.
+fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
+    for &item in items {
+        if device::base(cpu, item).is_some() {
+            device::reach(cpu, item);
+        } else if viewport::block(cpu, item).is_some() {
+            viewport::reach(cpu, item);
+        }
+    }
+    frame::reach(cpu, items) && !cpu.bus.guest_faulted()
+}
+
 fn retain(cpu: &mut Cpu, item: u32) {
     if frame::object(cpu, item).is_some() {
         frame::increment(cpu, item);
@@ -505,9 +519,7 @@ pub(super) fn array_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .map(|a| a.items.clone())
     });
     if let Some(items) = last
-        && !(cpu.bus.guest_probe(args[0], com::HEADER as usize, true)
-            && hold_all(cpu, &items)
-            && frame::reach(cpu, &items))
+        && !(cpu.bus.guest_probe(args[0], com::HEADER as usize, true) && reach_all(cpu, &items))
     {
         return None;
     }

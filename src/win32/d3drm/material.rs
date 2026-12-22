@@ -4,7 +4,7 @@
 //! The object is like a mesh's or a texture's (`visual`). What it draws is
 //! in `render`. See fixtures/probe-d3drm-objects.
 
-use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, scene, visual};
+use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, scene, visual};
 use crate::savestate::Since;
 
 #[derive(Clone, Debug)]
@@ -47,7 +47,9 @@ impl Material {
     }
 }
 
-/// CreateMaterial(power, out).
+/// CreateMaterial(power, out). IDirect3DRM3's gives an
+/// IDirect3DRMMaterial2, whose methods past the first interface's a program
+/// can call at once.
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(root) = super::root(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -63,7 +65,9 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ..Material::default()
     };
     scene::state(cpu, |s| s.materials.insert(base, material));
-    com::write_out(cpu, args[2], base);
+    let third = com::interface_of(cpu, dll_index(), args[0])
+        .is_some_and(|(table, _)| table == super::VT_D3DRM3);
+    com::write_out(cpu, args[2], base + u32::from(third) * com::HEADER);
     Some(0)
 }
 

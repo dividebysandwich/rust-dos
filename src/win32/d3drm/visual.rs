@@ -238,7 +238,17 @@ pub(super) fn new_material(cpu: &mut Cpu, root: u32) -> Option<u32> {
 /// A new object of a class, with one reference and one to its root.
 fn new<const FIRST: usize>(cpu: &mut Cpu, root: u32) -> Option<u32> {
     let views = views_of(FIRST) as u32;
+    // The call runs again after a missing page, so nothing is counted
+    // before all of them are there.
+    super::reach(cpu, root);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     let base = com::new_interface(cpu, dll_index(), FIRST, 0, (views - 1) * com::HEADER)?;
+    if !cpu.bus.guest_probe(base, (views * com::HEADER) as usize, true) {
+        com::free_interface(cpu, base);
+        return None;
+    }
     for i in 0..views {
         let at = base + i * com::HEADER;
         let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
@@ -1008,6 +1018,9 @@ fn make_texture(
     let defaults = stubs::var_address(dll_index(), super::VAR_TEXTURE_DEFAULTS);
     let colors = cpu.bus.guest_read_32(defaults) ^ 8;
     let shades = cpu.bus.guest_read_32(defaults + 4) ^ 16;
+    if given != 0 {
+        cpu.bus.guest_probe(given, com::HEADER as usize, true);
+    }
     if cpu.bus.guest_faulted() {
         return None;
     }

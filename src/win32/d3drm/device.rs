@@ -225,6 +225,22 @@ pub(super) fn hold(cpu: &mut Cpu, at: u32) -> bool {
     }
 }
 
+/// Bring in what the last release of a device touches.
+pub(super) fn reach(cpu: &mut Cpu, at: u32) {
+    if !hold(cpu, at) || !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        return;
+    }
+    super::viewport::reach_links(cpu);
+    let first = stubs::var_address(dll_index(), super::VAR_DEVICE_OWNER);
+    cpu.bus.guest_probe(first, 8, true);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    super::reach(cpu, owner);
+    for field in [D3D, DEVICE, TARGET] {
+        let held = cpu.bus.guest_read_32(at + field);
+        cpu.bus.guest_probe(held, com::HEADER as usize, true);
+    }
+}
+
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, d3d, device, out) = (args[0], args[1], args[2], args[3]);
     let Some(owner) = super::root(cpu, this) else {
@@ -368,6 +384,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::scene::state(cpu, |s| {
         s.render_modes.remove(&at);
         s.buffers.remove(&at);
+        s.shone.retain(|&device| device != at);
         s.devices.retain(|&device| device != at);
     });
     let owner = cpu.bus.guest_read_32(at + ROOT);

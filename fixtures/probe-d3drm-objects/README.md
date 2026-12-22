@@ -44,7 +44,8 @@ What it draws:
   distance is in the units of the mesh's frame, before its scale. The
   frame's place alone moves the highlight: the same square with its frame
   behind the camera has none.
-- That formula gives each of the 60 pixels in `shine-win98se.txt`.
+- That formula, and the diffuse light divided by the attenuation, give the
+  first pixel of each of the 60 lines about light in `shine-win98se.txt`.
 - It is added after the texture. A group that takes the frame's color has
   none.
 - Attenuation divides the diffuse light as well. Ten point lights turn a
