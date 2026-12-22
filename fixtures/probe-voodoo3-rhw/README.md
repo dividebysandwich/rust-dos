@@ -20,11 +20,12 @@ rust-dos-lock shared --name v3-rhw -- python tools/guest_probe.py \
 ```
 
 For built-in Windows, mount a writable private folder containing just
-`RHW.EXE` as C, using `svga_voodoo3`, `pentium_ii`, 128 MB, Windows 98 SE
-and a 16-bit desktop. Run `C:\RHW.EXE` with `--deterministic --cycles 150000
---start-time "2000-09-01 12:00:00"`, then compare the draw results in
-`C:\RHW\RHW.TXT` up to `done`. The driver identification and enumerated
-device capabilities in the header will differ.
+`RHW.EXE` as C, using `svga_voodoo3`, `renderer=software`, `pentium_ii`,
+128 MB, Windows 98 SE and a 16-bit desktop. Run `C:\RHW.EXE` with
+`--deterministic --cycles 150000 --start-time "2000-09-01 12:00:00"`, then
+compare the draw results in `C:\RHW\RHW.TXT` up to `done`. The driver
+identification and enumerated device capabilities in the header will
+differ.
 
 From the repository root, `check.py` automates this comparison with
 `results-win98se.txt`. Give it a new private folder each time:
@@ -39,9 +40,9 @@ rust-dos-lock shared --name v3-gl -- python fixtures/probe-voodoo3-rhw/check.py 
 Use the same probe EXE for both. The OpenGL control starts from
 power-on, at the same cycles and scale one. It verifies the active
 renderer and nonzero triangle count. There is no input or sampling
-by the host. The probe reads back each strip itself. The control
-cannot run in deterministic mode. The script fails if a textured point
-sample with perspective off differs from the driver or if binding an
+by the host. The probe reads back each strip itself. The control runs
+without `--deterministic`. The script fails if a textured point sample
+with perspective off differs from the driver or if binding an
 unused texture changes the diffuse strip. It reports all differences
 in the other combinations too. See #4852 for the enabled high-RHW
 cases and #4873 for differences with linear filtering.

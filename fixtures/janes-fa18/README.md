@@ -32,8 +32,8 @@ The scene takes two arguments:
   first view, and the plan presses F8 (chase view), shown at 180 s.
 - **Setup:** `windows.conf`, the built-in Windows 98 SE on
   `svga_voodoo3` (checked at every stop), a Pentium II and 256 MB.
-  150000 cycles, from 1999-06-01 12:00:00. Deterministic runs draw the
-  Voodoo 3's 3D in software.
+  150000 cycles, from 1999-06-01 12:00:00. The Voodoo 3's 3D
+  is drawn in software.
 - **What it reaches:** the Instant Action screen, which ended the game
   with a page fault in DDRAW before #3665, and the flight. The first
   view of the flight is the virtual cockpit, which showed the blue haze

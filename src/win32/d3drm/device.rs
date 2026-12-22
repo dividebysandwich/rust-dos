@@ -176,6 +176,26 @@ pub(super) fn texture_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     setting(cpu, args[0], 3)
 }
 
+/// SetRenderMode(flags): how groups with an alpha of less than 1 draw
+/// (`render`).
+pub(super) fn set_render_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    super::scene::state(cpu, |s| match args[1] {
+        0 => s.render_modes.remove(&at),
+        mode => s.render_modes.insert(at, mode),
+    });
+    Some(0)
+}
+
+pub(super) fn render_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = base(cpu, args[0]).unwrap_or(0);
+    Some(super::scene::state(cpu, |s| {
+        s.render_modes.get(&at).copied().unwrap_or(0)
+    }))
+}
+
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, d3d, device, out) = (args[0], args[1], args[2], args[3]);
     let Some(owner) = super::root(cpu, this) else {
@@ -315,6 +335,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     }
     cpu.bus.guest_write_32(at + REFS, 0);
+    super::scene::state(cpu, |s| s.render_modes.remove(&at));
     let owner = cpu.bus.guest_read_32(at + ROOT);
     let d3d = cpu.bus.guest_read_32(at + D3D);
     let immediate = cpu.bus.guest_read_32(at + DEVICE);
@@ -352,6 +373,12 @@ pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     dimension(cpu, args[0], HEIGHT)
+}
+
+/// The immediate mode device's id, of the wrapper at `at`.
+pub(super) fn immediate_id(cpu: &mut Cpu, at: u32) -> Option<u32> {
+    let device = cpu.bus.guest_read_32(at + DEVICE);
+    ddraw::this(cpu, device).map(|(_, id)| id)
 }
 
 fn immediate(cpu: &mut Cpu, args: &[u32], vt: usize) -> Option<u32> {

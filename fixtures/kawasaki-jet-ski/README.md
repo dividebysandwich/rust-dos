@@ -21,8 +21,8 @@ python fixtures/run.py fixtures/kawasaki-jet-ski/d3d-race.plan.json \
 The plan starts from power-on under built-in Windows 98 SE, Voodoo3,
 Pentium II, 128 MB and 60,000 fixed cycles. It opens the CD launcher,
 accepts Direct3D, continues from the scrolling notice to Bermuda Depths,
-and accelerates through the opening of the race. Deterministic mode
-draws the Voodoo3 in software. It covers the startup mode query and
+and accelerates through the opening of the race. The run's window
+has no OpenGL, so the Voodoo3 draws in software. It covers the startup mode query and
 opening race. The final stop is during the opening lap.
 
 The launcher and renderer selection waits use their stable frame hashes.

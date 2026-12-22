@@ -8,8 +8,8 @@ Windows 98 SE. Its version isn't checked beyond the hash in
 C: with an overlay.
 
 `toadforce.conf`: the built-in Windows 98 SE, a ToadForce,
-`pentium_ii`, 64 MB. The `toadforce` setup draws in software, as a
-deterministic run needs, and checks that at every stop. 100000 cycles,
+`pentium_ii`, 64 MB. The `toadforce` setup draws in software, the
+same on every host, and checks that at every stop. 100000 cycles,
 from 1999-01-01 12:00:00.
 
 ## Scene: minimize
@@ -43,6 +43,23 @@ from 1999-01-01 12:00:00.
   after the box: the `x` lands in the text.
 - **Limits:** the box's owner isn't a dialog, so DefDlgProc's saving of
   the focus isn't reached.
+
+## Scene: quit
+
+    python fixtures/run.py fixtures/notepad-98se/quit.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=FOLDER
+
+- **What it runs:** `NOTEPAD.EXE` from power-on, empty and untitled. At
+  6 s File, Open brings the Open dialog, which Escape closes at 8 s; at
+  9 s it types `abc`; at 10 s Alt+F4 brings the box that asks whether to
+  save the changes, and `n` at 12 s ends Notepad without saving. Stops
+  at 6, 8, 9, 10, 12 and 14 s.
+- **What it reaches:** the modal loop of a dialog and of a message box,
+  and the program's end after both. `emulator.log` says `NOTEPAD.EXE
+  ended with exit code 0`.
+- **Limits:** no WM_QUIT comes while a box is open
+  (`fixtures/probe-win16-modal-quit` has that).
 
 ## Scene: open-typed
 

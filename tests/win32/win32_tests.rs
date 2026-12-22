@@ -24647,6 +24647,89 @@ fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
 }
 
 #[test]
+fn wm_quit_ends_a_dialog_box_and_stays_posted() {
+    // As Windows 98 SE does (fixtures/probe-win16-modal-quit): DialogBox
+    // returns 1, the program's own loop still gets the WM_QUIT with its
+    // code, and the owner stays disabled. A loop that dropped the message
+    // would run until the timer ends the dialog with 9.
+    const WM_INITDIALOG: i32 = 0x0110;
+    const WM_TIMER: i32 = 0x0113;
+    const WM_QUIT: i32 = 0x0012;
+    const PM_REMOVE: i32 = 1;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "DialogBoxIndirectParamA",
+        "EndDialog",
+        "IsWindowEnabled",
+        "PeekMessageA",
+        "PostQuitMessage",
+        "SetTimer",
+    ];
+    // The class at 0x10, a popup's DLGTEMPLATE at 0x100 and a MSG at 0x140.
+    let mut data = child_data(&[(0x10, "Static")]);
+    data.resize(0x160, 0);
+    data[0x100..0x104].copy_from_slice(&(WS_POPUP | 0x00C0_0000).to_le_bytes());
+    data[0x10E..0x110].copy_from_slice(&100u16.to_le_bytes());
+    data[0x110..0x112].copy_from_slice(&50u16.to_le_bytes());
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let msg = l.at(0x140);
+        let mut start = a.create_label();
+        let mut other = a.create_label();
+        let mut not_init = a.create_label();
+        a.call(start)?;
+        a.cmp(dword_ptr(esp + 8), WM_INITDIALOG)?;
+        a.jne(not_init)?;
+        push_args(a, &[0, 1, 300, 0])?;
+        a.mov(eax, dword_ptr(esp + 20))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("SetTimer"))?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut not_init)?;
+        a.cmp(dword_ptr(esp + 8), WM_TIMER)?;
+        a.jne(other)?;
+        a.push(9)?;
+        a.push(dword_ptr(esp + 8))?;
+        a.call(f("EndDialog"))?;
+        a.set_label(&mut other)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut start)?;
+        a.pop(edi)?;
+        a.xor(ebx, ebx)?;
+        let class = l.at(0x10) as i32;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.push(5)?;
+        a.call(f("PostQuitMessage"))?;
+        push_args(a, &[BASE as i32, l.at(0x100) as i32, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 8), esi)?;
+        a.mov(dword_ptr(esp + 12), edi)?;
+        a.call(f("DialogBoxIndirectParamA"))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 0)?;
+        push_args(a, &[msg as i32, 0, WM_QUIT, WM_QUIT, PM_REMOVE])?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 1)?;
+        a.cmp(dword_ptr(msg + 8), 5)?;
+        bit_if(a, eq, 2)?;
+        a.push(esi)?;
+        a.call(f("IsWindowEnabled"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("dialog_box_quit", &[("T.EXE", program)]);
+    assert_eq!(code, 15, "the checks that failed: {:04b}", !code & 15);
+}
+
+#[test]
 fn a_child_window_with_ws_popup_is_a_top_level_popup() {
     // As Windows 98 SE does (fixtures/probe-child-popup, #3181): a
     // window with WS_CHILD and WS_POPUP is a top-level popup. Without a
