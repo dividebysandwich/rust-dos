@@ -3513,6 +3513,113 @@ fn get_security_descriptor_control_resolves_but_leaves_outputs_alone() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
+/// The functions ADVAPI32 has as its shared stub on Windows 98 SE do what
+/// they do there with 16 zeros on the stack: what they return, how much
+/// they take off the stack and the last error, as
+/// fixtures/probe-advapi32-stubs logged them. My Amazing Human Body's Java
+/// installer gave up at GetKernelObjectSecurity, the first one missing
+/// (#4269).
+#[test]
+fn advapi32_has_windows_98s_stubs() {
+    let log = include_str!("../../fixtures/probe-advapi32-stubs/results-win98se.txt");
+    let stubs: Vec<(&str, [u32; 2])> = log
+        .lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(": ret ")?;
+            let words: Vec<&str> = rest.split(' ').collect();
+            assert_eq!(words[3..], ["err", "120"], "{line}");
+            Some((name, [words[0], words[2]].map(|w| w.parse().unwrap())))
+        })
+        .collect();
+    assert_eq!(stubs.len(), 240);
+    let names: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    // The DLL's name, then for each stub 48 bytes: its name, and what it
+    // returns and pops.
+    const STRIDE: usize = 48;
+    let mut data = b"ADVAPI32.DLL".to_vec();
+    data.resize(16, 0);
+    for (i, (name, results)) in stubs.iter().enumerate() {
+        data.extend_from_slice(name.as_bytes());
+        data.resize(16 + STRIDE * i + STRIDE - 8, 0);
+        data.extend(results.iter().flat_map(|r| r.to_le_bytes()));
+    }
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let mut next = a.create_label();
+        let mut zero = a.create_label();
+        let mut fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, eax)?;
+        // ebx is the number of the stub, from 1, and the exit code of a
+        // failure.
+        a.xor(ebx, ebx)?;
+        a.mov(esi, l.at(16) as u32)?;
+        a.set_label(&mut next)?;
+        a.inc(ebx)?;
+        a.push(esi)?;
+        a.push(ebp)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(eax)?;
+        a.push(1234)?;
+        a.call(l.import(2))?;
+        a.pop(eax)?;
+        a.mov(edi, esp)?;
+        a.mov(ecx, 16)?;
+        a.set_label(&mut zero)?;
+        a.push(0)?;
+        a.loop_(zero)?;
+        a.call(eax)?;
+        a.lea(ecx, dword_ptr(esp + 64))?;
+        a.sub(ecx, edi)?;
+        a.mov(esp, edi)?;
+        a.cmp(eax, dword_ptr(esi + STRIDE - 8))?;
+        a.jne(fail)?;
+        a.cmp(ecx, dword_ptr(esi + STRIDE - 4))?;
+        a.jne(fail)?;
+        a.call(l.import(3))?;
+        a.cmp(eax, 120)?;
+        a.jne(fail)?;
+        a.add(esi, STRIDE as i32)?;
+        a.cmp(ebx, stubs.len() as i32)?;
+        a.jne(next)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "advapi32_stubs", exe);
+    let name = stubs.get((code as usize).wrapping_sub(1)).map(|s| s.0);
+    assert_eq!(code, 0, "{name:?} differs: {text}");
+}
+
+/// Windows 95 OSR2.5's ADVAPI32 exports 65 of those stubs not at all.
+#[test]
+fn windows_95_lacks_some_of_advapi32s_stubs() {
+    use rust_dos::win32::version::exports;
+    let names = |list: &'static str| -> Vec<&'static str> {
+        let words = list.lines().map(|l| l.split(' ').collect::<Vec<_>>());
+        words.filter(|w| w.len() == 3).map(|w| w[0]).collect()
+    };
+    let on_95 = names(include_str!(
+        "../../fixtures/probe-advapi32-stubs/results-win95-osr25-static.txt"
+    ));
+    let on_98 = names(include_str!(
+        "../../fixtures/probe-advapi32-stubs/results-win98se-static.txt"
+    ));
+    for name in on_98 {
+        assert!(exports(Win98Se, "ADVAPI32.DLL", name), "{name}");
+        assert_eq!(exports(Win95, "ADVAPI32.DLL", name), on_95.contains(&name), "{name}");
+    }
+}
+
 /// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
 /// ERROR_CALL_NOT_IMPLEMENTED for every feature, on a Pentium III with
 /// SSE too. The MSVC 7.1 runtime asks it for the Pentium's FDIV bug (0)
