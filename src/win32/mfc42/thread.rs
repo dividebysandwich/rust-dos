@@ -214,7 +214,7 @@ pub(super) fn window_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetMainWnd gives.
 pub(super) fn app_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut thread = messages::thread_object(cpu);
-    if get(cpu, thread) == 0 {
+    if thread != 0 && get(cpu, thread) == 0 {
         // AfxBeginThread's object has no methods.
         thread = get(cpu, state() + 4);
     }

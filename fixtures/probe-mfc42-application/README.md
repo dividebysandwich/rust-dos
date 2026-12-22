@@ -53,7 +53,8 @@ too.
 OpenDocumentFile (5199) isn't called: without a document manager MFC's
 code reads through a null pointer. The top-level window of an owned window
 that isn't a popup, and a PreTranslateMessage that calls IsDialogMessage
-itself, aren't measured.
+itself, aren't measured, and nor is what OnUpdateRecentFileMenu (5130) and
+OnOpenRecentFile (4862) do when a command reaches them.
 
 ## Running it
 

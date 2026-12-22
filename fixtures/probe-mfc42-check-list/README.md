@@ -57,6 +57,10 @@ With 6.00's own constructor (288) and Create (2079), the helper also lists
 the class's slots and message map. The built-in MFC42 doesn't have these
 two, so that part is missing there.
 
+The space bar isn't measured on a caret item that isn't selected in a list
+of single selection, nor in lists of several items with a check style that
+doesn't toggle.
+
 ## Running it
 
 The [reference runtimes](../probe-mfc42-container/README.md) are MFC42

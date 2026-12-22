@@ -106,10 +106,13 @@ fn init_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::Done(1);
             }
             t.set(2, button);
-            let thread = messages::thread_object(cpu);
-            if get(cpu, thread) == 0 {
+            let mut thread = messages::thread_object(cpu);
+            if thread != 0 && get(cpu, thread) == 0 {
                 // AfxBeginThread's object has no methods.
-                t.step = MAIN_WINDOW;
+                thread = get(cpu, state() + 4);
+            }
+            if thread == 0 {
+                t.step = SHOW;
                 return init_step(cpu, t, 0);
             }
             member(cpu, thread, GET_MAIN_WND, &[], MAIN_WINDOW)
@@ -161,11 +164,19 @@ fn data_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     while at != 0 {
         let head = get(cpu, at);
         let (id, message) = (head & 0xFFFF, head >> 16);
-        if id == 0 || cpu.bus.guest_faulted() {
+        if cpu.bus.guest_faulted() {
+            return Next::Stop;
+        }
+        if id == 0 {
             break;
         }
         let data = at.wrapping_add(8);
         let next = data.wrapping_add(get(cpu, at.wrapping_add(4)));
+        if cpu.bus.guest_faulted() {
+            return Next::Stop;
+        }
+        // A size that leads back would never end.
+        let next = if next > at { next } else { 0 };
         let message = match message {
             LB_ADDSTRING_16 => LB_ADDSTRING,
             CB_ADDSTRING_16 => CB_ADDSTRING,
@@ -186,8 +197,7 @@ fn data_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let args = [window, id, CBEM_INSERTITEMA, 0, t.scratch];
             return Next::call(send, &args, 1);
         }
-        // A size that leads back would never end.
-        at = if next > at { next } else { 0 };
+        at = next;
     }
     let first = get_top_window(cpu, &[window]).unwrap_or(0);
     tell(cpu, t, first)

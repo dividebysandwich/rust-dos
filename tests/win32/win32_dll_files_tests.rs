@@ -3911,7 +3911,7 @@ fn mfc42_on_init_dialog_fills_lists_from_the_dialogs_resource() {
     }
     // The 16-bit CB_ADDSTRING, LB_ADDSTRING and a message that isn't sent.
     let mut data = Vec::new();
-    for (id, message) in [(10, 0x403), (10, 0x143), (11, 0x401), (11, 0x1234)] {
+    for (id, message) in [(10, 0x403), (10, 0x143), (11, 0x401), (11, 0xC)] {
         data.extend(words(&[id, message, 3, 0]));
         data.extend(b"ab\0");
     }

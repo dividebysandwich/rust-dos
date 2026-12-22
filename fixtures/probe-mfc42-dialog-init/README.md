@@ -33,6 +33,8 @@ logs what the controls get, before and after each part.
   handler, then the application.
 
 An extended combo box's own CB_ADDSTRING returns 0 and adds nothing.
+USER32's controls answer the 401h that 1234h brings them: a list box adds
+an item and returns 0, and a combo box returns -1, which ends the dialog.
 
 `src/win32/mfc42/dialog_init.rs` does this with 6.00's messages. The test
 `mfc42_on_init_dialog_fills_lists_from_the_dialogs_resource` covers a combo
@@ -76,3 +78,9 @@ Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
 ```
 
 The lines after the first are the same as in `results-win98se.txt`, but for:
+
+- The built-in extended combo box is a window without behaviour: it gets
+  the messages, but has no item afterwards.
+- The built-in list and combo boxes return 0 for 401h and add nothing, so
+  the dialog with 1234h for them stays open and gets the string after it.
+  No program is known to have such a resource.
