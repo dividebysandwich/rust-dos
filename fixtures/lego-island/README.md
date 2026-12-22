@@ -63,7 +63,8 @@ rust-dos-lock shared --name lego-center -- python fixtures/run.py fixtures/lego-
 It uses the installation and the machine of the game startup, with the
 software renderer. Two runs give the same pictures, instruction counts and
 answers. A build without CreateTextureFromSurface returns to the prompt
-before the first stop, and `emulator.log` names the call.
+before the first stop, and `emulator.log` names the call. Such an old
+build also needs the copy of the setup without its `game_fixes` line.
 
 | Stop (ms) | Shows | Picture |
 |---|---|---|
@@ -151,7 +152,7 @@ Pictures, the same on the builds of 91be1616 and of main at 407b0836:
 |---|---|---|---|
 | 34000 | the Information Center | `b43a7054655f9b4c4802a31523cd3722` | `d1eb18ca80431d508e963f7ccb19b8e7` |
 | book+3750 | the book with the name's first letters | `fa92b702c884deed5773ab159e5af2ae` | `fa92b702c884deed5773ab159e5af2ae` |
-| book+17150 | BOB signed in, Mama dropped on the map's exit | `94662c365c4523a061b275b363367981` | `f5c16217fd6d6b6c816f676437051607` |
+| book+17150 | BOB signed in, Mama dropped on the map's "i" sign | `94662c365c4523a061b275b363367981` | `f5c16217fd6d6b6c816f676437051607` |
 | book+23150 | the map without Mama, before the click on the arrow | `46334938e428d45eba47f2e72c3dcf42` | `b1707c1ce7f1b87f21e2c2779fe9ba34` |
 | book+28150 | the floor's elevator | `bdd334bb4f2f9f75503b060ed2e2be1f` | `c5a0374a4bd162c332df43ed0406ead1` |
 | book+33150 | the door to the island | `27bfc64185d37674d1faa19dfb5e9726` | `69b1a65c971ff1f5ef238900ce980d85` |
