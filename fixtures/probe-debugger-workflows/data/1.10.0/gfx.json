@@ -1,0 +1,365 @@
+{
+  "metadata": {
+    "rust_sha256": "fd570c3f0bc29dd90388acc42b736cd97f701310237a9efb29159b2875ac61cc",
+    "dosbox_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "shim_sha256": "f4c62b6efd8862137ab2e1698a2cd896f04292d7b17d93bf8b48db95b497aad0",
+    "fixture_sha256": "5f3a5f4e1ab152b454203c347599bc35932a7bd2e5bb4afc0c21e1288581d7e8",
+    "rounds": 3,
+    "shots_per_round": 5,
+    "method": "paused GFX.COM, one warm screenshot; timed RPC excludes decode"
+  },
+  "runs": [
+    {
+      "path": "rust-debug",
+      "shots": [
+        {
+          "wall_ms": 11.975875,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 16.031916,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 16.543208,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 16.326916,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 16.655208,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        }
+      ],
+      "audio_driver": "null",
+      "gradient_verified": true,
+      "service_ready_ms": 170.451,
+      "entry_ready_ms": 200.346,
+      "round": 1
+    },
+    {
+      "path": "dosbox-agent",
+      "shots": [
+        {
+          "wall_ms": 1.307875,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.579958,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.492417,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.654459,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.378792,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        }
+      ],
+      "gradient_verified": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "agent_ready_ms": 26.146,
+      "entry_ready_ms": 408.209,
+      "round": 1
+    },
+    {
+      "path": "dosbox-agent",
+      "shots": [
+        {
+          "wall_ms": 1.403542,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.635458,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.518125,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.57775,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.473834,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        }
+      ],
+      "gradient_verified": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "agent_ready_ms": 38.965,
+      "entry_ready_ms": 418.141,
+      "round": 2
+    },
+    {
+      "path": "rust-debug",
+      "shots": [
+        {
+          "wall_ms": 20.161375,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 11.026292,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 19.343084,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 12.704667,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 20.867208,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        }
+      ],
+      "audio_driver": "null",
+      "gradient_verified": true,
+      "service_ready_ms": 166.436,
+      "entry_ready_ms": 186.166,
+      "round": 2
+    },
+    {
+      "path": "rust-debug",
+      "shots": [
+        {
+          "wall_ms": 15.631459,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 15.581709,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 17.733416,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 15.697,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        },
+        {
+          "wall_ms": 16.165083,
+          "bytes": 181942,
+          "width": 640,
+          "height": 400,
+          "png_mode": "RGBA",
+          "sha256": "450cbd79dea38f9484db68eddb2c592b5905453ba4877451503cbcefca7a4230"
+        }
+      ],
+      "audio_driver": "null",
+      "gradient_verified": true,
+      "service_ready_ms": 162.06,
+      "entry_ready_ms": 190.214,
+      "round": 3
+    },
+    {
+      "path": "dosbox-agent",
+      "shots": [
+        {
+          "wall_ms": 1.411291,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.472,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.555209,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.3845,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        },
+        {
+          "wall_ms": 1.508584,
+          "bytes": 4191,
+          "width": 320,
+          "height": 200,
+          "format": "png",
+          "wire_format": "png",
+          "wire_bytes": 4191,
+          "png_mode": "RGBA",
+          "sha256": "3e171db9e24da2500c5c31852ca575b92e48dd0af46f9e7ccda259df8a2c5c03"
+        }
+      ],
+      "gradient_verified": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "agent_ready_ms": 22.935,
+      "entry_ready_ms": 414.021,
+      "round": 3
+    }
+  ],
+  "medians_ms": {
+    "rust-debug": 16.165,
+    "dosbox-agent": 1.492
+  }
+}
