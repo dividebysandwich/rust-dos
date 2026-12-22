@@ -81,8 +81,7 @@ pub fn round_rect_region(r: Rect, ew: i32, eh: i32) -> Option<Region> {
     if r.is_empty() {
         return Some(Region::new());
     }
-    // Sides over 2^31 don't fit `width` and `height`.
-    if ew == 0 || eh == 0 || r.width() < 0 || r.height() < 0 {
+    if ew == 0 || eh == 0 || !sides_fit(&r) {
         return Some(Region::from_rect(r));
     }
     let region = match draw::round_rect_points(&r, ew, eh) {
@@ -96,6 +95,12 @@ pub fn round_rect_region(r: Rect, ew: i32, eh: i32) -> Option<Region> {
     Some(region)
 }
 
+/// Whether the sides of `r` fit in 31 bits, as its `width` and `height`
+/// need.
+fn sides_fit(r: &Rect) -> bool {
+    r.right.checked_sub(r.left).is_some() && r.bottom.checked_sub(r.top).is_some()
+}
+
 /// The region of an ellipse in `r`: the pixels that Ellipse fills without
 /// a pen. None for one a pixel wide or high, and for one over 16384, which
 /// Windows 98 SE can't make either (fixtures/probe-enh-metafile, whose
@@ -105,7 +110,7 @@ pub fn elliptic_region(r: Rect) -> Option<Region> {
     if r.is_empty() {
         return Some(Region::new());
     }
-    if r.width() == 1 || r.height() == 1 {
+    if !sides_fit(&r) || r.width() == 1 || r.height() == 1 {
         return None;
     }
     let points = draw::oval_points(&r, r.width(), r.height())?;
