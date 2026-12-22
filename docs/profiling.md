@@ -22,11 +22,14 @@ OpenGL's drawing. The other cards, such as the S3 ViRGE, are always
 drawn on the CPU.
 
 - Pass `--hidden --mute` and leave `SDL_VIDEO_DRIVER` unset, or open a
-  window. SDL's dummy video driver has no OpenGL.
+  window. SDL's dummy video driver has no OpenGL. Set `renderer=opengl`
+  in a copy of the scene's configuration: many of those in `fixtures/`
+  have `renderer=software`, for hashes that every host repeats.
 - Pass `--deterministic` with a fixed `--cycles`, so that main and a
   branch replay the same scene, a fight included, with the same
   instructions and triangles ("OpenGL in a deterministic run" in
-  [comparing-builds.md](comparing-builds.md)).
+  [comparing-builds.md](comparing-builds.md)). "Comparing builds", below,
+  says how to profile such a run.
 - Before you read a profile, check that OpenGL draws: `renderer` under
   `video.voodoo` in `/api/status` is `opengl`, or under
   `video.toadforce` it is `OpenGL`. The log's `[DISPLAY]` line names the
@@ -214,6 +217,12 @@ Feed it to [inferno](https://github.com/jonhoo/inferno)
 The counts are exact, but the input's timing depends on the host, so
 compare shares and rates rather than single samples. A difference of a
 few tenths of a percent in a zone with few samples is noise.
+
+A `--deterministic` run takes input only while the machine is paused, and
+`duration_ms` counts the host's time. So pause at a fixed emulated time,
+start the profile without `duration_ms`, send the input and resume with
+`until_ms`. At that stop, end the profile with `{"enabled":false}`. Both
+builds then profile the same emulated time.
 
 ## Profiling Windows games
 
