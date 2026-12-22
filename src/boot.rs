@@ -337,6 +337,30 @@ pub enum StartupItem {
     BatchFile(String),
 }
 
+/// What a session runs after its `[autoexec]` lines (`Startup::commands`),
+/// which may mount more for it: the system on the disk image mounted with
+/// -boot (`DiskController::boot_drive`), which has an AUTOEXEC.BAT of its
+/// own, or else C:\AUTOEXEC.BAT. `skip` (--no-boot, a game launched)
+/// leaves the disk unbooted. Logs which, and gives a warning for a -boot
+/// drive that isn't a disk image, which then isn't booted.
+pub fn after_autoexec(cpu: &mut Cpu, skip: bool) -> (StartupItem, Option<String>) {
+    let autoexec = StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string());
+    let Some(drive) = cpu.bus.disk.boot_drive() else {
+        return (autoexec, None);
+    };
+    let name = drive_name(drive);
+    if skip {
+        cpu.bus.log_string(&format!("[BOOT] Not booting from drive {} at startup", name));
+        return (autoexec, None);
+    }
+    if cpu.bus.disk.bios_image(drive).is_none() {
+        return (autoexec, Some(format!("drive {} can't boot: it isn't a disk image", name)));
+    }
+    cpu.bus.log_string(&format!("[BOOT] Booting from drive {} at startup", name));
+    let line = format!("BOOT -l {}", crate::disk::drive_key(drive));
+    (StartupItem::Lines(vec![line]), None)
+}
+
 /// The line of the box above the first prompt (`Startup::notes`) that
 /// names what drive C: is on the host: its folder, or its disk image.
 /// None for a C: in memory.

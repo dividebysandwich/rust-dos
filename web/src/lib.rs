@@ -259,8 +259,11 @@ pub struct Machine {
     /// The `?zip=` archives whose `[drives]` are mounted, the last one
     /// the one being set up (`plan_archive_drives`).
     archives: Vec<ArchiveDrives>,
-    /// The drives that directories on the server are (`mount_dir`).
+    /// The drives that directories on the server are (`mount_dir`), and
+    /// archives' folders that keep their changes as they do.
     dir_drives: BTreeMap<u8, DirDrive>,
+    /// Whether `boot` started the machine.
+    started: bool,
     /// The changes of server directories' drives taken out since the
     /// page last took them (`take_dir_changes`), by the drives' scopes.
     dir_changes: Vec<(String, Change)>,
@@ -364,6 +367,7 @@ impl Machine {
             staged: None,
             archives: Vec::new(),
             dir_drives: BTreeMap::new(),
+            started: false,
             dir_changes: Vec::new(),
             games: BTreeMap::new(),
             game: None,
@@ -467,12 +471,28 @@ impl Machine {
     /// Start DOS: the shell, with a box above its first prompt that has
     /// `notes` under the emulator's name, then the `[autoexec]` lines of
     /// the configuration and of its overrides, C:\AUTOEXEC.BAT and the
-    /// command lines `commands`.
-    pub fn boot(&mut self, notes: Vec<String>, commands: Vec<String>) {
+    /// command lines `commands`. A disk image mounted with -boot (a
+    /// `?zip=` archive's `[drives]`) boots in place of C:\AUTOEXEC.BAT, as
+    /// in the program (`boot::after_autoexec`), unless there are
+    /// `commands` or `game` says a game profile is launched next, which
+    /// run in DOS, as a game launched in the program does. Returns what
+    /// the visitor is told of that: why the drive doesn't boot.
+    pub fn boot(&mut self, notes: Vec<String>, commands: Vec<String>, game: bool) -> Option<String> {
         let notes = notes.into_iter().map(|note| (note, String::new())).collect();
         let mut items: Vec<StartupItem> =
             self.autoexec.iter().cloned().map(StartupItem::Lines).collect();
-        items.push(StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()));
+        let skip = !commands.is_empty() || game;
+        let (item, mut told) = rust_dos::boot::after_autoexec(&mut self.cpu, skip);
+        if let Some(warning) = &told {
+            self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", warning));
+        } else if skip && let Some(drive) = self.cpu.bus.disk.boot_drive() {
+            let why = if commands.is_empty() { "?game=" } else { "?run=" };
+            told = Some(format!(
+                "drive {} isn't booted: {why} runs in DOS; BOOT starts the drive's system",
+                disk::drive_name(drive)
+            ));
+        }
+        items.push(item);
         items.push(StartupItem::Lines(commands));
         self.cpu.startup = Startup {
             notes,
@@ -481,7 +501,9 @@ impl Machine {
             ..Default::default()
         };
         self.cpu.start_dos();
+        self.started = true;
         self.pacer = Pacer::for_settings(&self.settings, Instant::now());
+        told
     }
 
     /// Type `line` at the DOS prompt, once the shell is back there.
@@ -1191,7 +1213,8 @@ impl Machine {
 
     /// Read the `[drives]` of the rust-dos.conf `text` of the `?zip=`
     /// archive `name`, whose files are `paths` (`/`-separated, from the
-    /// archive's top, where the configuration file is). Returns the
+    /// archive's top, where the configuration file is), followed by the
+    /// folders it lists, each with a `/` at the end. Returns the
     /// indices in `paths` of the files the drives need, which the page
     /// hands over with `add_archive_file` before `mount_archive_drives`:
     /// the images the lines name, and the files beside a CUE sheet.
@@ -1202,25 +1225,58 @@ impl Machine {
     }
 
     /// The drive letters that the automount folder of a `?zip=` archive
-    /// with the files `paths` (from its top) takes, which a `?dir=`
-    /// directory is then not given.
+    /// with the files and folders `paths` (as `plan_archive_drives` takes
+    /// them) takes, which a `?dir=` directory is then not given.
     pub fn automount_drives(paths: Vec<String>) -> Vec<u8> {
         archive_drives::automount_drives(&paths).into_iter().collect()
     }
 
     /// The contents of the archive's file `path`, one that
-    /// `plan_archive_drives` asked for.
-    pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>) {
+    /// `plan_archive_drives` or `more_archive_files` asked for, with its
+    /// DOS `time` and `date` in the archive.
+    pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>, time: u16, date: u16) {
         if let Some(drives) = self.archives.last() {
-            drives.add(path, data);
+            drives.add(path, data, (time, date));
+        }
+    }
+
+    /// The indices in `plan_archive_drives`'s paths of more files the
+    /// drives need, now that those it asked for are here (an image that
+    /// is a CUE sheet by its contents needs its tracks). The page hands
+    /// these over too, and asks again until none is left.
+    pub fn more_archive_files(&mut self) -> Vec<u32> {
+        let Some(drives) = self.archives.last_mut() else {
+            return Vec::new();
+        };
+        drives.more().into_iter().map(|i| i as u32).collect()
+    }
+
+    /// The archive's folders that `plan_archive_drives` makes drives of
+    /// (`/`-separated, from its top), whose changes the page keeps
+    /// (`keep_archive_folder`).
+    pub fn archive_folders(&self) -> Vec<String> {
+        self.archives.last().map_or_else(Vec::new, ArchiveDrives::folders)
+    }
+
+    /// The changes the page keeps by `scope` for the archive's folder
+    /// `folder` (one of `archive_folders`): each [path, contents or null
+    /// for a folder, date in milliseconds since 1970], as `mount_dir`
+    /// takes them. Its drive starts with them, and `take_dir_changes`
+    /// gives its changes by `scope`, as a server directory's.
+    pub fn keep_archive_folder(&mut self, folder: &str, scope: &str, saved: js_sys::Array) {
+        let saved = kept_of(&saved);
+        if let Some(drives) = self.archives.last_mut() {
+            drives.keep(folder, scope, saved);
         }
     }
 
     /// Mount the drives that `plan_archive_drives` read, in place of what
     /// is in them. Returns JSON: `mounted`, a message for each drive;
     /// `taken`, the paths of the archive's files that the drives took,
-    /// which aren't copied to C:; and `warnings`, for the lines that
-    /// can't be used, the drives that couldn't be mounted among them.
+    /// which aren't copied to C:; `dirs`, the folder drives whose changes
+    /// the page keeps, each {drive, scope}; and `warnings`, for
+    /// the lines that can't be used, the drives that couldn't be mounted
+    /// among them.
     pub fn mount_archive_drives(&mut self) -> String {
         // The drives that an earlier archive's images are in.
         let held: std::collections::BTreeSet<u8> = match self.archives.split_last() {
@@ -1228,13 +1284,37 @@ impl Machine {
             None => return "{}".to_string(),
         };
         let Some(drives) = self.archives.last_mut() else { return "{}".to_string() };
-        let (mounted, taken) = drives.mount(&mut self.cpu, &held, &self.dir_drives.keys().copied().collect());
-        let warnings = drives.warnings.clone();
-        if let Some(last) = mounted.last() {
+        let had_boot = self.cpu.bus.disk.boot_drive();
+        let out = drives.mount(&mut self.cpu, &held, &self.dir_drives.keys().copied().collect());
+        let mut warnings = drives.warnings.clone();
+        // A drive mounted with -boot boots when the machine starts: on a
+        // running one, it waits for BOOT.
+        if self.started
+            && let Some(drive) = self.cpu.bus.disk.boot_drive().filter(|&d| Some(d) != had_boot)
+        {
+            warnings.push(format!(
+                "drive {} isn't booted: -boot applies when the machine starts; BOOT starts \
+                 the drive's system",
+                disk::drive_name(drive)
+            ));
+        }
+        let mut dirs = Vec::new();
+        for (drive, dir) in out.dirs {
+            self.drop_dir(drive);
+            dirs.push(serde_json::json!({ "drive": drive, "scope": dir.scope }));
+            self.dir_drives.insert(drive, dir);
+        }
+        if let Some(last) = out.messages.last() {
             let last = last.clone();
             self.drives_changed(&last);
         }
-        serde_json::json!({ "mounted": mounted, "taken": taken, "warnings": warnings }).to_string()
+        serde_json::json!({
+            "mounted": out.messages,
+            "taken": out.taken,
+            "dirs": dirs,
+            "warnings": warnings,
+        })
+        .to_string()
     }
 
     /// Take the disk out of `drive`.
@@ -1697,7 +1777,7 @@ impl Machine {
         let server = Server::new(listed, dirs, fetch);
         let count = server.len();
         let mut dir = DirDrive::new(scope, server, Upper::restored(saved));
-        dir.label = label.to_string();
+        dir.opts.label = Some(label.to_string());
         self.mount_dir_drive(drive, &dir)?;
         self.drop_dir(drive);
         self.dir_drives.insert(drive, dir);
@@ -1706,17 +1786,7 @@ impl Machine {
 
     /// Mount the layers of `dir` as the drive `drive`.
     fn mount_dir_drive(&mut self, drive: u8, dir: &DirDrive) -> Result<(), String> {
-        let opts = MountOptions {
-            label: Some(dir.label.clone()),
-            overlay: Some(dir.upper_layer.root().to_path_buf()),
-            share: Some(false),
-            ..MountOptions::default()
-        };
-        self.cpu
-            .bus
-            .mount_drive(drive, dir.lower_layer.root(), opts, true)?;
-        self.cpu.bus.sync_drive_bda();
-        Ok(())
+        dir.mount(&mut self.cpu, drive)
     }
 
     /// Put `entries` in place of the changes the server directory's drive
@@ -1738,7 +1808,7 @@ impl Machine {
             old.server.clone(),
             Upper::replacing(&old.upper, entries),
         );
-        dir.label = old.label.clone();
+        dir.opts = old.opts.clone();
         let current = self.cpu.bus.disk.current_directories();
         self.mount_dir_drive(drive, &dir)?;
         self.cpu.bus.disk.set_current_directories(&current);
@@ -2918,25 +2988,27 @@ mod tests {
 
         // An audio CD needs no file system, and finds its BIN beside it.
         let sheet = "FILE \"game.bin\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n";
-        m.add_archive_file("DISKS/DISK1.IMG", blank_floppy());
-        m.add_archive_file("CD/GAME.CUE", sheet.as_bytes().to_vec());
-        m.add_archive_file("CD/GAME.BIN", vec![0; 2352 * 300]);
-        m.add_archive_file("CD/README.TXT", b"text".to_vec());
+        m.add_archive_file("DISKS/DISK1.IMG", blank_floppy(), 0, 0);
+        m.add_archive_file("CD/GAME.CUE", sheet.as_bytes().to_vec(), 0, 0);
+        m.add_archive_file("CD/GAME.BIN", vec![0; 2352 * 300], 0, 0);
+        m.add_archive_file("CD/README.TXT", b"text".to_vec(), 0, 0);
         let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
         let strings = |key: &str| -> Vec<String> {
             let values = result[key].as_array().unwrap();
             values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
         };
-        assert_eq!(strings("mounted").len(), 2, "{result}");
-        // README.TXT goes to C: with the other files.
-        assert_eq!(strings("taken"), ["CD/GAME.BIN", "CD/GAME.CUE", "DISKS/DISK1.IMG"], "{result}");
+        // E=CD makes a drive of the folder, which keeps its changes.
+        assert_eq!(strings("mounted").len(), 3, "{result}");
+        assert_eq!(result["dirs"][0]["drive"], 4, "{result}");
+        let taken = ["CD/GAME.BIN", "CD/GAME.CUE", "CD/README.TXT", "DISKS/DISK1.IMG"];
+        assert_eq!(strings("taken"), taken, "{result}");
         let warnings = strings("warnings");
         // Each names its line.
-        for line in ["E=CD", "F=../OUT.IMG", "C=DISKS/DISK1.IMG", "G=DISKS/NONE.IMG"] {
+        for line in ["F=../OUT.IMG", "C=DISKS/DISK1.IMG", "G=DISKS/NONE.IMG"] {
             let start = format!("[drives] {line}: ");
             assert!(warnings.iter().any(|w| w.starts_with(&start)), "{line}: {warnings:?}");
         }
-        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
 
         let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
         let drives = drives.as_array().unwrap();
@@ -2945,7 +3017,9 @@ mod tests {
         assert_eq!((a["kind"].as_str(), a["image"].as_str()), (Some("floppy"), Some("DISK1.IMG")));
         let d = drive("D").expect("D: is mounted");
         assert_eq!((d["kind"].as_str(), d["image"].as_str()), (Some("cdrom"), Some("GAME.CUE")));
-        assert!(drive("E").is_none() && drive("G").is_none());
+        let e = drive("E").expect("E: is the folder CD");
+        assert_eq!(e["image"], serde_json::Value::Null);
+        assert!(drive("G").is_none());
     }
 
     /// Plan, add and mount an archive's drives as the page does. Returns
@@ -2957,15 +3031,156 @@ mod tests {
         files: &[(&str, Vec<u8>)],
     ) -> [Vec<String>; 3] {
         let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
-        for i in m.plan_archive_drives(name, conf, paths) {
-            let (path, data) = &files[i as usize];
-            m.add_archive_file(path, data.clone());
+        let mut wanted = m.plan_archive_drives(name, conf, paths);
+        while !wanted.is_empty() {
+            for i in wanted {
+                let (path, data) = &files[i as usize];
+                m.add_archive_file(path, data.clone(), 0, 0);
+            }
+            wanted = m.more_archive_files();
         }
         let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
         ["mounted", "taken", "warnings"].map(|key| {
             let values = result[key].as_array().cloned().unwrap_or_default();
             values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
         })
+    }
+
+    /// A `[drives]` folder is a drive made from the archive's files there,
+    /// as the program makes one from a folder: a CD from `D=CD cdrom`, and
+    /// from `E=DATA` a drive that keeps its changes as a `?dir=` drive's.
+    /// Their files stay out of C:.
+    #[test]
+    fn archive_folders_are_drives() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let files = [
+            ("GAME.EXE", b"exe".to_vec()),
+            ("CD/README.TXT", b"cd".to_vec()),
+            ("DATA/SAVE.DAT", b"save".to_vec()),
+        ];
+        let [mounted, mut taken, warnings] =
+            mount_archive(&mut m, "GAME.zip", "[drives]\nD=CD cdrom\nE=DATA\n", &files);
+        assert_eq!(warnings, Vec::<String>::new());
+        assert_eq!(mounted.len(), 2, "{mounted:?}");
+        taken.sort();
+        assert_eq!(taken, ["CD/README.TXT", "DATA/SAVE.DAT"]);
+        let disk = &m.cpu.bus.disk;
+        assert_eq!(disk.drive_kind(3), Some(DriveKind::CdRom));
+        assert!(disk.is_mounted(4));
+        assert!(m.dir_drives.contains_key(&4), "E: keeps its changes");
+        assert_eq!(m.dir_drives[&4].scope, "GAME.zip#DATA");
+    }
+
+    /// A folder CD's files have the archive's dates, where they would show
+    /// the time now, and its folders a time that stays, without which the
+    /// drive lists every folder on a path again for each open.
+    #[test]
+    fn an_archive_folder_cd_has_the_archives_dates() {
+        let mut m = Machine::new("", vec![], vec![]);
+        let paths = vec!["CD/README.TXT".to_string()];
+        let (time, date) = ((14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12);
+        for i in m.plan_archive_drives("GAME.zip", "[drives]\nD=CD cdrom\n", paths.clone()) {
+            m.add_archive_file(&paths[i as usize], b"cd".to_vec(), time, date);
+        }
+        m.mount_archive_drives();
+        let disk = &mut m.cpu.bus.disk;
+        let listed = disk.list_directory(r"D:\*.*", 0x16).unwrap();
+        let readme = listed.iter().find(|e| e.filename == "README.TXT").unwrap();
+        assert_eq!((readme.dos_time, readme.dos_date), (time, date));
+        let h = disk.open_file(r"D:\README.TXT", 0, 0x1000).unwrap();
+        assert_eq!(disk.file_time(h), Ok((time, date)));
+        let root = disk.host_root(3).unwrap();
+        assert!(rust_dos::hostfs::folder_time(root).is_some());
+    }
+
+    /// The empty folders the archive lists are on its folder drives, and
+    /// one can be a drive: a game that saves in `E:\SAVES` would get a
+    /// path that isn't there.
+    #[test]
+    fn an_archives_empty_folders_are_on_its_drives() {
+        let mut m = Machine::new("", vec![], vec![]);
+        let paths = ["DATA/GAME.DAT", "DATA/Saves/", "New/"].map(String::from);
+        let conf = "[drives]\nE=DATA\nF=NEW\n";
+        assert_eq!(m.plan_archive_drives("GAME.zip", conf, paths.to_vec()), [0]);
+        m.add_archive_file("DATA/GAME.DAT", b"data".to_vec(), 0, 0);
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        assert_eq!(result["warnings"], serde_json::json!([]), "{result}");
+        let disk = &mut m.cpu.bus.disk;
+        for path in [r"E:\SAVES\GAME.SAV", r"F:\GAME.SAV"] {
+            assert!(disk.create_file(path, 0x1000).is_ok(), "{path}");
+        }
+        let folders = vec!["automount/e.hd/".to_string()];
+        assert_eq!(Machine::automount_drives(folders), [4]);
+    }
+
+    /// Two drives of one folder, named in any case, both start with the
+    /// changes the page keeps for it, and give theirs by its address: the
+    /// second would lose the saves made on it.
+    #[test]
+    fn two_drives_of_an_archive_folder_have_its_changes() {
+        let mut m = Machine::new("", vec![], vec![]);
+        let paths = vec!["DATA/GAME.DAT".to_string()];
+        let conf = "[drives]\nE=DATA\nF=data\n";
+        for i in m.plan_archive_drives("GAME.zip", conf, paths.clone()) {
+            m.add_archive_file(&paths[i as usize], b"data".to_vec(), 0, 0);
+        }
+        let scope = "http://x/game.zip#data/";
+        let saved = vec![Kept {
+            name: "SAVE.DAT".to_string(),
+            file: Some((b"level 3".to_vec(), 0.0)),
+        }];
+        m.archives.last_mut().unwrap().keep("DATA", scope, saved);
+        m.mount_archive_drives();
+        for (drive, path) in [(4, r"E:\SAVE.DAT"), (5, r"F:\SAVE.DAT")] {
+            assert_eq!(m.dir_drives[&drive].scope, scope);
+            let disk = &mut m.cpu.bus.disk;
+            let h = disk.open_file(path, 0, 0x1000).unwrap();
+            assert_eq!(disk.read_file(h, 64).unwrap(), b"level 3");
+        }
+    }
+
+    /// A CUE sheet with another extension is read by its contents, as the
+    /// program reads it, so it gets its track file.
+    #[test]
+    fn a_sheet_by_its_contents_gets_its_tracks() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let sheet = b"FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n";
+        let files = [
+            ("CD/GAME.SHT", sheet.to_vec()),
+            ("CD/GAME.BIN", vec![0; 2352 * 300]),
+            ("README.TXT", b"text".to_vec()),
+        ];
+        let [mounted, mut taken, warnings] =
+            mount_archive(&mut m, "GAME.zip", "[drives]\nD=CD/GAME.SHT\n", &files);
+        assert_eq!(warnings, Vec::<String>::new());
+        assert_eq!(mounted.len(), 1, "{mounted:?}");
+        taken.sort();
+        assert_eq!(taken, ["CD/GAME.BIN", "CD/GAME.SHT"]);
+    }
+
+    /// A disk image mounted with -boot boots after the `[autoexec]` lines,
+    /// as in the program, unless `?run=` or `?game=` runs in DOS.
+    #[test]
+    fn a_boot_drive_boots_at_start() {
+        let start = |commands: Vec<String>| {
+            let mut m = Machine::new("", vec![], vec![]);
+            m.format_c(8).unwrap();
+            let files = [("DISK.IMG", blank_floppy())];
+            let [_, _, warnings] =
+                mount_archive(&mut m, "GAME.zip", "[drives]\nA=DISK.IMG -boot\n", &files);
+            assert_eq!(warnings, Vec::<String>::new());
+            let told = m.boot(vec![], commands, false);
+            let boots = m.cpu.startup.commands.iter().any(|item| {
+                matches!(item, StartupItem::Lines(lines) if lines.iter().any(|l| l.starts_with("BOOT -l")))
+            });
+            (boots, told)
+        };
+        assert_eq!(start(vec![]), (true, None));
+        let (boots, told) = start(vec!["DIR".into()]);
+        assert!(!boots);
+        assert!(told.unwrap().contains("?run="));
     }
 
     /// Without `[drives]`, an archive's one image goes in the drive for
@@ -3073,7 +3288,7 @@ mod tests {
         let paths: Vec<String> = package.iter().map(|(path, _)| path.to_string()).collect();
         let wanted = m.plan_archive_drives("PKG.zip", "", paths.clone());
         let wanted: Vec<&str> = wanted.iter().map(|&i| paths[i as usize].as_str()).collect();
-        // Neither the loose disc nor the system nor the folder.
+        // Neither the loose disc nor the system.
         assert_eq!(
             wanted,
             [
@@ -3083,11 +3298,12 @@ mod tests {
                 "automount/d2.bin",
                 "automount/a.img",
                 "automount/c.img",
+                "automount/e/SETUP.EXE",
             ]
         );
         m.archives.pop();
-        // A ?dir= directory leaves A: and D: to the folder.
-        assert_eq!(Machine::automount_drives(paths.clone()), [0, 3]);
+        // A ?dir= directory leaves A:, D: and E: to the folder.
+        assert_eq!(Machine::automount_drives(paths.clone()), [0, 3, 4]);
         let [mounted, taken, warnings] = mount_archive(&mut m, "PKG.zip", "", &package);
         assert_eq!(
             mounted,
@@ -3095,7 +3311,8 @@ mod tests {
                 "automount/a.img from PKG.zip is in drive A:",
                 "automount/d1[GAME CD].cue and 1 more from PKG.zip are in drive D:; Ctrl+F4 \
                  changes the disk",
-                "automount/c.img from PKG.zip is in drive E:",
+                "automount/e from PKG.zip is drive E:, a CD",
+                "automount/c.img from PKG.zip is in drive F:",
             ],
             "{warnings:?}"
         );
@@ -3108,14 +3325,13 @@ mod tests {
                 "automount/d1[GAME CD].cue",
                 "automount/d2.bin",
                 "automount/d2.cue",
+                "automount/e/SETUP.EXE",
             ]
         );
         assert_eq!(
             warnings,
             [
-                "automount/e is a folder; only disk and CD images in the archive can be \
-                 mounted, so its files are copied to C:",
-                "automount/c.img is in drive E: because C: is the page's own disk, which the \
+                "automount/c.img is in drive F: because C: is the page's own disk, which the \
                  archive's other files are copied to",
             ]
         );
@@ -3137,7 +3353,7 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         let conf = "[drives]\nD=LOOSE.CUE\n";
         let [mounted, _, warnings] = mount_archive(&mut m, "PKG.zip", conf, &package);
-        assert_eq!(mounted.len(), 3, "{mounted:?}");
+        assert_eq!(mounted.len(), 4, "{mounted:?}");
         assert!(mounted[0].starts_with("LOOSE.CUE from PKG.zip is in drive D:"), "{mounted:?}");
         assert!(
             warnings.iter().any(|w| w.starts_with(
@@ -3162,7 +3378,7 @@ mod tests {
             m.plan_archive_drives("GAME.zip", "[drives]\nD=DISK1.IMG\n", paths),
             [0]
         );
-        m.add_archive_file("DISK1.IMG", blank_floppy());
+        m.add_archive_file("DISK1.IMG", blank_floppy(), 0, 0);
         let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
         assert_eq!(result["mounted"], serde_json::json!([]), "{result}");
         let warning = result["warnings"][0].as_str().unwrap_or_default();
@@ -3197,7 +3413,7 @@ mod tests {
             let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
             for i in m.plan_archive_drives(name, conf, paths) {
                 let (path, data) = &files[i as usize];
-                m.add_archive_file(path, data.clone());
+                m.add_archive_file(path, data.clone(), 0, 0);
             }
             let result: serde_json::Value =
                 serde_json::from_str(&m.mount_archive_drives()).unwrap();
@@ -3215,7 +3431,6 @@ mod tests {
         assert_eq!(taken, expected, "{paths:?}");
         let has = |start: &str| warnings.iter().any(|w| w.starts_with(start));
         assert!(has("[drives] E=CD/BAD.CUE: "), "{warnings:?}");
-        assert!(has("[drives] A=DISKS/DISK1.IMG -boot: -boot is left out"), "{warnings:?}");
         // The same file in another case is the same image.
         assert!(has("[drives] B=disks/disk1.img: "), "{warnings:?}");
 
@@ -3286,7 +3501,7 @@ mod tests {
         // JMP $
         m.put_file("LOOP.COM", "LOOP.COM", &[0xEB, 0xFE], 0, 0x21)
             .unwrap();
-        m.boot(vec![], vec![]);
+        m.boot(vec![], vec![], false);
         assert_eq!(m.program(), "", "at the prompt");
         m.type_text("loop\r\n");
         let mut batches = 0;
@@ -3307,7 +3522,7 @@ mod tests {
     fn a_key_pressed_stops_typed_text() {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
-        m.boot(vec![], vec![]);
+        m.boot(vec![], vec![], false);
         m.type_text("echo left over\n");
         m.type_next();
         assert!(m.typing());
