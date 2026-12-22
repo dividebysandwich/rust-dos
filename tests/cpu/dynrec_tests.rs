@@ -8324,7 +8324,7 @@ fn fpu_code_runs_under_every_stack_top() {
             a.fstp(qword_ptr(edi))?;
             a.fnstsw(ax)?;
             a.mov(word_ptr(edi + 8), ax)?;
-            a.fcom(st0, st1)?;
+            a.fcom_2(st0, st1)?;
             a.fnstsw(ax)?;
             a.mov(word_ptr(edi + 10), ax)?;
             // One way here pushes, the other doesn't.
