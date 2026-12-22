@@ -60,8 +60,8 @@ error after a window procedure that sets one, which 4.21 clears.
 
 ## What the built-in Windows does differently
 
-- A temporary object has 6.00's class also for a program written for
-  4.21.
+- A program written for 4.21 also gets 6.00's class for a temporary
+  object, and 6.00's last error.
 
 ## Running it
 
