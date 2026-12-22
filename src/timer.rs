@@ -3607,7 +3607,7 @@ mod tests {
     /// takes for a second of it and 800 us for the batch besides.
     fn batches(pacer: &mut Pacer, clock: &mut Clock, count: u32, cost: impl Fn(u32) -> f64) {
         for n in 0..count {
-            clock.icount += 17;
+            clock.icount += 17_000;
             let running = Duration::from_millis(17).mul_f64(cost(n));
             pacer.frame_took(clock, running, Duration::from_micros(800));
             pacer.ran = true;
