@@ -1,6 +1,8 @@
 //! Retained Mode frame ownership on Windows 98 SE.
 //! See fixtures/probe-d3drm-frames for the interface and lifetime tests.
 
+pub(super) mod transform;
+
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 
@@ -64,8 +66,12 @@ fn drop_owner(cpu: &mut Cpu, first: u32) {
 }
 
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
-    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
-    (vt >= FIRST && vt < FIRST + VIEWS as usize).then_some((vt, id))
+    let (vt, _) = com::interface_of(cpu, dll_index(), this)?;
+    if !(FIRST..FIRST + VIEWS as usize).contains(&vt) {
+        return None;
+    }
+    let base = this.checked_sub((vt - FIRST) as u32 * com::HEADER)?;
+    Some((vt, base))
 }
 
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -88,13 +94,17 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = com::new_interface(cpu, dll_index(), FIRST, 0, SIZE - com::HEADER) else {
         return Some(E_OUTOFMEMORY);
     };
-    retain_owner(cpu, owner);
     for i in 0..VIEWS {
         let at = base + i * com::HEADER;
         cpu.bus
             .guest_write_32(at, stubs::vtable_address(dll_index(), FIRST + i as usize));
         cpu.bus.guest_write_32(at + 4, base);
     }
+    if parent != 0 && !transform::prepare_child(cpu, parent, base) {
+        com::free_interface(cpu, base);
+        return Some(E_OUTOFMEMORY);
+    }
+    retain_owner(cpu, owner);
     cpu.bus.guest_write_32(base + OWNER, owner);
     cpu.bus
         .guest_write_32(base + REFS, if parent == 0 { 1 } else { 2 });
@@ -144,14 +154,89 @@ pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(increment(cpu, base))
 }
 
+/// A frame's children. The walk ends at a link that isn't to one of its
+/// frames, and takes each only once.
+fn children(cpu: &mut Cpu, parent: u32) -> Vec<u32> {
+    let mut list = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut at = cpu.bus.guest_read_32(parent + CHILD);
+    while at != 0 && seen.insert(at) {
+        if object(cpu, at) != Some((FIRST, at)) || cpu.bus.guest_read_32(at + PARENT) != parent {
+            break;
+        }
+        list.push(at);
+        at = cpu.bus.guest_read_32(at + NEXT);
+    }
+    list
+}
+
+fn unlink(cpu: &mut Cpu, parent: u32, child: u32) {
+    let list = children(cpu, parent);
+    if let Some(i) = list.iter().position(|&at| at == child) {
+        let before = if i == 0 {
+            parent + CHILD
+        } else {
+            list[i - 1] + NEXT
+        };
+        let next = cpu.bus.guest_read_32(child + NEXT);
+        cpu.bus.guest_write_32(before, next);
+    }
+    cpu.bus.guest_write_32(child + NEXT, 0);
+    cpu.bus.guest_write_32(child + PARENT, 0);
+}
+
+// A missing page runs the whole call again, and what it wrote and
+// freed by then isn't undone. So bring in every page the release of a
+// frame touches before it changes anything: the frames that go with it,
+// their children, the matrices, the lights and the roots.
+fn reach(cpu: &mut Cpu, base: u32) -> bool {
+    let mut pending = vec![base];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = pending.pop() {
+        if !seen.insert(node) || !cpu.bus.guest_probe(node, SIZE as usize, true) {
+            continue;
+        }
+        transform::reach(cpu, node);
+        if cpu.bus.guest_read_32(node + REFS) > 1 {
+            continue;
+        }
+        let owner = cpu.bus.guest_read_32(node + OWNER);
+        super::reach(cpu, owner);
+        pending.extend(children(cpu, node));
+        // One that the program released too often leaves its parent's
+        // list.
+        let parent = cpu.bus.guest_read_32(node + PARENT);
+        if node == base && parent != 0 && cpu.bus.guest_probe(parent, SIZE as usize, true) {
+            for sibling in children(cpu, parent) {
+                cpu.bus.guest_probe(sibling, SIZE as usize, true);
+            }
+        }
+    }
+    let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
+    if cpu.bus.guest_probe(slot, 8, true) {
+        let shared = cpu.bus.guest_read_32(slot);
+        super::reach(cpu, shared);
+    }
+    super::light::reach(cpu);
+    !cpu.bus.guest_faulted()
+}
+
 pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
+    if !reach(cpu, base) {
+        return None;
+    }
     let mut pending = vec![base];
     let mut result = 0;
+    let mut done = std::collections::HashSet::new();
     // A parent owns its children. Release deep trees iteratively.
     while let Some(node) = pending.pop() {
+        // A program can write links that lead to a frame twice.
+        if !done.insert(node) {
+            continue;
+        }
         let count = cpu.bus.guest_read_32(node + REFS).saturating_sub(1);
         cpu.bus.guest_write_32(node + REFS, count);
         if node == base {
@@ -160,14 +245,19 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if count != 0 {
             continue;
         }
-        let mut child = cpu.bus.guest_read_32(node + CHILD);
-        while child != 0 && cpu.bus.guest_read_32(child + PARENT) == node {
+        for child in children(cpu, node) {
+            transform::detach(cpu, child, node);
             cpu.bus.guest_write_32(child + PARENT, 0);
-            pending.push(child);
-            let next = cpu.bus.guest_read_32(child + NEXT);
             cpu.bus.guest_write_32(child + NEXT, 0);
-            child = next;
+            pending.push(child);
         }
+        // The parent's reference went to a Release too many. Without
+        // this, its list would lead to a freed block.
+        let parent = cpu.bus.guest_read_32(node + PARENT);
+        if parent != 0 {
+            unlink(cpu, parent, node);
+        }
+        transform::free(cpu, node);
         super::light::drop_frame(cpu, node);
         let owner = cpu.bus.guest_read_32(node + OWNER);
         drop_owner(cpu, owner);
