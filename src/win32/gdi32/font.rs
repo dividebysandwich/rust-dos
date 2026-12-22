@@ -4682,10 +4682,12 @@ mod tests {
                 };
                 // No letter's stem is wider, whatever the page's width for
                 // it: those that Windows' letter goes on further than
-                // Liberation's had theirs doubled into a block.
+                // Liberation's had theirs doubled into a block. The accents
+                // that Unicode has as letters have no stem.
                 for (b, rows) in outline_rows(r, page).iter().enumerate().skip(0x20) {
                     let letter = char::from_u32(page.char(b as u8) as u32);
-                    let (Some(rows), Some(c)) = (rows, letter.filter(|c| c.is_alphabetic())) else {
+                    let stemmed = |c: &char| c.is_alphabetic() && !('ʰ'..='˿').contains(c);
+                    let (Some(rows), Some(c)) = (rows, letter.filter(stemmed)) else {
                         continue;
                     };
                     let high = rows.iter().filter(|&&r| r != 0).count();
