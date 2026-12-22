@@ -1235,13 +1235,42 @@ fn copy_name(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
     Some(at)
 }
 
+/// The program's path without its extension, and where its name starts.
+fn program_stem(cpu: &mut Cpu, instance: u32) -> Option<(Vec<u8>, usize)> {
+    let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
+    let name = module.path.rfind('\\').map_or(0, |at| at + 1);
+    let end = module.path[name..]
+        .rfind('.')
+        .map_or(module.path.len(), |at| name + at);
+    let folder = crate::dosstr::to_bytes(&module.path[..name]);
+    let path = crate::dosstr::to_bytes(&module.path[..end]);
+    Some((path, folder.len()))
+}
+
+/// The names that AfxWinMain gives an application that has set none: the
+/// program's, its help file's and its profile's.
+/// See fixtures/probe-mfc42-application.
+fn name_files(cpu: &mut Cpu, app: u32, instance: u32) -> Option<()> {
+    let (path, name) = program_stem(cpu, instance)?;
+    for (offset, from, extension) in [
+        (thread::PROGRAM_NAME, name, ""),
+        (thread::HELP_FILE, 0, ".HLP"),
+        (thread::PROFILE_NAME, name, ".INI"),
+    ] {
+        let field = app.wrapping_add(offset);
+        if get(cpu, field) == 0 {
+            let text = copy_name(cpu, &[&path[from..], extension.as_bytes()].concat())?;
+            put(cpu, field, text);
+        }
+    }
+    Some(())
+}
+
 fn default_name(cpu: &mut Cpu, instance: u32) -> Option<u32> {
     let title = user32::resource::string_units(cpu, instance, 0xe000)?.unwrap_or_default();
     let text = if title.is_empty() {
-        let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
-        let file = module.path.rsplit('\\').next().unwrap_or_default();
-        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        crate::dosstr::to_bytes(stem)
+        let (path, name) = program_stem(cpu, instance)?;
+        path[name..].to_vec()
     } else {
         super::nls::ansi(cpu).encode(&title)
     };
@@ -1324,6 +1353,7 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         name = default_name(cpu, args[0])?;
         put(cpu, field, name);
     }
+    name_files(cpu, app, args[0])?;
     put(cpu, state() + MODULE_NAME, name);
     // CWinApp exposes these fields before InitInstance.
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
@@ -3748,6 +3778,12 @@ const STYLE: u32 = 31;
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![RUN, cpu.ecx()], 0)
 }
+/// Whether the thread's object has a virtual IsIdleMessage. One from an
+/// older state doesn't.
+fn asks_idle(cpu: &mut Cpu, obj: u32) -> bool {
+    let table = get(cpu, obj);
+    get(cpu, table.wrapping_add(thread::IS_IDLE_MESSAGE * 4)) != 0
+}
 fn pump(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![PUMP, cpu.ecx()], 0)
 }
@@ -4282,7 +4318,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (RUN, 1) if value == 0 => member(cpu, obj, 26, &[t.var(2)], 2),
+        // Variable 3 is set once OnIdle has nothing left to do.
+        (RUN, 1) if value == 0 && t.vars.get(3).is_none_or(|&done| done == 0) => {
+            member(cpu, obj, 26, &[t.var(2)], 2)
+        }
         (RUN, 2) if value != 0 => {
             t.set(2, t.var(2).wrapping_add(1));
             Next::call(
@@ -4291,9 +4330,22 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (RUN, 1 | 2) => member(cpu, obj, 25, &[], 3),
-        (RUN, 3) if value != 0 => {
-            t.set(2, 0);
+        (RUN, 1 | 2) => {
+            if t.step == 2 {
+                t.set(3, 1);
+            }
+            member(cpu, obj, 25, &[], 3)
+        }
+        (RUN, 3) if value != 0 && asks_idle(cpu, obj) => {
+            let msg = obj.wrapping_add(52);
+            member(cpu, obj, thread::IS_IDLE_MESSAGE, &[msg], 5)
+        }
+        // A pumped message, and whether OnIdle runs again after it.
+        (RUN, 3 | 5) if value != 0 || t.step == 5 => {
+            if value != 0 {
+                t.set(2, 0);
+                t.set(3, 0);
+            }
             Next::call(
                 user32::address_of(cpu, "PeekMessageA"),
                 &[obj.wrapping_add(52), 0, 0, 0, 0],

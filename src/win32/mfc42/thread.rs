@@ -28,16 +28,19 @@ const AUTO_DELETE: u32 = 40;
 const LAST_CURSOR: u32 = 96;
 const LAST_MESSAGE: u32 = 104;
 /// The application's.
-const HELP_FILE: u32 = 144;
+pub(super) const PROGRAM_NAME: u32 = 140;
+pub(super) const HELP_FILE: u32 = 144;
+pub(super) const PROFILE_NAME: u32 = 148;
 const WAIT_COUNT: u32 = 164;
 const WAIT_RESTORE: u32 = 168;
+const SAFETY_POOL: u32 = 188;
 
 /// The virtual methods, by slot.
 pub(super) const THREAD_SLOTS: [(u32, &str); 11] = [
-    (27, "CWinThread_IsIdleMessage"),
+    (IS_IDLE_MESSAGE, "CWinThread_IsIdleMessage"),
     (29, "CWinApp_ProcessWndProcException"),
-    (30, "CWinThread_ProcessMessageFilter"),
-    (31, "CWinThread_GetMainWnd"),
+    (MESSAGE_FILTER, "CWinThread_ProcessMessageFilter"),
+    (GET_MAIN_WND, "CWinThread_GetMainWnd"),
     (32, "CWinThread_Delete"),
     (33, "CWinApp_OpenDocumentFile"),
     (34, "CWinApp_AddToRecentFileList"),
@@ -49,14 +52,17 @@ pub(super) const THREAD_SLOTS: [(u32, &str); 11] = [
 const DESTRUCTOR: u32 = 1;
 const REPORT_ERROR: u32 = 6;
 const PRE_TRANSLATE: u32 = 24;
+pub(super) const IS_IDLE_MESSAGE: u32 = 27;
 const MESSAGE_FILTER: u32 = 30;
+const GET_MAIN_WND: u32 = 31;
 const WAIT_CURSOR: u32 = 38;
 
 const FILTER: u32 = 110;
 const HELP: u32 = 111;
 const WINDOW_EXCEPTION: u32 = 112;
 const FORWARD: u32 = 113;
-pub(super) const KINDS: std::ops::RangeInclusive<u32> = 110..=113;
+const APP_HELP: u32 = 114;
+pub(super) const KINDS: std::ops::RangeInclusive<u32> = 110..=114;
 
 fn start(cpu: &mut Cpu, vars: Vec<u32>) -> Option<u32> {
     task::start(cpu, task::MFC42, vars, 0)
@@ -76,9 +82,12 @@ pub(super) fn construct(cpu: &mut Cpu, app: u32) {
         (LAST_CURSOR, x as u32),
         (LAST_CURSOR + 4, y as u32),
         (LAST_MESSAGE, 0),
+        (PROGRAM_NAME, 0),
         (HELP_FILE, 0),
+        (PROFILE_NAME, 0),
         (WAIT_COUNT, 0),
         (WAIT_RESTORE, 0),
+        (SAFETY_POOL, 0x200),
     ] {
         put(cpu, app.wrapping_add(offset), value);
     }
@@ -200,13 +209,12 @@ pub(super) fn window_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     help(cpu, obj, args)
 }
 
-/// CWinApp::WinHelpA(data, command), for the main window.
+/// CWinApp::WinHelpA(data, command), for the window that the thread's
+/// GetMainWnd gives.
 pub(super) fn app_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let main = main_window(cpu, &[])?;
-    if main == 0 {
-        return Some(0);
-    }
-    help(cpu, main, args)
+    let thread = messages::thread_object(cpu);
+    let vars = vec![APP_HELP, thread, args[0], args[1]];
+    task::start(cpu, task::MFC42, vars, ERROR_TEXT)
 }
 
 /// The windows with an object below `window`, and `window` itself first.
@@ -227,14 +235,21 @@ fn top_level(cpu: &mut Cpu, mut window: u32) -> u32 {
     window
 }
 
+/// Room in a HELP task for the message of a failure.
+const ERROR_TEXT: u32 = 260;
+
 fn help(cpu: &mut Cpu, obj: u32, args: &[u32]) -> Option<u32> {
+    let vars = help_vars(cpu, obj, args);
+    task::start(cpu, task::MFC42, vars, ERROR_TEXT)
+}
+
+fn help_vars(cpu: &mut Cpu, obj: u32, args: &[u32]) -> Vec<u32> {
     let window = hwnd(cpu, obj);
     let top = top_level(cpu, window);
     let mut vars = vec![HELP, obj, args[0], args[1], top];
     vars.extend(with_descendants(cpu, window));
     vars.extend(with_descendants(cpu, top));
-    // Room for the message of a failure.
-    task::start(cpu, task::MFC42, vars, 260)
+    vars
 }
 
 /// CWinApp::ProcessWndProcException(exception, msg): what the window's
@@ -286,6 +301,13 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             member(cpu, obj, PRE_TRANSLATE, &[msg], 1)
         }
         (FILTER, _) => Next::Done(u32::from(value != 0)),
+        (APP_HELP, 0) => member(cpu, obj, GET_MAIN_WND, &[], 1),
+        (APP_HELP, _) if value == 0 => Next::Done(0),
+        (APP_HELP, _) => {
+            t.vars = help_vars(cpu, value, &t.vars[2..4]);
+            let app = get(cpu, state() + 4);
+            member(cpu, app, WAIT_CURSOR, &[1], TARGETS as u16)
+        }
         (HELP, 0) => {
             let app = get(cpu, state() + 4);
             member(cpu, app, WAIT_CURSOR, &[1], TARGETS as u16)

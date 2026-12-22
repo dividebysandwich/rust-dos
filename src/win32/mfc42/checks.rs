@@ -5,9 +5,9 @@
 use super::super::gdi32::{Rect, dc, draw, font};
 use super::super::user32::controls::listbox::{
     self, LB_ADDSTRING, LB_ERR, LB_FINDSTRINGEXACT, LB_GETCARETINDEX, LB_GETCOUNT, LB_GETITEMDATA,
-    LB_GETITEMHEIGHT, LB_GETSEL, LB_INSERTSTRING, LB_ITEMFROMPOINT,
-    LB_SELECTSTRING, LB_SETCURSEL, LB_SETITEMDATA, LB_SETITEMHEIGHT, LBS_EXTENDEDSEL,
-    LBS_HASSTRINGS, LBS_MULTIPLESEL, LBS_OWNERDRAWFIXED, LBS_SORT,
+    LB_GETITEMHEIGHT, LB_GETSEL, LB_INSERTSTRING, LB_ITEMFROMPOINT, LB_SELECTSTRING, LB_SETCURSEL,
+    LB_SETITEMDATA, LB_SETITEMHEIGHT, LBS_EXTENDEDSEL, LBS_HASSTRINGS, LBS_MULTIPLESEL,
+    LBS_OWNERDRAWFIXED, LBS_SORT,
 };
 use super::super::user32::message::{
     WM_COMMAND, WM_COMPAREITEM, WM_CREATE, WM_DELETEITEM, WM_DRAWITEM, WM_KEYDOWN,
@@ -147,13 +147,18 @@ fn enabled(cpu: &mut Cpu, window: u32, item: u32) -> bool {
     }
 }
 
-/// Change a word of the item's block and repaint the item.
+/// Change a word of the item's block and repaint the item, or only its
+/// check. MFC doesn't look at WM_SETREDRAW.
 fn change(cpu: &mut Cpu, window: u32, item: u32, field: u32, value: u32) {
     let Some(at) = need_block(cpu, window, item) else {
         return;
     };
     put(cpu, at.wrapping_add(field), value);
-    listbox::repaint_item(cpu, window, item as i32);
+    let mut area = listbox::rect_of(cpu, window, item as i32);
+    if field == CHECK {
+        area.right = area.right.min(area.left + COLUMN);
+    }
+    paint::invalidate_area(cpu, window, area);
     set_last_error(cpu, 0);
 }
 
@@ -362,7 +367,15 @@ fn copy(cpu: &mut Cpu, from: u32, to: u32, words: u32) {
 fn show_data(cpu: &mut Cpu, field: u32) {
     let at = get(cpu, field);
     if at != 0 && at != u32::MAX {
-        let data = get(cpu, at.wrapping_add(DATA));
+        // An exact search of a sorted list gives the program's data as if
+        // it were a block. On Windows 98 a small number then reads the
+        // interrupt vectors, whose words match no item
+        // (fixtures/probe-mfc42-check-list).
+        let data = if at < 0x1_0000 {
+            u32::MAX
+        } else {
+            get(cpu, at.wrapping_add(DATA))
+        };
         put(cpu, field, data);
     }
 }
@@ -485,12 +498,15 @@ fn notify(cpu: &mut Cpu, window: u32, step: u16) -> Next {
 /// The state that a click or the space bar gives the item, unless the
 /// program changes checks itself.
 fn toggled(cpu: &mut Cpu, obj: u32, window: u32, item: u32) -> Option<u32> {
-    let states = match get(cpu, obj.wrapping_add(STYLE)) {
-        0 | 3 => 2,
-        6 => 3,
-        _ => return None,
-    };
-    Some((check_of(cpu, window, item).wrapping_add(1)) % states)
+    let style = get(cpu, obj.wrapping_add(STYLE));
+    let check = check_of(cpu, window, item);
+    match style {
+        0 | 3 => Some(check.wrapping_add(1) % 2),
+        // The program can have given the item a state past the third.
+        6 if check == 3 => Some(0),
+        6 => Some(check.wrapping_add(1) % 3),
+        _ => None,
+    }
 }
 
 /// Give the item the state, and in an extended list each selected one that
@@ -627,7 +643,13 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (RESIZE, 0) => windows::call_default(cpu, t, 1),
         (RESIZE, 1) => {
             let window = hwnd(cpu, obj);
-            if value == u32::MAX || style(cpu, window) & LBS_OWNERDRAWFIXED == 0 {
+            // A font changes the height only of items with strings.
+            let needs = if t.var(2) == WM_SETFONT {
+                LBS_OWNERDRAWFIXED | LBS_HASSTRINGS
+            } else {
+                LBS_OWNERDRAWFIXED
+            };
+            if value == u32::MAX || style(cpu, window) & needs != needs {
                 return Next::Done(value);
             }
             t.vars.push(value);
