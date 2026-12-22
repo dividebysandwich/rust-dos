@@ -1029,7 +1029,7 @@ fn a_toadforce_draws_through_the_windows_host_renderer() {
 
     let opengl = rust_dos::render::Renderer::OpenGl;
     assert!(!cpu.bus.toadforce_hosted());
-    assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, false, None));
+    assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, None));
     assert!(cpu.bus.toadforce_hosted());
     let renderer = |cpu: &Cpu| cpu.bus.toadforce_status().unwrap()["renderer"].clone();
     assert_eq!(renderer(&cpu), "OpenGL");
@@ -1114,7 +1114,7 @@ fn a_toadforce_draws_through_the_windows_host_renderer() {
     // A card that lost its link, as another machine's card has none,
     // gets the same renderer, without the first link's surfaces.
     cpu.bus.toadforce_set_host(None);
-    assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, false, None));
+    assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, None));
     assert!(cpu.bus.toadforce_hosted());
     square(&mut cpu, 0xFF00_FF00);
     assert_eq!(pixel(&cpu), 0xFF_0000);
@@ -1158,7 +1158,7 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         rust_dos::video::bios::install(&mut cpu.bus, setup);
         cpu.bus.toadforce_register_write(regs::LEVEL, 1);
         let opengl = rust_dos::render::Renderer::OpenGl;
-        assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, false, None));
+        assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, None));
         assert!(cpu.bus.toadforce_hosted(), "{format:?}");
         let colour = Surface {
             offset: 8 << 20,

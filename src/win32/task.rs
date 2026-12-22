@@ -173,6 +173,7 @@ pub static TASKS: &[Step] = &[
     super::setupapi::cabinet_step,
     super::mfc42::step,
     super::d3drm::viewport::destroy,
+    super::d3drm::visual::destroy,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -214,6 +215,7 @@ pub const SETUPAPI: u16 = 55;
 pub const SETUPAPI_CABINET: u16 = 56;
 pub const MFC42: u16 = 57;
 pub const VIEWPORT_DESTROY: u16 = 58;
+pub const RETAINED_DESTROY: u16 = 59;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -317,14 +319,25 @@ pub fn callback_task(cpu: &Cpu, kind: u16) -> Option<Task> {
 /// Scratch space of the innermost matching call on this thread.
 /// A nested callback can inspect the message that dispatched it.
 pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(u16, &[u32]) -> bool) -> Option<u32> {
+    find_scratch(cpu, kind, |step, vars, scratch| {
+        test(step, vars).then_some(scratch)
+    })
+}
+
+/// What `test` gives for the innermost callback of this thread that it
+/// accepts, by its step, variables and scratch memory.
+pub fn find_scratch(
+    cpu: &Cpu,
+    kind: u16,
+    test: impl Fn(u16, &[u32], u32) -> Option<u32>,
+) -> Option<u32> {
     let thread = super::running(cpu)?.current_thread()?;
     thread.calls.iter().rev().find_map(|call| {
         let data = &call.data;
-        (call.then == call::TASK
-            && data.len() >= 2
-            && data[0] as u16 == kind
-            && test((data[0] >> 16) as u16, &data[2..]))
-        .then(|| data[1])
+        if call.then != call::TASK || data.len() < 2 || data[0] as u16 != kind {
+            return None;
+        }
+        test((data[0] >> 16) as u16, &data[2..], data[1])
     })
 }
 

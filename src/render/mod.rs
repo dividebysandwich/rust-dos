@@ -29,17 +29,18 @@ pub mod readback;
 /// the ToadForce's (`renderer`, and the old `voodoo_renderer` and
 /// `toadforce_renderer` lines).
 ///
-/// In a deterministic run `auto` is the card's own rasterizer, whose
-/// pictures are the same on every host, and `opengl` draws as in any
-/// other run (`wants_opengl`).
+/// It means the same in a deterministic run. The program executes the
+/// same instructions there each time as long as it doesn't act on pixels
+/// it reads back that two GPUs draw differently, and a comparison whose
+/// pictures have to be the same on every host sets `software`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Renderer {
-    /// The host's OpenGL where the window has it, outside deterministic
-    /// runs, and the card's own rasterizer elsewhere (`resolve`).
+    /// The host's OpenGL where the window has it, and the card's own
+    /// rasterizer elsewhere (`resolve`).
     #[default]
     Auto,
-    /// The host's OpenGL, in deterministic runs too; where there is none,
-    /// the log says so and the card's own rasterizer draws.
+    /// The host's OpenGL; where there is none, the log says so and the
+    /// card's own rasterizer draws.
     OpenGl,
     /// The card's own rasterizer, on the processor.
     Software,
@@ -65,26 +66,15 @@ impl Renderer {
         }
     }
 
-    /// Whether OpenGL is asked to draw a card in a run that is
-    /// `deterministic` or not. `auto` leaves a deterministic run to the
-    /// rasterizer, whose pictures don't depend on the host's GPU. With
-    /// `opengl` such a run draws, does its 2D operations and answers
-    /// reads of the card's memory as a player's run does. The program
-    /// executes the same instructions each time as long as it doesn't
-    /// act on pixels it reads back that the GPU draws differently.
-    pub fn wants_opengl(self, deterministic: bool) -> bool {
-        match self {
-            Self::Auto => !deterministic,
-            Self::OpenGl => true,
-            Self::Software => false,
-        }
+    /// Whether OpenGL is asked to draw a card.
+    pub fn wants_opengl(self) -> bool {
+        self != Self::Software
     }
 
     /// What draws a card, `OpenGl` or `Software`, where the window
-    /// has OpenGL 3 or OpenGL ES 3.0 (`window_gl`) or hasn't, in a run
-    /// that is `deterministic` or not.
-    pub fn resolve(self, window_gl: bool, deterministic: bool) -> Self {
-        if window_gl && self.wants_opengl(deterministic) {
+    /// has OpenGL 3 or OpenGL ES 3.0 (`window_gl`) or hasn't.
+    pub fn resolve(self, window_gl: bool) -> Self {
+        if window_gl && self.wants_opengl() {
             Self::OpenGl
         } else {
             Self::Software

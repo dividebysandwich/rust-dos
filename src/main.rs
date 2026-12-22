@@ -2994,7 +2994,7 @@ fn main() -> Result<ExitCode, String> {
         } else {
             Zone::FrameCompose
         });
-        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer(), det.is_some());
+        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer());
         // What the GPU was given of the program's drawing since the last
         // frame comes with the time that the machine ran, not with the
         // picture.
@@ -3014,12 +3014,8 @@ fn main() -> Result<ExitCode, String> {
         let toadforce_gl = display.show_toadforce(&mut cpu.bus, !toadforce_memory);
         cpu.bus.sync_display();
         cpu.bus.host_frames.lap(Phase::Video);
-        let voodoo_gl = display.run_voodoo(
-            &mut cpu.bus,
-            settings.voodoo_renderer(),
-            &settings.voodoo,
-            det.is_some(),
-        );
+        let voodoo_gl =
+            display.run_voodoo(&mut cpu.bus, settings.voodoo_renderer(), &settings.voodoo);
         cards_drew += cpu.bus.host_frames.lap(Phase::Video);
         if !voodoo_gl
             && !voodoo_picture

@@ -1,0 +1,271 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-11-22 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips",
+     "video.toadforce.commands"
+    ]
+   }
+  },
+  "toadforce-opengl": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips",
+     "video.toadforce.commands"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "f6446a994a9750534f2eef8d",
+     "label": "config-util",
+     "timeout_ms": 35000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "config-util",
+    "ms": 200,
+    "limit_ms": 40000
+   },
+   "shot": "config-util",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 540,
+     "y": 295
+    },
+    {
+     "type": "wait_frame",
+     "hash": "b21c46a4fc214cd07b7dc3a6",
+     "label": "eula",
+     "timeout_ms": 10000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 200,
+    "limit_ms": 50000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 245,
+     "y": 495
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 10000,
+    "limit_ms": 80000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "Escape",
+     "action": "press",
+     "hold_ms": 100
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 16000,
+    "limit_ms": 92000
+   },
+   "shot": "create-pilot",
+   "input": [
+    {
+     "type": "key",
+     "key": "a",
+     "action": "press",
+     "hold_ms": 100
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 17000,
+    "limit_ms": 94000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 245,
+     "y": 410
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 20600,
+    "limit_ms": 101200
+   },
+   "shot": "roster",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 683,
+     "y": 528
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 24200,
+    "limit_ms": 108400
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 402,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 28000,
+    "limit_ms": 116000
+   },
+   "shot": "instant-action",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 695,
+     "y": 572
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 86000,
+    "limit_ms": 232000
+   },
+   "shot": "cockpit"
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 96000,
+    "limit_ms": 252000
+   },
+   "shot": "quiet",
+   "input": [
+    {
+     "type": "key",
+     "key": "0",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 116000,
+    "limit_ms": 292000
+   },
+   "shot": "arrive",
+   "input": [
+    {
+     "type": "key",
+     "key": "1",
+     "action": "press",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 131000,
+    "limit_ms": 322000
+   },
+   "shot": "fight-1"
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 146000,
+    "limit_ms": 352000
+   },
+   "shot": "fight-2",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 147000,
+    "limit_ms": 354000
+   },
+   "shot": "end"
+  }
+ ]
+}

@@ -238,8 +238,21 @@ CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
 keeps a camera and a weak link to the device wrapper. The DLL's
 viewport list lets the last device release clear just that wrapper's
 links. The viewport interfaces share one reference count and one
-application value. Drawing still reports missing calls. See
-`fixtures/probe-d3drm-device` and `fixtures/probe-d3drm-viewport`.
+application value. See `fixtures/probe-d3drm-device` and
+`fixtures/probe-d3drm-viewport`.
+
+A mesh or a texture is a block of interfaces in guest memory. Its
+reference count, groups, vertices and callbacks are host state
+(`d3drm/visual.rs`). When its last reference goes, a task runs the
+program's destroy callbacks before the block is freed. A viewport's
+Render (`d3drm/render.rs`) lights the vertices itself and draws the
+groups through the program's immediate-mode device, whose transforms,
+viewport and texture it puts back, which is rust-dos's choice. The render
+states stay as the probe's log has them. A texture's pixels go into a
+DirectDraw surface when it is first drawn, after Changed, and when the
+texture quality starts or stops to want mipmaps. Fog, materials, Pick and
+update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes` and `fixtures/probe-d3drm-render`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
@@ -532,20 +545,24 @@ against that DLL's results in `undname_vc6.txt`).
   Ordinal 4234 exports the same map that a stock CDialog returns
   from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
 
-  Both kinds of dialog subclass their window at WM_INITDIALOG. From then
-  on the object's WindowProc sees each message before DefDlgProc. Earlier
-  messages, such as WM_CREATE, pass the object by. WM_COMMAND goes to
-  virtual OnCommand. It offers the notification to the control's
-  OnChildNotify, then calls virtual OnCmdMsg with the command.
-  CDialog::OnCmdMsg passes a command with an ID from 8000h to EFFFh that
-  its own maps lack to the parent or owner, then to the application, whose
-  stock map has ID_APP_EXIT, or on a worker thread to the object that
-  AfxBeginThread returned. The control's notifications are dropped while
-  UpdateData runs, and a menu command that its update handler disables
-  doesn't run. Colors, scrolling, and the messages of owner-drawn items
-  also go to the control first (`mfc42/messages.rs`). PostNcDestroy is
-  called last, once the object no longer holds a window. See
-  `fixtures/probe-mfc42-routing` and `fixtures/probe-mfc42-commands`.
+  CreateEx and both kinds of dialog attach the object in a CBT hook,
+  before the window's first message (`mfc42/windows.rs`). From then on the
+  object's WindowProc gives each message to virtual OnWndMsg, and what
+  that doesn't handle to virtual DefWindowProc, which calls the window's
+  former procedure. The modal loop is still USER32's, so ContinueModal
+  isn't asked. WM_NOTIFY goes to virtual OnNotify, which offers it to the
+  control and then calls OnCmdMsg. WM_COMMAND goes to virtual OnCommand.
+  It offers the notification to the control's OnChildNotify, then calls
+  virtual OnCmdMsg with the command. CDialog::OnCmdMsg passes a command
+  with an ID from 8000h to EFFFh that its own maps lack to the parent or
+  owner, then to the application, whose stock map has ID_APP_EXIT, or on a
+  worker thread to the object that AfxBeginThread returned. The control's
+  notifications are dropped while UpdateData runs, and a menu command that
+  its update handler disables doesn't run. Colors, scrolling, and the
+  messages of owner-drawn items also go to the control first
+  (`mfc42/messages.rs`). PostNcDestroy is called last, once the object no
+  longer holds a window. See `fixtures/probe-mfc42-routing`,
+  `fixtures/probe-mfc42-commands` and `fixtures/probe-mfc42-window-slots`.
 
   SetWindowPos accepts the four z-order objects exported by ordinal,
   including the one LEGO Island uses to size its configuration dialog.
