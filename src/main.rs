@@ -2995,8 +2995,9 @@ fn main() -> Result<ExitCode, String> {
             Zone::FrameCompose
         });
         display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer(), det.is_some());
-        // What the program drew since the last frame comes with the time
-        // that the machine ran, not with the picture.
+        // What the GPU was given of the program's drawing since the last
+        // frame comes with the time that the machine ran, not with the
+        // picture.
         let mut cards_drew = cpu.bus.host_frames.lap(Phase::Video);
         // A ToadForce's picture from the OpenGL renderer's own copy of
         // the surface shown, with nothing read back, unless something

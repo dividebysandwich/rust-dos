@@ -960,12 +960,9 @@ impl HostCost {
 
     /// Whether the host is behind however few batches it runs: with ones
     /// of `MAX_LAG`, which spread what each costs as far as it goes,
-    /// running still takes longer than real time. Half a second's frames
-    /// or more tell.
+    /// running still takes longer than real time.
     fn too_slow(&self) -> bool {
-        let ran: Duration = self.frames.iter().map(|f| f.ran).sum();
-        ran >= Duration::from_millis(500)
-            && self.running + self.batch.as_secs_f64() / MAX_LAG.as_secs_f64() > 1.0
+        self.running + self.batch.as_secs_f64() / MAX_LAG.as_secs_f64() > 1.0
     }
 }
 
@@ -3560,7 +3557,7 @@ mod tests {
 
     #[test]
     fn a_host_that_keeps_up_runs_as_before() {
-        // With time to spare, and only just: from 0.96 on it keeps up by
+        // With time to spare, and only just: from 0.95 on it keeps up by
         // showing fewer pictures, which it has to go on with.
         let costs: [fn(f64) -> f64; 5] = [|_| 0.3, |_| 0.9, |_| 0.95, |_| 0.965, |_| 0.975];
         for (n, cost) in costs.into_iter().enumerate() {
@@ -3586,7 +3583,8 @@ mod tests {
         // not with a picture for each frame.
         let host = MadeUp {
             cost: |at| if at < 2.0 { 1.3 } else { 0.975 },
-            picture: Duration::from_micros(600),
+            batch: Duration::from_micros(500),
+            picture: Duration::from_micros(400),
             ..MadeUp::default()
         };
         let now = host.run(true);
