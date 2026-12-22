@@ -17,9 +17,9 @@ const IDENTITY: Matrix = [
     0., 0., 0., 1.,
 ];
 
-// Windows adds up each entry on the x87 and rounds only the sum. With
-// that, the detached matrices of the probe come out bit for bit but
-// for the sign of one zero.
+// Windows rounds only the sum of each entry. With that, the detached
+// matrices of the probe come out bit for bit but for the sign of one
+// zero.
 fn product(a: Matrix, b: Matrix) -> Matrix {
     std::array::from_fn(|i| {
         let term = |k: usize| f64::from(a[(i & !3) + k]) * f64::from(b[(i & 3) + 4 * k]);

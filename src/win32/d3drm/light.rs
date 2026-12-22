@@ -152,7 +152,11 @@ pub(super) fn reach(cpu: &mut Cpu) {
     let mut seen = std::collections::HashSet::new();
     while cpu.bus.guest_probe(link, 4, true) {
         let light = cpu.bus.guest_read_32(link);
-        if light == 0 || !seen.insert(light) || !cpu.bus.guest_probe(light, SIZE as usize, true) {
+        if light == 0
+            || !seen.insert(light)
+            || object(cpu, light) != Some(light)
+            || !cpu.bus.guest_probe(light, SIZE as usize, true)
+        {
             break;
         }
         let root = cpu.bus.guest_read_32(light + ROOT);

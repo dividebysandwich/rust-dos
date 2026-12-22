@@ -196,9 +196,9 @@ through Frame, Frame2 and Frame3 with a null reference.
 - A child that outlives its parent gets a new local matrix: its world
   matrix times the inverse of the parent's, or its world matrix alone
   after a collapsed parent, which leaves the child flat. The next
-  BEFORE or AFTER starts from that one. Computing each sum in extended
-  precision and rounding it to a single gives the three detached local
-  matrices in these logs bit for bit, but for the sign of one zero.
+  BEFORE or AFTER starts from that one. Rounding only the sum of each
+  entry gives the three detached local matrices in these logs bit for
+  bit, but for the sign of one zero.
 
 For a restore check, add `/DFRAME_RESTORE` to the basic transform
 build. The first run through the helper waits ten seconds before the

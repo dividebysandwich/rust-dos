@@ -171,8 +171,13 @@ fn reach(cpu: &mut Cpu, base: u32) -> bool {
         }
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
+        // Follow only the links that release does: a program that
+        // released a child once too often leaves one to a freed block.
         let mut child = cpu.bus.guest_read_32(node + CHILD);
-        while child != 0 && !seen.contains(&child) && !cpu.bus.guest_faulted() {
+        while child != 0
+            && !seen.contains(&child)
+            && cpu.bus.guest_read_32(child + PARENT) == node
+        {
             pending.push(child);
             child = cpu.bus.guest_read_32(child + NEXT);
         }

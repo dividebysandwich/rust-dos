@@ -1194,7 +1194,7 @@ fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Bring in what the release of a root's first interface touches
 /// (`frame::reach`): it and its two newer ones.
 fn reach(cpu: &mut Cpu, first: u32) {
-    if cpu.bus.guest_probe(first, STRIDE as usize, true) {
+    if root(cpu, first) == Some(first) && cpu.bus.guest_probe(first, STRIDE as usize, true) {
         let pair = cpu.bus.guest_read_32(first + 4);
         if pair != 0 {
             cpu.bus.guest_probe(pair, 2 * STRIDE as usize, true);
