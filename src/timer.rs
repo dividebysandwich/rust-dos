@@ -3449,11 +3449,13 @@ mod tests {
         assert!(next >= late);
     }
 
+    /// What it takes a host to run an emulated second, in seconds, after so
+    /// many of its own.
+    type Cost = fn(f64) -> f64;
+
     /// A made-up host for a machine at a fixed speed (`run`).
     struct MadeUp {
-        /// What it takes to run an emulated second, in seconds, after so
-        /// many of its own.
-        cost: fn(f64) -> f64,
+        cost: Cost,
         /// For each batch: the work before its picture, and the picture.
         batch: Duration,
         picture: Duration,
@@ -3538,8 +3540,7 @@ mod tests {
     #[test]
     fn a_host_always_behind_shows_each_frame_it_runs() {
         // A few percent behind, far behind, and with dearer pictures.
-        let costs: [(fn(f64) -> f64, u64); 3] =
-            [(|_| 1.02, 400), (|_| 1.4, 400), (|_| 1.02, 600)];
+        let costs: [(Cost, u64); 3] = [(|_| 1.02, 400), (|_| 1.4, 400), (|_| 1.02, 600)];
         for (n, (cost, picture)) in costs.into_iter().enumerate() {
             let host = MadeUp {
                 cost,
@@ -3559,7 +3560,7 @@ mod tests {
     fn a_host_that_keeps_up_runs_as_before() {
         // With time to spare, and only just: from 0.95 on it keeps up by
         // showing fewer pictures, which it has to go on with.
-        let costs: [fn(f64) -> f64; 5] = [|_| 0.3, |_| 0.9, |_| 0.95, |_| 0.965, |_| 0.975];
+        let costs: [Cost; 5] = [|_| 0.3, |_| 0.9, |_| 0.95, |_| 0.965, |_| 0.975];
         for (n, cost) in costs.into_iter().enumerate() {
             for hiccups in [&[][..], &[5.0], &[4.0, 4.3, 7.0, 9.5, 12.0]] {
                 let host = MadeUp {
