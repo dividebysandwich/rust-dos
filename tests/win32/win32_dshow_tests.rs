@@ -2226,6 +2226,8 @@ const WINDOW_IMPORTS: &[(&str, &[&str])] = &[
             "GetCursor",
             "SendMessageA",
             "keybd_event",
+            "GetKeyState",
+            "SetForegroundWindow",
         ],
     ),
 ];
@@ -2240,6 +2242,8 @@ const DISPATCH_MESSAGE: usize = 12;
 const GET_CURSOR: usize = 13;
 const SEND_MESSAGE: usize = 14;
 const KEYBD_EVENT: usize = 15;
+const GET_KEY_STATE: usize = 16;
+const SET_FOREGROUND_WINDOW: usize = 17;
 
 const IID_IVIDEO_WINDOW: [u8; 16] = quartz(0x56A8_68B4);
 const IID_IBASIC_VIDEO: [u8; 16] = quartz(0x56A8_68B5);
@@ -2265,6 +2269,7 @@ const WINDOW_PUT_FULL_SCREEN_MODE: i32 = 144;
 const WINDOW_SET_WINDOW_POSITION: i32 = 156;
 const WINDOW_GET_WINDOW_POSITION: i32 = 160;
 const WINDOW_GET_RESTORE_POSITION: i32 = 172;
+const VIDEO_GET_DESTINATION: i32 = 128;
 const VIDEO_GET_VIDEO_SIZE: i32 = 136;
 
 const OATRUE: u32 = 0xFFFF_FFFF;
@@ -2423,6 +2428,16 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 48, get_size, &args, S_OK)?;
         check(a, l, fail, 49, VALUE, 32)?;
         check(a, l, fail, 50, VALUE + 4, 32)?;
+        // The square picture is as high as the screen, in its middle.
+        let get_dest = (BASIC_VIDEO, VIDEO_GET_DESTINATION);
+        method(a, l, fail, 60, get_dest, &rect, S_OK)?;
+        check(a, l, fail, 61, RECT + 4, 0)?;
+        for (step, k) in [(62, 2), (63, 3)] {
+            a.mov(eax, dword_ptr(l.at(RECT + 4 * k)))?;
+            a.mov(ebx, step)?;
+            a.cmp(eax, dword_ptr(l.at(SCREEN + 4)))?;
+            a.jne(fail)?;
+        }
 
         // The pointer is hidden, and stays so as the mouse moves.
         call(a, l, fail, 43, GET_CURSOR, &[], 0)?;
@@ -2495,10 +2510,13 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
 }
 
 /// A film that covers the screen, for a program whose loop takes only its
-/// own window's messages: a key reaches the drain all the same. WM_CLOSE,
-/// as Alt+F4 sends it, ends full-screen mode and then hides the window,
-/// with EC_USERABORT, and the window stays (cases L to O of
-/// fixtures/probe-dshow-full-screen).
+/// own window's messages: a key reaches the drain all the same, and
+/// GetKeyState doesn't see it, since the film has no owner. The program's
+/// window brought in front ends full-screen mode, with EC_FULLSCREEN_LOST.
+/// WM_CLOSE, as Alt+F4 sends it, ends the mode too, and then hides the
+/// window, with EC_USERABORT, and the window stays. WaitForCompletion
+/// ends with EC_USERABORT, unless it has no time to wait (cases L to N, S
+/// to W and Y of fixtures/probe-dshow-full-screen).
 #[test]
 fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
     const WM_CLOSE: u32 = 0x0010;
@@ -2543,6 +2561,21 @@ fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
         let args = [Ptr(MSG), Val(OWNER), Imm(WM_KEYDOWN), Imm(WM_KEYDOWN)];
         call(a, l, fail, 8, GET_MESSAGE, &args, 1)?;
         check(a, l, fail, 9, MSG + 8, 0x20)?;
+        call(a, l, fail, 40, GET_KEY_STATE, &[Imm(0x20)], 0)?;
+
+        // Another window in front: the mode is lost. The message that
+        // ends it is the class's own.
+        let args = [Val(OWNER)];
+        call(a, l, fail, 41, SET_FOREGROUND_WINDOW, &args, 1)?;
+        let args = [Ptr(MSG), Val(MOVIE), Imm(0x400), Imm(0x7FFF)];
+        call(a, l, fail, 42, GET_MESSAGE, &args, 1)?;
+        push(a, l, &[Ptr(MSG)])?;
+        a.call(l.import(DISPATCH_MESSAGE))?;
+        let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
+        method(a, l, fail, 43, (EVENT, EVENT_GET_EVENT), &args, S_OK)?;
+        check(a, l, fail, 44, COUNT, 0x12)?;
+        method(a, l, fail, 45, put_mode, &[Imm(0)], S_FALSE)?;
+        method(a, l, fail, 46, put_mode, &[Imm(OATRUE)], S_OK)?;
 
         // Closed twice: out of full-screen mode, then hidden.
         let events: [&[u32]; 2] = [&[2, 0x12], &[2]];
@@ -2568,6 +2601,18 @@ fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
         }
         let args = [Val(MOVIE), Ptr(RECT)];
         call(a, l, fail, 30, GET_WINDOW_RECT, &args, 1)?;
+
+        // Closed while the graph runs: a wait ends with that.
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 31, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 32, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+        call(a, l, fail, 33, SEND_MESSAGE, &args, 0)?;
+        let wait = (EVENT, EVENT_WAIT_FOR_COMPLETION);
+        let abort = 0x8000_4004;
+        method(a, l, fail, 34, wait, &[Imm(0), Ptr(COUNT)], abort)?;
+        method(a, l, fail, 35, wait, &[Imm(1500), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 36, COUNT, 2)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("full-screen-close", exe, &[("CLIP.AVI", clip())]);

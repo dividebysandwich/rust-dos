@@ -42,6 +42,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     /* DefWindowProc would wait for a button to go up. */
     if (full_log && m > WM_NCMOUSEMOVE && m <= WM_NCMBUTTONDBLCLK)
         return 0;
+    if (m == WM_CLOSE)
+        return 0;
     if (m == WM_ACTIVATE && seen_len < (int)sizeof seen - 16)
         seen_len += wsprintfA(seen + seen_len, "(%d)", LOWORD(wp));
     return DefWindowProcA(h, m, wp, lp);
@@ -144,6 +146,8 @@ static void pointer(void)
             c.hCursor == LoadCursorA(0, (LPCSTR)IDC_ARROW));
 }
 
+static const WCHAR *film = L"C:\\DSFULL\\TEST.AVI";
+
 static void open(const char *name)
 {
     HRESULT hr;
@@ -161,7 +165,7 @@ static void open(const char *name)
     IGraphBuilder_QueryInterface(graph, &IID_IMediaControl, (void **)&control);
     IGraphBuilder_QueryInterface(graph, &IID_IMediaEventEx, (void **)&events);
     IGraphBuilder_QueryInterface(graph, &IID_IVideoWindow, (void **)&video);
-    hr = IGraphBuilder_RenderFile(graph, L"C:\\DSFULL\\TEST.AVI", 0);
+    hr = IGraphBuilder_RenderFile(graph, film, 0);
     put("  RenderFile %X\r\n", hr);
 }
 
@@ -404,6 +408,294 @@ static void only_main(void)
     seen_len = 0;
 }
 
+/* Takes the messages of the program's window only, for `ms`, and logs
+   them with their parameters. */
+static void main_only(const char *what, DWORD ms)
+{
+    DWORD t, w;
+    MSG m;
+    for (t = GetTickCount(); GetTickCount() - t < ms; Sleep(5))
+        while (PeekMessageA(&m, main_window, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&m);
+            DispatchMessageA(&m);
+        }
+    put("    %s:", what);
+    WriteFile(log, seen, seen_len, &w, 0);
+    put("\r\n      key state A %04X shift %04X button %04X\r\n", (WORD)GetKeyState('A'),
+        (WORD)GetKeyState(VK_SHIFT), (WORD)GetKeyState(VK_LBUTTON));
+    seen_len = 0;
+}
+
+/* Keys, moves and clicks of the devices, one at a time. */
+static void devices(void)
+{
+    main_only("before", 300);
+    full_log = 1;
+    keybd_event('A', 0x1E, 0, 0);
+    main_only("A down", 200);
+    keybd_event('A', 0x1E, KEYEVENTF_KEYUP, 0);
+    main_only("A up", 200);
+    keybd_event(VK_SHIFT, 0x2A, 0, 0);
+    main_only("shift down", 200);
+    keybd_event('A', 0x1E, 0, 0);
+    main_only("A down", 200);
+    keybd_event('A', 0x1E, KEYEVENTF_KEYUP, 0);
+    keybd_event(VK_SHIFT, 0x2A, KEYEVENTF_KEYUP, 0);
+    main_only("both up", 200);
+    SetCursorPos(150, 150);
+    main_only("moved", 200);
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    main_only("button down", 200);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    main_only("button up", 200);
+    full_log = 0;
+    pump(300);
+    state("after the devices");
+}
+
+static void drain(void)
+{
+    put("  put_MessageDrain %X\r\n", IVideoWindow_put_MessageDrain(video, (OAHWND)main_window));
+}
+
+static void events_now(void)
+{
+    long code, a, b;
+    OAFilterState running = 9;
+    while (IMediaEventEx_GetEvent(events, &code, &a, &b, 0) == S_OK)
+        put("    event %X (%X, %d)\r\n", code, a, !!b);
+    IMediaControl_GetState(control, 0, &running);
+    put("    graph state %d\r\n", running);
+}
+
+static HWND film_window(void)
+{
+    renderer = 0;
+    EnumWindows(find, 0);
+    EnumChildWindows(main_window, find, 0);
+    return renderer;
+}
+
+static void wait_closed(DWORD timeout)
+{
+    long code = 0, state_code;
+    HRESULT hr;
+    DWORD t;
+    run();
+    PostMessageA(film_window(), WM_CLOSE, 0, 0);
+    pump(300);
+    t = GetTickCount();
+    hr = IMediaEventEx_WaitForCompletion(events, timeout, &code);
+    put("    WaitForCompletion(%d) %X code %X, waited over 200 ms: %d\r\n", timeout, hr, code,
+        GetTickCount() - t > 200);
+    events_now();
+    (void)state_code;
+}
+
+/* The destination rectangle, and the screen's pixels at the top, a sixth
+   down and in the middle: whether each has the film's green. */
+static void picture(const char *what)
+{
+    IBasicVideo *basic = 0;
+    long a = -1, b = -1, c = -1, d = -1;
+    HDC dc = GetDC(0);
+    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+    IGraphBuilder_QueryInterface(graph, &IID_IBasicVideo, (void **)&basic);
+    IBasicVideo_GetDestinationPosition(basic, &a, &b, &c, &d);
+    put("    %s: destination %d,%d,%d,%d default %X", what, a, b, c, d,
+        IBasicVideo_IsUsingDefaultDestination(basic));
+    IBasicVideo_Release(basic);
+    put(" film at the top %d, a tenth down %d, middle %d, left edge %d\r\n",
+        GetGValue(GetPixel(dc, w / 2, 3)) > 0x20, GetGValue(GetPixel(dc, w / 2, h / 10)) > 0x20,
+        GetGValue(GetPixel(dc, w / 2, h / 2)) > 0x20, GetGValue(GetPixel(dc, 3, h / 2)) > 0x20);
+    ReleaseDC(0, dc);
+}
+
+static void destination(long x, long y, long w, long h)
+{
+    IBasicVideo *basic = 0;
+    IGraphBuilder_QueryInterface(graph, &IID_IBasicVideo, (void **)&basic);
+    put("    SetDestinationPosition %X\r\n",
+        IBasicVideo_SetDestinationPosition(basic, x, y, w, h));
+    IBasicVideo_Release(basic);
+}
+
+static void front(HCURSOR cursor)
+{
+    SetClassLongA(main_window, GCL_HCURSOR, (LONG)cursor);
+    SetForegroundWindow(main_window);
+    SetCursorPos(320, 240);
+    pump(500);
+    state("before");
+}
+
+static void screen(int w, int h)
+{
+    static DEVMODEA mode;
+    mode.dmSize = sizeof mode;
+    mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+    mode.dmPelsWidth = w;
+    mode.dmPelsHeight = h;
+    put("  ChangeDisplaySettings(%d, %d) %d\r\n", w, h, ChangeDisplaySettingsA(&mode, 0));
+    pump(1000);
+}
+
+static void more(void)
+{
+    int i;
+
+    open("P: released full-screen, the program's window in front, no class cursor");
+    front(0);
+    owner();
+    full(OATRUE);
+    run();
+    release();
+    SetCursorPos(330, 250);
+    pump(300);
+    state("the mouse moved");
+
+    open("Q: as P, with the arrow as the class cursor");
+    front(LoadCursorA(0, (LPCSTR)IDC_ARROW));
+    owner();
+    full(OATRUE);
+    run();
+    release();
+
+    open("R: as Q, full-screen turned off instead");
+    front(LoadCursorA(0, (LPCSTR)IDC_ARROW));
+    owner();
+    full(OATRUE);
+    run();
+    full(OAFALSE);
+    state("full-screen off");
+    release();
+    SetClassLongA(main_window, GCL_HCURSOR, 0);
+
+    open("S: owner and drain, full-screen, devices, a loop for main's messages only");
+    owner();
+    full(OATRUE);
+    run();
+    devices();
+    release();
+
+    open("T: no owner, a drain, full-screen, the same");
+    drain();
+    full(OATRUE);
+    run();
+    devices();
+    release();
+
+    open("U: owner and drain, not full-screen, the pointer over the film, the same");
+    owner();
+    run();
+    devices();
+    release();
+
+    open("V: WaitForCompletion after WM_CLOSE, not full-screen");
+    wait_closed(0);
+    release();
+    open("V: the same, 1500 ms");
+    wait_closed(1500);
+    release();
+    open("V: the same, full-screen");
+    full(OATRUE);
+    wait_closed(0);
+    release();
+
+    open("W: full-screen, the program's window brought in front");
+    owner();
+    full(OATRUE);
+    run();
+    put("  SetForegroundWindow %d\r\n", SetForegroundWindow(main_window));
+    pump(500);
+    state("main in front");
+    events_now();
+    full(OAFALSE);
+    release();
+
+    open("X: WM_CLOSE sent, owner, not full-screen");
+    owner();
+    run();
+    put("  sent %d\r\n", SendMessageA(film_window(), WM_CLOSE, 0, 0));
+    pump(300);
+    state("closed");
+    events_now();
+    release();
+
+    open("Y: Alt+F4, no drain, full-screen");
+    full(OATRUE);
+    run();
+    for (i = 0; i < 2; i++) {
+        keybd_event(VK_MENU, 0x38, 0, 0);
+        keybd_event(VK_F4, 0x3E, 0, 0);
+        keybd_event(VK_F4, 0x3E, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_MENU, 0x38, KEYEVENTF_KEYUP, 0);
+        pump(500);
+        state("Alt+F4");
+        events_now();
+        release();
+        if (i)
+            break;
+        open("Y: Alt+F4, owner and drain, full-screen");
+        owner();
+        full(OATRUE);
+        run();
+    }
+
+    film = L"C:\\DSFULL\\WIDE.AVI";
+    open("Z: a film of 320x176 with a destination rectangle set");
+    run();
+    destination(10, 20, 100, 50);
+    picture("windowed");
+    full(OATRUE);
+    pump(200);
+    picture("full-screen");
+    full(OAFALSE);
+    pump(200);
+    picture("full-screen off");
+    release();
+    open("Z: the same with the default rectangle");
+    run();
+    picture("windowed");
+    full(OATRUE);
+    pump(200);
+    picture("full-screen");
+    destination(100, 100, 200, 100);
+    pump(200);
+    picture("a rectangle set");
+    full(OAFALSE);
+    pump(200);
+    picture("full-screen off");
+    release();
+    film = L"C:\\DSFULL\\TEST.AVI";
+
+    open("AA: at 800x600, full-screen, no owner");
+    screen(800, 600);
+    state("800x600");
+    full(OATRUE);
+    run();
+    state("running");
+    full(OAFALSE);
+    state("full-screen off");
+    release();
+    screen(640, 480);
+
+    /* Last: the film's window may take the press for its frame. */
+    open("AB: no owner, a drain, the frame's messages");
+    drain();
+    run();
+    film_window();
+    full_log = 1;
+    PostMessageA(renderer, WM_NCLBUTTONDOWN, HTCLOSE, 0x00020003);
+    PostMessageA(renderer, WM_NCLBUTTONUP, HTCLOSE, 0x00020003);
+    main_only("close box", 300);
+    PostMessageA(renderer, WM_NCLBUTTONDBLCLK, HTCAPTION, 0x00020003);
+    main_only("caption, double click", 300);
+    full_log = 0;
+    put("    shown %d zoomed %d\r\n", !!IsWindowVisible(renderer), !!IsZoomed(renderer));
+    events_now();
+}
+
 void start(void)
 {
     WNDCLASSA wc = {0};
@@ -581,6 +873,8 @@ void start(void)
     run();
     only_main();
     release();
+
+    more();
 
     put("done\r\n");
     CloseHandle(log);

@@ -240,8 +240,17 @@ pub(super) fn close_player(cpu: &mut Cpu, id: u32) {
     if let Some(i) = mci::graph_device(cpu, id) {
         mci::close_device(cpu, i);
     }
+    drop_mode(cpu, id);
+}
+
+/// Full-screen mode ends as the renderer's window goes, which hid the
+/// mouse pointer. For a video window without an owner the arrow shows.
+/// One with an owner shares its thread's cursor, which stays hidden until
+/// a window with a class cursor under it sets one (Windows 98 SE, cases
+/// O, P, Q and T of fixtures/probe-dshow-full-screen).
+fn drop_mode(cpu: &mut Cpu, id: u32) {
     let mode = graph(cpu, id).and_then(|g| g.full_screen.take());
-    if mode.is_some_and(|s| s.on) {
+    if mode.is_some_and(|s| s.on && s.owner == 0) {
         show_pointer(cpu);
     }
 }
@@ -268,6 +277,7 @@ pub(super) fn show_pointer(cpu: &mut Cpu) {
 /// window gone.
 pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let window = mci::graph_device(cpu, id).map_or(0, |i| own(cpu, i));
+    drop_mode(cpu, id);
     if window != 0
         && user32::user(cpu).is_window(window)
         && call(cpu, "DestroyWindow", &[window], &[]).is_err()
@@ -928,13 +938,18 @@ fn wait_completion(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
         }
         return wait_for(cpu, id, timeout, |_| {});
     }
-    if let Some(k) = g.events.iter().position(|e| e.0 == EC_COMPLETE) {
+    // WM_CLOSE to the video window ends a wait too, but a call with no
+    // time to wait leaves its event in the queue (Windows 98 SE, case V
+    // of fixtures/probe-dshow-full-screen).
+    let ends = |e: u32| e == EC_COMPLETE || e == EC_USERABORT && timeout != 0;
+    if let Some(k) = g.events.iter().position(|e| ends(e.0)) {
+        let end = g.events[k].0;
         g.events.drain(..=k);
         let (empty, event) = (g.events.is_empty(), g.event.1);
         if empty {
             super::reset_event(cpu, event);
         }
-        cpu.bus.guest_write_32(code, EC_COMPLETE);
+        cpu.bus.guest_write_32(code, end);
         return Some(S_OK);
     }
     wait_for(cpu, id, timeout, |cpu| {
@@ -1848,31 +1863,34 @@ pub fn covers_screen(cpu: &mut Cpu, id: u32) -> bool {
 }
 
 /// The message drain of the graph whose renderer's window is `hwnd`,
-/// when its video covers the screen; 0 otherwise.
-pub fn covering_drain(cpu: &mut Cpu, hwnd: u32) -> u32 {
+/// when its video covers the screen, and whether that window had an owner
+/// before; None otherwise.
+pub fn covering_drain(cpu: &mut Cpu, hwnd: u32) -> Option<(u32, bool)> {
     let ours = |o: &super::Object| match &o.kind {
-        Kind::Graph { g } if g.full_screen.as_ref().is_some_and(|s| s.on) => Some((o.id, g.drain)),
+        Kind::Graph { g } => {
+            let mode = g.full_screen.as_ref().filter(|s| s.on && g.drain != 0)?;
+            Some((o.id, (g.drain, mode.owner != 0)))
+        }
         _ => None,
     };
     let covering: Vec<_> = super::state(cpu).objects.iter().filter_map(ours).collect();
-    for (id, drain) in covering {
-        if mci::graph_device(cpu, id).is_some_and(|i| own(cpu, i) == hwnd) {
-            return drain;
-        }
-    }
-    0
+    covering
+        .into_iter()
+        .find(|&(id, _)| mci::graph_device(cpu, id).is_some_and(|i| own(cpu, i) == hwnd))
+        .map(|(_, drain)| drain)
 }
 
 /// IVideoWindow::put_FullScreenMode(this, on): the renderer's window
 /// covers the screen, a top-level WS_POPUP window at its top left corner
-/// with the display mode's size, and the picture is stretched over its
-/// client area. The window shows at once, whatever AutoShow and
+/// with the display mode's size, and the picture is as large as it fits
+/// there in its own shape. The window shows at once, whatever AutoShow and
 /// put_Visible asked for, before the graph runs, and is active in the
 /// foreground: the keyboard's messages reach the program through the
 /// message drain (`drained`). The mouse pointer is hidden, and stays so
 /// when the mouse moves. Turning the mode off gives the window back its
 /// style, owner, place and destination rectangle, leaves it shown, and
-/// shows the pointer. So Windows 98 SE does it
+/// shows the pointer. It also ends when another window is activated
+/// (`mode_lost`). So Windows 98 SE does it
 /// (fixtures/probe-dshow-full-screen). S_FALSE when the mode is already
 /// as asked.
 ///
@@ -1883,7 +1901,7 @@ pub fn covering_drain(cpu: &mut Cpu, hwnd: u32) -> u32 {
 pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, on) = (args[0], args[1] != OAFALSE);
     with_calls(cpu, |cpu| {
-        let (id, i, _) = renderer(cpu, this)?;
+        let (id, i, m) = renderer(cpu, this)?;
         let own = own(cpu, i);
         // Kept by the first run of the method; it is `on` once the
         // calls that make the window full-screen are made.
@@ -1917,7 +1935,9 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let args = [own, HWND_TOP, 0, 0, w as u32, h as u32, SWP_SHOWWINDOW];
             call(cpu, "SetWindowPos", &args, &[])?;
             call(cpu, "SetForegroundWindow", &[own], &[])?;
-            mci::device(cpu, i).video.dest = None;
+            let video = &mut mci::device(cpu, i).video;
+            video.dest = Some(fitted((w, h), (m.width, m.height)));
+            video.drawn = None;
             if let Some(s) = graph(cpu, id).and_then(|g| g.full_screen.as_mut()) {
                 s.on = true;
             }
@@ -1930,6 +1950,19 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         Ok(S_OK)
     })
+}
+
+/// The largest rectangle with the shape of a `film` in the middle of a
+/// `screen`: left, top, width and height.
+fn fitted(screen: (i32, i32), film: (u32, u32)) -> [i32; 4] {
+    let (w, h) = (i64::from(screen.0), i64::from(screen.1));
+    let (fw, fh) = (i64::from(film.0).max(1), i64::from(film.1).max(1));
+    let (dw, dh) = if w * fh <= h * fw {
+        (w, w * fh / fw)
+    } else {
+        (h * fw / fh, h)
+    };
+    [(w - dw) / 2, (h - dh) / 2, dw, dh].map(|v| v as i32)
 }
 
 /// Full-screen mode ends: the renderer's window `own` of the graph and
@@ -1953,11 +1986,26 @@ fn give_back(cpu: &mut Cpu, from: (u32, usize), own: u32, s: &FullScreen) -> Res
     Ok(())
 }
 
+/// Another window was activated while the film of the graph `id` covered
+/// the screen: full-screen mode ends, and EC_FULLSCREEN_LOST tells the
+/// program (Windows 98 SE, case W of fixtures/probe-dshow-full-screen).
+pub fn mode_lost(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    with_calls(cpu, |cpu| {
+        let mode = graph(cpu, id).and_then(|g| g.full_screen.clone());
+        if let (Some(s), Some(i)) = (mode, mci::graph_device(cpu, id)) {
+            let own = own(cpu, i);
+            give_back(cpu, (id, i), own, &s)?;
+            queue(cpu, id, EC_FULLSCREEN_LOST, 0, 0);
+        }
+        Ok(0)
+    })
+}
+
 /// WM_CLOSE came to the renderer's window of the graph `id`, such as
 /// Alt+F4's: the window stays, the graph goes on, and EC_USERABORT tells
 /// the program. Full-screen mode ends, with EC_FULLSCREEN_LOST too;
-/// otherwise the window is hidden. So Windows 98 SE does it (cases L, M
-/// and N of fixtures/probe-dshow-full-screen).
+/// otherwise the window is hidden. So Windows 98 SE does it (cases L to N,
+/// X and Y of fixtures/probe-dshow-full-screen).
 pub fn close_asked(cpu: &mut Cpu, id: u32) -> Option<u32> {
     with_calls(cpu, |cpu| {
         let Some(i) = mci::graph_device(cpu, id) else {

@@ -839,23 +839,31 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
     queue_input(cpu, tid, msg, QS_KEY);
 }
 
-/// The devices' key or button message `msg` goes to the thread `tid`'s
-/// queue. One for a DirectShow film that covers the screen goes to the
-/// film's message drain at once: on Windows the film's window has a
-/// thread of its own, which passes it on also while the program takes
-/// only its own window's messages, or none, and the program's key state
-/// doesn't change (case O of fixtures/probe-dshow-full-screen).
+/// The devices' message `msg` goes to the thread `tid`'s queue. One for a
+/// DirectShow film that covers the screen goes to the film's message
+/// drain at once: on Windows the film's window has a thread of its own,
+/// which passes it on also while the program takes only its own window's
+/// messages, or none. That thread shares its input state with the
+/// program's while the film's window has an owner, so GetKeyState follows
+/// only then (cases S and T of fixtures/probe-dshow-full-screen).
 fn queue_input(cpu: &mut Cpu, tid: u32, msg: Msg, bit: u32) {
-    let drain = match msg.message {
-        WM_MOUSEMOVE | WM_NCMOUSEMOVE => 0,
-        _ => crate::win32::dshow::graph::covering_drain(cpu, msg.hwnd),
-    };
-    if drain != 0 {
+    if let Some((drain, shared)) = crate::win32::dshow::graph::covering_drain(cpu, msg.hwnd) {
+        // The film's process took the input: a new program loses its
+        // permission to come in front, as with any key or button press
+        // (`push_input`, message::input_taken).
+        let pid = user(cpu).window(msg.hwnd).map_or(0, |w| w.pid);
+        let input = &mut user(cpu).input;
+        input.launched.clear();
+        input.last_input = pid;
+        if shared {
+            message_taken(user(cpu), &msg);
+        }
         message::post_message(cpu, &[drain, msg.message, msg.wparam, msg.lparam]);
         // The film's thread translates its keys, so the drain gets the
         // character too.
         if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
-            post_character(cpu, Msg { hwnd: drain, ..msg });
+            let keys = user(cpu).input.async_keys.clone();
+            post_character(cpu, Msg { hwnd: drain, ..msg }, &keys);
         }
         return;
     }
@@ -3562,14 +3570,14 @@ pub fn translate_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_KEYUP | WM_SYSKEYUP => return Some(TRUE),
         _ => return Some(FALSE),
     }
-    post_character(cpu, m);
+    let keys = user(cpu).input.keys.clone();
+    post_character(cpu, m, &keys);
     Some(TRUE)
 }
 
-/// Post the character that the key press `m` types, if it types one, to
-/// the window of `m`.
-fn post_character(cpu: &mut Cpu, m: Msg) {
-    let keys = user(cpu).input.keys.clone();
+/// Post the character that the key press `m` types with the key state
+/// `keys`, if it types one, to the window of `m`.
+fn post_character(cpu: &mut Cpu, m: Msg, keys: &[u8]) {
     let get = |v: usize| keys.get(v).copied().unwrap_or(0);
     let Some(c) = char_of(m.wparam as usize & 0xFF, &get) else {
         return;

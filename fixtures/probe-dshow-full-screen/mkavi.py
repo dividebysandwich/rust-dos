@@ -1,12 +1,14 @@
-"""Write TEST.AVI for dsfull.c: 20 uncompressed 320x240 frames at 10 fps.
+"""Write a film for dsfull.c: 20 uncompressed 320-pixel wide frames at
+10 fps, TEST.AVI with 240 lines and WIDE.AVI with 176.
 
-    python mkavi.py OUT.AVI
+    python mkavi.py OUT.AVI [LINES]
 """
 
 import struct
 import sys
 
-W, H, FRAMES, FPS = 320, 240, 20, 10
+W, FRAMES, FPS = 320, 20, 10
+H = int(sys.argv[2]) if len(sys.argv) > 2 else 240
 
 
 def chunk(tag, data):
