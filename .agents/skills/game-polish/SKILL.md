@@ -54,6 +54,10 @@ trusted and `docs/writing-tests.md` before running a suite test.
    `-boot` and operating-system boot commands from game configs. Use a
    separate Windows installation only as a reference system where
    `docs/real-behaviour.md` permits it.
+   For a Windows game with Direct3D or OpenGL drawing that runs on both
+   `svga_voodoo3` and `svga_toadforce`, choose the card from evidence,
+   as "A 3D game that both cards can run: compare them" in
+   `.claude/skills/game-polish/SKILL.md` says, and report the choice.
 4. If a Windows installer, launcher or game fails, follow “When a game
    doesn't run” in `CONFIGURATION.md`. Save relevant `[W32]` or
    `[W16]` lines and check whether a DOS stub ran. If

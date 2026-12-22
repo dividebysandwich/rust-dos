@@ -7105,6 +7105,39 @@ CFile_default_ctor
 CFile_Open
 CFont_CreatePointFont
 DeleteCFile
+ButtonClass
+BitmapClass
+CheckListBoxClass
+ComboBoxClass
+EditClass
+FontClass
+ListBoxClass
+ListCtrlClass
+PaletteClass
+RichEditCtrlClass
+ScrollBarClass
+SpinButtonCtrlClass
+StaticClass
+CCmdTarget_ctor
+CCmdTarget_GetCommandMap
+CCmdTarget_GetConnectionHook
+CCmdTarget_GetConnectionMap
+CCmdTarget_GetDispatchIID
+CCmdTarget_GetDispatchMap
+CCmdTarget_GetEventSinkMap
+CCmdTarget_GetExtraConnectionPoints
+CCmdTarget_GetInterfaceHook
+CCmdTarget_GetInterfaceMap
+CCmdTarget_GetTypeInfoCount
+CCmdTarget_GetTypeLib
+CCmdTarget_GetTypeLibCache
+CCmdTarget_IsInvokeAllowed
+CCmdTarget_OnCreateAggregates
+CCmdTarget_OnFinalRelease
+CWnd_OnFinalRelease
+CWnd_OnAmbientProperty
+CWnd_SetOccDialogInfo
+CDialog_SetOccDialogInfo
 CWnd_OnWndMsg
 CWnd_DefWindowProc
 CWnd_OnNotify
@@ -8922,3 +8955,17 @@ CFileException_class 40
 CArchiveException_class 48
 ExceptionTables 84
 CFileTable 92
+CBitmap_class 40
+CCheckListBox_class 40
+CComboBox_class 40
+CEdit_class 40
+CFont_class 40
+CListBox_class 40
+CListCtrl_class 40
+CPalette_class 40
+CRichEditCtrl_class 40
+CScrollBar_class 40
+CSpinButtonCtrl_class 40
+CStatic_class 40
+TargetMaps 172
+CCmdTargetTable 88

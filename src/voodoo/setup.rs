@@ -254,7 +254,7 @@ impl Voodoo {
             // Stippling in rotate mode goes on from pixel to pixel across
             // the triangle, and pixels right of the rows land in the next
             // row, which another worker draws: drawn here, whole.
-            self.flush();
+            self.flush_drawn_here();
             self.gpu_draws_here(&job);
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
@@ -363,7 +363,7 @@ impl Voodoo {
         let job = Job::Fastfill { st, dither, x0: sx, x1: ex, y0: sy, y1: ey };
         if spills {
             // Into the next rows' memory, which other workers draw.
-            self.flush();
+            self.flush_drawn_here();
             self.gpu_draws_here(&job);
             let mut stats = self.stats;
             job.run_all(&mut 0, &mut stats);
