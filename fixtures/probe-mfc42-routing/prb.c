@@ -143,6 +143,11 @@ static LRESULT __fastcall sig42(DWORD *self, DWORD unused, DWORD a) {
   note("  sig 42: %x", a);
   return 91;
 }
+/* ON_MESSAGE for one of the Win32 color messages. */
+static LRESULT __fastcall exact(DWORD *self, DWORD unused, WPARAM w, LPARAM l) {
+  note("  exact color");
+  return (LRESULT)blue;
+}
 static DWORD own[][6] = {
     {WM_COMMAND, 0, 507, 507, 12, p(click)},
     {WM_COMMAND, 0, 0x7ffe, 0x7ffe, 12, p(click)},
@@ -153,8 +158,11 @@ static DWORD own[][6] = {
     {WM_USER + 33, 0, 0, 0, 33, p(sig33)},
     {WM_USER + 35, 0, 0, 0, 35, p(sig35)},
     {WM_USER + 42, 0, 0, 0, 42, p(sig42)},
+    {WM_CTLCOLOREDIT, 0, 0, 0, 10, p(exact)},
     {0}};
-static DWORD inherited[][6] = {{WM_COMMAND, 0, 520, 523, 13, p(range)}, {0}};
+static DWORD inherited[][6] = {{WM_COMMAND, 0, 520, 523, 13, p(range)},
+                               {WM_CTLCOLORBTN, 0, 0, 0, 10, p(exact)},
+                               {0}};
 static DWORD child_own[][6] = {
     {0xBC00 + WM_COMMAND, BN_DOUBLECLICKED, 0, 0, 12, p(reflected)},
     {0xBC00 + WM_COMMAND, BN_PAINT, 0, 0, 35, p(reflected_ex)},
@@ -272,7 +280,7 @@ static void dispatch(char *name, UINT msg, WPARAM w, LPARAM l) {
   LRESULT r;
   note("%s", name);
   r = SendMessageA(target ? target : (HWND)dlg[8], msg, w, l);
-  if (msg == WM_CTLCOLORSTATIC || r == (LRESULT)blue)
+  if (msg == WM_CTLCOLORSTATIC || r == (LRESULT)blue || r == (LRESULT)red)
     r = r == (LRESULT)red ? 1 : r == (LRESULT)blue ? 2 : r ? 3 : 0;
   note("result=%d", r);
 }
@@ -289,10 +297,30 @@ static BOOL __fastcall box_init(DWORD *self) {
   return TRUE;
 }
 
+static DWORD app_map[2], no_entries[6];
+static DWORD WINAPI app_base(void) { return fn(4274); }
+static DWORD __fastcall get_app_map(DWORD *self) { return p(app_map); }
+static int ordinal(DWORD f) {
+  int i;
+  if (!f) return 0;
+  for (i = 256; i < 6900; i++)
+    if ((DWORD)GetProcAddress(mfc, MAKEINTRESOURCEA(i)) == f) return i;
+  return -1;
+}
+
+static LRESULT __fastcall MainProc(DWORD *self, DWORD unused, UINT msg,
+                                   WPARAM w, LPARAM l) {
+  if (msg == WM_CLOSE) {
+    note("  main window %x %x %x sent=%d", msg, w, l, InSendMessage());
+    return 0;
+  }
+  return call(fn(6374), self, 3, msg, w, l, 0);
+}
+
 static BOOL __fastcall init(DWORD *self) {
   static WORD ids[] = {0x7ffe, 0x7fff, 0x8000, 0x8001, 0xdfff, 0xe000,
                        0xefff, 0xf000, 0xffff};
-  DWORD i, r, result;
+  DWORD i, k, r, result, saved, stock_map, *entry;
   HWND h, other;
   HDC dc;
   MEASUREITEMSTRUCT mis;
@@ -305,6 +333,7 @@ static BOOL __fastcall init(DWORD *self) {
   child_maps[1] = p(child_own);
   box_maps[0] = p(dialog_map);
   box_maps[1] = p(box_own);
+  stock_map = methods[12];
   methods[5] = p(forward);
   red = CreateSolidBrush(RGB(255, 0, 0));
   blue = CreateSolidBrush(RGB(0, 0, 255));
@@ -371,6 +400,14 @@ static BOOL __fastcall init(DWORD *self) {
   own[2][0] = 0x7fff; /* the dialog's own entry no longer matches */
   ctl_mode = 1;
   dispatch("no entry", WM_CTLCOLORSTATIC, p(dc), p(button));
+  /* Entries for the message itself beside ON_WM_CTLCOLOR. MFC caches its
+     lookups, so these messages are sent once, with the maps unchanged. */
+  own[2][0] = WM_CTLCOLOR;
+  parent_ctl = 1;
+  dispatch("exact in the same map", WM_CTLCOLOREDIT, p(dc), p(button));
+  dispatch("exact in the base map", WM_CTLCOLORBTN, p(dc), p(button));
+  dispatch("no exact entry", WM_CTLCOLORLISTBOX, p(dc), p(button));
+  parent_ctl = 0;
   ReleaseDC(button, dc);
 
   note("== measure");
@@ -540,6 +577,53 @@ static BOOL __fastcall init(DWORD *self) {
     if (ords[i] == 2023 || ords[i] == 2024) note("compares %d", r);
     note("stock %d same=%d last=%d", ords[i], same, result);
   }
+
+  /* Commands that reach an application with MFC42's own OnCmdMsg. A query
+     finds the handler without a call. */
+  note("== application");
+  app_map[0] = p(app_base);
+  app_map[1] = p(no_entries);
+  r = call(stock_map, object, 0, 0, 0, 0, 0);
+  note("stock slot=%d map=%d", stock_map == fn(3401), r == fn(4274));
+  entry = (DWORD *)((DWORD *)fn(4274))[1];
+  for (i = 0; i < 16 && entry[4]; i++, entry += 6)
+    note("  entry %x %x %x %x %d #%d", entry[0], entry[1], entry[2], entry[3],
+         entry[4], ordinal(entry[5]));
+  methods[5] = fn(4424);
+  for (k = 0; k < 2; k++) {
+    methods[12] = k ? p(get_app_map) : stock_map;
+    for (i = 0; i < 7; i++) {
+      static DWORD ids[] = {0x8001, 0xe100, 0xe110, 0xe11f, 0xe120, 0xe141,
+                            0xefff};
+      DWORD info[2], last;
+      info[0] = info[1] = 0;
+      SetLastError(4242);
+      r = call(fn(4425), dlg, 4, ids[i], 0, 0, p(info));
+      last = GetLastError();
+      note("query %x=%d app=%d #%d last=%d", ids[i], r, info[0] == p(object),
+           ordinal(info[1]), last);
+    }
+    note("plain 8001=%d", call(fn(4425), dlg, 4, 0x8001, 0, 0, 0));
+  }
+  /* ID_APP_EXIT, with a main window (m_pMainWnd). */
+  target = CreateWindowA("STATIC", "Main", WS_POPUP, 0, 0, 90, 90, NULL, NULL,
+                         app, NULL);
+  call(fn(567), frame, 0, 0, 0, 0, 0);
+  copy(frame, framevt, 48);
+  framevt[40] = p(MainProc);
+  frame[0] = p(framevt);
+  call(fn(6242), frame, 1, p(target), 0, 0, 0);
+  saved = object[8];
+  object[8] = p(frame);
+  SetLastError(4242);
+  r = call(fn(4425), dlg, 4, 0xe141, 0, 0, 0);
+  k = GetLastError();
+  note("exit=%d last=%d alive=%d", r, k, IsWindow(target) != 0);
+  object[8] = saved;
+  call(fn(2446), frame, 0, 0, 0, 0, 0);
+  target = NULL;
+  methods[5] = p(forward);
+  methods[12] = stock_map;
 
   note("== destroy");
   call(fn(2446), dlg, 0, 0, 0, 0, 0);

@@ -7050,6 +7050,8 @@ CDC_SelectStockObject
 DeletePen
 CWnd_OnCompareItem
 CWnd_OnDeleteItem
+CWinApp_GetMessageMap
+CWinApp_OnAppExit
 CListBox_OnChildNotify
 CDragListBox_OnChildNotify
 CHeaderCtrl_OnChildNotify
@@ -8860,3 +8862,4 @@ CDynLinkLibrary_class 40
 DynLinkData 128
 CUIntArray_class 40
 CBrush_class 40
+CWinApp_messageMap 56

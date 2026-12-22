@@ -541,9 +541,10 @@ against that DLL's results in `undname_vc6.txt`).
   message handlers until PumpMessage sees WM_QUIT. The application and
   its windows can inspect messages before USER32 dispatches them. A
   creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
-  looks up handlers in the derived class's message map. The supported
-  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
-  chains, accelerator tables and tooltips are outside this subset.
+  looks up handlers in the derived class's message map, then in its base
+  classes' maps. `mapped_message` has the supported signatures. A handler
+  with another one ends the program with the signature's number.
+  Accelerator tables and tooltips are outside this subset.
 
   Nested window creation shares the thread's creation hook. Child
   centering uses parent client coordinates. The drawing wrappers expose

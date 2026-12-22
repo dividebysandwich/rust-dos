@@ -77,6 +77,12 @@ pub static DLL: Dll = Dll {
         },
         runtime_var("CUIntArray_class", 1943),
         runtime_var("CBrush_class", 1794),
+        // The map, then its entries.
+        Var {
+            name: "CWinApp_messageMap",
+            ordinal: 4274,
+            size: 56,
+        },
     ],
     init: Some(init),
     term: None,
@@ -199,6 +205,16 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd, target)?;
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
+    // Windows' map also has the recent files' range, E110h to E11Fh, for
+    // a list that isn't implemented here.
+    let app = app_map();
+    let exit = resolve("CWinApp_OnAppExit")?;
+    let entry = [WM_COMMAND, 0, ID_APP_EXIT, ID_APP_EXIT, 12, exit];
+    process.memory.write_32(bus, app, target)?;
+    process.memory.write_32(bus, app + 4, app + 8)?;
+    for (i, word) in entry.into_iter().enumerate() {
+        process.memory.write_32(bus, app + 8 + i as u32 * 4, word)?;
+    }
     // The default module starts with MFC itself as the last library.
     // Keep only the serial classes we implement, in their observed
     // order. See fixtures/probe-mfc42-dynlink.
@@ -541,6 +557,8 @@ static APIS: &[Api] = &[
     api("DeletePen", 0, 1, delete_brush),
     api("CWnd_OnCompareItem", 4446, 2, messages::on_item),
     api("CWnd_OnDeleteItem", 4496, 2, messages::on_item),
+    api("CWinApp_GetMessageMap", 3401, 0, |_, _| Some(app_map())),
+    api("CWinApp_OnAppExit", 4357, 0, on_app_exit),
     api("CListBox_OnChildNotify", 4401, 4, messages::list_notify),
     // Its own part, dragging, has no counterpart here yet.
     api("CDragListBox_OnChildNotify", 4399, 4, messages::list_notify),
@@ -959,6 +977,7 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (24, "CWinThread_PreTranslateMessage"),
         (25, "CWinThread_PumpMessage"),
         (26, "CWinApp_OnIdle"),
+        (12, "CWinApp_GetMessageMap"),
         (35, "CWinApp_InitApplication"),
         (28, "CWinApp_ExitInstance"),
     ] {
@@ -970,6 +989,19 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, this.wrapping_add(32), 0);
     Some(this)
 }
+
+const WM_COMMAND: u32 = user32::message::WM_COMMAND;
+const ID_APP_EXIT: u32 = 0xe141;
+fn app_map() -> u32 {
+    stubs::var_address(index(), 32)
+}
+fn on_app_exit(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let main = get(cpu, cpu.ecx().wrapping_add(32));
+    let window = hwnd(cpu, main);
+    let vars = vec![APP_EXIT, window, user32::message::WM_CLOSE, 0, 0];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
 fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if get(cpu, state() + 4) == cpu.ecx() {
         let name = get(cpu, cpu.ecx().wrapping_add(APP_NAME));
@@ -1030,7 +1062,7 @@ fn init_window(cpu: &mut Cpu, this: u32) {
     put(cpu, table + 38 * 4, pre);
     let proc = address(cpu, "CWnd_WindowProc");
     put(cpu, table + 40 * 4, proc);
-    // An image from an older state lacks the newest stubs.
+    // An older state's image got these stubs when it was loaded.
     for (slot, name) in [
         (23, "CWnd_Create"),
         (24, "CWnd_DestroyWindow"),
@@ -1179,14 +1211,19 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Leave WM_CLOSE to DefDlgProcA. It posts IDCANCEL after
     // pending commands, so the derived map can intercept it.
-    // The object's WindowProc has already routed a command. Only a
-    // dialog from an older state gets it here.
-    if msg != 0x111 || created_node(cpu, window).is_some() {
+    if msg != 0x111 {
         return Some(0);
     }
     let Some(dlg) = modal_dialog(cpu, window) else {
         return Some(0);
     };
+    // The object's WindowProc has already routed a command. Only a
+    // dialog from an older state gets it here: one that was open, or
+    // one whose table has no GetMessageMap.
+    let table = get(cpu, dlg);
+    if created_node(cpu, window).is_some() && get(cpu, table.wrapping_add(12 * 4)) != 0 {
+        return Some(0);
+    }
     keep_exit_code(cpu, window);
     let id = wp & 0xffff;
     if wp >> 16 == 0 {
@@ -1312,13 +1349,13 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = get(cpu, obj);
     if get(cpu, table.wrapping_add(12 * 4)) != 0 && created_node(cpu, window).is_some() {
-        if args[0] == user32::message::WM_COMMAND
-            && let Some(vars) = messages::command_proc(cpu, old, window, args)
-        {
+        if args[0] == user32::message::WM_COMMAND {
             if modal_dialog(cpu, window).is_some() {
                 keep_exit_code(cpu, window);
             }
-            return task::start(cpu, task::MFC42, vars, 0);
+            if let Some(vars) = messages::command_proc(cpu, old, window, args) {
+                return task::start(cpu, task::MFC42, vars, 0);
+            }
         }
         if args[0] == 0x111 && args[1] & 0xffff != 0 && get(cpu, table.wrapping_add(5 * 4)) != 0 {
             let vars = vec![ROUTE, obj, args[1], args[2], old, window];
@@ -1505,6 +1542,7 @@ fn dialog_control_id(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 const FOCUS: u32 = 50;
 const CAPTION: u32 = 51;
 const TEXT_BUFFER: u32 = 65;
+const APP_EXIT: u32 = 67;
 
 fn set_focus(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
@@ -3405,10 +3443,15 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     // Keep the original seven task words in place for saved callbacks.
     // As in button_command, remember the maps already searched.
     const FIRST_MAP: usize = 7;
-    let search = map != 0 && !t.vars[FIRST_MAP..].contains(&map) && t.vars.len() < FIRST_MAP + 256;
-    // The map names WM_CTLCOLOR for the seven Win32 messages.
+    // ON_MESSAGE names one of the seven Win32 color messages, and
+    // ON_WM_CTLCOLOR names WM_CTLCOLOR for all of them. All the maps are
+    // searched for the message itself first, then for WM_CTLCOLOR. A zero
+    // among the maps marks the start of the second search.
     let color = messages::is_ctl_color(msg);
-    let key = if color {
+    let again = t.vars[FIRST_MAP..].iter().position(|&m| m == 0);
+    let first = again.map_or(FIRST_MAP, |at| FIRST_MAP + at + 1);
+    let search = map != 0 && !t.vars[first..].contains(&map) && t.vars.len() < first + 256;
+    let key = if again.is_some() {
         user32::message::WM_CTLCOLOR
     } else {
         msg
@@ -3435,34 +3478,49 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             let handler = get(cpu, entry.wrapping_add(20));
             let x = lp as i16 as i32 as u32;
             let y = (lp as i32 >> 16) as u32;
+            let (wp_lo, wp_hi) = (wp & 0xffff, wp >> 16);
+            let (lp_lo, lp_hi) = (lp & 0xffff, lp >> 16);
+            let signed = |v: u32| v as u16 as i16 as u32;
+            let window = |cpu: &mut Cpu, h| from_handle(cpu, h, WINDOWS).unwrap_or(0);
+            // See fixtures/probe-mfc42-signatures.
             let args = match sig {
-                1 => vec![from_handle(cpu, wp, DCS).unwrap_or(0)],
+                1 | 20 => vec![from_handle(cpu, wp, DCS).unwrap_or(0)],
+                2 | 13 => vec![wp],
+                3 | 8 => vec![window(cpu, wp), signed(lp_lo), lp_hi],
                 // OnCtlColor: a CDC, a CWnd and the kind of control.
                 4 if color => vec![
                     from_handle(cpu, wp, DCS).unwrap_or(0),
-                    from_handle(cpu, lp, WINDOWS).unwrap_or(0),
+                    window(cpu, lp),
                     msg - user32::message::WM_CTLCOLORMSGBOX,
                 ],
-                // 18: WM_SYSCOMMAND and WM_PARENTNOTIFY. 32 and 33: an
-                // ID and an owner-draw structure.
-                10 | 14 | 18 | 32 | 33 => vec![wp, lp],
+                6 | 28 => vec![wp_lo, window(cpu, lp), wp_hi],
+                7 => vec![wp_lo, wp_hi],
+                9 | 31 | 36 | 42 => vec![lp],
+                // 32 and 33: an ID and an owner-draw structure.
+                10 | 14 | 18 | 32 | 33 | 37 | 43 => vec![wp, lp],
+                11 => vec![wp_lo, wp_hi, menu(cpu, &[lp]).unwrap_or(0)],
                 12 | 35 => vec![],
-                13 => vec![wp],
-                42 => vec![lp],
-                16 | 17 => vec![wp, lp & 0xffff, lp >> 16],
+                // WM_NCHITTEST (34) returns its hit code.
+                15 | 34 => vec![x, y],
+                16 | 17 => vec![wp, lp_lo, lp_hi],
+                19 => vec![
+                    u32::from(hwnd(cpu, obj) == lp),
+                    window(cpu, lp),
+                    window(cpu, wp),
+                ],
+                21 => vec![menu(cpu, &[wp]).unwrap_or(0)],
+                22 => vec![menu(cpu, &[wp]).unwrap_or(0), lp_lo, lp_hi],
                 // WM_SETFOCUS and WM_KILLFOCUS pass a CWnd pointer.
                 // See fixtures/probe-mfc42-focus-map.
-                23 => vec![from_handle(cpu, wp, WINDOWS).unwrap_or(0)],
+                23 => vec![window(cpu, wp)],
+                24 => vec![window(cpu, wp), lp_lo, lp_hi],
+                25 => vec![window(cpu, wp), x, y],
+                26 => vec![window(cpu, wp), lp],
+                27 => vec![wp, window(cpu, lp)],
+                29 => vec![signed(wp_lo), signed(wp_hi), window(cpu, lp)],
+                30 => vec![signed(wp_lo), signed(wp_hi)],
+                48 => vec![wp_lo, wp_hi, lp],
                 49 => vec![wp, x, y],
-                28 => vec![
-                    wp & 0xffff,
-                    from_handle(cpu, lp, WINDOWS).unwrap_or(0),
-                    wp >> 16,
-                ],
-                // WM_NCHITTEST takes a signed CPoint by value and
-                // returns its hit code. See probe-mfc42-inherited.
-                34 => vec![x, y],
-                36 => vec![lp],
                 _ => {
                     super::fatal(
                         cpu,
@@ -3477,8 +3535,8 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             }
             cpu.set_ecx(obj);
             let step = match sig {
-                1 | 4 | 10 | 33 | 34 | 35 | 42 => 2,
-                32 => 5,
+                1..=11 | 33..=35 | 42 => 2,
+                32 | 43 => 5,
                 _ => 3,
             };
             return Next::call(handler, &args, step);
@@ -3494,6 +3552,10 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             t.vars.push(map);
             return Next::call(base, &[], 1);
         }
+    }
+    if color && again.is_none() && !cpu.bus.guest_faulted() {
+        t.vars.push(0);
+        return member(cpu, obj, 12, &[], 1);
     }
     // CWnd's own handlers of these offer them to the control first.
     if color && address(cpu, "CWnd_OnCtlColor") != 0 {
@@ -3609,6 +3671,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
     match (t.var(0), t.step) {
         (58..=64, _) => messages::step(cpu, t, value),
+        (APP_EXIT, 0) => Next::call(user32::address_of(cpu, "SendMessageA"), &t.vars[1..5], 1),
         (TEXT_BUFFER, 0) => Next::call(
             user32::address_of(cpu, "GetWindowTextA"),
             &t.vars[1..4],

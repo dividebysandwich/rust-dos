@@ -59,12 +59,11 @@ fn notify_child(cpu: &mut Cpu, child: u32, args: &[u32; 4], step: u16) -> Option
     Some(member(cpu, child, 44, args, step))
 }
 
-/// CWnd::WindowProc's part for WM_COMMAND. None where the object's table
-/// comes from a state saved before OnCommand was exported.
+/// CWnd::WindowProc's part for WM_COMMAND. None where the object has the
+/// built-in table of a state saved before OnCommand was in it.
 pub(super) fn command_proc(cpu: &mut Cpu, old: u32, window: u32, args: &[u32]) -> Option<Vec<u32>> {
     let obj = cpu.ecx();
-    let known = address(cpu, "CWnd_OnCommand") != 0;
-    (known && slot(cpu, obj, ON_COMMAND_SLOT) != 0)
+    (slot(cpu, obj, ON_COMMAND_SLOT) != 0)
         .then(|| vec![COMMAND_PROC, obj, args[1], args[2], old, window])
 }
 
@@ -313,6 +312,11 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 
 fn command_to_app(cpu: &mut Cpu, t: &Task) -> Next {
     let app = get(cpu, state() + 4);
+    // In a state from before CWinApp's map was exported, the maps of the
+    // application's class end at an import that isn't one.
+    if get(cpu, super::app_map()) == 0 {
+        return Next::Done(0);
+    }
     if app == 0 || slot(cpu, app, 5) == 0 {
         return Next::Done(0);
     }
