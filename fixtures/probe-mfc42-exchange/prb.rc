@@ -1,0 +1,8 @@
+STRINGTABLE
+BEGIN
+    0xF110 "P:not a number"
+    0xF112 "P:from %1 to %2, %1"
+    0xF114 "P:at most %1"
+    0xF108 "P:internal failure"
+    0xF109 "P:command failure"
+END
