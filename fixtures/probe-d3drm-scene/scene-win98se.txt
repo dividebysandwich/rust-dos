@@ -1,0 +1,421 @@
+children v1
+none n=0 refs=1: past=88760316 null=1 kept=0 drop=0
+add b=00000000 refs a=1 b=2
+b in a hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=0 scene=0
+add c=00000000
+add d=00000000
+a n=3 refs=1: 1(4) 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+again b=00000000 refs=2
+a n=3 refs=1: 2(4) 3(4) 1(4) past=88760316 null=1 kept=0 drop=0
+b again hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+move b to c=00000000 refs b=2
+a n=2 refs=1: 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+c n=1 refs=1: 1(4) past=88760316 null=1 kept=0 drop=0
+b in c hr=00000000 00000000 local diag 3e800000 3e800000 3e800000 pos bf800000 bf800000 bf800000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=2 scene=0
+null child=8876030d
+delete b from a=88760311 refs=2
+c n=1 refs=1: 1(4) past=88760316 null=1 kept=0 drop=0
+delete b from c=00000000 refs=1
+b deleted hr=00000000 00000000 local diag 3e800000 3e800000 3e800000 pos bf800000 bf800000 bf800000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=-1 scene=1
+delete again=88760311 refs=1
+delete null=8876030d
+readd b=00000000
+b readded hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+a n=3 refs=1: 2(4) 3(4) 1(4) past=88760316 null=1 kept=0 drop=0
+only owner: release b=1
+a n=3 refs=1: 2(4) 3(4) 9(3) past=88760316 null=1 kept=0 drop=0
+release a=0 refs c=1 d=1
+c parent=-1 scene=2
+release c=0 d=0
+lights v1
+none n=0 refs=1: past=88760316 null=1 kept=0 drop=0
+a n=2 refs=1: 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+again n=2 refs=1: 3(4) 2(4) past=88760316 null=1 kept=0 drop=0
+wrong frame=88760311 refs=2
+delete=00000000 refs=1
+a n=1 refs=1: 3(4) past=88760316 null=1 kept=0 drop=0
+twice=88760311 refs=1 null=8876030d add null=8876030d
+colors v1
+default color=ffffffff background=ff000000 mode=0 sort=0 z=0 app=00000000
+child color=ffffffff background=ff000000 mode=0
+set color=00000000 got=12345678 child=ffffffff
+rgb 0=00000000 ffff007f background=00000000 ffff007f
+rgb 1=00000000 ff3fbf19 background=00000000 ff3fbf19
+rgb 2=00000000 ffff00fe background=00000000 ffff00fe
+rgb 3=00000000 ff00007f background=00000000 ff00007f
+child background now=ff000000
+set background=00000000 got=12345678
+on child=00000000 child=00abcdef parent=12345678
+detached child=00abcdef parent=12345678
+mode 0=00000000 got=0
+mode 1=00000000 got=1
+mode 2=00000000 got=2
+mode 3=00000000 got=3
+mode 4=00000000 got=4294967295
+app=00000000 got=cafe1234
+view 1 app=cafe1234
+view 2 app=cafe1234
+view 3 app=cafe1234
+texture=00000000
+null=1 kept=0
+set null texture=00000000
+transform=00000000 40000000 40800000 40c00000
+inverse=00000000 00000000 00000000 00000000
+in place=00000000 40000000 40800000 40c00000
+children v2
+none n=0 refs=1: past=88760316 null=1 kept=0 drop=0
+add b=00000000 refs a=1 b=2
+b in a hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=0 scene=0
+add c=00000000
+add d=00000000
+a n=3 refs=1: 1(4) 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+again b=00000000 refs=2
+a n=3 refs=1: 2(4) 3(4) 1(4) past=88760316 null=1 kept=0 drop=0
+b again hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+move b to c=00000000 refs b=2
+a n=2 refs=1: 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+c n=1 refs=1: 1(4) past=88760316 null=1 kept=0 drop=0
+b in c hr=00000000 00000000 local diag 3e800000 3e800000 3e800000 pos bf800000 bf800000 bf800000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=2 scene=0
+null child=8876030d
+delete b from a=88760311 refs=2
+c n=1 refs=1: 1(4) past=88760316 null=1 kept=0 drop=0
+delete b from c=00000000 refs=1
+b deleted hr=00000000 00000000 local diag 3e800000 3e800000 3e800000 pos bf800000 bf800000 bf800000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=-1 scene=1
+delete again=88760311 refs=1
+delete null=8876030d
+readd b=00000000
+b readded hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+a n=3 refs=1: 2(4) 3(4) 1(4) past=88760316 null=1 kept=0 drop=0
+only owner: release b=1
+a n=3 refs=1: 2(4) 3(4) 9(3) past=88760316 null=1 kept=0 drop=0
+release a=0 refs c=1 d=1
+c parent=-1 scene=2
+release c=0 d=0
+lights v2
+none n=0 refs=1: past=88760316 null=1 kept=0 drop=0
+a n=2 refs=1: 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+again n=2 refs=1: 3(4) 2(4) past=88760316 null=1 kept=0 drop=0
+wrong frame=88760311 refs=2
+delete=00000000 refs=1
+a n=1 refs=1: 3(4) past=88760316 null=1 kept=0 drop=0
+twice=88760311 refs=1 null=8876030d add null=8876030d
+colors v2
+default color=ffffffff background=ff000000 mode=0 sort=0 z=0 app=00000000
+child color=ffffffff background=ff000000 mode=0
+set color=00000000 got=12345678 child=ffffffff
+rgb 0=00000000 ffff007f background=00000000 ffff007f
+rgb 1=00000000 ff3fbf19 background=00000000 ff3fbf19
+rgb 2=00000000 ffff00fe background=00000000 ffff00fe
+rgb 3=00000000 ff00007f background=00000000 ff00007f
+child background now=ff000000
+set background=00000000 got=12345678
+on child=00000000 child=00abcdef parent=12345678
+detached child=00abcdef parent=12345678
+mode 0=00000000 got=0
+mode 1=00000000 got=1
+mode 2=00000000 got=2
+mode 3=00000000 got=3
+mode 4=00000000 got=4294967295
+app=00000000 got=cafe1234
+view 1 app=cafe1234
+view 2 app=cafe1234
+view 3 app=cafe1234
+texture=00000000
+null=1 kept=0
+set null texture=00000000
+transform=00000000 40000000 40800000 40c00000
+inverse=00000000 00000000 00000000 00000000
+in place=00000000 40000000 40800000 40c00000
+children v3
+none n=0 refs=1: past=88760316 null=1 kept=0 drop=0
+add b=00000000 refs a=1 b=2
+b in a hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=0 scene=0
+add c=00000000
+add d=00000000
+a n=3 refs=1: 1(4) 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+again b=00000000 refs=2
+a n=3 refs=1: 2(4) 3(4) 1(4) past=88760316 null=1 kept=0 drop=0
+b again hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+move b to c=00000000 refs b=2
+a n=2 refs=1: 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+c n=1 refs=1: 1(4) past=88760316 null=1 kept=0 drop=0
+b in c hr=00000000 00000000 local diag 3e800000 3e800000 3e800000 pos bf800000 bf800000 bf800000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=2 scene=0
+null child=8876030d
+delete b from a=88760311 refs=2
+c n=1 refs=1: 1(4) past=88760316 null=1 kept=0 drop=0
+delete b from c=00000000 refs=1
+b deleted hr=00000000 00000000 local diag 3e800000 3e800000 3e800000 pos bf800000 bf800000 bf800000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+b parent=-1 scene=1
+delete again=88760311 refs=1
+delete null=8876030d
+readd b=00000000
+b readded hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+a n=3 refs=1: 2(4) 3(4) 1(4) past=88760316 null=1 kept=0 drop=0
+only owner: release b=1
+a n=3 refs=1: 2(4) 3(4) 9(3) past=88760316 null=1 kept=0 drop=0
+release a=0 refs c=1 d=1
+c parent=-1 scene=2
+release c=0 d=0
+lights v3
+none n=0 refs=1: past=88760316 null=1 kept=0 drop=0
+a n=2 refs=1: 2(4) 3(4) past=88760316 null=1 kept=0 drop=0
+again n=2 refs=1: 3(4) 2(4) past=88760316 null=1 kept=0 drop=0
+wrong frame=88760311 refs=2
+delete=00000000 refs=1
+a n=1 refs=1: 3(4) past=88760316 null=1 kept=0 drop=0
+twice=88760311 refs=1 null=8876030d add null=8876030d
+colors v3
+default color=ffffffff background=ff000000 mode=0 sort=0 z=0 app=00000000
+child color=ffffffff background=ff000000 mode=0
+set color=00000000 got=12345678 child=ffffffff
+rgb 0=00000000 ffff007f background=00000000 ffff007f
+rgb 1=00000000 ff3fbf19 background=00000000 ff3fbf19
+rgb 2=00000000 ffff00fe background=00000000 ffff00fe
+rgb 3=00000000 ff00007f background=00000000 ff00007f
+child background now=ff000000
+set background=00000000 got=12345678
+on child=00000000 child=00abcdef parent=12345678
+detached child=00abcdef parent=12345678
+mode 0=00000000 got=0
+mode 1=00000000 got=1
+mode 2=00000000 got=2
+mode 3=00000000 got=3
+mode 4=00000000 got=4294967295
+app=00000000 got=cafe1234
+view 1 app=cafe1234
+view 2 app=cafe1234
+view 3 app=cafe1234
+texture=00000000
+null=1 kept=0
+set null texture=00000000
+transform=00000000 40000000 40800000 40c00000
+inverse=00000000 00000000 00000000 00000000
+in place=00000000 40000000 40800000 40c00000
+screen=00000000
+viewports v2 device=00000000
+viewport=00000000 cam refs=2 cam2 refs=2
+default to 0=00000000 3200 2400 9.09091 10
+default to 1=00000000 3840 1120 9.09091 10
+default to 2=00000000 -1280 -160 1.0101 2
+default to 3=00000000 160 120 -0.50505 0.5
+default to 4=00000000 -960 -1840 -6.06061 -5
+default to 5=00000000 34560 26560 100 100
+default from 0=00000000 7.45058e-09 -5.58794e-09 1
+default from 1=00000000 -0.5 0.375 1
+default from 2=00000000 49.8438 -37.3438 100
+default from 3=00000000 -0.560631 0.446429 1.3289
+ranges to 0=00000000 3200 2400 8.33333 10
+ranges to 1=00000000 4053.33 693.333 8.33333 10
+ranges to 2=00000000 -1920 -373.333 0 2
+ranges to 3=00000000 160 120 -1.5625 0.5
+ranges to 4=00000000 -746.667 -2053.33 -7.29167 -5
+ranges to 5=00000000 35413.3 27413.3 102.083 100
+ranges from 0=00000000 1.49012e-08 -2.6077e-08 2
+ranges from 1=00000000 -0.75 0.5625 2
+ranges from 2=00000000 18.6914 -14.0039 50
+ranges from 3=00000000 -0.832648 0.663034 2.63158
+camera moved to 0=00000000 3200 2400 8.33333 10
+camera moved to 1=00000000 4053.33 693.333 8.33333 10
+camera moved to 2=00000000 -1920 -373.333 0 2
+camera moved to 3=00000000 160 120 -1.5625 0.5
+camera moved to 4=00000000 -746.667 -2053.33 -7.29167 -5
+camera moved to 5=00000000 35413.3 27413.3 102.083 100
+camera moved from 0=00000000 1.49012e-08 -2.6077e-08 2
+camera moved from 1=00000000 -0.75 0.5625 2
+camera moved from 2=00000000 18.6914 -14.0039 50
+camera moved from 3=00000000 -0.832648 0.663034 2.63158
+scale off=00000000 got=0
+nonuniform to 0=00000000 3200 2400 8.33333 10
+nonuniform to 1=00000000 4053.33 1120 8.33333 10
+nonuniform to 2=00000000 -1920 -160 0 2
+nonuniform to 3=00000000 160 120 -1.5625 0.5
+nonuniform to 4=00000000 -746.667 -1840 -7.29167 -5
+nonuniform to 5=00000000 35413.3 26560 102.083 100
+nonuniform from 0=00000000 1.49012e-08 -1.49012e-08 2
+nonuniform from 1=00000000 -0.75 0.75 2
+nonuniform from 2=00000000 18.6914 -18.6719 50
+nonuniform from 3=00000000 -0.832648 0.884046 2.63158
+projection 0=00000000 got=0
+projection 1=00000000 got=1
+projected to 0=00000000 320 240 0.166667 1
+projected to 1=00000000 746.667 -613.333 0.166667 1
+projected to 2=00000000 -960 -186.667 0 1
+projected to 3=00000000 320 240 -0.03125 1
+projected to 4=00000000 746.667 -186.667 -0.145833 1
+projected to 5=00000000 2026.67 1946.67 2.04167 1
+projected from 0=00000000 1.49012e-08 -2.6077e-08 2
+projected from 1=00000000 -0.75 0.5625 2
+projected from 2=00000000 0.747656 -0.560156 50
+projected from 3=00000000 -0.632812 0.503906 14
+projection 2=00000000 got=2
+projected to 0=00000000 3200 2400 8.33333 10
+projected to 1=00000000 2346.67 693.333 8.33333 10
+projected to 2=00000000 3200 -373.333 0 2
+projected to 3=00000000 160 120 -1.5625 0.5
+projected to 4=00000000 -2453.33 -2053.33 -7.29167 -5
+projected to 5=00000000 28586.7 27413.3 102.083 100
+projected from 0=00000000 -1.49012e-08 -2.6077e-08 2
+projected from 1=00000000 0.75 0.5625 2
+projected from 2=00000000 -18.6914 -14.0039 50
+projected from 3=00000000 0.832648 0.663034 2.63158
+projection 3=00000000 got=3
+projected to 0=00000000 320 240 0.166667 1
+projected to 1=00000000 -106.667 -613.333 0.166667 1
+projected to 2=00000000 1600 -186.667 0 1
+projected to 3=00000000 320 240 -0.03125 1
+projected to 4=00000000 -106.667 -186.667 -0.145833 1
+projected to 5=00000000 -1386.67 1946.67 2.04167 1
+projected from 0=00000000 -1.49012e-08 -2.6077e-08 2
+projected from 1=00000000 0.75 0.5625 2
+projected from 2=00000000 -0.747656 -0.560156 50
+projected from 3=00000000 0.632812 0.503906 14
+projection 4=00000000 got=4
+projection 5=00000000 got=-1
+camera=00000000 refs cam=1 cam2=3
+get camera=2
+child camera to 0=00000000 9600 7200 29.1667 30
+child camera to 1=00000000 10453.3 5493.33 29.1667 30
+child camera to 2=00000000 4480 4426.67 20.8333 22
+child camera to 3=00000000 6560 4920 19.2708 20.5
+child camera to 4=00000000 5653.33 2746.67 13.5417 15
+child camera to 5=00000000 41813.3 32213.3 122.917 120
+child camera from 0=00000000 1.49012e-08 -2.6077e-08 -18
+child camera from 1=00000000 -0.75 0.5625 -18
+child camera from 2=00000000 18.6914 -14.0039 30
+child camera from 3=00000000 -0.832648 0.663034 -17.3684
+same camera=00000000 refs=3
+null camera=8876030d refs=3
+camera after null=00000000 2
+second view camera=00000000 refs=3 (one extra)
+configure 0=00000000 10,20 300x200
+configured to 0=00000000 1600 1200 8.33333 10
+configured to 1=00000000 2000 400 8.33333 10
+configured to 2=00000000 -880 -160 0 2
+configured to 3=00000000 80 60 -1.5625 0.5
+configured to 4=00000000 -400 -1000 -7.29167 -5
+configured to 5=00000000 17600 13600 102.083 100
+configured from 0=00000000 0.8 -0.6 2
+configured from 1=00000000 -0.8 0.6 2
+configured from 2=00000000 59.875 -44.875 50
+configured from 3=00000000 -0.723684 0.625 2.63158
+configure 1=00000000 0,0 640x480
+configure 2=88760316 0,0 640x480
+release viewport=0 cam=1 cam2=2 device=0
+viewports v3 device=00000000
+viewport=00000000 cam refs=2 cam2 refs=2
+default to 0=00000000 3200 2400 9.09091 10
+default to 1=00000000 3840 1120 9.09091 10
+default to 2=00000000 -1280 -160 1.0101 2
+default to 3=00000000 160 120 -0.50505 0.5
+default to 4=00000000 -960 -1840 -6.06061 -5
+default to 5=00000000 34560 26560 100 100
+default from 0=00000000 7.45058e-09 -5.58794e-09 1
+default from 1=00000000 -0.5 0.375 1
+default from 2=00000000 49.8438 -37.3438 100
+default from 3=00000000 -0.560631 0.446429 1.3289
+ranges to 0=00000000 3200 2400 8.33333 10
+ranges to 1=00000000 4053.33 693.333 8.33333 10
+ranges to 2=00000000 -1920 -373.333 0 2
+ranges to 3=00000000 160 120 -1.5625 0.5
+ranges to 4=00000000 -746.667 -2053.33 -7.29167 -5
+ranges to 5=00000000 35413.3 27413.3 102.083 100
+ranges from 0=00000000 1.49012e-08 -2.6077e-08 2
+ranges from 1=00000000 -0.75 0.5625 2
+ranges from 2=00000000 18.6914 -14.0039 50
+ranges from 3=00000000 -0.832648 0.663034 2.63158
+camera moved to 0=00000000 3200 2400 8.33333 10
+camera moved to 1=00000000 4053.33 693.333 8.33333 10
+camera moved to 2=00000000 -1920 -373.333 0 2
+camera moved to 3=00000000 160 120 -1.5625 0.5
+camera moved to 4=00000000 -746.667 -2053.33 -7.29167 -5
+camera moved to 5=00000000 35413.3 27413.3 102.083 100
+camera moved from 0=00000000 1.49012e-08 -2.6077e-08 2
+camera moved from 1=00000000 -0.75 0.5625 2
+camera moved from 2=00000000 18.6914 -14.0039 50
+camera moved from 3=00000000 -0.832648 0.663034 2.63158
+scale off=00000000 got=0
+nonuniform to 0=00000000 3200 2400 8.33333 10
+nonuniform to 1=00000000 4053.33 1120 8.33333 10
+nonuniform to 2=00000000 -1920 -160 0 2
+nonuniform to 3=00000000 160 120 -1.5625 0.5
+nonuniform to 4=00000000 -746.667 -1840 -7.29167 -5
+nonuniform to 5=00000000 35413.3 26560 102.083 100
+nonuniform from 0=00000000 1.49012e-08 -1.49012e-08 2
+nonuniform from 1=00000000 -0.75 0.75 2
+nonuniform from 2=00000000 18.6914 -18.6719 50
+nonuniform from 3=00000000 -0.832648 0.884046 2.63158
+projection 0=00000000 got=0
+projection 1=00000000 got=1
+projected to 0=00000000 320 240 0.166667 1
+projected to 1=00000000 746.667 -613.333 0.166667 1
+projected to 2=00000000 -960 -186.667 0 1
+projected to 3=00000000 320 240 -0.03125 1
+projected to 4=00000000 746.667 -186.667 -0.145833 1
+projected to 5=00000000 2026.67 1946.67 2.04167 1
+projected from 0=00000000 1.49012e-08 -2.6077e-08 2
+projected from 1=00000000 -0.75 0.5625 2
+projected from 2=00000000 0.747656 -0.560156 50
+projected from 3=00000000 -0.632812 0.503906 14
+projection 2=00000000 got=2
+projected to 0=00000000 3200 2400 8.33333 10
+projected to 1=00000000 2346.67 693.333 8.33333 10
+projected to 2=00000000 3200 -373.333 0 2
+projected to 3=00000000 160 120 -1.5625 0.5
+projected to 4=00000000 -2453.33 -2053.33 -7.29167 -5
+projected to 5=00000000 28586.7 27413.3 102.083 100
+projected from 0=00000000 -1.49012e-08 -2.6077e-08 2
+projected from 1=00000000 0.75 0.5625 2
+projected from 2=00000000 -18.6914 -14.0039 50
+projected from 3=00000000 0.832648 0.663034 2.63158
+projection 3=00000000 got=3
+projected to 0=00000000 320 240 0.166667 1
+projected to 1=00000000 -106.667 -613.333 0.166667 1
+projected to 2=00000000 1600 -186.667 0 1
+projected to 3=00000000 320 240 -0.03125 1
+projected to 4=00000000 -106.667 -186.667 -0.145833 1
+projected to 5=00000000 -1386.67 1946.67 2.04167 1
+projected from 0=00000000 -1.49012e-08 -2.6077e-08 2
+projected from 1=00000000 0.75 0.5625 2
+projected from 2=00000000 -0.747656 -0.560156 50
+projected from 3=00000000 0.632812 0.503906 14
+projection 4=00000000 got=4
+projection 5=00000000 got=-1
+camera=00000000 refs cam=1 cam2=3
+get camera=2
+child camera to 0=00000000 9600 7200 29.1667 30
+child camera to 1=00000000 10453.3 5493.33 29.1667 30
+child camera to 2=00000000 4480 4426.67 20.8333 22
+child camera to 3=00000000 6560 4920 19.2708 20.5
+child camera to 4=00000000 5653.33 2746.67 13.5417 15
+child camera to 5=00000000 41813.3 32213.3 122.917 120
+child camera from 0=00000000 1.49012e-08 -2.6077e-08 -18
+child camera from 1=00000000 -0.75 0.5625 -18
+child camera from 2=00000000 18.6914 -14.0039 30
+child camera from 3=00000000 -0.832648 0.663034 -17.3684
+same camera=00000000 refs=3
+null camera=8876030d refs=3
+camera after null=00000000 2
+second view camera=00000000 refs=3 (one extra)
+configure 0=00000000 10,20 300x200
+configured to 0=00000000 1600 1200 8.33333 10
+configured to 1=00000000 2000 400 8.33333 10
+configured to 2=00000000 -880 -160 0 2
+configured to 3=00000000 80 60 -1.5625 0.5
+configured to 4=00000000 -400 -1000 -7.29167 -5
+configured to 5=00000000 17600 13600 102.083 100
+configured from 0=00000000 0.8 -0.6 2
+configured from 1=00000000 -0.8 0.6 2
+configured from 2=00000000 59.875 -44.875 50
+configured from 3=00000000 -0.723684 0.625 2.63158
+configure 1=00000000 0,0 640x480
+configure 2=88760316 0,0 640x480
+release viewport=0 cam=1 cam2=2 device=0
+done
