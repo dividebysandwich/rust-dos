@@ -1,13 +1,14 @@
 drop-down list, plain
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
   DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
- CB_SHOWDROPDOWN 0
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
   after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  a click on the arrow
   SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
@@ -18,31 +19,48 @@ drop-down list, plain
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
  Down
-  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
  Enter
-  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, Escape
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, the focus goes
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1, then the combo box is made wider
-  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
 drop-down, plain
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
@@ -60,37 +78,52 @@ drop-down, plain
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
  Down
-  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
  Enter
-  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, Escape
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, the focus goes
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1, then the combo box is made wider
-  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
 drop-down list, resized as the VCL does
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
@@ -112,39 +145,58 @@ drop-down list, resized as the VCL does
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
     hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 0
     shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
  Down
-  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
  Enter
-  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, Escape
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 0
-    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, the focus goes
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 0
-    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1, then the combo box is made wider
-  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
 drop-down, resized as the VCL does
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
@@ -166,43 +218,62 @@ drop-down, resized as the VCL does
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
     hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 0
     shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
  Down
-  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
  Enter
-  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, Escape
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 0
-    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, the focus goes
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 0
-    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    hidden: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 0
+    shown: dropped 0 list visible 0 at -54,-49 size 120,82 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1, then the combo box is made wider
-  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
 drop-down list, filled
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
@@ -222,8 +293,25 @@ drop-down list, filled
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
+    filled: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,50 capture combo count 3 cur 1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+    filled: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
     filled: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
   after: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
  Down
@@ -271,8 +359,25 @@ drop-down, filled
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 2 top 0 combo 120,24 visible 1
+    filled: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,50 capture combo count 3 cur -1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+    filled: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
     filled: dropped 0 list visible 0 at 0,24 size 120,50 capture none count 3 cur 1 top 0 combo 120,24 visible 1
   after: dropped 1 list visible 1 at 0,24 size 120,50 capture list count 3 cur 1 top 0 combo 120,24 visible 1
  Down
@@ -324,36 +429,53 @@ drop-down list, moved
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
     moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 160,66 capture combo count 4 cur 2 top 0 combo 160,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
  Down
-  SELCHANGE: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
  Enter
-  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
  F4, Escape
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
  F4, the focus goes
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
  CB_SHOWDROPDOWN 1, then the combo box is made wider
-  SETFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
-  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
 drop-down, moved
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
@@ -369,6 +491,14 @@ drop-down, moved
  a click on the list's third item
   SELENDOK: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
   SELCHANGE: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ the button goes down on the arrow
+  down: dropped 0 list visible 0 at 0,24 size 160,66 capture other count 4 cur 2 top 0 combo 160,24 visible 1
+ it goes to the second item and up
+  there: dropped 0 list visible 0 at 0,24 size 160,66 capture other count 4 cur 2 top 0 combo 160,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  up: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
   after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
  F4
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
@@ -425,34 +555,53 @@ drop-down list, shown again on SELCHANGE
   after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
   SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
- F4
+ the button goes down on the arrow
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    shown again: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
  Down
-  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-    shown again: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    shown again: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
  Enter
-  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, Escape
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  F4, the focus goes
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 3 top 0 combo 120,24 visible 1
-  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1, then the combo box is made wider
-  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 3 top 0 combo 120,24 visible 1
-  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
-  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
-  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
 drop-down, shown again on SELCHANGE
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  CB_SHOWDROPDOWN 1
@@ -474,6 +623,30 @@ drop-down, shown again on SELCHANGE
   after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
   SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
   CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ the button goes down on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    shown again: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    shown again: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
  F4
   DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
   after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
@@ -506,4 +679,551 @@ drop-down, shown again on SELCHANGE
   SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 1 top 0 combo 140,24 visible 0
   KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 1 top 0 combo 140,24 visible 0
   SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 1 top 0 combo 140,24 visible 0
+drop-down list, opened in DROPDOWN
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 0 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the list's third item
+  SELENDOK: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ the button goes down on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+ Down
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+ Enter
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ F4, Escape
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ F4, the focus goes
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1, then the combo box is made wider
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+drop-down, opened in DROPDOWN
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+ a click on the list's third item
+  SELENDOK: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ the button goes down on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  down: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur -1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur -1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur -1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur -1 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur -1 top 0 combo 120,24 visible 1
+ Down
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ Enter
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ F4, Escape
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ F4, the focus goes
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to open: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1, then the combo box is made wider
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 0
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 0 top 0 combo 140,24 visible 0
+drop-down list, closed in SELEND*
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the list's third item
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ the button goes down on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur 2 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+ Down
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+ Enter
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ F4, Escape
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ F4, the focus goes
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1, then the combo box is made wider
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+drop-down, closed in SELEND*
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ a click on the list's third item
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ the button goes down on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 120,66 capture combo count 4 cur -1 top 0 combo 120,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 1 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 1 top 0 combo 120,24 visible 1
+ Down
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+ Enter
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ F4, Escape
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ F4, the focus goes
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 2 top 0 combo 120,24 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+    asked to close: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1, then the combo box is made wider
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 120,66 capture none count 4 cur 2 top 0 combo 120,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+drop-down list, moved in SELEND*
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 0 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 0 top 0 combo 160,24 visible 1
+ a click on the arrow
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 0 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 0 top 0 combo 160,24 visible 1
+ a click on the list's third item
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ the button goes down on the arrow
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  down: dropped 1 list visible 1 at 0,24 size 160,66 capture combo count 4 cur 2 top 0 combo 160,24 visible 1
+ it goes to the second item and up
+  there: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  up: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  up: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 1 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 1 top 0 combo 160,24 visible 1
+ Down
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+ Enter
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ F4, Escape
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ F4, the focus goes
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ CB_SHOWDROPDOWN 1, then the combo box is made wider
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 2 top 0 combo 140,24 visible 0
+drop-down, moved in SELEND*
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 1
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 120,66 capture none count 4 cur 0 top 0 combo 120,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+ CB_SHOWDROPDOWN 0
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 120,66 capture list count 4 cur 0 top 0 combo 120,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 0 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 0 top 0 combo 160,24 visible 1
+ a click on the arrow
+  after: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 0 top 0 combo 160,24 visible 1
+ a click on the list's third item
+  SELENDOK: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+    moved: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  SELCHANGE: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ the button goes down on the arrow
+  down: dropped 0 list visible 0 at -54,-49 size 160,162 capture other count 4 cur 2 top 0 combo 160,24 visible 1
+ it goes to the second item and up
+  there: dropped 0 list visible 0 at -54,-49 size 160,162 capture other count 4 cur 2 top 0 combo 160,24 visible 1
+  up: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ down on the arrow, up beside the combo box, then a click there
+  up: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+ F4
+  DROPDOWN: dropped 0 list visible 0 at -54,-49 size 160,162 capture none count 4 cur 2 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 2 top 0 combo 160,24 visible 1
+ Down
+  SELCHANGE: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
+  after: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
+ Enter
+  SELENDOK: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+ F4, Escape
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+ F4, the focus goes
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  SELENDCANCEL: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,24 visible 1
+    moved: dropped 1 list visible 1 at 0,24 size 160,66 capture list count 4 cur 3 top 0 combo 160,200 visible 1
+  CLOSEUP: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  KILLFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+ CB_SHOWDROPDOWN 1, then the combo box is made wider
+  SETFOCUS: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  DROPDOWN: dropped 0 list visible 0 at 0,24 size 160,66 capture none count 4 cur 3 top 0 combo 160,24 visible 1
+  after: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 1
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SELENDCANCEL: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  KILLFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
+  SETFOCUS: dropped 0 list visible 0 at -54,-49 size 140,66 capture none count 4 cur 3 top 0 combo 140,24 visible 0
 done

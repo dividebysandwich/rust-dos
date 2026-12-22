@@ -5,15 +5,7 @@
 
 static HWND top, combo, list;
 static HFILE out;
-static int answer;
-
-typedef struct {
-    DWORD cbSize;
-    RECT rcItem, rcButton;
-    DWORD stateButton;
-    HWND hwndCombo, hwndItem, hwndList;
-} INFO;
-typedef BOOL (WINAPI *GETINFO)(HWND, INFO *);
+static int answer, depth;
 
 static void say(const char *s)
 {
@@ -91,6 +83,26 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 MoveWindow(combo, 10, 10, 160, 200, TRUE);
                 look("  moved");
                 break;
+            case 5:
+                if (depth < 3) {
+                    ++depth;
+                    SendMessage(combo, CB_SHOWDROPDOWN, TRUE, 0);
+                    look("  asked to open");
+                    --depth;
+                }
+                break;
+            }
+        }
+        if (HIWORD(wp) == CBN_SELENDOK || HIWORD(wp) == CBN_SELENDCANCEL) {
+            if (answer == 6 && depth < 3) {
+                ++depth;
+                SendMessage(combo, CB_SHOWDROPDOWN, FALSE, 0);
+                look("  asked to close");
+                --depth;
+            }
+            if (answer == 7) {
+                MoveWindow(combo, 10, 10, 160, 200, TRUE);
+                look("  moved");
             }
         }
         if (HIWORD(wp) == CBN_SELCHANGE && answer == 4) {
@@ -110,25 +122,45 @@ static void click(HWND w, int x, int y)
     pump(300);
 }
 
+/* The mouse itself, to x,y from the combo box's corner. */
+static void mouse(DWORD button, int x, int y)
+{
+    RECT r;
+    GetWindowRect(combo, &r);
+    SetCursorPos(r.left + x, r.top + y);
+    if (button)
+        mouse_event(button, 0, 0, 0, 0);
+    pump(300);
+}
+
 static void key(int vk)
 {
     PostMessage(GetFocus(), WM_KEYDOWN, vk, 1);
     pump(300);
 }
 
-static void run(DWORD style, const char *kind, int how, GETINFO get)
+static BOOL CALLBACK find_list(HWND h, LPARAM p)
+{
+    char name[20];
+    GetClassName(h, name, sizeof name);
+    if (lstrcmpi(name, "ComboLBox") == 0)
+        list = h;
+    return TRUE;
+}
+
+static void run(DWORD style, const char *kind, int how)
 {
     static const char *hows[] = {"plain", "resized as the VCL does", "filled", "moved",
-        "shown again on SELCHANGE"};
+        "shown again on SELCHANGE", "opened in DROPDOWN", "closed in SELEND*",
+        "moved in SELEND*"};
     char line[200];
-    INFO i;
     answer = how;
     wsprintf(line, "%s, %s\r\n", kind, hows[how]);
     say(line);
     combo = CreateWindow("COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL | style, 10, 10,
                          120, 100, top, (HMENU)5, GetModuleHandle(0), 0);
-    i.cbSize = sizeof i;
-    list = get(combo, &i) ? i.hwndList : 0;
+    list = 0;
+    EnumThreadWindows(GetCurrentThreadId(), (WNDENUMPROC)find_list, 0);
     if (!list)
         say("no list\r\n");
     items(0, 4);
@@ -149,6 +181,27 @@ static void run(DWORD style, const char *kind, int how, GETINFO get)
     look("after");
     say(" a click on the list's third item\r\n");
     click(list, 10, 40);
+    look("after");
+    if (SendMessage(combo, CB_GETDROPPEDSTATE, 0, 0))
+        SendMessage(combo, CB_SHOWDROPDOWN, FALSE, 0);
+    say(" the button goes down on the arrow\r\n");
+    mouse(MOUSEEVENTF_LEFTDOWN, 110, 11);
+    look("down");
+    say(" it goes to the second item and up\r\n");
+    mouse(0, 20, 34);
+    mouse(0, 21, 49);
+    look("there");
+    mouse(MOUSEEVENTF_LEFTUP, 21, 49);
+    look("up");
+    if (SendMessage(combo, CB_GETDROPPEDSTATE, 0, 0))
+        SendMessage(combo, CB_SHOWDROPDOWN, FALSE, 0);
+    say(" down on the arrow, up beside the combo box, then a click there\r\n");
+    mouse(MOUSEEVENTF_LEFTDOWN, 110, 11);
+    mouse(0, 200, 11);
+    mouse(MOUSEEVENTF_LEFTUP, 200, 11);
+    look("up");
+    mouse(MOUSEEVENTF_LEFTDOWN, 200, 11);
+    mouse(MOUSEEVENTF_LEFTUP, 200, 11);
     look("after");
     if (SendMessage(combo, CB_GETDROPPEDSTATE, 0, 0))
         SendMessage(combo, CB_SHOWDROPDOWN, FALSE, 0);
@@ -188,13 +241,8 @@ static void run(DWORD style, const char *kind, int how, GETINFO get)
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
 {
     WNDCLASS c = {0};
-    GETINFO get = (GETINFO)GetProcAddress(GetModuleHandle("USER32"), "GetComboBoxInfo");
     int how;
     out = _lcreat("C:\\COMBO.LOG", 0);
-    if (!get) {
-        say("no GetComboBoxInfo\r\ndone\r\n");
-        return 1;
-    }
     c.lpfnWndProc = proc;
     c.hInstance = inst;
     c.lpszClassName = "probe";
@@ -203,9 +251,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
     top = CreateWindow("probe", "combo", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 400, 300, 0,
                        0, inst, 0);
     pump(500);
-    for (how = 0; how <= 4; ++how) {
-        run(CBS_DROPDOWNLIST, "drop-down list", how, get);
-        run(CBS_DROPDOWN | CBS_AUTOHSCROLL, "drop-down", how, get);
+    for (how = 0; how <= 7; ++how) {
+        run(CBS_DROPDOWNLIST, "drop-down list", how);
+        run(CBS_DROPDOWN | CBS_AUTOHSCROLL, "drop-down", how);
     }
     say("done\r\n");
     _lclose(out);

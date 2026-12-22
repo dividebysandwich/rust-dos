@@ -22,5 +22,7 @@ font.
 - The Save As dialog has the box "Open as read-only" too, unless
   `OFN_HIDEREADONLY` is given.
 
-Some other controls of the built-in Windows are up to 5 pixels off, and
-the combo box of the folders is 9 pixels narrower.
+The built-in Windows has some other controls in places up to 20 pixels off
+(#5029): the label "Look in" is 65 pixels wide where Windows has 41, the
+combo box of the folders starts at 74 instead of 54 and is 9 pixels
+narrower, and "Open as read-only" is 150 pixels wide instead of 111.

@@ -3,9 +3,11 @@
 //! list isn't open yet, so the owner can resize the combo box as Borland's
 //! VCL does, and it is still open at CBN_SELENDCANCEL. The resize closed
 //! the list for the combo box but left it on the screen, where nothing
-//! closed it (Space Empires III's ship design). The program is a PE file
-//! made with rust-dos-pe's builder, its code assembled with iced. It sets
-//! a bit of its exit code for each check that passes.
+//! closed it (Space Empires III's ship design). A press of the mouse button
+//! gives the combo box the capture once the list is open, also when the
+//! owner hid the combo box, which takes the capture away. The program is a
+//! PE file made with rust-dos-pe's builder, its code assembled with iced.
+//! It sets a bit of its exit code for each check that passes.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -23,6 +25,9 @@ const USER32: &[&str] = &[
     "DefWindowProcA",
     "SendMessageA",
     "SetWindowPos",
+    "FindWindowA",
+    "IsWindowVisible",
+    "GetCapture",
 ];
 
 const WS_POPUP: u32 = 0x8000_0000;
@@ -30,6 +35,7 @@ const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 const CBS_DROPDOWNLIST: u32 = 3;
 const WM_COMMAND: i32 = 0x111;
+const WM_LBUTTONDOWN: i32 = 0x201;
 const CB_SHOWDROPDOWN: u32 = 0x14F;
 const CB_GETDROPPEDSTATE: u32 = 0x157;
 const CBN_DROPDOWN: i32 = 7;
@@ -45,20 +51,25 @@ const CLASS: u32 = 0x00;
 const OWNER: u32 = 0x40;
 const COMBO: u32 = 0x50;
 const BITS: u32 = 0x60;
+const LIST: u32 = 0x70;
 
 /// The bits of the exit code: the list isn't open at CBN_DROPDOWN; it is
 /// once CB_SHOWDROPDOWN has returned; it still is at CBN_SELENDCANCEL; it
-/// isn't at CBN_CLOSEUP, nor afterwards.
+/// isn't at CBN_CLOSEUP, nor afterwards, when it isn't on the screen
+/// either; and the combo box has the capture after a press on its arrow.
 const NOT_YET: u32 = 1;
 const OPEN: u32 = 2;
 const STILL_OPEN: u32 = 4;
 const CLOSED_UP: u32 = 8;
 const CLOSED: u32 = 16;
+const HIDDEN: u32 = 32;
+const CAPTURED: u32 = 64;
 
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[OWNER as usize..][..6].copy_from_slice(b"owner\0");
     data[COMBO as usize..][..9].copy_from_slice(b"COMBOBOX\0");
+    data[LIST as usize..][..10].copy_from_slice(b"ComboLBox\0");
     let mut b = Builder::exe(BASE);
     let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
     let iat = b
@@ -117,6 +128,28 @@ fn program() -> Vec<u8> {
             a.call(import("SendMessageA"))?;
             check(&mut a, open, bit)?;
         }
+        a.push(0)?;
+        a.push((at + LIST) as i32)?;
+        a.call(import("FindWindowA"))?;
+        a.push(eax)?;
+        a.call(import("IsWindowVisible"))?;
+        let mut shown = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(shown)?;
+        a.or(var(BITS), HIDDEN as i32)?;
+        a.set_label(&mut shown)?;
+        // The button goes down on the arrow, at 110, 10.
+        for v in [10 << 16 | 110, 1, WM_LBUTTONDOWN] {
+            a.push(v)?;
+        }
+        a.push(esi)?;
+        a.call(import("SendMessageA"))?;
+        a.call(import("GetCapture"))?;
+        let mut other = a.create_label();
+        a.cmp(eax, esi)?;
+        a.jne(other)?;
+        a.or(var(BITS), CAPTURED as i32)?;
+        a.set_label(&mut other)?;
         a.push(var(BITS))?;
         a.call(import("ExitProcess"))?;
 
@@ -151,6 +184,8 @@ fn program() -> Vec<u8> {
             a.jmp(done)?;
             a.set_label(&mut other)?;
         }
+        // An instruction has one label, and the last `other` is here too.
+        a.nop()?;
         a.set_label(&mut done)?;
         a.pop(ebx)?;
         a.pop(esi)?;
@@ -181,8 +216,8 @@ fn a_combo_boxs_list_opens_after_cbn_dropdown_and_closes_after_cbn_selendcancel(
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            let all = NOT_YET | OPEN | STILL_OPEN | CLOSED_UP | CLOSED;
-            assert_eq!(cpu.errorlevel as u32, all, "{:#07b}", cpu.errorlevel);
+            let all = NOT_YET | OPEN | STILL_OPEN | CLOSED_UP | CLOSED | HIDDEN | CAPTURED;
+            assert_eq!(cpu.errorlevel as u32, all, "{:#09b}", cpu.errorlevel);
             return;
         }
     }

@@ -524,9 +524,18 @@ impl Ctx {
     }
 
     /// Show the list below (or above) the combo box. With `self_capture`,
-    /// the combo box has just asked for the capture.
+    /// the mouse button opened it, and the combo box, which tracks the
+    /// mouse until the button is up, gets the capture; else the list does.
+    /// A list that the owner opened itself when it was told then loses the
+    /// capture, which closes it.
     fn open_list(&mut self, cpu: &mut Cpu, self_capture: bool) {
+        let self_capture = self_capture && self.c.state & CBF_CAPTURE != 0;
         if self.c.state & CBF_DROPPED != 0 {
+            if self_capture {
+                self.out.call(cpu, "SetCapture", &[self.hwnd]);
+                self.roll_up(cpu, true, false);
+                self.notify(cpu, CBN_SELCHANGE);
+            }
             return;
         }
         self.c.state |= CBF_DROPPED;
@@ -588,7 +597,9 @@ impl Ctx {
                 .call(cpu, "RedrawWindow", &[self.hwnd, 0, 0, flags]);
         }
         self.out.call(cpu, "EnableWindow", &[list, 1]);
-        if !self_capture && capture != self.hwnd {
+        if self_capture {
+            self.out.call(cpu, "SetCapture", &[self.hwnd]);
+        } else if capture != self.hwnd {
             self.out.call(cpu, "SetCapture", &[list]);
         }
     }
@@ -752,8 +763,8 @@ impl Ctx {
                 self.out.call(cpu, "ReleaseCapture", &[]);
             }
         } else {
+            // `open_list` takes the capture.
             self.c.state |= CBF_CAPTURE;
-            self.out.call(cpu, "SetCapture", &[self.hwnd]);
             self.drop_down(cpu, true);
         }
         if button {
@@ -773,8 +784,12 @@ impl Ctx {
                     self.clear_after(cpu, CBF_NOLBSELECT & !had);
                 }
             }
-            self.out.call(cpu, "ReleaseCapture", &[]);
-            self.out.call(cpu, "SetCapture", &[self.c.list]);
+            // Without the capture, the button came up in CBN_DROPDOWN, and
+            // the list isn't open yet.
+            if user(cpu).input.capture == self.hwnd {
+                self.out.call(cpu, "ReleaseCapture", &[]);
+                self.out.call(cpu, "SetCapture", &[self.c.list]);
+            }
         }
         if self.c.state & CBF_BUTTONDOWN != 0 {
             self.c.state &= !CBF_BUTTONDOWN;
