@@ -1,0 +1,95 @@
+screen=00000000
+device=00000000
+viewport=00000000
+states before 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+painted 1234 1234 1234 1234 1234 1234 1234 1234 1234
+clear=00000000
+clear before a render 0000 0000 0000 0000 0000 0000 0000 0000 0000
+empty render=00000000
+empty render 0000 0000 0000 0000 0000 0000 0000 0000 0000
+render=00000000
+render with background 1234 1234 1234 1234 1234 1234 1234 1234 1234
+clear=00000000
+clear with background 3bf7 3bf7 3bf7 3bf7 3bf7 3bf7 3bf7 3bf7 3bf7
+force=00000000 update=00000000
+update alone 1234 1234 1234 1234 1234 1234 1234 1234 1234
+force odd=88760316 past=88760316
+no lights 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ambient half 8204 8204 8204 8204 8204 8204 8204 0000 0000
+ambient half, white 8410 8410 8410 8410 8410 8410 8410 0000 0000
+directional ahead ffff ffff ffff ffff ffff ffff ffff 0000 0000
+directional turn 1 defb defb defb defb defb defb defb 0000 0000
+directional turn 2 8410 8410 8410 8410 8410 8410 8410 0000 0000
+directional turn 3 0000 0000 0000 0000 0000 0000 0000 0000 0000
+directional turn 4 0000 0000 0000 0000 0000 0000 0000 0000 0000
+directional turn 5 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 0000 0000
+group quality 80 0000 0000 0000 0000 0000 0000 0000 0000 0000
+group quality 88 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+group quality 89 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+group quality 8a ffff ffff ffff ffff ffff ffff ffff 0000 0000
+group quality 81 0000 0000 0000 0000 0000 0000 0000 0000 0000
+group quality 40 0000 0000 0000 0000 0000 0000 0000 0000 0000
+device quality 80 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+device quality 88 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+device quality 89 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+device quality 8a ffff ffff ffff ffff ffff ffff ffff 0000 0000
+device quality 81 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+device quality 40 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+point at camera ef5d ef5d ef5d ef5d ef5d ef5d ef5d 0000 0000
+point by a corner 2945 2945 73ae 2124 2945 528a 2124 0000 0000
+point behind 0000 0000 0000 0000 0000 0000 0000 0000 0000
+turned body 0000 0000 0000 0000 0000 0000 0000 0000 0000
+half scale ef5d ef5d ef5d ef5d ef5d ef5d ef5d 0000 0000
+ambient full ffff ffff ffff ffff ffff ffff ffff 0000 0000
+material mode 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+material mode 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+material mode 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+parent from frame 001f 001f 001f 001f 001f 001f 001f 0000 0000
+parent from mesh f800 f800 f800 f800 f800 f800 f800 0000 0000
+alpha ffffffff ffff ffff ffff ffff ffff ffff ffff 001f 001f
+alpha 80ffffff ffff ffff ffff ffff ffff ffff ffff 001f 001f
+alpha 00ffffff ffff ffff ffff ffff ffff ffff ffff 001f 001f
+alpha 40ff0000 f800 f800 f800 f800 f800 f800 f800 001f 001f
+near added last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+near added first 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+near faces away f800 f800 f800 f800 f800 f800 f800 0000 0000
+before the front plane f800 f800 f800 f800 f800 f800 f800 0000 0000
+texture=00000000
+textured ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+mapping 0 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+mapping 4 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+textured, gray 8410 8000 0400 0010 8410 0400 0010 0000 0000
+textured, red f800 f800 0000 0000 f800 0000 0000 0000 0000
+textured, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+pixels rewritten ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+pixels changed f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+palette rewritten f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+palette changed f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+black half f800 0000 0000 07e0 f800 0000 07e0 f81f f81f
+transparent f800 0000 0000 07e0 f800 0000 07e0 f81f f81f
+opaque again f800 0000 0000 07e0 f800 0000 07e0 f81f f81f
+filter 0 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+filter 1 7bef f800 07e0 001f ffff 7be0 780f 0000 0000
+filter 2 ffff 07ff 07e0 001f ffff 07e0 001f 0000 0000
+frame texture mode 0 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+frame texture mode 1 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+frame texture mode 2 07e0 07e0 07e0 0000 07e0 07e0 0000 0000 0000
+texture left=0
+states after 1:0 4:1 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:1 28:0 29:0 41:1 42:ffffffff
+to pick 0000 0000 0000 0000 0000 0000 0000 0000 0000
+pick 0=00000000 n=2
+ 0=00000000 far=0 near=1 face=0 group=0 320 240 0.883835 frames=2
+  frame 0 scene=1 body=0
+  frame 1 scene=0 body=1
+ 1=00000000 far=1 near=0 face=0 group=0 320 240 0.909088 frames=2
+  frame 0 scene=1 body=0
+  frame 1 scene=0 body=1
+pick 1=00000000 n=0
+pick 2=00000000 n=2
+ 0=00000000 far=0 near=1 face=0 group=0 380 240 0.883835 frames=2
+  frame 0 scene=1 body=0
+  frame 1 scene=0 body=1
+ 1=00000000 far=1 near=0 face=0 group=0 380 240 0.909088 frames=2
+  frame 0 scene=1 body=0
+  frame 1 scene=0 body=1
+done

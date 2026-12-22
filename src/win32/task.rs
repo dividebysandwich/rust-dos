@@ -173,6 +173,7 @@ pub static TASKS: &[Step] = &[
     super::setupapi::cabinet_step,
     super::mfc42::step,
     super::d3drm::viewport::destroy,
+    super::d3drm::visual::destroy,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -214,6 +215,7 @@ pub const SETUPAPI: u16 = 55;
 pub const SETUPAPI_CABINET: u16 = 56;
 pub const MFC42: u16 = 57;
 pub const VIEWPORT_DESTROY: u16 = 58;
+pub const RETAINED_DESTROY: u16 = 59;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
