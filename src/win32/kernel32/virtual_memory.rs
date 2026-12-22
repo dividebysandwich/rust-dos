@@ -101,6 +101,7 @@ fn commit(memory: &mut Memory, bus: &mut Bus, first: u32, end: u32, protect: u32
         .partition(|&page| memory.entry(bus, page).unwrap_or(0) == 0);
     let room = bus.win32.pool.as_ref().map_or(0, |p| p.commit_room());
     if new.len() as u32 > room {
+        memory.ran_short(bus);
         return false;
     }
     for (i, &page) in new.iter().enumerate() {
@@ -155,7 +156,6 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }));
         }
     }
-    let mut ran_out = false;
     let result = crate::win32::with_process(cpu, |p, bus| {
         if kind & MEM_RESERVE != 0 || at == 0 {
             let (place, len) = match at {
@@ -177,7 +177,6 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             };
             if kind & MEM_COMMIT != 0 && !commit(&mut p.memory, bus, start, start + len, protect) {
                 p.memory.unreserve(start);
-                ran_out = true;
                 return Err(ERROR_NOT_ENOUGH_MEMORY);
             }
             return Ok(start);
@@ -187,14 +186,10 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             _ => return Err(ERROR_INVALID_ADDRESS),
         }
         if !commit(&mut p.memory, bus, first, end, protect) {
-            ran_out = true;
             return Err(ERROR_NOT_ENOUGH_MEMORY);
         }
         Ok(first)
     });
-    if ran_out {
-        crate::win32::memory_hint::ran_out(cpu);
-    }
     match result {
         Ok(address) => {
             if kind & MEM_RESERVE == 0 && at != 0 {

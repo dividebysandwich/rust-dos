@@ -946,8 +946,11 @@ fn main() -> Result<ExitCode, String> {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a
-        // moment when it is slow for want of it.
-        osd.set_hint(rust_dos::win32::memory_hint::shown(&mut cpu).map(|hint| {
+        // moment when it is slow for want of it. The settings window, which
+        // the hint sends the player to, hides it: in a picture 640 pixels
+        // wide the hint would cover the window's title and tabs.
+        let lacks = rust_dos::win32::memory_hint::shown(&mut cpu).filter(|_| !ui.is_open());
+        osd.set_hint(lacks.map(|hint| {
             let open = hotkeys
                 .key_text(Action::SettingsWindow)
                 .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());
@@ -3461,9 +3464,9 @@ fn rewind_interval(settings: &Settings) -> u64 {
 }
 
 /// What rewind says when one state of `len` bytes takes more than
-/// `rewind_memory` MB, leaving no room for a state before it. The
-/// message is one line, cut at 78 characters in a picture 640 pixels
-/// wide (osd.rs): this one takes 67 at most.
+/// `rewind_memory` MB, leaving no room for a state before it. A message
+/// has room for 78 characters in a line of a picture 640 pixels wide
+/// (osd.rs), and this one takes 67 at most.
 fn rewind_too_big_message(len: usize, rewind_memory: usize) -> String {
     format!(
         "Rewind keeps no states: one takes {} MB, Rewind memory is {} MB",

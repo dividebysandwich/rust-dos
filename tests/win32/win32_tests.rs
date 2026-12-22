@@ -4094,6 +4094,75 @@ fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
     assert_eq!(code, 3, "bits: main still in front, the unowned window active");
 }
 
+/// The hint that more memory may help shows for as long as a message box
+/// about too little memory is open, and not for one about anything else.
+/// A timer's callback ends each box after 200 ms.
+#[test]
+fn a_box_about_too_little_memory_has_the_hint_while_it_is_open() {
+    use rust_dos::win32::memory_hint;
+    let names: &[&str] = &[
+        "SetTimer",
+        "KillTimer",
+        "GetActiveWindow",
+        "EndDialog",
+        "MessageBoxA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..5]), ("KERNEL32.DLL", &names[5..])];
+    // The batches of the run in which the hint showed, and those after the
+    // last of them.
+    let hinted = |test: &str, text: &str| {
+        let mut data = text.as_bytes().to_vec();
+        data.push(0);
+        let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let mut boxed = a.create_label();
+            a.call(boxed)?;
+            // The callback, whose address the call pushed.
+            a.push(dword_ptr(esp + 12))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.push(1)?;
+            a.push(eax)?;
+            a.call(f("EndDialog"))?;
+            a.ret_1(16)?;
+            a.set_label(&mut boxed)?;
+            a.pop(eax)?;
+            a.push(eax)?;
+            a.push(200)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("SetTimer"))?;
+            a.push(0)?;
+            a.push(l.at(0) as i32)?;
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("MessageBoxA"))?;
+            a.push(eax)?;
+            a.call(f("ExitProcess"))
+        });
+        let mut cpu = machine(test, image);
+        let (mut shown, mut since) = (0, 0);
+        let ended = (0..400).any(|_| {
+            let ended = run_to_exit(&mut cpu, 1);
+            if memory_hint::shown(&mut cpu).is_some() {
+                (shown, since) = (shown + 1, 0);
+            } else {
+                since += 1;
+            }
+            ended
+        });
+        assert!(ended, "{test}: the program didn't end");
+        assert_eq!(cpu.errorlevel, 1, "{test}: the timer ended the box");
+        (shown, since)
+    };
+    let (shown, since) = hinted("hint_memory_box", "Not enough memory to run.");
+    assert!(shown > 1, "the hint showed in {shown} batches");
+    assert!(since > 0, "the hint was gone at the end");
+    assert_eq!(hinted("hint_other_box", "Please insert the CD.").0, 0);
+}
+
 /// A thread sets a timer on a window of the main thread, which waits in
 /// MsgWaitForMultipleObjects with no time-out and hasn't looked for
 /// messages before, then sets it again for later. The wait ends when the

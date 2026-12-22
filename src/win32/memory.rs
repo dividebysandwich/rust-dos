@@ -441,6 +441,10 @@ pub struct Memory {
     pub cr3: u32,
     /// Reserved linear address ranges, in order.
     regions: Vec<Region>,
+    /// The emulated time, in nanoseconds, when the pool and the page file
+    /// last had no room for what the process asked for (`ran_short`). A
+    /// saved state doesn't have it: its processes load without one.
+    short_at: Option<u64>,
 }
 
 impl Memory {
@@ -643,6 +647,7 @@ impl Memory {
     pub fn commit_paged(&mut self, bus: &mut Bus, lin: u32, len: u32, protect: u32) -> Option<()> {
         let pages = len / PAGE;
         if bus.win32.pool.as_ref()?.commit_room() < pages {
+            self.ran_short(bus);
             return None;
         }
         for page in (lin..lin + len).step_by(PAGE as usize) {
@@ -663,10 +668,23 @@ impl Memory {
                 for done in (lin..page).step_by(PAGE as usize) {
                     self.unmap(bus, done);
                 }
+                self.ran_short(bus);
                 return None;
             }
         }
         Some(())
+    }
+
+    /// Note that the pool and the page file had no room for what the
+    /// process asked for, for the hint that more memory may help
+    /// (`memory_hint`).
+    pub fn ran_short(&mut self, bus: &Bus) {
+        self.short_at = Some(bus.clock.now_ns());
+    }
+
+    /// The emulated time, in nanoseconds, of the last `ran_short`.
+    pub fn short_at(&self) -> Option<u64> {
+        self.short_at
     }
 
     /// Give the committed page at `lin` the protection `protect`, its
@@ -1731,7 +1749,7 @@ crate::state_fields!(Region {
     protect,
     kind
 });
-crate::state_fields!(Memory { cr3, regions });
+crate::state_fields!(Memory { cr3, regions } skip { short_at });
 
 /// Give a synthetic machine the same minimum workspace as our tests
 /// that construct page tables directly.
@@ -1801,6 +1819,21 @@ mod tests {
     /// The `n`th page of the program's memory.
     fn page(n: u32) -> u32 {
         PRIVATE + n * PAGE
+    }
+
+    /// A commit that finds no room is noted for the hint about too little
+    /// memory (`memory_hint`), and one that finds it isn't. VirtualAlloc
+    /// and the heaps both commit their pages here.
+    #[test]
+    fn a_commit_without_room_is_noted() {
+        let (mut cpu, mut memory) = machine(4, 8);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 4 * PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        assert_eq!(memory.short_at(), None);
+        let more = memory.commit_paged(&mut cpu.bus, page(4), 64 * PAGE, PAGE_READWRITE);
+        assert_eq!(more, None);
+        assert_eq!(memory.short_at(), Some(cpu.bus.clock.now_ns()));
     }
 
     /// Before it lends its memory to a DOS program, the pool moves the
