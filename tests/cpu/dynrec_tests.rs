@@ -7776,6 +7776,140 @@ const DOUBLES: [u64; 12] = [
     0x3FB9_9999_9999_999A, // 0.1
 ];
 
+/// 80 bits of every kind: numbers, zeros, a denormal, one that holds more
+/// than its double, infinities, quiet and signalling NaNs with payloads of
+/// their own, and formats a 387 doesn't take.
+const KINDS_80: [(u16, u64); 15] = [
+    (0x3FFF, 0xC000_0000_0000_0000), // 1.5
+    (0xC000, 0x9000_0000_0000_0000), // -2.25
+    (0x3FFF, 0xC000_0000_0000_0001), // just over 1.5
+    (0x0000, 0),
+    (0x8000, 0),
+    (0x0000, 0x0000_0000_0000_1234), // a denormal
+    (0x7FFF, 0x8000_0000_0000_0000), // the infinities
+    (0xFFFF, 0x8000_0000_0000_0000),
+    (0x7FFF, 0xC000_0000_00AA_0000), // quiet NaNs
+    (0xFFFF, 0xC000_0000_0000_0000),
+    (0x7FFF, 0x8000_0000_0055_0000), // signalling NaNs
+    (0xFFFF, 0xA000_0000_0000_0800),
+    (0x3FFF, 0x4000_0000_0000_0000), // an unnormal
+    (0x7FFF, 0),                     // a pseudo-infinity
+    (0x7FFF, 0x0000_0000_0033_0000), // a pseudo-NaN
+];
+
+/// Doubles of the same kinds.
+const KINDS_64: [u64; 11] = [
+    0x3FF8_0000_0000_0000, // 1.5
+    0xC002_0000_0000_0000, // -2.25
+    0x0000_0000_0000_0000,
+    0x8000_0000_0000_0000,
+    0x0000_0000_0000_1234, // a denormal
+    0x7FF0_0000_0000_0000,
+    0xFFF0_0000_0000_0000,
+    0x7FF8_0000_0000_CC00, // a quiet NaN
+    0x7FF0_0000_0000_DD00, // signalling NaNs
+    0xFFF4_0000_0000_0001,
+    0x7FEF_FFFF_FFFF_FFFF,
+];
+
+#[test]
+fn fpu_nans_of_arithmetic_and_compares_are_the_handlers_on_both_cores() {
+    // Every pair of kinds through the products, quotients, sums and
+    // compares, with each result's 80 bits and its status word: which
+    // operand's NaN it is, that it is quiet, and IE. Translated code
+    // leaves a NaN as the host's arithmetic gives it.
+    const RESULTS: u32 = 16;
+    let (input, output) = (DATA, DATA + 0x10000);
+    let pairs = (KINDS_80.len() * KINDS_64.len()) as u32;
+    for fast in [false, true] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.set_fpu_fast(fast);
+            let mut at = input;
+            for (exponent, significand) in KINDS_80 {
+                for double in KINDS_64 {
+                    rig.write32(at, significand as u32);
+                    rig.write32(at + 4, (significand >> 32) as u32);
+                    rig.write32(at + 8, exponent as u32);
+                    rig.write32(at + 16, double as u32);
+                    rig.write32(at + 20, (double >> 32) as u32);
+                    at += 32;
+                }
+            }
+            rig.load(CODE, &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, pairs)?;
+                a.set_label(&mut again)?;
+                for op in 0..RESULTS {
+                    a.fnclex()?;
+                    a.fld(qword_ptr(esi + 16))?;
+                    a.fld(tword_ptr(esi))?;
+                    match op {
+                        0 => a.fmul(qword_ptr(esi + 16))?,
+                        1 => a.fmul(dword_ptr(esi + 20))?,
+                        2 => a.fmul_2(st0, st1)?,
+                        3 => a.fmul_2(st1, st0)?,
+                        4 => a.fmul_2(st0, st0)?,
+                        5 => a.fdiv(qword_ptr(esi + 16))?,
+                        6 => a.fdivr(qword_ptr(esi + 16))?,
+                        7 => a.fdiv_2(st0, st1)?,
+                        8 => a.fdivr_2(st1, st0)?,
+                        9 => a.fadd(qword_ptr(esi + 16))?,
+                        10 => a.fsubr(dword_ptr(esi + 20))?,
+                        11 => a.fsub_2(st1, st0)?,
+                        12 => a.fcom(qword_ptr(esi + 16))?,
+                        13 => a.fcom(dword_ptr(esi + 20))?,
+                        14 => a.fcom_2(st0, st1)?,
+                        _ => a.fucom(st0, st1)?,
+                    }
+                    a.fnstsw(ax)?;
+                    if matches!(op, 3 | 8 | 11) {
+                        a.fxch(st0, st1)?;
+                    }
+                    a.fstp(tword_ptr(edi))?;
+                    a.mov(word_ptr(edi + 10), ax)?;
+                    a.fstp(st0)?;
+                    a.add(edi, 12)?;
+                }
+                a.add(esi, 32)?;
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }));
+        });
+        run_both(&mut a, &mut b);
+        // Pair (i, j)'s result `op`: its 80 bits and the status word.
+        let result = |i: usize, j: usize, op: u32| {
+            let at = output + 12 * (RESULTS * (i * KINDS_64.len() + j) as u32 + op);
+            let man = b.read32(at) as u64 | (b.read32(at + 4) as u64) << 32;
+            let top = b.read32(at + 8);
+            (top as u16, man, (top >> 16) as u16)
+        };
+        for i in 0..KINDS_80.len() {
+            for j in 0..KINDS_64.len() {
+                for op in 0..12 {
+                    let (exponent, man, _) = result(i, j, op);
+                    let nan = exponent & 0x7FFF == 0x7FFF && man << 1 != 0;
+                    assert!(!nan || man >> 62 == 3, "{i} {j} {op}: {exponent:04X} {man:016X}");
+                }
+            }
+        }
+        // 1.5 times the signalling 7FF0_0000_0000_DD00: that NaN, quiet.
+        assert_eq!(result(0, 8, 0).1, 0xC000_0000_06E8_0000);
+        // Infinity times 0, a NaN of two operands that aren't.
+        assert_eq!(result(6, 2, 0).1, 0xC000_0000_0000_0000);
+        // 1.5 against 1.5, -2.25, the largest double and a NaN (IE).
+        assert_eq!(result(0, 0, 12).2 & 0x4501, 0x4000);
+        assert_eq!(result(0, 1, 12).2 & 0x4501, 0);
+        assert_eq!(result(0, 10, 12).2 & 0x4501, 0x0100);
+        assert_eq!(result(0, 7, 12).2 & 0x4501, 0x4501);
+        // Just over 1.5 is above 1.5, though its double is equal.
+        assert_eq!(result(2, 0, 14).2 & 0x4501, 0);
+    }
+}
+
 #[test]
 fn fpu_doubles_in_memory_run_as_their_handlers() {
     // Every pair of `DOUBLES` through the m64 forms, then operands the

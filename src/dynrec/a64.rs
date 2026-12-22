@@ -1603,18 +1603,44 @@ impl Gen<'_> {
                     ; b.ne >precise_done
                 );
             }
-            Precise::Compare(a, b) => {
-                // Unordered (V set): the handler. W4 = 1 where equal.
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; fcmp D(d(a)), D(d(b))
-                    ; b.vs =>at
-                    ; cset w4, eq
-                );
-            }
         }
-        let compare = matches!(when, Precise::Compare(..));
         dynasm!(self.ops ; .arch aarch64 ; precise_regs:);
+        self.fpu_beyond_double(regs, false, at);
+        dynasm!(self.ops ; .arch aarch64 ; precise_done:);
+        self.fpu_bail(at);
+    }
+
+    /// `Uop::FCom`.
+    fn fpu_compare(&mut self, a: X, b: X, regs: u8) {
+        // C0 where less, C3 where equal, C1 and C2 clear. Unordered (V
+        // set) is the handler's.
+        const C0_TO_C3: u32 = 0x4700;
+        let at = self.ops.new_dynamic_label();
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; fcmp D(d(a)), D(d(b))
+            ; b.vs =>at
+            ; cset w4, eq
+            ; cset w6, lt
+        );
+        self.fpu_beyond_double(regs, true, at);
+        self.field(Access::Ldr16, 0, layout::fpu::FLAGS);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; movz w5, C0_TO_C3
+            ; bic w0, w0, w5
+            ; orr w0, w0, w6, lsl 8
+            ; orr w0, w0, w4, lsl 14
+        );
+        self.field(Access::Str16, 0, layout::fpu::FLAGS);
+        self.fpu_bail(at);
+    }
+
+    /// Go to `at` where one of the registers in `regs` isn't stale and has
+    /// significand bits below a double's 53. For a compare, only where W4
+    /// isn't 0 (the doubles are equal), but also for a format the FPU
+    /// doesn't take. W4 and W6 stay.
+    fn fpu_beyond_double(&mut self, regs: u8, compare: bool, at: DynamicLabel) {
         self.field(Access::Ldr64, 1, layout::fpu::TOP);
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
             self.cpu_addr(2, layout::fpu::STALE);
@@ -1650,7 +1676,11 @@ impl Gen<'_> {
                 ; precise_next:
             );
         }
-        dynasm!(self.ops ; .arch aarch64 ; precise_done:);
+    }
+
+    /// At `at`, the handler runs the FPU instruction, whose operations have
+    /// changed nothing, and the block ends after it.
+    fn fpu_bail(&mut self, at: DynamicLabel) {
         let end = self.end();
         self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: true });
     }
@@ -2858,10 +2888,7 @@ impl Gen<'_> {
                 self.cpu_addr(2, layout::fpu::F64);
                 dynasm!(self.ops ; .arch aarch64 ; ldr D(d(x)), [x2, x1, lsl 3]);
             }
-            Uop::FSet { i, x, canon } => {
-                if canon {
-                    self.fpu_canon(d(x));
-                }
+            Uop::FSet { i, x } => {
                 self.fpu_phys(1, i);
                 self.fpu_store(1, d(x));
             }
@@ -3091,7 +3118,6 @@ impl Gen<'_> {
             Uop::FAdd { a, b, sub: true } => dynasm!(self.ops ; .arch aarch64 ; fsub D(d(a)), D(d(a)), D(d(b))),
             Uop::FDiv { i, num, den } => {
                 dynasm!(self.ops ; .arch aarch64 ; fdiv d16, D(d(num)), D(d(den)));
-                self.fpu_canon(16);
                 self.fpu_phys(1, i);
                 self.fpu_store(1, 16);
                 // A division by 0 (not a NaN, which compares unordered) is
@@ -3189,32 +3215,7 @@ impl Gen<'_> {
                 self.mov32(2, kind);
                 dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, (CTX_FPU + 8) as u32] ; blr x16 ; addsub_done:);
             }
-            Uop::FCom { a, b } => {
-                // C0 where less or unordered, C2 where unordered, C3 where
-                // equal or unordered (an unordered FCMP sets C and V). C1
-                // is cleared.
-                const C0_TO_C3: u32 = 0x4700;
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; fcmp D(d(a)), D(d(b))
-                    ; cset w1, lt
-                    ; cset w2, vs
-                    ; cset w3, eq
-                    ; orr w3, w3, w2
-                    ; lsl w1, w1, 8
-                    ; orr w1, w1, w2, lsl 10
-                    ; orr w1, w1, w3, lsl 14
-                );
-                self.cpu_addr(2, layout::fpu::FLAGS);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; ldrh w4, [x2]
-                    ; movz w5, C0_TO_C3
-                    ; bic w4, w4, w5
-                    ; orr w4, w4, w1
-                    ; strh w4, [x2]
-                );
-            }
+            Uop::FCom { a, b, regs } => self.fpu_compare(a, b, regs),
             Uop::FStatus { t } => {
                 let t = r(t);
                 self.field(Access::Ldr16, t, layout::fpu::FLAGS);
