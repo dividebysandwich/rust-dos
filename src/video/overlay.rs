@@ -35,7 +35,7 @@ pub fn draw_cursors_with_pointer(
     // The mouse's software cursor changes the cell in text memory, which
     // the CRTC's cursor still shows over, so it goes first. Its hardware
     // cursor is the CRTC's, which then isn't the BIOS's.
-    let mouse_text = if show_pointer { mouse_text_cell(bus) } else { None };
+    let mouse_text = show_pointer.then(|| mouse_text_cell(bus)).flatten();
     if let Some((cell, shape)) = mouse_text {
         draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
     }
@@ -50,7 +50,8 @@ pub fn draw_cursors_with_pointer(
             }
         }
     }
-    if show_pointer && mouse_text.is_none()
+    if show_pointer
+        && mouse_text.is_none()
         && let Some(mouse) = mouse_cursor(frame, bus)
     {
         match mouse.shape {

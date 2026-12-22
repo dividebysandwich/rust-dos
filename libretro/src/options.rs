@@ -579,11 +579,7 @@ fn definitions() -> Vec<Definition> {
                    right-click. Replaces relative mouse input. No dragging.",
             category: "input",
             target: Target::Core,
-            values: values(&[
-                ("off", "Off"),
-                ("on", "On"),
-                ("hidden", "On, hide pointer"),
-            ]),
+            values: values(&[("off", "Off"), ("on", "On"), ("hidden", "On, hide pointer")]),
         },
         Definition {
             key: "analog_mouse",

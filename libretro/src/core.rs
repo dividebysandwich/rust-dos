@@ -1209,18 +1209,17 @@ impl Core {
         }
         let direct = matches!(self.m.options.get("direct_touch"), Some("on" | "hidden"));
         if direct && !self.ui.is_open() {
-            // Frontends can report the same tap as a delayed mouse click.
-            // Take only the pointer, even on frames after lift-off.
+            // Ignore delayed mouse clicks synthesized by the frontend.
             dx = 0.0;
             dy = 0.0;
-            let contact = (touched && !self.osk_click).then(|| {
-                (
-                    pointer(RETRO_DEVICE_ID_POINTER_X),
-                    pointer(RETRO_DEVICE_ID_POINTER_Y),
-                )
-            });
+            let bus = &mut self.m.cpu.bus;
+            if touch_began && !self.osk_click {
+                let x = pointer(RETRO_DEVICE_ID_POINTER_X);
+                let y = pointer(RETRO_DEVICE_ID_POINTER_Y);
+                self.touch.begin(bus, &self.screen, (x, y));
+            }
             let second = cb.input(0, RETRO_DEVICE_POINTER, 1, RETRO_DEVICE_ID_POINTER_PRESSED);
-            buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, contact, touch_began, second != 0);
+            buttons = self.touch.poll(touched && !self.osk_click, second != 0);
         } else {
             self.touch = Touch::Idle;
         }
@@ -1293,6 +1292,7 @@ impl Core {
     }
 }
 
+#[derive(Clone, Copy)]
 enum Touch {
     Idle,
     Pending(u8),
@@ -1300,39 +1300,30 @@ enum Touch {
 }
 
 impl Touch {
-    fn poll(
-        &mut self,
-        bus: &mut rust_dos::bus::Bus,
-        frame: &Frame,
-        contact: Option<(i32, i32)>,
-        began: bool,
-        second: bool,
-    ) -> u8 {
-        let Some(at) = contact else {
-            // A short tap needs one frame down before the release.
-            let tap = matches!(self, Self::Pending(_));
-            *self = Self::Idle;
-            return if tap { BUTTON_LEFT } else { 0 };
-        };
-        if began && bus.mouse.buttons == 0 && let Some(pixel) = touch_position(frame, at) {
-            // Never move a held button, even when the fingers swap slots.
+    fn begin(&mut self, bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) {
+        if bus.mouse.buttons == 0
+            && let Some(pixel) = touch_position(frame, at)
+        {
             let (x, y) = video::overlay::frame_to_mouse(bus, frame, pixel);
             bus.mouse.set_position(x, y);
-            // Give the second finger six polls (100 ms at 60 Hz) before
-            // committing to a left hold. No left press precedes a right one.
+            // Allow six polls (100 ms at 60 Hz) for a second finger.
             *self = Self::Pending(6);
         }
-        match *self {
-            Self::Idle => return 0,
-            Self::Held(button) => return button,
-            Self::Pending(_) if second => *self = Self::Held(BUTTON_RIGHT),
-            Self::Pending(0) => *self = Self::Held(BUTTON_LEFT),
-            Self::Pending(n) => {
-                *self = Self::Pending(n - 1);
-                return 0;
-            }
-        }
-        if second { BUTTON_RIGHT } else { BUTTON_LEFT }
+    }
+
+    fn poll(&mut self, down: bool, second: bool) -> u8 {
+        use Touch::*;
+        let (next, buttons) = match (*self, down) {
+            // A short tap needs one frame down before the release.
+            (Pending(_), false) => (Idle, BUTTON_LEFT),
+            (_, false) | (Idle, _) => (Idle, 0),
+            (Held(button), true) => (*self, button),
+            (Pending(_), true) if second => (Held(BUTTON_RIGHT), BUTTON_RIGHT),
+            (Pending(0), true) => (Held(BUTTON_LEFT), BUTTON_LEFT),
+            (Pending(n), true) => (Pending(n - 1), 0),
+        };
+        *self = next;
+        buttons
     }
 }
 
@@ -1370,48 +1361,37 @@ mod tests {
         let frame = Frame::new(640, 480);
         bus.mouse.reset(640, 480);
         bus.mouse.set_position(100, 100);
-        let origin = Some((-32767, -32767));
-        let far = Some((32000, 32000));
         let mut touch = Touch::Idle;
-        assert_eq!(touch.poll(bus, &frame, origin, true, false), 0);
+        touch.begin(bus, &frame, (-32768, 0));
+        assert_eq!(touch.poll(true, true), 0);
+        assert_eq!((bus.mouse.x, bus.mouse.y), (100, 100));
+        touch.begin(bus, &frame, (-32767, -32767));
         for _ in 0..6 {
-            touch.poll(bus, &frame, far, false, false);
+            assert_eq!(touch.poll(true, false), 0);
         }
-        assert_eq!(touch.poll(bus, &frame, far, false, false), BUTTON_LEFT);
+        assert_eq!(touch.poll(true, false), BUTTON_LEFT);
         bus.mouse.button_down(0);
-        assert_eq!(touch.poll(bus, &frame, far, false, true), BUTTON_LEFT);
-        assert_eq!(touch.poll(bus, &frame, None, false, false), 0);
+        touch.begin(bus, &frame, (32000, 32000));
+        assert_eq!(touch.poll(true, true), BUTTON_LEFT);
         bus.mouse.button_up(0);
-        assert_eq!((bus.mouse.press_x[0], bus.mouse.press_y[0]), (0, 0));
-        assert_eq!((bus.mouse.release_x[0], bus.mouse.release_y[0]), (0, 0));
-        assert_eq!(touch.poll(bus, &frame, Some((-32768, 0)), true, false), 0);
-        assert_eq!(touch.poll(bus, &frame, far, false, true), 0);
-        bus.mouse.button_down(0);
-        assert_eq!(touch.poll(bus, &frame, far, true, false), 0);
+        assert_eq!(touch.poll(false, false), 0);
         assert_eq!((bus.mouse.x, bus.mouse.y), (0, 0));
     }
 
     #[test]
     fn touch_with_a_second_finger_never_presses_left() {
-        let mut cpu = Cpu::new(PathBuf::from("."));
-        let bus = &mut cpu.bus;
-        let frame = Frame::new(640, 480);
-        let at = Some((-32767, -32767));
-        let mut touch = Touch::Idle;
-        for simultaneous in [false, true] {
-            if !simultaneous {
-                assert_eq!(touch.poll(bus, &frame, at, true, false), 0);
-                assert_eq!(touch.poll(bus, &frame, at, false, false), 0);
+        for delay in [0, 2, 6] {
+            let mut touch = Touch::Pending(6);
+            for _ in 0..delay {
+                assert_eq!(touch.poll(true, false), 0);
             }
-            assert_eq!(touch.poll(bus, &frame, at, simultaneous, true), BUTTON_RIGHT);
-            let other = Some((30000, 30000));
-            assert_eq!(touch.poll(bus, &frame, other, false, false), BUTTON_RIGHT);
-            assert_eq!((bus.mouse.x, bus.mouse.y), (0, 0));
-            assert_eq!(touch.poll(bus, &frame, None, false, false), 0);
+            assert_eq!(touch.poll(true, true), BUTTON_RIGHT);
+            assert_eq!(touch.poll(true, false), BUTTON_RIGHT);
+            assert_eq!(touch.poll(false, false), 0);
         }
-        assert_eq!(touch.poll(bus, &frame, at, true, false), 0);
-        assert_eq!(touch.poll(bus, &frame, None, false, false), BUTTON_LEFT);
-        assert_eq!(touch.poll(bus, &frame, None, false, false), 0);
+        let mut tap = Touch::Pending(6);
+        assert_eq!(tap.poll(false, false), BUTTON_LEFT);
+        assert_eq!(tap.poll(false, false), 0);
     }
 
     #[test]
