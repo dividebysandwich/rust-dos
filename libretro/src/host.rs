@@ -103,6 +103,33 @@ impl Machine {
         }
     }
 
+    /// Where the player gives the machine more memory, for the hint about
+    /// too little of it. The playing game's profile and the content's own
+    /// configuration go over the core options, so a `memsize` line there
+    /// is the one to change, and with `processor` (the processor takes no
+    /// more memory) a `cpu` line too.
+    pub fn memory_place(&self, processor: bool) -> String {
+        let home = content::home();
+        let sets = |text: &str, file: &Path| {
+            let dir = file.parent().unwrap_or(Path::new("."));
+            let own = config::parse(text, dir, home.as_deref());
+            own.memsize.is_some() || processor && own.cpu.is_some()
+        };
+        if let Some(game) = &self.game {
+            let file = self.profile_file(&game.id);
+            let text = fs::read_to_string(&file).unwrap_or_default();
+            if sets(&text, &file) {
+                return "the settings window (Ctrl+F12 or L3+R3), save with F2".to_string();
+            }
+        }
+        if let Some(overlay) = self.overlay.as_ref().filter(|o| sets(&o.text, &o.file)) {
+            let name = overlay.file.file_name().unwrap_or_default().to_string_lossy();
+            let keys = if processor { "cpu and memsize" } else { "memsize" };
+            return format!("the content's {name} ({keys})");
+        }
+        "the core options".to_string()
+    }
+
     /// Launch the game `id` from its profile `text`, whose paths are
     /// relative to `dir`: its settings over these, its drives over theirs,
     /// and the commands that start it.

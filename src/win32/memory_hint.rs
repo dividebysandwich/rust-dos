@@ -1,6 +1,7 @@
 //! The hint that a machine with more memory may help: what the frontends
-//! show while a program's message box says it hasn't enough, or as it
-//! ends after the machine's memory ran out under it.
+//! show while a program's message box says it hasn't enough, or shows an
+//! error just after the machine's memory ran out under it, and as such a
+//! program ends with a failure code.
 //!
 //! A program words this for a real PC ("close other programs", "change
 //! your virtual memory settings"), and the player of an emulated one has
@@ -62,30 +63,36 @@ pub fn shown(cpu: &Cpu) -> Option<Hint> {
         .flatten()
 }
 
-/// The running program asked for memory that the machine's RAM and page
-/// file together haven't room for. Some programs try how much they can
-/// get and go on with less, so this alone shows nothing.
-pub(super) fn ran_out(cpu: &mut Cpu) {
-    let id = super::process(cpu).id;
-    cpu.bus.win32.short_of_memory = Some(id);
+/// How long after the machine's memory ran out under a program an error
+/// box or a failed end of it counts as due to that, in emulated
+/// nanoseconds. Some programs try as they start how much they can get
+/// and go on with less, and what goes wrong with those later has another
+/// cause.
+const SOON: u64 = 10_000_000_000;
+
+/// Whether the RAM and the page file had no room, up to `SOON` ago, for
+/// what the process at `index` asked for (`Memory::ran_short`). False
+/// when there is no such process.
+fn just_ran_short(cpu: &Cpu, index: usize) -> bool {
+    let process = cpu.bus.win32.processes.get(index);
+    process
+        .and_then(|p| p.memory.short_at())
+        .is_some_and(|at| cpu.bus.clock.now_ns().saturating_sub(at) < SOON)
 }
 
 /// Whether a message box of the running program is about too little
-/// memory: its text says so, or it is an error (`error`) after the
+/// memory: its text says so, or it is an error (`error`) just after the
 /// machine's memory ran out.
-pub(super) fn about_memory(cpu: &mut Cpu, text: &[u8], error: bool) -> bool {
-    let id = super::process(cpu).id;
-    says_short(text) || error && cpu.bus.win32.short_of_memory == Some(id)
+pub(super) fn about_memory(cpu: &Cpu, text: &[u8], error: bool) -> bool {
+    says_short(text) || error && just_ran_short(cpu, cpu.bus.win32.running)
 }
 
-/// The process `id` ends with the exit code `code`: a failure after the
-/// machine's memory ran out gets the hint as a notice.
-pub(super) fn ended(cpu: &mut Cpu, id: u32, code: u32) {
-    if cpu.bus.win32.short_of_memory != Some(id) {
-        return;
-    }
-    cpu.bus.win32.short_of_memory = None;
+/// The process at `index`, if there is one, ends with the exit code
+/// `code`: a failure just after the machine's memory ran out gets the
+/// hint as a notice.
+pub(super) fn ended(cpu: &mut Cpu, index: usize, code: u32) {
     if code != 0
+        && just_ran_short(cpu, index)
         && let Some(hint) = hint(cpu)
     {
         cpu.bus.notices.push((hint.problem(), hint.answer()));
@@ -128,17 +135,25 @@ const SHORT: [&str; 17] = [
 
 /// Whether `text` says, in English, that there is too little memory.
 fn says_short(text: &[u8]) -> bool {
-    let mut text = String::from_utf8_lossy(text).to_lowercase();
-    for other in OTHER_MEMORY {
-        text = text.replace(other, " ");
-    }
-    // Sentence by sentence: "Out of disk space. Memory check passed."
-    text.split(['.', '!', '\n']).any(|sentence| {
-        let memory = sentence
-            .split(|c: char| !c.is_ascii_alphabetic())
-            .any(|word| word == "memory" || word == "ram");
-        memory && SHORT.iter().any(|short| sentence.contains(short))
-    })
+    let text = String::from_utf8_lossy(text)
+        .to_lowercase()
+        .replace("\r\n", "\n");
+    // Sentence by sentence: "Out of disk space. Memory check passed." A
+    // blank line ends one too, and a single line break doesn't, since
+    // many programs break their lines themselves.
+    text.split("\n\n")
+        .flat_map(|part| part.split(['.', '!']))
+        .any(|sentence| {
+            let words: Vec<&str> = sentence.split_whitespace().collect();
+            let mut sentence = words.join(" ");
+            for other in OTHER_MEMORY {
+                sentence = sentence.replace(other, " ");
+            }
+            let memory = sentence
+                .split(|c: char| !c.is_ascii_alphabetic())
+                .any(|word| word == "memory" || word == "ram");
+            memory && SHORT.iter().any(|short| sentence.contains(short))
+        })
 }
 
 #[cfg(test)]
@@ -156,6 +171,7 @@ mod tests {
             "This game requires at least 32 MB of RAM.",
             "Memory allocation of 1309694 bytes failed!!",
             "You don't have enough\tmemory. Close some programs.",
+            "This game requires at least 32 megabytes\r\nof RAM to run.",
         ] {
             assert!(says_short(text.as_bytes()), "{text}");
         }
@@ -168,6 +184,8 @@ mod tests {
             "The instruction referenced memory at 0x00000000.",
             "This program requires DirectX 6.",
             "Out of disk space. Memory is fine.",
+            "Out of disk space\r\n\r\nMemory is fine",
+            "It doesn't have enough video\nmemory.",
         ] {
             assert!(!says_short(text.as_bytes()), "{text}");
         }
@@ -183,5 +201,32 @@ mod tests {
         assert_eq!(next(64, CpuModel::PentiumII), Some(Some(128)));
         assert_eq!(next(64, CpuModel::I386), Some(None));
         assert_eq!(next(512, CpuModel::PentiumIII), None);
+    }
+
+    /// An error box and a failed end are put down to the memory only just
+    /// after it ran out. An end with no process there, as when the last
+    /// one went with the program it served, says nothing.
+    #[test]
+    fn errors_count_only_just_after_the_memory_ran_out() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        ended(&mut cpu, 0, 1);
+        cpu.bus.win32.processes.push(Default::default());
+        ended(&mut cpu, 0, 1);
+        assert!(!about_memory(&cpu, b"Error 12", true));
+        assert!(cpu.bus.notices.is_empty());
+
+        crate::win32::with_process(&mut cpu, |p, bus| p.memory.ran_short(bus));
+        assert!(about_memory(&cpu, b"Error 12", true));
+        assert!(!about_memory(&cpu, b"Error 12", false));
+        ended(&mut cpu, 0, 0);
+        assert!(cpu.bus.notices.is_empty());
+        ended(&mut cpu, 0, 1);
+        assert_eq!(cpu.bus.notices.len(), 1);
+
+        let cycles_per_ms = cpu.bus.clock.cycles_per_ms() as u64;
+        cpu.bus.clock.icount += SOON / 1_000_000 * cycles_per_ms;
+        assert!(!about_memory(&cpu, b"Error 12", true));
+        ended(&mut cpu, 0, 1);
+        assert_eq!(cpu.bus.notices.len(), 1);
     }
 }

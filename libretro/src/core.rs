@@ -441,7 +441,8 @@ impl Core {
         let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
         if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()) {
             let (problem, answer) = (hint.problem(), hint.answer());
-            m.notices.push(format!("{problem}. {answer} in the core options, then restart the game"));
+            let place = m.memory_place(hint.next.is_none());
+            m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));
         }
         m.memory_hint = hint;
         m.cpu.bus.disk.close_idle_files();

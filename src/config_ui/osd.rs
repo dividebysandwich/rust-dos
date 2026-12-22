@@ -11,6 +11,7 @@
 
 use super::badge::Badge;
 use super::draw::{self, Grid, Layout};
+use super::rooms::wrap;
 use crate::video::Frame;
 use web_time::{Duration, Instant};
 
@@ -164,7 +165,11 @@ impl Osd {
             self.passing = Some((text, now + SHOWN));
             self.passing_next = true;
         }
-        self.passing.as_ref().map(|(text, _)| text.as_str()).or(self.lasting.as_deref()).or(self.hint.as_deref())
+        self.passing
+            .as_ref()
+            .map(|(text, _)| text.as_str())
+            .or(self.lasting.as_deref())
+            .or(self.hint.as_deref())
     }
 
     /// Let the messages' time go by for a frame that is shown without
@@ -192,20 +197,29 @@ impl Osd {
         }
         let Some(text) = self.text_at(now) else { return };
         // A message of several lines (rewind's, with the keys that step)
-        // shows them under each other, the first bright.
+        // shows them under each other, the first bright. A line too long
+        // for the picture goes on under itself.
         let (width, height) = (frame.width as usize, frame.height as usize);
-        let longest = text.lines().map(|line| line.chars().count()).max().unwrap_or(0);
-        let cols = (longest + 2).min(width / 8);
-        if cols < 3 {
+        if width / 8 < 3 {
             return;
         }
         let cell_h = if height >= 300 { 16 } else { 8 };
-        let rows = text.lines().count().clamp(1, (height / cell_h).max(1));
+        let most = (height / cell_h).max(1);
+        let mut lines = Vec::new();
+        for (i, line) in text.lines().enumerate() {
+            let color = if i == 0 { draw::BRIGHT } else { draw::TEXT };
+            let parts = wrap(line, width / 8 - 2, most);
+            lines.extend(parts.into_iter().map(|part| (part, color)));
+        }
+        let longest = lines.iter().map(|(line, _)| line.chars().count()).max().unwrap_or(0);
+        if longest == 0 {
+            return;
+        }
+        let (cols, rows) = (longest + 2, lines.len().min(most));
         let layout = Layout { x: (width - cols * 8) / 2, y: below.unwrap_or(0) + cell_h / 2, cell_h, cols, rows };
         let mut grid = Grid::new(cols, rows);
-        for (row, line) in text.lines().take(rows).enumerate() {
-            let color = if row == 0 { draw::BRIGHT } else { draw::TEXT };
-            grid.text_to(1, row, line, color, cols - 1);
+        for (row, (line, color)) in lines.iter().take(rows).enumerate() {
+            grid.text_to(1, row, line, *color, cols - 1);
         }
         draw::render(&grid, &layout, frame);
     }
@@ -213,16 +227,28 @@ impl Osd {
     fn draw_notice(&mut self, frame: &mut Frame, now: Instant) {
         let (width, height) = (frame.width as usize, frame.height as usize);
         let Some((title, detail)) = self.notice_at(now) else { return };
-        let len = title.chars().count().max(detail.chars().count());
-        let cols = (len + 4).min(width / 8);
         let cell_h = if height >= 300 { 16 } else { 8 };
-        if cols < 3 || height < cell_h * 4 {
+        if width / 8 < 5 {
             return;
         }
-        let layout = Layout { x: (width - cols * 8) / 2, y: height - cell_h * 7 / 2, cell_h, cols, rows: 2 };
-        let mut grid = Grid::new(cols, 2);
-        grid.text_to(2, 0, title, draw::KEY, cols - 1);
-        grid.text_to(2, 1, detail, draw::TEXT, cols - 1);
+        // A line too long for the picture goes on under itself.
+        let mut lines = Vec::new();
+        for (text, color) in [(title, draw::KEY), (detail, draw::TEXT)] {
+            let parts = wrap(text, width / 8 - 4, 3);
+            lines.extend(parts.into_iter().map(|part| (part, color)));
+        }
+        let rows = lines.len();
+        if rows == 0 || height < cell_h * (rows + 2) {
+            return;
+        }
+        let longest = lines.iter().map(|(line, _)| line.chars().count()).max().unwrap_or(0);
+        let cols = longest + 4;
+        let y = height - cell_h * (rows * 2 + 3) / 2;
+        let layout = Layout { x: (width - cols * 8) / 2, y, cell_h, cols, rows };
+        let mut grid = Grid::new(cols, rows);
+        for (row, (line, color)) in lines.iter().enumerate() {
+            grid.text_to(2, row, line, *color, cols - 1);
+        }
         draw::render(&grid, &layout, frame);
     }
 
@@ -333,6 +359,29 @@ mod tests {
         assert!(one > 0 && one <= 10, "{} rows", one);
         assert!(three >= 3 * 8 - 2, "{} rows against {}", three, one);
         assert!(three <= 3 * 8 + 4, "{} rows", three);
+        // A line too long for the picture goes on under itself: the size
+        // that the hint about too little memory names was cut off.
+        let two = lit_rows(&"word ".repeat(12));
+        assert!((2 * 8 - 2..=2 * 8 + 4).contains(&two), "{} rows", two);
+    }
+
+    // The notice that a program ended for want of memory names the size to
+    // pick at the end of its second line, which a narrow picture cut off.
+    #[test]
+    fn a_long_notification_goes_on_under_itself() {
+        let top = |detail: &str| {
+            let mut osd = Osd::new();
+            osd.notify("Title", detail, true);
+            let mut frame = Frame::new(320, 200);
+            osd.draw_at(&mut frame, Instant::now());
+            (0..200)
+                .find(|&y| {
+                    let row = &frame.rgba[y * 320 * 4..(y + 1) * 320 * 4];
+                    row.as_chunks::<4>().0.iter().any(|p| p[..3].iter().any(|&b| b != 0))
+                })
+                .expect("drawn")
+        };
+        assert_eq!(top("Short") - top(&"word ".repeat(12)), 8);
     }
 
     #[test]
