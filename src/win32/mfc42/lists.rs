@@ -43,9 +43,6 @@ const LIST_TABLE: u32 = 112;
 const LIST_SLOTS: u32 = 48;
 pub(super) const TABLES_SIZE: u32 = LIST_TABLE + LIST_SLOTS * 4;
 
-fn image_class() -> u32 {
-    stubs::var_address(index(), 52)
-}
 fn list_map() -> u32 {
     stubs::var_address(index(), 53)
 }

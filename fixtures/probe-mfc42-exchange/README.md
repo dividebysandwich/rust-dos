@@ -15,13 +15,16 @@ its own. It logs:
 - CDataExchange::Fail (2737), and what DDX_Control (2302) leaves in the
   CDataExchange;
 - controls that aren't there, also when CDialog::OnInitDialog (4710)
-  loads a modal dialog;
+  loads a modal dialog or one from CDialog::Create (2086);
+- the limits that EM_LIMITTEXT and CB_LIMITTEXT leave in edit controls, a
+  combo box and rich edit controls of both versions;
 - CRichEditCtrl's Create (2111), SetSel (6134), SetSelectionCharFormat
   (6136), SetParaFormat (6070) and destructor (781), with the messages
   that reach the control.
 
 A box's text is logged only when it is the program's own: `prb.rc` has
-strings with MFC's IDs, which the last cases find.
+strings with every ID from F100h to F1FFh, where MFC's are, which the
+last cases find.
 
 `results-win98se.txt` is from the system's MFC42 6.00.8447 and
 `results-421.txt` from the 4.21.7022 that the game installs, both on
@@ -31,8 +34,9 @@ Windows 98 SE in 86Box. They differ in the version line only.
 
 - **DDX_Text of an int** reads the first 31 characters of the control.
   Spaces and tabs may surround the number, and line ends may come before
-  it. "-0" and "+0" are refused, and so are an empty text and anything
-  after the number. A number that is too large becomes the largest or the
+  it. A zero is taken only when a "0" is the first character after spaces
+  and tabs, so "-0", "+0" and a zero after a line end are refused. So are
+  an empty text and anything after the number. A number that is too large becomes the largest or the
   smallest int. A refused text leaves the variable alone.
 - **Loading** sets the control's text only when it differs, in case too,
   so an equal text leaves the selection and sends no EN_CHANGE.
@@ -42,8 +46,10 @@ Windows 98 SE in 86Box. They differ in the version line only.
 - **DDV_MaxChars** refuses a longer string when saving. Otherwise, and
   when loading, it limits the last control's text (EM_LIMITTEXT).
   **DDV_MinMaxInt** does nothing when loading.
-- **EM_LIMITTEXT** with 0 gives an edit control a limit of 65535, or 32766
-  if it has one line.
+- **EM_LIMITTEXT** takes the low 16 bits in an edit control. 0 gives a
+  limit of 65535, or 32766 if it has one line, which is the most that one
+  line takes. CB_LIMITTEXT does the same to a combo box's edit control.
+  Rich edit controls take the whole number, and 65536 for 0.
 - **A refused value** shows a box through CWinApp::DoMessageBox, with the
   string's ID as the help context: F110h and type 0 for a text that is no
   number, F112h for the range and F114h for the length, both of type 30h.
@@ -55,11 +61,13 @@ Windows 98 SE in 86Box. They differ in the version line only.
   without a last control, it leaves the focus alone.
 - **A control that isn't there** gives a box of type 30h with the help
   context 0, also when loading. The focus stays, and UpdateData returns 0.
-  When that happens in CDialog::OnInitDialog, it returns 0 and the dialog
-  closes with -1.
+  When that happens in CDialog::OnInitDialog, it returns 0 and a modal
+  dialog closes with -1. CDialog::Create destroys the window and returns 0,
+  as it does when OnInitDialog calls EndDialog.
 - **CRichEditCtrl::Create** loads RICHED32.DLL and makes a RICHEDIT window
   with the style as it is given. It works without a parent.
-- **SetSel** sends EM_EXSETSEL, which answers with the selection's end.
+- **SetSel** sends EM_EXSETSEL, which answers with the selection's end, or
+  with 0 in RICHED20's control.
   SetSelectionCharFormat and SetParaFormat write the structure's size, 60
   and 156, into the program's structure and send EM_SETCHARFORMAT (for the
   selection) and EM_SETPARAFORMAT.
@@ -70,8 +78,11 @@ Windows 98 SE in 86Box. They differ in the version line only.
 
 - The runtime has no version resource, so there is no version line.
 - The built-in rich edit control answers its format messages with 1, and
-  its text has no paragraph mark at the end, so selecting all of it ends
-  two characters earlier.
+  its text has no paragraph mark at the end, so a selection that reaches
+  the end ends two characters earlier.
+- An exception can't pass a DoDataExchange that has an exception handler
+  of its own. There, DDX_Control says nothing of a control that isn't
+  there, and a refused value ends the program.
 
 ## Running it
 

@@ -124,6 +124,18 @@ DDX_Text (2362) of an int, saving
   35: [00000000000000000000000000000012x]
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
    value=1
+  36: [ 0]
+   UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
+   value=0
+  37: [	0]
+   UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
+   value=0
+  38: []
+   UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
+   value=5
+  39: []
+   UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
+   value=5
 DDX_Text of an int, loading
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
    0 shows [0]
@@ -190,7 +202,68 @@ DDV_MaxChars, loading
   0
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
    shows [abcd] limit=65535
-  0 in a one-line control: limit=32766
+EM_LIMITTEXT
+ EDIT: window=1, limit at first=30000
+  0 gives 32766
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32766
+  40000 gives 32766
+  65535 gives 32766
+  65536 gives 32766
+  100000 gives 32766
+  2147483647 gives 32766
+  -1 gives 32766
+ EDIT with more lines: window=1, limit at first=30000
+  0 gives 65535
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65535
+  100000 gives 34464
+  2147483647 gives 65535
+  -1 gives 65535
+ COMBOBOX: window=1, limit at first=30000
+  0 gives 32766
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32766
+  40000 gives 32766
+  65535 gives 32766
+  65536 gives 32766
+  100000 gives 32766
+  2147483647 gives 32766
+  -1 gives 32766
+ RICHEDIT: window=1, limit at first=32767
+  0 gives 65536
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65536
+  100000 gives 100000
+  2147483647 gives 2147483647
+  -1 gives -1
+  EM_EXSETSEL 2 to 5=5
+  EM_EXSETSEL 0 to -1=22
+  EM_EXSETSEL 2 to 99=22
+ RichEdit20A: window=1, limit at first=32767
+  0 gives 65536
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65536
+  100000 gives 100000
+  2147483647 gives 2147483647
+  -1 gives -1
+  EM_EXSETSEL 2 to 5=0
+  EM_EXSETSEL 0 to -1=0
+  EM_EXSETSEL 2 to 99=0
 DDV_MinMaxInt (2294) from 5 to 10, saving
   4
    box type=30 help=f112 empty=0 holds 3=0 10=1, focus one=0 two=1
@@ -265,16 +338,23 @@ CDataExchange::Fail (2737) alone, then after a number and DDX_Control (2302)
 DDV_MaxChars after DDX_Control, loading
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=1 two=0 selected 0-0
    limit=77
+ the control kept by a new object
+   after DDX_Control: saves=0 window=1 last one=0 two=1 none=0 edit=0
+   UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=1 two=0 selected 0-0
+   limit=77
+a control that isn't there, after one that is
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=1
+   UpdateData=0 reached=1 boxes=1 changes=0 last=0 focus one=0 two=1 selected 0-0
 a control that isn't there
-   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=1 two=0
-   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-0
-   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=1 two=0
-   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-0
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=1
+   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=0 two=1 selected 0-0
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=1
+   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=0 two=1 selected 0-0
  DDX_Control
-   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=1 two=0
-   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-0
-   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=1 two=0
-   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-0
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=1
+   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=0 two=1 selected 0-0
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=1
+   UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=0 two=1 selected 0-0
 the program's own strings
    box type=0 help=f110 empty=0 holds 3=0 10=0, focus one=0 two=1
    the program's text [P:not a number, %1]
@@ -290,12 +370,30 @@ the program's own strings
    UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-2
 CDialog::DoModal (2514), closed by a posted IDCANCEL
  a control that is there
-  OnInitDialog=1 reached=2
+  OnInitDialog=1 reached=2 flags=10 result=-1
   DoModal=2
  a control that isn't there
    box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=0
-  OnInitDialog=0 reached=0
+  OnInitDialog=0 reached=0 flags=0 result=-1
   DoModal=-1
+CDialog::Create (2086)
+ a control that is there
+  OnInitDialog=1 reached=2 m_hWnd=1 window=1 flags=10 result=-1
+  flags=10 result=-1
+  Create=1 m_hWnd=1 first=1 now=1 visible=0
+  after the destructor: window=0
+ a control that isn't there
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=0
+  OnInitDialog=0 reached=0 m_hWnd=1 window=1 flags=0 result=-1
+  flags=0 result=-1
+  Create=0 m_hWnd=0 first=1 now=0 visible=0
+  after the destructor: window=0
+ EndDialog (2645)
+  OnInitDialog=1 reached=2 m_hWnd=1 window=1 flags=10 result=-1
+  EndDialog: m_hWnd=1 window=1 flags=0 result=7
+  flags=0 result=7
+  Create=0 m_hWnd=0 first=1 now=0 visible=0
+  after the destructor: window=0
 rich edit: RICHED32 loaded before=0
  Create=1 last=0 RICHED32 loaded=1 window=1
  class [RICHEDIT] style=50000004 ex=0 id=1003 parent=1 at 10,20,110,80 text length=0

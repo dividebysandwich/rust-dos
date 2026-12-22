@@ -12,6 +12,10 @@ from a is one=1
 a again=1 handle=1 from is two=1 last=0
 b over a=1 handle=1 from a is two=1 from b is one=1 last=0
 null over b=0 handle=1 from b is one=1 last=4242
+two handles: from the first is it=1 has the first=0 second=1
+ from the second is it=1 has the second=1
+ destroyed: images 6 and 0, from the first is it=1
+destroying no image list: last=0 handle=0
 == dtor
 owned: images a=3 b=0 last=0 handle=0
 after: class=CObject size=4 schema=ffff factory=0 base=none

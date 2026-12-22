@@ -2984,9 +2984,22 @@ fn mfc42_data_exchange_limits_texts_and_misses_controls() {
         a.cmp(esi, 1)?;
         check(a, false, 3)?;
         a.cmp(dword_ptr(l.at(EXCHANGE_BOXES)), 0xF114)?;
-        check(a, false, 4)
+        check(a, false, 4)?;
+        // EM_LIMITTEXT takes 16 bits, and one line at most 32766.
+        for (i, (asked, limit)) in [(0, 0x7FFE), (0x1_0005, 5)].into_iter().enumerate() {
+            for (msg, wp) in [(0xC5, asked), (0xD5, 0)] {
+                a.push(0)?;
+                a.push(wp)?;
+                a.push(msg)?;
+                a.push(dword_ptr(l.at(EXCHANGE_EDIT)))?;
+                a.call(l.import("SendMessageA"))?;
+            }
+            a.cmp(eax, limit)?;
+            check(a, false, 5 + i as u32)?;
+        }
+        Ok(())
     });
-    assert_eq!(run("mfc42_exchange_texts", None, &[], exe), 31);
+    assert_eq!(run("mfc42_exchange_texts", None, &[], exe), 127);
 }
 
 /// CRichEditCtrl loads RICHED32 for its window. SetSel and the formats

@@ -568,7 +568,8 @@ against that DLL's results in `undname_vc6.txt`).
   A value that DDX_Text or a DDV check refuses shows a box, gives its
   control the focus and leaves DoDataExchange, as CDataExchange::Fail
   does without the box. UpdateData then returns FALSE, and a dialog whose
-  first exchange fails closes with -1 (`mfc42/exchange.rs`). The
+  first exchange fails closes with -1, or Create returns FALSE
+  (`mfc42/exchange.rs`). The
   application destroys its CDialog only after DoModal returns. Destroying
   a still-attached dialog, validation across guest exception handlers and
   allocation failure through CMemoryException are unsupported. Dialog

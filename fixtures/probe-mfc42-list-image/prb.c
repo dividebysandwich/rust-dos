@@ -80,9 +80,9 @@ static DWORD *from(HIMAGELIST h) {
 }
 
 static void images(void) {
-  static DWORD one[8], two[8], mark[8];
+  static DWORD one[8], two[8], twice[8], mark[8];
   DWORD *temp, *made, *class, r, v;
-  HIMAGELIST a = make_list(3), b = make_list(5);
+  HIMAGELIST a = make_list(3), b = make_list(5), c, d;
   int i;
   note("== image list object");
   for (i = 0; i < 8; i++) one[i] = two[i] = 0xa5a5a5a5;
@@ -115,6 +115,26 @@ static void images(void) {
   r = call1(fn(1642), one, 0);
   note("null over b=%d handle=%d from b is one=%d last=%d", r, one[1] == p(b),
        from(b) == one, last);
+  /* A handle that no other object has, and then another one. */
+  call0(fn(384), twice);
+  c = make_list(6);
+  d = make_list(7);
+  call1(fn(1642), twice, p(c));
+  call1(fn(1642), twice, p(d));
+  temp = from(c);
+  note("two handles: from the first is it=%d has the first=%d second=%d",
+       temp == twice, twice[1] == p(c), twice[1] == p(d));
+  temp = from(d);
+  note(" from the second is it=%d has the second=%d", temp == twice,
+       twice[1] == p(d));
+  call0(fn(686), twice);
+  note(" destroyed: images %d and %d, from the first is it=%d",
+       ImageList_GetImageCount(c), ImageList_GetImageCount(d),
+       from(c) == twice);
+  call0(fn(384), twice);
+  call1(fn(1642), twice, 0x5678);
+  call0(fn(686), twice);
+  note("destroying no image list: last=%d handle=%x", last, twice[1]);
 
   note("== dtor");
   call0(fn(686), one);
@@ -379,7 +399,8 @@ static void teardown(char *name, int plain, int dtor, DWORD style) {
     call0(fn(693), list);
     note("dtor last=%d", last);
   } else {
-    note("destroy=%d last=%d", call0(fn(2446), list), last);
+    i = call0(fn(2446), list);
+    note("destroy=%d last=%d", i, last);
   }
   note("window=%d hwnd=%x owned images=%d,%d,%d", IsWindow(w), list[8],
        ImageList_GetImageCount(h[0]), ImageList_GetImageCount(h[1]),

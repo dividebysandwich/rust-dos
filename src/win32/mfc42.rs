@@ -4281,6 +4281,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::Done(0)
         }
         (MODELESS, 0) => {
+            let flags = get(cpu, obj.wrapping_add(40));
+            put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
+            put(cpu, obj.wrapping_add(48), u32::MAX);
             let proc = address(cpu, "ModelessProc");
             Next::call(
                 user32::address_of(cpu, "CreateDialogParamA"),
@@ -4288,7 +4291,12 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
+        // OnInitDialog has ended the dialog (fixtures/probe-mfc42-exchange).
+        (MODELESS, 1) if value != 0 && get(cpu, obj.wrapping_add(40)) & CONTINUE_MODAL == 0 => {
+            Next::call(user32::address_of(cpu, "DestroyWindow"), &[value], 2)
+        }
         (MODELESS, 1) => Next::Done(u32::from(value != 0)),
+        (MODELESS, _) => Next::Done(0),
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
             let name = get(cpu, obj.wrapping_add(64));
@@ -4446,8 +4454,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let window = finish_modal(cpu, obj, 1);
             Next::call(user32::address_of(cpu, "EndDialog"), &[window, 1], 2)
         }
-        // A dialog whose first exchange fails closes with -1
-        // (fixtures/probe-mfc42-exchange).
+        // A dialog whose first exchange fails closes with -1, and Create
+        // then returns FALSE (fixtures/probe-mfc42-exchange).
         (EXCHANGE, exchange::FAILED) if t.var(2) == 0 && t.var(ONLY_EXCHANGE) == 0 => {
             let window = finish_modal(cpu, obj, u32::MAX);
             let end = user32::address_of(cpu, "EndDialog");

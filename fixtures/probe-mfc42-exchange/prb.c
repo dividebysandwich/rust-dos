@@ -112,11 +112,11 @@ static LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 
 /* What DoDataExchange does in a case. */
 enum { GET_INT, GET_TEXT, MAX_CHARS, INT_AND_RANGE, TWO, NO_CONTROL, RANGE_ALONE, CONTROL, FAIL, TEXT_LIMIT,
-       CONTROL_GONE };
+       CONTROL_GONE, ONE_THEN_GONE, KEPT_LIMIT };
 static int what, reached;
 static int number, low, high, limit;
 static char *text;
-static DWORD second[64], third[64];
+static DWORD second[64], third[64], fourth[64];
 
 static void context(char *when, DWORD *dx)
 {
@@ -166,8 +166,18 @@ static DWORD __fastcall exchange(void *self, DWORD edx, DWORD *dx)
         call3(2302, 0, dx, 1002, second);
         call3(2289, 0, dx, &text, limit);
         break;
+    case KEPT_LIMIT:
+        call3(2302, 0, dx, 1002, fourth);
+        context("after DDX_Control", dx);
+        call3(2289, 0, dx, &text, limit);
+        break;
     case CONTROL_GONE:
         call3(2302, 0, dx, 1999, third);
+        break;
+    case ONE_THEN_GONE:
+        call3(2362, 0, dx, 1001, &number);
+        reached = 1;
+        call3(2362, 0, dx, 1999, &number);
         break;
     case NO_CONTROL:
         call3(2362, 0, dx, 1999, &number);
@@ -203,15 +213,16 @@ static void integers(void)
                          "-2147483648", "-2147483649", "4294967295", "99999999999", "\t3", "1,000",
                          "0", "00", "-0", "+0", "0 ", "\r\n5", "5\r\n", "\r\n0", "5\v",
                          "0000000000000000000000000000012x", "0000000000000000000000000000001x",
-                         "00000000000000000000000000000012x"};
+                         "00000000000000000000000000000012x",
+                         " 0", "\t0", " \r\n5", "\v5"};
     static int out[] = {0, 7, -5, 2147483647, 0x80000000};
     char now[40];
     int i;
     line("DDX_Text (2362) of an int, saving");
-    for (i = 0; i < 36; i++) {
+    for (i = 0; i < 40; i++) {
         number = 777;
         start_case(in[i]);
-        line("  %d: [%s]", i, in[i][0] == '\r' || in[i][1] == '\r' || in[i][1] == '\v' ? "" : in[i]);
+        line("  %d: [%s]", i, in[i][0] == '\r' || in[i][1] == '\r' || in[i][1] == '\v' || in[i][0] == '\v' ? "" : in[i]);
         update(GET_INT, TRUE);
         line("   value=%d", number);
     }
@@ -263,6 +274,45 @@ static void strings(void)
     update(GET_TEXT, FALSE);
     call0(800, &text);
 }
+/* The limits that EM_LIMITTEXT and CB_LIMITTEXT leave. */
+static void limits_of(char *name, HWND h, HWND edit, UINT msg)
+{
+    static int in[] = {0, 1, 32766, 32767, 40000, 65535, 65536, 100000, 0x7fffffff, -1};
+    int i;
+    line(" %s: window=%d, limit at first=%d", name, h != 0, SendMessageA(edit, EM_GETLIMITTEXT, 0, 0));
+    for (i = 0; h && i < 10; i++) {
+        SendMessageA(h, msg, in[i], 0);
+        line("  %d gives %d", in[i], SendMessageA(edit, EM_GETLIMITTEXT, 0, 0));
+    }
+}
+static void text_limits(void)
+{
+    static char *class[] = {"EDIT", "EDIT", "COMBOBOX", "RICHEDIT", "RichEdit20A"};
+    static char *name[] = {"EDIT", "EDIT with more lines", "COMBOBOX", "RICHEDIT", "RichEdit20A"};
+    static DWORD style[] = {0, ES_MULTILINE, CBS_DROPDOWN, ES_MULTILINE, ES_MULTILINE};
+    static char words[] = "some words to select";
+    CHARRANGE range;
+    HWND h, edit;
+    int i, k;
+    line("EM_LIMITTEXT");
+    LoadLibraryA("RICHED32.DLL");
+    LoadLibraryA("RICHED20.DLL");
+    for (i = 0; i < 5; i++) {
+        h = CreateWindowExA(0, class[i], "", WS_CHILD | style[i], 0, 0, 100, 60, top, (HMENU)1009, 0, 0);
+        edit = i == 2 ? GetWindow(h, GW_CHILD) : h;
+        limits_of(name[i], h, edit, i == 2 ? CB_LIMITTEXT : EM_LIMITTEXT);
+        for (k = 0; i > 2 && k < 3; k++) {
+            SetWindowTextA(h, words);
+            range.cpMin = k == 1 ? 0 : 2;
+            range.cpMax = k == 0 ? 5 : k == 1 ? -1 : 99;
+            line("  EM_EXSETSEL %d to %d=%d", range.cpMin, range.cpMax,
+                 SendMessageA(h, EM_EXSETSEL, 0, P(&range)));
+        }
+        DestroyWindow(h);
+    }
+    FreeLibrary(GetModuleHandleA("RICHED20.DLL"));
+    FreeLibrary(GetModuleHandleA("RICHED32.DLL"));
+}
 static void checks(void)
 {
     static int limits[] = {2, 3, 4, 0};
@@ -290,8 +340,7 @@ static void checks(void)
         GetWindowTextA(one, now, 40);
         line("   shows [%s] limit=%d", now, SendMessageA(one, EM_GETLIMITTEXT, 0, 0));
     }
-    SendMessageA(two, EM_LIMITTEXT, 0, 0);
-    line("  0 in a one-line control: limit=%d", SendMessageA(two, EM_GETLIMITTEXT, 0, 0));
+    text_limits();
     SendMessageA(one, EM_LIMITTEXT, 0, 0);
     call0(800, &text);
     low = 5;
@@ -360,6 +409,17 @@ static void order(void)
     limit = 5;
     update(TEXT_LIMIT, FALSE);
     line("   limit=%d", SendMessageA(two, EM_GETLIMITTEXT, 0, 0));
+    line(" the control kept by a new object");
+    call0(2446, second);
+    two = CreateWindowExA(0, "EDIT", "second", WS_CHILD | WS_VISIBLE, 0, 130, 200, 20, top,
+                          (HMENU)1002, 0, 0);
+    call0(567, fourth);
+    SendMessageA(two, EM_LIMITTEXT, 77, 0);
+    update(KEPT_LIMIT, FALSE);
+    line("   limit=%d", SendMessageA(two, EM_GETLIMITTEXT, 0, 0));
+    line("a control that isn't there, after one that is");
+    start_case("12");
+    update(ONE_THEN_GONE, TRUE);
     line("a control that isn't there");
     update(NO_CONTROL, TRUE);
     update(NO_CONTROL, FALSE);
@@ -509,13 +569,30 @@ static DWORD __fastcall own_init(DWORD *self)
     PostMessageA((HWND)self[8], WM_COMMAND, IDCANCEL, 0);
     reached = 0;
     got = call0(4710, self);
-    line("  OnInitDialog=%d reached=%d", got, reached);
+    line("  OnInitDialog=%d reached=%d flags=%x result=%d", got, reached, self[10], self[12]);
+    return got;
+}
+static HWND made;
+static BOOL ends;
+static DWORD __fastcall modeless_init(DWORD *self)
+{
+    DWORD got;
+    made = (HWND)self[8];
+    reached = 0;
+    got = call0(4710, self);
+    line("  OnInitDialog=%d reached=%d m_hWnd=%d window=%d flags=%x result=%d", got, reached, self[8] != 0,
+         !!IsWindow(made), self[10], self[12]);
+    if (ends) {
+        call1(2645, self, 7);
+        line("  EndDialog: m_hWnd=%d window=%d flags=%x result=%d", self[8] != 0, !!IsWindow(made),
+             self[10], self[12]);
+    }
     return got;
 }
 static void dialogs(void)
 {
     static DWORD dialog[64], table[64];
-    int i;
+    int i, k;
     line("CDialog::DoModal (2514), closed by a posted IDCANCEL");
     for (what = GET_INT; what >= 0; what = what == GET_INT ? NO_CONTROL : -1) {
         call2(324, dialog, 101, 0);
@@ -527,6 +604,21 @@ static void dialogs(void)
         line(what == GET_INT ? " a control that is there" : " a control that isn't there");
         line("  DoModal=%d", call0(2514, dialog));
         call0(641, dialog);
+    }
+    line("CDialog::Create (2086)");
+    for (k = 0; k < 3; k++) {
+        what = k == 1 ? NO_CONTROL : GET_INT;
+        ends = k == 2;
+        call2(324, dialog, 0, 0);
+        table[49] = P(modeless_init);
+        dialog[0] = P(table);
+        line(k == 0 ? " a control that is there" : k == 1 ? " a control that isn't there" : " EndDialog (2645)");
+        i = call2(2086, dialog, 101, dlg);
+        line("  flags=%x result=%d", dialog[10], dialog[12]);
+        line("  Create=%d m_hWnd=%d first=%d now=%d visible=%d", i, dialog[8] != 0,
+             made != 0, !!IsWindow(made), !!IsWindowVisible(made));
+        call0(641, dialog);
+        line("  after the destructor: window=%d", !!IsWindow(made));
     }
 }
 
