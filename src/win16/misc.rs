@@ -816,6 +816,7 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let function = cpu.bx();
     let argument = cpu.ax();
     let nearest = cpu.fpu_control & !ROUNDING;
+    let rounding = nearest | (argument & ROUNDING);
     cpu.set_cpu_flag(CpuFlags::CF, matches!(function, 1 | 2));
     match function {
         // Start, reset and end: an empty stack and the default control
@@ -841,17 +842,16 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         // Round the top of the stack to an integer, by AX's rounding
         // control.
         6 => {
-            let rounding = nearest | (argument & ROUNDING);
             round_top(cpu, rounding);
             cpu.set_ax(rounding);
             cpu.set_cx(nearest);
         }
-        // Pop the top of the stack to a long in DX:AX, rounded to the
-        // nearest whatever AX and the control word say. 80000000h, with
-        // IE and no PE, is what a long doesn't hold.
+        // Pop the top of the stack to a long in DX:AX, rounded in the
+        // same way. 80000000h, with IE and no PE, is what a long doesn't
+        // hold.
         7 => {
             let before = cpu.get_fpu_flags();
-            round_top(cpu, nearest);
+            round_top(cpu, rounding);
             let n = cpu.fpu_get_f64(0);
             let long = if n >= i32::MIN as f64 && n <= i32::MAX as f64 {
                 n as i32

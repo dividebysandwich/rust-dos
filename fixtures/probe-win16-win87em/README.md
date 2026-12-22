@@ -42,7 +42,7 @@ FPU keeps values as doubles and has other tag words.
 | 4, set the control word | loads AX, less bits 0, 1, 6 and 7 | AX as loaded |
 | 5, get the control word | | the AX given to 4 last, or 1332h |
 | 6, round | FRNDINT by bits 10 and 11 of AX | AX the control word with those bits, CX without |
-| 7, to a long | FISTP of a long, rounded to the nearest | DX:AX, CX the control word without rounding control |
+| 7, to a long | FISTP of a long, by bits 10 and 11 of AX | DX:AX, CX the control word without rounding control |
 | 10, count | | AX and DX the values on the stack, CX 0 |
 | 11, coprocessor | | AX 1 |
 
