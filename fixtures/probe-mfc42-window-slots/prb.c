@@ -76,8 +76,10 @@ typedef struct {
 } TOOLINFOA_;
 
 static DWORD made[64], madevt[64], late[64], latevt[64];
+static DWORD inner[64], innervt[64];
+static int nested, quits;
 static char *who(DWORD *o) {
-  return o == window ? "window" : o == child ? "child" : o == dlg || o == late ? "dialog" : o == made ? "made"
+  return o == window ? "window" : o == child ? "child" : o == dlg || o == late ? "dialog" : o == made ? "made" : o == inner ? "inner"
                                                                   : "other";
 }
 static void clear(void *data, int size) {
@@ -233,6 +235,18 @@ static BOOL __fastcall reflect_ex(DWORD *self, DWORD unused, NMHDR *h,
   *res = 74;
   return h->code == 15;
 }
+/* An ON_WM_NCDESTROY handler that calls the stock method. */
+static void __fastcall on_nc_destroy(DWORD *self) {
+  note("  %s handler hwnd=%d", who(self), self[8] != 0);
+  call(fn(4809), self, 0, 0, 0, 0, 0);
+  note("  %s handler ends hwnd=%d", who(self), self[8] != 0);
+}
+/* Ends the dialog's loop without EndDialog. */
+static LRESULT __fastcall on_end_loop(DWORD *self, DWORD unused, WPARAM w,
+                                      LPARAM l) {
+  call(fn(2648), self, 1, 6, 0, 0, 0);
+  return 0;
+}
 static void __fastcall reflect(DWORD *self, DWORD unused, NMHDR *h,
                                LRESULT *res) {
   note("  %s REFLECT code=%d", who(self), h->code);
@@ -254,12 +268,17 @@ static DWORD child_entries[][6] = {
     {WM_NOTIFY + 0xbc00, 15, 0, 0, 39, p(reflect_ex)},
     {WM_NOTIFY + 0xbc00, 16, 0, 0, 39, p(reflect_ex)},
     {0}};
-static DWORD map[2], child_map[2], dialog_map[2];
+static DWORD made_entries[][6] = {
+    {WM_NCDESTROY, 0, 0, 0, 12, p(on_nc_destroy)}, {0}};
+static DWORD loop_entries[][6] = {
+    {WM_USER + 9, 0, 0, 0, 10, p(on_end_loop)}, {0}};
+static DWORD map[2], child_map[2], dialog_map[2], made_map[2];
 static DWORD WINAPI window_map(void) { return call(fn(3402), window, 0, 0, 0, 0, 0); }
 static DWORD WINAPI base_dialog_map(void) {
   return call(fn(3361), plaindlg, 0, 0, 0, 0, 0);
 }
 static DWORD __fastcall get_map(DWORD *self) {
+  if (self == made && made_map[0]) return p(made_map);
   return self == child ? p(child_map) : self == dlg || self == late ? p(dialog_map) : p(map);
 }
 static void derive(DWORD *obj, DWORD *vt, int count) {
@@ -315,8 +334,137 @@ static BOOL __fastcall OnInitDialog(DWORD *self) {
   note("  dialog OnInitDialog flags=%x", self[10]);
   note("  stock ContinueModal=%x", call(fn(2055), self, 0, 0, 0, 0, 0));
   call(fn(4710), self, 0, 0, 0, 0, 0);
-  if (self == dlg) PostMessageA((HWND)self[8], WM_COMMAND, 2, 0);
+  if (self == dlg)
+    PostMessageA((HWND)self[8], quits ? WM_USER + 9 : WM_COMMAND, 2, 0);
   return TRUE;
+}
+static int asked;
+static BOOL __fastcall PreTranslate(DWORD *self, DWORD unused, MSG *m) {
+  if (m->message == WM_USER + 9) asked++;
+  return call(fn(5280), self, 1, p(m), 0, 0, 0);
+}
+static BOOL make(DWORD *self, char *class_name, DWORD style, HWND parent) {
+  DWORD v[11];
+  clear(v, sizeof v);
+  v[1] = p(class_name);
+  v[2] = p("Made");
+  v[3] = style;
+  v[4] = v[5] = 1;
+  v[6] = v[7] = 30;
+  v[8] = p(parent);
+  return create(self, v);
+}
+/* An override that creates another object's window. */
+static void __fastcall Nested(DWORD *self) {
+  BOOL r;
+  note("  %s PreSubclassWindow hwnd=%d", who(self), self[8] != 0);
+  if (!nested) return;
+  nested = 0;
+  r = make(inner, "BUTTON", WS_CHILD, top_window);
+  note("  inner create=%d hwnd=%d", r, inner[8] != 0);
+}
+static LRESULT CALLBACK refuse_hook(int code, WPARAM w, LPARAM l) {
+  if (code == HCBT_CREATEWND) return 1;
+  return CallNextHookEx(NULL, code, w, l);
+}
+/* Whether the object's former procedure is the one of a class. */
+static void super_is(DWORD *self, char *class_name) {
+  WNDCLASSA wc;
+  GetClassInfoA(NULL, class_name, &wc);
+  note("  former procedure is %s's=%d", class_name,
+       *(DWORD *)call(fn(3798), self, 0, 0, 0, 0, 0) == p(wc.lpfnWndProc));
+}
+static BOOL quit_posted(void) {
+  MSG m;
+  return PeekMessageA(&m, NULL, WM_QUIT, WM_QUIT, PM_REMOVE) != 0;
+}
+/* Creations after the first ones, and the ends of windows. */
+static void again(DWORD *thread) {
+  static char *classes[] = {"STATIC", "EDIT", "BUTTON"};
+  DWORD old = thread[8], active = thread[9];
+  HWND h;
+  HHOOK hook;
+  int i;
+  note("== one object, several classes");
+  trace = 0;
+  for (i = 0; i < 3; i++) {
+    note("create=%d", make(made, classes[i], WS_CHILD, top_window));
+    super_is(made, classes[i]);
+    DestroyWindow((HWND)made[8]);
+  }
+  h = CreateWindowA("EDIT", "", WS_CHILD, 0, 0, 9, 9, top_window, NULL, app,
+                    NULL);
+  note("subclass=%d", call(fn(6242), made, 1, p(h), 0, 0, 0));
+  super_is(made, "BUTTON");
+  super_is(made, "EDIT");
+  DestroyWindow(h);
+  note("== a window made in PreSubclassWindow");
+  call(fn(567), inner, 0, 0, 0, 0, 0);
+  for (i = 0; i < 48; i++) innervt[i] = ((DWORD *)inner[0])[i];
+  innervt[22] = p(Nested);
+  inner[0] = p(innervt);
+  madevt[22] = p(Nested);
+  nested = 1;
+  note("create=%d hwnd=%d", make(made, "STATIC", WS_CHILD, top_window),
+       made[8] != 0);
+  if (inner[8]) super_is(inner, "BUTTON");
+  if (inner[8]) DestroyWindow((HWND)inner[8]);
+  if (made[8]) DestroyWindow((HWND)made[8]);
+  madevt[22] = p(PreSubclassWindow);
+  note("== a handler for WM_NCDESTROY");
+  made_map[0] = p(window_map);
+  made_map[1] = p(made_entries);
+  trace = 1;
+  for (i = 0; i < 4; i++) {
+    note("main window %d", i);
+    make(made, "STATIC", WS_CHILD, top_window);
+    if (i == 1) thread[8] = p(made);
+    if (i == 2) thread[9] = p(made);
+    if (i == 3) made_map[0] = 0, thread[8] = p(made);
+    DestroyWindow((HWND)made[8]);
+    note("quit=%d main=%d active=%d", quit_posted(), thread[8] == p(made),
+         thread[9] == p(made));
+    thread[8] = old;
+    thread[9] = active;
+  }
+  trace = 0;
+  make(made, "STATIC", WS_CHILD, top_window);
+  h = (HWND)made[8];
+  SetLastError(4242);
+  call(fn(4809), made, 0, 0, 0, 0, 0);
+  result("OnNcDestroy alone", 0);
+  note("hwnd=%d window=%d quit=%d", made[8] != 0, IsWindow(h), quit_posted());
+  note("procedure given back=%d",
+       GetWindowLongA(h, GWL_WNDPROC) ==
+           *(LONG *)call(fn(3798), made, 0, 0, 0, 0, 0));
+  DestroyWindow(h);
+  trace = 1;
+  note("== dialogs that don't come");
+  note("a dialog class that isn't there");
+  result("create", call(fn(2086), late, 2, 108, 0, 0, 0));
+  note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  dlg[16] = dlg[17] = 108;
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
+  note("refused by a hook");
+  hook = SetWindowsHookExA(WH_CBT, refuse_hook, NULL, GetCurrentThreadId());
+  result("create", call(fn(2086), late, 2, 101, 0, 0, 0));
+  note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  dlg[16] = dlg[17] = 101;
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
+  UnhookWindowsHookEx(hook);
+  note("and then not refused");
+  result("create", call(fn(2086), late, 2, 101, 0, 0, 0));
+  note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  call(fn(2446), late, 0, 0, 0, 0, 0);
+  note("== EndModalLoop alone");
+  quits = 1;
+  dialog_map[1] = p(loop_entries);
+  dlgvt[38] = p(PreTranslate);
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  note("PreTranslateMessage asked=%d", asked);
+  note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
 }
 static BOOL __fastcall init(DWORD *self) {
   RECT rc, want;
@@ -543,6 +691,7 @@ static BOOL __fastcall init(DWORD *self) {
   dlg[16] = dlg[17] = 107;
   result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
   note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
+  again(self);
   note("done");
   return FALSE;
 }

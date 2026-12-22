@@ -487,26 +487,25 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// The rest of a dialog's command, for the object of the current thread:
-/// the application's, or the one that AfxBeginThread returned.
-fn command_to_app(cpu: &mut Cpu, t: &Task) -> Next {
+/// The object of the current thread: the application's, or the one that
+/// AfxBeginThread returned.
+pub(super) fn thread_object(cpu: &mut Cpu) -> u32 {
     let worker = task::current_vars(cpu, task::MFC42, |v| v.first() == Some(&THREAD_ENTRY));
-    if let Some(thread) = worker.map(|v| v[1]) {
-        // The built-in object has no methods unless the program gave it
-        // some.
-        if get(cpu, thread) == 0 || slot(cpu, thread, 5) == 0 {
-            return Next::Done(0);
-        }
-        return member(cpu, thread, 5, &t.vars[2..6], 3);
-    }
-    let app = get(cpu, state() + 4);
+    worker.map_or_else(|| get(cpu, state() + 4), |v| v[1])
+}
+
+/// The rest of a dialog's command, for the object of the current thread.
+fn command_to_app(cpu: &mut Cpu, t: &Task) -> Next {
+    let object = thread_object(cpu);
     // In a state from before CWinApp's map was exported, the maps of the
     // application's class end at an import that isn't one.
-    if get(cpu, super::app_map()) == 0 {
+    if object == get(cpu, state() + 4) && get(cpu, super::app_map()) == 0 {
         return Next::Done(0);
     }
-    if app == 0 || slot(cpu, app, 5) == 0 {
+    // AfxBeginThread's built-in object has no methods unless the program
+    // gave it some.
+    if object == 0 || get(cpu, object) == 0 || slot(cpu, object, 5) == 0 {
         return Next::Done(0);
     }
-    member(cpu, app, 5, &t.vars[2..6], 3)
+    member(cpu, object, 5, &t.vars[2..6], 3)
 }

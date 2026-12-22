@@ -596,7 +596,7 @@ static APIS: &[Api] = &[
     api("CWnd_DefWindowProc", 2385, 3, windows::def_window_proc),
     api("CWnd_OnNotify", 4837, 3, windows::on_notify),
     api("CWnd_OnParentNotify", 4881, 2, windows::on_parent_notify),
-    api("CWnd_OnNcDestroy", 0, 2, windows::on_nc_destroy),
+    api("CWnd_OnNcDestroy", 4809, 0, windows::on_nc_destroy),
     api("CWnd_PreSubclassWindow", 5277, 0, |_, _| Some(0)),
     api("CWnd_PreCreateWindow", 5261, 1, windows::pre_create_window),
     api("CWnd_CalcWindowRect", 1727, 2, windows::calc_window_rect),
@@ -4120,11 +4120,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return next;
             }
             let window = hwnd(cpu, obj);
-            if value == 0 && window != 0 {
-                if let Some(node) = created_node(cpu, window) {
-                    forget_node(cpu, WINDOWS, node);
-                }
-                put(cpu, obj.wrapping_add(32), 0);
+            if value == 0 {
+                windows::drop_lost_window(cpu, obj);
             }
             Next::Done(u32::from(value != 0 && window == value))
         }
@@ -4210,12 +4207,17 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODELESS, 1) => {
-            if t.vars.len() == 6 {
-                windows::end_creation(cpu, t.scratch);
-            }
+            let never_came = t.vars.len() == 6 && windows::end_creation(cpu, t.scratch);
             super::set_last_error(cpu, 0);
+            if value == 0 {
+                windows::drop_lost_window(cpu, obj);
+                if never_came && let Some(next) = windows::post_nc_destroy(cpu, obj, 2) {
+                    return next;
+                }
+            }
             Next::Done(u32::from(value != 0))
         }
+        (MODELESS, _) => Next::Done(0),
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
             let name = get(cpu, obj.wrapping_add(64));
@@ -4240,15 +4242,16 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODAL, 1) => {
-            if t.vars.len() == 3 {
-                windows::end_creation(cpu, t.scratch + 4);
-            }
+            let never_came = t.vars.len() == 3 && windows::end_creation(cpu, t.scratch + 4);
             let flags = get(cpu, obj.wrapping_add(40));
-            // Its window came and went again. The result is still -1.
-            let failed = flags & (MODAL_LOOP | CONTINUE_MODAL) == CONTINUE_MODAL;
+            // Its window didn't come, or went again before the loop. The
+            // result is -1 either way.
+            let failed = matches!(value, 0 | u32::MAX)
+                && flags & (MODAL_LOOP | CONTINUE_MODAL) == CONTINUE_MODAL;
             if !failed {
                 put(cpu, obj.wrapping_add(40), flags & !(MODAL_LOOP | CONTINUE_MODAL));
             }
+            windows::drop_lost_window(cpu, obj);
             put(cpu, obj.wrapping_add(32), 0);
             let mut node = get(cpu, t.scratch);
             let mut visited = std::collections::HashSet::new();
@@ -4260,8 +4263,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 node = next;
             }
             super::set_last_error(cpu, 0);
+            if failed && never_came
+                && let Some(next) = windows::post_nc_destroy(cpu, obj, 2)
+            {
+                return next;
+            }
             Next::Done(if failed { u32::MAX } else { value })
         }
+        (MODAL, _) => Next::Done(u32::MAX),
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
             let flags = get(cpu, obj.wrapping_add(40));
@@ -4278,6 +4287,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(3, value);
             center_dialog(cpu, obj, 2).unwrap_or(Next::Done(value))
         }
+        // A state of an older build keeps the result in variable 2.
+        (INIT, 2) if t.vars.len() == 3 => Next::Done(t.var(2)),
         (INIT, 2) => Next::Done(t.var(3)),
         (COMMAND, 0) => member(cpu, obj, t.var(2), &[], 1),
         (COMMAND, 1) => Next::Done(1),

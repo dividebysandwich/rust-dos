@@ -24,6 +24,7 @@ const HOOKED: u32 = 77;
 const DEFAULT: u32 = 78;
 const TEARDOWN: u32 = 79;
 const END_DIALOG: u32 = 80;
+const LEAVE_LOOP: u32 = 81;
 const TOOL_HIT: u32 = 82;
 pub(super) const KINDS: std::ops::RangeInclusive<u32> = 71..=82;
 
@@ -131,7 +132,7 @@ pub(super) fn unmapped(cpu: &mut Cpu, t: &Task, maps: &[u32]) -> Option<Next> {
         WM_NCDESTROY => {
             let target = address(cpu, "CWnd_OnNcDestroy");
             cpu.set_ecx(obj);
-            Some(Next::call(target, &message[1..], 3))
+            Some(Next::call(target, &[], 3))
         }
         WM_DESTROY => Some(member(cpu, obj, DEF_WINDOW_PROC, &message, 3)),
         WM_SETFONT | WM_INITDIALOG => {
@@ -159,13 +160,46 @@ pub(super) fn call_default(cpu: &mut Cpu, t: &Task, step: u16) -> Next {
     member(cpu, t.var(1), DEF_WINDOW_PROC, &t.vars[2..5], step)
 }
 
-pub(super) fn on_nc_destroy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// CWnd::OnNcDestroy: Default, then the object loses its window.
+pub(super) fn on_nc_destroy(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
+    let [msg, wp, lp] = messages::last_message(cpu);
+    leave_thread(cpu, obj);
     let window = hwnd(cpu, obj);
     let node = created_node(cpu, window)
         .or_else(|| attachment(cpu, window))
         .unwrap_or(0);
-    start(cpu, vec![TEARDOWN, obj, node, args[0], args[1]], 0)
+    start(cpu, vec![TEARDOWN, obj, node, msg, wp, lp], 0)
+}
+
+/// The end of the thread's main window ends the thread's message loop.
+fn leave_thread(cpu: &mut Cpu, obj: u32) {
+    let thread = messages::thread_object(cpu);
+    if thread == 0 {
+        return;
+    }
+    let main = thread.wrapping_add(32);
+    if get(cpu, main) == obj {
+        user32::message::post_quit_message(cpu, &[0]);
+        put(cpu, main, 0);
+    }
+    let active = thread.wrapping_add(36);
+    if get(cpu, active) == obj {
+        put(cpu, active, 0);
+    }
+}
+
+/// A window that a hook refused goes without WM_NCDESTROY, so the object
+/// still has it.
+pub(super) fn drop_lost_window(cpu: &mut Cpu, obj: u32) {
+    let window = hwnd(cpu, obj);
+    if window == 0 || user32::user(cpu).is_window(window) {
+        return;
+    }
+    if let Some(node) = created_node(cpu, window) {
+        forget_node(cpu, WINDOWS, node);
+    }
+    put(cpu, obj.wrapping_add(32), 0);
 }
 
 /// Whether an object can take the window: it has none, and the window is
@@ -183,9 +217,10 @@ fn associate(cpu: &mut Cpu, obj: u32, window: u32) -> Option<()> {
     Some(())
 }
 
-/// The second half of attaching, after PreSubclassWindow. A former
-/// procedure that the object already has is kept.
-fn take_procedure(cpu: &mut Cpu, obj: u32, window: u32) -> u32 {
+/// The second half of attaching, after PreSubclassWindow. SubclassWindow
+/// keeps a former procedure that the object already has, and the
+/// creation of a window replaces it.
+fn take_procedure(cpu: &mut Cpu, obj: u32, window: u32, keep: bool) -> u32 {
     let handler = address(cpu, "AttachedProc");
     let index = user32::window::GWL_WNDPROC as u32;
     let old = user32::window::set_window_long(cpu, &[window, index, handler]).unwrap_or(0);
@@ -196,7 +231,7 @@ fn take_procedure(cpu: &mut Cpu, obj: u32, window: u32) -> u32 {
         put(cpu, obj.wrapping_add(32), 0);
         return 0;
     }
-    if get(cpu, obj.wrapping_add(44)) == 0 {
+    if !keep || get(cpu, obj.wrapping_add(44)) == 0 {
         put(cpu, obj.wrapping_add(44), old);
     }
     1
@@ -388,9 +423,15 @@ pub(super) fn is_dialog_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     user32::dialog::is_dialog_message(cpu, &[window, args[0]])
 }
 
-/// CWnd::EndModalLoop(result).
+/// CWnd::EndModalLoop(result). DoModal's loop is USER32's, which only its
+/// EndDialog ends. CDialog::EndDialog calls that itself.
 pub(super) fn end_modal_loop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    finish_modal(cpu, cpu.ecx(), args[0]);
+    let obj = cpu.ecx();
+    finish_modal(cpu, obj, args[0]);
+    let ending = task::current_vars(cpu, task::MFC42, |v| v.starts_with(&[END_DIALOG, obj]));
+    if ending.is_none() && is_modal(cpu, obj) {
+        return start(cpu, vec![LEAVE_LOOP, obj, args[0]], 0);
+    }
     Some(0)
 }
 
@@ -499,25 +540,32 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             member(cpu, obj, PRE_SUBCLASS, &[], 1)
         }
         (SUBCLASS, _) => {
-            let done = take_procedure(cpu, obj, t.var(2));
+            let done = take_procedure(cpu, obj, t.var(2), true);
             Next::Done(if t.var(3) != 0 { done } else { 0 })
         }
         (HOOKED, 0) if slot(cpu, obj, PRE_SUBCLASS) != 0 => member(cpu, obj, PRE_SUBCLASS, &[], 1),
         (HOOKED, 0 | 1) => {
-            take_procedure(cpu, obj, t.var(2));
+            take_procedure(cpu, obj, t.var(2), false);
             Next::call(user32::address_of(cpu, "CallNextHookEx"), &t.vars[3..7], 2)
         }
         (DEFAULT, 0) => member(cpu, obj, DEF_WINDOW_PROC, &t.vars[2..5], 1),
         (TEARDOWN, 0) => {
-            let args = [WM_NCDESTROY, t.var(3), t.var(4)];
+            let args = t.vars[3..6].to_vec();
             member(cpu, obj, DEF_WINDOW_PROC, &args, 1)
         }
         (TEARDOWN, 1) => {
             // The override sees a detached CWnd as soon as its base call
             // returns.
+            let window = hwnd(cpu, obj);
             put(cpu, obj.wrapping_add(32), 0);
             if t.var(2) != 0 {
                 put(cpu, t.var(2).wrapping_add(8), 0);
+            }
+            // Outside the window's last message it lives on without the
+            // object.
+            if t.var(3) != WM_NCDESTROY {
+                give_back(cpu, obj, window);
+                forget_node(cpu, WINDOWS, t.var(2));
             }
             // PostNcDestroy comes last and often deletes the object.
             post_nc_destroy(cpu, obj, 2).unwrap_or(Next::Done(0))
@@ -531,7 +579,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             finish_modal(cpu, obj, t.var(2));
             close_dialog(cpu, t)
         }
-        (END_DIALOG, 1) => close_dialog(cpu, t),
+        (END_DIALOG, 1) | (LEAVE_LOOP, 0) => close_dialog(cpu, t),
         (TOOL_HIT, 0) => Next::call(
             user32::address_of(cpu, "SendMessageA"),
             &[t.var(3), WM_GETDLGCODE, 0, 0],
@@ -568,6 +616,17 @@ fn notify(cpu: &mut Cpu, t: &Task) -> Next {
     put(cpu, t.scratch + 4, header);
     let args = [id, WM_NOTIFY << 16 | code, t.scratch, 0];
     member(cpu, t.var(1), 5, &args, 2)
+}
+
+/// Put the former procedure back, if the window still has MFC's.
+fn give_back(cpu: &mut Cpu, obj: u32, window: u32) {
+    let index = user32::window::GWL_WNDPROC as u32;
+    let handler = address(cpu, "AttachedProc");
+    let old = get(cpu, obj.wrapping_add(44));
+    let now = user32::user(cpu).window(window).map(|w| w.proc);
+    if old != 0 && now == Some(handler) {
+        user32::window::set_window_long(cpu, &[window, index, old]);
+    }
 }
 
 fn close_dialog(cpu: &mut Cpu, t: &Task) -> Next {
