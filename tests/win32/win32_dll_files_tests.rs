@@ -2546,15 +2546,14 @@ fn mfc42_reports_a_failed_open_through_the_application() {
     let exe = mfc42_program(|a, l| {
         let (file, error, app) = (l.at(0x100), l.at(0x120), l.at(0x200));
         let (table, room) = (l.at(0x300), l.at(0x400));
-        let mut answer = a.create_label();
         let mut start = a.create_label();
-        a.jmp(start)?;
-        // DoMessageBox(text, type, help context).
-        a.set_label(&mut answer)?;
+        a.call(start)?;
+        // DoMessageBox(text, type, help context), in the table's slot 37.
         a.mov(eax, dword_ptr(esp + 8))?;
         a.add(eax, 40)?;
         a.ret_1(12)?;
         a.set_label(&mut start)?;
+        a.pop(dword_ptr(table + 37 * 4))?;
         mfc42_call(a, l, 354, file, &[])?;
         a.cmp(dword_ptr(file + 4), -1)?;
         check(a, false, 0)?;
@@ -2577,8 +2576,6 @@ fn mfc42_reports_a_failed_open_through_the_application() {
         check(a, false, 6)?;
         mfc42_call(a, l, 561, app, &[0])?;
         a.mov(dword_ptr(app), table as i32)?;
-        a.lea(eax, ptr(answer))?;
-        a.mov(dword_ptr(table + 37 * 4), eax)?;
         mfc42_call(a, l, 5651, error, &[2, 0])?;
         a.cmp(eax, 42)?;
         check(a, false, 7)
