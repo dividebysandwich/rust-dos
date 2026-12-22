@@ -2725,16 +2725,17 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   soon as the key comes up. `rewind_memory` is the memory the states may
   take in MB (256 by default; 16 to 4096): each state takes only what
   changed since the one after it, so a game that changes little goes back
-  a long way. The newest state is kept whole, so the memory has to hold
-  more than one state of the machine, which grows with its memory and its
-  3D card's: when one state takes more, rewind shows a message once and
-  keeps no states until `rewind_memory` is raised or the hardware changes.
-  `rewind_interval` is the time of the game between two states, in seconds
-  (2 by default; 0.25 to 60). Taking a state holds the emulator up for a
-  moment, longer the larger the machine, so a longer interval makes those
-  moments rarer, and rewind goes back in longer steps. The states start
-  over when a game starts or ends, the hardware changes or a [save
-  state](REFERENCE.md#save-states) is loaded. Off by default.
+  a long way. The newest state is kept whole, so the memory has to hold more
+  than one state of the machine, which grows with its memory, its 3D card's
+  and what a Windows game has written out to the page file (up to 1 GB):
+  when one state takes more, rewind shows a message once and keeps no states
+  until `rewind_memory` is raised or the hardware changes. `rewind_interval`
+  is the time of the game between two states, in seconds (2 by default; 0.25
+  to 60). Taking a state holds the emulator up for a moment, longer the
+  larger the machine, so a longer interval makes those moments rarer, and
+  rewind goes back in longer steps. The states start over when a game starts
+  or ends, the hardware changes or a [save state](REFERENCE.md#save-states)
+  is loaded. Off by default.
 
 #### Startup and the rest
 
@@ -4156,7 +4157,7 @@ last. Go through these in order:
 4. **It says there isn't enough memory, or virtual memory:** raise
    `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
    pick while a game's message box says so in English, and once when a
-   game runs slower because it doesn't fit in the memory.
+   game uses more memory than the PC has.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).

@@ -292,9 +292,9 @@ const MAX_ALLOC: u32 = 0xFF_0000;
 /// memory includes the page file's, which `run_in_memory` makes twice the
 /// machine's memory, so the search goes up to the largest block
 /// GlobalAlloc gives, and the machine has to be small enough that its
-/// memory runs out first. A
-/// binary search, as a block that fits has every smaller one fit. The
-/// runs go in the scratch directory `test`, one of the calling test's own.
+/// memory runs out first. A binary search, as a block that fits has every
+/// smaller one fit. The runs go in the scratch directory `test`, one of
+/// the calling test's own.
 fn largest_block(test: &str) -> u32 {
     let fits = |steps: u32| {
         let program = loader(0, false, steps * STEP);

@@ -99,4 +99,7 @@ Windows rounds it up to 0xFF0000 (#3787).
 Since #1065 the page file is 1 GB whatever the RAM is, and rust-dos
 reports to Win16 programs what Windows 98 SE does here: a SwapFilePages
 as large as TotalPages, and both together as MaxPagesAvailable,
-FreeLinearSpace and LargestFreeBlock.
+FreeLinearSpace and LargestFreeBlock. DPMI 0500h's ninth dword is the
+page file's full size, which TotalLinearSpace adds to TotalPages, as on
+Windows. It is 262144 pages here and 461272 there, where the disk had
+more than 1 GB free.

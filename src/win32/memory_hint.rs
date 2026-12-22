@@ -24,22 +24,24 @@ pub struct Hint {
     /// The next size up, or None where the processor takes no more and a
     /// later one would.
     pub next: Option<usize>,
-    /// Whether the program runs, but slower for the pages it reads back
-    /// from the page file.
-    pub slow: bool,
+    /// Whether the program runs, but uses more memory than the machine
+    /// has, so that it reads pages back from the page file.
+    pub paging: bool,
 }
 
 /// How long `Paging` counts the pages read back for, in nanoseconds of
-/// the machine's time, and how many of them in that time make a program
-/// slow: 4 MB in 5 seconds. A program that only starts, or comes back
-/// from another one, reads fewer.
+/// the machine's time, and how many of them in that time show that a
+/// program uses more memory than there is: 4 MB in 5 seconds. A program
+/// that only starts, or comes back from another one, reads fewer.
 const WINDOW: u64 = 5_000_000_000;
 const MANY: u64 = 1024;
 /// How long the hint for them shows, in the machine's time.
-const SLOW_SHOWN: u64 = 10_000_000_000;
+const PAGING_SHOWN: u64 = 10_000_000_000;
 
 /// The pages read back from the page file since a moment, and whether
-/// the session has had its hint for them. It isn't in save states.
+/// the session has had its hint for them. It isn't in save states, and a
+/// load keeps only that the hint has shown (`over_reset`). The next
+/// session starts with a new one (`create_process_from`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Paging {
     /// The start of the window, and `PagingCounts::ins` then.
@@ -50,21 +52,31 @@ pub struct Paging {
 }
 
 impl Paging {
-    /// Whether to show the hint at `now`, with `ins` pages read back since
-    /// the emulator started: for `SLOW_SHOWN`, once a session.
-    fn slow(&mut self, now: u64, ins: u64) -> bool {
+    /// What stays of it over `Win32::reset`, which a state's load goes
+    /// through and which zeroes `PagingCounts`: whether the hint has
+    /// shown. One that shows now goes, as its end was in the time of the
+    /// machine before the load. The count starts again.
+    pub(super) fn over_reset(self) -> Paging {
+        Paging {
+            until: self.until.map(|_| 0),
+            ..Paging::default()
+        }
+    }
+
+    /// Whether to show the hint at `now`, with `ins` pages read back as
+    /// `PagingCounts::ins` counts them: for `PAGING_SHOWN`, once a session.
+    fn heavy(&mut self, now: u64, ins: u64) -> bool {
         if let Some(until) = self.until {
             return now < until;
         }
-        // A new window, also where a loaded state or a rewind moved the
-        // clock back.
+        // A new window, also should the clock have gone back.
         if self.since == 0 || now < self.since || now - self.since >= WINDOW {
             (self.since, self.ins) = (now, ins);
         }
         if ins - self.ins < MANY {
             return false;
         }
-        self.until = Some(now + SLOW_SHOWN);
+        self.until = Some(now + PAGING_SHOWN);
         true
     }
 }
@@ -77,15 +89,15 @@ impl Hint {
         Some(Hint {
             has,
             next: (next <= cpu.max_memsize()).then_some(next),
-            slow: false,
+            paging: false,
         })
     }
 
     /// What is wrong, in a line.
     pub fn problem(&self) -> String {
         let has = format!("This PC has {} MB of memory", self.has);
-        if self.slow {
-            has + ", and the game runs slower without more"
+        if self.paging {
+            has + ", and the game uses more than that"
         } else {
             has
         }
@@ -93,7 +105,7 @@ impl Hint {
 
     /// What to change, in a line.
     pub fn answer(&self) -> String {
-        match (self.slow, self.next) {
+        match (self.paging, self.next) {
             (true, Some(mb)) => format!("Set Memory to {mb} MB or higher"),
             (true, None) => "Pick a later CPU, then more Memory".to_string(),
             (false, Some(mb)) => format!("If the game needs more, set Memory to {mb} MB or higher"),
@@ -118,8 +130,10 @@ pub fn shown(cpu: &mut Cpu) -> Option<Hint> {
     }
     cpu.bus.win32.pool.as_ref()?;
     let (now, ins) = (cpu.bus.clock.now_ns(), cpu.bus.win32.paging.ins);
-    let slow = cpu.bus.win32.paging_hint.slow(now, ins);
-    hint(cpu).filter(|_| slow).map(|hint| Hint { slow, ..hint })
+    let paging = cpu.bus.win32.paging_hint.heavy(now, ins);
+    hint(cpu)
+        .filter(|_| paging)
+        .map(|hint| Hint { paging, ..hint })
 }
 
 /// How long after the machine's memory ran out under a program an error
@@ -250,7 +264,7 @@ mod tests {
         }
     }
 
-    /// The hint for a slow program shows once, for its time, after many
+    /// The hint for a program that pages shows once, for its time, after many
     /// pages were read back in a short time, and not for as many over a
     /// long one.
     #[test]
@@ -259,14 +273,33 @@ mod tests {
         let mut paging = Paging::default();
         for second in 1..100 {
             assert!(
-                !paging.slow(second * SECOND, 7000 + second * 100),
+                !paging.heavy(second * SECOND, 7000 + second * 100),
                 "{second}"
             );
         }
-        assert!(paging.slow(100 * SECOND, 20_000));
-        assert!(paging.slow(109 * SECOND, 20_000));
-        assert!(!paging.slow(110 * SECOND, 90_000));
-        assert!(!paging.slow(200 * SECOND, 900_000));
+        assert!(paging.heavy(100 * SECOND, 20_000));
+        assert!(paging.heavy(109 * SECOND, 20_000));
+        assert!(!paging.heavy(110 * SECOND, 90_000));
+        assert!(!paging.heavy(200 * SECOND, 900_000));
+    }
+
+    /// A state's load, which goes through `Win32::reset` to a machine of
+    /// another time, starts the count again. It ends a hint that shows,
+    /// and doesn't bring back one that the session has had.
+    #[test]
+    fn a_loaded_state_doesnt_bring_the_hint_back() {
+        const SECOND: u64 = 1_000_000_000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let heavy = |cpu: &mut Cpu, second: u64, ins: u64| {
+            cpu.bus.win32.paging_hint.heavy(second * SECOND, ins)
+        };
+        assert!(!heavy(&mut cpu, 100, 5000));
+        cpu.bus.win32.reset();
+        assert!(!heavy(&mut cpu, 101, 0));
+        assert!(heavy(&mut cpu, 102, MANY));
+        cpu.bus.win32.reset();
+        assert!(!heavy(&mut cpu, 50, 0));
+        assert!(!heavy(&mut cpu, 51, MANY));
     }
 
     /// The hint names a size the processor takes, a later processor where
