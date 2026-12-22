@@ -848,21 +848,37 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
 /// only then (cases S and T of fixtures/probe-dshow-full-screen).
 fn queue_input(cpu: &mut Cpu, tid: u32, msg: Msg, bit: u32) {
     if let Some((drain, shared)) = crate::win32::dshow::graph::covering_drain(cpu, msg.hwnd) {
-        // The film's process took the input: a new program loses its
-        // permission to come in front, as with any key or button press
+        // The film's process took the key or button press: a new program
+        // loses its permission to come in front, as with other windows'
         // (`push_input`, message::input_taken).
-        let pid = user(cpu).window(msg.hwnd).map_or(0, |w| w.pid);
-        let input = &mut user(cpu).input;
-        input.launched.clear();
-        input.last_input = pid;
+        if message::is_input(msg.message) {
+            let pid = user(cpu).window(msg.hwnd).map_or(0, |w| w.pid);
+            let input = &mut user(cpu).input;
+            input.launched.clear();
+            input.last_input = pid;
+        }
         if shared {
             message_taken(user(cpu), &msg);
+        }
+        // The film's window hides the pointer again as the mouse moves,
+        // when the program had set a cursor (case AJ).
+        if msg.message == WM_MOUSEMOVE {
+            super::cursor::set(cpu, 0);
         }
         message::post_message(cpu, &[drain, msg.message, msg.wparam, msg.lparam]);
         // The film's thread translates its keys, so the drain gets the
         // character too.
         if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
-            let keys = user(cpu).input.async_keys.clone();
+            let input = &user(cpu).input;
+            let mut keys = input.keys.clone();
+            if !shared {
+                // The keys that are down, which the program's own state
+                // doesn't follow, with that state's locks.
+                keys.resize(256, 0);
+                for (key, now) in keys.iter_mut().zip(&input.async_keys) {
+                    *key = *key & 1 | now & 0x80;
+                }
+            }
             post_character(cpu, Msg { hwnd: drain, ..msg }, &keys);
         }
         return;

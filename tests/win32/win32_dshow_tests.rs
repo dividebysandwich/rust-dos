@@ -2497,10 +2497,8 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 41, get_visible, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 42, OATRUE)?;
-        a.call(l.import(GET_CURSOR))?;
-        a.mov(ebx, 46)?;
-        a.test(eax, eax)?;
-        a.je(fail)?;
+        // The pointer stays hidden until a window under it sets one.
+        call(a, l, fail, 46, GET_CURSOR, &[], 0)?;
         expect_owner_active(a, l, fail, 33)?;
         exit(a, l, &mut fail, Imm(0))
     });
@@ -2515,8 +2513,8 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
 /// window brought in front ends full-screen mode, with EC_FULLSCREEN_LOST.
 /// WM_CLOSE, as Alt+F4 sends it, ends the mode too, and then hides the
 /// window, with EC_USERABORT, and the window stays. WaitForCompletion
-/// ends with EC_USERABORT, unless it has no time to wait (cases L to N, S
-/// to W and Y of fixtures/probe-dshow-full-screen).
+/// ends with EC_USERABORT (cases L to N, S to W, Y, AC and AE of
+/// fixtures/probe-dshow-full-screen).
 #[test]
 fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
     const WM_CLOSE: u32 = 0x0010;
@@ -2609,10 +2607,12 @@ fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
         let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
         call(a, l, fail, 33, SEND_MESSAGE, &args, 0)?;
         let wait = (EVENT, EVENT_WAIT_FOR_COMPLETION);
-        let abort = 0x8000_4004;
-        method(a, l, fail, 34, wait, &[Imm(0), Ptr(COUNT)], abort)?;
-        method(a, l, fail, 35, wait, &[Imm(1500), Ptr(COUNT)], S_OK)?;
-        check(a, l, fail, 36, COUNT, 2)?;
+        method(a, l, fail, 34, wait, &[Imm(0), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 35, COUNT, 2)?;
+        let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+        call(a, l, fail, 36, SEND_MESSAGE, &args, 0)?;
+        method(a, l, fail, 37, wait, &[Imm(1500), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 38, COUNT, 2)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("full-screen-close", exe, &[("CLIP.AVI", clip())]);

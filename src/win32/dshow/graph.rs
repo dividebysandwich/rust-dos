@@ -938,11 +938,21 @@ fn wait_completion(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
         }
         return wait_for(cpu, id, timeout, |_| {});
     }
-    // WM_CLOSE to the video window ends a wait too, but a call with no
-    // time to wait leaves its event in the queue (Windows 98 SE, case V
-    // of fixtures/probe-dshow-full-screen).
-    let ends = |e: u32| e == EC_COMPLETE || e == EC_USERABORT && timeout != 0;
-    if let Some(k) = g.events.iter().position(|e| ends(e.0)) {
+    // The EC_USERABORT of a WM_CLOSE to the video window ends a wait too.
+    // A call with no time to wait takes one event, and ends if that is
+    // one that ends the play (Windows 98 SE, cases V and AC of
+    // fixtures/probe-dshow-full-screen).
+    let ends = |e: u32| matches!(e, EC_COMPLETE | EC_USERABORT);
+    let end = g.events.iter().position(|e| ends(e.0));
+    if timeout == 0 && end != Some(0) && !g.events.is_empty() {
+        g.events.remove(0);
+        let (empty, event) = (g.events.is_empty(), g.event.1);
+        if empty {
+            super::reset_event(cpu, event);
+        }
+        return Some(E_ABORT);
+    }
+    if let Some(k) = end {
         let end = g.events[k].0;
         g.events.drain(..=k);
         let (empty, event) = (g.events.is_empty(), g.event.1);
@@ -1982,7 +1992,12 @@ fn give_back(cpu: &mut Cpu, from: (u32, usize), own: u32, s: &FullScreen) -> Res
     if let Some(g) = graph(cpu, id) {
         g.full_screen = None;
     }
-    show_pointer(cpu);
+    // As in `drop_mode`: with an owner the pointer stays hidden until the
+    // window under it sets a cursor, as the film's own does at once
+    // (cases K, N, R and AI).
+    if s.owner == 0 || user32::input::under_cursor(user32::user(cpu)) == own {
+        show_pointer(cpu);
+    }
     Ok(())
 }
 
@@ -1991,7 +2006,7 @@ fn give_back(cpu: &mut Cpu, from: (u32, usize), own: u32, s: &FullScreen) -> Res
 /// program (Windows 98 SE, case W of fixtures/probe-dshow-full-screen).
 pub fn mode_lost(cpu: &mut Cpu, id: u32) -> Option<u32> {
     with_calls(cpu, |cpu| {
-        let mode = graph(cpu, id).and_then(|g| g.full_screen.clone());
+        let mode = full_screen(cpu, id);
         if let (Some(s), Some(i)) = (mode, mci::graph_device(cpu, id)) {
             let own = own(cpu, i);
             give_back(cpu, (id, i), own, &s)?;

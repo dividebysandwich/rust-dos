@@ -8,3 +8,6 @@ if errorlevel 1 exit /b 1
 python ..\probe-kernel32-win98\subsys.py dsfull.exe
 python mkavi.py TEST.AVI
 python mkavi.py WIDE.AVI 176
+python mkavi.py TALL.AVI 200 120
+python mkavi.py ODD.AVI 188 324
+python mkavi.py BIG.AVI 480 800

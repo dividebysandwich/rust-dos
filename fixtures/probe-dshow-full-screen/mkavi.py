@@ -1,13 +1,16 @@
-"""Write a film for dsfull.c: 20 uncompressed 320-pixel wide frames at
-10 fps, TEST.AVI with 240 lines and WIDE.AVI with 176.
+"""Write a film for dsfull.c: 20 uncompressed frames at 10 fps, of
+320x240 for TEST.AVI. build.cmd has the sizes of the others.
 
-    python mkavi.py OUT.AVI [LINES]
+    python mkavi.py OUT.AVI [LINES [WIDTH]]
+
+The width is a multiple of 4.
 """
 
 import struct
 import sys
 
-W, FRAMES, FPS = 320, 20, 10
+FRAMES, FPS = 20, 10
+W = int(sys.argv[3]) if len(sys.argv) > 3 else 320
 H = int(sys.argv[2]) if len(sys.argv) > 2 else 240
 
 

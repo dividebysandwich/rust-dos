@@ -1780,9 +1780,15 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         user32::message::post_message(cpu, &[hwnd, WM_MODE_LOST, 0, 0]);
     }
+    // Turning the mode off deactivates the film too. The mode may be on
+    // again by now, and the film active.
     if msg == WM_MODE_LOST
         && let Some(id) = graph
     {
+        let state = user32::user(cpu);
+        if state.activation(state.window_queue(hwnd)).active == hwnd {
+            return Some(0);
+        }
         return crate::win32::dshow::graph::mode_lost(cpu, id);
     }
     // The pointer is hidden over a film that covers the screen.

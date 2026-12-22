@@ -540,6 +540,288 @@ static void screen(int w, int h)
     pump(1000);
 }
 
+static void zero_waits(void)
+{
+    long code;
+    HRESULT hr;
+    int i;
+    for (i = 0; i < 8; i++) {
+        code = 77;
+        hr = IMediaEventEx_WaitForCompletion(events, 0, &code);
+        put("    WaitForCompletion(0) %X code %X\r\n", hr, code);
+    }
+    events_now();
+}
+
+static DWORD WINAPI closer(void *window)
+{
+    Sleep(500);
+    PostMessageA((HWND)window, WM_CLOSE, 0, 0);
+    return 0;
+}
+
+static void alt_f4(void)
+{
+    keybd_event(VK_MENU, 0x38, 0, 0);
+    keybd_event(VK_F4, 0x3E, 0, 0);
+    keybd_event(VK_F4, 0x3E, KEYEVENTF_KEYUP, 0);
+    keybd_event(VK_MENU, 0x38, KEYEVENTF_KEYUP, 0);
+}
+
+static void size(const WCHAR *name, const char *text)
+{
+    film = name;
+    open(text);
+    run();
+    full(OATRUE);
+    pump(200);
+    picture("full-screen");
+    full(OAFALSE);
+    release();
+}
+
+/* WM_SYSKEYDOWN of F4 for DefWindowProc: which window gets SC_CLOSE. */
+static void f4(const char *what, HWND to, HWND other, HWND child, LPARAM lp)
+{
+    MSG m;
+    int n = 0;
+    HWND active = GetActiveWindow();
+    pump(200);
+    DefWindowProcA(to, WM_SYSKEYDOWN, VK_F4, lp);
+    while (PeekMessageA(&m, 0, WM_SYSCOMMAND, WM_SYSCOMMAND, PM_REMOVE)) {
+        put("    %s: active %s, WM_SYSCOMMAND %X to %s\r\n", what,
+            active == main_window ? "main" : active == other ? "other" : active ? "?" : "none",
+            m.wParam, m.hwnd == main_window ? "main" : m.hwnd == other ? "other"
+            : m.hwnd == child ? "child" : "?");
+        n++;
+    }
+    if (!n)
+        put("    %s: active %s, nothing\r\n", what,
+            active == main_window ? "main" : active == other ? "other" : active ? "?" : "none");
+}
+
+static void sys_keys(void)
+{
+    WNDCLASSA wc = {0};
+    HWND other, child, fixed;
+    HINSTANCE us = GetModuleHandleA(0);
+    wc.lpfnWndProc = DefWindowProcA;
+    wc.hInstance = us;
+    wc.lpszClassName = "DsNoClose";
+    wc.style = CS_NOCLOSE;
+    RegisterClassA(&wc);
+    other = CreateWindowExA(0, "STATIC", "Other", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50, 200,
+                            100, 0, 0, us, 0);
+    child = CreateWindowExA(0, "STATIC", "Child", WS_CHILD | WS_VISIBLE, 5, 5, 50, 20,
+                            main_window, 0, us, 0);
+    fixed = CreateWindowExA(0, "DsNoClose", "Fixed", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 90, 90,
+                            200, 100, 0, 0, us, 0);
+    put("DefWindowProc, WM_SYSKEYDOWN, F4\r\n");
+    SetForegroundWindow(main_window);
+    f4("to main", main_window, other, child, 0x203E0001);
+    f4("to its child", child, other, child, 0x203E0001);
+    f4("to other", other, other, child, 0x203E0001);
+    f4("to main, without Alt's bit", main_window, other, child, 0x003E0001);
+    f4("to CS_NOCLOSE", fixed, other, child, 0x203E0001);
+    SetForegroundWindow(other);
+    f4("to main", main_window, other, child, 0x203E0001);
+    f4("to main's child", child, other, child, 0x203E0001);
+    SetForegroundWindow(fixed);
+    f4("CS_NOCLOSE active, to main", main_window, other, child, 0x203E0001);
+    f4("CS_NOCLOSE active, to itself", fixed, other, child, 0x203E0001);
+    ShowWindow(fixed, SW_HIDE);
+    ShowWindow(other, SW_HIDE);
+    ShowWindow(main_window, SW_HIDE);
+    pump(300);
+    f4("all hidden, to main", main_window, other, child, 0x203E0001);
+    DestroyWindow(fixed);
+    DestroyWindow(child);
+    DestroyWindow(other);
+    ShowWindow(main_window, SW_SHOWMAXIMIZED);
+    SetForegroundWindow(main_window);
+    pump(500);
+}
+
+static void third_run(void)
+{
+    HWND second;
+    DWORD t, id;
+    long code;
+    HRESULT hr;
+    int i;
+
+    sys_keys();
+
+    open("AC: WaitForCompletion(0) eight times after WM_CLOSE");
+    run();
+    PostMessageA(film_window(), WM_CLOSE, 0, 0);
+    pump(300);
+    zero_waits();
+    release();
+    open("AC: the same, the events taken before WM_CLOSE");
+    run();
+    events_now();
+    PostMessageA(film_window(), WM_CLOSE, 0, 0);
+    pump(300);
+    zero_waits();
+    release();
+
+    open("AD: WM_CLOSE from another thread during WaitForCompletion(INFINITE)");
+    run();
+    film_window();
+    CloseHandle(CreateThread(0, 0, closer, renderer, 0, &id));
+    t = GetTickCount();
+    code = 77;
+    hr = IMediaEventEx_WaitForCompletion(events, INFINITE, &code);
+    t = GetTickCount() - t;
+    put("    WaitForCompletion %X code %X, over 300 ms %d, over 1200 ms %d\r\n", hr, code,
+        t > 300, t > 1200);
+    events_now();
+    release();
+
+    for (i = 0; i < 2; i++) {
+        open(i ? "AE: as W, no owner, a loop for main's messages only"
+               : "AE: as W, an owner, a loop for main's messages only");
+        if (!i)
+            owner();
+        full(OATRUE);
+        run();
+        put("  SetForegroundWindow %d\r\n", SetForegroundWindow(main_window));
+        main_only("main in front", 500);
+        state("main in front");
+        events_now();
+        release();
+    }
+    for (i = 0; i < 2; i++) {
+        open(i ? "AF: Alt+F4, a drain, no owner, a loop for main's messages only"
+               : "AF: Alt+F4, owner and drain, a loop for main's messages only");
+        if (i)
+            drain();
+        else
+            owner();
+        full(OATRUE);
+        run();
+        main_only("before", 300);
+        alt_f4();
+        main_only("Alt+F4", 500);
+        state("Alt+F4");
+        events_now();
+        release();
+    }
+
+    open("AG: another window of the program activated, owner");
+    owner();
+    full(OATRUE);
+    run();
+    second = CreateWindowExA(0, "STATIC", "Second", WS_POPUP | WS_VISIBLE, 0, 300, 100, 60, 0, 0,
+                             GetModuleHandleA(0), 0);
+    SetActiveWindow(second);
+    pump(300);
+    put("    active second %d\r\n", GetActiveWindow() == second);
+    events_now();
+    DestroyWindow(second);
+    release();
+
+    open("AH: full-screen off and on again, no messages taken between, owner");
+    owner();
+    full(OATRUE);
+    run();
+    events_now();
+    full(OAFALSE);
+    full(OATRUE);
+    pump(500);
+    state("on again");
+    events_now();
+    release();
+
+    for (i = 0; i < 3; i++) {
+        open(i == 0   ? "AI: the pointer over main and not the film as the mode ends, turned off"
+             : i == 1 ? "AI: the same, WM_CLOSE"
+                      : "AI: the same, main in front");
+        SetCursorPos(500, 400);
+        owner();
+        put("  SetWindowPosition %X\r\n", IVideoWindow_SetWindowPosition(video, 0, 0, 100, 80));
+        full(OATRUE);
+        run();
+        if (i == 0)
+            full(OAFALSE);
+        else if (i == 1)
+            SendMessageA(film_window(), WM_CLOSE, 0, 0);
+        else
+            SetForegroundWindow(main_window);
+        state("at once");
+        pump(300);
+        state("later");
+        release();
+    }
+
+    for (i = 0; i < 2; i++) {
+        open(i ? "AJ: SetCursor in the mode, no owner" : "AJ: SetCursor in the mode, owner and drain");
+        if (i)
+            drain();
+        else
+            owner();
+        full(OATRUE);
+        run();
+        SetCursor(LoadCursorA(0, (LPCSTR)IDC_ARROW));
+        state("SetCursor");
+        mouse_event(MOUSEEVENTF_MOVE, 9, 9, 0, 0);
+        pump(300);
+        state("moved");
+        release();
+    }
+
+    open("AK: owner, no drain, full-screen, devices");
+    put("  put_Owner %X\r\n", IVideoWindow_put_Owner(video, (OAHWND)main_window));
+    full(OATRUE);
+    run();
+    devices();
+    release();
+
+    open("AL: Caps Lock, owner and drain, full-screen");
+    owner();
+    full(OATRUE);
+    run();
+    main_only("before", 200);
+    full_log = 1;
+    for (i = 0; i < 2; i++) {
+        keybd_event(VK_CAPITAL, 0x3A, 0, 0);
+        keybd_event(VK_CAPITAL, 0x3A, KEYEVENTF_KEYUP, 0);
+        keybd_event('A', 0x1E, 0, 0);
+        keybd_event('A', 0x1E, KEYEVENTF_KEYUP, 0);
+        main_only(i ? "Caps Lock off, A" : "Caps Lock on, A", 300);
+    }
+    full_log = 0;
+    release();
+
+    size(L"C:\\DSFULL\\TALL.AVI", "AM: a film of 120x200");
+    size(L"C:\\DSFULL\\ODD.AVI", "AM: a film of 324x188");
+    size(L"C:\\DSFULL\\BIG.AVI", "AM: a film of 800x480");
+    screen(800, 600);
+    size(L"C:\\DSFULL\\WIDE.AVI", "AM: a film of 320x176 at 800x600");
+    screen(640, 480);
+    film = L"C:\\DSFULL\\WIDE.AVI";
+    open("AM: a film of 320x176, SetSourcePosition, SetDefaultDestinationPosition");
+    run();
+    {
+        IBasicVideo *basic = 0;
+        IGraphBuilder_QueryInterface(graph, &IID_IBasicVideo, (void **)&basic);
+        put("    SetSourcePosition %X\r\n", IBasicVideo_SetSourcePosition(basic, 0, 0, 160, 176));
+        full(OATRUE);
+        pump(200);
+        picture("half the source");
+        put("    SetDefaultSourcePosition %X\r\n", IBasicVideo_SetDefaultSourcePosition(basic));
+        IBasicVideo_SetDestinationPosition(basic, 100, 100, 200, 100);
+        put("    SetDefaultDestinationPosition %X\r\n",
+            IBasicVideo_SetDefaultDestinationPosition(basic));
+        picture("the default destination");
+        IBasicVideo_Release(basic);
+    }
+    full(OAFALSE);
+    release();
+    film = L"C:\\DSFULL\\TEST.AVI";
+}
+
 static void more(void)
 {
     int i;
@@ -679,6 +961,8 @@ static void more(void)
     state("full-screen off");
     release();
     screen(640, 480);
+
+    third_run();
 
     /* Last: the film's window may take the press for its frame. */
     open("AB: no owner, a drain, the frame's messages");

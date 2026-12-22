@@ -55,7 +55,25 @@ program's. A value of 9 is one that the method didn't write.
   say nothing about Windows' full-screen picture: they are 0 in its
   middle too.
 - AA: the mode at 800x600. AB: presses in the frame of a video window
-  without an owner, for its drain.
+  without an owner, for its drain. It runs last.
+- "DefWindowProc": WM_SYSKEYDOWN of F4 given to DefWindowProc for the
+  active window, its child, another window and one with CS_NOCLOSE, and
+  with each of them active, and with no window active.
+- AC: WaitForCompletion(0) eight times after WM_CLOSE, and with the
+  events before it taken first. AD: WM_CLOSE from another thread during
+  WaitForCompletion(INFINITE).
+- AE: as W, with an owner and without, for the loop of O. AF: Alt+F4 for
+  that loop, with an owner and without. AG: as W, with a second window
+  of the program made active.
+- AH: the mode turned off and on again with no messages taken between.
+- AI: the pointer over the program's window and not over the film's when
+  the mode ends, by the program, by WM_CLOSE and as in W.
+- AJ: SetCursor in the mode, then a mouse move. AK: as S without a
+  drain. AL: Caps Lock with a key, on and off.
+- AM: the destination rectangle for films of 120x200 and 324x188, of
+  320x176 at 800x600, with half of the picture as the source, and after
+  SetDefaultDestinationPosition. The film of 800x480 has no video
+  renderer in the log, so its case says nothing.
 
 ## What Windows 98 SE does
 
@@ -69,15 +87,19 @@ in 86Box, run by `tools/guest_probe.py`:
   foreground. With an owner it is also the active window of the
   program's thread. Without one the thread has no active window.
 - IBasicVideo's destination rectangle is then the largest one with the
-  film's shape in the middle of the screen: 0,64,640,352 for 320x176 at
-  640x480 (Z). One set before comes back when the mode ends. One set
-  while the mode is on goes when it ends.
+  film's shape in the middle of the screen, rounded down: 0,64,640,352
+  for 320x176 at 640x480 (Z), 0,80,800,440 at 800x600, 176,0,288,480 for
+  120x200 and 0,54,640,371 for 324x188. The source rectangle doesn't
+  change it, and SetDefaultDestinationPosition makes it the whole
+  screen (AM). One set before the mode comes back when it ends. One set
+  while the mode is on goes when it ends (Z).
 - The mouse pointer is hidden while the mode is on. In H it is still
   hidden 1 s after Run, after the mouse moves, and 3 s later. When the
-  mode is turned off, it shows again (R). When the graph is released in
-  the mode, a film without an owner leaves the arrow (T). One with an
-  owner leaves the thread's cursor hidden, until the window under it
-  sets its class cursor (P, Q, S).
+  mode ends, or the graph is released in it, a film without an owner
+  leaves the arrow (D, T, AE). One with an owner leaves the thread's
+  cursor hidden, until the window under it sets its class cursor, as the
+  film's own does (Q, R, S, AI). A cursor that the program sets in the
+  mode shows, with an owner, until the mouse moves (AJ).
 - While it is on, every method of IVideoWindow but
   `get_FullScreenMode` and `put_FullScreenMode` returns 8004023Bh
   (VFW_E_IN_FULLSCREEN_MODE) and changes nothing (H). IBasicVideo's
@@ -99,19 +121,28 @@ in 86Box, run by `tools/guest_probe.py`:
 - The keys, clicks and mouse moves also reach the drain when the
   program's loop takes only its own window's messages, full-screen or
   not (O, S, T, U). GetKeyState follows the keys as they come when the
-  film has an owner (S, U), and doesn't without one (T). The first
-  WM_CHAR of Shift with A is 41h in both.
-- The mode ends when the program's window comes to the foreground, as
-  with `put_FullScreenMode(OAFALSE)`, with EC_FULLSCREEN_LOST (W).
+  film has an owner (S, U, AK), and doesn't without one (T). The first
+  WM_CHAR is 41h for Shift with A in both, and follows Caps Lock (AL).
+- The mode ends when a window of the program is activated, as with
+  `put_FullScreenMode(OAFALSE)`, with EC_FULLSCREEN_LOST, with an owner
+  or without, and whatever the program's loop takes (W, AE, AG). Turned
+  off and on again at once, it stays on (AH).
 - WM_CLOSE doesn't destroy the video window or stop the graph, and queues
   EC_USERABORT. Not full-screen, it hides the window (L). Full-screen, it
   ends the mode as `put_FullScreenMode(OAFALSE)` does, with
   EC_FULLSCREEN_LOST after EC_USERABORT, and leaves the window shown (M,
-  N). One that is sent does the same (X), and so does Alt+F4, with a
-  drain too: the drain's window gets the keys and stays open (Y).
-- WaitForCompletion gives EC_USERABORT after a WM_CLOSE, but with a
-  timeout of 0 it returns 80004004h (E_ABORT) and leaves the event in
-  the queue (V).
+  N). One that is sent hides a window that isn't full-screen too (X).
+  Alt+F4 does as WM_CLOSE does (Y). With an owner and a drain the
+  drain's window gets the keys and stays open (Y, AF). With a drain and
+  no owner nothing closes (AF).
+- DefWindowProc's Alt+F4 posts SC_CLOSE to the thread's active window,
+  whichever window got the key, unless the active one's class has
+  CS_NOCLOSE. With no active window it posts nothing.
+- WaitForCompletion ends with EC_USERABORT after a WM_CLOSE (V), also
+  one that comes while it waits (AD). With a timeout of 0 it takes one
+  event from the queue, and returns 80004004h (E_ABORT) unless that one
+  ends the play: in AC the fifth call gives EC_USERABORT, and the first
+  one does with the other events taken before.
 
 ## What rust-dos does
 
@@ -136,7 +167,14 @@ with the fix. What still differs:
   to it reaches the program's window, and a WM_MOUSEWHEEL doesn't. On
   Windows the wheel does and WM_MOUSEACTIVATE doesn't.
 - Without an owner, the full-screen window is the active one of the
-  program's thread, where Windows has none.
+  program's thread, where Windows has none. So Alt+F4 closes a film with
+  a drain and no owner, which Windows leaves (AF), and a cursor that the
+  program sets shows over it until the mouse moves (AJ).
+- The film's window loses the mode or closes only when the program's
+  loop takes that window's messages, so not in the loops of AE and AF,
+  nor during a WaitForCompletion (AD).
+- With an owner and no drain, GetKeyState follows the keys only when the
+  program's loop takes the film's window's messages (AK).
 - Input to a film that isn't full-screen waits until the program's loop
   takes it, for the same reason. The program's window then also gets
   WM_SETCURSOR for it, and no WM_PARENTNOTIFY and WM_MOUSEACTIVATE for a
