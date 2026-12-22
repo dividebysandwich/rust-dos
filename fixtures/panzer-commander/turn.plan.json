@@ -45,7 +45,7 @@
    "audio_peak": true
   },
   "toadforce-gl": {
-   "window": "hidden",
+   "window": "hidden",
    "renderer": [
     "video.toadforce.renderer",
     "OpenGL"

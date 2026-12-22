@@ -22,8 +22,8 @@ checks `Oni.exe`, `binkw32.dll` and the disc image.
   (3 s), and the mouse moves 150 to the right at 230 s. Stops every 30 s
   to 90 s, at 95 s, then every 10 s to 300 s.
 - **Setup:** `toadforce.conf`, the built-in Windows 98 SE, a ToadForce,
-  `pentium_ii`, 256 MB. The `toadforce` setup draws in software, as a
-  deterministic run needs, and checks that at every stop. 200000
+  `pentium_ii`, 256 MB. The `toadforce` setup draws in software, the
+  same on every host, and checks that at every stop. 200000
   cycles, from 2001-01-29 12:00:00.
 - **What it reaches:** the game draws through the built-in OPENGL32 on
   the ToadForce: 10,205 frames by 300 s (`activity.frames_drawn`). It

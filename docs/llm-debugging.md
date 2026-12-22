@@ -140,11 +140,11 @@ The first row that fits decides:
   broken fix look good, so a check of the finished fix at `auto` uses
   release.
 - **`--deterministic` keeps a slow run in step, but changes what runs:**
-  `cycles` is fixed, the window's frames come at fixed emulated times,
-  and input arrives only while the machine is paused ("Deterministic
-  comparisons" in `docs/comparing-builds.md`). Use it only when the bug
-  shows under it, and never for a bug in `cycles=auto` pacing or in the
-  timing of live input.
+  `cycles` is fixed, input arrives only while the machine is paused, and
+  while OpenGL draws a 3D card the window's frames come at fixed emulated
+  times ("Deterministic comparisons" in `docs/comparing-builds.md`). Use
+  it only when the bug shows under it, and never for a bug in
+  `cycles=auto` pacing or in the timing of live input.
 - **Never take a speed from quick.** A performance bug is measured on
   release builds, before and after.
 - **A comparison can have quick on one side and release on the other**,

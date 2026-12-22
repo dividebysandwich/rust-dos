@@ -452,7 +452,9 @@ class Run(Tools):
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_HELD"], "held")
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_DIR"], "lock")
         self.assertEqual(upper["RUST_DOS_VOODOO_THREADS"], "0")
+        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         added = {"RUST_DOS_VOODOO_THREADS": "0"}
+        added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
         self.assertEqual(result["same"]["environment"], added)
         manifest = self.root / "work" / "a" / "manifest.json"
         manifest = json.loads(manifest.read_text(encoding="utf-8"))
@@ -466,17 +468,24 @@ class Run(Tools):
         self.complete("b")
 
     def test_the_old_key_for_a_toadforce_on_opengl_does_nothing(self):
-        self.plan["setups"]["gl"]["toadforce_gl"] = True
+        self.plan["setups"]["gl"]["toadforce_gl"] = False
         added = self.complete()["same"]["environment"]
-        self.assertEqual(added, {"RUST_DOS_VOODOO_THREADS": "0"})
+        self.assertEqual(added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
+
+    def test_only_a_toadforce_on_opengl_gets_the_variable_of_older_builds(self):
+        for renderer in (["video.voodoo.renderer", "opengl"], ["video.toadforce.renderer", "x"]):
+            setup = {"window": "hidden", "renderer": renderer}
+            _, added = self.run.environment(setup, "0")
+            self.assertEqual(added, {"RUST_DOS_VOODOO_THREADS": "0"})
 
     def test_a_run_with_no_window(self):
-        self.plan["setups"]["gl"] ["window"] = "none"
+        self.plan["setups"]["gl"]["window"] = "none"
         added = self.complete()["same"]["environment"]
         expected = {"RUST_DOS_VOODOO_THREADS": "0", "SDL_VIDEO_DRIVER": "dummy"}
         self.assertEqual(added, expected)
         self.assertEqual(self.child_env["RUST_DOS_VOODOO_THREADS"], "0")
         self.assertNotIn("--hidden", self.command)
+        self.assertNotIn("RUST_DOS_TOADFORCE_GL_DETERMINISTIC", self.child_env)
 
     def test_the_default_workers_are_never_inherited(self):
         key = "RUST_DOS_VOODOO_THREADS"

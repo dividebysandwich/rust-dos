@@ -17,8 +17,8 @@
 //!   display's retrace latch at every millisecond, and mixing the sound and
 //!   delivering input every `TICK_MS` milliseconds (`Boundary::tick`).
 //!
-//! With `renderer=opengl` the host's GPU draws the 3D cards here as in any
-//! other run. The program sees nothing of that but what it reads back from
+//! Unless `renderer=software`, the host's GPU draws the 3D cards here as in
+//! any other run. The program sees nothing of that but what it reads back from
 //! the card: pixels, which can differ between two GPUs or drivers, and a
 //! 3dfx card's pixel counters, which leave out what the GPU drew. Only a
 //! program that acts on those can run differently there.

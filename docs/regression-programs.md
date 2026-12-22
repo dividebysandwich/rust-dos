@@ -528,8 +528,8 @@ Doesn't reach:
 
 - Card-transformed depth (#2247): Nocturne, Myth II, Black & White, Max
   Payne, MDK2 have no such draws.
-- The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`
-  without `renderer=opengl` (`host.counts` null).
+- The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`,
+  whose setup has no window (`host.counts` null).
 - OPENGL32's draws from arrays (#2374): none counted in MDK2's `demo`,
   GLQuake 0.95's `timedemo demo1` on the ToadForce, and Oni's training
   and fight in the warehouse.

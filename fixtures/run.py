@@ -52,7 +52,8 @@ NAME.conf. It has:
                 where hashes of its pictures are waited for or written
                 down, as they are the same on every host, and
                 renderer=opengl where the scene is about OpenGL, whose
-                pictures are the host GPU's. Older plans have a
+                pictures are the host GPU's (its README says that their
+                hashes hold on one host only). Older plans have a
                 "toadforce_gl", which does nothing. The value at PATH
                 in /api/status ("video.toadforce.renderer") has to be
                 VALUE at every stop. "answers" are GET requests such as
@@ -1844,6 +1845,9 @@ def environment(setup, workers):
     added = {"RUST_DOS_VOODOO_THREADS": None if workers == "default" else "0"}
     if setup["window"] == "none":
         added["SDL_VIDEO_DRIVER"] = "dummy"
+    elif setup["renderer"] == ["video.toadforce.renderer", "OpenGL"]:
+        # Builds before #4948 need it for a ToadForce on OpenGL.
+        added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
     return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
 

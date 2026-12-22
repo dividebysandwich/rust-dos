@@ -111,7 +111,9 @@ OpenGL and the software renderer, two settings) with `--deterministic`:
   OpenGL: the pictures are then the same on every host. A golden, a
   frame hash written down and a `wait_frame` hash need that, so a
   configuration for them says `renderer=software`, whatever window its
-  runs have. A plan whose window is hidden has to name its renderer.
+  runs have. A scene made for OpenGL can have them too if its README says
+  that they hold on one host only. A plan whose window is hidden has to
+  name its renderer.
 
 Only timing measurements, and code that deterministic mode never runs,
 such as the picking of `cycles=auto`'s speed, can't be deterministic.
