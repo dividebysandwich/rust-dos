@@ -120,6 +120,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (12, "DialogParentMap"),
         (38, "CWnd_PreTranslateMessage"),
         (40, "CWnd_WindowProc"),
+        (44, "CWnd_OnChildNotify"),
     ] {
         let api = APIS.iter().position(|a| a.name == name)?;
         let handler = super::stub_tables::address_for_new(bus, index(), api);
@@ -513,6 +514,8 @@ static APIS: &[Api] = &[
     api("DeleteBrush", 0, 1, delete_brush),
     api("CGdiObject_Detach", 2452, 0, gdi_detach),
     api("CDC_SelectPalette", 5791, 2, select_palette),
+    api("CButton_OnChildNotify", 4396, 4, button_notify),
+    api("CWnd_OnChildNotify", 4407, 4, |_, _| Some(0)),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1063,6 +1066,15 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let owner = hwnd(cpu, parent);
     task::start(cpu, task::MFC42, vec![MODELESS, obj, module, name, owner], 0)
+}
+
+fn button_notify(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let item = args[2];
+    if args[0] != user32::message::WM_DRAWITEM || item == 0 {
+        return Some(0);
+    }
+    let obj = cpu.ecx();
+    task::start(cpu, task::MFC42, vec![DRAW_BUTTON, obj, item], 0)
 }
 
 fn modeless_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -3272,6 +3284,26 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             return Next::call(base, &[], 1);
         }
     }
+    // A modeless dialog reflects an owner-draw button request to
+    // the permanent child wrapper. The LRESULT pointer is null.
+    // The dialog also handles an unclaimed draw request. See
+    // fixtures/probe-mfc42-owner-button.
+    if msg == user32::message::WM_DRAWITEM
+        && lp != 0
+        && t.var(5) == user32::address_of(cpu, "DefDlgProcA")
+        && get(cpu, lp) == user32::controls::button::ODT_BUTTON
+    {
+        super::set_last_error(cpu, 0);
+        let child = get(cpu, lp.wrapping_add(20));
+        if let Some(node) = created_node(cpu, child) {
+            let button = get(cpu, node + 4);
+            let table = get(cpu, button);
+            if get(cpu, table.wrapping_add(44 * 4)) != 0 {
+                return member(cpu, button, 44, &[msg, wp, lp, 0], 4);
+            }
+        }
+        return Next::Done(1);
+    }
     Next::call(
         user32::address_of(cpu, "CallWindowProcA"),
         &[t.var(5), t.var(6), msg, wp, lp],
@@ -3289,6 +3321,7 @@ const CONTROL: u32 = 7;
 const DESTROY: u32 = 8;
 const NC_DESTROY: u32 = 9;
 const MODELESS: u32 = 55;
+const DRAW_BUTTON: u32 = 56;
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -3523,6 +3556,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (MAP_MESSAGE, 0) => member(cpu, obj, 12, &[], 1),
         (MAP_MESSAGE, 1) => mapped_message(cpu, t, value),
         (MAP_MESSAGE, 3) => Next::Done(0),
+        (MAP_MESSAGE, 4) => {
+            if value == 0 {
+                super::set_last_error(cpu, 0);
+            }
+            Next::Done(1)
+        }
+        (DRAW_BUTTON, 0) => member(cpu, obj, 48, &[t.var(2)], 1),
+        (DRAW_BUTTON, 1) => Next::Done(1),
         (FACTORY, 0) => Next::call(obj, &[], 1),
         (ACQUIRE_DC, 0) if t.var(3) != 0 => Next::call(
             user32::address_of(cpu, "BeginPaint"),
