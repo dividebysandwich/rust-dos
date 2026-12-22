@@ -12,6 +12,27 @@ mod dyndiff;
 #[path = "../common/win16/mod.rs"]
 mod win16;
 
+use rust_dos::cpu::Cpu;
+
+/// What the program that just ended was stopped for, if it was: it called
+/// a function the built-in Windows doesn't have, or nothing took its
+/// exception.
+fn stopped_for(cpu: &Cpu) -> Option<String> {
+    let said = String::from_utf8_lossy(&cpu.host_console.as_ref()?.stderr).into_owned();
+    let stopped =
+        said.contains("which the built-in Windows doesn't have yet") || said.contains(" ended: ");
+    (cpu.errorlevel == 0xFF && stopped).then_some(said)
+}
+
+/// Check that the program that just ended wasn't stopped. One that was
+/// has the exit code 0xFF, which is also what a program with all eight of
+/// its checks passed gives, so a test would take the one for the other.
+fn assert_ended_by_itself(cpu: &Cpu) {
+    if let Some(said) = stopped_for(cpu) {
+        panic!("the program was stopped: {said}");
+    }
+}
+
 mod conformance_tests;
 mod win32_audio_tests;
 mod win32_button_extra_tests;

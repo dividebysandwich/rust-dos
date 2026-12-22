@@ -103,6 +103,30 @@ fn run_with(
     program: Vec<u8>,
     more: &[(&str, Vec<u8>)],
 ) -> (u8, String) {
+    let cpu = run_to_any_end(version, test, program, more);
+    crate::assert_ended_by_itself(&cpu);
+    (cpu.errorlevel, printed(&cpu))
+}
+
+/// Run `program`, which has to be stopped: what it printed.
+fn run_stopped(version: WindowsVersion, test: &str, program: Vec<u8>) -> String {
+    let cpu = run_to_any_end(version, test, program, &[]);
+    let text = printed(&cpu);
+    assert!(
+        crate::stopped_for(&cpu).is_some(),
+        "the program ended with {:02X}: {text}",
+        cpu.errorlevel
+    );
+    text
+}
+
+/// The machine once T.EXE ended, however it did.
+fn run_to_any_end(
+    version: WindowsVersion,
+    test: &str,
+    program: Vec<u8>,
+    more: &[(&str, Vec<u8>)],
+) -> Box<Cpu> {
     let name = format!("{}_{}", test, version.name());
     let mut files = vec![("T.EXE", program)];
     files.extend(more.iter().cloned());
@@ -120,9 +144,8 @@ fn run_with(
             break;
         }
     }
-    let text = printed(&cpu);
-    assert!(ended, "the program didn't end: {:?}", text);
-    (cpu.errorlevel, text)
+    assert!(ended, "the program didn't end: {:?}", printed(&cpu));
+    cpu
 }
 
 /// What the program printed, to standard output and error.
@@ -290,8 +313,7 @@ fn video_for_windows_version_is_the_measured_one_on_windows_98_se() {
 fn video_for_windows_version_ends_the_program_where_it_is_not_known() {
     for version in [Win95, Win98] {
         let program = vfw_version_is(VFW_VERSION);
-        let (code, text) = run(version, "vfw_version_unknown", program);
-        assert_eq!(code, 0xFF, "{text}");
+        let text = run_stopped(version, "vfw_version_unknown", program);
         assert!(text.contains("function VideoForWindowsVersion "), "{text}");
     }
 }
@@ -304,7 +326,7 @@ fn the_message_for_video_for_windows_version_names_the_setting_that_has_it() {
                    windows_version=98se has it.";
     for version in [Win95, Win98] {
         let program = vfw_version_is(VFW_VERSION);
-        let (_, text) = run(version, "vfw_version_setting", program);
+        let text = run_stopped(version, "vfw_version_setting", program);
         assert!(text.contains(message), "{text}");
     }
 }
