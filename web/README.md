@@ -98,32 +98,34 @@ save states window (Ctrl+F9).
 *Export saves* in *Drives* (its *Saves* part) saves a `.zip` archive of
 your saved games: the files on C: that a `?zip=` archive can't give
 back, what programs changed on the drives of server directories
-(`?dir=`), and the save states unless you clear *With save states*.
-*Import saves* puts such an archive back, in this browser or another
-one, on the C: in use and the server directories' drives. See
-[Saves](#saves-export-import-and-restore).
+(`?dir=`) and of [folders in an archive](#images-in-the-archive), and
+the save states unless you clear *With save states*. *Import saves* puts
+such an archive back, in this browser or another one, on the C: in use
+and these drives. See [Saves](#saves-export-import-and-restore).
 
 *Drives* also has a *Download* button for C:, which saves its image as
 `rust-dos-C.img`. To get files back from a downloaded image, drop it on
 the page, which puts it in the first free drive letter from D: on, or
 pick D: or a later letter in *Drives* before *Choose image*, and copy the
-files to C: with `COPY` or `XCOPY`. A hard disk image inserted as A: or
-B: is taken for a floppy and doesn't work. An image can't replace C:
-itself.
+files to C: with `COPY` or `XCOPY`. Each file you copy then takes memory
+twice, on the image and on C:, so the files of a nearly full 2 GB C: may
+not all fit in the 4 GB the page has at most ([Sizes](#sizes)): the
+emulator stops when it runs out. A hard disk image inserted as A: or B:
+is taken for a floppy and doesn't work. An image can't replace C: itself.
 
 The settings can be kept by copying the text in *Config file* and
 pasting it back later. Game profiles can't be exported: they are lost
 with the site's data.
 
-*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
-1 GB, and restarts the machine. It erases only the C: in use, the one
-`?disk=` names or the page's own, and leaves the other disks alone. It
-keeps the settings and the save states, and forgets which files `?zip=`
-archives put on C:. It also erases the changes programs made to server
-directories' drives (`?dir=`), which are kept with that C:. If the page
-address has a `?zip=`, or an archive dropped on the page restarted the
-machine in this tab, the restart copies the whole archive to the new C:
-again.
+*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB,
+1 GB or 2 GB, and restarts the machine. It erases only the C: in use,
+the one `?disk=` names or the page's own, and leaves the other disks
+alone. It keeps the settings and the save states, and forgets which files
+`?zip=` archives put on C:. It also erases the changes programs made to
+the drives of server directories (`?dir=`) and of folders in an archive,
+saved games too, which are kept with that C:. If the page address has a
+`?zip=`, or an archive dropped on the page restarted the machine in this
+tab, the restart copies the whole archive to the new C: again.
 
 ### Saves: export, import and restore
 
@@ -221,17 +223,18 @@ read a saved game that changes under it.
 
 ### Sizes
 
-The largest C: the page makes is 1 GB. The emulator holds C: in its
-memory, as it does each disk or CD image you insert, though the parts
-of an image that hold only zeros take no room. It also holds each file
-of a server directory (`?dir=`) that a program opened or the page
-fetched ahead, and every file a program changed there. A WebAssembly
-module has 4 GB of memory at most, for all of these, the emulated PC's
-memory and everything else, and a browser may give it less. The
-browser's storage limit applies to C: and to the server directories'
-changes together; it depends on the browser and on the free space on
-your disk. The site has one limit for all its disks (`?disk=`). When
-the storage is full, the page says that changes can't be saved, and
+The largest C: the page makes is 2 GB. That is 2000 MB, as a FAT16 disk
+of 2048 MB needs clusters of 64 KB, which DOS doesn't read. The emulator
+holds C: in its memory, as it does each disk or CD image you insert,
+though the parts of an image that hold only zeros take no room. It also
+holds each file of a server directory (`?dir=`) that a program opened or
+the page fetched ahead, and every file a program changed there. A
+WebAssembly module has 4 GB of memory at most, for all of these, the
+emulated PC's memory and everything else, and a browser may give it
+less. The browser's storage limit applies to C: and to the server
+directories' changes together; it depends on the browser and on the free
+space on your disk. The site has one limit for all its disks (`?disk=`).
+When the storage is full, the page says that changes can't be saved, and
 tries again every two seconds.
 
 ### Inserted images
@@ -405,20 +408,20 @@ file's commands run after the browser's own `[autoexec]` commands and
 the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
 archive's start in its directory on C: and a `?conf=` file's in `C:\`.
 A batch file run without `CALL` ends the commands of its own file only.
-An archive's `[drives]` mounts the images in the archive ([images in
-the archive](#images-in-the-archive)). A `?conf=` file's `[drives]` is
-ignored, since there are no host directories in a browser and no
-archive to take images from. The page shows a warning for each line it
-can't use, naming the file it is in.
+An archive's `[drives]` mounts the images and folders in the archive
+([images in the archive](#images-in-the-archive)). A `?conf=` file's
+`[drives]` is ignored, since there are no host directories in a browser
+and no archive to take images from. The page shows a warning for each
+line it can't use, naming the file it is in.
 
 This is the file a [game package](../GAME-PACKAGES.md#game-packages)
 has, and a package works as an archive here when its `[autoexec]` uses
 paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
 switches to C: with `C:` first. A package becomes C: in the program, and
 here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
-misses it. Its `[drives]` mounts the disk and CD images in the
-package, as below. `EXIT` in its `[autoexec]` stops the machine before
-`?run=`.
+misses it. Its `[drives]` mounts the disk and CD images and the folders
+in the package, as below. `EXIT` in its `[autoexec]` stops the machine
+before `?run=`.
 
 None of these is saved. Saving in the settings window or in *Config
 file* keeps the browser's own settings, without the archive's or the
@@ -434,13 +437,14 @@ the browser, so this works only for profiles made in that browser.
 ### Images in the archive
 
 The `[drives]` of an archive's `rust-dos.conf` puts the disk and CD
-images in the archive in drives before DOS starts, so its `[autoexec]`
-can use them:
+images and the folders in the archive in drives before DOS starts, so
+its `[autoexec]` can use them:
 
 ```ini
 [drives]
 A=DISKS/DISK1.IMG
 D=CD/POOL.CUE
+E=DATA
 
 [autoexec]
 D:
@@ -453,21 +457,45 @@ program ([`[drives]`](../CONFIGURATION.md#drives)): a CUE sheet with
 the BIN files it names, in its folder or below it, a list of images
 that Ctrl+F4 steps through, a wildcard, and the drive types and
 options. A subchannel file beside an image with its name (`GAME.SUB`)
-is read with it. A CUE sheet with another extension than `.cue`, which
-the program reads by its contents, gets no BIN files here. The images
-are read from the downloaded archive into the emulator's memory, as an
-image picked in *Drives* is, and aren't copied to C:, nor are the
-files the sheets name. Writes to them last until the page closes or
-reloads; the next visit mounts the archive's images as they are in it.
-A line's `-overlay` and `-boot` are left out: the page starts its own
-DOS, and `BOOT` starts the system on a drive.
+is read with it, and a CUE sheet with another extension (`GAME.SHT`)
+is read by its contents, as the program reads it, and gets its BIN
+files too. The images are read from the downloaded archive into the
+emulator's memory, as an image picked in *Drives* is, and aren't copied
+to C:, nor are the files the sheets name. Writes to them last until the
+page closes or reloads; the next visit mounts the archive's images as
+they are in it. A line's `-overlay` is left out.
+
+A folder in the archive is a drive made from its files and folders,
+empty ones too, as the program makes one from a folder on the computer,
+and its files aren't copied to C:. `D=CD cdrom` makes a CD of it.
+Another folder, such as `E=DATA`, keeps what programs write to it as a
+[`?dir=`](#directories-on-the-server) drive does: in the browser's
+storage with C:, by the archive's address and the folder, so a game that
+keeps its saves on its data drive finds them on the next visit. *Export
+saves* and *Import saves* take them along, and *Restore game files* in
+*Drives* puts the archive's copies back. A file that the archive's new
+version changes keeps the copy changed here, with a notice. Only the
+page's DOS has such a drive. The program also gives it to a system
+booted from a disk image, as a hard disk; the page doesn't, whether
+`-boot` or `BOOT` starts the system and whatever the line's `-share`
+says. A CD made from a folder does go in the booted system's CD-ROM
+drive.
+
+A line's `-boot` boots its disk image when the machine starts, after
+the `[autoexec]` lines, as in the program, so the system on the disk
+starts without typing `BOOT`. With `?run=` or `?game=`, which run in
+DOS, the drive isn't booted, and a notice says so. The embedding page's
+`booted` event comes as the machine starts either way. A booted
+system's state can't be saved in the browser, as after `BOOT` typed by
+hand. An archive dropped on the running machine that can't restart it
+leaves the drive for `BOOT`.
 
 The page leaves a line out, with a warning that names it, when it names
-a folder (`D=CD cdrom`), a path outside the archive (`../GAME.ISO` or a
-path on a computer), an image the archive doesn't have, C:, which is the
-page's own disk, a drive that an earlier `?zip=` archive's image is in,
-or the drive of a directory on the server (`?dir=`). A drive that can't
-be mounted, such as a CUE sheet whose BIN file is missing, is left out
+a path outside the archive (`../GAME.ISO` or a path on a computer), an
+image or folder the archive doesn't have, C:, which is the page's own
+disk, a drive that an earlier `?zip=` archive's image is in, or the
+drive of a directory on the server (`?dir=`). A drive that can't be
+mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
 
 A package's [`automount`
@@ -481,9 +509,9 @@ goes in the first free drive from D:, with a warning that says which,
 because C: is the page's own disk; the package's other files are copied
 there as always, and its commands start there, so a game installed in
 the image has to be started from its drive. A folder in it
-(`automount/e/`) is copied to C: with a warning, as only images can be
-drives here, and its systems for `os=` (`win98se.vhd`) are copied to C:
-as files.
+(`automount/e/` a CD, `automount/e.hd/` a drive that keeps its
+changes) is a drive as a `[drives]` folder is, and its systems for
+`os=` (`win98se.vhd`) are copied to C: as files.
 
 An archive whose `rust-dos.conf` has no `[drives]` section, or that has
 no `rust-dos.conf`, and that has no drives in an `automount` folder,
@@ -753,7 +781,7 @@ The page sends these events to the host page:
 | Event | Fields | When |
 | --- | --- | --- |
 | `ready` | `autostart` | The page has set up the machine, C: and the drives, and takes commands. With `autostart: false` it waits for `start`. |
-| `booted` | | DOS has started. |
+| `booted` | | The machine has started: DOS, or the system on a `-boot` drive. |
 | `program` | `name` | The program DOS runs changed: `name` is its file name as DOS started it (`KEEN4E.EXE`), or `""` back at the prompt. A batch file's programs each have their own. |
 | `saved` | | Changes to C: were saved in the browser's storage, which happens up to every two seconds while programs write C:. |
 | `error` | `message` | A warning the page showed, such as an archive that couldn't be loaded or a setting it couldn't take. |

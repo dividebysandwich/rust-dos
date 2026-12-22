@@ -41,8 +41,10 @@ export function kindNotice(name, kind) {
 
 /// The files of the archive `bytes`: {path, data, time, date, crc}, paths
 /// with forward slashes and `crc` the CRC-32 the archive gives. Directories
-/// are left out; their files carry them.
-export async function unzip(bytes) {
+/// are left out, since their files carry them: the paths of those the
+/// archive lists, which can be empty ones, go in `folders`, each with a
+/// slash at the end.
+export async function unzip(bytes, folders = []) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = findEndOfDirectory(view);
   if (end < 0) {
@@ -74,6 +76,7 @@ export async function unzip(bytes) {
 
     const path = name.replace(/\\/g, '/');
     if (path.endsWith('/')) {
+      folders.push(path);
       continue;
     }
     if (flags & 1) {
@@ -159,6 +162,15 @@ export function archiveSettings(files) {
 /// holds them all on C: (main.js `zipFiles`).
 export function pathsFromTop(files) {
   return files.map((file) => file.path.slice(file.path.indexOf('/') + 1));
+}
+
+/// What the machine plans the drives of an archive ({files, folders},
+/// main.js `zipFiles`) from: the paths of its files from its top
+/// (pathsFromTop), then those of the folders it lists, which end in a
+/// slash.
+export function archivePaths({ files, folders = [] }) {
+  const listed = pathsFromTop(folders.map((path) => ({ path })));
+  return [...pathsFromTop(files), ...listed.filter(Boolean)];
 }
 
 /// The indices of the archive's files that go to C:: all but those whose

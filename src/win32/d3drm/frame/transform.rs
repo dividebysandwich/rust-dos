@@ -1,0 +1,273 @@
+//! Row-vector transforms measured by fixtures/probe-d3drm-frames.
+//! All three frame views share local coordinates. The third view
+//! also exposes the frame's position in the scene.
+
+use super::{CHILD, Cpu, NEXT, PARENT, VIEWS, com, object};
+use crate::win32::d3drm::{read_floats, write_floats};
+use crate::win32::with_process;
+
+type Matrix = [f32; 16];
+const BYTES: usize = size_of::<Matrix>();
+const BAD_VALUE: u32 = 0x8876_0316;
+#[rustfmt::skip]
+const IDENTITY: Matrix = [
+    1., 0., 0., 0.,
+    0., 1., 0., 0.,
+    0., 0., 1., 0.,
+    0., 0., 0., 1.,
+];
+
+// Windows rounds only the sum of each entry. With that, the detached
+// matrices of the probe come out bit for bit but for the sign of one
+// zero.
+fn product(a: Matrix, b: Matrix) -> Matrix {
+    std::array::from_fn(|i| {
+        let term = |k: usize| f64::from(a[(i & !3) + k]) * f64::from(b[(i & 3) + 4 * k]);
+        (term(0) + term(1) + term(2) + term(3)) as f32
+    })
+}
+
+// Invert the linear part, then undo the translation in that basis.
+// The determinant is rounded before the test: a scale of 1e-14 still
+// has an inverse, and one of 1e-16 counts as collapsed.
+fn inverse(m: Matrix) -> Option<Matrix> {
+    let m = m.map(f64::from);
+    let mut minors = [0.0; 12];
+    for r in 0..3 {
+        for c in 0..3 {
+            let a = 4 * ((c + 1) % 3);
+            let b = 4 * ((c + 2) % 3);
+            let x = (r + 1) % 3;
+            let y = (r + 2) % 3;
+            minors[4 * r + c] = m[a + x] * m[b + y] - m[a + y] * m[b + x];
+        }
+    }
+    let det = (m[0] * minors[0] + m[1] * minors[4] + m[2] * minors[8]) as f32;
+    if det == 0.0 {
+        return None;
+    }
+    let mut inv = IDENTITY;
+    for i in (0..12).filter(|i| i % 4 != 3) {
+        inv[i] = (minors[i] / f64::from(det)) as f32;
+    }
+    for i in 0..3 {
+        let term = |k: usize| m[12 + k] * f64::from(inv[4 * k + i]);
+        inv[12 + i] = -(term(0) + term(1) + term(2)) as f32;
+    }
+    Some(inv)
+}
+
+// An untouched frame (including a saved one) has its own address
+// in the shared object id. As with viewport distances, switch the
+// id to a guest heap allocation only when the frame needs storage.
+fn storage(cpu: &mut Cpu, base: u32) -> Option<u32> {
+    let id = cpu.bus.guest_read_32(base + 4);
+    (id != base && id != 0).then_some(id)
+}
+
+fn read(cpu: &mut Cpu, base: u32, detached: bool) -> Option<Matrix> {
+    let Some(block) = storage(cpu, base) else {
+        return (!cpu.bus.guest_faulted()).then_some(IDENTITY);
+    };
+    read_floats(
+        cpu,
+        block.wrapping_add(if detached { BYTES as u32 } else { 0 }),
+    )
+}
+
+// A frame with a block always has blocks throughout its subtree.
+// Release cannot report allocation failure, even when the last
+// reference to an intermediate frame goes with its parent.
+fn reserve(cpu: &mut Cpu, base: u32) -> bool {
+    if !cpu
+        .bus
+        .guest_probe(base, (VIEWS * com::HEADER) as usize, true)
+    {
+        return false;
+    }
+    let Some(block) = with_process(cpu, |p, bus| {
+        p.heap.alloc(&mut p.memory, bus, (2 * BYTES) as u32)
+    }) else {
+        return false;
+    };
+    if !cpu.bus.guest_probe(block, 2 * BYTES, true) {
+        with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+        return false;
+    }
+    write_floats(cpu, block, &IDENTITY);
+    write_floats(cpu, block + BYTES as u32, &IDENTITY);
+    for i in 0..VIEWS {
+        cpu.bus.guest_write_32(base + i * com::HEADER + 4, block);
+    }
+    true
+}
+
+pub(super) fn prepare_child(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
+    let needs_block = storage(cpu, parent).is_some();
+    !cpu.bus.guest_faulted() && (!needs_block || reserve(cpu, child))
+}
+
+// This also covers a tree created in an older saved process. Publish
+// identity blocks from the leaves up, so a failed setter changes no
+// matrix and completed subtrees can be reused on the next attempt.
+fn prepare(cpu: &mut Cpu, base: u32) -> bool {
+    if let Some(block) = storage(cpu, base) {
+        return cpu.bus.guest_probe(block, 2 * BYTES, true);
+    }
+    let mut order = vec![base];
+    let mut seen = std::collections::HashSet::from([base]);
+    let mut i = 0;
+    while i < order.len() {
+        let parent = order[i];
+        let mut child = cpu.bus.guest_read_32(parent + CHILD);
+        while child != 0 {
+            if !seen.insert(child)
+                || object(cpu, child).map(|p| p.1) != Some(child)
+                || cpu.bus.guest_read_32(child + PARENT) != parent
+            {
+                return false;
+            }
+            if storage(cpu, child).is_none() {
+                order.push(child);
+            }
+            child = cpu.bus.guest_read_32(child + NEXT);
+        }
+        i += 1;
+    }
+    !cpu.bus.guest_faulted() && order.into_iter().rev().all(|node| reserve(cpu, node))
+}
+
+/// Bring in a frame's matrices (`frame::reach`).
+pub(super) fn reach(cpu: &mut Cpu, base: u32) {
+    if let Some(block) = storage(cpu, base) {
+        cpu.bus.guest_probe(block, 2 * BYTES, true);
+    }
+}
+
+pub(super) fn free(cpu: &mut Cpu, base: u32) {
+    if let Some(block) = storage(cpu, base) {
+        with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+    }
+}
+
+// A surviving child keeps its place in the scene. Windows then works
+// out its local matrix from that and the parent's last place, so a
+// collapsed parent leaves the child flattened too.
+pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
+    let Some(block) = storage(cpu, child) else {
+        return;
+    };
+    if let (Some(local), Some(above)) = (read(cpu, child, false), read(cpu, parent, true)) {
+        let world = product(local, above);
+        let local = inverse(above).map_or(world, |inv| product(world, inv));
+        write_floats(cpu, block, &local);
+        write_floats(cpu, block + BYTES as u32, &world);
+    }
+}
+
+fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
+    let mut chain = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        if !seen.insert(at) {
+            return None;
+        }
+        let parent = cpu.bus.guest_read_32(at + PARENT);
+        if parent == 0 {
+            break;
+        }
+        chain.push(read(cpu, at, false)?);
+        at = object(cpu, parent)?.1;
+    }
+    let root = read(cpu, at, true)?;
+    Some(
+        chain
+            .into_iter()
+            .rev()
+            .fold(root, |above, local| product(local, above)),
+    )
+}
+
+pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    if args[2] == 0 || !cpu.bus.guest_probe(args[2], BYTES, false) {
+        return Some(BAD_VALUE);
+    }
+    let mut matrix: Matrix = read_floats(cpu, args[2])?;
+    // Only an affine matrix is taken, whatever the combine value.
+    if (0..4).any(|i| matrix[4 * i + 3] != IDENTITY[4 * i + 3]) {
+        return Some(BAD_VALUE);
+    }
+    // Windows gives a negative zero in the third row back as a positive
+    // one. The other rows weren't read back.
+    for i in 0..4 {
+        matrix[4 * i + 3] = IDENTITY[4 * i + 3];
+    }
+    let next = match args[1] {
+        0 => matrix,
+        1 => product(matrix, read(cpu, base, false)?),
+        2 => product(read(cpu, base, false)?, matrix),
+        // Windows takes any other value and keeps the local matrix. With
+        // 3, the value tried, a child that outlived its parent does move
+        // there, though.
+        _ => read(cpu, base, false)?,
+    };
+    if !prepare(cpu, base) {
+        return Some(com::E_OUTOFMEMORY);
+    }
+    let block = storage(cpu, base)?;
+    write_floats(cpu, block, &next);
+    write_floats(cpu, block + BYTES as u32, &next);
+    Some(0)
+}
+
+pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    let out = *args.last()?;
+    if out == 0 {
+        // Frame and Frame2 report success, Frame3 doesn't.
+        return Some(if args.len() == 2 {
+            0
+        } else {
+            com::E_INVALIDARG
+        });
+    }
+    if !cpu.bus.guest_probe(out, BYTES, true) {
+        return Some(BAD_VALUE);
+    }
+    let result = match args {
+        [_, _] => read(cpu, base, false),
+        [_, 0, _] => world(cpu, base),
+        [_, reference, _] => {
+            let Some((_, other)) = object(cpu, *reference) else {
+                return Some(BAD_VALUE);
+            };
+            if other == base {
+                return Some(BAD_VALUE);
+            }
+            if other == cpu.bus.guest_read_32(base + PARENT) {
+                read(cpu, base, false)
+            } else {
+                let Some(reference) = world(cpu, other) else {
+                    return Some(BAD_VALUE);
+                };
+                // A reference with a collapsed axis gives the same
+                // result as a null reference on Windows 98 SE.
+                match inverse(reference) {
+                    Some(inv) => world(cpu, base).map(|m| product(inv, m)),
+                    None => world(cpu, base),
+                }
+            }
+        }
+        _ => None,
+    };
+    let Some(matrix) = result else {
+        return Some(BAD_VALUE);
+    };
+    write_floats(cpu, out, &matrix);
+    Some(0)
+}

@@ -182,7 +182,7 @@ static APIS: &[Api] = &[
     missing!("Frame_AddChild", 2),
     method("Frame_AddLight", 2, light::attach),
     missing!("Frame_AddMoveCallback", 3),
-    missing!("Frame_AddTransform", 3),
+    method("Frame_AddTransform", 3, frame::transform::add),
     missing!("Frame_AddTranslation", 5),
     missing!("Frame_AddScale", 5),
     missing!("Frame_AddRotation", 6),
@@ -197,7 +197,7 @@ static APIS: &[Api] = &[
     method("Frame_GetScene", 2, frame::scene),
     missing!("Frame_GetSortMode", 1),
     missing!("Frame_GetTexture", 2),
-    missing!("Frame_GetTransform", 2),
+    method("Frame_GetTransform", 2, frame::transform::get),
     missing!("Frame_GetVelocity", 4),
     missing!("Frame_GetOrientation", 4),
     missing!("Frame_GetVisuals", 2),
@@ -253,7 +253,7 @@ static APIS: &[Api] = &[
     missing!("Frame_RayPick", 5),
     missing!("Frame_Save", 4),
     missing!("Frame3_AddMoveCallback", 4),
-    missing!("Frame3_GetTransform", 3),
+    method("Frame3_GetTransform", 3, frame::transform::get),
     missing!("Frame3_GetVisuals", 3),
     missing!("Frame3_TransformVectors", 5),
     missing!("Frame3_InverseTransformVectors", 5),
@@ -1189,6 +1189,22 @@ fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let refs = cpu.bus.guest_read_32(this + REFS).wrapping_add(1);
     cpu.bus.guest_write_32(this + REFS, refs);
     Some(refs)
+}
+
+/// Bring in what the release of a root interface touches
+/// (`frame::reach`): it, the first interface and its two newer ones.
+fn reach(cpu: &mut Cpu, this: u32) {
+    let Some(first) = root(cpu, this) else {
+        return;
+    };
+    if cpu.bus.guest_probe(this, STRIDE as usize, true)
+        && cpu.bus.guest_probe(first, STRIDE as usize, true)
+    {
+        let pair = cpu.bus.guest_read_32(first + 4);
+        if pair != 0 {
+            cpu.bus.guest_probe(pair, 2 * STRIDE as usize, true);
+        }
+    }
 }
 
 fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

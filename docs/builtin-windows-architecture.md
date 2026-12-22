@@ -211,6 +211,16 @@ each child. When the parent dies, a surviving child becomes the scene
 root for its descendants. GetScene walks the parent links. See
 `fixtures/probe-d3drm-frames`.
 
+The frame views share a local transform. Frame3 can read the world
+transform or specify a reference frame. A child that outlives its
+parent keeps its world transform. Like Windows, the built-in works out
+the child's local matrix again from that and the parent's last world
+transform, so a parent with a collapsed axis flattens the child too.
+Before changing a frame, reserve guest heap storage for it and its
+descendants, starting at the leaves. New children of a frame with
+storage also get their blocks before attachment. Release can then
+detach even a deep hierarchy without allocating guest memory.
+
 CreateLight and CreateLightRGB return a light with one count shared by
 all its interfaces. A frame retains each light once. Adding it to a
 different frame transfers that reference. The list links live in the

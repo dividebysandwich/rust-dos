@@ -146,6 +146,25 @@ pub(super) fn attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// Bring in the attached lights and their roots (`frame::reach`).
+pub(super) fn reach(cpu: &mut Cpu) {
+    let mut link = attached();
+    let mut seen = std::collections::HashSet::new();
+    while cpu.bus.guest_probe(link, 4, true) {
+        let light = cpu.bus.guest_read_32(link);
+        if light == 0
+            || !seen.insert(light)
+            || object(cpu, light) != Some(light)
+            || !cpu.bus.guest_probe(light, SIZE as usize, true)
+        {
+            break;
+        }
+        let root = cpu.bus.guest_read_32(light + ROOT);
+        super::reach(cpu, root);
+        link = light + NEXT;
+    }
+}
+
 pub(super) fn drop_frame(cpu: &mut Cpu, frame: u32) {
     let mut link = attached();
     let mut seen = std::collections::HashSet::new();
