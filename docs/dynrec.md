@@ -352,7 +352,9 @@ compute what the handlers' own doubles do there), as their handlers do:
   chops and the 80 bits round to the same integer (they hold no more
   than the double, or the double is under 2^52 and neither an integer
   nor halfway between two), and leaves the rest to the handler's own
-  `fpu::data::st0_int_bits`;
+  `fpu::data::st0_int_bits`. FISTP stores into a card's memory as well,
+  as two dwords, since games copy their frames into locked surfaces with
+  the pair (MageSlayer); one across a page's end is its handler's;
 - FMUL, FDIV, FDIVR and their popping forms, with a single or ST(i) (a
   division by 0 through `fpu::arithmetic::divided_by_zero`);
 - FADD, FSUB, FSUBR and their popping forms, and FIADD, FISUB and
