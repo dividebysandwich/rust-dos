@@ -1,0 +1,519 @@
+version C0000A04
+  start: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 24 81 83 1 24 46 24 83 1C 86 6(1) 7 85 14 47 3 5 5 3 84 20 200 F
+A: owner, AutoShow off, full-screen on, Run; hidden and released at the end
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  put_AutoShow(0) 0
+  before full-screen: active main foreground main at the middle main screen 640x480
+    FullScreenMode 0 (0) Visible 0 (0) AutoShow 0 (0) style 46000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 46000000 ex 00000100 rect 22,41,350,308
+    messages
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  Run 0
+  running: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 20 200
+  completed with event 1
+  completed: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 40D
+  put_Visible(0) 8004023B
+  put_Visible off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  put_Owner(0) 8004023B
+  put_Owner(0): active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=0 arrow=0
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=0 arrow=0
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+B: owner, AutoShow on, full-screen on, Run, full-screen off
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  Run 0
+  running: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 20 200
+  put_FullScreenMode(0) 0
+  full-screen off: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 44,63,372,330
+    messages 46 85 14 47 86 6(1) 7
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 210 14
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 84 20 200 F
+C: owner, AutoShow off, Run, then full-screen on and off
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  put_AutoShow(0) 0
+  Run 0
+  running: active main foreground main at the middle main screen 640x480
+    FullScreenMode 0 (0) Visible 0 (0) AutoShow 0 (0) style 46000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 46000000 ex 00000100 rect 66,85,394,352
+    messages
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  put_FullScreenMode(0) 0
+  full-screen off: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow 0 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 66,85,394,352
+    messages 20 200 46 85 14 47 86 6(1) 7
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 210 14
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 84 20 200 F
+D: no owner, AutoShow off, full-screen on, Run, full-screen off
+  RenderFile 0
+  put_AutoShow(0) 0
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  Run 0
+  running: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  put_FullScreenMode(0) 0
+  full-screen off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow 0 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 88,88,416,355
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+E: no owner, AutoShow off, shown, full-screen on, Run, full-screen off
+  RenderFile 0
+  put_AutoShow(0) 0
+  put_Visible(-1) 0
+  put_FullScreenMode(-1) 0
+  Run 0
+  running: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  put_FullScreenMode(0) 0
+  full-screen off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow 0 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 110,110,438,377
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+F: no owner, AutoShow on, full-screen on and off before Run
+  RenderFile 0
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  put_FullScreenMode(0) 0
+  full-screen off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 0,0,328,267
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  Run 0
+  running: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 0,0,328,267
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages F 85 14
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+G: no owner, AutoShow on, Run, full-screen on, hidden, full-screen off
+  RenderFile 0
+  Run 0
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  put_Visible(0) 8004023B
+  put_Visible off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  put_FullScreenMode(0) 0
+  full-screen off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 22,22,350,289
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+H: owner and message drain, full-screen on, Run, every method, messages, off
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  put_FullScreenMode(-1) 0
+  Run 0
+    pointer shown=1 any=0 arrow=0
+    pointer shown=1 any=0 arrow=0
+    pointer shown=1 any=0 arrow=0
+    IVideoWindow_put_Caption(video, L"x") 8004023B
+    IVideoWindow_get_Caption(video, &text) 8004023B
+    IVideoWindow_put_WindowStyle(video, WS_CHILD) 8004023B
+    IVideoWindow_get_WindowStyle(video, &a) 8004023B
+    IVideoWindow_put_WindowStyleEx(video, 0) 8004023B
+    IVideoWindow_get_WindowStyleEx(video, &a) 8004023B
+    IVideoWindow_put_AutoShow(video, OAFALSE) 8004023B
+    IVideoWindow_get_AutoShow(video, &a) 8004023B
+    IVideoWindow_put_WindowState(video, SW_SHOW) 8004023B
+    IVideoWindow_get_WindowState(video, &a) 8004023B
+    IVideoWindow_put_BackgroundPalette(video, OAFALSE) 8004023B
+    IVideoWindow_get_BackgroundPalette(video, &a) 8004023B
+    IVideoWindow_put_Visible(video, OATRUE) 8004023B
+    IVideoWindow_get_Visible(video, &a) 8004023B
+    IVideoWindow_put_Left(video, 1) 8004023B
+    IVideoWindow_get_Left(video, &a) 8004023B
+    IVideoWindow_put_Width(video, 100) 8004023B
+    IVideoWindow_get_Width(video, &a) 8004023B
+    IVideoWindow_put_Top(video, 1) 8004023B
+    IVideoWindow_get_Top(video, &a) 8004023B
+    IVideoWindow_put_Height(video, 100) 8004023B
+    IVideoWindow_get_Height(video, &a) 8004023B
+    IVideoWindow_put_Owner(video, 0) 8004023B
+    IVideoWindow_get_Owner(video, &w) 8004023B
+    IVideoWindow_put_MessageDrain(video, (OAHWND)main_window) 8004023B
+    IVideoWindow_get_MessageDrain(video, &w) 8004023B
+      drain is none
+    IVideoWindow_get_BorderColor(video, &a) 8004023B
+    IVideoWindow_put_BorderColor(video, 0) 8004023B
+    IVideoWindow_get_FullScreenMode(video, &a) 0
+    IVideoWindow_put_FullScreenMode(video, OATRUE) 1
+    IVideoWindow_NotifyOwnerMessage(video, (OAHWND)main_window, WM_PAINT, 0, 0) 8004023B
+    IVideoWindow_SetWindowPosition(video, 1, 1, 100, 100) 8004023B
+    IVideoWindow_GetWindowPosition(video, &a, &b, &c, &d) 8004023B
+    IVideoWindow_GetMinIdealImageSize(video, &a, &b) 8004023B
+    IVideoWindow_GetMaxIdealImageSize(video, &a, &b) 8004023B
+    IVideoWindow_GetRestorePosition(video, &a, &b, &c, &d) 8004023B
+    video->lpVtbl->HideCursor(video, OATRUE) 8004023B
+    IVideoWindow_IsCursorHidden(video, &a) 8004023B
+      hidden 9
+    IBasicVideo_get_VideoWidth(basic, &a) 0
+    IBasicVideo_GetVideoSize(basic, &a, &b) 8004023B
+    IBasicVideo_put_DestinationWidth(basic, 100) 0
+    IBasicVideo_get_DestinationWidth(basic, &a) 0
+    IBasicVideo_SetDestinationPosition(basic, 0, 0, 100, 100) 0
+    IBasicVideo_GetDestinationPosition(basic, &a, &b, &c, &d) 0
+    IBasicVideo_SetDefaultDestinationPosition(basic) 0
+    IBasicVideo_IsUsingDefaultDestination(basic) 0
+    IBasicVideo_SetSourcePosition(basic, 0, 0, 100, 100) 0
+    IBasicVideo_SetDefaultSourcePosition(basic) 0
+    IVideoWindow_SetWindowForeground(video, OATRUE) 8004023B
+  after the methods: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8 20 200 20 200 40D
+    posted 100: 100(11,20003)
+    posted 101: 101(11,20003)
+    posted 102: 102(11,20003)
+    posted 103: 103(11,20003)
+    posted 104: 104(11,20003)
+    posted 105: 105(11,20003)
+    posted 106: 106(11,20003)
+    posted 107: 107(11,20003)
+    posted 200: 20(404,2000001) 200(11,20003)
+    posted 201: 21(404,2010001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2010001) 201(11,20003) F(0,0)
+    posted 202: 20(404,2020001) 202(11,20003)
+    posted 203: 20(404,2030001) 203(11,20003)
+    posted 204: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2040001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2040001) 204(11,20003) F(0,0)
+    posted 205: 20(404,2050001) 205(11,20003) 7B(404,150003)
+    posted 206: 20(404,2060001) 206(11,20003)
+    posted 207: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2070001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2070001) 207(11,20003) F(0,0)
+    posted 208: 20(404,2080001) 208(11,20003)
+    posted 209: 20(404,2090001) 209(11,20003)
+    posted 20A:
+    posted A0: 20(404,2000001) A0(1,20003)
+    posted A1: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2010001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2010001) A1(1,20003) F(0,0)
+    posted A2: 20(404,2020001) A2(1,20003)
+    posted A3: 20(404,2030001) A3(1,20003)
+    posted A4: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2040001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2040001) A4(1,20003) F(0,0)
+    posted A5: 20(404,2050001) A5(1,20003)
+    posted A6: 20(404,2060001) A6(1,20003)
+    posted A7: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2070001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2070001) A7(1,20003) F(0,0)
+    posted A8: 20(404,2080001) A8(1,20003)
+    posted A9: 20(404,2090001) A9(1,20003)
+    posted 21:
+    posted 111:
+    posted 113:
+    posted 463:
+    posted key A: 100(41,1E0001) 102(61,1E0001) 102(61,1E0001) 101(41,C01E0001)
+    sent 101: 101(11,20003)
+  put_FullScreenMode(0) 0
+  full-screen off: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 44,63,372,330
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 210 14
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+I: owner, no message drain, full-screen on, Run, messages
+  RenderFile 0
+  put_Owner 0
+  put_FullScreenMode(-1) 0
+  Run 0
+    posted 100:
+    posted 101:
+    posted 102:
+    posted 103:
+    posted 104:
+    posted 105:
+    posted 106:
+    posted 107:
+    posted 200:
+    posted 201:
+    posted 202:
+    posted 203:
+    posted 204:
+    posted 205:
+    posted 206:
+    posted 207:
+    posted 208:
+    posted 209:
+    posted 20A:
+    posted A0:
+    posted A1:
+    posted A2:
+    posted A3:
+    posted A4:
+    posted A5:
+    posted A6:
+    posted A7:
+    posted A8:
+    posted A9:
+    posted 21:
+    posted 111:
+    posted 113:
+    posted 463:
+    posted key A:
+    sent 101:
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=0 arrow=0
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=0 arrow=0
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+J: owner and message drain, not full-screen, Run, messages
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  Run 0
+  running: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 88,107,416,374
+    messages 20 20 200
+    posted 100: 100(11,20003)
+    posted 101: 101(11,20003)
+    posted 102: 102(11,20003)
+    posted 103: 103(11,20003)
+    posted 104: 104(11,20003)
+    posted 105: 105(11,20003)
+    posted 106: 106(11,20003)
+    posted 107: 107(11,20003)
+    posted 200: 20(42C,2000001) 20(404,2000001) 200(11,20003)
+    posted 201: 20(42C,2010001) 20(404,2010001) 201(11,20003)
+    posted 202: 20(42C,2020001) 20(404,2020001) 202(11,20003)
+    posted 203: 20(42C,2030001) 20(404,2030001) 203(11,20003)
+    posted 204: 20(42C,2040001) 20(404,2040001) 204(11,20003)
+    posted 205: 20(42C,2050001) 20(404,2050001) 205(11,20003) 7B(404,150003)
+    posted 206: 20(42C,2060001) 20(404,2060001) 206(11,20003)
+    posted 207: 20(42C,2070001) 20(404,2070001) 207(11,20003)
+    posted 208: 20(42C,2080001) 20(404,2080001) 208(11,20003)
+    posted 209: 20(42C,2090001) 20(404,2090001) 209(11,20003)
+    posted 20A:
+    posted A0: 20(42C,2000001) 20(404,2000001) A0(1,20003) 40D(0,0)
+    posted A1: 20(42C,2010001) 20(404,2010001) A1(1,20003)
+    posted A2: 20(42C,2020001) 20(404,2020001) A2(1,20003)
+    posted A3: 20(42C,2030001) 20(404,2030001) A3(1,20003)
+    posted A4: 20(42C,2040001) 20(404,2040001) A4(1,20003)
+    posted A5: 20(42C,2050001) 20(404,2050001) A5(1,20003)
+    posted A6: 20(42C,2060001) 20(404,2060001) A6(1,20003)
+    posted A7: 20(42C,2070001) 20(404,2070001) A7(1,20003)
+    posted A8: 20(42C,2080001) 20(404,2080001) A8(1,20003)
+    posted A9: 20(42C,2090001) 20(404,2090001) A9(1,20003)
+    posted 21: 21(1,20003)
+    posted 111:
+    posted 113:
+    posted 463:
+    posted key A: 100(41,1E0001) 102(61,1E0001) 102(61,1E0001) 101(41,C01E0001)
+    sent 101: 101(11,20003)
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 210 14
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+K: as A, with the program's window active first, off at the end
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+    IVideoWindow_put_AutoShow(video, OAFALSE) 0
+  before full-screen: active main foreground main at the middle main screen 640x480
+    FullScreenMode 0 (0) Visible 0 (0) AutoShow 0 (0) style 46000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 46000000 ex 00000100 rect 110,129,438,396
+    messages
+  put_FullScreenMode(-1) 0
+  full-screen on: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8
+  Run 0
+  running: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
+    pointer shown=1 any=0 arrow=0
+    top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 20 200
+  put_FullScreenMode(0) 0
+  full-screen off: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow 0 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 110,129,438,396
+    messages 46 85 14 47 86 6(1) 7
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 210 14
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 84 20 200 F
+done
