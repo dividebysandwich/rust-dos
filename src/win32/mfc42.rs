@@ -10,6 +10,7 @@ mod exceptions;
 mod fonts;
 mod messages;
 mod strings;
+mod targets;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
@@ -104,6 +105,28 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: 92,
         },
+        runtime_var("CBitmap_class", 1792),
+        runtime_var("CCheckListBox_class", 1797),
+        runtime_var("CComboBox_class", 1802),
+        runtime_var("CEdit_class", 1829),
+        runtime_var("CFont_class", 1838),
+        runtime_var("CListBox_class", 1847),
+        runtime_var("CListCtrl_class", 1848),
+        runtime_var("CPalette_class", 1900),
+        runtime_var("CRichEditCtrl_class", 1916),
+        runtime_var("CScrollBar_class", 1919),
+        runtime_var("CSpinButtonCtrl_class", 1927),
+        runtime_var("CStatic_class", 1929),
+        Var {
+            name: "TargetMaps",
+            ordinal: 0,
+            size: targets::MAPS_SIZE,
+        },
+        Var {
+            name: "CCmdTargetTable",
+            ordinal: 0,
+            size: 88,
+        },
     ],
     init: Some(init),
     term: None,
@@ -124,6 +147,13 @@ const fn runtime_var(name: &'static str, ordinal: u16) -> Var {
 // descriptor, a plain function with no receiver.
 const fn class_api<const N: usize>(name: &'static str) -> Api {
     api(name, 0, 0, |_, _| Some(stubs::var_address(index(), N)))
+}
+
+// The same accessor, exported by ordinal.
+const fn class_method<const N: usize>(name: &'static str, ordinal: u16) -> Api {
+    api(name, ordinal, 0, |_, _| {
+        Some(stubs::var_address(index(), N))
+    })
 }
 
 const fn window_var(name: &'static str, ordinal: u16) -> Var {
@@ -158,10 +188,22 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         let handler = super::stub_tables::address_for_new(bus, index(), api);
         process.memory.write_32(bus, table + slot * 4, handler)?;
     }
+    let methods = targets::METHODS
+        .iter()
+        .chain(targets::WINDOW_METHODS)
+        .chain(targets::WINDOW_ONLY_METHODS);
+    for &(slot, name) in methods {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        let handler = super::stub_tables::address_for_new(bus, index(), api);
+        process.memory.write_32(bus, table + slot * 4, handler)?;
+    }
     let order = [HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST];
     for (i, handle) in order.into_iter().enumerate() {
         let object = stubs::var_address(index(), 1 + i);
         process.memory.write_32(bus, object, table)?;
+        for (offset, field) in targets::fields() {
+            process.memory.write_32(bus, object + offset, field)?;
+        }
         process.memory.write_32(bus, object + 32, handle)?;
     }
     // A derived dialog can import the map directly, without calling
@@ -210,12 +252,25 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (33, "CException", 8, object_type, 0),
         (34, "CFileException", 20, resolve("ExceptionClass")?, 0),
         (35, "CArchiveException", 16, resolve("ExceptionClass")?, 0),
+        (38, "CBitmap", 8, resolve("GdiClass")?, 0),
+        (39, "CCheckListBox", 72, resolve("ListBoxClass")?, 0),
+        (40, "CComboBox", 64, window_type, 0),
+        (41, "CEdit", 64, window_type, 0),
+        (42, "CFont", 8, resolve("GdiClass")?, 0),
+        (43, "CListBox", 64, window_type, 0),
+        (44, "CListCtrl", 64, window_type, 0),
+        (45, "CPalette", 8, resolve("GdiClass")?, 0),
+        (46, "CRichEditCtrl", 64, window_type, 0),
+        (47, "CScrollBar", 64, window_type, 0),
+        (48, "CSpinButtonCtrl", 64, window_type, 0),
+        (49, "CStatic", 64, window_type, 0),
     ];
     let library_methods = [
         (0, resolve("DynLinkClass")?),
         (5, resolve("CCmdTarget_OnCmdMsg")?),
         (12, target),
     ];
+    targets::init_maps(bus, process, end_type)?;
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
     for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
@@ -441,7 +496,7 @@ static APIS: &[Api] = &[
     api("TargetClass", 0, 0, |_, _| {
         Some(stubs::var_address(index(), 8))
     }),
-    api("ObjectClass", 0, 0, |_, _| {
+    api("ObjectClass", 3663, 0, |_, _| {
         Some(stubs::var_address(index(), 9))
     }),
     api("CreateCWnd", 0, 0, |cpu, _| {
@@ -494,13 +549,13 @@ static APIS: &[Api] = &[
     }),
     api("CreateGDI", 0, 0, create_gdi),
     api("CreateObList", 0, 0, create_list),
-    class_api::<11>("AppClass"),
+    class_method::<11>("AppClass", 3738),
     class_api::<12>("ThreadClass"),
-    class_api::<13>("DialogClass"),
+    class_method::<13>("DialogClass", 3597),
     class_api::<14>("DCClass"),
     class_api::<15>("ClientDCClass"),
     class_api::<16>("PaintDCClass"),
-    class_api::<17>("GdiClass"),
+    class_method::<17>("GdiClass", 3626),
     class_api::<18>("PtrListClass"),
     class_api::<19>("ObListClass"),
     Api {
@@ -559,7 +614,7 @@ static APIS: &[Api] = &[
     api("CDC_SaveDC", 5736, 0, save_dc),
     api("CDC_RestoreDC", 5678, 1, restore_dc),
     api("CBrush_ctor", 283, 1, brush_ctor),
-    class_api::<31>("BrushClass"),
+    class_method::<31>("BrushClass", 3573),
     api("DeleteBrush", 0, 1, delete_brush),
     api("CGdiObject_Detach", 2452, 0, gdi_detach),
     api("CDC_SelectPalette", 5791, 2, select_palette),
@@ -624,7 +679,7 @@ static APIS: &[Api] = &[
     api("AfxIsValidAddress", 1187, 3, valid_address),
     api("CException_ctor", 350, 0, exceptions::construct),
     class_api::<33>("ExceptionClass"),
-    class_api::<34>("FileExceptionClass"),
+    class_method::<34>("FileExceptionClass", 3616),
     class_api::<35>("ArchiveExceptionClass"),
     api("ObjectSerialize", 0, 1, |_, _| Some(0)),
     api("ObjectAssertValid", 0, 0, |_, _| Some(0)),
@@ -639,6 +694,39 @@ static APIS: &[Api] = &[
     api("CFile_Open", 5186, 3, disk::open_method),
     api("CFont_CreatePointFont", 2243, 3, fonts::create_point_font),
     api("DeleteCFile", 0, 1, disk::delete),
+    class_method::<7>("ButtonClass", 3574),
+    class_method::<38>("BitmapClass", 3571),
+    class_method::<39>("CheckListBoxClass", 3577),
+    class_method::<40>("ComboBoxClass", 3582),
+    class_method::<41>("EditClass", 3610),
+    class_method::<42>("FontClass", 3619),
+    class_method::<43>("ListBoxClass", 3639),
+    class_method::<44>("ListCtrlClass", 3640),
+    class_method::<45>("PaletteClass", 3692),
+    class_method::<46>("RichEditCtrlClass", 3708),
+    class_method::<47>("ScrollBarClass", 3711),
+    class_method::<48>("SpinButtonCtrlClass", 3719),
+    class_method::<49>("StaticClass", 3721),
+    api("CCmdTarget_ctor", 290, 0, targets::construct),
+    api("CCmdTarget_GetCommandMap", 2976, 0, targets::command_map),
+    api("CCmdTarget_GetConnectionHook", 2982, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetConnectionMap", 2985, 0, targets::connection_map),
+    api("CCmdTarget_GetDispatchIID", 3079, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetDispatchMap", 3081, 0, targets::dispatch_map),
+    api("CCmdTarget_GetEventSinkMap", 3136, 0, targets::event_sink_map),
+    api("CCmdTarget_GetExtraConnectionPoints", 3147, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetInterfaceHook", 3259, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetInterfaceMap", 3262, 0, targets::interface_map),
+    api("CCmdTarget_GetTypeInfoCount", 3825, 0, |_, _| Some(0)),
+    api("CCmdTarget_GetTypeLib", 3830, 2, targets::type_library),
+    api("CCmdTarget_GetTypeLibCache", 3831, 0, |_, _| Some(0)),
+    api("CCmdTarget_IsInvokeAllowed", 4080, 1, |_, _| Some(1)),
+    api("CCmdTarget_OnCreateAggregates", 4465, 0, |_, _| Some(1)),
+    api("CCmdTarget_OnFinalRelease", 4622, 0, targets::final_release),
+    api("CWnd_OnFinalRelease", 4627, 0, targets::window_final_release),
+    api("CWnd_OnAmbientProperty", 4353, 3, targets::ambient_property),
+    api("CWnd_SetOccDialogInfo", 6055, 1, |_, _| Some(0)),
+    api("CDialog_SetOccDialogInfo", 6052, 1, targets::set_dialog_info),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1077,8 +1165,10 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let handler = address(cpu, name);
         put(cpu, table + slot * 4, handler);
     }
+    targets::fill(cpu, table, targets::METHODS);
     put(cpu, this, table);
     put(cpu, s + 4, this);
+    targets::init_fields(cpu, this);
     put(cpu, this.wrapping_add(32), 0);
     Some(this)
 }
@@ -1144,6 +1234,7 @@ fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn init_window(cpu: &mut Cpu, this: u32) {
     cpu.bus.guest_fill(this, 64, 0);
+    targets::init_fields(cpu, this);
     let table = window_table(cpu);
     let class = address(cpu, "CWnd_GetRuntimeClass");
     put(cpu, table, class);
@@ -1196,6 +1287,9 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let handler = address(cpu, name);
         put(cpu, table + slot * 4, handler);
     }
+    targets::fill(cpu, table, targets::METHODS);
+    targets::fill(cpu, table, targets::WINDOW_METHODS);
+    targets::fill(cpu, table, &[(47, "CDialog_SetOccDialogInfo")]);
     put(cpu, this, table);
     put(cpu, this.wrapping_add(64), args[0]);
     put(cpu, this.wrapping_add(68), args[0]);
@@ -2200,6 +2294,7 @@ fn event_release(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn begin_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = msvcrt::heap_alloc(cpu, 108)?;
     cpu.bus.guest_fill(obj, 108, 0);
+    targets::init_fields(cpu, obj);
     put(cpu, obj + 40, 1);
     put(cpu, obj + 80, args[1]);
     put(cpu, obj + 84, args[0]);
@@ -2833,6 +2928,7 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
             put(cpu, obj + 8, handle);
         }
     } else {
+        targets::init_fields(cpu, obj);
         let table = window_table(cpu);
         put(cpu, obj, table);
         put(cpu, obj + 32, handle);
@@ -3834,6 +3930,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             1,
         ),
         (exceptions::REPORT, _) => exceptions::report_step(cpu, t, value),
+        (targets::FINAL, _) => targets::final_step(cpu, t),
         (exceptions::BOX, _) => exceptions::box_step(cpu, t, value),
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {
