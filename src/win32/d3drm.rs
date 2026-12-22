@@ -202,7 +202,8 @@ static APIS: &[Api] = &[
     method("Frame_GetPosition", 3, frame::transform::position),
     missing!("Frame_GetRotation", 4),
     method("Frame_GetScene", 2, frame::scene),
-    missing!("Frame_GetSortMode", 1),
+    // The default, since its setter is missing.
+    method("Frame_GetSortMode", 1, |_, _| Some(0)),
     method("Frame_GetTexture", 2, visual::frame_texture),
     method("Frame_GetTransform", 2, frame::transform::get),
     missing!("Frame_GetVelocity", 4),
@@ -243,7 +244,8 @@ static APIS: &[Api] = &[
     missing!("Frame_SetSceneFogParams", 4),
     method("Frame_SetColor", 2, scene::set_color),
     method("Frame_SetColorRGB", 4, scene::set_color_rgb),
-    missing!("Frame_GetZbufferMode", 1),
+    // The default, since its setter is missing.
+    method("Frame_GetZbufferMode", 1, |_, _| Some(0)),
     method("Frame_SetMaterialMode", 2, scene::set_material_mode),
     missing!("Frame_SetOrientation", 8),
     missing!("Frame_SetPosition", 5),
