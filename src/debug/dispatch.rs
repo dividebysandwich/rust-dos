@@ -395,7 +395,7 @@ impl DebugHub {
                 };
                 self.take_over();
                 if let Some(spot) = target {
-                    self.stop_added(spot);
+                    self.stop_added(cpu, spot);
                 }
                 self.temp_breakpoint = target;
                 self.stop_at_ns = until_ms.map(|ms| ms.saturating_mul(1_000_000));
@@ -539,7 +539,7 @@ impl DebugHub {
             } {
                 Ok(spot) => {
                     if self.breakpoints.insert(spot) {
-                        self.stop_added(spot);
+                        self.stop_added(cpu, spot);
                     }
                     if once {
                         self.once.insert(spot);

@@ -971,6 +971,7 @@ impl DebugHub {
             if cpu.state != CpuState::Halted {
                 self.stop_here(cpu);
                 self.resumed.push(Resumed::at(cpu));
+                self.resumed_ns = cpu.bus.clock.now_ns();
             }
         }
     }
@@ -978,15 +979,27 @@ impl DebugHub {
     /// The machine resumes at CS:EIP to stop at a breakpoint there.
     pub(super) fn stop_here(&mut self, cpu: &Cpu) {
         let here = Resumed::at(cpu);
-        self.resumed.retain(|r| *r != here);
+        self.forget_resumes(|r| *r == here);
     }
 
     /// A stop was asked for at `spot`: it counts there too where a handler
     /// comes back to it. The other places the machine resumed at stay.
-    /// (Told by the offset in the page, which every kind of spot has.)
-    pub(super) fn stop_added(&mut self, spot: Spot) {
-        let offset = spot.page_offset();
-        self.resumed.retain(|r| r.offset != offset);
+    pub(super) fn stop_added(&mut self, cpu: &Cpu, spot: Spot) {
+        self.forget_resumes(|r| match spot {
+            Spot::Lin { lin, .. } | Spot::Process { lin, .. } => r.lin == lin,
+            // (Where its page isn't mapped now, the offset in it tells.)
+            Spot::Phys(phys) => match cpu.peek_translate(r.lin) {
+                Some(p) if r.cr3 == cpu.cr3 => p as usize == phys,
+                _ => r.lin as usize & 0xFFF == phys & 0xFFF,
+            },
+        });
+    }
+
+    /// The instruction the machine just went on from is one of them until
+    /// the hook has seen whether it faulted, which a stop can come before.
+    fn forget_resumes(&mut self, which: impl Fn(&Resumed) -> bool) {
+        self.resumed.retain(|r| !which(r));
+        self.went_on.take_if(|(r, _)| which(r));
     }
 
     /// Whether the machine is about to run the instruction it resumed at.
@@ -994,24 +1007,27 @@ impl DebugHub {
     /// count, and the handler's IRET comes back here.
     #[cold]
     fn goes_on(&mut self, cpu: &Cpu) -> bool {
+        // A task that ended, or a handler on another stack that doesn't
+        // return, would keep its place forever.
+        if cpu.bus.clock.now_ns().saturating_sub(self.resumed_ns) > RESUMED_KEPT_NS {
+            self.resumed.clear();
+        }
         let here = Resumed::at(cpu);
-        if let Some(i) = self.resumed.iter().rposition(|r| *r == here) {
-            // (The others can be another process's.)
-            self.resumed.remove(i);
+        let back = self.resumed.contains(&here);
+        if back {
             self.went_on = Some((here, cpu.exceptions));
-            return true;
         }
         // An interrupt's frame, and all its handler does, is below the
         // stack the instruction was left with. Anything else that runs
         // with that stack or a higher one is past it: the handler didn't
-        // go back. (One that moves to a stack higher in the segment makes
-        // the instruction stop once more.)
+        // go back. (One that moves to a stack higher in the segment, or a
+        // thread that has one, makes the instruction stop once more.)
         let mask = super::overrides::sp_mask(cpu);
         self.resumed.retain(|r| {
             let popped = here.sp.wrapping_sub(r.sp) & mask;
             r.ended == here.ended && (r.ss != here.ss || r.cr3 != here.cr3 || popped > mask / 2)
         });
-        false
+        back
     }
 
     /// The instruction the machine went on from has run, or it faulted: its
@@ -1058,6 +1074,10 @@ impl DebugHub {
     }
 }
 
+/// How long the machine has, in its own time, to come back to an
+/// instruction it resumed at: a second.
+const RESUMED_KEPT_NS: u64 = 1_000_000_000;
+
 /// Where the machine resumed: its instruction and its stack, which tell a
 /// return to it from another pass of a loop or a nested call. (On a
 /// processor the resume flag does this: an interrupt saves it in its
@@ -1066,28 +1086,27 @@ impl DebugHub {
 pub(super) struct Resumed {
     cs: u16,
     eip: u32,
-    /// The instruction's offset in its page (`Spot::page_offset`).
-    offset: usize,
+    /// The instruction's linear address.
+    lin: u32,
     ss: u16,
     /// ESP, or SP on a 16-bit stack.
     sp: u32,
     cr3: u32,
-    /// The programs that had ended: another one can be loaded at the same
-    /// place.
+    /// The programs and processes that had ended: another one can be loaded
+    /// at the same place.
     ended: u64,
 }
 
 impl Resumed {
     fn at(cpu: &Cpu) -> Resumed {
-        let lin = cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip());
         Resumed {
             cs: cpu.cs(),
             eip: cpu.eip(),
-            offset: lin as usize & 0xFFF,
+            lin: cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip()),
             ss: cpu.ss(),
             sp: cpu.esp() & super::overrides::sp_mask(cpu),
             cr3: cpu.cr3,
-            ended: cpu.programs.ended,
+            ended: cpu.programs.ended.wrapping_add(cpu.programs.processes_ended),
         }
     }
 }

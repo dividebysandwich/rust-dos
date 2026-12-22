@@ -648,7 +648,7 @@ impl DebugHub {
             originals: 0,
         };
         if self.overrides.armed.insert(spot, o).is_none() {
-            self.stop_added(spot);
+            self.stop_added(cpu, spot);
         }
         self.record(cpu, Kind::OverrideSet, fields);
         Reply::Json(self.overrides_json())

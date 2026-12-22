@@ -1832,7 +1832,7 @@ fn stopping_after_sti_preserves_the_shadow_and_the_first_irq_breakpoint() {
         let bx = cpu.bx();
         stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
         assert_eq!(cpu.ip(), 0x102);
-        cpu.bus.pic.raise(0);
+        raise_irq0(&mut cpu);
         stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
         assert_eq!(cpu.state, CpuState::Halted, "{name}");
         assert_eq!(cpu.ip(), 0x103);
@@ -2347,10 +2347,10 @@ fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
         raise_irq0(&mut cpu);
         stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
         assert_eq!(cpu.ip(), 0x110);
-        // Somewhere the program doesn't come to.
+        // Somewhere the program doesn't come to, as far into its page.
         let until = match added {
             "breakpoint" => {
-                let addr = at("0200");
+                let addr = at("1103");
                 ask(
                     &mut cpu,
                     &mut hub,
@@ -2362,7 +2362,7 @@ fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
             }
             "override" => {
                 let arm = Cmd::AddOverride {
-                    addr: at("0210"),
+                    addr: at("2103"),
                     ret: crate::debug::overrides::Ret::Near,
                     pop: 0,
                     code: None,
@@ -2371,7 +2371,7 @@ fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
                 ask(&mut cpu, &mut hub, arm, 0).unwrap();
                 None
             }
-            _ => Some(at("0220")),
+            _ => Some(at("3103")),
         };
         stopped_by(&mut cpu, &mut hub, go(until), "breakpoint");
         assert_eq!(
@@ -2474,8 +2474,137 @@ fn coming_back_to_one_resume_leaves_another_stacks() {
 }
 
 #[test]
+fn a_run_to_an_instruction_that_just_faulted_stops_there() {
+    let (mut cpu, mut hub) = machine("resume-fault-until");
+    // DIV BL (BL is 0); INC CX; JMP 0100h.
+    let mut code = vec![0xF6, 0xF3, 0x41, 0xEB, 0xFB];
+    code.resize(0x10, 0x90);
+    // 0110h: MOV BL,1; IRET: the DIV runs again.
+    code.extend([0xB3, 0x01, 0xCF]);
+    let dir = crate::test_dir::path("debug-resume-fault-until");
+    std::fs::write(dir.join("DIV.COM"), code).unwrap();
+    let start = Cmd::Run {
+        command: "DIV.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, start, "program_start");
+    let cs = cpu.cs();
+    cpu.set_ax(5);
+    cpu.set_bx(0);
+    cpu.set_cx(0);
+    cpu.bus.write_16(0, 0x110);
+    cpu.bus.write_16(2, cs);
+    let on = Cmd::BreakOn {
+        exceptions: Some(1),
+        clear_exceptions: None,
+        mode_switch: None,
+        program_start: None,
+        program_exit: None,
+    };
+    ask(&mut cpu, &mut hub, on, 0).unwrap();
+    // The breakpoint only keeps the hook looking for stops.
+    let addr = format!("{cs:04X}:0200");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = |until: Option<&str>| Cmd::Resume {
+        until: until.map(|ip| format!("{cs:04X}:{ip}")),
+        until_ms: None,
+    };
+    // It stops as the DIV faults, before the handler runs.
+    stopped_by(&mut cpu, &mut hub, go(None), "exception");
+    assert_eq!(cpu.ip(), 0x110);
+    stopped_by(&mut cpu, &mut hub, go(Some("0100")), "breakpoint");
+    assert_eq!(
+        (cpu.ip(), cpu.cx()),
+        (0x100, 0),
+        "before the DIV runs again"
+    );
+}
+
+#[test]
+fn coming_back_forgets_what_the_stack_is_past() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-past");
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let sp = cpu.sp();
+    // An interrupt came before the instruction at 0101h, the machine
+    // stopped at 0103h in its handler, and another came there.
+    for (ip, sp) in [(0x101, sp), (0x103, sp - 8)] {
+        cpu.set_ip(ip);
+        cpu.set_sp(sp);
+        hub.paused = true;
+        hub.resume(&cpu);
+    }
+    hub.begin_batch(&cpu);
+    // That one's handler leaves both frames. 0103h is then a new visit.
+    for (ip, sp, stops) in [(0x101, sp, false), (0x103, sp - 8, true)] {
+        cpu.set_ip(ip);
+        cpu.set_sp(sp);
+        let phys = ((cpu.cs() as usize) << 4) + ip as usize;
+        assert_eq!(
+            hub.before_exec(&cpu, phys, cpu.bus.ram()),
+            stops,
+            "{ip:04X}"
+        );
+    }
+}
+
+#[test]
+fn a_resume_nothing_comes_back_to_is_forgotten_in_time() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-time");
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    cpu.set_ip(0x103);
+    hub.paused = true;
+    hub.resume(&cpu);
+    hub.begin_batch(&cpu);
+    // The machine goes on with another stack, and doesn't come back.
+    cpu.set_ip(0x101);
+    cpu.set_ss(cpu.ss() + 0x100);
+    let phys = ((cpu.cs() as usize) << 4) + 0x101;
+    let start = cpu.bus.clock.now_ns();
+    for (ms, kept) in [(0, 1), (900, 1), (1100, 0)] {
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(start + ms * 1_000_000);
+        assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
+        assert_eq!(hub.resumed.len(), kept, "after {ms} ms");
+    }
+}
+
+#[test]
 fn a_resume_is_forgotten_when_its_program_ends() {
-    let (mut cpu, mut hub, cs) = irq_program("pause-irq-ended");
+    // (A process of the built-in Windows can leave its page tables and
+    // addresses to the next one.)
+    let ends: [fn(&mut Cpu); 2] = [
+        |cpu| cpu.note_exit(0, false),
+        |cpu| cpu.programs.processes_ended += 1,
+    ];
+    for (i, end) in ends.into_iter().enumerate() {
+        forgotten_after(&format!("pause-irq-ended-{i}"), end);
+    }
+}
+
+fn forgotten_after(name: &str, end: fn(&mut Cpu)) {
+    let (mut cpu, mut hub, cs) = irq_program(name);
     for addr in ["0103", "0110"] {
         let addr = format!("{cs}:{addr}");
         ask(
@@ -2496,12 +2625,12 @@ fn a_resume_is_forgotten_when_its_program_ends() {
     stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
     assert_eq!((cpu.ip(), hub.resumed.len()), (0x110, 1));
     // Another program comes to the same place with the same stack.
-    cpu.note_exit(0, false);
+    end(&mut cpu);
     cpu.set_ip(0x102);
     cpu.set_sp(sp);
     let bx = cpu.bx();
     stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
-    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx), "{name}");
 }
 
 #[test]
@@ -2556,7 +2685,7 @@ fn a_stop_after_a_load_of_ss_leaves_its_interrupt_shadow() {
     stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 4 }, "step");
     assert_eq!(cpu.ip(), 0x106);
     let bx = cpu.bx();
-    cpu.bus.pic.raise(0);
+    raise_irq0(&mut cpu);
     stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
     assert_eq!(
         cpu.bx(),
@@ -2565,6 +2694,9 @@ fn a_stop_after_a_load_of_ss_leaves_its_interrupt_shadow() {
         cpu.cs(),
         cpu.ip()
     );
+    let cx = cpu.cx();
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(cpu.cx(), cx, "the IRQ comes before INC CX");
 }
 
 #[test]
@@ -2582,7 +2714,7 @@ fn a_stop_after_sti_leaves_its_interrupt_shadow() {
     stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
     assert_eq!(cpu.ip(), 0x102);
     let ax = cpu.ax();
-    cpu.bus.pic.raise(0);
+    raise_irq0(&mut cpu);
     stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
     assert_eq!(
         cpu.ax(),
@@ -2591,6 +2723,9 @@ fn a_stop_after_sti_leaves_its_interrupt_shadow() {
         cpu.cs(),
         cpu.ip()
     );
+    let bx = cpu.bx();
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(cpu.bx(), bx, "the IRQ comes before INC BX");
 }
 
 #[test]
