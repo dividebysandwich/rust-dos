@@ -2212,23 +2212,43 @@ const WINDOW_IMPORTS: &[(&str, &[&str])] = &[
     ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
     (
         "USER32.dll",
-        &["GetSystemMetrics", "CreateWindowExA", "GetActiveWindow"],
+        &[
+            "GetSystemMetrics",
+            "CreateWindowExA",
+            "GetActiveWindow",
+            "GetWindowRect",
+            "GetWindowLongA",
+            "PostMessageA",
+            "GetMessageA",
+            "DispatchMessageA",
+        ],
     ),
 ];
 const GET_SYSTEM_METRICS: usize = 5;
 const CREATE_WINDOW: usize = 6;
 const GET_ACTIVE_WINDOW: usize = 7;
+const GET_WINDOW_RECT: usize = 8;
+const GET_WINDOW_LONG: usize = 9;
+const POST_MESSAGE: usize = 10;
+const GET_MESSAGE: usize = 11;
+const DISPATCH_MESSAGE: usize = 12;
 
 const IID_IVIDEO_WINDOW: [u8; 16] = quartz(0x56A8_68B4);
 const G_IID_VIDEO_WINDOW: u32 = 0x80;
 const VIDEO_WINDOW: u32 = 0x138;
 const OWNER: u32 = 0x13C;
 const SCREEN: u32 = 0x160;
+const MOVIE: u32 = 0x168;
+const MSG: u32 = 0x320;
 const CLASS: u32 = 0x300;
 
 const WINDOW_GET_WINDOW_STYLE: i32 = 40;
+const WINDOW_PUT_AUTO_SHOW: i32 = 52;
+const WINDOW_PUT_VISIBLE: i32 = 76;
+const WINDOW_GET_VISIBLE: i32 = 80;
 const WINDOW_PUT_OWNER: i32 = 116;
 const WINDOW_GET_OWNER: i32 = 120;
+const WINDOW_PUT_MESSAGE_DRAIN: i32 = 124;
 const WINDOW_GET_FULL_SCREEN_MODE: i32 = 140;
 const WINDOW_PUT_FULL_SCREEN_MODE: i32 = 144;
 const WINDOW_SET_WINDOW_POSITION: i32 = 156;
@@ -2237,6 +2257,9 @@ const WINDOW_GET_RESTORE_POSITION: i32 = 172;
 
 const OATRUE: u32 = 0xFFFF_FFFF;
 const S_FALSE: u32 = 1;
+const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
+const GWL_STYLE: u32 = 0xFFFF_FFF0;
+const WM_KEYDOWN: u32 = 0x100;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
@@ -2277,12 +2300,14 @@ fn expect_rect(
     Ok(())
 }
 
-/// Max Payne's intro movie: the video window is made a child of the
-/// program's window and placed in it, and then full-screen mode is
-/// turned on. As on Windows, the window then covers the screen as a
-/// top-level window, get_FullScreenMode says so and GetRestorePosition
-/// gives the place it had; turning the mode off puts it back in its
-/// owner at that place. Asking for the mode it is in gives S_FALSE.
+/// Colin McRae Rally's intro film: the video window is made a child of
+/// the program's window and placed in it, AutoShow is turned off, and
+/// then full-screen mode is turned on. As on Windows 98 SE, the window
+/// then covers the screen at once as a visible, active top-level window,
+/// the other methods of IVideoWindow are refused, and a key pressed goes
+/// to the message drain. Turning the mode off puts the window back in
+/// its owner, visible. Asking for the mode it is in gives S_FALSE
+/// (fixtures/probe-dshow-full-screen).
 #[test]
 fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
     let mut d = data();
@@ -2334,16 +2359,20 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
             vw(WINDOW_PUT_FULL_SCREEN_MODE),
         );
         let (get_owner, get_style) = (vw(WINDOW_GET_OWNER), vw(WINDOW_GET_WINDOW_STYLE));
-        let (get_position, get_restore) = (
-            vw(WINDOW_GET_WINDOW_POSITION),
-            vw(WINDOW_GET_RESTORE_POSITION),
-        );
+        let get_position = vw(WINDOW_GET_WINDOW_POSITION);
+        let get_visible = vw(WINDOW_GET_VISIBLE);
         method(a, l, fail, 5, vw(WINDOW_PUT_OWNER), &[Val(OWNER)], S_OK)?;
         let args = [Imm(10), Imm(20), Imm(200), Imm(150)];
         method(a, l, fail, 6, vw(WINDOW_SET_WINDOW_POSITION), &args, S_OK)?;
         method(a, l, fail, 7, get_mode, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 8, 0)?;
+        let drain = vw(WINDOW_PUT_MESSAGE_DRAIN);
+        method(a, l, fail, 34, drain, &[Val(OWNER)], S_OK)?;
+        method(a, l, fail, 35, vw(WINDOW_PUT_AUTO_SHOW), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 36, get_visible, &value, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 37, 0)?;
 
         // On: a top-level window over the whole screen.
         method(a, l, fail, 9, put_mode, &[Imm(OATRUE)], S_OK)?;
@@ -2351,19 +2380,38 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 10, get_mode, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 11, OATRUE)?;
-        method(a, l, fail, 12, get_owner, &value, S_OK)?;
-        a.mov(eax, dword_ptr(l.at(VALUE)))?;
-        expect(a, fail, 13, 0)?;
-        let rect = [Ptr(RECT), Ptr(RECT + 4), Ptr(RECT + 8), Ptr(RECT + 12)];
-        method(a, l, fail, 14, get_position, &rect, S_OK)?;
+        // The renderer's window is the active one.
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(dword_ptr(l.at(MOVIE)), eax)?;
+        a.mov(ebx, 12)?;
+        a.cmp(eax, dword_ptr(l.at(OWNER)))?;
+        a.je(fail)?;
+        call(a, l, fail, 13, GET_WINDOW_RECT, &[Val(MOVIE), Ptr(RECT)], 1)?;
         expect_rect(a, l, fail, 15, [Some(0), Some(0), None, None])?;
-        method(a, l, fail, 16, get_restore, &rect, S_OK)?;
-        expect_rect(a, l, fail, 17, [Some(10), Some(20), Some(200), Some(150)])?;
-        method(a, l, fail, 18, get_style, &value, S_OK)?;
-        a.mov(eax, dword_ptr(l.at(VALUE)))?;
-        a.and(eax, (WS_CHILD | WS_POPUP) as i32)?;
-        expect(a, fail, 19, WS_POPUP)?;
-        expect_owner_active(a, l, fail, 32)?;
+        push(a, l, &[Val(MOVIE), Imm(GWL_STYLE)])?;
+        a.call(l.import(GET_WINDOW_LONG))?;
+        a.and(eax, (WS_CHILD | WS_POPUP | WS_VISIBLE) as i32)?;
+        expect(a, fail, 19, WS_POPUP | WS_VISIBLE)?;
+        let refused = VFW_E_IN_FULLSCREEN_MODE;
+        let rect = [Ptr(RECT), Ptr(RECT + 4), Ptr(RECT + 8), Ptr(RECT + 12)];
+        method(a, l, fail, 14, get_position, &rect, refused)?;
+        let get_restore = vw(WINDOW_GET_RESTORE_POSITION);
+        method(a, l, fail, 16, get_restore, &rect, refused)?;
+        method(a, l, fail, 17, vw(WINDOW_PUT_VISIBLE), &[Imm(0)], refused)?;
+        method(a, l, fail, 18, vw(WINDOW_PUT_OWNER), &[Imm(0)], refused)?;
+
+        // A key pressed: the renderer's window hands it to the drain.
+        let args = [Val(MOVIE), Imm(WM_KEYDOWN), Imm(0x20), Imm(1)];
+        call(a, l, fail, 38, POST_MESSAGE, &args, 1)?;
+        for (step, to) in [(39, MOVIE), (40, OWNER)] {
+            let keys = Imm(WM_KEYDOWN);
+            call(a, l, fail, step, GET_MESSAGE, &[Ptr(MSG), Imm(0), keys, keys], 1)?;
+            a.mov(eax, dword_ptr(l.at(MSG)))?;
+            a.cmp(eax, dword_ptr(l.at(to)))?;
+            a.jne(fail)?;
+            push(a, l, &[Ptr(MSG)])?;
+            a.call(l.import(DISPATCH_MESSAGE))?;
+        }
 
         // Off: back in its owner, where it was.
         method(a, l, fail, 20, put_mode, &[Imm(0)], S_OK)?;
@@ -2382,6 +2430,9 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         a.and(eax, (WS_CHILD | WS_POPUP) as i32)?;
         expect(a, fail, 28, WS_CHILD)?;
+        method(a, l, fail, 41, get_visible, &value, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 42, OATRUE)?;
         expect_owner_active(a, l, fail, 33)?;
         exit(a, l, &mut fail, Imm(0))
     });
