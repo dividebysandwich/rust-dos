@@ -1,8 +1,7 @@
 # Which module CString::LoadString takes a string from
 
 Combat Flight Simulator keeps the names of its weather and times of day
-in SIMSUI.DLL, an MFC extension library, in a block of 16 strings of
-which the program's own resources hold others.
+in an MFC extension library, and loads them with CString::LoadString.
 
 The helper is an application with three extension libraries. ONE and TWO
 register as ordinary libraries, SYS as a system library. The names say

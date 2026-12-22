@@ -22,8 +22,13 @@ writes each override that runs, its arguments and its result.
   parent offers each to the control, whatever its CtlType, in a dialog
   and in a plain window alike. Menus are left out. WM_COMPAREITEM
   returns the control's own result, the others return 1.
-- **CComboBox::OnChildNotify (4398)** calls DrawItem, MeasureItem,
-  CompareItem and DeleteItem in slots 48 to 51.
+- **OnChildNotify of the stock controls.** CComboBox (4398) calls
+  DrawItem, MeasureItem, CompareItem and DeleteItem in slots 48 to 51.
+  CListBox (4401) and CDragListBox (4399) add VKeyToItem and CharToItem in
+  slots 52 and 53. CHeaderCtrl (4400), CListCtrl (4402), CStatusBarCtrl
+  (4405) and CTabCtrl (4406) call DrawItem alone. All of them search the
+  control's map for a reflected color. The stock item methods do nothing,
+  and CompareItem returns 0.
 - **Message map signatures** 13, 18, 32, 33, 35 and 42: the arguments
   that the handler gets and what the sender gets back.
 - **PostNcDestroy (slot 43)** runs after WM_NCDESTROY, when m_hWnd is 0.

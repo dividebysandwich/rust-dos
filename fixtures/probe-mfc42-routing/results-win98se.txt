@@ -327,6 +327,7 @@ result=91
   sig 42: 67890
 result=91
 slots create=1 destroy=1
+CWnd map slot=1 map=1
 == combo
   DrawItem 1234
 notify 2b=1 result=83
@@ -337,6 +338,117 @@ notify 39=1 result=55
   DeleteItem 1234
 notify 2d=1 result=83
 notify 2e=0 result=83
+== other controls
+ordinal 4401
+  DrawItem 1234
+notify 2b=1 result=83 last=4242
+  MeasureItem 1234
+notify 2c=1 result=83 last=4242
+  CompareItem 1234
+notify 39=1 result=55 last=4242
+  DeleteItem 1234
+notify 2d=1 result=83 last=4242
+  VKeyToItem 12 34
+notify 2e=1 result=56 last=4242
+  CharToItem 12 34
+notify 2f=1 result=57 last=4242
+notify 111=0 result=83 last=4242
+  combo own color dc=1 kind=2
+notify 134=1 result=1 last=4242
+notify 4e=0 result=83 last=4242
+notify 114=0 result=83 last=4242
+notify 210=0 result=83 last=4242
+ordinal 4399
+  DrawItem 1234
+notify 2b=1 result=83 last=4242
+  MeasureItem 1234
+notify 2c=1 result=83 last=4242
+  CompareItem 1234
+notify 39=1 result=55 last=4242
+  DeleteItem 1234
+notify 2d=1 result=83 last=4242
+  VKeyToItem 12 34
+notify 2e=1 result=56 last=4242
+  CharToItem 12 34
+notify 2f=1 result=57 last=4242
+notify 111=0 result=83 last=4242
+  combo own color dc=1 kind=2
+notify 134=1 result=1 last=4242
+notify 4e=0 result=83 last=4242
+notify 114=0 result=83 last=4242
+notify 210=0 result=83 last=4242
+ordinal 4400
+  DrawItem 1234
+notify 2b=1 result=83 last=4242
+notify 2c=0 result=83 last=4242
+notify 39=0 result=83 last=4242
+notify 2d=0 result=83 last=4242
+notify 2e=0 result=83 last=4242
+notify 2f=0 result=83 last=4242
+notify 111=0 result=83 last=4242
+  combo own color dc=1 kind=2
+notify 134=1 result=1 last=4242
+notify 4e=0 result=83 last=4242
+notify 114=0 result=83 last=4242
+notify 210=0 result=83 last=4242
+ordinal 4402
+  DrawItem 1234
+notify 2b=1 result=83 last=4242
+notify 2c=0 result=83 last=4242
+notify 39=0 result=83 last=4242
+notify 2d=0 result=83 last=4242
+notify 2e=0 result=83 last=4242
+notify 2f=0 result=83 last=4242
+notify 111=0 result=83 last=4242
+  combo own color dc=1 kind=2
+notify 134=1 result=1 last=4242
+notify 4e=0 result=83 last=4242
+notify 114=0 result=83 last=4242
+notify 210=0 result=83 last=4242
+ordinal 4405
+  DrawItem 1234
+notify 2b=1 result=83 last=4242
+notify 2c=0 result=83 last=4242
+notify 39=0 result=83 last=4242
+notify 2d=0 result=83 last=4242
+notify 2e=0 result=83 last=4242
+notify 2f=0 result=83 last=4242
+notify 111=0 result=83 last=4242
+  combo own color dc=1 kind=2
+notify 134=1 result=1 last=4242
+notify 4e=0 result=83 last=4242
+notify 114=0 result=83 last=4242
+notify 210=0 result=83 last=4242
+ordinal 4406
+  DrawItem 1234
+notify 2b=1 result=83 last=4242
+notify 2c=0 result=83 last=4242
+notify 39=0 result=83 last=4242
+notify 2d=0 result=83 last=4242
+notify 2e=0 result=83 last=4242
+notify 2f=0 result=83 last=4242
+notify 111=0 result=83 last=4242
+  combo own color dc=1 kind=2
+notify 134=1 result=1 last=4242
+notify 4e=0 result=83 last=4242
+notify 114=0 result=83 last=4242
+notify 210=0 result=83 last=4242
+== stock items
+stock 2578 same=1 last=4242
+stock 4218 same=1 last=4242
+compares 0
+stock 2023 same=1 last=4242
+stock 2411 same=1 last=4242
+stock 2581 same=1 last=4242
+stock 4219 same=1 last=4242
+compares 0
+stock 2024 same=1 last=4242
+stock 2413 same=1 last=4242
+stock 2575 same=1 last=4242
+stock 2580 same=1 last=4242
+stock 2582 same=1 last=4242
+stock 2586 same=1 last=4242
+stock 2587 same=1 last=4242
 == destroy
   dialog before 2 hwnd=1
   dialog after 2 hwnd=1

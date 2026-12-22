@@ -3,8 +3,8 @@
 //! OnChildNotify methods. See fixtures/probe-mfc42-routing.
 
 use super::super::user32::message::{
-    WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, WM_DELETEITEM,
-    WM_DRAWITEM, WM_MEASUREITEM,
+    WM_CHARTOITEM, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC,
+    WM_DELETEITEM, WM_DRAWITEM, WM_MEASUREITEM, WM_VKEYTOITEM,
 };
 use super::super::{set_last_error, task, user32};
 use super::{
@@ -101,6 +101,19 @@ pub(super) fn combo_notify(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => return child_notify(cpu, args),
     };
     let vars = vec![ITEM, cpu.ecx(), method, args[2], args[3]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
+/// CListBox::OnChildNotify: the combo box's four, and two for a key that
+/// the list gets.
+pub(super) fn list_notify(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let method = match args[0] {
+        WM_VKEYTOITEM => 52,
+        WM_CHARTOITEM => 53,
+        _ => return combo_notify(cpu, args),
+    };
+    let (key, index) = (args[1] & 0xffff, args[1] >> 16);
+    let vars = vec![ITEM, cpu.ecx(), method, key, args[3], index];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
@@ -285,9 +298,11 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (PARENT_ITEM, 1) if value == 0 => default(cpu, obj, 2),
         // The comparison's result. The other two return nothing.
         (PARENT_ITEM, 1) => Next::Done(get(cpu, t.scratch)),
+        (ITEM, 0) if t.var(2) >= 52 => member(cpu, obj, t.var(2), &[t.var(3), t.var(5)], 1),
         (ITEM, 0) => member(cpu, obj, t.var(2), &[t.var(3)], 1),
         (ITEM, 1) => {
-            if t.var(2) == 50 && t.var(4) != 0 {
+            // CompareItem and the two for keys return the result.
+            if matches!(t.var(2), 50 | 52 | 53) && t.var(4) != 0 {
                 put(cpu, t.var(4), value);
             }
             Next::Done(1)

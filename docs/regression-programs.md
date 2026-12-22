@@ -600,6 +600,7 @@ Doesn't reach:
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
 | MFC42 modal dialogs | LEGO Island CONFIG.EXE, `fixtures/lego-island-portable/music.plan.json`, voodoo3, 30000 (#4816) | Toggle Music, accept, then cancel on the second launch. Both runs close via OnCancel and exit zero. | Two `[W32] MFC42.CDialog_OnCancel` calls in emulator.log | yes |
+| MFC42 reflected messages, a list box of a derived class | Infestation SelDisp.exe, `fixtures/infestation/display.plan.json`, voodoo3 | The list box's table holds MFC42's own methods. One that is missing ends the program with code FF before the first picture. | `[W32]` `MFC42.CListBox_OnChildNotify` in emulator.log | yes |
 | MFC42 modeless dialogs, command routing and reflected messages | Combat Flight Simulator without its MFC42.DLL, `fixtures/combat-flight-simulator-portable/free-flight.plan.json`, voodoo3, 30000 | Free Flight, a take-off, back to the menu and Exit with code 00. The game draws its buttons and list itself. | `[W32]` `MFC42.CWnd_OnCommand` and `MFC42.CDialog_OnCtlColor` in emulator.log | yes |
 | Palettes | Metal Marines (intro and command info), 100000, `cpu=pentium` (#2139) | 301 foreground `RealizePalette` calls | `[W32]`/`[W16]` `SelectPalette(..., 0)` then `RealizePalette` | yes |
 | | Memphis Math (title, log-in, Objective Selection, path screen), `windows_color_depth=8`, 100000 (#2139) | 175 | as above | yes |

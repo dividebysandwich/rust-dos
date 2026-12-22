@@ -352,7 +352,8 @@ static APIS: &[Api] = &[
     api("DialogMap", 0, 0, dialog_map),
     api("DialogExchange", 0, 1, dialog_exchange),
     api("CCommandLineInfo_ParseParam", 5220, 3, parse_param),
-    api("DialogParentMap", 0, 0, dialog_parent_map),
+    // CWnd::GetMessageMap. The name is from before it had its ordinal.
+    api("DialogParentMap", 3402, 0, dialog_parent_map),
     api("DialogOkCommand", 0, 0, dialog_ok_command),
     api("DialogCancelCommand", 0, 0, dialog_cancel_command),
     api("DialogTargetMap", 0, 0, dialog_target_map),
@@ -540,6 +541,26 @@ static APIS: &[Api] = &[
     api("DeletePen", 0, 1, delete_brush),
     api("CWnd_OnCompareItem", 4446, 2, messages::on_item),
     api("CWnd_OnDeleteItem", 4496, 2, messages::on_item),
+    api("CListBox_OnChildNotify", 4401, 4, messages::list_notify),
+    // Its own part, dragging, has no counterpart here yet.
+    api("CDragListBox_OnChildNotify", 4399, 4, messages::list_notify),
+    api("CHeaderCtrl_OnChildNotify", 4400, 4, button_notify),
+    api("CListCtrl_OnChildNotify", 4402, 4, button_notify),
+    api("CStatusBarCtrl_OnChildNotify", 4405, 4, button_notify),
+    api("CTabCtrl_OnChildNotify", 4406, 4, button_notify),
+    api("CComboBox_DrawItem", 2578, 1, |_, _| Some(0)),
+    api("CComboBox_MeasureItem", 4218, 1, |_, _| Some(0)),
+    api("CComboBox_CompareItem", 2023, 1, |_, _| Some(0)),
+    api("CComboBox_DeleteItem", 2411, 1, |_, _| Some(0)),
+    api("CListBox_DrawItem", 2581, 1, |_, _| Some(0)),
+    api("CListBox_MeasureItem", 4219, 1, |_, _| Some(0)),
+    api("CListBox_CompareItem", 2024, 1, |_, _| Some(0)),
+    api("CListBox_DeleteItem", 2413, 1, |_, _| Some(0)),
+    api("CButton_DrawItem", 2575, 1, |_, _| Some(0)),
+    api("CHeaderCtrl_DrawItem", 2580, 1, |_, _| Some(0)),
+    api("CListCtrl_DrawItem", 2582, 1, |_, _| Some(0)),
+    api("CStatusBarCtrl_DrawItem", 2586, 1, |_, _| Some(0)),
+    api("CTabCtrl_DrawItem", 2587, 1, |_, _| Some(0)),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The

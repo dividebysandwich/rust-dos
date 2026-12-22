@@ -225,6 +225,16 @@ ITEM(DrawItem)
 ITEM(MeasureItem)
 ITEM(CompareItem)
 ITEM(DeleteItem)
+static int __fastcall VKeyToItem(DWORD *self, DWORD unused, UINT key,
+                                 UINT index) {
+  note("  VKeyToItem %x %x", key, index);
+  return 56;
+}
+static int __fastcall CharToItem(DWORD *self, DWORD unused, UINT key,
+                                 UINT index) {
+  note("  CharToItem %x %x", key, index);
+  return 57;
+}
 
 static void clear(void *data, int size) {
   volatile char *at = data;
@@ -449,6 +459,11 @@ static BOOL __fastcall init(DWORD *self) {
   /* Slots a program calls through a stock object. */
   note("slots create=%d destroy=%d", dlgvt[23] == fn(2124),
        dlgvt[24] == fn(2446));
+  /* A control without a map of its own has CWnd's. */
+  call(fn(567), combo, 0, 0, 0, 0, 0);
+  r = call(fn(3402), combo, 0, 0, 0, 0, 0);
+  note("CWnd map slot=%d map=%d", ((DWORD *)combo[0])[12] == fn(3402),
+       r == fn(4275));
 
   note("== combo");
   call(fn(567), combo, 0, 0, 0, 0, 0);
@@ -465,6 +480,65 @@ static BOOL __fastcall init(DWORD *self) {
     result = 83;
     r = call(fn(4398), combo, 4, msgs[i], 3, 0x1234, p(&result));
     note("notify %x=%d result=%d", msgs[i], r, result);
+  }
+
+  /* The other stock classes that a program can build without a call to
+     MFC42's constructor. */
+  note("== other controls");
+  for (i = 0; i < 6; i++) {
+    static WORD ords[] = {4401, 4399, 4400, 4402, 4405, 4406};
+    static UINT msgs[] = {WM_DRAWITEM,    WM_MEASUREITEM, WM_COMPAREITEM,
+                          WM_DELETEITEM,  WM_VKEYTOITEM,  WM_CHARTOITEM,
+                          WM_COMMAND,     WM_CTLCOLORLISTBOX, WM_NOTIFY,
+                          WM_HSCROLL,     WM_PARENTNOTIFY};
+    int m;
+    call(fn(567), combo, 0, 0, 0, 0, 0);
+    copy(combo, combovt, 48);
+    combovt[12] = p(get_child_map);
+    combovt[48] = p(DrawItem);
+    combovt[49] = p(MeasureItem);
+    combovt[50] = p(CompareItem);
+    combovt[51] = p(DeleteItem);
+    combovt[52] = p(VKeyToItem);
+    combovt[53] = p(CharToItem);
+    combo[0] = p(combovt);
+    note("ordinal %d", ords[i]);
+    ctl_mode = 1;
+    for (m = 0; m < 11; m++) {
+      NMHDR header;
+      DWORD wp = 0x340012, lp = 0x1234;
+      dc = GetDC(NULL);
+      if (msgs[m] == WM_NOTIFY) lp = p(&header);
+      if (msgs[m] == WM_CTLCOLORLISTBOX) wp = p(dc);
+      header.hwndFrom = button;
+      header.idFrom = 507;
+      header.code = 5;
+      result = 83;
+      SetLastError(4242);
+      r = call(fn(ords[i]), combo, 4, msgs[m], wp, lp, p(&result));
+      note("notify %x=%d result=%d last=%d", msgs[m], r,
+           result == p(red) ? 1 : result == p(blue) ? 2 : result,
+           GetLastError());
+      ReleaseDC(NULL, dc);
+    }
+  }
+
+  /* The stock methods those slots hold when a program has none. */
+  note("== stock items");
+  for (i = 0; i < 13; i++) {
+    static WORD ords[] = {2578, 4218, 2023, 2411, 2581, 4219, 2024,
+                          2413, 2575, 2580, 2582, 2586, 2587};
+    DRAWITEMSTRUCT item;
+    int n, same = 1;
+    for (n = 0; n < sizeof item / 4; n++) ((DWORD *)&item)[n] = 0x1000 + n;
+    SetLastError(4242);
+    r = call(fn(ords[i]), combo, 1, p(&item), 0, 0, 0);
+    result = GetLastError();
+    for (n = 0; n < sizeof item / 4; n++)
+      if (((DWORD *)&item)[n] != 0x1000 + n) same = 0;
+    /* CompareItem alone returns something. */
+    if (ords[i] == 2023 || ords[i] == 2024) note("compares %d", r);
+    note("stock %d same=%d last=%d", ords[i], same, result);
   }
 
   note("== destroy");

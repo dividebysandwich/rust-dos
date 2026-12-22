@@ -7050,6 +7050,25 @@ CDC_SelectStockObject
 DeletePen
 CWnd_OnCompareItem
 CWnd_OnDeleteItem
+CListBox_OnChildNotify
+CDragListBox_OnChildNotify
+CHeaderCtrl_OnChildNotify
+CListCtrl_OnChildNotify
+CStatusBarCtrl_OnChildNotify
+CTabCtrl_OnChildNotify
+CComboBox_DrawItem
+CComboBox_MeasureItem
+CComboBox_CompareItem
+CComboBox_DeleteItem
+CListBox_DrawItem
+CListBox_MeasureItem
+CListBox_CompareItem
+CListBox_DeleteItem
+CButton_DrawItem
+CHeaderCtrl_DrawItem
+CListCtrl_DrawItem
+CStatusBarCtrl_DrawItem
+CTabCtrl_DrawItem
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
