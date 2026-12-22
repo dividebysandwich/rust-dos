@@ -1104,6 +1104,8 @@ mod tests {
         let read_backs = Rc::new(Cell::new(0));
         let host = ClearsOnly(Rc::clone(&read_backs));
         cpu.bus.toadforce_set_host(Some(Box::new(host)));
+        // The level that has `CLEAR`.
+        cpu.bus.toadforce_register_write(regs::LEVEL, 1);
         let colour = Surface {
             offset: 0,
             pitch: 640 * 4,
