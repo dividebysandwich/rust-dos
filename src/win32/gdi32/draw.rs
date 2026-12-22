@@ -4984,7 +4984,7 @@ mod line_and_polygon_tests {
                         let whole = outline(&oval_points(&r(), n[0], n[1]).unwrap(), true);
                         want = &whole - &want;
                     }
-                    assert_eq!(want.len(), words[1].parse().unwrap(), "{n:?}");
+                    assert_eq!(Ok(want.len()), words[1].parse(), "{n:?}");
                     let wrong = (&outline(&points, false) ^ &want).len();
                     assert!(wrong <= 2, "{n:?}: {wrong}");
                     arcs += 1;
