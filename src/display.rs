@@ -22,7 +22,7 @@ use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
-use rust_dos::render::host::{ToadForcePicture, toadforce_on_gl, voodoo_on_gl};
+use rust_dos::render::host::{ToadForcePicture, voodoo_on_gl};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;
@@ -417,12 +417,12 @@ impl<'a> Display<'a> {
         Ok(())
     }
 
-    /// Where `renderer` (`Settings::voodoo_renderer`) asks for OpenGL in
-    /// a run that is `deterministic` or not, draw what the 3dfx card
-    /// recorded with OpenGL (`CardsGl::run_voodoo`, which the libretro
-    /// core runs the card by too); true if its picture is the one to show
-    /// (`present`'s `voodoo`). Otherwise the card stops recording, and its
-    /// own rasterizer draws. The renderer's setup is marked in the user's
+    /// Where `renderer` (`Settings::voodoo_renderer`) asks for OpenGL,
+    /// draw what the 3dfx card recorded with OpenGL
+    /// (`CardsGl::run_voodoo`, which the libretro core runs the card by
+    /// too); true if its picture is the one to show (`present`'s
+    /// `voodoo`). Otherwise the card stops recording, and its own
+    /// rasterizer draws. The renderer's setup is marked in the user's
     /// folder (`setup_guard`), so that `auto` leaves a driver that
     /// crashed in it alone at the next start.
     pub fn run_voodoo(
@@ -430,13 +430,11 @@ impl<'a> Display<'a> {
         bus: &mut Bus,
         renderer: Renderer,
         settings: &VoodooSettings,
-        deterministic: bool,
     ) -> bool {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                let run =
-                    gl.cards().run_voodoo(bus, renderer, settings, deterministic, dir.as_deref());
+                let run = gl.cards().run_voodoo(bus, renderer, settings, dir.as_deref());
                 // The frame `present` gets does not change with the
                 // card's picture, which the software renderer no longer
                 // draws into it.
@@ -444,7 +442,7 @@ impl<'a> Display<'a> {
                 run.shown
             }
             Output::Sdl { .. } => {
-                if voodoo_on_gl(renderer, deterministic)
+                if voodoo_on_gl(renderer)
                     && bus.voodoo.is_some()
                     && !std::mem::replace(&mut self.voodoo_said, true)
                 {
@@ -460,21 +458,20 @@ impl<'a> Display<'a> {
 
     /// Have the window's OpenGL draw a ToadForce's triangles
     /// (`CardsGl::run_toadforce`, which the libretro core runs the card
-    /// by too), where `renderer` asks for it in a run that is
-    /// `deterministic` or not (`toadforce_on_gl`), or the card's own
-    /// rasteriser otherwise. Called every frame: a new machine's card
-    /// gets the renderer, and a changed setting takes effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, deterministic: bool) {
+    /// by too), where `renderer` asks for it (`host::toadforce_on_gl`),
+    /// or the card's own rasteriser otherwise. Called every frame: a new
+    /// machine's card gets the renderer, and a changed setting takes
+    /// effect.
+    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d) {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                self.redraw |= gl.cards().run_toadforce(bus, renderer, deterministic, dir.as_deref());
+                self.redraw |= gl.cards().run_toadforce(bus, renderer, dir.as_deref());
             }
             Output::Sdl { .. } => {
                 // `auto` settles for the software renderer without a word.
                 if bus.toadforce()
                     && renderer == Renderer3d::OpenGl
-                    && toadforce_on_gl(renderer, deterministic)
                     && !std::mem::replace(&mut self.toadforce_said, true)
                 {
                     bus.log_string(

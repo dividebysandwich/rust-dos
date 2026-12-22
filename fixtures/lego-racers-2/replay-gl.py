@@ -31,7 +31,7 @@ conf = (folder / "voodoo3.conf").read_text().replace(
     "renderer=software", "renderer=opengl"
 )
 runner.write_config(conf, lines, args, out)
-env, _ = runner.environment({"window": "hidden", "toadforce_gl": False}, "0")
+env, _ = runner.environment({"window": "hidden"}, "0")
 command = [
     str(exe), "--config", str(out / "run.conf"),
     "--log", str(out / "emulator.log"), "--hidden",

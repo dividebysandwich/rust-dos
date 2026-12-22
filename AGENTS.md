@@ -436,10 +436,10 @@ reach each scene at different emulated moments.
   at a fixed emulated time, and compare the frames of equal times.
   Where the change should draw the same, explain every pixel that
   differs before calling it exact.
-- Check that the changed code runs before trusting identical pictures:
-  with `--deterministic`, 3D cards draw in software unless the
-  configuration has `renderer=opengl`, which draws as in play. Compare
-  such runs only on one GPU and driver.
+- Check that the changed code runs before trusting identical pictures.
+  With `--hidden` or a window, the GPU draws 3D cards, as in play:
+  compare such pictures only on one GPU and driver, and set
+  `renderer=software` for pictures or hashes that other hosts repeat.
 
 Only timing measurements, and code that deterministic mode never runs, can't
 be deterministic. Such a comparison keeps a fixed `--cycles`, sends input at

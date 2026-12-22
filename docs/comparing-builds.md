@@ -104,10 +104,14 @@ OpenGL and the software renderer, two settings) with `--deterministic`:
   from the difference image, before calling the change exact. Two
   renderers may differ by rounding: see below for what to report.
 - Check that the changed code runs (`/api/status` tells which renderer
-  draws) before trusting identical pictures. With `--deterministic`,
-  `renderer=auto` draws the 3D cards in software, so that the pictures
-  are the same on every host. `renderer=opengl` draws them with OpenGL
-  ("OpenGL in a deterministic run", below).
+  draws) before trusting identical pictures. In a window with OpenGL,
+  shown or hidden, the host's GPU draws the 3D cards, as in play
+  ("OpenGL in a deterministic run", below). `renderer=software` draws
+  them on the CPU, and so does SDL's dummy video driver, which has no
+  OpenGL: the pictures are then the same on every host. A golden, a
+  frame hash written down and a `wait_frame` hash need that, so a
+  configuration for them says `renderer=software`, whatever window its
+  runs have. A plan whose window is hidden has to name its renderer.
 
 Only timing measurements, and code that deterministic mode never runs,
 such as the picking of `cycles=auto`'s speed, can't be deterministic.
@@ -136,13 +140,15 @@ renderers at the same frames too, which tells what the change added.
 
 ### OpenGL in a deterministic run
 
-With `renderer=opengl` in the configuration, a deterministic run draws
-the Voodoo cards and the ToadForce as a player's run does: on the host's
-GPU, with the cards' 2D operations there too. What play draws in
-software or reads back, this run does as well. Start it with `--hidden`
-or a window, since the dummy video driver has no OpenGL. A change to an
-OpenGL renderer, or to what a card hands to it, is compared this way,
-and so is the work of a scene that is profiled with OpenGL.
+With `renderer=opengl` or `auto`, a deterministic run draws the Voodoo
+cards and the ToadForce as a player's run does: on the host's GPU, with
+the cards' 2D operations there too. What play draws in software or reads
+back, this run does as well. Start it with `--hidden` or a window, since
+the dummy video driver has no OpenGL. A change to an OpenGL renderer, or
+to what a card hands to it, is compared this way, and so is the work of
+a scene that is profiled with OpenGL. Name `renderer=opengl` in a
+configuration made for that: where OpenGL can't draw, the log then says
+why.
 
 - **What repeats:** the program's execution. Two runs take the same
   input at the same instruction, run the same instructions and give the
@@ -202,7 +208,7 @@ or a copy no longer made, fewer calls or hand-offs) is compared
 deterministically, as above, and the count of the removed work has to be
 lower on the branch. The counts are in `/api/stats`, and for a card and
 its renderer under `video` in `/api/status`. A change to an OpenGL
-renderer is compared with `renderer=opengl` ("OpenGL in a deterministic
+renderer is compared with OpenGL drawing ("OpenGL in a deterministic
 run").
 
 The lower count and that comparison are enough to mark the pull request

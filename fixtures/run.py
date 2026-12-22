@@ -43,15 +43,17 @@ NAME.conf. It has:
                 the discs in order, the first in from power-on.
                 A "swap" event in a stop's input puts the next one in
                 (see the input below).
-  "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
-                true or false, "renderer": [PATH, VALUE], "answers":
-                {REQUEST: [PATH, ...]}}}. "hidden" has
-                OpenGL without showing its window, and "none" takes SDL's
-                dummy video driver. With renderer=opengl in the
-                configuration, OpenGL draws the setup's 3D card, and
-                its pictures are OpenGL's. "toadforce_gl" is true for a
-                ToadForce drawn so: emulators older than that rule need
-                a variable for it, which the run sets. The value at PATH
+  "setups"      {NAME: {"window": "hidden" or "none", "renderer":
+                [PATH, VALUE], "answers": {REQUEST: [PATH, ...]}}}.
+                "hidden" has OpenGL without showing its window, and
+                "none" takes SDL's dummy video driver. With "hidden",
+                the configuration of a machine with a 3dfx card or a
+                ToadForce has to say what draws it: renderer=software
+                where hashes of its pictures are waited for or written
+                down, as they are the same on every host, and
+                renderer=opengl where the scene is about OpenGL, whose
+                pictures are the host GPU's. Older plans have a
+                "toadforce_gl", which does nothing. The value at PATH
                 in /api/status ("video.toadforce.renderer") has to be
                 VALUE at every stop. "answers" are GET requests such as
                 "/api/status", made at every stop, in lower case:
@@ -504,12 +506,11 @@ def check_plan(plan, setup):
     need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
     for name, value in plan["setups"].items():
         need(is_text(name, NAME), f"setup {name!r} isn't a name")
-        required = ("window", "toadforce_gl", "renderer", "answers")
-        fields(value, required, ("audio_peak",), f"setup {name}")
+        required = ("window", "renderer", "answers")
+        fields(value, required, ("audio_peak", "toadforce_gl"), f"setup {name}")
         peak = value.get("audio_peak", False)
         need(type(peak) is bool, f"setup {name}'s audio_peak isn't a bool")
         need(value["window"] in ("hidden", "none"), f"setup {name}'s window isn't hidden or none")
-        need(type(value["toadforce_gl"]) is bool, f"setup {name}'s toadforce_gl isn't a bool")
         renderer = value["renderer"]
         need(
             isinstance(renderer, list) and len(renderer) == 2 and isinstance(renderer[0], str),
@@ -589,10 +590,11 @@ def section_name(line):
     return line[1:-1].strip().lower() if line[:1] == "[" and line[-1:] == "]" else None
 
 
-def check_config(text):
-    """Refuse a configuration that isn't as the docstring has it."""
+def check_config(text, window):
+    """Refuse a configuration that isn't as the docstring has it, for a
+    setup with this window."""
     need(not text.startswith(chr(0xFEFF)), "the configuration has a byte order mark")
-    section, layout, first = "", None, None
+    section, layout, first, card, renderer = "", None, None, False, None
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line[0] in "#;":
@@ -614,8 +616,19 @@ def check_config(text):
         need(not re.search(r"[\\/~]", value), f"{key} looks like a host path")
         if section == "emulator" and key == "keyboard_layout":
             layout = value.lower()
+        elif section == "emulator" and key == "renderer":
+            renderer = value.lower()
+        elif key == "machine":
+            card = card or re.search("voodoo|banshee|toadforce", value.lower()) is not None
+        elif key == "voodoo":
+            card = card or value.lower() not in ("false", "off", "no", "0")
     need(layout and layout != "auto", "keyboard_layout isn't set, or is auto")
     need(first == "CLS", "[autoexec] doesn't start with CLS")
+    need(
+        window != "hidden" or not card or renderer in ("software", "opengl"),
+        "a hidden window has OpenGL, and the configuration doesn't say whether it draws the"
+        " 3D card: set renderer=software or renderer=opengl",
+    )
 
 
 def in_any_case(folder, name, where):
@@ -1831,8 +1844,6 @@ def environment(setup, workers):
     added = {"RUST_DOS_VOODOO_THREADS": None if workers == "default" else "0"}
     if setup["window"] == "none":
         added["SDL_VIDEO_DRIVER"] = "dummy"
-    if setup["toadforce_gl"]:
-        added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
     return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
 
@@ -1916,7 +1927,7 @@ def run_plan(options):
         text = conf_path.read_text(encoding="utf-8")
     except ValueError as error:
         raise Refused(f"{conf_path}: {error}") from None
-    check_config(text)
+    check_config(text, plan["setups"][options.setup]["window"])
     files = read_json(files_path)
     tools = {"exe": exe, "runner": pathlib.Path(__file__).resolve(), "plan": plan_path}
     tools |= {"config": conf_path, "files": files_path}

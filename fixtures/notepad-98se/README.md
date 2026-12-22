@@ -8,8 +8,8 @@ Windows 98 SE. Its version isn't checked beyond the hash in
 C: with an overlay.
 
 `toadforce.conf`: the built-in Windows 98 SE, a ToadForce,
-`pentium_ii`, 64 MB. The `toadforce` setup draws in software, as a
-deterministic run needs, and checks that at every stop. 100000 cycles,
+`pentium_ii`, 64 MB. The `toadforce` setup draws in software, the
+same on every host, and checks that at every stop. 100000 cycles,
 from 1999-01-01 12:00:00.
 
 ## Scene: minimize
