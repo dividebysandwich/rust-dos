@@ -382,6 +382,21 @@ fn put_rows(s: &Surface, first: u32, pixels: &[u8], memory: &mut [u8]) {
     }
 }
 
+/// `pixels`, four bytes each from red to alpha, as R5G6B5 in `out`:
+/// what `span::pack` gives. A frame that a program locks comes back
+/// through here each time, so the arithmetic is one that the compiler
+/// turns into vector code: `v * 31 / 255` and `v * 63 / 255`, each to
+/// the nearest, in 16 bits without a division.
+fn pack_565(pixels: &[u8], out: &mut Vec<u8>) {
+    out.resize(pixels.len() / 2, 0);
+    let from = pixels.as_chunks::<4>().0;
+    for (to, &[r, g, b, _]) in out.as_chunks_mut::<2>().0.iter_mut().zip(from) {
+        let five = |v: u8| (u16::from(v) * 249 + 1014) >> 11;
+        let six = |v: u8| (u16::from(v) * 253 + 505) >> 10;
+        *to = (five(r) << 11 | six(g) << 5 | five(b)).to_le_bytes();
+    }
+}
+
 /// The pixels of `rect` of `s` in `memory`, a row after another with
 /// nothing between them.
 fn rect_rows(s: &Surface, rect: &Rect, memory: &[u8]) -> Vec<u8> {
@@ -613,6 +628,8 @@ pub struct ToadForceGl {
     /// The bytes of the last read back, kept from read to read for
     /// their room.
     read_bytes: Vec<u8>,
+    /// The room `pack_565` packs a copy's pixels in.
+    packed_bytes: Vec<u8>,
     /// The pixels drawn over the picture last composed, kept from one
     /// picture to the next for their room (`composite`).
     over: Vec<u8>,
@@ -746,6 +763,7 @@ impl ToadForceGl {
                 batch: 0,
                 vertex_bytes: Vec::new(),
                 read_bytes: Vec::new(),
+                packed_bytes: Vec::new(),
                 over: Vec::new(),
                 slots: Vec::new(),
                 runs: 0,
@@ -1187,15 +1205,8 @@ impl ToadForceGl {
         // The read waited for every command before it.
         self.queued.set(false);
         if wide {
-            // In place: pixel `i`'s two bytes go where its four began
-            // at half the offset, behind the pixels still to be packed.
-            let count = pixels.len() / 4;
-            for i in 0..count {
-                let c = [0, 1, 2, 3].map(|k| pixels[i * 4 + k]);
-                let packed = (span::pack(Format::R5G6B5, c) as u16).to_le_bytes();
-                pixels[i * 2..i * 2 + 2].copy_from_slice(&packed);
-            }
-            pixels.truncate(count * 2);
+            pack_565(&pixels, &mut self.packed_bytes);
+            std::mem::swap(&mut pixels, &mut self.packed_bytes);
         }
         self.read_bytes = pixels;
         true
