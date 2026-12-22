@@ -363,4 +363,29 @@ resized to 200: caret 2,18 (1) pos 0 focus 1
 SetScrollPos 5, redraw: caret 2,94 (1) pos 5 focus 1
   .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
   .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+a control enabled and disabled
+  range 0 to 10: enabled 1, focus 1
+  page 20 with SIF_DISABLENOSCROLL: enabled 0, focus 0
+  page 1 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  range 0 to 10: enabled 1, focus 1
+  page 20 with SIF_DISABLENOSCROLL: enabled 0, focus 0
+  page 1: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  range 0 to 10: enabled 1, focus 1
+  page 20 with SIF_DISABLENOSCROLL: enabled 0, focus 0
+  range 0 to 60: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  range 0 to 10: enabled 1, focus 1
+  EnableScrollBar, both off: enabled 0, focus 0
+  range 0 to 60: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
 done

@@ -13,6 +13,7 @@ Then it shows a caret made with `CreateCaret(window, 1, 6, 6)`, the grey
 one, in a window at an even and an odd place, and takes controls 20
 pixels wide through a page that changes the thumb's size, a drag that the
 program answers with `SetScrollPos`, a bar without a thumb and resizes.
+Last it logs what enables and disables a control.
 
     WATCOM=/path/to/openwatcom sh build.sh
 
@@ -45,6 +46,17 @@ program answers with `SetScrollPos`, a bar without a thumb and resizes.
   pixels, which has no thumb, it is two pixels past the first arrow.
 - With the range 0 to 0, the thumb and the caret are at the start.
 - Nothing of the caret is left behind, neither where the thumb was nor
-  after the control lost the focus. Disabling the control takes the focus
-  away, and so does `SIF_DISABLENOSCROLL` with a page as large as the
-  range. `GetCaretPos` still gives the caret's last place then.
+  after the control lost the focus. `GetCaretPos` still gives the caret's
+  last place then.
+- A drag sends each position once, however often the mouse moves within it.
+- `SetScrollInfo` with `SIF_DISABLENOSCROLL` and a page as large as the
+  range disables the control's window, which loses the focus. The next
+  `SetScrollInfo` or `SetScrollRange` that gives the thumb room enables
+  it, without giving the focus back. A later `SetScrollInfo` enables one
+  that `EnableWindow` disabled, too.
+
+The built-in Windows gives the same places and states. Run it with
+`windows_color_depth=8`, since the program looks for the caret in the
+colours of a 256-colour screen. Two things differ: nothing blinks its
+caret, so each step has one picture, and the arrow buttons, a clicked
+shaft and a bar of 30 pixels look as #5010 says.

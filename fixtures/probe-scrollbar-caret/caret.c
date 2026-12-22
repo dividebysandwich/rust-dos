@@ -289,6 +289,58 @@ static void wide(const char *name)
     DestroyWindow(bar);
 }
 
+static void state(const char *what)
+{
+    char line[120];
+    wsprintf(line, "  %s: enabled %d, focus %d\r\n", what, IsWindowEnabled(bar), GetFocus() == bar);
+    say(line);
+}
+
+/* What enables and disables the control. */
+static void enabling(void)
+{
+    SCROLLINFO si;
+    int back;
+    si.cbSize = sizeof(si);
+    say("a control enabled and disabled\r\n");
+    for (back = 0; back < 4; ++back) {
+        bar = CreateWindow("SCROLLBAR", "", WS_CHILD | WS_VISIBLE | SBS_VERT, 10, 10, 20, 200, top, 0, GetModuleHandle(0), 0);
+        SetScrollRange(bar, SB_CTL, 0, 10, TRUE);
+        SetFocus(bar);
+        state("range 0 to 10");
+        si.fMask = SIF_PAGE | SIF_DISABLENOSCROLL;
+        si.nPage = 20;
+        if (back == 3) {
+            EnableScrollBar(bar, SB_CTL, ESB_DISABLE_BOTH);
+            state("EnableScrollBar, both off");
+        } else {
+            SetScrollInfo(bar, SB_CTL, &si, TRUE);
+            state("page 20 with SIF_DISABLENOSCROLL");
+        }
+        si.nPage = 1;
+        if (back == 0) {
+            SetScrollInfo(bar, SB_CTL, &si, TRUE);
+            state("page 1 with SIF_DISABLENOSCROLL");
+        } else if (back == 1) {
+            si.fMask = SIF_PAGE;
+            SetScrollInfo(bar, SB_CTL, &si, TRUE);
+            state("page 1");
+        } else {
+            SetScrollRange(bar, SB_CTL, 0, 60, TRUE);
+            state("range 0 to 60");
+        }
+        EnableScrollBar(bar, SB_CTL, ESB_DISABLE_LTUP);
+        state("EnableScrollBar, the first arrow off");
+        EnableWindow(bar, FALSE);
+        state("EnableWindow(FALSE)");
+        si.fMask = SIF_PAGE | SIF_DISABLENOSCROLL;
+        si.nPage = 2;
+        SetScrollInfo(bar, SB_CTL, &si, TRUE);
+        state("page 2 with SIF_DISABLENOSCROLL");
+        DestroyWindow(bar);
+    }
+}
+
 /* CreateCaret's grey bitmap in a child at an odd place. */
 static void grey(void)
 {
@@ -345,6 +397,7 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
     wide("a horizontal control 20 pixels high\r\n");
     horizontal = 0;
     wide("a vertical control 20 pixels wide\r\n");
+    enabling();
     say("done\r\n");
     _lclose(out);
     return 0;

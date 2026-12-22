@@ -597,7 +597,7 @@ fn apply(
             } else if bar != SB_CTL && refresh {
                 hide = true;
             }
-        } else if mask != SIF_PAGE {
+        } else if mask != SIF_PAGE || bar == SB_CTL {
             flags = ESB_ENABLE_BOTH;
             if bar != SB_CTL && refresh {
                 show = true;
@@ -665,9 +665,15 @@ fn set(
     let Some(mut si) = info(cpu, hwnd, bar, true) else {
         return Some(result.unwrap_or(0));
     };
+    let flags = si.flags;
     let after = apply(&mut si, bar, mask, range.0, range.1, page, pos, redraw);
     store(cpu, hwnd, bar, si);
     let result = result.unwrap_or(si.pos as u32);
+    if bar == SB_CTL && si.flags != flags {
+        // The caret goes with the thumb before the focus is lost.
+        move_caret(cpu, hwnd);
+        return enable_control(cpu, hwnd, si.flags, result);
+    }
     match after {
         After::Hide => {
             if set_shown(cpu, hwnd, bar, false) {
@@ -884,17 +890,25 @@ pub fn enable_scroll_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     si.flags = flags;
     store(cpu, hwnd, bar, si);
     if bar == SB_CTL {
-        let enable = match flags {
-            ESB_DISABLE_BOTH => 0,
-            ESB_ENABLE_BOTH => 1,
-            _ => 2,
-        };
-        let mut vars = paint_vars(hwnd, 0, false, 0);
-        vars[P_RESULT - 1] = 1;
-        vars.push(enable);
-        return start(cpu, SCROLLBAR, K_ENABLE, vars, PAINT_SCRATCH);
+        return enable_control(cpu, hwnd, flags, 1);
     }
     refresh(cpu, hwnd, bar, 1)
+}
+
+/// The arrows of a control became `flags`: with both off it is a disabled
+/// window, which loses the focus, and with both on an enabled one
+/// (fixtures/probe-scrollbar-caret). It is drawn, and the call returns
+/// `result`.
+fn enable_control(cpu: &mut Cpu, hwnd: u32, flags: u32, result: u32) -> Option<u32> {
+    let enable = match flags {
+        ESB_DISABLE_BOTH => 0,
+        ESB_ENABLE_BOTH => 1,
+        _ => 2,
+    };
+    let mut vars = paint_vars(hwnd, 0, false, 0);
+    vars[P_RESULT - 1] = result;
+    vars.push(enable);
+    start(cpu, SCROLLBAR, K_ENABLE, vars, PAINT_SCRATCH)
 }
 
 // The task.
@@ -957,7 +971,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 _ => {
                     if !user(cpu).is_visible(t.var(P_HWND)) {
-                        return Next::Done(1);
+                        return Next::Done(t.var(P_RESULT));
                     }
                     t.set(P_HDC, 0);
                     t.set(P_HOW, HOW_DC);
@@ -1055,13 +1069,7 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             create(cpu, hwnd, lp)
         }
         WM_SIZE => {
-            if user(cpu).caret.hwnd == hwnd
-                && let Some(si) = info(cpu, hwnd, SB_CTL, false)
-                && let Some((r, vertical)) = bar_rect(cpu, hwnd, SB_CTL)
-            {
-                let (x, y, ..) = caret_rect(r, vertical, &si);
-                input::set_caret_pos(cpu, &[x as u32, y as u32]);
-            }
+            move_caret(cpu, hwnd);
             Some(0)
         }
         WM_ENABLE => {
@@ -1145,7 +1153,16 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 si.min = wp as i32;
                 si.max = lp as i32;
                 si.pos = si.pos.min(si.max).max(si.min);
+                // A range that the thumb can move in enables a control.
+                let page = (si.page - 1).max(0);
+                let enable = si.flags != ESB_ENABLE_BOTH && si.min < si.max.saturating_sub(page);
+                if enable {
+                    si.flags = ESB_ENABLE_BOTH;
+                }
                 store(cpu, hwnd, SB_CTL, si);
+                if enable {
+                    return enable_control(cpu, hwnd, si.flags, 0);
+                }
                 if msg == SBM_SETRANGEREDRAW {
                     return refresh(cpu, hwnd, SB_CTL, 0);
                 }
@@ -1221,6 +1238,17 @@ fn caret_rect(r: Rect, vertical: bool, si: &ScrollInfo) -> (i32, i32, i32, i32) 
         (r.left + 2, r.top + pos + 2, r.width() - 4, size - 4)
     } else {
         (r.left + pos + 2, r.top + 2, size - 4, r.height() - 4)
+    }
+}
+
+/// Move the caret of the control `hwnd`, if it has one, to its thumb.
+fn move_caret(cpu: &mut Cpu, hwnd: u32) {
+    if user(cpu).caret.hwnd == hwnd
+        && let Some(si) = info(cpu, hwnd, SB_CTL, false)
+        && let Some((r, vertical)) = bar_rect(cpu, hwnd, SB_CTL)
+    {
+        let (x, y, ..) = caret_rect(r, vertical, &si);
+        input::set_caret_pos(cpu, &[x as u32, y as u32]);
     }
 }
 
@@ -1552,12 +1580,13 @@ fn event(cpu: &mut Cpu, t: &mut Task, brush: u32) {
                     t.set(T_MOUSE, pos as u32);
                     si.dragging = true;
                     si.drag = thumb_at + pos - click;
-                    si.track = thumb_value(&si, r, vertical, si.drag);
-                    push_op(
-                        t,
-                        OP_SCROLL,
-                        SB_THUMBTRACK | (si.track as u32 & 0xFFFF) << 16,
-                    );
+                    let track = thumb_value(&si, r, vertical, si.drag);
+                    // Windows sends a position once, however often the
+                    // mouse moves within it.
+                    if track != si.track {
+                        si.track = track;
+                        push_op(t, OP_SCROLL, SB_THUMBTRACK | (track as u32 & 0xFFFF) << 16);
+                    }
                 }
             }
             _ => {}

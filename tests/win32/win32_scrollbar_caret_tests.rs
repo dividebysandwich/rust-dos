@@ -2,10 +2,13 @@
 //! thumb each time the bar is drawn again at once, and stays where a
 //! change without a redraw leaves it, as on Windows 98 SE
 //! (fixtures/probe-scrollbar-caret). Resizing the control moves it too,
-//! and GetCaretPos gives its last place once the focus is gone. It stayed at its first place, and
-//! left a black box there (Space Empires II, #5000). The program is a PE
-//! file made with rust-dos-pe's builder, its code assembled with iced. It
-//! sets a bit of its exit code for each check that passes.
+//! and GetCaretPos gives its last place once the focus is gone. It stayed
+//! at its first place, and left a black box there (Space Empires II,
+//! #5000). SetScrollInfo with SIF_DISABLENOSCROLL and a page as large as
+//! the range disables the control, which loses the focus, and a larger
+//! range enables it. The program is a PE file made with rust-dos-pe's
+//! builder, its code assembled with iced. It sets a bit of its exit code
+//! for each check that passes.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -26,6 +29,9 @@ const USER32: &[&str] = &[
     "HideCaret",
     "MoveWindow",
     "GetDC",
+    "SetScrollInfo",
+    "GetFocus",
+    "IsWindowEnabled",
 ];
 const GDI32: &[&str] = &["GetPixel"];
 
@@ -34,15 +40,18 @@ const WS_VISIBLE: u32 = 0x1000_0000;
 const SBS_VERT: u32 = 1;
 const SB_CTL: u32 = 2;
 
-/// The data: the class's name, and the caret's place.
+/// The data: the class's name, the caret's place, and a SCROLLINFO.
 const NAME: u32 = 0x00;
 const POINT: u32 = 0x10;
+const INFO: u32 = 0x20;
 
 /// The bits of the exit code: the caret starts two pixels inside the
 /// thumb; it inverts every second pixel; it moves with the thumb; it stays
 /// where a change without a redraw leaves it; once it is hidden, the
 /// shaft is clean where the thumb was first; it moves as the control gets
-/// shorter; and its place is still told without the focus.
+/// shorter; its place is still told without the focus; a page as large as
+/// the range takes the focus and the caret to the bar's start; and a
+/// larger range enables the control.
 const PLACED: u32 = 1;
 const GREY: u32 = 2;
 const MOVED: u32 = 4;
@@ -50,13 +59,21 @@ const KEPT: u32 = 8;
 const CLEAN: u32 = 16;
 const RESIZED: u32 = 32;
 const TOLD: u32 = 64;
-const ALL: u32 = PLACED | GREY | MOVED | KEPT | CLEAN | RESIZED | TOLD;
+const DISABLED: u32 = 128;
+const PLACED_FIRST: u32 = 256;
+const ENABLED: u32 = 512;
+const ALL: u32 =
+    PLACED | GREY | MOVED | KEPT | CLEAN | RESIZED | TOLD | DISABLED | PLACED_FIRST | ENABLED;
 
 /// The program: a vertical control of 16 by 200 pixels at the desktop's
 /// corner, with its thumb at 16 for the position 0 and at 92 for 50.
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[NAME as usize..][..10].copy_from_slice(b"SCROLLBAR\0");
+    // SIF_PAGE and SIF_DISABLENOSCROLL, with a page of 200.
+    for (i, v) in [28, 0x0A, 0, 0, 200].into_iter().enumerate() {
+        data[INFO as usize + 4 * i..][..4].copy_from_slice(&u32::to_le_bytes(v));
+    }
     let mut b = Builder::exe(BASE);
     let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
     let iat = b
@@ -136,6 +153,22 @@ fn program() -> Vec<u8> {
         a.push(0)?;
         a.call(import("SetFocus"))?;
         caret_at(&mut a, 59, TOLD)?;
+        call(&mut a, "SetFocus", esi, &[])?;
+        call(&mut a, "SetScrollInfo", esi, &[SB_CTL, at + INFO, 1])?;
+        caret_at(&mut a, 18, PLACED_FIRST)?;
+        a.call(import("GetFocus"))?;
+        let mut focused = a.create_label();
+        a.cmp(eax, esi)?;
+        a.je(focused)?;
+        a.or(ebx, DISABLED as i32)?;
+        a.set_label(&mut focused)?;
+        call(&mut a, "SetScrollRange", esi, &[SB_CTL, 0, 1000, 1])?;
+        call(&mut a, "IsWindowEnabled", esi, &[])?;
+        let mut off = a.create_label();
+        a.test(eax, eax)?;
+        a.je(off)?;
+        a.or(ebx, ENABLED as i32)?;
+        a.set_label(&mut off)?;
         a.push(ebx)?;
         a.call(import("ExitProcess"))
     };
