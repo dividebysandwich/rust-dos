@@ -1373,6 +1373,9 @@ impl Bus {
         self.sb_irq = self.sb_irq_now();
         self.refresh_irq();
         self.vga.after_load();
+        // Whether the program has drawn is the state's, whatever the cards
+        // below work out again.
+        let drawn = self.vga.drawn;
         // A Banshee's video timing, which its swaps wait on, isn't in the
         // state: it comes from its VGA core's registers.
         if self.banshee().is_some() {
@@ -1383,6 +1386,7 @@ impl Bus {
             awe.after_load();
         }
         self.verite_after_load();
+        self.vga.drawn = drawn;
         // The mouse's mickeys count for the state's picture and range.
         crate::mouse::update_mickey_scale(self);
         // The built-in DLLs' files are of the version of Windows the

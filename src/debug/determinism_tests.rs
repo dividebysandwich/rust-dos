@@ -1365,7 +1365,7 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
             cpu.bus.sync_display();
             let (width, height) = rust_dos::video::frame_size(&cpu.bus);
             if picture.resize(width, height) {
-                cpu.bus.vga.mark_dirty_full();
+                cpu.bus.vga.request_repaint();
             }
             if cpu.bus.vga.dirty {
                 rust_dos::video::render_screen(&mut picture, &cpu.bus);

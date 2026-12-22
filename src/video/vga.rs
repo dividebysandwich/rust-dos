@@ -340,8 +340,15 @@ impl VgaCard {
     /// an affected row range would be more work than just repainting.
     #[inline]
     pub fn mark_dirty_full(&mut self) {
-        self.dirty = true;
         self.drawn = true;
+        self.request_repaint();
+    }
+
+    /// Rebuild the whole host image. Only the guest can change whether
+    /// it has a draw waiting for the next retrace.
+    #[inline]
+    pub fn request_repaint(&mut self) {
+        self.dirty = true;
         self.dirty_y_min = 0;
         self.dirty_y_max = u32::MAX;
     }
@@ -512,10 +519,7 @@ impl VgaCard {
         if on != self.blink_on {
             self.blink_on = on;
             if self.blinks() {
-                // The blink is no frame of the program's.
-                let drawn = self.drawn;
-                self.mark_dirty_full();
-                self.drawn = drawn;
+                self.request_repaint();
             }
         }
     }
@@ -1622,7 +1626,8 @@ impl VgaCard {
         self.timing_cache = None;
         self.mode12_rows = false;
         self.refresh_composite();
-        self.mark_dirty_full();
+        // The save already carries the guest's pending draw and flip.
+        self.request_repaint();
     }
 }
 

@@ -3039,14 +3039,14 @@ fn main() -> Result<ExitCode, String> {
         let (width, height) = video::frame_size(&cpu.bus);
         let resized = cached_frame.resize(width, height);
         if resized {
-            cpu.bus.vga.mark_dirty_full();
+            cpu.bus.vga.request_repaint();
             display.set_frame_size(width, height)?;
         }
         profile::set_host(Zone::VgaRender);
         let render_start = std::time::Instant::now();
         // The first frame drawn from card memory again draws all of it.
         if !toadforce_gl && std::mem::take(&mut toadforce_blank) {
-            cpu.bus.vga.mark_dirty_full();
+            cpu.bus.vga.request_repaint();
         }
         let rendered = cpu.bus.vga.dirty;
         let changed = if toadforce_gl {
