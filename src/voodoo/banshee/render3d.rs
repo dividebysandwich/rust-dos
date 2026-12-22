@@ -2328,17 +2328,21 @@ pub(crate) mod tests {
 
     #[test]
     fn gpu_reads_of_a_buffer_leave_the_depth_buffer_its_memory() {
-        // A window's buffer of 64 rows on a desktop of more, with the
-        // depth buffer right after them: the rows the desktop has below
-        // the window's are the depth buffer's, and a read back of the
-        // whole colour buffer (`MANY_READS`) leaves them alone.
+        // A window's buffer of 64 rows on a desktop of 128, with the
+        // depth buffer right after them, both cleared by the GPU: the
+        // rows the desktop has below the window's are the depth buffer's,
+        // and a read back of the whole colour buffer (`MANY_READS`)
+        // leaves them alone.
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
+        v.banshee.as_mut().unwrap().crtc[0x12] = 127;
         reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
-        let aux = A + 64 * 1280;
-        reg3d(&mut v, AUX_BUFFER_ADDR, aux);
-        draw_picture(&mut v, A);
+        reg3d(&mut v, AUX_BUFFER_ADDR, A + 64 * 1280);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 10);
+        reg3d(&mut v, FASTFILL_CMD, 0);
+        assert_eq!(gpu_only(&v), 1);
         log.borrow_mut().clear();
         for y in 0..5 {
             v.banshee_linear_load(A + y * 1280, 2);
@@ -2351,12 +2355,13 @@ pub(crate) mod tests {
     #[test]
     fn gpu_reads_past_an_old_depth_buffers_address_get_the_drawing() {
         // A program that stopped using depth leaves auxBufferAddr where
-        // the buffer was, and draws into a new buffer over it. A read
-        // below that address gets what was drawn there.
+        // the buffer was, a narrower one, and draws into a new buffer
+        // over it. A read below that address gets what was drawn there
+        // (at the row's end, depth still goes over it: #4964).
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
-        reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 1024);
         reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
         reg3d(&mut v, COL_BUFFER_ADDR, A);
         reg3d(&mut v, FBZ_MODE, 1 << 9);
@@ -2374,9 +2379,17 @@ pub(crate) mod tests {
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         for frame in 0..4 {
-            draw_frame(&mut v, A);
+            draw_picture(&mut v, A);
+            let mode = v.reg[FBZ_MODE];
+            for mode in [1 | 1 << 9, mode] {
+                reg3d(&mut v, FBZ_MODE, mode);
+                rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+            }
             v.banshee_linear_load(0x40_0000, 2);
             v.banshee_linear_load(A, 2);
+            reg3d(&mut v, LEFT_OVERLAY_BUF, A);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
             if frame == 1 {
                 log.borrow_mut().clear();
             }
