@@ -1733,8 +1733,10 @@ fn select_movie_palette(cpu: &mut Cpu, i: usize, m: &Media, hdc: u32) -> Option<
 /// The window procedure of the devices' windows (`CLASS`, `AVI_CLASS`),
 /// and of those that full-screen plays cover the screen with: WM_PAINT
 /// draws the frame the device is at again, as MCIAVI's and MCIQTZ's
-/// windows do when they are uncovered or the play is stopped, and the
-/// rest goes to DefWindowProcA.
+/// windows do when they are uncovered or the play is stopped, the input
+/// of a DirectShow renderer's window goes to its message drain, one in
+/// full-screen mode hides the pointer, and the rest goes to
+/// DefWindowProcA.
 pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, msg) = (args[0], args[1]);
     if msg == user32::message::WM_PAINT {
@@ -1747,6 +1749,21 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             video(cpu, i).drawn = None;
             draw(cpu, i, None);
         }
+    }
+    let graph = mci(cpu)
+        .devices
+        .iter()
+        .find(|d| d.graph != 0 && d.video.own == hwnd)
+        .map(|d| d.graph);
+    if graph.is_some_and(|id| crate::win32::dshow::graph::drained(cpu, id, args)) {
+        return Some(0);
+    }
+    // The pointer is hidden over a film that covers the screen.
+    if msg == user32::message::WM_SETCURSOR
+        && graph.is_some_and(|id| crate::win32::dshow::graph::covers_screen(cpu, id))
+    {
+        user32::cursor::set(cpu, 0);
+        return Some(1);
     }
     user32::defwnd::def_window_proc(cpu, args)
 }

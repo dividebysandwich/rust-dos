@@ -2221,6 +2221,8 @@ const WINDOW_IMPORTS: &[(&str, &[&str])] = &[
             "PostMessageA",
             "GetMessageA",
             "DispatchMessageA",
+            "GetCursor",
+            "SendMessageA",
         ],
     ),
 ];
@@ -2232,6 +2234,8 @@ const GET_WINDOW_LONG: usize = 9;
 const POST_MESSAGE: usize = 10;
 const GET_MESSAGE: usize = 11;
 const DISPATCH_MESSAGE: usize = 12;
+const GET_CURSOR: usize = 13;
+const SEND_MESSAGE: usize = 14;
 
 const IID_IVIDEO_WINDOW: [u8; 16] = quartz(0x56A8_68B4);
 const G_IID_VIDEO_WINDOW: u32 = 0x80;
@@ -2259,6 +2263,7 @@ const OATRUE: u32 = 0xFFFF_FFFF;
 const S_FALSE: u32 = 1;
 const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
 const GWL_STYLE: u32 = 0xFFFF_FFF0;
+const WM_SETCURSOR: u32 = 0x20;
 const WM_KEYDOWN: u32 = 0x100;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
@@ -2400,6 +2405,12 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 17, vw(WINDOW_PUT_VISIBLE), &[Imm(0)], refused)?;
         method(a, l, fail, 18, vw(WINDOW_PUT_OWNER), &[Imm(0)], refused)?;
 
+        // The pointer is hidden, and stays so as the mouse moves.
+        call(a, l, fail, 43, GET_CURSOR, &[], 0)?;
+        let args = [Val(MOVIE), Imm(WM_SETCURSOR), Val(MOVIE), Imm(0x0200_0001)];
+        call(a, l, fail, 44, SEND_MESSAGE, &args, 1)?;
+        call(a, l, fail, 45, GET_CURSOR, &[], 0)?;
+
         // A key pressed: the renderer's window hands it to the drain.
         let args = [Val(MOVIE), Imm(WM_KEYDOWN), Imm(0x20), Imm(1)];
         call(a, l, fail, 38, POST_MESSAGE, &args, 1)?;
@@ -2433,6 +2444,10 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 41, get_visible, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 42, OATRUE)?;
+        a.call(l.import(GET_CURSOR))?;
+        a.mov(ebx, 46)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
         expect_owner_active(a, l, fail, 33)?;
         exit(a, l, &mut fail, Imm(0))
     });
@@ -2445,7 +2460,9 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
 /// program's window, then given back to the desktop with put_Owner(NULL),
 /// which makes it a top-level window and active. The graph's last Release
 /// destroys it, and the program's window is active again, as on Windows
-/// 98 SE (fixtures/probe-show-maximized, dsprb.c).
+/// 98 SE (fixtures/probe-show-maximized, dsprb.c). A release in
+/// full-screen mode also shows the pointer that the mode hid
+/// (fixtures/probe-dshow-full-screen, case A).
 #[test]
 fn the_graphs_last_release_destroys_its_video_window() {
     let mut d = data();
@@ -2492,9 +2509,17 @@ fn the_graphs_last_release_destroys_its_video_window() {
         a.mov(ebx, 8)?;
         a.cmp(eax, dword_ptr(l.at(OWNER)))?;
         a.je(fail)?;
+        // Full-screen, it hides the pointer.
+        let put_mode = (VIDEO_WINDOW, WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 12, put_mode, &[Imm(OATRUE)], S_OK)?;
+        call(a, l, fail, 13, GET_CURSOR, &[], 0)?;
         method(a, l, fail, 9, (VIDEO_WINDOW, RELEASE), &[], 1)?;
         method(a, l, fail, 10, (GRAPH, RELEASE), &[], 0)?;
         expect_owner_active(a, l, fail, 11)?;
+        a.call(l.import(GET_CURSOR))?;
+        a.mov(ebx, 14)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("last-release", exe, &[("CLIP.AVI", clip())]);

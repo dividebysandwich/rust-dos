@@ -41,8 +41,8 @@ use super::filter;
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
     S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
-    VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE,
-    VFW_E_WRONG_STATE, get64, put32, put64,
+    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED,
+    VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -95,11 +95,19 @@ const WS_POPUP: u32 = 0x8000_0000;
 const WS_MINIMIZE: u32 = 0x2000_0000;
 const WS_MAXIMIZE: u32 = 0x0100_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
+const WS_CLIPSIBLINGS: u32 = 0x0400_0000;
+
+/// The last of the frame's mouse messages.
+const WM_NCMBUTTONDBLCLK: u32 = 0x00A9;
 
 /// SetWindowPos' place on top, and its flags.
 const HWND_TOP: u32 = 0;
 const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
+const SWP_SHOWWINDOW: u32 = 0x0040;
+
+/// The standard arrow's resource ID.
+const IDC_ARROW: u32 = 32512;
 
 /// ShowWindow's commands.
 const SW_HIDE: u32 = 0;
@@ -244,11 +252,23 @@ pub fn close(cpu: &mut Cpu, id: u32) {
 /// window gone.
 pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let window = mci::graph_device(cpu, id).map_or(0, |i| own(cpu, i));
+    let pointer = if covers_screen(cpu, id) {
+        call(cpu, "LoadCursorA", &[0, IDC_ARROW], &[]).map(Some)
+    } else {
+        Ok(None)
+    };
+    let Ok(pointer) = pointer else {
+        return video::make_call(cpu);
+    };
     if window != 0
         && user32::user(cpu).is_window(window)
         && call(cpu, "DestroyWindow", &[window], &[]).is_err()
     {
         return video::make_call(cpu);
+    }
+    // Full-screen mode had hidden it.
+    if let Some(arrow) = pointer {
+        user32::cursor::set(cpu, arrow);
     }
     video::command_done(cpu);
     if filter::has_filters(cpu, id) {
@@ -294,6 +314,17 @@ fn renderer(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
         return Err(E_NOINTERFACE);
     }
     Ok((id, i, m))
+}
+
+/// `renderer` for the methods of IVideoWindow that quartz refuses while
+/// full-screen mode is on: all but those of that mode (Windows 98 SE,
+/// case H of fixtures/probe-dshow-full-screen). IBasicVideo's work on.
+fn windowed(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
+    let found = renderer(cpu, this)?;
+    if full_screen(cpu, found.0).is_some() {
+        return Err(VFW_E_IN_FULLSCREEN_MODE);
+    }
+    Ok(found)
 }
 
 /// The video renderer's window: the device's own.
@@ -1487,7 +1518,7 @@ fn window_rect(cpu: &mut Cpu, hwnd: u32) -> [i32; 4] {
 
 fn put_window_rect(cpu: &mut Cpu, this: u32, f: impl Fn([i32; 4]) -> [i32; 4]) -> Option<u32> {
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         let [x, y, w, h] = f(window_rect(cpu, own));
         let args = [own, x as u32, y as u32, w as u32, h as u32, 1];
@@ -1497,7 +1528,7 @@ fn put_window_rect(cpu: &mut Cpu, this: u32, f: impl Fn([i32; 4]) -> [i32; 4]) -
 }
 
 fn get_window_value(cpu: &mut Cpu, args: &[u32], k: usize) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let value = window_rect(cpu, own)[k];
     Some(put32(cpu, args[1], value as u32).map_or_else(|e| e, |_| S_OK))
@@ -1549,26 +1580,16 @@ pub fn set_window_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::GetWindowPosition(this, left, top, width, height).
 pub fn get_window_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let r = window_rect(cpu, own);
     put_rect(cpu, &args[1..5], r)
 }
 
 /// IVideoWindow::GetRestorePosition(this, left, top, width, height):
-/// where the window goes back to when full-screen mode ends, and where
-/// it is outside that mode.
+/// where the window is, since full-screen mode refuses the method.
 pub fn get_restore_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, i, _) = hr!(renderer(cpu, args[0]));
-    let saved = full_screen(cpu, id).map(|s| s.rect);
-    let r = match saved {
-        Some(r) => r,
-        None => {
-            let own = own(cpu, i);
-            window_rect(cpu, own)
-        }
-    };
-    put_rect(cpu, &args[1..5], r)
+    get_window_position(cpu, args)
 }
 
 /// Write the rectangle `r` to the four places `at`.
@@ -1583,7 +1604,7 @@ fn put_rect(cpu: &mut Cpu, at: &[u32], r: [i32; 4]) -> Option<u32> {
 pub fn put_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, text) = (args[0], args[1]);
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         let text = crate::win32::dmusic::read_wide(cpu, text, 1024);
         call(cpu, "SetWindowTextA", &[own, 0], &[(1, &text)])?;
@@ -1593,7 +1614,7 @@ pub fn put_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::get_Caption(this, out): a new BSTR.
 pub fn get_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let text = user32::user(cpu)
         .window(own)
@@ -1608,7 +1629,7 @@ pub fn get_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn set_long(cpu: &mut Cpu, this: u32, index: u32, value: u32) -> Option<u32> {
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         call(cpu, "SetWindowLongA", &[own, index, value], &[])?;
         Ok(S_OK)
@@ -1626,14 +1647,14 @@ pub fn put_window_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::get_WindowStyle and get_WindowStyleEx(this, out).
 pub fn get_window_style(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let style = user32::user(cpu).window(own).map_or(0, |w| w.style);
     Some(put32(cpu, args[1], style).map_or_else(|e| e, |_| S_OK))
 }
 
 pub fn get_window_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let style = user32::user(cpu).window(own).map_or(0, |w| w.ex_style);
     Some(put32(cpu, args[1], style).map_or_else(|e| e, |_| S_OK))
@@ -1642,7 +1663,7 @@ pub fn get_window_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IVideoWindow::put_AutoShow(this, on): whether running or pausing
 /// the graph shows the window.
 pub fn put_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, i, _) = hr!(renderer(cpu, args[0]));
+    let (id, i, _) = hr!(windowed(cpu, args[0]));
     let manual = args[1] == OAFALSE;
     if let Some(g) = graph(cpu, id) {
         g.manual_show = manual;
@@ -1652,7 +1673,7 @@ pub fn put_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let manual = graph(cpu, id).is_some_and(|g| g.manual_show);
     let value = if manual { OAFALSE } else { OATRUE };
     Some(put32(cpu, args[1], value).map_or_else(|e| e, |_| S_OK))
@@ -1662,7 +1683,7 @@ pub fn get_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn put_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, cmd) = (args[0], args[1]);
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         call(cpu, "ShowWindow", &[own, cmd], &[])?;
         Ok(S_OK)
@@ -1672,7 +1693,7 @@ pub fn put_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IVideoWindow::get_WindowState(this, out): hidden, minimized,
 /// maximized or shown.
 pub fn get_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let state = user32::user(cpu);
     let style = state.window(own).map_or(0, |w| w.style);
@@ -1690,7 +1711,7 @@ pub fn get_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::put_BackgroundPalette(this, on).
 pub fn put_background_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.background_palette = args[1] != OAFALSE;
     }
@@ -1698,7 +1719,7 @@ pub fn put_background_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_background_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let on = graph(cpu, id).is_some_and(|g| g.background_palette);
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
 }
@@ -1710,7 +1731,7 @@ pub fn put_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let on = user32::user(cpu).is_visible(own);
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
@@ -1723,7 +1744,7 @@ pub fn get_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn put_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, owner) = (args[0], args[1]);
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         if owner != 0 && !user32::user(cpu).is_window(owner) {
             return Err(E_INVALIDARG);
@@ -1742,7 +1763,7 @@ pub fn put_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::get_Owner(this, out): the window it is a child of.
 pub fn get_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let state = user32::user(cpu);
     let owner = state
@@ -1752,25 +1773,47 @@ pub fn get_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put32(cpu, args[1], owner).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IVideoWindow::put_MessageDrain(this, window): kept. The renderer's
-/// window gets no keyboard or mouse messages of its own to pass on.
+/// IVideoWindow::put_MessageDrain(this, window): the window that gets
+/// the renderer's window's keyboard and mouse messages (`drained`).
 pub fn put_message_drain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.drain = args[1];
     }
     Some(S_OK)
 }
 
+/// Whether the message, which came to the window `hwnd` from its queue,
+/// goes to the message drain of the graph `id`: a renderer's window
+/// posts these there and does nothing with them itself, full-screen or
+/// not (Windows 98 SE, cases H, I and J of
+/// fixtures/probe-dshow-full-screen).
+pub fn drained(cpu: &mut Cpu, id: u32, args: &[u32]) -> bool {
+    use user32::message as m;
+    let msg = args[1];
+    let input = matches!(
+        msg,
+        m::WM_KEYDOWN..=m::WM_SYSDEADCHAR
+            | m::WM_MOUSEMOVE..=m::WM_MBUTTONDBLCLK
+            | m::WM_NCMOUSEMOVE..=WM_NCMBUTTONDBLCLK
+    );
+    let drain = graph(cpu, id).map_or(0, |g| g.drain);
+    if !input || drain == 0 || m::in_send_message(cpu, &[]) == Some(1) {
+        return false;
+    }
+    m::post_message(cpu, &[drain, msg, args[2], args[3]]);
+    true
+}
+
 pub fn get_message_drain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let drain = graph(cpu, id).map_or(0, |g| g.drain);
     Some(put32(cpu, args[1], drain).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IVideoWindow::put_BorderColor and get_BorderColor: kept.
 pub fn put_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.border_color = args[1];
     }
@@ -1778,7 +1821,7 @@ pub fn put_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let color = graph(cpu, id).map_or(0, |g| g.border_color);
     Some(put32(cpu, args[1], color).map_or_else(|e| e, |_| S_OK))
 }
@@ -1796,19 +1839,27 @@ fn full_screen(cpu: &mut Cpu, id: u32) -> Option<FullScreen> {
     graph(cpu, id)?.full_screen.clone().filter(|s| s.on)
 }
 
+/// Whether the graph's video covers the screen in full-screen mode.
+pub fn covers_screen(cpu: &mut Cpu, id: u32) -> bool {
+    full_screen(cpu, id).is_some_and(|s| s.on)
+}
+
 /// IVideoWindow::put_FullScreenMode(this, on): the renderer's window
-/// covers the screen, as Wine's video renderer makes it: a top-level
-/// WS_POPUP window at the screen's top left corner, the size of the
-/// display mode, with the picture stretched over its client area.
-/// Turning it off gives the window back its style, owner, place and
-/// destination rectangle. S_FALSE when the mode is already as asked.
-/// The window's visibility stays as it is, so a window still hidden
-/// shows when the graph runs, as AutoShow shows it. It isn't activated:
-/// the program's window keeps the keyboard, which the renderer's window
-/// would pass on to the message drain. SetParent activates a top-level
-/// window it moves, so the window leaves its owner while it is still a
-/// child, as Wine's order of calls has it, and comes back to it once it
-/// is a child again. A window without an owner keeps its parent, the
+/// covers the screen, a top-level WS_POPUP window at its top left corner
+/// with the display mode's size, and the picture is stretched over its
+/// client area. The window shows at once, whatever AutoShow and
+/// put_Visible asked for, before the graph runs, and is active in the
+/// foreground: the keyboard's messages reach the program through the
+/// message drain (`drained`). The mouse pointer is hidden, and stays so
+/// when the mouse moves. Turning the mode off gives the window back its
+/// style, owner, place and destination rectangle, leaves it shown, and
+/// shows the pointer. So Windows 98 SE does it
+/// (fixtures/probe-dshow-full-screen). S_FALSE when the mode is already
+/// as asked.
+///
+/// SetParent activates a top-level window it moves, so the window leaves
+/// its owner while it is still a child, and comes back to it once it is
+/// a child again. A window without an owner keeps its parent, the
 /// desktop.
 pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, on) = (args[0], args[1] != OAFALSE);
@@ -1842,14 +1893,16 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if style & WS_CHILD != 0 {
                 call(cpu, "SetParent", &[own, 0], &[])?;
             }
-            let style = WS_POPUP | shown;
+            let style = WS_POPUP | WS_CLIPSIBLINGS | shown;
             call(cpu, "SetWindowLongA", &[own, GWL_STYLE, style], &[])?;
-            let args = [own, HWND_TOP, 0, 0, w as u32, h as u32, SWP_NOACTIVATE];
+            let args = [own, HWND_TOP, 0, 0, w as u32, h as u32, SWP_SHOWWINDOW];
             call(cpu, "SetWindowPos", &args, &[])?;
+            call(cpu, "SetForegroundWindow", &[own], &[])?;
             mci::device(cpu, i).video.dest = None;
             if let Some(s) = graph(cpu, id).and_then(|g| g.full_screen.as_mut()) {
                 s.on = true;
             }
+            user32::cursor::set(cpu, 0);
         } else {
             let Some(s) = saved else {
                 return Ok(S_FALSE);
@@ -1860,9 +1913,11 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 call(cpu, "SetParent", &[own, s.owner], &[])?;
             }
             let [x, y, w, h] = s.rect.map(|v| v as u32);
-            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+            let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW;
             call(cpu, "SetWindowPos", &[own, 0, x, y, w, h, flags], &[])?;
             mci::device(cpu, i).video.dest = s.dest;
+            let arrow = call(cpu, "LoadCursorA", &[0, IDC_ARROW], &[])?;
+            user32::cursor::set(cpu, arrow);
             if let Some(g) = graph(cpu, id) {
                 g.full_screen = None;
             }
@@ -1875,7 +1930,7 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn set_window_foreground(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         call(cpu, "SetForegroundWindow", &[own], &[])?;
         Ok(S_OK)
@@ -1886,14 +1941,14 @@ pub fn set_window_foreground(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// lparam): the renderer has nothing to do with the owner's palette and
 /// display changes.
 pub fn notify_owner_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(renderer(cpu, args[0]));
+    hr!(windowed(cpu, args[0]));
     Some(S_OK)
 }
 
 /// IVideoWindow::GetMinIdealImageSize and GetMaxIdealImageSize(this,
 /// width, height): the picture's own size.
 pub fn get_ideal_image_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, _, m) = hr!(renderer(cpu, args[0]));
+    let (_, _, m) = hr!(windowed(cpu, args[0]));
     hr!(put32(cpu, args[1], m.width));
     hr!(put32(cpu, args[2], m.height));
     Some(S_OK)
@@ -1901,7 +1956,7 @@ pub fn get_ideal_image_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::HideCursor and IsCursorHidden: kept.
 pub fn hide_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.cursor_hidden = args[1] != OAFALSE;
     }
@@ -1909,7 +1964,7 @@ pub fn hide_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn is_cursor_hidden(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let on = graph(cpu, id).is_some_and(|g| g.cursor_hidden);
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
 }
@@ -2258,6 +2313,10 @@ const ERROR_TEXTS: &[(u32, &str)] = &[
         "The operation cannot be performed at this time.",
     ),
     (VFW_E_NO_PALETTE_AVAILABLE, "No palette is available."),
+    (
+        VFW_E_IN_FULLSCREEN_MODE,
+        "This can't be done while the video covers the screen.",
+    ),
 ];
 
 fn error_text(hr: u32) -> Option<&'static str> {
@@ -2412,6 +2471,7 @@ mod tests {
             VFW_E_UNKNOWN_FILE_TYPE,
             VFW_E_NOT_STOPPED,
             VFW_E_WRONG_STATE,
+            VFW_E_IN_FULLSCREEN_MODE,
         ] {
             assert!(error_text(hr).is_some(), "{hr:08X}");
         }
