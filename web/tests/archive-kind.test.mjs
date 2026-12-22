@@ -93,10 +93,13 @@ test('a 7z is unpacked even in a tab that draws no frames', { timeout: 2000 }, a
       modified: () => NaN,
       take: () => new Uint8Array([7]),
       crc: () => -1,
+      folders: () => ['GAME/', 'GAME/SAVES/'],
       free() {},
     }),
   });
-  const files = await archiveFiles('game.zip', padded([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], 32));
+  const folders = [];
+  const files = await archiveFiles('game.zip', padded([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], 32), folders);
+  assert.deepEqual(folders, ['GAME/', 'GAME/SAVES/']);
   // The page's objects come from another realm: compare their fields.
   assert.equal(files.length, 1);
   const [{ path, data, time, date, crc }] = files;

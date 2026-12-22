@@ -26,7 +26,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use rust_dos::disk::dos_to_system_time;
+use rust_dos::cpu::Cpu;
+use rust_dos::disk::{MountOptions, dos_to_system_time};
 use rust_dos::hostfs::{self, Backend, Handle, Layer, Listed, Meta, Mode};
 
 /// Fetches a file's contents by its path in the index, or None if it
@@ -36,6 +37,11 @@ pub type Fetch = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
 /// The date a folder of the server's has: the one the drives held in
 /// memory give theirs, 1 January 2020.
 const FOLDER_DATE: u16 = 0x5021;
+
+/// The time every folder has (`FOLDER_DATE`).
+pub fn folder_date() -> SystemTime {
+    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH)
+}
 
 /// A path under a layer as the drives' maps key it: `/`-separated, in
 /// lower case, "" for the root.
@@ -95,7 +101,7 @@ impl Server {
     /// and the empty folders `dirs` make. A path listed twice, in any
     /// case, is the first one.
     pub fn new(files: Vec<(String, u64, (u16, u16))>, dirs: Vec<String>, fetch: Fetch) -> Server {
-        let folder_time = dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH);
+        let folder_time = folder_date();
         let mut server = Server {
             files: BTreeMap::new(),
             folders: BTreeMap::from([(String::new(), Vec::new())]),
@@ -215,6 +221,7 @@ impl Backend for Server {
         let file = self.files.get(&key(path)).ok_or_else(not_found)?;
         Ok(Box::new(Bytes {
             data: self.data(file)?,
+            modified: file.modified,
             pos: 0,
         }))
     }
@@ -298,6 +305,7 @@ impl Backend for Server {
 /// A file of the server's, opened to read.
 struct Bytes {
     data: Arc<[u8]>,
+    modified: SystemTime,
     pos: u64,
 }
 
@@ -335,6 +343,12 @@ impl Handle for Bytes {
 
     fn set_len(&mut self, _len: u64) -> io::Result<()> {
         Err(read_only())
+    }
+
+    /// The date in the index, which a drive mounted `-ro` gives a program
+    /// from here: without an overlay, nothing else has it.
+    fn modified(&mut self) -> Option<SystemTime> {
+        Some(self.modified)
     }
 }
 
@@ -575,8 +589,7 @@ impl Backend for Upper {
     /// The same time for every folder, as the server's have: all the
     /// changes here are the guest's, which the drives see at once.
     fn folder_time(&self, path: &Path) -> Option<SystemTime> {
-        self.is_folder(&key(path))
-            .then(|| dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH))
+        self.is_folder(&key(path)).then(folder_date)
     }
 
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>> {
@@ -618,9 +631,7 @@ impl Backend for Upper {
             return Ok(Meta {
                 is_dir: true,
                 len: 0,
-                modified: Some(
-                    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH),
-                ),
+                modified: Some(folder_date()),
                 readonly: false,
             });
         }
@@ -837,14 +848,15 @@ impl Handle for Open {
     }
 }
 
-/// A server directory's drive: its two layers, which live as long as the
-/// drive.
+/// A server directory's drive, or an archive's folder drive
+/// (`ArchiveDrives`): its two layers, which live as long as the drive.
 pub struct DirDrive {
     /// What the page keeps the drive's changes by: the directory's
-    /// address.
+    /// address, or the archive's with the folder's path.
     pub scope: String,
-    /// The drive's label.
-    pub label: String,
+    /// What the drive is mounted with (its label, a `[drives]` line's
+    /// type and options), but for the layers.
+    pub opts: MountOptions,
     pub server: Arc<Server>,
     pub upper: Arc<Upper>,
     pub lower_layer: Layer,
@@ -865,12 +877,26 @@ impl DirDrive {
         let upper = Arc::new(upper);
         DirDrive {
             scope: scope.to_string(),
-            label: String::new(),
+            opts: MountOptions::default(),
             lower_layer: hostfs::add_layer(server.clone()),
             upper_layer: hostfs::add_layer(upper.clone()),
             server,
             upper,
         }
+    }
+
+    /// Mount the layers as the drive `drive`: the files below, the
+    /// changes over them, and not shared with a booted system as a disk.
+    pub fn mount(&self, cpu: &mut Cpu, drive: u8) -> Result<(), String> {
+        let opts = MountOptions {
+            overlay: Some(self.upper_layer.root().to_path_buf()),
+            share: Some(false),
+            ..self.opts.clone()
+        };
+        cpu.bus
+            .mount_drive(drive, self.lower_layer.root(), opts, true)?;
+        cpu.bus.sync_drive_bda();
+        Ok(())
     }
 }
 

@@ -78,7 +78,7 @@ function page({ store = true, restarts = true, session = new Session() } = {}) {
     archiveSettings,
     visitId,
     location: { href: 'http://x/' },
-    zipFiles: async () => did.files,
+    zipFiles: async () => ({ files: did.files, folders: [] }),
     MANIFEST,
     // The names in the dropped archive's directory.
     zipNames: () => (did.files ?? []).map((file) => file.path),
@@ -86,7 +86,7 @@ function page({ store = true, restarts = true, session = new Session() } = {}) {
     store: store && {
       keepDropped: async (record) => did.push(['keep', record && [record.address, ...record.archives.map((a) => a.name), ...record.images.map((i) => i.name)]]),
     },
-    mountArchiveDrives: (zip, text) => {
+    mountArchiveInTurn: (zip, text) => {
       did.push(['mount', zip.name, text]);
       return [];
     },
