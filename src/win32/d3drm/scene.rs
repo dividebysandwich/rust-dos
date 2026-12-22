@@ -15,7 +15,6 @@ use super::{
     material, pick, viewport, visual,
 };
 use crate::savestate::Since;
-use crate::win32::with_process;
 
 pub(in crate::win32) const SAVED: u16 = 217;
 /// Meshes, textures and what drawing them keeps are saved from here on.
@@ -143,8 +142,12 @@ crate::state_fields!(View {
 });
 crate::state_fields!(Array { refs, items });
 
+/// Run `f` with the running process's scenes. A Render does this several
+/// times for each frame and visual of its scene, so it takes them where
+/// they are: `with_process` moves the whole process out and back.
 pub(super) fn state<T>(cpu: &mut Cpu, f: impl FnOnce(&mut State) -> T) -> T {
-    with_process(cpu, |p, _| f(&mut p.d3drm))
+    let win32 = &mut cpu.bus.win32;
+    f(&mut win32.processes[win32.running].d3drm)
 }
 
 pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T) -> T {
