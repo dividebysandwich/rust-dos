@@ -281,15 +281,19 @@ static void limits_of(char *name, HWND h, HWND edit, UINT msg)
     int i;
     line(" %s: window=%d, limit at first=%d", name, h != 0, SendMessageA(edit, EM_GETLIMITTEXT, 0, 0));
     for (i = 0; h && i < 10; i++) {
-        SendMessageA(h, msg, in[i], 0);
+        SendMessageA(h, msg, msg == EM_EXLIMITTEXT ? 0 : in[i], in[i]);
         line("  %d gives %d", in[i], SendMessageA(edit, EM_GETLIMITTEXT, 0, 0));
     }
 }
 static void text_limits(void)
 {
-    static char *class[] = {"EDIT", "EDIT", "COMBOBOX", "RICHEDIT", "RichEdit20A"};
-    static char *name[] = {"EDIT", "EDIT with more lines", "COMBOBOX", "RICHEDIT", "RichEdit20A"};
-    static DWORD style[] = {0, ES_MULTILINE, CBS_DROPDOWN, ES_MULTILINE, ES_MULTILINE};
+    static char *class[] = {"EDIT", "EDIT", "COMBOBOX", "RICHEDIT", "RichEdit20A", "RICHEDIT",
+                            "RichEdit20A", "RICHEDIT", "RichEdit20A"};
+    static char *name[] = {"EDIT", "EDIT with more lines", "COMBOBOX", "RICHEDIT", "RichEdit20A",
+                           "RICHEDIT with one line", "RichEdit20A with one line",
+                           "RICHEDIT, EM_EXLIMITTEXT", "RichEdit20A, EM_EXLIMITTEXT"};
+    static DWORD style[] = {0, ES_MULTILINE, CBS_DROPDOWN, ES_MULTILINE, ES_MULTILINE, 0, 0,
+                            ES_MULTILINE, ES_MULTILINE};
     static char words[] = "some words to select";
     CHARRANGE range;
     HWND h, edit;
@@ -297,11 +301,11 @@ static void text_limits(void)
     line("EM_LIMITTEXT");
     LoadLibraryA("RICHED32.DLL");
     LoadLibraryA("RICHED20.DLL");
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 9; i++) {
         h = CreateWindowExA(0, class[i], "", WS_CHILD | style[i], 0, 0, 100, 60, top, (HMENU)1009, 0, 0);
         edit = i == 2 ? GetWindow(h, GW_CHILD) : h;
-        limits_of(name[i], h, edit, i == 2 ? CB_LIMITTEXT : EM_LIMITTEXT);
-        for (k = 0; i > 2 && k < 3; k++) {
+        limits_of(name[i], h, edit, i == 2 ? CB_LIMITTEXT : i > 6 ? EM_EXLIMITTEXT : EM_LIMITTEXT);
+        for (k = 0; i > 2 && i < 7 && k < 3; k++) {
             SetWindowTextA(h, words);
             range.cpMin = k == 1 ? 0 : 2;
             range.cpMax = k == 0 ? 5 : k == 1 ? -1 : 99;
@@ -617,6 +621,18 @@ static void dialogs(void)
         line("  flags=%x result=%d", dialog[10], dialog[12]);
         line("  Create=%d m_hWnd=%d first=%d now=%d visible=%d", i, dialog[8] != 0,
              made != 0, !!IsWindow(made), !!IsWindowVisible(made));
+        for (i = 0; k == 0 && i < 3; i++) {
+            MSG m;
+            int nulls = 0;
+            if (i == 0)
+                call0(4853, dialog);
+            else
+                call1(2645, dialog, i == 1 ? 9 : 5);
+            while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE) && m.message != WM_PAINT)
+                nulls += m.message == WM_NULL && m.hwnd == made;
+            line("  %s: flags=%x result=%d window=%d WM_NULL=%d", i == 0 ? "OnOK (4853)" : "EndDialog",
+                 dialog[10], dialog[12], !!IsWindow(made), nulls);
+        }
         call0(641, dialog);
         line("  after the destructor: window=%d", !!IsWindow(made));
     }

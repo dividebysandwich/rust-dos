@@ -264,6 +264,56 @@ EM_LIMITTEXT
   EM_EXSETSEL 2 to 5=0
   EM_EXSETSEL 0 to -1=0
   EM_EXSETSEL 2 to 99=0
+ RICHEDIT with one line: window=1, limit at first=32767
+  0 gives 65536
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65536
+  100000 gives 100000
+  2147483647 gives 2147483647
+  -1 gives -1
+  EM_EXSETSEL 2 to 5=5
+  EM_EXSETSEL 0 to -1=22
+  EM_EXSETSEL 2 to 99=22
+ RichEdit20A with one line: window=1, limit at first=32767
+  0 gives 65536
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65536
+  100000 gives 100000
+  2147483647 gives 2147483647
+  -1 gives -1
+  EM_EXSETSEL 2 to 5=0
+  EM_EXSETSEL 0 to -1=0
+  EM_EXSETSEL 2 to 99=0
+ RICHEDIT, EM_EXLIMITTEXT: window=1, limit at first=32767
+  0 gives 65536
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65536
+  100000 gives 100000
+  2147483647 gives 2147483647
+  -1 gives -1
+ RichEdit20A, EM_EXLIMITTEXT: window=1, limit at first=32767
+  0 gives 65536
+  1 gives 1
+  32766 gives 32766
+  32767 gives 32767
+  40000 gives 40000
+  65535 gives 65535
+  65536 gives 65536
+  100000 gives 100000
+  2147483647 gives 2147483647
+  -1 gives -1
 DDV_MinMaxInt (2294) from 5 to 10, saving
   4
    box type=30 help=f112 empty=0 holds 3=0 10=1, focus one=0 two=1
@@ -381,6 +431,9 @@ CDialog::Create (2086)
   OnInitDialog=1 reached=2 m_hWnd=1 window=1 flags=10 result=-1
   flags=10 result=-1
   Create=1 m_hWnd=1 first=1 now=1 visible=0
+  OnOK (4853): flags=0 result=1 window=1 WM_NULL=2
+  EndDialog: flags=0 result=1 window=1 WM_NULL=1
+  EndDialog: flags=0 result=1 window=1 WM_NULL=1
   after the destructor: window=0
  a control that isn't there
    box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=0

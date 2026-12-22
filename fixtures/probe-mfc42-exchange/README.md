@@ -16,8 +16,8 @@ its own. It logs:
   CDataExchange;
 - controls that aren't there, also when CDialog::OnInitDialog (4710)
   loads a modal dialog or one from CDialog::Create (2086);
-- the limits that EM_LIMITTEXT and CB_LIMITTEXT leave in edit controls, a
-  combo box and rich edit controls of both versions;
+- the limits that EM_LIMITTEXT, CB_LIMITTEXT and EM_EXLIMITTEXT leave in
+  edit controls, a combo box and rich edit controls of both versions;
 - CRichEditCtrl's Create (2111), SetSel (6134), SetSelectionCharFormat
   (6136), SetParaFormat (6070) and destructor (781), with the messages
   that reach the control.
@@ -65,6 +65,10 @@ Windows 98 SE in 86Box. They differ in the version line only.
   When that happens in CDialog::OnInitDialog, it returns 0 and a modal
   dialog closes with -1. CDialog::Create destroys the window and returns 0,
   as it does when OnInitDialog calls EndDialog.
+- **CDialog::Create** sets the flag 10h (offset 40) and the result -1
+  (offset 48), as DoModal does. The first OnOK or EndDialog clears the
+  flag, sets the result and posts one more WM_NULL. Later ones leave the
+  result.
 - **CRichEditCtrl::Create** loads RICHED32.DLL and makes a RICHEDIT window
   with the style as it is given. It works without a parent.
 - **SetSel** sends EM_EXSETSEL, which answers with the selection's end, or

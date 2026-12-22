@@ -1494,7 +1494,11 @@ fn finish_modal(cpu: &mut Cpu, obj: u32, result: u32) -> u32 {
     let window = hwnd(cpu, obj);
     let at = obj.wrapping_add(40);
     let flags = get(cpu, at);
-    put(cpu, obj.wrapping_add(48), result);
+    // Once a dialog from Create has ended, its result stays
+    // (fixtures/probe-mfc42-exchange).
+    if flags & (MODAL_LOOP | CONTINUE_MODAL) != 0 {
+        put(cpu, obj.wrapping_add(48), result);
+    }
     if flags & CONTINUE_MODAL != 0 {
         put(cpu, at, flags & !CONTINUE_MODAL);
         user32::message::post_message(cpu, &[window, 0, 0, 0]);
