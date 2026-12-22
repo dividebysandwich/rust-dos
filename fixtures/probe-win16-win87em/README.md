@@ -68,8 +68,8 @@ rust-dos's x87 doesn't raise unmasked exceptions yet (#914).
 
 The unit test `fp_math_does_what_windows_98_s_win87em_does` replays each
 call from the state before it. CX after most functions, function 0's DX
-and function 3's AX keep what the program had there. It doesn't load a control word with WIN87EM, and a
-task starts with 027Fh (#4994).
+and function 3's AX keep what the program had there. rust-dos doesn't load
+a control word with WIN87EM, and a task starts with 027Fh (#4994).
 
 Run on rust-dos, the probe differs from Windows 98 SE in two more ways,
 both in the x87 and outside `__fpMath` (#5001). After its own FLDCW of
