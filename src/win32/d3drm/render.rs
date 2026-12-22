@@ -182,9 +182,12 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let saved = begin(cpu, &view);
+    let mut unsent = None;
     for shown in &shown {
         if let Some(texture) = scene::state(cpu, |s| s.textures.get(&shown.mesh).cloned()) {
-            draw_decal(cpu, &view, shown, &texture);
+            if draw_decal(cpu, &view, shown, &texture) {
+                unsent = None;
+            }
             continue;
         }
         // The group is out of its mesh while it is drawn, which saves a
@@ -199,8 +202,16 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         let mut group = Group::default();
         swap(cpu, &mut group);
-        draw_group(cpu, &view, &lamps, shown, &group);
+        match draw_group(cpu, &view, &lamps, shown, &group) {
+            Sent::Drawn => unsent = None,
+            Sent::Hidden(look) => unsent = Some(look),
+            Sent::Empty => {}
+        }
         swap(cpu, &mut group);
+    }
+    // The last group leaves its states on the device, drawn or not.
+    if let Some(look) = unsent {
+        prepare(cpu, &view, &look);
     }
     end(cpu, &view, saved);
     Some(0)
@@ -369,7 +380,17 @@ const LIGHT_ON: u32 = 8;
 const FILL: u32 = 0x1c0;
 const SHADE: u32 = 7;
 
-fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: &Group) {
+/// What became of a group.
+enum Sent {
+    Drawn,
+    /// None of it is in the view: nothing was lit or drawn, and the device
+    /// doesn't have these states yet.
+    Hidden(Look),
+    /// It has no triangles, so it sets no states.
+    Empty,
+}
+
+fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: &Group) -> Sent {
     let Shown {
         place,
         color,
@@ -380,31 +401,45 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
     let lit = group.quality & LIGHT_ON != 0;
     let base = [16, 8, 0].map(|shift| (color >> shift & 0xff) as f32);
     let material = shown.material.as_ref().filter(|_| lit);
+    let order = triangles(group);
+    if order.is_empty() {
+        return Sent::Empty;
+    }
+    let look = Look {
+        surface: *surface,
+        // Mode 0 draws every group solid. The others blend one by its
+        // alpha.
+        through: view.mode != 0 && color >> 24 != 0xff,
+        mapping: group.mapping,
+        quality: group.quality,
+        gloss: material.is_some(),
+    };
+    if hidden(view, place, &group.vertices) && skip(cpu, view, group.vertices.len()) {
+        if look.gloss {
+            shines(cpu, view);
+        }
+        return Sent::Hidden(look);
+    }
     let under = material.and_then(Material::ambient);
     let under = under.map_or(base, |color| color.map(|c| 255.0 * c));
     let glow = material.map_or([0.0; 3], |m| m.emissive.map(glow));
     let origin = [place[12], place[13], place[14]];
+    let to_eye = normal(sub(view.eye, origin));
+    let lamps: Vec<Beam> = lamps.iter().map(|l| Beam::of(l, origin, to_eye)).collect();
+    let axes = axes(place);
     let vertices: Vec<Vertex> = group
         .vertices
         .iter()
         .map(|v| {
             let v = v.map(f32::from_bits);
             let at = frame::transform::moved([v[0], v[1], v[2]], place);
-            let normal_there = turned([v[3], v[4], v[5]], place);
+            let normal_there = turned([v[3], v[4], v[5]], &axes);
             let light = if lit {
-                shine(lamps, at, normal_there, origin)
+                shine(&lamps, at, normal_there)
             } else {
                 [[0.0; 3]; 2]
             };
-            let gloss = material.map(|m| {
-                let there = Spot {
-                    at,
-                    normal: normal_there,
-                    origin,
-                    eye: view.eye,
-                };
-                highlight(lamps, &there, place, m)
-            });
+            let gloss = material.map(|m| highlight(&lamps, at, normal_there, place, m));
             let mut tex = [[0.0; 4]; 8];
             tex[0] = [v[6], v[7], 0.0, 1.0];
             let [ambient, light] = light;
@@ -428,17 +463,74 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
             }
         })
         .collect();
-    let order = triangles(group);
-    // Mode 0 draws every group solid. The others blend one by its alpha.
-    let through = view.mode != 0 && color >> 24 != 0xff;
-    let look = Look {
-        surface: *surface,
-        through,
-        mapping: group.mapping,
-        quality: group.quality,
-        gloss: material.is_some(),
-    };
     send(cpu, view, &vertices, &order, look);
+    Sent::Drawn
+}
+
+/// Whether every one of a group's vertices is outside the same plane of the
+/// view, so that Direct3D would draw none of its triangles. The corners of
+/// the box around them decide. One that is close to a plane counts as
+/// inside, since the vertices take another way to the clip space.
+fn hidden(view: &View, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
+    let mut least = [f32::INFINITY; 3];
+    let mut most = [f32::NEG_INFINITY; 3];
+    for v in vertices {
+        for i in 0..3 {
+            let c = f32::from_bits(v[i]);
+            if !c.is_finite() {
+                return false;
+            }
+            least[i] = least[i].min(c);
+            most[i] = most[i].max(c);
+        }
+    }
+    let mut outside = [true; 6];
+    for corner in 0..8 {
+        let at = std::array::from_fn(|i| match corner >> i & 1 {
+            0 => least[i],
+            _ => most[i],
+        });
+        let at = frame::transform::moved(at, place);
+        let seen = through([at[0], at[1], at[2], 1.0], &view.view);
+        let [x, y, z, w] = through(seen, &view.projection);
+        let slack = 1e-3 * (1.0 + x.abs().max(y.abs()).max(z.abs()).max(w.abs()));
+        let inside = [w + x, w - x, w + y, w - y, z, w - z];
+        for (outside, inside) in outside.iter_mut().zip(inside) {
+            // False for a NaN too.
+            *outside &= inside < -slack;
+        }
+    }
+    outside.contains(&true)
+}
+
+/// A point times a matrix.
+fn through(p: [f32; 4], m: &Matrix) -> [f32; 4] {
+    std::array::from_fn(|c| (0..4).map(|r| p[r] * m[4 * r + c]).sum())
+}
+
+/// Leave out the `count` vertices of a hidden group, which Direct3D still
+/// counts. False when the program asked for the clip status, which wants
+/// where each of them is.
+fn skip(cpu: &mut Cpu, view: &View, count: usize) -> bool {
+    let Some(d) = d3d::get(cpu, view.device) else {
+        return false;
+    };
+    if d.keeps_clip_status() {
+        return false;
+    }
+    d.stats[4] = d.stats[4].wrapping_add(count as u32);
+    true
+}
+
+/// A group with a material is in the scene: the device adds highlights from
+/// here on.
+fn shines(cpu: &mut Cpu, view: &View) {
+    set_state(cpu, view.device, d3d::RS_SPECULARENABLE, 1);
+    scene::state(cpu, |s| {
+        if !s.shone.contains(&view.wrapper) {
+            s.shone.push(view.wrapper);
+        }
+    });
 }
 
 /// How triangles are drawn.
@@ -456,9 +548,26 @@ struct Look {
 /// Draw triangles whose vertices are in the space that the device's view
 /// matrix takes.
 fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Look) {
-    if order.is_empty() {
-        return;
+    prepare(cpu, view, &look);
+    if let Some(d) = d3d::get(cpu, view.device) {
+        d.transforms[1] = IDENTITY;
     }
+    let mut format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
+    if look.gloss {
+        format |= pipeline::FVF_SPECULAR;
+    }
+    let Some(layout) = pipeline::Layout::of(format) else {
+        return;
+    };
+    let kind = pipeline::TRIANGLELIST;
+    // As DrawPrimitive of an IDirect3DDevice3 does it: a group without
+    // perspective correction is cut at the viewport's edges, which
+    // shade-win98se.txt ("tilted, mapping 0") has too.
+    let _ = draw::draw(cpu, view.device, 3, &layout, kind, vertices, Some(order), 0);
+}
+
+/// Give the device the texture and the states of a group.
+fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     states::set_stage_texture(cpu, view.device, 0, look.surface);
     // D3DRMTEXTUREQUALITY as D3DTEXTUREFILTER.
     let filter = view.quality.min(5) + 1;
@@ -482,33 +591,13 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
         set_state(cpu, view.device, state, value);
     }
     if look.gloss {
-        set_state(cpu, view.device, d3d::RS_SPECULARENABLE, 1);
-        scene::state(cpu, |s| {
-            if !s.shone.contains(&view.wrapper) {
-                s.shone.push(view.wrapper);
-            }
-        });
+        shines(cpu, view);
     }
     if matches!(filter, 4 | 6) {
         // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
         let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
         states::set(cpu, view.device, linear);
     }
-    if let Some(d) = d3d::get(cpu, view.device) {
-        d.transforms[1] = IDENTITY;
-    }
-    let mut format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
-    if look.gloss {
-        format |= pipeline::FVF_SPECULAR;
-    }
-    let Some(layout) = pipeline::Layout::of(format) else {
-        return;
-    };
-    let kind = pipeline::TRIANGLELIST;
-    // As DrawPrimitive of an IDirect3DDevice3 does it: a group without
-    // perspective correction is cut at the viewport's edges, which
-    // shade-win98se.txt ("tilted, mapping 0") has too.
-    let _ = draw::draw(cpu, view.device, 3, &layout, kind, vertices, Some(order), 0);
 }
 
 /// D3DRMMAP_PERSPCORRECT.
@@ -519,9 +608,11 @@ const PERSPECTIVE: u32 = 4;
 /// place. The size counts in the scene, or in pixels without
 /// SetDecalScale. The log can't tell whether pixels are of that size or of
 /// the image's, and has no decal on a turned frame.
-fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
+///
+/// False without a surface, when it sets no states.
+fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> bool {
     if shown.surface == 0 {
-        return;
+        return false;
     }
     let place = &shown.place;
     let at = frame::transform::moved([place[12], place[13], place[14]], &view.view);
@@ -562,6 +653,7 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     };
     send(cpu, view, &vertices, &[0, 1, 2, 0, 2, 3], look);
     set_view(cpu, view.view);
+    true
 }
 
 /// A channel of a lit color, which every one of the logs agrees with.
@@ -635,10 +727,13 @@ fn normal(v: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// A normal of the frame in the scene. Its length counts, the frame's
-/// scale doesn't.
-fn turned(n: [f32; 3], place: &Matrix) -> [f32; 3] {
-    let axes = [0, 4, 8].map(|i| normal([place[i], place[i + 1], place[i + 2]]));
+/// A frame's axes in the scene, without its scale.
+fn axes(place: &Matrix) -> [[f32; 3]; 3] {
+    [0, 4, 8].map(|i| normal([place[i], place[i + 1], place[i + 2]]))
+}
+
+/// A normal of the frame with these axes in the scene. Its length counts.
+fn turned(n: [f32; 3], axes: &[[f32; 3]; 3]) -> [f32; 3] {
     std::array::from_fn(|c| n[0] * axes[0][c] + n[1] * axes[1][c] + n[2] * axes[2][c])
 }
 
@@ -656,52 +751,60 @@ fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
     }
 }
 
+/// A light as the frame at `origin` has it, the same for each vertex of a
+/// group.
+struct Beam<'a> {
+    lamp: &'a Lamp,
+    /// The way from the frame's place to the light.
+    to_light: [f32; 3],
+    /// Halfway between that and the way to the camera.
+    middle: [f32; 3],
+}
+
+impl Beam<'_> {
+    fn of(lamp: &Lamp, origin: [f32; 3], to_eye: [f32; 3]) -> Beam<'_> {
+        let to_light = match lamp.kind {
+            DIRECTIONAL => lamp.direction.map(|c| -c),
+            _ => normal(sub(lamp.position, origin)),
+        };
+        let middle = normal(std::array::from_fn(|i| to_light[i] + to_eye[i]));
+        Beam {
+            lamp,
+            to_light,
+            middle,
+        }
+    }
+}
+
 /// How much of each channel the ambient lights give a vertex, and how much
 /// the others do. The ambient ones give 1 at most together, the others add
 /// up past it: ten point lights turn a group of a tenth of white nearly
-/// white (shine-win98se.txt, "diffuse alone"). The vertex belongs to a
-/// frame at `origin`: a parallel point light shines on all of it the way
-/// from the light to there, and not at all when it is there itself.
-fn shine(
-    lamps: &[Lamp],
-    at: [f32; 3],
-    normal_there: [f32; 3],
-    origin: [f32; 3],
-) -> [[f32; 3]; 2] {
+/// white (shine-win98se.txt, "diffuse alone"). A parallel point light
+/// shines on all of a group the way from the light to its frame's place,
+/// and not at all when it is there itself.
+fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3]) -> [[f32; 3]; 2] {
     let mut sum = [0.0f32; 3];
     let mut ambient = [0.0f32; 3];
-    for lamp in lamps {
+    for beam in lamps {
+        let lamp = beam.lamp;
         let sum = match lamp.kind {
             AMBIENT => &mut ambient,
             _ => &mut sum,
         };
-        let to = match lamp.kind {
-            POINT | SPOT => at,
-            _ => origin,
-        };
-        let away = std::array::from_fn(|i| lamp.position[i] - to[i]);
-        let to_light = normal(away);
         let amount = match lamp.kind {
             AMBIENT => 1.0,
-            POINT => dot(normal_there, to_light),
-            SPOT => dot(normal_there, to_light) * cone(-dot(lamp.direction, to_light), lamp.cone),
-            DIRECTIONAL => -dot(normal_there, lamp.direction),
-            _ => dot(normal_there, to_light),
+            POINT => dot(normal_there, normal(sub(lamp.position, at))),
+            SPOT => {
+                let to_light = normal(sub(lamp.position, at));
+                dot(normal_there, to_light) * cone(-dot(lamp.direction, to_light), lamp.cone)
+            }
+            _ => dot(normal_there, beam.to_light),
         };
         for (sum, color) in sum.iter_mut().zip(lamp.color) {
             *sum += color * amount.max(0.0);
         }
     }
     [ambient.map(|v| v.min(1.0)), sum]
-}
-
-/// A vertex in the scene: its place, its normal, its frame's place and the
-/// camera's.
-struct Spot {
-    at: [f32; 3],
-    normal: [f32; 3],
-    origin: [f32; 3],
-    eye: [f32; 3],
 }
 
 /// The highlight that a material gives a vertex. The two directions, to
@@ -712,32 +815,35 @@ struct Spot {
 /// This gives each pixel of shine-win98se.txt's lines without attenuation,
 /// which no call can set yet. A spot light's cone is a choice: the log has
 /// it only where it is whole.
-fn highlight(lamps: &[Lamp], there: &Spot, place: &Matrix, material: &Material) -> [f32; 3] {
+fn highlight(
+    lamps: &[Beam],
+    at: [f32; 3],
+    normal_there: [f32; 3],
+    place: &Matrix,
+    material: &Material,
+) -> [f32; 3] {
     let mut sum = [0.0f32; 3];
     if material.power <= 0.0 {
         return sum;
     }
-    let to_eye = normal(sub(there.eye, there.origin));
-    for lamp in lamps {
-        let to_light = match lamp.kind {
-            AMBIENT => continue,
-            DIRECTIONAL => lamp.direction.map(|c| -c),
-            _ => normal(sub(lamp.position, there.origin)),
-        };
+    for beam in lamps {
+        let lamp = beam.lamp;
+        if lamp.kind == AMBIENT {
+            continue;
+        }
         // One behind the face gives none (cases-win98se.txt, "behind the
         // square"), though the middle can still face it. The logs can't
         // tell the way from the frame's place from the vertex's own.
-        if dot(there.normal, to_light) <= 0.0 {
+        if dot(normal_there, beam.to_light) <= 0.0 {
             continue;
         }
-        let middle = normal(std::array::from_fn(|i| to_light[i] + to_eye[i]));
-        let facing = dot(there.normal, middle);
+        let facing = dot(normal_there, beam.middle);
         if facing <= 0.0 {
             continue;
         }
         let mut amount = facing.powf(material.power);
         if matches!(lamp.kind, POINT | SPOT) {
-            let away = sub(lamp.position, there.at);
+            let away = sub(lamp.position, at);
             let own = inverse(away, place);
             let distance = dot(own, own).sqrt();
             if distance == 0.0 {
@@ -1124,7 +1230,7 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
 #[cfg(test)]
 mod tests {
     use super::super::light::step;
-    use super::{channel, cone};
+    use super::{IDENTITY, Matrix, View, channel, cone, hidden};
 
     /// The Voodoo3 cuts a color to 5, 6 and 5 bits, so its pixels leave
     /// four values at most for green. These are in more-win98se.txt
@@ -1155,5 +1261,67 @@ mod tests {
             let lit = channel(255.0 * cosine * cone(cosine, angles));
             assert_eq!(lit & !3, green, "{half} {angles:?}");
         }
+    }
+
+    /// A camera at the origin that sees 90 degrees along z, from 1 to 100.
+    fn view() -> View {
+        let mut projection = [0.0; 16];
+        projection[0] = 1.0;
+        projection[5] = 1.0;
+        projection[10] = 100.0 / 99.0;
+        projection[11] = 1.0;
+        projection[14] = -100.0 / 99.0;
+        View {
+            device: 0,
+            wrapper: 0,
+            quality: 0,
+            mode: 0,
+            area: [0, 0, 160, 80],
+            eye: [0.0; 3],
+            view: IDENTITY,
+            projection,
+        }
+    }
+
+    fn at(x: f32, y: f32, z: f32) -> Matrix {
+        let mut place = IDENTITY;
+        place[12..15].copy_from_slice(&[x, y, z]);
+        place
+    }
+
+    /// Two vertices, one unit to each side of the frame.
+    fn pair() -> [[u32; 9]; 2] {
+        [-1f32, 1.0].map(|x| [x.to_bits(), 0, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    // A group left out wrongly would be missing from the picture.
+    #[test]
+    fn only_a_group_outside_one_plane_is_hidden() {
+        let view = view();
+        let hides = |x, y, z| hidden(&view, &at(x, y, z), &pair());
+        assert!(!hides(0.0, 0.0, 10.0));
+        // One end is in the view, or on its edge.
+        assert!(!hides(10.5, 0.0, 10.0));
+        assert!(!hides(11.0, 0.0, 10.0));
+        assert!(hides(12.0, 0.0, 10.0));
+        assert!(hides(-12.0, 0.0, 10.0));
+        assert!(hides(0.0, 11.0, 10.0));
+        assert!(hides(0.0, -11.0, 10.0));
+        assert!(hides(0.0, 0.0, 0.5));
+        assert!(hides(0.0, 0.0, -10.0));
+        assert!(hides(0.0, 0.0, 101.0));
+        // Outside on both sides, with the view between them.
+        let wide = pair().map(|mut v| {
+            v[0] = (50.0 * f32::from_bits(v[0])).to_bits();
+            v
+        });
+        assert!(!hidden(&view, &at(0.0, 0.0, 10.0), &wide));
+    }
+
+    #[test]
+    fn a_group_with_a_vertex_that_is_no_number_is_not_hidden() {
+        let mut vertices = pair();
+        vertices[0][1] = f32::NAN.to_bits();
+        assert!(!hidden(&view(), &at(50.0, 0.0, 10.0), &vertices));
     }
 }
