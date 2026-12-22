@@ -450,12 +450,16 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         state(cpu).surface(id)?;
         Some(id)
     };
+    // A stage whose COLOROP is DISABLE does nothing, ALPHAOP included,
+    // so the texture bound to it isn't drawn. Croc 2 draws its plain
+    // coloured triangles so (fixtures/probe-d3d-stage-disable).
     let uses_texture = |stage: u32| {
-        let op = d.stage(stage, TSS_COLOROP);
+        if d.stage(stage, TSS_COLOROP) == TOP_DISABLE {
+            return false;
+        }
         let aop = d.stage(stage, TSS_ALPHAOP);
-        let color = op != TOP_DISABLE
-            && (d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
-                || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE);
+        let color = d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
+            || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE;
         let alpha = aop != TOP_DISABLE
             && (d.stage(stage, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
                 || d.stage(stage, TSS_ALPHAARG2) & 0xF == TA_TEXTURE);
@@ -762,6 +766,11 @@ fn fbi_combine(
             let arg = if op == TOP_SELECTARG1 { a1 } else { a2 };
             return (scale, COMBINE_FACTOR_ONE, it, other_of(arg));
         }
+        if op == TOP_DISABLE {
+            // An ALPHAOP of DISABLE leaves the diffuse alpha, whatever its
+            // arguments are (fixtures/probe-d3d-stage-disable).
+            return (scale, COMBINE_FACTOR_ONE, it, other_it);
+        }
         if !any_texture {
             if (arg_is_factor(a1) || arg_is_factor(a2))
                 && matches!(op, TOP_MODULATE | TOP_ADD | TOP_SUBTRACT)
@@ -815,7 +824,10 @@ fn fbi_combine(
         }
     };
     let (a1, a2) = (d.stage(0, TSS_COLORARG1), d.stage(0, TSS_COLORARG2));
-    let alpha_op = if diffuse_alpha {
+    let alpha_op = if d.stage(0, TSS_COLOROP) == TOP_DISABLE {
+        // The whole stage is off: the diffuse color and alpha.
+        TOP_DISABLE
+    } else if diffuse_alpha {
         TOP_SELECTARG2
     } else {
         d.stage(0, TSS_ALPHAOP)

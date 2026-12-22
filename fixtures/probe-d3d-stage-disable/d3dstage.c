@@ -1,0 +1,274 @@
+/* D3DSTAGE.EXE: what a texture stage 0 whose COLOROP is DISABLE draws on
+   Windows 98 SE while a texture is bound to it and ALPHAOP names the
+   texture, next to the other colour and alpha operations, with a texture
+   and with none. It draws through IDirect3DDevice3 on the RGB device and
+   the HAL, into a 16-bit surface (in video memory for a
+   HAL), and writes the colour in the middle of the surface, with
+   blending off and with SRCALPHA and INVSRCALPHA, which shows the
+   alpha. Writes C:\PRB\D3DSTAGE.TXT. Built without the C runtime
+   (build.cmd). */
+#define COBJMACROS
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <ddraw.h>
+#include <d3d.h>
+
+int _fltused;
+static HANDLE log;
+static IDirectDraw *dd;
+
+static void put(const char *fmt, ...)
+{
+    char line[512];
+    DWORD w;
+    int n;
+    va_list ap;
+    va_start(ap, fmt);
+    n = wvsprintfA(line, fmt, ap);
+    va_end(ap);
+    /* Opened and closed for each line, so that the file's length on the
+       disk counts each line even if the program stops. */
+    log = CreateFileA("C:\\PRB\\D3DSTAGE.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_ALWAYS, 0, 0);
+    SetFilePointer(log, 0, 0, FILE_END);
+    WriteFile(log, line, n, &w, 0);
+    CloseHandle(log);
+}
+
+static void zero(void *out, unsigned count)
+{
+    volatile unsigned char *p = out;
+    while (count--)
+        *p++ = 0;
+}
+
+static IDirect3DDevice3 *d3;
+static IDirect3D3 *i3;
+static IDirect3DViewport3 *view;
+static IDirectDrawSurface4 *target;
+
+typedef struct {
+    float x, y, z, rhw;
+    DWORD color;
+    float u, v;
+} TVERTEX;
+
+/* Fill the target with blue. */
+static void clear(void)
+{
+    DDBLTFX fx;
+    zero(&fx, sizeof fx);
+    fx.dwSize = sizeof fx;
+    fx.dwFillColor = 0x001F;
+    IDirectDrawSurface4_Blt(target, 0, 0, 0, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+}
+
+/* The colour in the middle of the target. The card may still be drawing
+   when Lock returns, so a blue pixel is read again for up to 200 ms. */
+static WORD middle(void)
+{
+    DDSURFACEDESC2 sd;
+    WORD p;
+    DWORD from = GetTickCount();
+again:
+    zero(&sd, sizeof sd);
+    sd.dwSize = sizeof sd;
+    if (IDirectDrawSurface4_Lock(target, 0, &sd, DDLOCK_WAIT, 0))
+        return 0xDEAD;
+    p = ((WORD *)((BYTE *)sd.lpSurface + 8 * sd.lPitch))[32];
+    IDirectDrawSurface4_Unlock(target, 0);
+    if (p == 0x001F && GetTickCount() - from < 200) {
+        Sleep(10);
+        goto again;
+    }
+    return p;
+}
+
+/* A green quad over the whole surface, its alpha C0. */
+static WORD quad(HRESULT *hr)
+{
+    TVERTEX v[4];
+    int i;
+    zero(v, sizeof v);
+    for (i = 0; i < 4; i++) {
+        v[i].x = i & 1 ? 64.0f : 0;
+        v[i].y = i & 2 ? 16.0f : 0;
+        v[i].z = .5f;
+        v[i].rhw = 1;
+        v[i].color = 0xC000FF00;
+        v[i].u = i & 1 ? 1.0f : 0;
+        v[i].v = i & 2 ? 1.0f : 0;
+    }
+    clear();
+    IDirect3DDevice3_BeginScene(d3);
+    *hr = IDirect3DDevice3_DrawPrimitive(d3, D3DPT_TRIANGLESTRIP,
+        D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, 4, 0);
+    IDirect3DDevice3_EndScene(d3);
+    return middle();
+}
+
+/* A 16x16 texture whose texels are red with alpha 88, 4-4-4-4. */
+static HRESULT texture(int hal, IDirect3DTexture2 **out)
+{
+    DDSURFACEDESC2 sd;
+    IDirectDraw4 *dd4;
+    IDirectDrawSurface4 *s = 0;
+    HRESULT hr;
+    int x, y;
+    zero(&sd, sizeof sd);
+    sd.dwSize = sizeof sd;
+    sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    sd.dwWidth = sd.dwHeight = 16;
+    sd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | (hal ? DDSCAPS_VIDEOMEMORY : DDSCAPS_SYSTEMMEMORY);
+    sd.ddpfPixelFormat.dwSize = sizeof sd.ddpfPixelFormat;
+    sd.ddpfPixelFormat.dwFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
+    sd.ddpfPixelFormat.dwRGBBitCount = 16;
+    sd.ddpfPixelFormat.dwRGBAlphaBitMask = 0xF000;
+    sd.ddpfPixelFormat.dwRBitMask = 0xF00;
+    sd.ddpfPixelFormat.dwGBitMask = 0xF0;
+    sd.ddpfPixelFormat.dwBBitMask = 0xF;
+    hr = IDirectDraw_QueryInterface(dd, &IID_IDirectDraw4, (void **)&dd4);
+    if (!hr)
+        hr = IDirectDraw4_CreateSurface(dd4, &sd, &s, 0);
+    if (!hr)
+        hr = IDirectDrawSurface4_Lock(s, 0, &sd, DDLOCK_WAIT, 0);
+    if (!hr) {
+        for (y = 0; y < 16; y++)
+            for (x = 0; x < 16; x++)
+                ((WORD *)((BYTE *)sd.lpSurface + y * sd.lPitch))[x] = 0x8F00;
+        IDirectDrawSurface4_Unlock(s, 0);
+        hr = IDirectDrawSurface4_QueryInterface(s, &IID_IDirect3DTexture2, (void **)out);
+    }
+    return hr;
+}
+
+static void draws(IDirect3DTexture2 *tex)
+{
+    static const DWORD ops[4] = { D3DTOP_DISABLE, D3DTOP_SELECTARG1, D3DTOP_SELECTARG2, D3DTOP_MODULATE };
+    static const char *const names[4] = { "DISABLE", "SELECTARG1", "SELECTARG2", "MODULATE" };
+    static const DWORD args[2] = { D3DTA_TEXTURE, D3DTA_TFACTOR };
+    static const char *const from[2] = { "texture", "factor" };
+    int c, a, g;
+    put("  %s\r\n", tex ? "a texture bound" : "no texture");
+    for (g = 0; g < 2; g++)
+        for (c = 0; c < 4; c++)
+            for (a = 0; a < 4; a++) {
+                HRESULT s = 0, h1, h2;
+                WORD plain, blended;
+                s |= IDirect3DDevice3_SetTexture(d3, 0, tex);
+                s |= IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_COLOROP, ops[c]);
+                s |= IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_COLORARG1, args[g]);
+                s |= IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+                s |= IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_ALPHAOP, ops[a]);
+                s |= IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_ALPHAARG1, args[g]);
+                s |= IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+                IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 0);
+                plain = quad(&h1);
+                IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 1);
+                blended = quad(&h2);
+                put("    ARG1 %s, COLOROP %s, ALPHAOP %s: %04X, blended %04X, %08lX %08lX %08lX\r\n",
+                    from[g], names[c], names[a], plain, blended, s, h1, h2);
+            }
+}
+
+static void one(const GUID *id, const char *name, int hal)
+{
+    DDSURFACEDESC2 sd;
+    IDirectDraw4 *dd4 = 0;
+    IDirect3DTexture2 *tex = 0;
+    D3DVIEWPORT2 vp;
+    HRESULT hr;
+
+    put("- %s\r\n", name);
+    d3 = 0, i3 = 0, view = 0, target = 0;
+    zero(&sd, sizeof sd);
+    sd.dwSize = sizeof sd;
+    sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    sd.dwWidth = 64;
+    sd.dwHeight = 16;
+    sd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE
+        | (hal ? DDSCAPS_VIDEOMEMORY : DDSCAPS_SYSTEMMEMORY);
+    sd.ddpfPixelFormat.dwSize = sizeof sd.ddpfPixelFormat;
+    sd.ddpfPixelFormat.dwFlags = DDPF_RGB;
+    sd.ddpfPixelFormat.dwRGBBitCount = 16;
+    sd.ddpfPixelFormat.dwRBitMask = 0xF800;
+    sd.ddpfPixelFormat.dwGBitMask = 0x7E0;
+    sd.ddpfPixelFormat.dwBBitMask = 0x1F;
+    hr = IDirectDraw_QueryInterface(dd, &IID_IDirectDraw4, (void **)&dd4);
+    if (!hr)
+        hr = IDirectDraw4_CreateSurface(dd4, &sd, &target, 0);
+    if (!hr)
+        hr = IDirectDraw4_QueryInterface(dd4, &IID_IDirect3D3, (void **)&i3);
+    if (!hr)
+        hr = IDirect3D3_CreateViewport(i3, &view, 0);
+    if (!hr)
+        hr = IDirect3D3_CreateDevice(i3, id, target, &d3, 0);
+    if (!hr)
+        hr = texture(hal, &tex);
+    put("  made %08lX\r\n", hr);
+    if (hr)
+        return;
+    zero(&vp, sizeof vp);
+    vp.dwSize = sizeof vp;
+    vp.dwWidth = 64;
+    vp.dwHeight = 16;
+    vp.dvClipX = -1;
+    vp.dvClipY = 1;
+    vp.dvClipWidth = 2;
+    vp.dvClipHeight = 2;
+    vp.dvMaxZ = 1;
+    IDirect3DDevice3_AddViewport(d3, view);
+    IDirect3DViewport3_SetViewport2(view, &vp);
+    IDirect3DDevice3_SetCurrentViewport(d3, view);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ZENABLE, 0);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_DITHERENABLE, 0);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_TEXTUREFACTOR, 0x40FFFFFF);
+    draws(tex);
+    draws(0);
+}
+
+static GUID ids[8];
+static char names[8][40];
+static int hals[8], found;
+
+static HRESULT CALLBACK seen(GUID *id, char *desc, char *name, D3DDEVICEDESC *hw, D3DDEVICEDESC *sw, void *p)
+{
+    put("device %s\r\n", name);
+    if (found < 8) {
+        ids[found] = *id;
+        lstrcpynA(names[found], name, 40);
+        hals[found++] = hw->dcmColorModel != 0;
+    }
+    return D3DENUMRET_OK;
+}
+
+void start(void)
+{
+    IDirect3D2 *e;
+    HRESULT hr;
+    HRESULT(WINAPI * create)(GUID *, IDirectDraw **, IUnknown *);
+    int i;
+
+    log = CreateFileA("C:\\PRB\\D3DSTAGE.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
+    CloseHandle(log);
+    create = (void *)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
+    hr = create(0, &dd, 0);
+    put("DirectDrawCreate %08lX\r\n", hr);
+    if (!hr)
+        hr = IDirectDraw_SetCooperativeLevel(dd, 0, DDSCL_NORMAL);
+    if (!hr)
+        hr = IDirectDraw_QueryInterface(dd, &IID_IDirect3D2, (void **)&e);
+    if (!hr)
+        hr = IDirect3D2_EnumDevices(e, seen, 0);
+    put("EnumDevices %08lX\r\n", hr);
+    put("Each line has the 5-6-5 colours drawn over blue (001F) by a quad\r\n"
+        "whose vertices are green with alpha C0. The texture is red with\r\n"
+        "alpha 88, and the texture factor white with alpha 40.\r\n");
+    for (i = 0; i < found; i++)
+        if (hals[i] || names[i][1] == 'G')
+            one(&ids[i], names[i], hals[i]);
+    put("done\r\n");
+    ExitProcess(0);
+}
