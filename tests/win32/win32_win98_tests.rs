@@ -977,6 +977,66 @@ fn notes_its_command_line() -> Vec<u8> {
     })
 }
 
+/// WinExec drops the blanks before a program's name, so the program
+/// doesn't get them from GetCommandLineA, and then finds no name in
+/// quotes and none with a blank in its path, which it finds without
+/// blanks in front (fixtures/probe-command-line, on Windows 98 SE). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// a space first, and the package then missed its options.
+#[test]
+fn blanks_before_a_programs_name_are_dropped() {
+    const LINES: [&[u8]; 6] = [
+        b"  R.EXE  -a b \0",
+        b"\tR.EXE\t-c\0",
+        b" \"C:\\R.EXE\" -d\0",
+        b" C:\\A B\\R.EXE -e\0",
+        b"C:\\A B\\R.EXE -f\0",
+        b"\"C:\\R.EXE\" -g\0",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["WinExec", "Sleep"])];
+    let mut data = Vec::new();
+    for line in LINES {
+        data.extend_from_slice(line);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    // The exit code has a bit for each line whose program started.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for i in 0..LINES.len() as u32 {
+            let mut failed = a.create_label();
+            a.push(1)?;
+            a.push(l.at(i * 0x20) as i32)?;
+            a.call(l.import(0))?;
+            a.cmp(eax, 31)?;
+            a.jbe(failed)?;
+            a.or(ebx, 1 << i)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("A B/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("blanks_before_name", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 0b11_0011, "the lines whose program started");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let lines: Vec<&str> = ran.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "R.EXE  -a b ",
+            "R.EXE\t-c",
+            "\"C:\\A B\\R.EXE\" -f",
+            "\"C:\\R.EXE\" -g"
+        ]
+    );
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.

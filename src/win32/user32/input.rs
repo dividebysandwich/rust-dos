@@ -1526,8 +1526,8 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
 // its focus, and its active window is drawn active and raised. A thread
 // whose queue isn't in the foreground changes its own active window and
 // focus behind the foreground one, except that a newly started program,
-// and a window that the foreground window of the thread's own process
-// owns, may take the foreground on activation (`launcher_foreground`). It
+// and an owned window while another thread of its process is in front,
+// may take the foreground on activation (`launcher_foreground`). It
 // also moves when SetForegroundWindow may move it, when a click
 // activates a window, and when the foreground thread's active window
 // goes and the next window is another thread's. The queue it leaves and
@@ -2312,34 +2312,36 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// DirectDraw before acquiring the foreground mouse. Waiting for
 /// ShowWindow loses that acquisition.
 ///
-/// A window that the foreground window owns, in the same process, takes
-/// the foreground too: on Windows 98 SE a message box that a second
-/// thread opens for the main thread's window comes in front with the
-/// keyboard, as does an owned window it activates
-/// (fixtures/probe-thread-msgbox). F1 Championship Season 2000's setup
-/// waited for a click on its last message boxes, which stayed inactive.
+/// An owned window takes the foreground from another thread of its
+/// process too: on Windows 98 SE a message box that a second thread
+/// opens for the main thread's window comes in front with the keyboard,
+/// as does an owned window it activates (fixtures/probe-thread-msgbox).
+/// F1 Championship Season 2000's setup waited for a click on its last
+/// message boxes, which stayed inactive.
 fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     let input = &cpu.bus.win32.user.input;
-    if input.launched.contains(&super::current_pid(cpu)) || owned_from_foreground(cpu, hwnd) {
+    if input.launched.contains(&super::current_pid(cpu)) || owned_beside_front(cpu, hwnd) {
         F_FOREGROUND
     } else {
         0
     }
 }
 
-/// Whether the foreground window owns `hwnd`'s top-level window, while
-/// the foreground queue is another thread's of the running process: the
-/// case the probe shows. Owners further up a chain, and owners in the
-/// foreground queue that aren't its active window, weren't probed and
-/// don't count.
-fn owned_from_foreground(cpu: &Cpu, hwnd: u32) -> bool {
-    let state = &cpu.bus.win32.user;
+/// Whether `hwnd`'s top-level window has an owner in the running
+/// process, while the foreground queue is another thread's of that
+/// process. The owner needn't be the window in front: it may be behind
+/// it, be disabled, be owned by it or own it, or be the running
+/// thread's own (fixtures/probe-thread-msgbox, `owned.c`).
+/// InstallShield 6's wizard opens its pages for the setup's main window
+/// while a disabled popup of the main thread is in front. An owner in
+/// another process wasn't probed and doesn't count.
+fn owned_beside_front(cpu: &Cpu, hwnd: u32) -> bool {
     if !other_thread_in_front(cpu) {
         return false;
     }
-    let front = state.foreground_window();
-    let top = state.top_level(hwnd);
-    front != 0 && state.window(top).is_some_and(|w| w.owner == front)
+    let state = &cpu.bus.win32.user;
+    let owner = state.window(state.top_level(hwnd)).map_or(0, |w| w.owner);
+    state.is_window(owner) && queue_pid(cpu, state.window_queue(owner)) == super::current_pid(cpu)
 }
 
 /// Whether the foreground queue is another thread's of the running
@@ -2381,9 +2383,8 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
 /// unowned windows so, whether they are made visible or shown with
 /// ShowWindow, once it has ended a message box owned by a window of
 /// another thread of its process (`message_box_ended`). Before that,
-/// they come in front (fixtures/probe-thread-msgbox). Owned windows that
-/// the foreground window doesn't own weren't probed, and keep main's
-/// rule. A newly started program's windows come in front all the same.
+/// they come in front (fixtures/probe-thread-msgbox). Owned windows and
+/// a newly started program's come in front all the same.
 /// So, as on main, does any window while the foreground queue has no
 /// active window and none on its way, which `may_take_foreground` lets
 /// any thread take; the probe didn't try that case.
@@ -2406,8 +2407,8 @@ pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
 /// the running thread's queue can be activated. A background queue
 /// stays behind unless the program has just started, no queue is in
-/// the foreground, or the foreground window, in another thread of the
-/// same process, owns the window (`launcher_foreground`).
+/// the foreground, or the window has an owner and another thread of the
+/// same process is in front (`launcher_foreground`).
 pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
     let queue = current_queue(cpu);

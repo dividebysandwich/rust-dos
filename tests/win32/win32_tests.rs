@@ -3845,6 +3845,21 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 /// message boxes so, and they waited for a click instead of Enter.
 #[test]
 fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
+    second_thread_windows(false);
+}
+
+/// The same while a popup that the main window owns is in front instead
+/// of the main window (fixtures/probe-thread-msgbox, `owned.c`).
+/// InstallShield 6's wizard opens its pages so, and each page ignored
+/// Enter and took the first click for its activation.
+#[test]
+fn a_second_threads_owned_window_comes_in_front_of_its_owners_popup() {
+    second_thread_windows(true);
+}
+
+/// The two tests above; with `cover`, a popup of the main thread that
+/// the main window owns is made last, and is in front.
+fn second_thread_windows(cover: bool) {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
@@ -3907,6 +3922,9 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         };
         create(a, WS_POPUP | WS_VISIBLE, 0, false)?;
         a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        if cover {
+            create(a, WS_POPUP | WS_VISIBLE, 60, true)?;
+        }
         // CreateThread's last three arguments, then its start address,
         // which the call pushes: the code after it, the thread's.
         a.push(0)?;
@@ -3960,7 +3978,8 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         a.push(dword_ptr(l.at(RESULT)))?;
         a.call(f("ExitProcess"))
     });
-    let (code, _) = run("second_thread_foreground", image);
+    let name = ["second_thread_foreground", "second_thread_cover"][usize::from(cover)];
+    let (code, _) = run(name, image);
     assert_eq!(
         code, 0x1F,
         "bits: owned in front and active, main back, unowned in front and active"

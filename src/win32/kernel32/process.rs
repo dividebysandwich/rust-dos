@@ -110,6 +110,29 @@ pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<Progra
     })
 }
 
+/// The program of a command line that began with blanks, which `line`
+/// no longer has. Windows 98 SE drops them, so the program doesn't see
+/// them in GetCommandLineA, and then takes the name only up to the next
+/// blank, with its quotes as part of it: with a blank in front,
+/// "C:\PRB\CHILD.EXE" in quotes and C:\PRB\A B\CHILD.EXE aren't found,
+/// by CreateProcessA or WinExec (fixtures/probe-command-line). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// " dxmedia -NQ -id:legocreator", whose parser takes the text up to the
+/// first blank as its own name.
+fn program_after_blanks<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
+    let (name, args) = line.split_at(line.find([' ', '\t']).unwrap_or(line.len()));
+    if name.is_empty() || name.contains('"') {
+        return None;
+    }
+    let path = find_program(cpu, name)?;
+    Some(ProgramInLine {
+        path,
+        name,
+        args,
+        quoted: false,
+    })
+}
+
 /// The DOS path of the program `name`, with ".EXE" added if it has no
 /// extension: there if it starts with a drive, a backslash, ".\" or
 /// "..\", else where SearchPathA looks (the running program's directory,
@@ -277,12 +300,24 @@ fn spawn_in(
         (Some(app), line) => {
             let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
             let arguments = line.map_or("", arguments_in);
-            let line = line.map_or_else(|| path.clone(), str::to_string);
+            let line = match line {
+                Some(line) => line.to_string(),
+                // Without a line, the program gets its path, in quotes
+                // if it has a blank (fixtures/probe-command-line).
+                None if path.contains([' ', '\t']) => format!("\"{path}\""),
+                None => path.clone(),
+            };
             (path, line, arguments, app)
         }
         (None, Some(line)) => {
-            let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
-            let command_line = found.command_line(line);
+            let name_on = line.trim_start_matches([' ', '\t']);
+            let found = if name_on.len() == line.len() {
+                program_in_line(cpu, line)
+            } else {
+                program_after_blanks(cpu, name_on)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            let command_line = found.command_line(name_on);
             (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
