@@ -83,6 +83,8 @@ part of it.
 - OnAmbientProperty returns 0 and leaves the value, where Windows faults
   without a site and with one of zeros.
 - The built-in has one module state, so 6377 to 6380 have it too.
+- MFC has a string F108h, which the built-in doesn't, so ReportError's
+  box for that ID is empty.
 - Slot 1 of the stock tables is empty, so the last release of a CCmdTarget
   or CWinApp that has no destructor of its own does nothing. The probe
   doesn't log this.
