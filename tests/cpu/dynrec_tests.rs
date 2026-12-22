@@ -7917,7 +7917,7 @@ fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
     // Here each way to give such a register 80 bits comes after a product
     // in the same block, and then what rounds or compares it, under each
     // rounding: both cores have to use the 80 bits.
-    const MAKERS: u32 = 21;
+    const MAKERS: u32 = 22;
     let (input, output) = (DATA, DATA + 0x10000);
     let (mut a, mut b) = twins(|rig| {
         // (With MMX.)
@@ -8033,6 +8033,13 @@ fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
                         a.set_label(&mut skip)?;
                         a.fst(dword_ptr(edi + 44))?;
                     }
+                    20 => {
+                        // FISTP of a qword pops the product over it, into
+                        // the text screen's memory.
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st1)?;
+                        a.fistp(qword_ptr(0xB_8000 + 8 * ecx))?;
+                    }
                     _ => {
                         // The same with the 80 bits where the jump is taken.
                         let mut skip = a.create_label();
@@ -8074,7 +8081,7 @@ fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
     assert_eq!(b.read32(at(0, 2) + 4), 1);
     assert_eq!(b.read32(at(0, 0) + 16) & 0x4500, 0);
     // The same through FXCH, FST ST(i) and FLD ST(i).
-    for maker in [6, 7, 8, 9, 15, 16, 17, 18] {
+    for maker in [6, 7, 8, 9, 15, 16, 17, 18, 20] {
         assert_eq!(b.read32(at(maker, 2)), 0x3FC0_0001, "maker {maker}");
     }
     // 2^53 + 1 rounded up to a double.
