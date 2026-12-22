@@ -21,7 +21,7 @@ use iced_x86::{
 };
 
 use crate::bus::GEN_SHIFT;
-use crate::exec::At;
+use crate::exec::{At, PageOffsets};
 use crate::instructions::{Handler, handler};
 
 /// Bytes of a page from the last place an instruction may start in the
@@ -186,6 +186,8 @@ impl BlockData {
     /// up to `SIDE_EXITS` of them that leave it, and stops before the
     /// instruction at the physical address `stop`, where another block
     /// starts, unless it is a loop that goes back to its first instruction.
+    /// It always stops before an instruction at one of the page's offsets
+    /// `never`, which its first isn't at.
     /// None if no block can start there: the interpreter runs that
     /// instruction itself. `decoded` counts the instructions decoded.
     #[allow(clippy::too_many_arguments)]
@@ -198,6 +200,7 @@ impl BlockData {
         tail: bool,
         next: Option<u32>,
         stop: Option<u32>,
+        never: &PageOffsets,
         side: impl Fn(&Instruction) -> bool,
         decoded: &mut u64,
     ) -> Option<BlockData> {
@@ -227,6 +230,9 @@ impl BlockData {
             {
                 n = code.within(at_stop);
             }
+        }
+        if let Some(at_stop) = (1..n).find(|&ix| never.has(code.offs[ix] as usize)) {
+            n = code.within(at_stop);
         }
         Some(code.block(at, ram, page_gen, next, watch, n))
     }

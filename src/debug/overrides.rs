@@ -127,6 +127,12 @@ impl Overrides {
         !self.armed.is_empty() || !self.calls.is_empty()
     }
 
+    /// Whether a call back is under way.
+    #[inline]
+    pub(super) fn calling(&self) -> bool {
+        !self.calls.is_empty()
+    }
+
     pub(super) fn spots(&self) -> impl Iterator<Item = Spot> + '_ {
         self.armed.keys().copied()
     }

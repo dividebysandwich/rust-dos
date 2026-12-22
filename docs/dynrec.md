@@ -26,10 +26,15 @@ settings window's Emulator page) picks what runs the instructions:
 `Cpu::dynamic_active()` says which applies now. `run_batch` picks its loop
 by it at the start of a batch, so a program that switches to protected
 mode goes on the recompiler from the next batch. The debugger's
-per-instruction hooks (breakpoints, stepping, tracing) run on the
-interpreter; a hook whose `ExecHook::per_instruction` is false (the tests'
-`StopAtHlt`) sees the instructions the execution loop dispatches, which
-include every HLT.
+hooks that need every instruction (stepping, tracing, watchpoints) run on
+the interpreter. A hook whose `ExecHook::per_instruction` is false sees the
+instructions the execution loop dispatches, which include every HLT and
+those at the page offsets it names (`ExecHook::stop_offsets`): no block
+holds an instruction at one (`DynState::stop_at`). The debugger does that
+while only breakpoints, a run-to target or overrides are set. An address's
+low 12 bits are the same in linear and physical memory, so the offset of a
+stop finds its instruction wherever its page is mapped, and the hook then
+looks at the whole address.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the

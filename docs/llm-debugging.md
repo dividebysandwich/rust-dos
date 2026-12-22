@@ -871,6 +871,13 @@ curl -s -XPOST $H/api/control/resume
   "The journal" below.
 - **A breakpoint for one stop:** `{"addr":"1000:010B","once":true}` goes
   once it stops the machine. The stop has `"breakpoint"` and `"once":true`.
+- **What a breakpoint costs:** the recompiler stays on, and leaves the
+  instructions at the breakpoint's offset in their 4 KB page to the
+  interpreter. A program that doesn't come to one runs at nearly its usual
+  speed; a busy loop with an instruction at that offset, in any page, runs
+  slower. The same goes for a run to an address and for overrides.
+  Stepping, the trace, watchpoints, breaks on exceptions or program starts
+  and the like still run everything on the interpreter.
 - **Run to an address:** `POST /api/control/resume {"until":"1000:0120"}`
   runs to that address once, without adding a permanent breakpoint.
 - **Step over:** `POST /api/control/step_over` runs a `CALL`, `INT`, `LOOP`
@@ -1164,9 +1171,11 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
   during the function's time is taken at the return address, before its
   first instruction, as one that comes due during a stop. The answer
   doesn't change the instruction count (`icount`).
-- **Cost.** While an override is armed or a call back is under way the
-  machine runs on the interpreter with the per-instruction hook, as with
-  a breakpoint set. With none, nothing is looked at. A paused machine
+- **Cost.** While a call back is under way the machine runs on the
+  interpreter with the per-instruction hook. An armed override costs what a
+  breakpoint does (see [Stop a program at a specific
+  point](#stop-a-program-at-a-specific-point)). With none,
+  nothing is looked at. A paused machine
   takes requests once a frame, so each request of a handler costs about
   a frame of wall time (about 20 ms on Windows): a function called
   thousands of times a second is slow to run this way.
@@ -1313,8 +1322,7 @@ curl -s -XDELETE $H/api/capture
   written) and each entry's `hits`. `GET` after the end has the last
   capture's status in `last`.
 - While a capture is armed, the machine runs every instruction on the
-  interpreter, as it does with a breakpoint set, which is slower than the
-  recompiler. Nothing changes when none is armed.
+  interpreter, which is slower than the recompiler. Nothing changes when none is armed.
 - In deterministic mode it is armed and disarmed only while the machine
   is paused (409 otherwise), so that two runs of the same plan write the
   same bytes. A save state's load ends the recording (`state_loaded`):

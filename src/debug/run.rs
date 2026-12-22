@@ -12,6 +12,7 @@ use super::status::at_idle_prompt;
 use super::trace::TraceEntry;
 use super::{Answer, BreakpointHit, DebugHub, PauseReason, Reply, Spot, heat, journal};
 use crate::cpu::Cpu;
+use crate::exec::PageOffsets;
 use crate::video;
 
 /// `x` as a JSON number, to one `places`th.
@@ -200,9 +201,8 @@ impl DebugHub {
         self.stops_armed = self.temp_breakpoint.is_some()
             || !self.breakpoints.is_empty()
             || self.overrides.active();
-        self.tracing_now
+        let watching = self.tracing_now
             || self.step_budget.is_some()
-            || self.stops_armed
             || self.break_exceptions != 0
             || self.break_mode_switch
             || !self.watchpoints.is_empty()
@@ -221,7 +221,15 @@ impl DebugHub {
             // run without it ends before the shell takes any while the line
             // waits (`StopReason::Hook`). The programs the lines before it
             // start run without the hook.
-            || (cpu.batch.marked_line_waits() && cpu.in_shell_code())
+            || (cpu.batch.marked_line_waits() && cpu.in_shell_code());
+        // With only breakpoints, the run-to target and overrides set, the
+        // recompiler goes on and leaves the instructions at their offsets
+        // to the hook (`stop_offsets`). All else needs every instruction,
+        // on the interpreter, as do the return of a call back, a `run`
+        // until its program starts and a wait for an address.
+        self.every_instruction =
+            watching || self.overrides.calling() || self.run_wait.is_some() || self.wants_address();
+        watching || self.stops_armed
     }
 
     /// Per-instruction hook, called just before an instruction at `phys_ip`
@@ -989,6 +997,19 @@ impl crate::exec::ExecHook for DebugHub {
     #[inline]
     fn before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
         self.check_before_exec(cpu, phys_ip, ram)
+    }
+
+    fn per_instruction(&self) -> bool {
+        self.every_instruction
+    }
+
+    fn stop_offsets(&self) -> PageOffsets {
+        let mut offsets = PageOffsets::NONE;
+        let spots = self.breakpoints.iter().copied();
+        for spot in spots.chain(self.temp_breakpoint).chain(self.overrides.spots()) {
+            offsets.insert(spot.page_offset());
+        }
+        offsets
     }
 
     /// A program that ended stops the machine before the shell goes on to

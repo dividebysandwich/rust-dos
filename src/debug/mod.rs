@@ -918,6 +918,9 @@ pub struct DebugHub {
     /// looks for none of them otherwise. Only requests, which come between
     /// batches, set them.
     stops_armed: bool,
+    /// Whether the hook has to see every instruction of the batch, not
+    /// only those the stops can be at, as `begin_batch` found it.
+    every_instruction: bool,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -1117,6 +1120,7 @@ impl DebugHub {
             temp_breakpoint: None,
             skip_bp_once: false,
             stops_armed: false,
+            every_instruction: false,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,
