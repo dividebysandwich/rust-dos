@@ -61,7 +61,7 @@ const LEAST_HEIGHT: i32 = SIDE + 1;
 /// The notification that a check changed.
 const CLBN_CHKCHANGE: u32 = 40;
 
-/// The rows of the tick, from the fourth of the check's square on, with
+/// The rows of the tick, from the third of the check's square on, with
 /// the leftmost column in the lowest bit.
 const TICK: [u16; 7] = [0x100, 0x180, 0x1c4, 0x0ec, 0x07c, 0x038, 0x010];
 

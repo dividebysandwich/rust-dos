@@ -794,7 +794,8 @@ static APIS: &[Api] = &[
     api("CWinThread_Delete", 2396, 0, thread::delete),
     api("CWinApp_ProcessWndProcException", 5302, 2, thread::window_exception),
     // No document manager or list of recent files exists, as in a program
-    // that makes neither.
+    // that makes neither. OpenDocumentFile then faults on Windows, where
+    // the answer here is that no document opened.
     api("CWinApp_OpenDocumentFile", 5199, 1, |_, _| Some(0)),
     api("CWinApp_AddToRecentFileList", 1089, 1, |_, _| Some(0)),
     api("CWinApp_SaveAllModified", 5731, 0, |_, _| Some(1)),

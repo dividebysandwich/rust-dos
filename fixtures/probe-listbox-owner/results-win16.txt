@@ -1,0 +1,436 @@
+== answer 2
+  list gets 0 0 40
+ add 40=0
+  list gets 0 0 39
+  compare 0 (40) with -1 (39)
+ add 39=0
+  list gets 0 0 38
+  compare 0 (39) with -1 (38)
+ add 38=0
+  list gets 0 0 37
+  compare 1 (39) with -1 (37)
+  compare 0 (38) with -1 (37)
+ add 37=0
+  list gets 0 0 45
+  compare 1 (38) with -1 (45)
+  compare 2 (39) with -1 (45)
+  compare 3 (40) with -1 (45)
+ add 45=4
+  list gets 0 0 42
+  compare 2 (39) with -1 (42)
+  compare 3 (40) with -1 (42)
+  compare 4 (45) with -1 (42)
+ add 42=4
+  list gets 0 0 40
+  compare 2 (39) with -1 (40)
+  compare 4 (42) with -1 (40)
+  compare 3 (40) with -1 (40)
+ add 40=3
+  list gets 0 0 50
+  compare 3 (40) with -1 (50)
+  compare 5 (42) with -1 (50)
+  compare 6 (45) with -1 (50)
+ add 50=7
+  list gets 0 0 1
+  compare 3 (40) with -1 (1)
+  compare 1 (38) with -1 (1)
+  compare 0 (37) with -1 (1)
+ add 1=0
+  list gets 0 0 60
+  compare 4 (40) with -1 (60)
+  compare 6 (42) with -1 (60)
+  compare 7 (45) with -1 (60)
+  compare 8 (50) with -1 (60)
+ add 60=9
+  list gets 0 0 41
+  compare 4 (40) with -1 (41)
+  compare 7 (45) with -1 (41)
+  compare 5 (40) with -1 (41)
+  compare 6 (42) with -1 (41)
+ add 41=6
+ items 1 37 38 39 40 40 41 42 45 50 60
+  list gets 34 -1 42
+  compare -1 (42) with 0 (1)
+  compare -1 (42) with 1 (37)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (39)
+  compare -1 (42) with 4 (40)
+  compare -1 (42) with 5 (40)
+  compare -1 (42) with 6 (41)
+  compare -1 (42) with 7 (42)
+ exact 42=7
+  list gets 34 -1 40
+  compare -1 (40) with 0 (1)
+  compare -1 (40) with 1 (37)
+  compare -1 (40) with 2 (38)
+  compare -1 (40) with 3 (39)
+  compare -1 (40) with 4 (40)
+ exact 40=4
+  list gets 34 5 40
+  compare -1 (40) with 6 (41)
+  compare -1 (40) with 7 (42)
+  compare -1 (40) with 8 (45)
+  compare -1 (40) with 9 (50)
+  compare -1 (40) with 10 (60)
+  compare -1 (40) with 0 (1)
+  compare -1 (40) with 1 (37)
+  compare -1 (40) with 2 (38)
+  compare -1 (40) with 3 (39)
+  compare -1 (40) with 4 (40)
+ exact 40 after 5=4
+  list gets 34 -1 43
+  compare -1 (43) with 0 (1)
+  compare -1 (43) with 1 (37)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (39)
+  compare -1 (43) with 4 (40)
+  compare -1 (43) with 5 (40)
+  compare -1 (43) with 6 (41)
+  compare -1 (43) with 7 (42)
+  compare -1 (43) with 8 (45)
+  compare -1 (43) with 9 (50)
+  compare -1 (43) with 10 (60)
+ exact 43=-1
+  list gets 15 -1 42
+  compare -1 (42) with 0 (1)
+  compare -1 (42) with 1 (37)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (39)
+  compare -1 (42) with 4 (40)
+  compare -1 (42) with 5 (40)
+  compare -1 (42) with 6 (41)
+  compare -1 (42) with 7 (42)
+ find 42=7
+  list gets 15 -1 43
+  compare -1 (43) with 0 (1)
+  compare -1 (43) with 1 (37)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (39)
+  compare -1 (43) with 4 (40)
+  compare -1 (43) with 5 (40)
+  compare -1 (43) with 6 (41)
+  compare -1 (43) with 7 (42)
+  compare -1 (43) with 8 (45)
+  compare -1 (43) with 9 (50)
+  compare -1 (43) with 10 (60)
+ find 43=-1
+  list gets 12 -1 42
+  compare -1 (42) with 0 (1)
+  compare -1 (42) with 1 (37)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (39)
+  compare -1 (42) with 4 (40)
+  compare -1 (42) with 5 (40)
+  compare -1 (42) with 6 (41)
+  compare -1 (42) with 7 (42)
+ select 42=7
+  list gets 12 -1 43
+  compare -1 (43) with 0 (1)
+  compare -1 (43) with 1 (37)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (39)
+  compare -1 (43) with 4 (40)
+  compare -1 (43) with 5 (40)
+  compare -1 (43) with 6 (41)
+  compare -1 (43) with 7 (42)
+  compare -1 (43) with 8 (45)
+  compare -1 (43) with 9 (50)
+  compare -1 (43) with 10 (60)
+ select 43=-1
+  delete 10 (60)
+  delete 9 (50)
+  delete 8 (45)
+  delete 7 (42)
+  delete 6 (41)
+  delete 5 (40)
+  delete 4 (40)
+  delete 3 (39)
+  delete 2 (38)
+  delete 1 (37)
+  delete 0 (1)
+== answer 0
+  list gets 0 0 40
+ add 40=0
+  list gets 0 0 39
+  compare 0 (40) with -1 (39)
+ add 39=0
+  list gets 0 0 38
+  compare 0 (39) with -1 (38)
+ add 38=0
+  list gets 0 0 37
+  compare 1 (39) with -1 (37)
+ add 37=1
+  list gets 0 0 45
+  compare 1 (37) with -1 (45)
+ add 45=1
+ items 38 45 37 39 40
+  list gets 34 -1 42
+  compare -1 (42) with 0 (38)
+ exact 42=0
+  list gets 34 -1 40
+  compare -1 (40) with 0 (38)
+ exact 40=0
+  list gets 34 5 40
+  compare -1 (40) with 0 (38)
+ exact 40 after 5=0
+  list gets 34 -1 43
+  compare -1 (43) with 0 (38)
+ exact 43=0
+  list gets 15 -1 42
+  compare -1 (42) with 0 (38)
+ find 42=0
+  list gets 15 -1 43
+  compare -1 (43) with 0 (38)
+ find 43=0
+  list gets 12 -1 42
+  compare -1 (42) with 0 (38)
+ select 42=0
+  list gets 12 -1 43
+  compare -1 (43) with 0 (38)
+ select 43=0
+  delete 4 (40)
+  delete 3 (39)
+  delete 2 (37)
+  delete 1 (45)
+  delete 0 (38)
+== answer 1
+  list gets 0 0 40
+ add 40=0
+  list gets 0 0 39
+  compare 0 (40) with -1 (39)
+ add 39=0
+  list gets 0 0 38
+  compare 0 (39) with -1 (38)
+ add 38=0
+  list gets 0 0 37
+  compare 1 (39) with -1 (37)
+  compare 0 (38) with -1 (37)
+ add 37=0
+  list gets 0 0 45
+  compare 1 (38) with -1 (45)
+  compare 0 (37) with -1 (45)
+ add 45=0
+ items 45 37 38 39 40
+  list gets 34 -1 42
+  compare -1 (42) with 0 (45)
+  compare -1 (42) with 1 (37)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (39)
+  compare -1 (42) with 4 (40)
+ exact 42=-1
+  list gets 34 -1 40
+  compare -1 (40) with 0 (45)
+  compare -1 (40) with 1 (37)
+  compare -1 (40) with 2 (38)
+  compare -1 (40) with 3 (39)
+  compare -1 (40) with 4 (40)
+ exact 40=-1
+  list gets 34 5 40
+  compare -1 (40) with 0 (45)
+  compare -1 (40) with 1 (37)
+  compare -1 (40) with 2 (38)
+  compare -1 (40) with 3 (39)
+  compare -1 (40) with 4 (40)
+ exact 40 after 5=-1
+  list gets 34 -1 43
+  compare -1 (43) with 0 (45)
+  compare -1 (43) with 1 (37)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (39)
+  compare -1 (43) with 4 (40)
+ exact 43=-1
+  list gets 15 -1 42
+  compare -1 (42) with 0 (45)
+  compare -1 (42) with 1 (37)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (39)
+  compare -1 (42) with 4 (40)
+ find 42=-1
+  list gets 15 -1 43
+  compare -1 (43) with 0 (45)
+  compare -1 (43) with 1 (37)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (39)
+  compare -1 (43) with 4 (40)
+ find 43=-1
+  list gets 12 -1 42
+  compare -1 (42) with 0 (45)
+  compare -1 (42) with 1 (37)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (39)
+  compare -1 (42) with 4 (40)
+ select 42=-1
+  list gets 12 -1 43
+  compare -1 (43) with 0 (45)
+  compare -1 (43) with 1 (37)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (39)
+  compare -1 (43) with 4 (40)
+ select 43=-1
+  delete 4 (40)
+  delete 3 (39)
+  delete 2 (38)
+  delete 1 (37)
+  delete 0 (45)
+== answer -1
+  list gets 0 0 40
+ add 40=0
+  list gets 0 0 39
+  compare 0 (40) with -1 (39)
+ add 39=1
+  list gets 0 0 38
+  compare 0 (40) with -1 (38)
+  compare 1 (39) with -1 (38)
+ add 38=2
+  list gets 0 0 37
+  compare 1 (39) with -1 (37)
+  compare 2 (38) with -1 (37)
+ add 37=3
+  list gets 0 0 45
+  compare 1 (39) with -1 (45)
+  compare 2 (38) with -1 (45)
+  compare 3 (37) with -1 (45)
+ add 45=4
+ items 40 39 38 37 45
+  list gets 34 -1 42
+  compare -1 (42) with 0 (40)
+  compare -1 (42) with 1 (39)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (37)
+  compare -1 (42) with 4 (45)
+ exact 42=-1
+  list gets 34 -1 40
+  compare -1 (40) with 0 (40)
+  compare -1 (40) with 1 (39)
+  compare -1 (40) with 2 (38)
+  compare -1 (40) with 3 (37)
+  compare -1 (40) with 4 (45)
+ exact 40=-1
+  list gets 34 5 40
+  compare -1 (40) with 0 (40)
+  compare -1 (40) with 1 (39)
+  compare -1 (40) with 2 (38)
+  compare -1 (40) with 3 (37)
+  compare -1 (40) with 4 (45)
+ exact 40 after 5=-1
+  list gets 34 -1 43
+  compare -1 (43) with 0 (40)
+  compare -1 (43) with 1 (39)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (37)
+  compare -1 (43) with 4 (45)
+ exact 43=-1
+  list gets 15 -1 42
+  compare -1 (42) with 0 (40)
+  compare -1 (42) with 1 (39)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (37)
+  compare -1 (42) with 4 (45)
+ find 42=-1
+  list gets 15 -1 43
+  compare -1 (43) with 0 (40)
+  compare -1 (43) with 1 (39)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (37)
+  compare -1 (43) with 4 (45)
+ find 43=-1
+  list gets 12 -1 42
+  compare -1 (42) with 0 (40)
+  compare -1 (42) with 1 (39)
+  compare -1 (42) with 2 (38)
+  compare -1 (42) with 3 (37)
+  compare -1 (42) with 4 (45)
+ select 42=-1
+  list gets 12 -1 43
+  compare -1 (43) with 0 (40)
+  compare -1 (43) with 1 (39)
+  compare -1 (43) with 2 (38)
+  compare -1 (43) with 3 (37)
+  compare -1 (43) with 4 (45)
+ select 43=-1
+  delete 4 (45)
+  delete 3 (37)
+  delete 2 (38)
+  delete 1 (39)
+  delete 0 (40)
+== delete, style 40, one by one
+== delete, style 40, reset
+== delete, style 40, destroy
+== delete, style 50, one by one
+  delete 0 (0)
+  delete 0 (5)
+  delete 0 (0)
+== delete, style 50, reset
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== delete, style 50, destroy
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== delete, style 10, one by one
+  delete 0 (0)
+  delete 0 (5)
+  delete 0 (0)
+== delete, style 10, reset
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== delete, style 10, destroy
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== combo box, style 200
+== combo box, style 210
+  delete 0 (0)
+  delete 1 (0)
+  delete 0 (5)
+== combo box, style 10
+  delete 0 (0)
+  delete 1 (0)
+  delete 0 (5)
+== combo box, style 110
+  compare 0 (0) with -1 (5)
+  compare 0 (0) with -1 (0)
+  compare -1 (5) with 0 (0)
+  compare -1 (5) with 1 (0)
+  compare -1 (5) with 2 (5)
+ select=2
+ selected=2
+  delete 0 (0)
+  delete 1 (5)
+  delete 0 (0)
+== space, style 0, 0 selected
+  command 1
+ selected 1 0 0 0
+== space, style 0, 1 selected
+ selected 1 0 0 0
+== space, style 0, 2 selected
+ selected 0 1 0 0
+== space, style 0, 3 selected
+ selected 0 0 1 0
+== space, style 8, 0 selected
+  command 1
+ selected 0 0 1 0
+== space, style 8, 1 selected
+  command 1
+ selected 1 0 1 0
+== space, style 8, 2 selected
+  command 1
+ selected 1 1 1 0
+== space, style 8, 3 selected
+  command 1
+ selected 1 1 0 0
+== space, style 800, 0 selected
+  command 1
+ selected 0 0 1 0
+== space, style 800, 1 selected
+  command 1
+ selected 0 0 1 0
+== space, style 800, 2 selected
+  command 1
+ selected 0 0 1 0
+== space, style 800, 3 selected
+  command 1
+ selected 0 0 1 0
+done
