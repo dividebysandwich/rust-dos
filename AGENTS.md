@@ -365,8 +365,8 @@ the skills in use ask for are done, stop. Workers, reviewers and
 coordinators add another only for a specific doubt that these leave
 open, such as a difference between two runs, and say what the doubt is.
 
-`docs/comparing-builds.md` has these rules in full. Read "What each kind
-of change shows" there before you plan a change's checks, "Timing runs"
+`docs/comparing-builds.md` has the full rules. Read "What each kind of
+change shows" there before you plan a change's checks, "Timing runs"
 before you take or review any timing, one pair included, and
 "Regression check" before you choose or review a tier or a program.
 
@@ -383,7 +383,7 @@ itself, or from a plan that replays from power-on.
   no quiet machine. A gain that they put over the noise is then timed
   with `tools/timing.py`, alone on a quiet machine: first the program
   the change is for, and the programs in its "Regression check" only
-  after a clear win there. It stays a draft until it is timed.
+  after a clear win there.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
@@ -397,6 +397,9 @@ itself, or from a plan that replays from power-on.
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
+
+Profile and time 3D games with OpenGL on the host's GPU unless asked
+otherwise (`docs/profiling.md`).
 
 When the change is in a path that other programs share with the one the
 work is for, its tier says how many others to run. The tier depends on

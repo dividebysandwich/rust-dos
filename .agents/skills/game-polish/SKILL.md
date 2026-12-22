@@ -114,7 +114,9 @@ audio, input, timing, performance, UI or emulator gap:
 1. Capture the nearest pre-failure state if possible, a screenshot,
    relevant log lines and status. Reproduce once and record frequency.
 2. Briefly narrow the cause. For a slow scene, profile about 30 seconds
-   with `/api/profile` and follow `docs/profiling.md`.
+   with `/api/profile` and follow `docs/profiling.md`. Profile a 3D game
+   with OpenGL on the host's GPU unless asked otherwise, in a session
+   started with `--hidden --mute` and without `SDL_VIDEO_DRIVER=dummy`.
 3. Record title, settings, steps, expected and actual behavior, artifact
    locations and suspected cause in the private `findings.md`. Keep
    moving through the game and investigate in depth during repairs.

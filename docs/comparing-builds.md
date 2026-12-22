@@ -298,6 +298,10 @@ mean.
 
 ### A scene
 
+A program that uses a 3dfx card or the ToadForce is timed with OpenGL on
+the host's GPU, unless the change is about the software renderer or the
+user asks for it: see "OpenGL first" in [profiling.md](profiling.md).
+
 A scene is a plan from power-on to the point where each build saves its
 state, and a window of emulated time, after a warm-up, that each timed
 run measures. Choose a place where the program runs the changed code,
