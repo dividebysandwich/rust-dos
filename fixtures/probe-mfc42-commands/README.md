@@ -21,12 +21,12 @@ with CWnd objects whose maps and overrides write what runs. It extends
   handling and return the result, which is -1 for a list box of USER32's,
   so a key moves the selection. The object can be subclassed or only
   attached (1651).
-- **The message passed on** by those methods and by WindowProc (6374), for
-  the scrolling, key and parent-notify messages, is the thread's innermost
-  one, whichever object got it and whatever arguments the call has.
-  Outside a message it is one of zeros. Other messages go to the window
-  with the call's own arguments. A window without a saved procedure gets
-  them through DefWindowProc.
+- **The message passed on** by those methods and by WindowProc (6374)
+  called with WM_VSCROLL, WM_HSCROLL, WM_CHARTOITEM or WM_PARENTNOTIFY is
+  the thread's innermost one, whichever object got it and whatever
+  arguments the call has. Outside a message it is one of zeros. A message
+  of the program's own, WM_USER+60, goes to the window with the call's
+  arguments.
 - **WM_MEASUREITEM** finds the control by MEASUREITEMSTRUCT's CtlID,
   whatever wParam says. With one ID on several windows, a descendant of
   the first direct child with it wins, then that child, then a descendant

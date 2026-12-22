@@ -188,7 +188,7 @@ pub(super) fn offered_child(msg: u32, wp: u32, lp: u32) -> u32 {
 }
 
 /// CListBox's VKeyToItem and CharToItem: the list's window gets the
-/// message that its parent is handling.
+/// message that the thread is handling.
 pub(super) fn key_to_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::default_message(cpu, args)
 }

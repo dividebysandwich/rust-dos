@@ -3385,7 +3385,8 @@ fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// CWnd::Default: the message that the thread is handling, whichever
 /// object got it, goes to this object's window. Outside one it is a
-/// message of zeros. See fixtures/probe-mfc42-commands.
+/// message of zeros. fixtures/probe-mfc42-commands shows this for the
+/// messages that WindowProc offers to a control.
 fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let window = hwnd(cpu, obj);
