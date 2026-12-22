@@ -183,7 +183,8 @@ static void set_text(DWORD *self) {
 }
 static LRESULT send_to(char *name, HWND to, UINT msg, WPARAM w, LPARAM l);
 static void __fastcall DoDataExchange(DWORD *self, DWORD unused, DWORD *dx) {
-  note("  %s DoDataExchange save=%d", who(self), dx[0]);
+  DWORD last = GetLastError();
+  note("  %s DoDataExchange save=%d last=%d", who(self), dx[0], last);
   set_text(self);
   /* A notification of this window's, a menu command, and another
      window's notification while the exchange runs. */
@@ -350,18 +351,18 @@ static void keys(void) {
   childvt[53] = old53;
   child_map[1] = p(child_entries);
 }
-static DWORD twin[4][64], twinvt[64];
+static DWORD twin[5][64], twinvt[64];
 static BOOL __fastcall twin_notify(DWORD *self, DWORD unused, UINT msg,
                                    WPARAM w, LPARAM l, LRESULT *res) {
   int i;
-  for (i = 0; i < 4; i++)
+  for (i = 0; i < 5; i++)
     if (self == twin[i]) note("  twin %d gets %x", i, msg);
   return TRUE;
 }
 static void same_ids(void) {
   /* 0 is in an earlier sibling, 1 a child, 2 in that child, and 3 a later
      sibling. Each bit of a case says which one has an object. */
-  HWND outer, h[4];
+  HWND outer, h[5];
   DWORD d[12];
   int k, i;
   note("== same IDs");
@@ -394,12 +395,20 @@ static void same_ids(void) {
     for (i = 0; i < 4; i++)
       if (k & 1 << i) call(fn(6320), twin[i], 0, 0, 0, 0, 0);
   }
+  /* Only a window in the later sibling has an object. */
+  h[4] = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, h[3], (HMENU)700,
+                       app, NULL);
+  call(fn(567), twin[4], 0, 0, 0, 0, 0);
+  twin[4][0] = p(twinvt);
+  call(fn(6242), twin[4], 1, p(h[4]), 0, 0, 0);
+  send_to("in the later sibling", top, WM_MEASUREITEM, 700, p(d));
+  call(fn(6320), twin[4], 0, 0, 0, 0, 0);
   DestroyWindow(outer);
   DestroyWindow(h[1]);
   DestroyWindow(h[3]);
 }
 /* Keys in a list box of USER32's whose object has the stock methods. */
-static void real_list(void) {
+static void real_list(int attach) {
   static DWORD list[64], listvt[64];
   static char *items[] = {"alpha", "beta", "gamma"};
   HWND h = CreateWindowA("LISTBOX", "",
@@ -407,7 +416,7 @@ static void real_list(void) {
                              LBS_NOTIFY, 0, 0, 90, 90, top, (HMENU)710, app,
                          NULL);
   int i;
-  note("== list box");
+  note("== list box, %s", attach ? "attached" : "subclassed");
   for (i = 0; i < 3; i++) SendMessageA(h, LB_ADDSTRING, 0, p(items[i]));
   SendMessageA(h, LB_SETCURSEL, 0, 0);
   call(fn(567), list, 0, 0, 0, 0, 0);
@@ -416,10 +425,69 @@ static void real_list(void) {
   listvt[52] = fn(6366);
   listvt[53] = fn(1771);
   list[0] = p(listvt);
-  call(fn(6242), list, 1, p(h), 0, 0, 0);
+  call(fn(attach ? 1651 : 6242), list, 1, p(h), 0, 0, 0);
+  for (i = 0; i < 2; i++) {
+    note("stock %d=%d", i, call(fn(i ? 1771 : 6366), list, 2, 65, 3, 0, 0));
+    send_to("from the parent", top, i ? WM_CHARTOITEM : WM_VKEYTOITEM,
+            MAKELONG(65, 3), p(h));
+  }
+  SendMessageA(h, LB_SETCURSEL, 1, 0);
   SendMessageA(h, WM_KEYDOWN, VK_DOWN, 1);
   note("after Down=%d", SendMessageA(h, LB_GETCURSEL, 0, 0));
+  SendMessageA(h, WM_CHAR, 'a', 1);
+  note("after a=%d", SendMessageA(h, LB_GETCURSEL, 0, 0));
+  if (attach) call(fn(2463), list, 0, 0, 0, 0, 0);
   DestroyWindow(h);
+}
+/* Direct calls of the stock WindowProc, outside a message and inside one
+   of another object. */
+static DWORD outer_obj[64], outervt[64], inner_obj[64];
+static LRESULT CALLBACK direct_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  note("  %s procedure %x %x %x", h == (HWND)inner_obj[8] ? "inner" : "outer",
+       msg, w, l);
+  return 5;
+}
+static void direct_calls(void) {
+  static UINT msgs[] = {WM_VSCROLL, WM_CHARTOITEM, WM_PARENTNOTIFY,
+                        WM_USER + 60, WM_HSCROLL};
+  int i, k;
+  for (k = 0; k < 2; k++)
+    for (i = 0; i < 5; i++) {
+      DWORD r;
+      note("%s %x", k ? "own" : "other", msgs[i]);
+      r = call(fn(6374), k ? outer_obj : inner_obj, 3, msgs[i], 7, 0, 0);
+      note("=%d", r);
+    }
+}
+static LRESULT __fastcall OuterProc(DWORD *self, DWORD unused, UINT msg,
+                                    WPARAM w, LPARAM l) {
+  note("outer WindowProc %x", msg);
+  direct_calls();
+  return 0;
+}
+static void direct(void) {
+  HWND h[2];
+  int i;
+  note("== direct WindowProc");
+  for (i = 0; i < 2; i++) {
+    DWORD *obj = i ? inner_obj : outer_obj;
+    h[i] = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, top, (HMENU)712,
+                         app, NULL);
+    call(fn(567), obj, 0, 0, 0, 0, 0);
+    call(fn(6242), obj, 1, p(h[i]), 0, 0, 0);
+    obj[11] = p(direct_proc);
+  }
+  direct_calls();
+  for (i = 0; i < 48; i++) outervt[i] = ((DWORD *)outer_obj[0])[i];
+  outervt[40] = p(OuterProc);
+  outer_obj[0] = p(outervt);
+  SendMessageA(h[0], WM_VSCROLL, 3, 0);
+  SendMessageA(h[0], WM_USER + 61, 4, 9);
+  outer_obj[0] = inner_obj[0];
+  call(fn(6320), outer_obj, 0, 0, 0, 0, 0);
+  call(fn(6320), inner_obj, 0, 0, 0, 0, 0);
+  DestroyWindow(h[0]);
+  DestroyWindow(h[1]);
 }
 /* UpdateData's result and last error. */
 static int failing;
@@ -613,7 +681,9 @@ static BOOL __fastcall init(DWORD *self) {
   reflect();
   from_parent();
   keys();
-  real_list();
+  real_list(0);
+  real_list(1);
+  direct();
   updates();
   same_ids();
   declined();
@@ -621,6 +691,7 @@ static BOOL __fastcall init(DWORD *self) {
   commands();
   note("== exchange");
   call(fn(324), dlg, 2, 101, 0, 0, 0);
+  note("CDialog's slot 35 is stock=%d", ((DWORD *)dlg[0])[35] == fn(2502));
   derive(dlg, dlgvt, 54);
   dialog_map[0] = p(base_dialog_map);
   stock_dialog_map = fn(4234);

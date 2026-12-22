@@ -193,10 +193,129 @@ other arguments
   list procedure 2f 30041 c
   CharToItem 65 3 stock=5
 result=5
-== list box
+== list box, subclassed
+stock 0=0
+from the parent
+result=-1
+stock 1=0
+from the parent
+result=-1
   window OnCmdMsg id=2c6 code=1 extra=0
   window OnCmdMsg=0
-after Down=1
+after Down=2
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after a=0
+== list box, attached
+stock 0=0
+from the parent
+result=-1
+stock 1=0
+from the parent
+result=-1
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after Down=2
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after a=0
+== direct WindowProc
+other 115
+  inner procedure 0 0 0
+=0
+other 2f
+  inner procedure 0 0 0
+=5
+other 210
+  inner procedure 0 0 0
+=0
+other 43c
+  inner procedure 43c 7 0
+=5
+other 114
+  inner procedure 0 0 0
+=0
+own 115
+  outer procedure 0 0 0
+=0
+own 2f
+  outer procedure 0 0 0
+=5
+own 210
+  outer procedure 0 0 0
+=0
+own 43c
+  outer procedure 43c 7 0
+=5
+own 114
+  outer procedure 0 0 0
+=0
+outer WindowProc 115
+other 115
+  inner procedure 115 3 0
+=0
+other 2f
+  inner procedure 115 3 0
+=5
+other 210
+  inner procedure 115 3 0
+=0
+other 43c
+  inner procedure 43c 7 0
+=5
+other 114
+  inner procedure 115 3 0
+=0
+own 115
+  outer procedure 115 3 0
+=0
+own 2f
+  outer procedure 115 3 0
+=5
+own 210
+  outer procedure 115 3 0
+=0
+own 43c
+  outer procedure 43c 7 0
+=5
+own 114
+  outer procedure 115 3 0
+=0
+outer WindowProc 43d
+other 115
+  inner procedure 43d 4 9
+=0
+other 2f
+  inner procedure 43d 4 9
+=5
+other 210
+  inner procedure 43d 4 9
+=0
+other 43c
+  inner procedure 43c 7 0
+=5
+other 114
+  inner procedure 43d 4 9
+=0
+own 115
+  outer procedure 43d 4 9
+=0
+own 2f
+  outer procedure 43d 4 9
+=5
+own 210
+  outer procedure 43d 4 9
+=0
+own 43c
+  outer procedure 43c 7 0
+=5
+own 114
+  outer procedure 43d 4 9
+=0
+  outer procedure 2 0 0
+  outer procedure 82 0 0
+  outer procedure 2 0 0
+  outer procedure 82 0 0
 == UpdateData
 slot 35 is stock=1
 DoDataExchange=0 last=4242
@@ -273,6 +392,9 @@ result=1
 objects f
 measure
   twin 2 gets 2c
+result=1
+in the later sibling
+  twin 4 gets 2c
 result=1
 == declined
   procedure 210
@@ -473,13 +595,14 @@ unknown
   window OnCmdMsg=0
 result=0
 == exchange
+CDialog's slot 35 is stock=1
   dialog OnInitDialog
   dialog OnCmdMsg id=7 code=400 extra=0
   dialog OnCmdMsg=0
   dialog OnCmdMsg id=7 code=300 extra=0
   dialog EN_CHANGE
   dialog OnCmdMsg=1
-  dialog DoDataExchange save=0
+  dialog DoDataExchange save=0 last=0
   own notification
 result=1
   own menu
@@ -494,7 +617,7 @@ result=0
   window OnCmdMsg id=9 code=0 extra=0
   window OnCmdMsg=0
 result=0
-  window DoDataExchange save=0
+  window DoDataExchange save=0 last=0
   own notification
 result=1
   own menu
@@ -527,7 +650,7 @@ result=0
   dialog OnCmdMsg id=7 code=300 extra=0
   dialog EN_CHANGE
   dialog OnCmdMsg=1
-  dialog DoDataExchange save=1
+  dialog DoDataExchange save=1 last=0
   own notification
 result=1
   own menu
@@ -542,7 +665,7 @@ result=0
   window OnCmdMsg id=9 code=0 extra=0
   window OnCmdMsg=0
 result=0
-  window DoDataExchange save=0
+  window DoDataExchange save=0 last=0
   own notification
 result=1
   own menu

@@ -16,15 +16,21 @@ with CWnd objects whose maps and overrides write what runs. It extends
   WM_PARENTNOTIFY then still return 0, and the two for keys what the
   procedure returned. WM_PARENTNOTIFY is offered only for WM_CREATE and
   WM_DESTROY.
-- **CListBox::VKeyToItem (6366) and CharToItem (1771)** give the list's
-  own procedure the message that its parent is handling, whatever their
-  arguments are, and return its result. With USER32's list box the Down
-  key then moves the selection. Outside a message the procedure gets a
-  message of zeros.
+- **CListBox::VKeyToItem (6366) and CharToItem (1771)** ignore their
+  arguments. They give the list's window the message that the thread is
+  handling and return the result, which is -1 for a list box of USER32's,
+  so a key moves the selection. The object can be subclassed or only
+  attached (1651).
+- **The message passed on** by those methods and by WindowProc (6374), for
+  the scrolling, key and parent-notify messages, is the thread's innermost
+  one, whichever object got it and whatever arguments the call has.
+  Outside a message it is one of zeros. Other messages go to the window
+  with the call's own arguments. A window without a saved procedure gets
+  them through DefWindowProc.
 - **WM_MEASUREITEM** finds the control by MEASUREITEMSTRUCT's CtlID,
   whatever wParam says. With one ID on several windows, a descendant of
   the first direct child with it wins, then that child, then a descendant
-  of an earlier child. Windows without an object don't count, and a second
+  of another child. Windows without an object don't count, and a second
   direct child with the ID is never found.
 - **ODT_MENU** keeps WM_DRAWITEM and WM_MEASUREITEM from the control.
   WM_DELETEITEM and WM_COMPAREITEM go by the window handle alone.
@@ -37,8 +43,9 @@ with CWnd objects whose maps and overrides write what runs. It extends
   m_bContinueRouting makes OnCmdMsg return 0, and OnCmdMsg clears it. A
   control's command asks for no update.
 - **UpdateData (6334)** clears the last error, then calls DoDataExchange
-  (slot 35, stock 2502, which does nothing). It returns 1, or 0 after
-  CDataExchange::Fail (2737), and leaves the error that the exchange set.
+  (slot 35, stock 2502 in CWnd and CDialog, which does nothing). It
+  returns 1, or 0 after CDataExchange::Fail (2737), and leaves the error
+  that the exchange set.
 - **During UpdateData (6334)** a notification of the window's own controls
   is dropped: neither the control nor OnCmdMsg sees it, and WM_COMMAND
   returns 1. Menu commands and other windows' notifications run. During an
