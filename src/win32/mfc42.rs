@@ -943,12 +943,16 @@ fn term_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// The module state's m_bDLL, a byte. The startup code that a program
+/// has from MFC's import library clears it.
+const IN_DLL: u32 = 20;
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {
         let exe = process(cpu).image_base;
         // AfxWinMain supplies the resource handle later.
         put(cpu, s + 8, exe);
+        put(cpu, s + IN_DLL, 1);
     }
     Some(s)
 }

@@ -3,6 +3,7 @@
 //! WM_NOTIFY, UpdateData and the modal loop's methods. See
 //! fixtures/probe-mfc42-window-slots.
 
+use super::super::user32::hook::WH_CBT;
 use super::super::user32::message::{
     WM_COMMAND, WM_CREATE, WM_DESTROY, WM_GETDLGCODE, WM_INITDIALOG, WM_NCDESTROY, WM_NOTIFY,
     WM_SETFONT,
@@ -172,7 +173,8 @@ pub(super) fn on_nc_destroy(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     start(cpu, vec![TEARDOWN, obj, node, msg, wp, lp], 0)
 }
 
-/// The end of the thread's main window ends the thread's message loop.
+/// The end of the thread's main window ends the thread's message loop,
+/// but in a DLL, whose program has its own.
 fn leave_thread(cpu: &mut Cpu, obj: u32) {
     let thread = messages::thread_object(cpu);
     if thread == 0 {
@@ -180,7 +182,9 @@ fn leave_thread(cpu: &mut Cpu, obj: u32) {
     }
     let main = thread.wrapping_add(32);
     if get(cpu, main) == obj {
-        user32::message::post_quit_message(cpu, &[0]);
+        if get(cpu, state() + super::IN_DLL) & 0xff == 0 {
+            user32::message::post_quit_message(cpu, &[0]);
+        }
         put(cpu, main, 0);
     }
     let active = thread.wrapping_add(36);
@@ -269,7 +273,7 @@ pub(super) fn watch_creation(cpu: &mut Cpu, record: u32, obj: u32) -> bool {
         None => {
             let handler = address(cpu, "CreationHook");
             let tid = user32::current_tid(cpu);
-            user32::hook::set_windows_hook_ex(cpu, &[5, handler, 0, tid]).unwrap_or(0)
+            user32::hook::set_windows_hook_ex(cpu, &[WH_CBT as u32, handler, 0, tid]).unwrap_or(0)
         }
     };
     put(cpu, record, hook);
@@ -543,8 +547,17 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let done = take_procedure(cpu, obj, t.var(2), true);
             Next::Done(if t.var(3) != 0 { done } else { 0 })
         }
-        (HOOKED, 0) if slot(cpu, obj, PRE_SUBCLASS) != 0 => member(cpu, obj, PRE_SUBCLASS, &[], 1),
+        (HOOKED, 0) if slot(cpu, obj, PRE_SUBCLASS) != 0 => {
+            // The override can create other objects' windows, which the
+            // hook has to see too.
+            let left = user32::hook::leave(cpu, WH_CBT);
+            t.vars.push(u32::from(left));
+            member(cpu, obj, PRE_SUBCLASS, &[], 1)
+        }
         (HOOKED, 0 | 1) => {
+            if t.step == 1 && t.var(7) != 0 {
+                user32::hook::enter(cpu, WH_CBT);
+            }
             take_procedure(cpu, obj, t.var(2), false);
             Next::call(user32::address_of(cpu, "CallNextHookEx"), &t.vars[3..7], 2)
         }

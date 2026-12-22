@@ -384,6 +384,7 @@ static void again(DWORD *thread) {
   DWORD old = thread[8], active = thread[9];
   HWND h;
   HHOOK hook;
+  BYTE *dll, was;
   int i;
   note("== one object, several classes");
   trace = 0;
@@ -405,8 +406,9 @@ static void again(DWORD *thread) {
   inner[0] = p(innervt);
   madevt[22] = p(Nested);
   nested = 1;
-  note("create=%d hwnd=%d", make(made, "STATIC", WS_CHILD, top_window),
-       made[8] != 0);
+  i = make(made, "STATIC", WS_CHILD, top_window);
+  note("create=%d hwnd=%d", i, made[8] != 0);
+  if (made[8]) super_is(made, "STATIC");
   if (inner[8]) super_is(inner, "BUTTON");
   if (inner[8]) DestroyWindow((HWND)inner[8]);
   if (made[8]) DestroyWindow((HWND)made[8]);
@@ -415,10 +417,18 @@ static void again(DWORD *thread) {
   made_map[0] = p(window_map);
   made_map[1] = p(made_entries);
   trace = 1;
-  for (i = 0; i < 4; i++) {
+  /* m_bDLL. The startup code of a program clears it. */
+  dll = (BYTE *)call(fn(1168), 0, 0, 0, 0, 0, 0) + 20;
+  note("DLL flag=%d", *dll);
+  was = *dll;
+  for (i = 0; i < 6; i++) {
     note("main window %d", i);
+    trace = i == 0;
+    if (i == 4) made_map[0] = p(window_map);
+    *dll = i > 3 ? 0 : was;
     make(made, "STATIC", WS_CHILD, top_window);
-    if (i == 1) thread[8] = p(made);
+    if (i == 1 || i > 3) thread[8] = p(made);
+    if (i == 5) made_map[0] = 0;
     if (i == 2) thread[9] = p(made);
     if (i == 3) made_map[0] = 0, thread[8] = p(made);
     DestroyWindow((HWND)made[8]);
@@ -427,13 +437,14 @@ static void again(DWORD *thread) {
     thread[8] = old;
     thread[9] = active;
   }
+  *dll = was;
   trace = 0;
   make(made, "STATIC", WS_CHILD, top_window);
   h = (HWND)made[8];
   SetLastError(4242);
   call(fn(4809), made, 0, 0, 0, 0, 0);
   result("OnNcDestroy alone", 0);
-  note("hwnd=%d window=%d quit=%d", made[8] != 0, IsWindow(h), quit_posted());
+  note("hwnd=%d window=%d quit=%d", made[8] != 0, IsWindow(h) != 0, quit_posted());
   note("procedure given back=%d",
        GetWindowLongA(h, GWL_WNDPROC) ==
            *(LONG *)call(fn(3798), made, 0, 0, 0, 0, 0));
