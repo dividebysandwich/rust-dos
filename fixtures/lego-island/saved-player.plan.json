@@ -34,7 +34,7 @@
  "click_settle_ms": 50,
  "stops": [
   {
-   "ms": 12000,
+   "ms": 10500,
    "input": [
     {
      "type": "key",
@@ -43,7 +43,7 @@
    ]
   },
   {
-   "ms": 17000,
+   "ms": 15500,
    "input": [
     {
      "type": "key",
@@ -52,7 +52,7 @@
    ]
   },
   {
-   "ms": 22000,
+   "ms": 20500,
    "input": [
     {
      "type": "key",
@@ -61,7 +61,7 @@
    ]
   },
   {
-   "ms": 28000,
+   "ms": 26500,
    "input": [
     {
      "type": "key",
@@ -70,7 +70,7 @@
    ]
   },
   {
-   "ms": 34000,
+   "ms": 32500,
    "shot": "information-center",
    "input": [
     {
@@ -100,7 +100,7 @@
    ]
   },
   {
-   "ms": 40000,
+   "ms": 38500,
    "shot": "book",
    "input": [
     {
@@ -110,7 +110,7 @@
    ]
   },
   {
-   "ms": 42000,
+   "ms": 40500,
    "input": [
     {
      "type": "key",
@@ -119,7 +119,7 @@
    ]
   },
   {
-   "ms": 43500,
+   "ms": 42000,
    "input": [
     {
      "type": "key",
@@ -128,7 +128,7 @@
    ]
   },
   {
-   "ms": 45000,
+   "ms": 43500,
    "input": [
     {
      "type": "key",
@@ -137,7 +137,7 @@
    ]
   },
   {
-   "ms": 47000,
+   "ms": 45500,
    "shot": "name",
    "input": [
     {
@@ -167,7 +167,7 @@
    ]
   },
   {
-   "ms": 53000,
+   "ms": 51500,
    "shot": "signed-in",
    "input": [
     {
@@ -177,7 +177,7 @@
    ]
   },
   {
-   "ms": 56000,
+   "ms": 54500,
    "input": [
     {
      "type": "key",
@@ -186,7 +186,7 @@
    ]
   },
   {
-   "ms": 60000,
+   "ms": 58500,
    "input": [
     {
      "type": "key",
@@ -195,7 +195,7 @@
    ]
   },
   {
-   "ms": 63000,
+   "ms": 61500,
    "shot": "quit",
    "input": [
     {
@@ -225,7 +225,7 @@
    ]
   },
   {
-   "ms": 71000,
+   "ms": 69500,
    "input": [
     {
      "type": "key",
@@ -234,17 +234,33 @@
    ]
   },
   {
-   "ms": 83000,
+   "ms": 81500,
    "shot": "credits",
    "input": [
     {
      "type": "key",
      "key": "space"
+    },
+    {
+     "type": "wait_mode",
+     "label": "left",
+     "timeout_ms": 60000
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "second",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 90000,
+   "after": {
+    "wait": "second",
+    "ms": 8000,
+    "limit_ms": 183000
+   },
    "input": [
     {
      "type": "key",
@@ -253,7 +269,11 @@
    ]
   },
   {
-   "ms": 106000,
+   "after": {
+    "wait": "second",
+    "ms": 14000,
+    "limit_ms": 189000
+   },
    "input": [
     {
      "type": "key",
@@ -262,7 +282,11 @@
    ]
   },
   {
-   "ms": 111000,
+   "after": {
+    "wait": "second",
+    "ms": 19000,
+    "limit_ms": 194000
+   },
    "input": [
     {
      "type": "key",
@@ -271,7 +295,11 @@
    ]
   },
   {
-   "ms": 116000,
+   "after": {
+    "wait": "second",
+    "ms": 24000,
+    "limit_ms": 199000
+   },
    "input": [
     {
      "type": "key",
@@ -280,7 +308,11 @@
    ]
   },
   {
-   "ms": 122000,
+   "after": {
+    "wait": "second",
+    "ms": 30000,
+    "limit_ms": 205000
+   },
    "input": [
     {
      "type": "key",
@@ -289,7 +321,11 @@
    ]
   },
   {
-   "ms": 128000,
+   "after": {
+    "wait": "second",
+    "ms": 36000,
+    "limit_ms": 211000
+   },
    "shot": "second-start",
    "input": [
     {
@@ -319,7 +355,11 @@
    ]
   },
   {
-   "ms": 132600,
+   "after": {
+    "wait": "second",
+    "ms": 40600,
+    "limit_ms": 215600
+   },
    "input": [
     {
      "type": "key",
@@ -328,7 +368,11 @@
    ]
   },
   {
-   "ms": 133000,
+   "after": {
+    "wait": "second",
+    "ms": 41000,
+    "limit_ms": 216000
+   },
    "shot": "saved-name",
    "input": [
     {
@@ -358,11 +402,19 @@
    ]
   },
   {
-   "ms": 136000,
+   "after": {
+    "wait": "second",
+    "ms": 44000,
+    "limit_ms": 219000
+   },
    "shot": "loaded"
   },
   {
-   "ms": 140000,
+   "after": {
+    "wait": "second",
+    "ms": 48000,
+    "limit_ms": 223000
+   },
    "shot": "after",
    "input": [
     {
@@ -372,7 +424,11 @@
    ]
   },
   {
-   "ms": 144000,
+   "after": {
+    "wait": "second",
+    "ms": 52000,
+    "limit_ms": 227000
+   },
    "shot": "free"
   }
  ]
