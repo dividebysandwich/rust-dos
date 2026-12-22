@@ -27,6 +27,7 @@ import { Bridge, Transfer, parentOrigins } from './bridge.js';
 import {
   DELETED_NAME,
   INDEX_NAME,
+  archiveFolderScope,
   assignDrives,
   changedOnServer,
   dirLabel,
@@ -35,6 +36,7 @@ import {
   drivesNamedIn,
   eachAtMost,
   fileUrl,
+  folderStamps,
   hiddenKeys,
   parseDirParam,
   prefetchBudget,
@@ -2268,7 +2270,7 @@ async function addArchives(files, images = []) {
     }
     const text = archiveSettings(zip.files);
     if (text == null) {
-      const taken = mountArchiveDrives(zip, '');
+      const taken = await mountArchiveDrives(zip, '');
       await copyZipToC(zip.url, zip.files, taken, true);
     } else {
       restartWith.push({ file, zip, text });
@@ -2298,7 +2300,7 @@ async function addArchives(files, images = []) {
   // Without a restart, the images go in drives now and the settings are
   // left out.
   for (const { zip } of restartWith) {
-    const taken = mountArchiveDrives(zip, archiveSettings(zip.files));
+    const taken = await mountArchiveDrives(zip, archiveSettings(zip.files));
     await copyZipToC(zip.url, zip.files, taken, true);
     toast(`${zip.name}'s rust-dos.conf isn't applied: ${reason}.`, 'warn');
   }
@@ -2449,33 +2451,40 @@ function mountServerDirs(dirs) {
       const kept = dir.kept ?? [];
       const saved = kept.map((record) => [record.name, record.data ?? null, record.time ?? 0]);
       const count = machine.mount_dir(dir.drive, dir.label, dir.index, download, dir.url, saved);
-      serverDirs.set(dir.drive, dir.url);
-      const stamps = serverStamps(listed);
-      dirStamps.set(dir.url, stamps);
-      for (const record of kept) {
-        dirBases.set(dirRecordKey(dir.url, record.key), record.base ?? null);
-      }
-      // The copies changed here stay; the page says once that the
-      // server's changed since.
-      const changed = changedOnServer(kept, stamps);
-      for (const key of changed) {
-        const record = kept.find((r) => r.key === key);
-        const recordKey = dirRecordKey(dir.url, key);
-        dirBases.set(recordKey, stamps.get(key));
-        unsavedDirs.set(recordKey, { name: record.name, data: record.data, time: record.time, base: stamps.get(key) });
-      }
-      if (changed.length) {
-        const names = kept.filter((r) => changed.includes(r.key)).map((r) => `${letter(dir.drive)}\\${r.name.replaceAll('/', '\\')}`);
-        const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
-        const [them, copies] = names.length > 1 ? ['them', 'The copies changed here are kept'] : ['it', 'The copy changed here is kept'];
-        warn(`${shown} changed on the server since a program here changed ${them}. ${copies}; Restore game files in Drives puts the server's copy back.`);
-      }
+      keepDirDrive(dir.drive, dir.url, kept, serverStamps(listed), 'the server');
       const where = store ? "changes are kept in this browser's storage" : 'changes last for this visit';
       return [`${dir.url} is drive ${letter(dir.drive)} (${count} files; ${where})`, true];
     } catch (error) {
       return [`${dir.url} isn't mounted: ${error.message ?? error}`, false];
     }
   });
+}
+
+/// Take the drive `drive`, mounted with the changes `kept` that the
+/// browser keeps by `scope`, as a server directory's: its changes are
+/// saved (saveDirChanges), exported and restored by `scope`, against the
+/// sizes and dates of its files below (`stamps`, from serverStamps or
+/// folderStamps). The copies changed here stay; the page says once that
+/// `source` (the server, or an archive) changed them since.
+function keepDirDrive(drive, scope, kept, stamps, source) {
+  serverDirs.set(drive, scope);
+  dirStamps.set(scope, stamps);
+  for (const record of kept) {
+    dirBases.set(dirRecordKey(scope, record.key), record.base ?? null);
+  }
+  const changed = changedOnServer(kept, stamps);
+  for (const key of changed) {
+    const record = kept.find((r) => r.key === key);
+    const recordKey = dirRecordKey(scope, key);
+    dirBases.set(recordKey, stamps.get(key));
+    unsavedDirs.set(recordKey, { name: record.name, data: record.data, time: record.time, base: stamps.get(key) });
+  }
+  if (changed.length) {
+    const names = kept.filter((r) => changed.includes(r.key)).map((r) => `${letter(drive)}\\${r.name.replaceAll('/', '\\')}`);
+    const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+    const [them, copies] = names.length > 1 ? ['them', 'The copies changed here are kept'] : ['it', 'The copy changed here is kept'];
+    toast(`${shown} changed on ${source} since a program here changed ${them}. ${copies}; Restore game files in Drives puts ${source}'s copy back.`, 'warn');
+  }
 }
 
 /// Fetch the files of the directories mounted (`dirs`, as
@@ -2648,19 +2657,39 @@ async function copyZipToC(url, files, taken = [], dropped = false) {
 /// empty), the archive's one disk or CD image goes in a drive as in the
 /// program's `D=game.zip`. Returns the paths from the archive's top of the files
 /// the drives took, which aren't copied to C:.
-function mountArchiveDrives(zip, text) {
+async function mountArchiveDrives(zip, text) {
   const paths = pathsFromTop(zip.files);
+  // The folders that are drives, by what their changes are kept by.
+  const folders = new Map();
   let result;
   try {
-    for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
-      machine.add_archive_file(paths[i], zip.files[i].data);
+    const hand = (indices) => {
+      for (const i of indices) {
+        const file = zip.files[i];
+        machine.add_archive_file(paths[i], file.data, file.time ?? 0, file.date ?? 0);
+      }
+      return indices.length;
+    };
+    // A sheet read by its contents asks for its tracks once it is here.
+    hand(machine.plan_archive_drives(zip.name, text, paths));
+    while (hand(machine.more_archive_files())) {}
+    for (const folder of machine.archive_folders()) {
+      const scope = archiveFolderScope(zip.url, folder);
+      const kept = await keptDirChanges(scope);
+      folders.set(scope, { folder, kept });
+      machine.keep_archive_folder(folder, scope, kept.map((record) => [record.name, record.data ?? null, record.time ?? 0]));
     }
     result = JSON.parse(machine.mount_archive_drives());
   } catch (error) {
     toast(`${zip.name}'s [drives] couldn't be mounted: ${error.message ?? error}`, 'warn');
     return [];
   }
-  const { mounted = [], taken = [], warnings = [] } = result;
+  const { mounted = [], taken = [], dirs = [], warnings = [] } = result;
+  for (const { drive, scope } of dirs) {
+    const { folder, kept } = folders.get(scope) ?? { folder: '', kept: [] };
+    keepDirDrive(drive, scope, kept, folderStamps(zip.files, paths, folder), zip.name);
+    archiveFolderDrives.set(drive, folder ? `${zip.name}/${folder}` : zip.name);
+  }
   for (const warning of warnings) {
     // The lines' own warnings start with [drives]; the others are about
     // the image picked without them.
@@ -2672,6 +2701,11 @@ function mountArchiveDrives(zip, text) {
   }
   return taken;
 }
+
+/// The archives' folders that are drives keeping their changes as
+/// server directories do (mountArchiveDrives): the archive and folder,
+/// by drive.
+const archiveFolderDrives = new Map();
 
 /// The mounted drives, as the machine lists them.
 function drives() {
@@ -2801,6 +2835,9 @@ const KIND_NAMES = { floppy: 'Floppy', hdd: 'Hard disk', cdrom: 'CD-ROM' };
 
 /// What kind of drive `drive` (as `drives` lists it) is, in words.
 function kindName(drive) {
+  if (archiveFolderDrives.has(drive.drive)) {
+    return 'Archive folder';
+  }
   return serverDirs.has(drive.drive) ? 'Server directory' : (KIND_NAMES[drive.kind] ?? drive.kind);
 }
 /// When each drive's light goes out.
@@ -2828,7 +2865,7 @@ function showDrives() {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'chip';
-    chip.title = [kindName(drive), drive.label, drive.image ?? serverDirs.get(drive.drive)].filter(Boolean).join(' · ');
+    chip.title = [kindName(drive), drive.label, drive.image ?? archiveFolderDrives.get(drive.drive) ?? serverDirs.get(drive.drive)].filter(Boolean).join(' · ');
     const lamp = document.createElement('span');
     lamp.className = 'lamp';
     lamp.dataset.drive = drive.drive;
@@ -2951,7 +2988,7 @@ function fillDrivesDialog() {
     row.insertCell().textContent = kindName(drive);
     const label = row.insertCell();
     label.textContent = drive.label;
-    const source = drive.drive === DRIVE_C ? null : drive.image ?? serverDirs.get(drive.drive);
+    const source = drive.drive === DRIVE_C ? null : drive.image ?? archiveFolderDrives.get(drive.drive) ?? serverDirs.get(drive.drive);
     if (source) {
       const image = document.createElement('div');
       image.className = 'image-name';
@@ -2973,6 +3010,7 @@ function fillDrivesDialog() {
           try {
             machine.unmount(drive.drive);
             serverDirs.delete(drive.drive);
+            archiveFolderDrives.delete(drive.drive);
           } catch (error) {
             toast(error.message ?? String(error), 'warn');
           }
@@ -3853,7 +3891,7 @@ async function start() {
   for (const { zip } of downloaded) {
     if (zip) {
       const text = archiveSettings(zip.files);
-      const taken = mountArchiveDrives(zip, text ?? '');
+      const taken = await mountArchiveDrives(zip, text ?? '');
       visitArchives.push({ name: zip.name, files: await copyZipToC(zip.url, zip.files, taken) });
     }
   }
@@ -3883,7 +3921,10 @@ async function start() {
     store ? "C: is kept in this browser's storage." : 'C: is in memory only, and is lost when the page closes.',
     'Drop files, folders, .zip and .7z archives or disk images here to add them.',
   ];
-  machine.boot(notes, params.getAll('run'));
+  const told = machine.boot(notes, params.getAll('run'), params.has('game'));
+  if (told) {
+    toast(told, 'warn');
+  }
   booted = true;
   bridge.emit('booted');
   // ?game= launches a game profile once the startup commands have run.

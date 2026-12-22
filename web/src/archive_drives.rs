@@ -1,5 +1,6 @@
 //! The drives a `?zip=` archive's rust-dos.conf names in `[drives]`: disk
-//! and CD images in the archive, mounted from memory before DOS starts.
+//! and CD images and folders in the archive, mounted from memory before
+//! DOS starts.
 //!
 //! The archive's files are a `hostfs` layer of their own, `layerN:/`, so
 //! the program's own code reads `[drives]` (relative paths, options,
@@ -14,10 +15,21 @@
 //! then hands over the files the drives may need (`add`): the images, the
 //! files beside an image with its name (a `.sub` file), and the files in
 //! a CUE sheet's folder and below it, or another sheet's that names its
-//! tracks' files. Once the drives are mounted, the files that no drive
-//! took (`track_files`) are dropped (`mount`), and the page copies those
-//! to C: as the archive's other files. A sheet with another extension,
-//! which the program reads by its contents, isn't handed its tracks.
+//! tracks' files, and a folder drive's files. An image with another
+//! extension that the program reads as a sheet by its contents gets the
+//! files beside it once its contents are here (`more`). Once the drives
+//! are mounted, the files that no drive took (`track_files`) are dropped
+//! (`mount`), and the page copies those to C: as the archive's other
+//! files.
+//!
+//! A folder (`D=CD cdrom`, `E=DATA`) is mounted as the program mounts a
+//! host folder. A CD is made from the layer's files. Another drive is a
+//! `DirDrive` over them, as a `?dir=` directory is over the server's
+//! files: its changes go to an upper layer, which the page keeps in the
+//! browser by the archive's address and the folder, as it keeps a
+//! `?dir=` drive's, since a game's data drive holds its saves as C:
+//! does. A `-boot` line's drive boots when the machine starts
+//! (`Machine::boot`).
 //!
 //! An archive whose rust-dos.conf has no `[drives]` section, or that has
 //! no rust-dos.conf, gets its image mounted as `D=game.zip` mounts one in
@@ -30,17 +42,20 @@
 //! program reads it (`automount::scan`): its drives go on the letters
 //! that `[drives]` leaves free, with their lists of discs and labels,
 //! and an archive with one doesn't get the automatic pick either, which
-//! never looks in the folder. The folder's C: (`c.vhd`) goes in the
-//! first free drive from D:, since C: is the page's own disk. Its
-//! folders go to C: with the other files, as `[drives]` folders do.
+//! never looks in the folder. The folder's C: (`c.vhd`, or a `c/`
+//! folder) goes in the first free drive from D:, since C: is the page's
+//! own disk. Its folders are drives as `[drives]` folders are.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use std::rc::Rc;
+
+use crate::dir_drives::{DirDrive, Fetch, Kept, Server, Upper};
 use rust_dos::automount;
-use rust_dos::cdrom::image::track_files;
+use rust_dos::cdrom::image::{is_sheet as image_is_sheet, track_files};
 use rust_dos::config;
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{
@@ -70,6 +85,8 @@ struct File {
     name: String,
     data: Arc<Mutex<Vec<u8>>>,
     archive: bool,
+    /// Its DOS time and date in the archive.
+    stamp: (u16, u16),
 }
 
 /// The archive's files, by their paths in lower case.
@@ -117,6 +134,7 @@ impl Backend for Files {
                         name,
                         data: data.clone(),
                         archive: false,
+                        stamp: (0, 0),
                     },
                 );
                 data
@@ -228,6 +246,7 @@ impl Backend for Files {
                 name: hostfs::layer_path(to),
                 data: file.data,
                 archive: file.archive,
+                stamp: file.stamp,
             },
         );
         Ok(())
@@ -301,6 +320,13 @@ pub struct ArchiveDrives {
     pub name: String,
     files: Arc<Files>,
     layer: Layer,
+    /// The archive's files, as `plan` had them, and those of them handed
+    /// over (`add`).
+    paths: Vec<String>,
+    handed: BTreeSet<usize>,
+    /// The images that `[drives]` names whose extension isn't a sheet's,
+    /// which `more` reads by their contents once they are here.
+    unnamed_sheets: Vec<PathBuf>,
     /// The drives to mount, once their files are there.
     specs: Vec<MountSpec>,
     /// The `[drives]` lines as the file has them, by drive.
@@ -310,12 +336,33 @@ pub struct ArchiveDrives {
     /// Whether the archive's `automount` folder has drives, which `mount`
     /// reads once their files are there.
     automount: bool,
+    /// The folders that are drives, by their keys, with the archive's
+    /// spelling.
+    folders: BTreeMap<String, String>,
+    /// The changes the page keeps for each folder drive (`keep`), by the
+    /// folder's key: what it keeps them by, and the changes.
+    kept: BTreeMap<String, (String, Vec<Kept>)>,
+    /// The folder drives that keep their changes, mounted
+    /// (`mount_folder`).
+    dirs: Vec<(u8, DirDrive)>,
     /// The `[drives]` lines that can't be used, as the page shows them,
     /// and what kept the automatic pick from mounting an image (these
     /// don't start with `[drives]`).
     pub warnings: Vec<String>,
     /// The drives mounted from the archive.
     pub drives: Vec<u8>,
+}
+
+/// What `ArchiveDrives::mount` mounted.
+#[derive(Default)]
+pub struct Mounted {
+    /// A message for each drive.
+    pub messages: Vec<String>,
+    /// The paths of the files the drives took, which stay out of C:.
+    pub taken: Vec<String>,
+    /// The folder drives that keep their changes, as a server
+    /// directory's drive does, by drive.
+    pub dirs: Vec<(u8, DirDrive)>,
 }
 
 impl ArchiveDrives {
@@ -330,6 +377,7 @@ impl ArchiveDrives {
                 name: path.clone(),
                 data: Arc::new(Mutex::new(Vec::new())),
                 archive: true,
+                stamp: (0, 0),
             };
             files
                 .files
@@ -348,6 +396,8 @@ impl ArchiveDrives {
         let lines = drive_lines(text);
         let mut specs = Vec::new();
         let mut wanted = BTreeSet::new();
+        let mut folders = BTreeMap::new();
+        let mut unnamed_sheets = Vec::new();
         for mut spec in parsed.drives {
             let line = line_of(&lines, spec.drive);
             // The archive's own spelling, so that one file named in two
@@ -356,6 +406,7 @@ impl ArchiveDrives {
             for image in &mut spec.opts.more_images {
                 *image = spelled(&files, &root, image);
             }
+            let folder = hostfs::is_dir(&spec.path);
             let images: Vec<&PathBuf> = std::iter::once(&spec.path)
                 .chain(&spec.opts.more_images)
                 .collect();
@@ -367,18 +418,13 @@ impl ArchiveDrives {
                 )
             } else if images.iter().any(|path| inside(path, &root).is_none()) {
                 Some(
-                    "the path is outside the archive; only disk and CD images in it can be mounted"
+                    "the path is outside the archive; only its files and folders can be mounted"
                         .to_string(),
                 )
-            } else if hostfs::is_dir(&spec.path) {
-                Some(format!(
-                    "{} is a folder; only disk and CD images in the archive can be mounted",
-                    shown(&spec.path)
-                ))
             } else {
                 images
                     .iter()
-                    .find(|path| !hostfs::is_file(path))
+                    .find(|path| !hostfs::is_file(path) && !(folder && **path == &spec.path))
                     .map(|path| format!("the archive has no {}", shown(path)))
             };
             if let Some(reason) = refused {
@@ -386,21 +432,31 @@ impl ArchiveDrives {
                 continue;
             }
             if spec.opts.overlay.is_some() {
-                warnings.push(format!(
-                    "[drives] {line}: -overlay is left out: changes to the drive last for the visit"
-                ));
-            }
-            if spec.opts.boot {
-                warnings.push(format!(
-                    "[drives] {line}: -boot is left out: the page starts its own DOS; \
-                     BOOT starts the drive's system"
-                ));
-                spec.opts.boot = false;
+                let what = match folder {
+                    true if spec.opts.kind != DriveKind::CdRom => {
+                        "the drive's changes are kept as a ?dir= drive's are"
+                    }
+                    true => "a CD can't be written to",
+                    false => "changes to the drive last for the visit",
+                };
+                warnings.push(format!("[drives] {line}: -overlay is left out: {what}"));
             }
             for image in std::iter::once(&spec.path).chain(&spec.opts.more_images) {
-                let image = key(image);
+                let image_key = key(image);
+                if folder && image == &spec.path {
+                    folders.insert(image_key.clone(), shown(image));
+                    for (i, path) in paths.iter().enumerate() {
+                        if in_folder(&image_key, &path.to_ascii_lowercase()) {
+                            wanted.insert(i);
+                        }
+                    }
+                    continue;
+                }
+                if !is_sheet(&image_key) {
+                    unnamed_sheets.push(image.clone());
+                }
                 for (i, path) in paths.iter().enumerate() {
-                    if may_need(&image, &path.to_ascii_lowercase()) {
+                    if may_need(&image_key, &path.to_ascii_lowercase()) {
                         wanted.insert(i);
                     }
                 }
@@ -427,15 +483,15 @@ impl ArchiveDrives {
                 }
                 automount = true;
                 if entry.is_dir {
-                    warnings.push(format!(
-                        "{folder}/{} is a folder; only disk and CD images in the archive can \
-                         be mounted, so its files are copied to C:",
-                        entry.name
-                    ));
-                    continue;
+                    folders.insert(image.clone(), format!("{folder}/{}", entry.name));
                 }
                 for (i, path) in paths.iter().enumerate() {
-                    if automount_needs(&image, &path.to_ascii_lowercase()) {
+                    let path = path.to_ascii_lowercase();
+                    let needed = match entry.is_dir {
+                        true => in_folder(&image, &path),
+                        false => automount_needs(&image, &path),
+                    };
+                    if needed {
                         wanted.insert(i);
                     }
                 }
@@ -474,42 +530,94 @@ impl ArchiveDrives {
             name: name.to_string(),
             files,
             layer,
+            paths: paths.to_vec(),
+            handed: wanted.clone(),
+            unnamed_sheets,
             specs,
             lines,
             auto,
             automount,
+            folders,
+            kept: BTreeMap::new(),
+            dirs: Vec::new(),
             warnings,
             drives: Vec::new(),
         };
         (drives, wanted.into_iter().collect())
     }
 
-    /// The contents of the file `path`, one `plan` asked for.
-    pub fn add(&self, path: &str, data: Vec<u8>) {
+    /// The contents of the file `path`, one `plan` or `more` asked for,
+    /// and its DOS time and date in the archive.
+    pub fn add(&self, path: &str, data: Vec<u8>, stamp: (u16, u16)) {
         if let Some(file) = self
             .files
             .files
             .lock()
             .unwrap()
-            .get(&path.to_ascii_lowercase())
+            .get_mut(&path.to_ascii_lowercase())
         {
             *file.data.lock().unwrap() = data;
+            file.stamp = stamp;
         }
+    }
+
+    /// The indices in `plan`'s paths of more files the drives need, now
+    /// that the files asked for are here: the files beside an image that
+    /// the program reads as a CUE sheet by its contents
+    /// (`cdrom::image::is_sheet`), as it reads `GAME.SHT`. Empty once
+    /// none is left; the page hands these over with `add` and asks again.
+    pub fn more(&mut self) -> Vec<usize> {
+        let mut more = BTreeSet::new();
+        for image in std::mem::take(&mut self.unnamed_sheets) {
+            if !image_is_sheet(&image) {
+                continue;
+            }
+            let image = key(&image);
+            for (i, path) in self.paths.iter().enumerate() {
+                if !self.handed.contains(&i) && sheet_needs(&image, &path.to_ascii_lowercase()) {
+                    more.insert(i);
+                }
+            }
+        }
+        let mut files = self.files.files.lock().unwrap();
+        for &i in &more {
+            let path = &self.paths[i];
+            files.insert(
+                path.to_ascii_lowercase(),
+                File {
+                    name: path.clone(),
+                    data: Arc::new(Mutex::new(Vec::new())),
+                    archive: true,
+                    stamp: (0, 0),
+                },
+            );
+        }
+        self.handed.extend(&more);
+        more.into_iter().collect()
+    }
+
+    /// The folders in the archive that are drives (`/`-separated, from
+    /// its top, "" for the top), whose changes the page keeps (`keep`).
+    pub fn folders(&self) -> Vec<String> {
+        self.folders.values().cloned().collect()
+    }
+
+    /// The changes `saved` that the page keeps by `scope` for the folder
+    /// `folder` (one of `folders`), which its drive starts with.
+    pub fn keep(&mut self, folder: &str, scope: &str, saved: Vec<Kept>) {
+        let folder = folder.to_ascii_lowercase();
+        self.kept.insert(folder, (scope.to_string(), saved));
     }
 
     /// Mount the drives, but not on the drives in `held`, which an earlier
     /// archive's images are in, or in `dirs`, the server directories
-    /// (`?dir=`). Returns a message for each drive mounted,
-    /// and the paths of the files the drives took (each image of a drive,
-    /// and the files a sheet keeps its tracks in, every disc's of a list),
-    /// which stay out of C:. The others are dropped.
-    pub fn mount(
-        &mut self,
-        cpu: &mut Cpu,
-        held: &BTreeSet<u8>,
-        dirs: &BTreeSet<u8>,
-    ) -> (Vec<String>, Vec<String>) {
-        let mut mounted = Vec::new();
+    /// (`?dir=`). Gives a message for each drive mounted, and the paths of
+    /// the files the drives took (each image of a drive, the files a sheet
+    /// keeps its tracks in, every disc's of a list, and a folder drive's
+    /// files), which stay out of C:. The others are dropped. A folder that
+    /// isn't a CD comes as a `DirDrive` that keeps its changes.
+    pub fn mount(&mut self, cpu: &mut Cpu, held: &BTreeSet<u8>, dirs: &BTreeSet<u8>) -> Mounted {
+        let mut out = Mounted::default();
         let mut taken: BTreeSet<String> = BTreeSet::new();
         for spec in std::mem::take(&mut self.specs) {
             let letter = drive_name(spec.drive);
@@ -528,6 +636,13 @@ impl ArchiveDrives {
             }
             let mut opts = spec.opts;
             opts.overlay = None;
+            if hostfs::is_dir(&spec.path) {
+                match self.mount_folder(cpu, spec.drive, &spec.path, opts, &mut taken) {
+                    Ok(message) => out.messages.push(message),
+                    Err(e) => self.warnings.push(format!("[drives] {line}: {e}")),
+                }
+                continue;
+            }
             let images: Vec<PathBuf> = std::iter::once(&spec.path)
                 .chain(&opts.more_images)
                 .cloned()
@@ -535,7 +650,8 @@ impl ArchiveDrives {
             match cpu.bus.mount_drive(spec.drive, &spec.path, opts, true) {
                 Ok(_) => {
                     let name = self.shown(&spec.path).unwrap_or_default();
-                    mounted.push(format!("{name} from {} is in drive {letter}", self.name));
+                    out.messages
+                        .push(format!("{name} from {} is in drive {letter}", self.name));
                     for image in &images {
                         taken.insert(key(image));
                         taken.extend(track_files(image).iter().map(|file| key(file)));
@@ -550,13 +666,13 @@ impl ArchiveDrives {
             }
         }
         if std::mem::take(&mut self.automount) {
-            self.mount_automount(cpu, held, dirs, &mut mounted, &mut taken);
+            self.mount_automount(cpu, held, dirs, &mut out.messages, &mut taken);
         }
         if let Some(image) = self.auto.take() {
             let name = self.shown(&image).unwrap_or_default();
             match self.mount_auto(cpu, &image) {
                 Ok((drive, kind)) => {
-                    mounted.push(format!(
+                    out.messages.push(format!(
                         "{name} from {} is in drive {}, as the archive's {kind} image",
                         self.name,
                         drive_name(drive)
@@ -573,14 +689,85 @@ impl ArchiveDrives {
                 }
             }
         }
+        out.dirs = std::mem::take(&mut self.dirs);
         let mut files = self.files.files.lock().unwrap();
         files.retain(|k, file| !file.archive || taken.contains(k));
-        let names = files
+        out.taken = files
             .values()
             .filter(|file| file.archive)
             .map(|file| file.name.clone())
             .collect();
-        (mounted, names)
+        out
+    }
+
+    /// Mount the archive's folder `path` as the drive `drive` with `opts`,
+    /// as the program mounts a folder: a CD from the archive's files, and
+    /// another drive over them with the changes the page keeps (`keep`),
+    /// which goes in `self.dirs`. Adds its files to `taken`, and returns
+    /// the message for it.
+    fn mount_folder(
+        &mut self,
+        cpu: &mut Cpu,
+        drive: u8,
+        path: &Path,
+        opts: MountOptions,
+        taken: &mut BTreeSet<String>,
+    ) -> Result<String, String> {
+        let folder = key(path);
+        let shown = self.folders.get(&folder).cloned().unwrap_or_else(|| folder.clone());
+        let named = match shown.is_empty() {
+            true => format!("The files of {}", self.name),
+            false => format!("{shown} from {}", self.name),
+        };
+        let letter = drive_name(drive);
+        let keys: Vec<String> = {
+            let files = self.files.files.lock().unwrap();
+            files
+                .iter()
+                .filter(|(k, file)| file.archive && in_folder(&folder, k))
+                .map(|(k, _)| k.clone())
+                .collect()
+        };
+        if opts.kind == DriveKind::CdRom {
+            cpu.bus.mount_drive(drive, path, opts, true)?;
+            taken.extend(keys);
+            self.drives.push(drive);
+            return Ok(format!("{named} is drive {letter}, a CD"));
+        }
+        // The files below the folder, by their paths in it.
+        let at = if folder.is_empty() { 0 } else { folder.len() + 1 };
+        let files = self.files.files.lock().unwrap();
+        let listed = keys
+            .iter()
+            .map(|k| {
+                let file = &files[k];
+                let len = file.data.lock().unwrap().len() as u64;
+                (file.name[at..].to_string(), len, file.stamp)
+            })
+            .collect();
+        // The contents stay in the layer, where an image drive may read
+        // them too; the drive takes a copy of a file a program opens.
+        let source = self.files.clone();
+        let prefix = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+        let fetch: Fetch = Rc::new(move |path: &str| {
+            let files = source.files.lock().unwrap();
+            let file = files.get(&format!("{prefix}{}", path.to_ascii_lowercase()))?;
+            Some(file.data.lock().unwrap().clone())
+        });
+        let server = Server::new(listed, Vec::new(), fetch);
+        let (scope, saved) = self
+            .kept
+            .remove(&folder)
+            .unwrap_or_else(|| (format!("{}#{shown}", self.name), Vec::new()));
+        let mut dir = DirDrive::new(&scope, server, Upper::restored(saved));
+        dir.opts = opts;
+        drop(files);
+        dir.mount(cpu, drive)?;
+        taken.extend(keys);
+        self.drives.push(drive);
+        self.dirs.push((drive, dir));
+        let message = format!("{named} is drive {letter}");
+        Ok(message)
     }
 
     /// Mount the drives of the archive's automount folder, as the program
@@ -598,12 +785,7 @@ impl ArchiveDrives {
     ) {
         let scan = automount::scan(self.layer.root());
         self.warnings.extend(scan.warnings.iter().cloned());
-        let mut drives: Vec<automount::Mount> = scan
-            .mounts
-            .into_iter()
-            // Its folders, which `plan` told of, aren't in the layer.
-            .filter(|m| hostfs::is_file(&m.paths[0]))
-            .collect();
+        let mut drives: Vec<automount::Mount> = scan.mounts;
         // C: last, so that it takes a letter that the others leave free.
         drives.sort_by_key(|m| m.drive == DRIVE_C);
         let wanted: BTreeSet<u8> = drives.iter().map(|m| m.drive).collect();
@@ -651,6 +833,15 @@ impl ArchiveDrives {
                 self.warnings.push(format!(
                     "{name} is left out: a directory on the server (?dir=) is drive {letter}"
                 ));
+                continue;
+            }
+            if hostfs::is_dir(&spec.path) {
+                match self.mount_folder(cpu, spec.drive, &spec.path, spec.opts, taken) {
+                    Ok(message) => mounted.push(message),
+                    Err(e) => self.warnings.push(format!(
+                        "{name} couldn't be mounted, so its files are copied to C: ({e})"
+                    )),
+                }
                 continue;
             }
             match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, true) {
@@ -740,8 +931,24 @@ fn may_need(image: &str, path: &str) -> bool {
     let sheet = Path::new(name)
         .extension()
         .is_some_and(|e| SHEETS.iter().any(|s| e.eq_ignore_ascii_case(s)));
-    let below = folder.is_empty() || path.starts_with(&format!("{folder}/"));
-    path == image || (path_folder == folder && stem(path_name) == stem(name)) || (sheet && below)
+    path == image
+        || (path_folder == folder && stem(path_name) == stem(name))
+        || (sheet && sheet_needs(image, path))
+}
+
+/// Whether the file `path` is in the folder `folder` or below it (both
+/// keys, as `may_need` takes them; "" is the archive's top).
+fn in_folder(folder: &str, path: &str) -> bool {
+    folder.is_empty() || path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whether the image `image`, which the program reads as a CUE sheet by
+/// its contents, may need the archive's file `path` (both keys, as
+/// `may_need` takes them): the files in its folder and below, which may
+/// hold its tracks.
+fn sheet_needs(image: &str, path: &str) -> bool {
+    let folder = image.rsplit_once('/').map_or("", |(folder, _)| folder);
+    path != image && in_folder(folder, path)
 }
 
 /// Whether the automount folder's image `image` may need the archive's
@@ -772,16 +979,20 @@ fn is_sheet(name: &str) -> bool {
 }
 
 /// The drive letters that the automount folder of an archive with the
-/// files `paths` (from its top) takes by its images' names: not its
-/// folders, which go to C:, nor its C:, which goes in a free drive.
+/// files `paths` (from its top) takes by its images' and folders' names:
+/// not its C:, which goes in a free drive.
 pub fn automount_drives(paths: &[String]) -> BTreeSet<u8> {
     paths
         .iter()
         .filter_map(|p| {
             let (top, rest) = p.split_once('/')?;
-            (top.eq_ignore_ascii_case(automount::FOLDER) && !rest.contains('/'))
-                .then(|| automount::drive_of_name(rest, false))
-                .flatten()
+            if !top.eq_ignore_ascii_case(automount::FOLDER) {
+                return None;
+            }
+            match rest.split_once('/') {
+                Some((folder, _)) => automount::drive_of_name(folder, true),
+                None => automount::drive_of_name(rest, false),
+            }
         })
         .filter(|&d| d != DRIVE_C)
         .collect()

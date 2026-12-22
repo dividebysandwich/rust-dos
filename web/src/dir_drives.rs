@@ -26,7 +26,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use rust_dos::disk::dos_to_system_time;
+use rust_dos::cpu::Cpu;
+use rust_dos::disk::{MountOptions, dos_to_system_time};
 use rust_dos::hostfs::{self, Backend, Handle, Layer, Listed, Meta, Mode};
 
 /// Fetches a file's contents by its path in the index, or None if it
@@ -837,14 +838,15 @@ impl Handle for Open {
     }
 }
 
-/// A server directory's drive: its two layers, which live as long as the
-/// drive.
+/// A server directory's drive, or an archive's folder drive
+/// (`ArchiveDrives`): its two layers, which live as long as the drive.
 pub struct DirDrive {
     /// What the page keeps the drive's changes by: the directory's
-    /// address.
+    /// address, or the archive's with the folder's path.
     pub scope: String,
-    /// The drive's label.
-    pub label: String,
+    /// What the drive is mounted with (its label, a `[drives]` line's
+    /// type and options), but for the layers.
+    pub opts: MountOptions,
     pub server: Arc<Server>,
     pub upper: Arc<Upper>,
     pub lower_layer: Layer,
@@ -865,12 +867,26 @@ impl DirDrive {
         let upper = Arc::new(upper);
         DirDrive {
             scope: scope.to_string(),
-            label: String::new(),
+            opts: MountOptions::default(),
             lower_layer: hostfs::add_layer(server.clone()),
             upper_layer: hostfs::add_layer(upper.clone()),
             server,
             upper,
         }
+    }
+
+    /// Mount the layers as the drive `drive`: the files below, the
+    /// changes over them, and not shared with a booted system as a disk.
+    pub fn mount(&self, cpu: &mut Cpu, drive: u8) -> Result<(), String> {
+        let opts = MountOptions {
+            overlay: Some(self.upper_layer.root().to_path_buf()),
+            share: Some(false),
+            ..self.opts.clone()
+        };
+        cpu.bus
+            .mount_drive(drive, self.lower_layer.root(), opts, true)?;
+        cpu.bus.sync_drive_bda();
+        Ok(())
     }
 }
 

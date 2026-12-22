@@ -2182,6 +2182,13 @@ fn sheet(path: &Path) -> Option<Result<CueSheet, String>> {
     (named || sheet.is_ok()).then_some(sheet)
 }
 
+/// Whether `CdImage::open` reads the file at `path` as a CUE sheet or a
+/// CloneCD descriptor (`sheet`), whose tracks are in other files: by its
+/// extension, or by the contents of a small file of any other name.
+pub fn is_sheet(path: &Path) -> bool {
+    sheet(path).is_some()
+}
+
 /// The names of the companion Track 0 pregap file beside a CUE sheet
 /// whose name is `stem` and an extension: redumper's first.
 fn lead_file_names(stem: &str) -> [String; 2] {

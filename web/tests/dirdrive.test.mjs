@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   DEFAULT_PREFETCH_MB,
+  archiveFolderScope,
   assignDrives,
   bytesOfText,
   changedOnServer,
@@ -12,6 +13,7 @@ import {
   drivesNamedIn,
   eachAtMost,
   fileUrl,
+  folderStamps,
   hiddenKeys,
   indexKey,
   parseDirParam,
@@ -200,4 +202,24 @@ test('prefetch runs at most so many at once, and stops when told', async () => {
   const some = [];
   await eachAtMost([1, 2, 3, 4], 1, async (n) => some.push(n), () => some.length < 2);
   assert.deepEqual(some, [1, 2]);
+});
+
+// An archive's folder drive keeps its changes apart from the archive's
+// other folders and from other archives, and its files' stamps change
+// when the archive's copy of a file does, as a server's index's do.
+test('archive folder drives: scope and stamps', () => {
+  assert.equal(archiveFolderScope('games/a.zip', 'DATA'), 'games/a.zip#DATA');
+  assert.notEqual(archiveFolderScope('games/a.zip', 'DATA'), archiveFolderScope('games/b.zip', 'DATA'));
+  const files = [
+    { data: new Uint8Array(3), time: 1, date: 2 },
+    { data: new Uint8Array(5), time: 3, date: 4 },
+    { data: new Uint8Array(7), time: 5, date: 6 },
+  ];
+  const paths = ['Data/SAVE.DAT', 'data/Sub/X.TXT', 'GAME.EXE'];
+  const stamps = folderStamps(files, paths, 'DATA');
+  assert.deepEqual([...stamps], [
+    ['save.dat', '3 2.1'],
+    ['sub/x.txt', '5 4.3'],
+  ]);
+  assert.deepEqual([...folderStamps(files, paths, '').keys()], ['data/save.dat', 'data/sub/x.txt', 'game.exe']);
 });

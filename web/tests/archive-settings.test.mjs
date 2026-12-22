@@ -66,7 +66,7 @@ test('[drives] paths start at the top of the archive, inside the directory that 
   assert.deepEqual(filesLeft([file('PQ3/CD/POOL.CUE'), file('PQ3/PQ3.EXE')], ['CD/POOL.CUE']), [1]);
 });
 
-test("the archive's [drives] get only the files they need, and say what they took", () => {
+test("the archive's [drives] get only the files they need, and say what they took", async () => {
   const files = [file('PQ3/PQ3.EXE'), file('PQ3/CD/POOL.CUE', 'sheet'), file('PQ3/CD/POOL.BIN', 'track')];
   const added = [];
   const machine = {
@@ -74,8 +74,14 @@ test("the archive's [drives] get only the files they need, and say what they too
       assert.equal(name, 'PQ3.zip');
       assert.equal(text, '[drives]\nD=CD/POOL.CUE\n');
       assert.deepEqual(paths, ['PQ3.EXE', 'CD/POOL.CUE', 'CD/POOL.BIN']);
-      return [1, 2];
+      return [1];
     },
+    // The sheet's track, asked for once the sheet is here.
+    more: [[2], []],
+    more_archive_files() {
+      return this.more.shift();
+    },
+    archive_folders: () => [],
     add_archive_file: (path, data) => added.push([path, new TextDecoder().decode(data)]),
     mount_archive_drives: () =>
       JSON.stringify({ mounted: ['CD/POOL.CUE from PQ3.zip is in drive D:'], taken: ['CD/POOL.BIN', 'CD/POOL.CUE'], warnings: ['[drives] E: CD is a folder'] }),
@@ -87,7 +93,7 @@ test("the archive's [drives] get only the files they need, and say what they too
     toast: (text, kind) => toasts.push([text, kind]),
     JSON,
   });
-  const taken = mountArchiveDrives({ name: 'PQ3.zip', files }, '[drives]\nD=CD/POOL.CUE\n');
+  const taken = await mountArchiveDrives({ name: 'PQ3.zip', files }, '[drives]\nD=CD/POOL.CUE\n');
   assert.deepEqual(taken, ['CD/POOL.BIN', 'CD/POOL.CUE']);
   assert.deepEqual(added, [['CD/POOL.CUE', 'sheet'], ['CD/POOL.BIN', 'track']]);
   assert.deepEqual(toasts, [
