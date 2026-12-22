@@ -2445,6 +2445,49 @@ pub(crate) mod tests {
         assert_eq!(gpu_only(&v), 12, "the frames after are software's");
     }
 
+    #[test]
+    fn gpu_reads_of_whole_frames_get_no_trial_until_they_stop() {
+        // What a program that reads all of each frame reads stays hot, and
+        // its buffers don't go back to the GPU to see whether it still
+        // does: each time, both would be read back again (#4983). Once it
+        // stops, they are the GPU's within two periods.
+        use super::super::super::gpu::HOT_FRAMES;
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        v.banshee.as_mut().unwrap().crtc[0x12] = 127;
+        reg3d(&mut v, CLIP_LOW_Y_HIGH_Y, 128);
+        let frame = |v: &mut Voodoo, n: u32, read: bool| {
+            let buffer = [A, B][n as usize % 2];
+            draw_picture(v, buffer);
+            rectangle(v, (0.0, 64.0, 640.0, 128.0), (200.0, 30.0, 60.0));
+            for y in 0..if read { 128 } else { 0 } {
+                v.banshee_linear_load(buffer + y * 1280, 2);
+            }
+            reg3d(v, LEFT_OVERLAY_BUF, buffer);
+            reg3d(v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
+        };
+        for n in 0..4 {
+            frame(&mut v, n, true);
+        }
+        let whole = |b: u32| format!("read {:?} 2..128", Some(b / 2));
+        assert!(reads(&log).contains(&whole(A)), "{:?}", reads(&log));
+        assert!(reads(&log).contains(&whole(B)), "{:?}", reads(&log));
+        log.borrow_mut().clear();
+        let before = gpu_only(&v);
+        for n in 0..20 * HOT_FRAMES {
+            frame(&mut v, n, true);
+        }
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+        assert_eq!(gpu_only(&v), before, "drawn in software");
+        for n in 0..2 * HOT_FRAMES {
+            frame(&mut v, n, false);
+        }
+        let before = gpu_only(&v);
+        frame(&mut v, 0, false);
+        assert_eq!(gpu_only(&v) - before, 5, "all on the GPU again");
+    }
+
     /// The pixels of the recording's `Pixels` commands in `frame`, one by
     /// one: buffer, column, row and value.
     fn recorded_pixels(frame: &Frame) -> Vec<(Option<u32>, u32, u32, u16)> {

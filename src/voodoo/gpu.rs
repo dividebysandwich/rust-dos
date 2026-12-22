@@ -791,9 +791,12 @@ impl Voodoo {
     ///
     /// What the program reads stays hot, which would leave its frames to
     /// software for good after two waits in one of them. So the colour
-    /// buffers go back to the GPU on trial (`Waits::cool`). The auxiliary
-    /// buffer turns hot at the first wait and stays so while it is read,
-    /// and the colour buffers the program reads stay hot with it.
+    /// buffers go back to the GPU on trial (`Waits::cool`). There is none
+    /// after a period in which the program read more than `FEW_ROWS` rows
+    /// of one of them (`gpu_cool`): the trial would only bring each buffer
+    /// back once more (#4983). The auxiliary buffer turns hot at the first
+    /// wait and stays so while it is read, and the colour buffers the
+    /// program reads stay hot with it.
     fn gpu_wait(&self, start: u32, end: u32) -> ((u32, u32), bool) {
         let asked = (start, end);
         let Some(key) = self.mirror_layout() else {
@@ -1225,7 +1228,12 @@ impl Voodoo {
         let Some(key) = key else {
             return;
         };
-        if !gpu.tracker.aux_hot(&key) && gpu.waits.cool() {
+        let reads_frames = key.colors().any(|b| {
+            let (start, end) = key.bytes(b);
+            let few = row_bytes(b.at / 2, b.stride, (0, FEW_ROWS));
+            gpu.tracker.hot_bytes(start, end) > few.1 - few.0
+        });
+        if !gpu.tracker.aux_hot(&key) && !reads_frames && gpu.waits.cool() {
             for b in key.colors() {
                 let (start, end) = key.bytes(b);
                 gpu.tracker.cool_in(start, end);

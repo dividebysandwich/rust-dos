@@ -377,6 +377,13 @@ impl Tracker {
         self.hot.any_in(start, end)
     }
 
+    /// How many of bytes `start..end` are hot. Right after `cool`, the ones
+    /// the program read or wrote in the period that ended.
+    pub fn hot_bytes(&self, start: u32, end: u32) -> u32 {
+        let within = |(a, b): (u32, u32)| b.min(end).saturating_sub(a.max(start));
+        self.hot.iter().map(within).sum()
+    }
+
     /// Whether rows of the auxiliary buffer of `key` are hot.
     pub fn aux_hot(&self, key: &super::mirror::LayoutKey) -> bool {
         let (start, end) = key.aux.span(key.height);
