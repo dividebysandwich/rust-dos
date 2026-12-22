@@ -460,24 +460,21 @@ impl<'a> Display<'a> {
 
     /// Have the window's OpenGL draw a ToadForce's triangles
     /// (`CardsGl::run_toadforce`, which the libretro core runs the card
-    /// by too), with `renderer` `auto` or `opengl`, or the card's own
-    /// rasteriser with `software`, and whatever the setting where the
-    /// run asks for `software`: a deterministic run does, as the GPU's
-    /// pixels depend on the host's GPU, unless
-    /// `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set. Called every frame:
-    /// a new machine's card gets the renderer, and a changed setting
-    /// takes effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, software: bool) {
+    /// by too), where `renderer` asks for it in a run that is
+    /// `deterministic` or not (`toadforce_on_gl`), or the card's own
+    /// rasteriser otherwise. Called every frame: a new machine's card
+    /// gets the renderer, and a changed setting takes effect.
+    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, deterministic: bool) {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                self.redraw |= gl.cards().run_toadforce(bus, renderer, software, dir.as_deref());
+                self.redraw |= gl.cards().run_toadforce(bus, renderer, deterministic, dir.as_deref());
             }
             Output::Sdl { .. } => {
                 // `auto` settles for the software renderer without a word.
                 if bus.toadforce()
                     && renderer == Renderer3d::OpenGl
-                    && toadforce_on_gl(renderer, software)
+                    && toadforce_on_gl(renderer, deterministic)
                     && !std::mem::replace(&mut self.toadforce_said, true)
                 {
                     bus.log_string(

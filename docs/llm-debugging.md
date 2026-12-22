@@ -50,7 +50,9 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   leave `SDL_VIDEO_DRIVER` unset and pass `--hidden`: the window is made
   with its OpenGL context but never shown, and the 3dfx cards and the
   ToadForce draw with OpenGL by default. Set `renderer=software` for a
-  run that has to draw them on the CPU without `--deterministic`.
+  run that has to draw them on the CPU without `--deterministic`, and
+  `renderer=opengl` for a `--deterministic` run that has to draw them
+  with OpenGL.
 - **A smaller OpenGL:** `RUST_DOS_GL_MAX_TEXTURE_SIZE=1024` makes the
   3dfx renderer lay out a Banshee's or Voodoo3's memory as if OpenGL
   allowed textures of no more than 1024 texels a side, and
@@ -2127,11 +2129,10 @@ counts what the OpenGL renderer costs and misses:
   commands whose work went to the GPU at the run's end), and
   `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
 
-A run with `--deterministic` draws the card in software, so that its
-pictures are the same on every host. To compare the two renderers at
-equal emulated times, start the OpenGL run with the environment
-variable `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` as well: OpenGL then
-draws in the deterministic run too. The program runs the same in both
+A run with `--deterministic` draws the card in software with
+`renderer=auto`, so that its pictures are the same on every host, and
+with OpenGL with `renderer=opengl`. To compare the two renderers at
+equal emulated times, run each setting. The program runs the same in both
 as long as it doesn't act on the pixels it reads, and the frames
 differ only where the renderers do. Check `renderer` before trusting
 identical pictures.
@@ -2210,10 +2211,11 @@ has neither OpenGL 3 nor OpenGL ES 3.0, or `auto` is in a `--deterministic`
 run). `/api/stats` has the same value as `voodoo_renderer`. While it shows,
 `fps` counts its buffer swaps. With OpenGL (and `--hidden` or a window),
 `/api/screenshot` and the screen stream are OpenGL's picture, read back at
-the card's resolution; with `--deterministic`, and without OpenGL, they are
-the software rasterizer's. A game that detects no card usually left
-`fbiInit` at their power-on values (`00000410 00201102 80000040 001E4000
-00000001`); one that drew nothing has `triangles` 0.
+the card's resolution, in a `--deterministic` run too, where they leave out
+the messages; without OpenGL they are the software rasterizer's. A game that
+detects no card usually left `fbiInit` at their power-on values (`00000410
+00201102 80000040 001E4000 00000001`); one that drew nothing has `triangles`
+0.
 
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes

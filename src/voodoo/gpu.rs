@@ -162,6 +162,8 @@ pub struct Gpu {
     pub(super) hot: u64,
     /// Frames since the hot pages last cooled.
     frames: u32,
+    /// The period of `HOT_MS` a deterministic run is in.
+    period: u64,
     /// Pages only the GPU had were lost, which the log said.
     lost: bool,
 }
@@ -183,6 +185,10 @@ pub(crate) struct EngineCounts {
 /// and through each period after one in which the program read it
 /// again. One read back once cools within a period.
 pub(crate) const HOT_FRAMES: u32 = 60;
+
+/// The same period in a deterministic run, in emulated milliseconds
+/// (`gpu_tick`).
+const HOT_MS: u64 = 1000;
 
 impl Gpu {
     pub fn new(bytes: usize) -> Self {
@@ -1026,11 +1032,31 @@ impl Voodoo {
 
     /// A frame of the card's picture went by: pages the program hasn't
     /// read for a period may be drawn on the GPU again.
+    ///
+    /// Not in a deterministic run, which `gpu_tick` cools: what is hot
+    /// decides whether the GPU or the software rasterizer draws the
+    /// pixels a program reads, and how many frames the host draws
+    /// depends on its speed, and on how long a client keeps the machine
+    /// paused.
     pub(crate) fn gpu_frame(&mut self) {
+        if crate::deterministic::active() {
+            return;
+        }
         let gpu = self.gpu.get_mut();
         gpu.frames += 1;
         if gpu.frames >= HOT_FRAMES {
             gpu.frames = 0;
+            gpu.tracker.cool();
+        }
+    }
+
+    /// A deterministic run reached `ms` emulated milliseconds: the hot
+    /// pages cool with emulated time there.
+    pub(crate) fn gpu_tick(&mut self, ms: u64) {
+        let gpu = self.gpu.get_mut();
+        let period = ms / HOT_MS;
+        if period != gpu.period {
+            gpu.period = period;
             gpu.tracker.cool();
         }
     }

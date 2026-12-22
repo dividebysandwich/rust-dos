@@ -917,11 +917,6 @@ fn main() -> Result<ExitCode, String> {
     let mut seen_power = (cpu.bus.power_ons, cpu.bus.vga.resyncs);
     cpu.bus.monitor_noise.enabled = settings.monitor_effects.sound();
     power_on(&mut power, &mut cpu.bus, settings.monitor_effects);
-    // Whether OpenGL draws a ToadForce in a deterministic run too, for
-    // comparing the two renderers' frames at equal emulated times ("The
-    // ToadForce card" in `docs/llm-debugging.md`).
-    let toadforce_gl_deterministic =
-        std::env::var_os("RUST_DOS_TOADFORCE_GL_DETERMINISTIC").is_some();
 
     // Main Loop
     'running: loop {
@@ -2976,9 +2971,8 @@ fn main() -> Result<ExitCode, String> {
         // vertical retraces that passed, whether or not it polled port 3DAh.
         // The 3dfx card's picture from its memory, unless the OpenGL
         // renderer draws it and nothing looks at it: screenshots,
-        // recordings, overlays that mix with it, and the debugger in
-        // deterministic mode. Otherwise the debugger sees what OpenGL
-        // drew, read back (`voodoo_picture` below).
+        // recordings and overlays that mix with it. The debugger sees
+        // what OpenGL drew, read back (`voodoo_picture` below).
         let voodoo_picture = !voodoo_gl_shown
             || screenshot
             || recorder.is_active()
@@ -2986,7 +2980,6 @@ fn main() -> Result<ExitCode, String> {
             || ui.is_open()
             || ui.overlay_shown()
             || osd.badge_shown()
-            || (dbg.wants_frame() && det.is_some())
             || settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut cpu.bus.voodoo {
             v.set_software_picture(voodoo_picture);
@@ -2996,15 +2989,11 @@ fn main() -> Result<ExitCode, String> {
         } else {
             Zone::FrameCompose
         });
-        // A deterministic run draws a ToadForce in software, so that its
-        // pictures don't depend on the host's GPU.
-        let toadforce_software = det.is_some() && !toadforce_gl_deterministic;
-        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer(), toadforce_software);
+        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer(), det.is_some());
         // A ToadForce's picture from the OpenGL renderer's own copy of
         // the surface shown, with nothing read back, unless something
         // looks at the frame in memory: screenshots, recordings,
-        // overlays that mix with it, the debugger and a deterministic
-        // run.
+        // overlays that mix with it and the debugger.
         let toadforce_memory = screenshot
             || recorder.is_active()
             || video_recording.is_some()
@@ -3012,7 +3001,6 @@ fn main() -> Result<ExitCode, String> {
             || ui.overlay_shown()
             || osd.badge_shown()
             || dbg.wants_frame()
-            || det.is_some()
             || settings.monochrome.phosphor().is_some();
         let toadforce_gl = display.show_toadforce(&mut cpu.bus, !toadforce_memory);
         cpu.bus.sync_display();
@@ -3293,12 +3281,16 @@ fn main() -> Result<ExitCode, String> {
                 };
             }
             // In deterministic mode the debug server's pictures leave out
-            // the messages, which come and go with the host's time.
-            if det.is_some() {
+            // the messages, which come and go with the host's time. The
+            // 3dfx card's picture is read back from OpenGL with whatever
+            // is drawn over it (below), so the frame that is read back
+            // is shown without them.
+            if det.is_some() && !voodoo_gl {
                 debug_frame!();
             }
+            let messages = !(det.is_some() && voodoo_gl && dbg.wants_frame());
             // The list of the hotkeys, under the messages.
-            if hotkey_help.is_some() && !ui.is_open() {
+            if messages && hotkey_help.is_some() && !ui.is_open() {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
                 ui.draw_hotkey_help(&mut screen, settings.rewind);
@@ -3307,7 +3299,7 @@ fn main() -> Result<ExitCode, String> {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
             }
-            if !osd.is_empty() {
+            if messages && !osd.is_empty() {
                 rust_dos::config_ui::zoomed(&mut screen, ui.zoom(), |screen| osd.draw(screen));
             }
             // While OpenGL shows the 3dfx card's picture, the debugger's
@@ -3341,7 +3333,7 @@ fn main() -> Result<ExitCode, String> {
                 (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
             last_screen_key = Some(screen_key);
-            if det.is_none() && voodoo_gl {
+            if voodoo_gl {
                 // The frame counts for the debugger's fps whether or not
                 // anything wants its picture.
                 if !dbg.wants_frame() {

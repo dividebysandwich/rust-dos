@@ -1808,6 +1808,41 @@ mod tests {
     }
 
     #[test]
+    fn a_deterministic_run_cools_the_rows_read_with_emulated_time() {
+        // How many frames the host draws depends on its speed and on how
+        // long a debugger keeps the machine paused. If they cooled the
+        // rows, the program could read OpenGL's pixels in one run and
+        // the rasterizer's in the next, at the same instruction.
+        let _mode = crate::deterministic::Deterministic::new(crate::deterministic::default_start());
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(log))));
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 2);
+        let on_the_gpu = |v: &mut Voodoo| {
+            let jobs = |v: &Voodoo| v.describe(Now::default())["gpu_only_jobs"].as_u64().unwrap();
+            let before = jobs(v);
+            write(v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);
+            write(v, CLIP_LEFT_RIGHT, 300);
+            write(v, CLIP_LOW_Y_HIGH_Y, 200);
+            write(v, FASTFILL_CMD, 0);
+            jobs(v) > before
+        };
+        v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
+        v.lfb_read(100 << 9 | 5);
+        for _ in 0..5 * crate::voodoo::gpu::HOT_FRAMES {
+            v.take_mirror();
+        }
+        assert!(!on_the_gpu(&mut v), "no emulated time went by");
+        for ms in (10..=2000).step_by(10) {
+            v.gpu_tick(ms);
+        }
+        assert!(on_the_gpu(&mut v), "two emulated seconds without a read");
+    }
+
+    #[test]
     fn gpu_reads_of_depth_rows_leave_the_rest_of_the_frame_on_the_gpu() {
         // A read of one depth (3DMark 2000's lens flares) makes its band
         // of depth rows hot, not the colour buffer: a fill over other

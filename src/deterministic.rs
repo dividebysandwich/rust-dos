@@ -17,6 +17,11 @@
 //!   display's retrace latch at every millisecond, and mixing the sound and
 //!   delivering input every `TICK_MS` milliseconds (`Boundary::tick`).
 //!
+//! With `renderer=opengl` the host's GPU draws the 3D cards here as in any
+//! other run. Nothing of that is told to the program but the pixels it
+//! reads back from the card, which can differ between two GPUs or
+//! drivers: only a program that acts on those can run differently there.
+//!
 //! The front end still decides how many milliseconds a host frame runs
 //! (`frame_end`), which only changes how fast the run goes.
 
@@ -155,6 +160,9 @@ impl Deterministic {
         if tick {
             self.last_tick = ms / TICK_MS;
             cpu.bus.audio_catch_up();
+            if let Some(card) = &mut cpu.bus.voodoo {
+                card.gpu_tick(ms);
+            }
         }
         self.set_clock(ms);
         (reason, Some(Boundary { ms, tick }))

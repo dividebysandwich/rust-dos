@@ -16,12 +16,10 @@ pub fn voodoo_on_gl(renderer: Renderer, deterministic: bool) -> bool {
     renderer.wants_opengl(deterministic)
 }
 
-/// Whether OpenGL draws a ToadForce's triangles with `renderer`: unless
-/// it is `software`, or the run asks for the card's own rasteriser
-/// (`software`: a deterministic run, whose pictures mustn't depend on
-/// the host's GPU, unless `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set).
-pub fn toadforce_on_gl(renderer: Renderer, software: bool) -> bool {
-    renderer != Renderer::Software && !software
+/// Whether OpenGL draws a ToadForce's triangles with `renderer`, in a run
+/// that is `deterministic` or not (`Renderer::wants_opengl`).
+pub fn toadforce_on_gl(renderer: Renderer, deterministic: bool) -> bool {
+    renderer.wants_opengl(deterministic)
 }
 
 /// Whether the machine `settings` give has a card that OpenGL draws in a
@@ -100,16 +98,15 @@ mod tests {
         }
     }
 
-    /// A deterministic run leaves the 3dfx card to its rasteriser with
-    /// `auto`, and draws it with OpenGL with `opengl`; a ToadForce whose
-    /// run asks for software draws in software whatever the setting.
+    /// A deterministic run leaves either card to its rasteriser with
+    /// `auto`, whose pictures don't depend on the host's GPU, and draws
+    /// it with OpenGL with `opengl`.
     #[test]
-    fn deterministic_runs_keep_their_rules() {
-        assert!(!voodoo_on_gl(Renderer::Auto, true));
-        assert!(voodoo_on_gl(Renderer::OpenGl, true));
-        assert!(!voodoo_on_gl(Renderer::Software, true));
-        for renderer in Renderer::ALL {
-            assert!(!toadforce_on_gl(renderer, true));
+    fn a_deterministic_run_draws_with_opengl_only_when_asked() {
+        for on_gl in [voodoo_on_gl, toadforce_on_gl] {
+            assert!(!on_gl(Renderer::Auto, true));
+            assert!(on_gl(Renderer::OpenGl, true));
+            assert!(!on_gl(Renderer::Software, true));
         }
     }
 }

@@ -105,12 +105,13 @@ Columns:
   Direct3D and OpenGL calls and states. A run that doesn't show it only
   shows that nothing else moved, and doesn't count toward a tier.
 - **Det.**: whether a `--deterministic` run reaches the code. "GL env"
-  means the ToadForce's OpenGL renderer, which draws in a deterministic
-  run only with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (check
-  `renderer` in `/api/status`). The Voodoo cards' OpenGL path never
-  runs in deterministic mode, and `cycles=auto` and `max` pick their
-  speed from the host: those take the form for runs that can't be
-  deterministic ("Deterministic comparisons" in
+  means a card's OpenGL renderer, which draws in a deterministic run
+  with `renderer=opengl` (check `renderer` in `/api/status`). A "no"
+  beside a Voodoo card's OpenGL counters is from builds whose
+  deterministic runs kept its 2D operations and reads on the CPU: they
+  run there now. `cycles=auto` and `max` pick their speed from the
+  host, and take the form for runs that can't be deterministic
+  ("Deterministic comparisons" in
   [comparing-builds.md](comparing-builds.md)).
 
 Under each table, "Doesn't reach" names programs a check ran and found
@@ -528,7 +529,7 @@ Doesn't reach:
 - Card-transformed depth (#2247): Nocturne, Myth II, Black & White, Max
   Payne, MDK2 have no such draws.
 - The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`
-  without `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (`host.counts` null).
+  without `renderer=opengl` (`host.counts` null).
 - OPENGL32's draws from arrays (#2374): none counted in MDK2's `demo`,
   GLQuake 0.95's `timedemo demo1` on the ToadForce, and Oni's training
   and fight in the warehouse.
@@ -1094,16 +1095,15 @@ reach the helicopter ride.
 The tiers are AGENTS.md's. For each, the rows above that a change in
 that tier usually touches.
 
-- **Tier 1** (two to four other programs): "CPU, timing and memory"
-  (all of it), "Display cards" and "ToadForce" (a card's setup, its
-  common draw path, its renderer), the Sound Blaster, OPL and GUS rows
-  (the game suite covers them), and "DOS and Win32 file calls". Runs
-  are deterministic where the row's Det. column allows: a change to
-  the ToadForce's OpenGL renderer is compared in GL env. A change to
-  the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. "What each
-  kind of change shows" in [comparing-builds.md](comparing-builds.md)
-  says which programs to time, and when.
+- **Tier 1** (two to four other programs): "CPU, timing and memory" (all of
+  it), "Display cards" and "ToadForce" (a card's setup, its common draw
+  path, its renderer), the Sound Blaster, OPL and GUS rows (the game suite
+  covers them), and "DOS and Win32 file calls". Runs are deterministic where
+  the row's Det. column allows: a change to a card's OpenGL renderer is
+  compared with `renderer=opengl`. A change to `cycles=auto` or `max` takes
+  the form for runs that can't be deterministic, as a heavy run. "What each
+  kind of change shows" in [comparing-builds.md](comparing-builds.md) says
+  which programs to time, and when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,
