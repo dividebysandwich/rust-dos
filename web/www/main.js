@@ -3085,9 +3085,15 @@ async function copyRecord() {
 }
 
 /// The server directories' drives (?dir=), in drive order: [{drive,
-/// url}].
+/// url}]. A directory mounted on two drives counts once, by its first:
+/// an export has one folder for each address, as the browser keeps one
+/// set of changes for it.
 function mountedDirs() {
-  return [...serverDirs].sort(([a], [b]) => a - b).map(([drive, url]) => ({ drive, url }));
+  const seen = new Set();
+  return [...serverDirs]
+    .sort(([a], [b]) => a - b)
+    .filter(([, url]) => !seen.has(url) && seen.add(url))
+    .map(([drive, url]) => ({ drive, url }));
 }
 
 /// What programs changed on the server directory's drive `drive` (all
@@ -3161,6 +3167,17 @@ async function readSaves(bytes) {
   const contents = readExport(await unzip(bytes));
   const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
   const { targets, mismatch: moved } = dirTargets(contents.dirs, mountedDirs());
+  // Putting the changes on a drive mounts it again, which closes the
+  // files programs have open there: a game running from the drive would
+  // lose them.
+  for (const { drive } of targets) {
+    const open = drive === undefined ? 0 : machine.dir_files_open(drive);
+    if (open) {
+      throw new Error(
+        `a program has ${open === 1 ? 'a file' : `${open} files`} open on ${letter(drive)}, which the import would close: quit the game and import at the DOS prompt`,
+      );
+    }
+  }
   const replacedDir = [];
   for (const [i, dir] of contents.dirs.entries()) {
     const { drive, url } = targets[i];
@@ -3207,6 +3224,12 @@ async function importSaves(contents) {
       if (drive !== undefined) {
         machine.dir_replace(drive, dirSaved(mergeDirEntries(dirEntries(drive), dir.entries).entries));
       } else if (store) {
+        // The changes not saved yet, such as those of a drive just
+        // ejected, would go over the import's records after it.
+        await saveC();
+        if (dirSaveFailed) {
+          throw new Error("the server directories' earlier changes can't be saved in the browser's storage now");
+        }
         const current = await storedDirEntries(url);
         const merged = mergeDirEntries(current, dir.entries).entries;
         const bases = new Map(current.map((entry) => [entry.key, entry.base ?? null]));
@@ -3303,6 +3326,32 @@ async function restoreGame(plan) {
     throw new Error("C: can't be saved in the browser's storage now, so nothing was changed");
   }
   const failed = [];
+  // The drives first: the restart would mount them with the records the
+  // browser has, so they have to be saved before anything is deleted.
+  let changed = 0;
+  let madeCount = 0;
+  let dirsChanged = false;
+  for (const dir of plan.serverDirs ?? []) {
+    if (!dir.back.length && !dir.made.length) {
+      continue;
+    }
+    try {
+      machine.dir_replace(dir.drive, dirSaved(dir.keep));
+      changed += dir.back.length;
+      madeCount += dir.made.length;
+      dirsChanged = true;
+    } catch (error) {
+      failed.push(`${dir.url}: ${error.message ?? error}`);
+    }
+  }
+  if (dirsChanged) {
+    await saveC();
+    if (dirSaveFailed || saveFailed) {
+      throw new Error(
+        "the server directories' drives have the server's files back, but that can't be saved in the browser's storage now, so C: is left as it is and the machine isn't restarted",
+      );
+    }
+  }
   for (const path of [...plan.changed, ...plan.made]) {
     try {
       machine.remove_c(path, false);
@@ -3318,20 +3367,8 @@ async function restoreGame(plan) {
       // says already.
     }
   }
-  let changed = plan.changed.length;
-  let madeCount = plan.made.length;
-  for (const dir of plan.serverDirs ?? []) {
-    if (!dir.back.length && !dir.made.length) {
-      continue;
-    }
-    try {
-      machine.dir_replace(dir.drive, dirSaved(dir.keep));
-      changed += dir.back.length;
-      madeCount += dir.made.length;
-    } catch (error) {
-      failed.push(`${dir.url}: ${error.message ?? error}`);
-    }
-  }
+  changed += plan.changed.length;
+  madeCount += plan.made.length;
   if (failed.length) {
     toast(failed.length === 1 ? failed[0] : `${failed.length} files weren't deleted. ${failed[0]}`, 'warn');
   }

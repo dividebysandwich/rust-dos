@@ -176,42 +176,44 @@ archive has.
 A directory's changes go to the `?dir=` drive of the same address, over
 the changes it has: a file of the export replaces the drive's file at
 the same path, and the drive's other changes stay. The lists of files
-deleted or renamed are joined. The drive shows them at once, and keeps
-its current directory; a program that has one of its files open goes on
-with what it read. When the export has a directory the page doesn't
-mount, and the page mounts one with no counterpart in the export, the
-page asks before it puts the changes there; this is how saves move to a
-site where the game is at another address. Changes for a directory
-that no drive takes go in the browser's storage under the directory's
-own address, for a later visit that mounts it; with C: in memory only
-they can't be imported.
+deleted or renamed are joined. The drive is mounted again with them, so
+it shows them at once and keeps its current directory. Mounting it again
+closes the files programs have open on it, so while a program has a file
+open there the import refuses and says so: quit the game and import at
+the DOS prompt. When the export has a directory the page doesn't mount,
+and the page mounts one with no counterpart in the export, the page asks
+before it puts the changes there; this is how saves move to a site where
+the game is at another address. Changes for a directory that no drive
+takes go in the browser's storage under the directory's own address, for
+a later visit that mounts it; with C: in memory only they can't be
+imported.
 
 When the page address has `?zip=` archives, the import checks that the
 saves are for one of them: an export made with `?zip=` archives names
 the directories on C: they went to (the deepest one that holds all of an
-archive's files), and saves for `C:\KEEN` on a page
-whose archive goes to `C:\DOOM` are taken only after the page asks. A
-newer version of the same game's archive goes to the same directory, so
-its saves are taken without a question.
+archive's files), and saves for `C:\KEEN` on a page whose archive goes
+to `C:\DOOM` are taken only after the page asks. A newer version of the
+same game's archive goes to the same directory, so its saves are taken
+without a question.
 
-*Restore game files* is there when the page address has `?zip=`
-archives or `?dir=` directories and C: is kept in the browser. It lists what it does and asks
-first: the files of the archives that changed on C: are deleted, and the
-machine restarts, which copies the archive's version of them again. With
-*Delete the files the game made, saved games too*, the files in the
-archives' directories on C: that no archive has go too, and so do the
-directories left empty. An archive packed as `GAMES\KEEN\...` has
-`C:\GAMES\KEEN`, so other games in `C:\GAMES` stay. While C: can't be
-saved in the browser's storage, Restore changes nothing, since the
-machine wouldn't restart. On a `?dir=` drive, Restore drops the copies
-of the server's files that programs changed and the list of files
-deleted or renamed, so the server's files come back. With *Delete the
-files the game made*, the files and folders programs made there go too;
-without it they stay, as does the copy of a renamed file under its new
-name. Files elsewhere on C:, and the save states,
-stay; a save state taken before the restore expects the files it was
-taken with, so delete it in the save states window (Ctrl+F9) if it
-doesn't load.
+*Restore game files* is there when the page address has `?zip=` archives
+or `?dir=` directories and C: is kept in the browser. It lists what it
+does and asks first: the files of the archives that changed on C: are
+deleted, and the machine restarts, which copies the archive's version of
+them again. With *Delete the files the game made, saved games too*, the
+files in the archives' directories on C: that no archive has go too, and
+so do the directories left empty. An archive packed as `GAMES\KEEN\...`
+has `C:\GAMES\KEEN`, so other games in `C:\GAMES` stay. On a `?dir=`
+drive, Restore drops the copies of the server's files that programs
+changed and the list of files deleted or renamed, so the server's files
+come back. With *Delete the files the game made*, the files and folders
+programs made there go too; without it they stay, as does the copy of a
+renamed file under its new name. While C: or the drives' changes can't
+be saved in the browser's storage, Restore leaves C: as it is and
+doesn't restart, since the restart would bring back what the browser
+has. Files elsewhere on C:, and the save states, stay; a save state
+taken before the restore expects the files it was taken with, so delete
+it in the save states window (Ctrl+F9) if it doesn't load.
 
 An import, like a file dropped on the page, writes C: while DOS runs.
 Import at the DOS prompt, or before the game starts, so the game doesn't
@@ -625,9 +627,9 @@ When the server's copy of a file changes (the index gives it another
 size or time) after a program here changed it, the copy changed here
 stays, and the page says so once, naming the file. To get the server's
 copy back, use *Restore game files* in *Drives*
-([Saves](#saves-export-import-and-restore)), or erase C:. *Export
-saves* takes the drive's changes along to another browser. A file the server no longer has stays on the drive
-if a program changed it here.
+([Saves](#saves-export-import-and-restore)), or erase C:. *Export saves*
+takes the drive's changes along to another browser. A file the server no
+longer has stays on the drive if a program changed it here.
 
 ## Embedding
 
@@ -719,8 +721,8 @@ program}`.
 | `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
 | `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states, dirs, dirFiles, failed}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, the number of files of C: and of save states in it, the number of `?dir=` drives with changes in it and of their files, and the reasons of the files and directories of C: that couldn't be read, which aren't in it. |
-| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C:, on `?dir=` drives and save states without asking. Saves for another game's directory, or a directory's changes that would go to a drive of another address, fail unless `force` is `true`. Its result is `{files, replaced, states, replacedStates, dirs, dirFiles, replacedDirFiles, failed}`: the numbers of files written on C:, of files on C: they replaced, of save states and of other save states they replaced, of directories whose changes were imported, of their files and of the drives' files they replaced, and the reasons of what couldn't be written or kept. |
-| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, on C: and the `?dir=` drives together, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing. |
+| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C:, on `?dir=` drives and save states without asking. Saves for another game's directory, or a directory's changes that would go to a drive of another address, fail unless `force` is `true`. It fails while a program has a file open on a `?dir=` drive it would change. Its result is `{files, replaced, states, replacedStates, dirs, dirFiles, replacedDirFiles, failed}`: the numbers of files written on C:, of files on C: they replaced, of save states and of other save states they replaced, of directories whose changes were imported, of their files and of the drives' files they replaced, and the reasons of what couldn't be written or kept. |
+| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, on C: and the `?dir=` drives together, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing; while the `?dir=` drives' changes can't be saved it fails after putting the server's files back on them, and leaves C: as it is. |
 
 `status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
 `restart` after the machine stopped too. `start`, `export`, `import`

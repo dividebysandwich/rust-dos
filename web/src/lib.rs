@@ -1559,7 +1559,8 @@ impl Machine {
     /// what programs changed on the server directory's drive `drive`, and
     /// mount it again over the same files of the server. The next
     /// `take_dir_changes` gives the differences for the page to keep.
-    /// Programs' open files on the drive keep what they had.
+    /// Mounting the drive again closes the files programs have open on it
+    /// (`dir_files_open`).
     pub fn dir_replace(&mut self, drive: u8, entries: js_sys::Array) -> Result<(), JsError> {
         let entries = kept_of(&entries);
         self.replace_dir(drive, entries)
@@ -1569,6 +1570,12 @@ impl Machine {
             drive_letter(drive)
         ));
         Ok(())
+    }
+
+    /// How many files programs have open on the drive `drive`, which
+    /// `dir_replace` would close.
+    pub fn dir_files_open(&self, drive: u8) -> u32 {
+        self.cpu.bus.disk.files_open_on(drive) as u32
     }
 
     /// Whether the contents of the file at `path` in the index of the
@@ -3605,7 +3612,9 @@ mod tests {
         let disk = &mut m.cpu.bus.disk;
         assert!(disk.set_current_directory(r"D:\PQ3"));
         let h = disk.create_file(r"D:\MINE.TXT", 0x1000).unwrap();
-        disk.close_file(h);
+        assert_eq!(m.dir_files_open(3), 1);
+        m.cpu.bus.disk.close_file(h);
+        assert_eq!(m.dir_files_open(3), 0);
         let entries = vec![
             Kept {
                 name: "PQ3/OLD.SAV".to_string(),

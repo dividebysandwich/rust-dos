@@ -879,6 +879,12 @@ impl DiskController {
         true
     }
 
+    /// How many files programs have open on `drive`. Mounting the drive
+    /// again closes them (`close_drive_files`).
+    pub fn files_open_on(&self, drive: u8) -> usize {
+        self.open_files.iter().filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive).count()
+    }
+
     /// A handle (or FCB) that referred to the open file `sft` is closed
     /// (INT 21h AH=3Eh): the file closes with the last of them, but the
     /// standard devices stay. False if it isn't open.

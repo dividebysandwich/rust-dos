@@ -423,7 +423,14 @@ fn millis(time: SystemTime) -> f64 {
     }
 }
 
+/// The time `ms` milliseconds after 1970, kept within the years DOS has
+/// (1980 to 2107), which an export from anywhere may lie outside of.
 fn from_millis(ms: f64) -> SystemTime {
+    let ms = if ms.is_finite() {
+        ms.clamp(DOS_FIRST_MS, DOS_LAST_MS)
+    } else {
+        DOS_FIRST_MS
+    };
     let at = std::time::Duration::from_millis(ms.abs() as u64);
     if ms < 0.0 {
         SystemTime::UNIX_EPOCH - at
@@ -431,6 +438,10 @@ fn from_millis(ms: f64) -> SystemTime {
         SystemTime::UNIX_EPOCH + at
     }
 }
+
+/// 1 January 1980 and 31 December 2107, in milliseconds after 1970.
+const DOS_FIRST_MS: f64 = 315_532_800_000.0;
+const DOS_LAST_MS: f64 = 4_354_819_199_000.0;
 
 /// The time now, for what the drive makes.
 fn now() -> SystemTime {

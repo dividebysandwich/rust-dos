@@ -143,6 +143,12 @@ export function dirKey(name) {
     .replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
+/// Whether `ms` is a time in milliseconds since 1970 within the years DOS
+/// dates have, 1980 to 2107.
+function dosTime(ms) {
+  return Number.isFinite(ms) && ms >= Date.UTC(1980, 0, 1) && ms < Date.UTC(2108, 0, 1);
+}
+
 /// The time in milliseconds since 1970 of the DOS `time` and `date`, in
 /// the page's time zone, as dosStamp makes them.
 export function fromDosStamp(time, date) {
@@ -265,7 +271,7 @@ function readDirs(manifest, zipFiles) {
         throw new Error(`${file.path} is damaged: it has ${file.data.length} bytes, and the manifest says ${about.size}`);
       }
       const name = about && dirKey(about.name) === key ? dirNames(about.name).join('/') : parts.join('/');
-      const time = about && Number.isFinite(about.time) ? about.time : fromDosStamp(file.time, file.date);
+      const time = about && dosTime(about.time) ? about.time : fromDosStamp(file.time, file.date);
       seen.add(key);
       entries.push({ name, data: file.data.slice(), time });
     }
@@ -290,7 +296,8 @@ function readDirs(manifest, zipFiles) {
 /// (DELETED_NAME) are joined, so what either deleted or renamed away of
 /// the server's files is hidden. `replaced` are the paths of the files
 /// of `current` that an imported file with other contents, or a folder,
-/// replaces, and of those in a folder an imported file replaces.
+/// replaces, of those in a folder an imported file replaces, and of
+/// those where an imported entry needs a folder.
 export function mergeDirEntries(current, imported) {
   const byKey = new Map(current.map((entry) => [dirKey(entry.name), entry]));
   const replaced = [];
@@ -307,6 +314,16 @@ export function mergeDirEntries(current, imported) {
     }
     if (now?.data && !(entry.data && sameBytes(now.data, entry.data))) {
       replaced.push(now.name);
+    }
+    // A file of `current` where the imported entry has a folder on its
+    // path would hide it.
+    const parts = key.split('/');
+    for (let depth = 1; depth < parts.length; depth++) {
+      const above = byKey.get(parts.slice(0, depth).join('/'));
+      if (above?.data) {
+        replaced.push(above.name);
+        byKey.delete(parts.slice(0, depth).join('/'));
+      }
     }
     if (entry.data) {
       for (const other of [...byKey.keys()]) {
@@ -379,17 +396,31 @@ export function dirTargets(dirs, mounted) {
 /// [{name, data, time}]): the server's files that changed come back, and
 /// so do those deleted or renamed, as the list of deleted names goes;
 /// with `made`, the files and folders made there go too. `serverKeys` is
-/// a Set of the keys of the server's files (dirdrive.js serverStamps).
+/// a Set of the keys of the server's files (dirdrive.js serverStamps,
+/// which folds case as toLowerCase does). A folder the server has, which
+/// a file changed in it puts among the changes, isn't one the game made:
+/// it is dropped with `made` without being named, and kept without.
 /// Returns {keep, back, made}: the entries kept, and the paths of those
 /// dropped, put back from the server or deleted.
 export function planDirRestore(entries, serverKeys, made) {
+  const serverFolders = new Set();
+  for (const key of serverKeys) {
+    const parts = key.split('/');
+    for (let depth = 1; depth < parts.length; depth++) {
+      serverFolders.add(parts.slice(0, depth).join('/'));
+    }
+  }
   const keep = [];
   const back = [];
   const gone = [];
   for (const entry of entries) {
-    const key = dirKey(entry.name);
-    if (key === dirKey(DELETED_NAME) || (entry.data && serverKeys.has(key))) {
+    const key = dirNames(entry.name).join('/').toLowerCase();
+    if (dirKey(entry.name) === dirKey(DELETED_NAME) || (entry.data && serverKeys.has(key))) {
       back.push(entry.name);
+    } else if (!entry.data && serverFolders.has(key)) {
+      if (!made) {
+        keep.push(entry);
+      }
     } else if (made) {
       gone.push(entry.name);
     } else {

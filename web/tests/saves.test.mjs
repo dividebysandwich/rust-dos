@@ -364,3 +364,36 @@ test("restoring a directory's drive drops the server's changed files and the del
   assert.deepEqual(all.keep, []);
   assert.deepEqual(all.made, ['PQ3/Saved Games/SAVE1.SAV', 'NEW']);
 });
+
+test("an import needing a folder where the drive has a file replaces the file, which would hide it", () => {
+  const { entries, replaced } = mergeDirEntries([{ name: 'SAVES', data: bytes('f'), time: 1 }], [{ name: 'saves/A.SAV', data: bytes('a'), time: 2 }]);
+  assert.deepEqual(entries.map((entry) => entry.name), ['saves/A.SAV']);
+  assert.deepEqual(replaced, ['SAVES']);
+});
+
+test("a date outside DOS's years in a directory's manifest gives way to the archive's", () => {
+  const stamp = { time: (12 << 11) | (34 << 5) | 3, date: (46 << 9) | (12 << 5) | 22 };
+  for (const time of [-1, 1e16, 0]) {
+    const manifest = { format: FORMAT, version: 2, dirs: [{ url: 'http://x/a/', folder: 'dirs/0/', files: [{ name: 'A.SAV', size: 1, time }], folders: [] }] };
+    const read = readExport([{ path: MANIFEST, data: bytes(JSON.stringify(manifest)), time: 0, date: 0 }, { path: 'dirs/0/A.SAV', data: bytes('x'), ...stamp }]);
+    assert.equal(read.dirs[0].entries[0].time, new Date(2026, 11, 22, 12, 34, 6).getTime(), `time ${time}`);
+  }
+});
+
+test("restore doesn't count a folder of the server's, which a changed file in it brings among the changes, as one the game made", () => {
+  const entries = [
+    { name: 'PQ3', data: null, time: null },
+    { name: 'PQ3/RESOURCE.CFG', data: bytes('x'), time: 1 },
+    { name: 'MINE', data: null, time: null },
+  ];
+  const server = new Set(['pq3/resource.cfg']);
+  const all = planDirRestore(entries, server, true);
+  assert.deepEqual(all.back, ['PQ3/RESOURCE.CFG']);
+  assert.deepEqual(all.made, ['MINE']);
+  assert.deepEqual(all.keep, []);
+  const some = planDirRestore(entries, server, false);
+  assert.deepEqual(some.keep.map((entry) => entry.name), ['PQ3', 'MINE']);
+  // Names the server has with letters beyond ASCII match as its index
+  // folds them.
+  assert.deepEqual(planDirRestore([{ name: 'Ä.CFG', data: bytes('x'), time: 1 }], new Set(['ä.cfg']), true).back, ['Ä.CFG']);
+});
