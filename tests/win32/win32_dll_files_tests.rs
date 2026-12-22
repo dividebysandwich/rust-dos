@@ -2460,6 +2460,132 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
     assert_eq!(run("mfc42_cstring", None, &[], exe), 63);
 }
 
+/// A program for the calls of fixtures/probe-mfc42-exceptions: MFC42's
+/// handle is in EDI and the passed checks in EBX.
+fn mfc42_program(
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut data = vec![0; 0x800];
+    put(&mut data, 0, b"MFC42.DLL");
+    put(&mut data, 0x10, b"abcdef");
+    put(&mut data, 0x20, b"fd");
+    put(&mut data, 0x30, b"ABSENT.BIN");
+    let imports: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
+    program(&[("KERNEL32.DLL", imports)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        f(a, l)?;
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// Calls MFC42's `ordinal` on the object at `this`.
+fn mfc42_call(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    ordinal: u32,
+    this: u32,
+    args: &[u32],
+) -> Result<(), IcedError> {
+    a.push(ordinal as i32)?;
+    a.push(edi)?;
+    a.call(l.import("GetProcAddress"))?;
+    for &arg in args.iter().rev() {
+        a.push(arg as i32)?;
+    }
+    a.mov(ecx, this as i32)?;
+    a.call(eax)
+}
+
+#[test]
+fn mfc42_slices_strings_and_checks_addresses() {
+    let exe = mfc42_program(|a, l| {
+        let (text, part) = (l.at(0x100), l.at(0x104));
+        mfc42_call(a, l, 537, text, &[l.at(0x10)])?;
+        mfc42_call(a, l, 5710, text, &[part, 2])?;
+        a.mov(edx, dword_ptr(part))?;
+        a.cmp(dword_ptr(edx), 0x6665)?;
+        check(a, false, 0)?;
+        // A negative start counts as zero.
+        mfc42_call(a, l, 4278, text, &[part, u32::MAX, 3])?;
+        a.mov(edx, dword_ptr(part))?;
+        a.cmp(dword_ptr(edx), 0x63_6261)?;
+        check(a, false, 1)?;
+        // The whole string shares its buffer.
+        mfc42_call(a, l, 4278, text, &[part, 0, 100])?;
+        a.mov(edx, dword_ptr(part))?;
+        a.cmp(dword_ptr(text), edx)?;
+        check(a, false, 2)?;
+        mfc42_call(a, l, 2784, text, &[l.at(0x20)])?;
+        a.cmp(eax, 3)?;
+        check(a, false, 3)?;
+        mfc42_call(a, l, 1187, 0, &[l.at(0), 4, 1])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 4)?;
+        mfc42_call(a, l, 1187, 0, &[0, 0, 0])?;
+        a.test(eax, eax)?;
+        check(a, false, 5)?;
+        let array = l.at(0x110);
+        mfc42_call(a, l, 559, array, &[])?;
+        mfc42_call(a, l, 5862, array, &[3, 77])?;
+        a.cmp(dword_ptr(array + 8), 4)?;
+        check(a, false, 6)?;
+        a.mov(edx, dword_ptr(array + 4))?;
+        a.cmp(dword_ptr(edx + 12), 77)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_slices", None, &[], exe), 255);
+}
+
+/// CFile::Open of an absent file fills the exception, and ReportError
+/// goes to the DoMessageBox of the program's own CWinApp.
+#[test]
+fn mfc42_reports_a_failed_open_through_the_application() {
+    let exe = mfc42_program(|a, l| {
+        let (file, error, app) = (l.at(0x100), l.at(0x120), l.at(0x200));
+        let (table, room) = (l.at(0x300), l.at(0x400));
+        let mut answer = a.create_label();
+        let mut start = a.create_label();
+        a.jmp(start)?;
+        // DoMessageBox(text, type, help context).
+        a.set_label(&mut answer)?;
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.add(eax, 40)?;
+        a.ret_1(12)?;
+        a.set_label(&mut start)?;
+        mfc42_call(a, l, 354, file, &[])?;
+        a.cmp(dword_ptr(file + 4), -1)?;
+        check(a, false, 0)?;
+        mfc42_call(a, l, 350, error, &[])?;
+        a.cmp(dword_ptr(error + 4), 1)?;
+        check(a, false, 1)?;
+        mfc42_call(a, l, 540, error + 16, &[])?;
+        mfc42_call(a, l, 5186, file, &[l.at(0x30), 0, error])?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
+        a.cmp(dword_ptr(error + 8), 2)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(error + 12), 2)?;
+        check(a, false, 4)?;
+        // The file's message cut to four characters, and its context.
+        mfc42_call(a, l, 3127, error, &[room, 5, room + 16])?;
+        a.cmp(byte_ptr(room + 4), 0)?;
+        check(a, false, 5)?;
+        a.cmp(dword_ptr(room + 16), 0xF1A2)?;
+        check(a, false, 6)?;
+        mfc42_call(a, l, 561, app, &[0])?;
+        a.mov(dword_ptr(app), table as i32)?;
+        a.lea(eax, ptr(answer))?;
+        a.mov(dword_ptr(table + 37 * 4), eax)?;
+        mfc42_call(a, l, 5651, error, &[2, 0])?;
+        a.cmp(eax, 42)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_reports", None, &[], exe), 255);
+}
+
 /// As in fixtures/probe-mfc42-container, a null argument restores the
 /// original default manager after the application supplied its own.
 #[test]
