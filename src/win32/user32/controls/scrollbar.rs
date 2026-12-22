@@ -1015,7 +1015,19 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let (Some(si), Some((r, vertical))) =
                 (info(cpu, hwnd, SB_CTL, true), bar_rect(cpu, hwnd, SB_CTL))
             {
+                // Drawn at once, the bar takes its caret along. BeginPaint
+                // hides the caret itself, and WM_PAINT leaves it where it
+                // is.
+                let caret = t.var(P_HOW) == HOW_DC && user(cpu).caret.hwnd == hwnd;
+                if caret {
+                    input::hide_caret(cpu, &[hwnd]);
+                }
                 draw_bar(cpu, hdc, r, vertical, &si, brush);
+                if caret {
+                    let (x, y, ..) = caret_rect(r, vertical, &si);
+                    input::set_caret_pos(cpu, &[x as u32, y as u32]);
+                    input::show_caret(cpu, &[hwnd]);
+                }
             }
             button::close(cpu, t, STEP_PAINT + 3)
         }
@@ -1184,7 +1196,20 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
     }
 }
 
-/// A focused control shows a blinking caret over its thumb.
+/// Where a focused control's caret starts and its size: the thumb less
+/// two pixels at each side.
+fn caret_rect(r: Rect, vertical: bool, si: &ScrollInfo) -> (i32, i32, i32, i32) {
+    let (_, size, pos) = geometry(r, vertical, si);
+    if vertical {
+        (r.left + 2, r.top + pos + 2, r.width() - 4, size - 4)
+    } else {
+        (r.left + pos + 2, r.top + 2, size - 4, r.height() - 4)
+    }
+}
+
+/// A focused control shows a blinking grey caret over its thumb. It moves
+/// with the thumb each time the bar is drawn again at once, as Windows 98
+/// SE's does, and keeps its size (fixtures/probe-scrollbar-caret).
 fn focus_caret(cpu: &mut Cpu, hwnd: u32, focus: bool) {
     let (Some(si), Some((r, vertical))) =
         (info(cpu, hwnd, SB_CTL, false), bar_rect(cpu, hwnd, SB_CTL))
@@ -1193,11 +1218,7 @@ fn focus_caret(cpu: &mut Cpu, hwnd: u32, focus: bool) {
     };
     let (_, size, pos) = geometry(r, vertical, &si);
     if focus {
-        let (w, h, x, y) = if vertical {
-            (r.width() - 2, size - 2, r.left + 1, pos + 1)
-        } else {
-            (size - 2, r.height() - 2, pos + 1, r.top + 1)
-        };
+        let (x, y, w, h) = caret_rect(r, vertical, &si);
         input::create_caret(cpu, &[hwnd, 1, w as u32, h as u32]);
         input::set_caret_pos(cpu, &[x as u32, y as u32]);
         input::show_caret(cpu, &[hwnd]);
@@ -1550,7 +1571,10 @@ fn event(cpu: &mut Cpu, t: &mut Task, brush: u32) {
             } else {
                 button::default_color(cpu, hwnd, hdc, WM_CTLCOLORSCROLLBAR)
             };
+            // The caret stays where it is while the thumb is dragged.
+            input::hide_caret(cpu, &[hwnd]);
             draw_bar(cpu, hdc, r, vertical, &si, brush);
+            input::show_caret(cpu, &[hwnd]);
         }
     } else {
         redraw_nc(cpu, hwnd, bar);

@@ -1,0 +1,157 @@
+//! The caret of a scroll bar control that has the focus: it moves with the
+//! thumb each time the bar is drawn again at once, and stays where a
+//! change without a redraw leaves it, as on Windows 98 SE
+//! (fixtures/probe-scrollbar-caret). It stayed at its first place, and
+//! left a black box there (Space Empires II, #5000). The program is a PE
+//! file made with rust-dos-pe's builder, its code assembled with iced. It
+//! sets a bit of its exit code for each check that passes.
+
+use iced_x86::code_asm::*;
+use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+
+const BASE: u32 = 0x40_0000;
+
+const KERNEL32: &[&str] = &["ExitProcess"];
+const USER32: &[&str] = &[
+    "CreateWindowExA",
+    "SetFocus",
+    "SetScrollRange",
+    "SetScrollPos",
+    "GetCaretPos",
+    "HideCaret",
+    "GetDC",
+];
+const GDI32: &[&str] = &["GetPixel"];
+
+const WS_POPUP: u32 = 0x8000_0000;
+const WS_VISIBLE: u32 = 0x1000_0000;
+const SBS_VERT: u32 = 1;
+const SB_CTL: u32 = 2;
+
+/// The data: the class's name, and the caret's place.
+const NAME: u32 = 0x00;
+const POINT: u32 = 0x10;
+
+/// The bits of the exit code: the caret starts two pixels inside the
+/// thumb; it inverts every second pixel; it moves with the thumb; it stays
+/// where a change without a redraw leaves it; and once it is hidden, the
+/// shaft is clean where the thumb was first.
+const PLACED: u32 = 1;
+const GREY: u32 = 2;
+const MOVED: u32 = 4;
+const KEPT: u32 = 8;
+const CLEAN: u32 = 16;
+
+/// The program: a vertical control of 16 by 200 pixels at the desktop's
+/// corner, with its thumb at 16 for the position 0 and at 92 for 50.
+fn program() -> Vec<u8> {
+    let mut data = vec![0u8; 0x100];
+    data[NAME as usize..][..10].copy_from_slice(b"SCROLLBAR\0");
+    let mut b = Builder::exe(BASE);
+    let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &list(KERNEL32)),
+            ("USER32.DLL", &list(USER32)),
+            ("GDI32.DLL", &list(GDI32)),
+        ])
+        .concat();
+    let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let at = BASE + b.section(".data", &data, flags);
+    let names = [KERNEL32, USER32, GDI32].concat();
+    let import = |name: &str| dword_ptr(iat[names.iter().position(|n| *n == name).unwrap()] as u64);
+    let var = |o: u32| dword_ptr((at + o) as u64);
+    // Call `name` with `first`, a register, before `args`.
+    let call = |a: &mut CodeAssembler, name: &str, first: AsmRegister32, args: &[u32]| {
+        for &v in args.iter().rev() {
+            a.push(v as i32)?;
+        }
+        a.push(first)?;
+        a.call(import(name))
+    };
+    // Set `bit` where the caret is at (2, `y`).
+    let caret_at = |a: &mut CodeAssembler, y: i32, bit: u32| -> Result<(), IcedError> {
+        let mut no = a.create_label();
+        a.push((at + POINT) as i32)?;
+        a.call(import("GetCaretPos"))?;
+        a.cmp(var(POINT), 2)?;
+        a.jne(no)?;
+        a.cmp(var(POINT + 4), y)?;
+        a.jne(no)?;
+        a.or(ebx, bit as i32)?;
+        a.set_label(&mut no)
+    };
+    let code_rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut body = || -> Result<(), IcedError> {
+        a.xor(ebx, ebx)?;
+        let style = WS_POPUP | WS_VISIBLE | SBS_VERT;
+        for v in [0, 0, 0, 0, 200, 16, 0, 0, style, 0, at + NAME, 0] {
+            a.push(v as i32)?;
+        }
+        a.call(import("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        call(&mut a, "GetDC", esi, &[])?;
+        a.mov(edi, eax)?;
+        call(&mut a, "SetScrollRange", esi, &[SB_CTL, 0, 100, 1])?;
+        call(&mut a, "SetFocus", esi, &[])?;
+        caret_at(&mut a, 18, PLACED)?;
+        // The caret shows at once: two pixels of the thumb, one under the
+        // other, differ.
+        call(&mut a, "GetPixel", edi, &[4, 24])?;
+        a.mov(ebp, eax)?;
+        call(&mut a, "GetPixel", edi, &[4, 25])?;
+        let mut same = a.create_label();
+        a.cmp(eax, ebp)?;
+        a.je(same)?;
+        a.or(ebx, GREY as i32)?;
+        a.set_label(&mut same)?;
+        call(&mut a, "SetScrollPos", esi, &[SB_CTL, 50, 1])?;
+        caret_at(&mut a, 94, MOVED)?;
+        call(&mut a, "SetScrollPos", esi, &[SB_CTL, 80, 0])?;
+        caret_at(&mut a, 94, KEPT)?;
+        // Two pixels of the shaft at places of one colour in its pattern.
+        call(&mut a, "HideCaret", esi, &[])?;
+        call(&mut a, "GetPixel", edi, &[4, 24])?;
+        a.mov(ebp, eax)?;
+        call(&mut a, "GetPixel", edi, &[4, 60])?;
+        let mut dirty = a.create_label();
+        a.cmp(eax, ebp)?;
+        a.jne(dirty)?;
+        a.or(ebx, CLEAN as i32)?;
+        a.set_label(&mut dirty)?;
+        a.push(ebx)?;
+        a.call(import("ExitProcess"))
+    };
+    body().unwrap();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.entry(code_rva);
+    b.build()
+}
+
+#[test]
+fn a_scroll_bars_caret_moves_with_its_thumb() {
+    let dir = PathBuf::from("target/test_win32_scrollbar_caret");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), program()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            assert_eq!(cpu.errorlevel as u32, PLACED | GREY | MOVED | KEPT | CLEAN);
+            return;
+        }
+    }
+    panic!("the program didn't end");
+}
