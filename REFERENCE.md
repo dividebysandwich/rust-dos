@@ -313,9 +313,9 @@ server hands it games, and its size limits.
   CD images go in drives, and one with a `rust-dos.conf` restarts the
   machine with its settings, for the rest of the tab's visit. *Drives*
   inserts and ejects images, and downloads or erases C:. Its *Saves* part
-  exports the saved games and the save states as a `.zip` archive,
-  imports one back in any browser, and puts a `?zip=` archive's changed
-  files back.
+  exports the saved games, the changes to `?dir=` drives and the save
+  states as a `.zip` archive, imports one back in any browser, and puts
+  a `?zip=` archive's or a `?dir=` directory's changed files back.
 * *Settings* opens the [settings window](CONFIGURATION.md#settings-window),
   and *Config file* edits `rust-dos.conf` as text; the browser keeps both.
   There are no host directories to mount.
@@ -363,11 +363,13 @@ before. Each file's `[autoexec]` commands run after the saved ones and
 before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on C:,
 so a `keen.zip` with `keen1` in its `[autoexec]` starts the game with
 `?zip=games/keen.zip` alone. An archive's `[drives]` puts the disk and
-CD images in the archive in drives, which aren't copied to C:
-(`D=CD/POOL.CUE`, paths from the archive's top); folders and paths
-outside the archive are left out, and so is a `?conf=` file's
-`[drives]`. An archive with no `[drives]` gets its one disk or CD image
-put in a drive, as `D=game.zip` picks it in the program. See
+CD images and the folders in the archive in drives, which aren't copied
+to C: (`D=CD/POOL.CUE`, `E=DATA`, paths from the archive's top), and
+the browser keeps what programs write on a folder's drive with C:. A
+disk image mounted with `-boot` boots at the start. Paths outside the
+archive are left out, and so is a `?conf=` file's `[drives]`. An archive
+with no `[drives]` gets its one disk or CD image put in a drive, as
+`D=game.zip` picks it in the program. See
 [web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core

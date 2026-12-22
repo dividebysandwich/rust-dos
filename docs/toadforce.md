@@ -925,6 +925,18 @@ game at 1024x768 with four textures, or one that leans on hardware T&L
 for its vertex counts, doesn't reach full speed, and a user with such a
 game needs a host with OpenGL 3.2.
 
+A change for speed here keeps every pixel. A chunk's steps go over its
+pixels from the first live one to the last, and the sample step works
+out each live pixel's coordinates and level of detail before it samples
+any, so the divisions of several pixels overlap. SSE2 lanes take a
+primitive's four colour channels at once and the four texels of a
+bilinear sample: the same sums as the scalar forms, which tests check
+them against. `raster::tests::play_a_capture` draws a capture (`POST
+/api/toadforce/capture`, below) in software alone, with a checksum of
+card memory after each run of commands and the time of each play
+(`TOADFORCE_CAPTURE`, `TOADFORCE_PLAYS`, `TOADFORCE_WORKERS`): a change
+that keeps the pictures keeps the checksum.
+
 It doesn't break rule 2 of the built-in Windows, which keeps a second
 3D pipeline out of the Direct3D layer: this renderer is the card's, as
 the Voodoo's software renderer is that card's, and Direct3D still has

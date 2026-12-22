@@ -26,7 +26,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use rust_dos::disk::dos_to_system_time;
+use rust_dos::cpu::Cpu;
+use rust_dos::disk::{MountOptions, dos_to_system_time};
 use rust_dos::hostfs::{self, Backend, Handle, Layer, Listed, Meta, Mode};
 
 /// Fetches a file's contents by its path in the index, or None if it
@@ -36,6 +37,11 @@ pub type Fetch = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
 /// The date a folder of the server's has: the one the drives held in
 /// memory give theirs, 1 January 2020.
 const FOLDER_DATE: u16 = 0x5021;
+
+/// The time every folder has (`FOLDER_DATE`).
+pub fn folder_date() -> SystemTime {
+    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH)
+}
 
 /// A path under a layer as the drives' maps key it: `/`-separated, in
 /// lower case, "" for the root.
@@ -95,7 +101,7 @@ impl Server {
     /// and the empty folders `dirs` make. A path listed twice, in any
     /// case, is the first one.
     pub fn new(files: Vec<(String, u64, (u16, u16))>, dirs: Vec<String>, fetch: Fetch) -> Server {
-        let folder_time = dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH);
+        let folder_time = folder_date();
         let mut server = Server {
             files: BTreeMap::new(),
             folders: BTreeMap::from([(String::new(), Vec::new())]),
@@ -215,6 +221,7 @@ impl Backend for Server {
         let file = self.files.get(&key(path)).ok_or_else(not_found)?;
         Ok(Box::new(Bytes {
             data: self.data(file)?,
+            modified: file.modified,
             pos: 0,
         }))
     }
@@ -298,6 +305,7 @@ impl Backend for Server {
 /// A file of the server's, opened to read.
 struct Bytes {
     data: Arc<[u8]>,
+    modified: SystemTime,
     pos: u64,
 }
 
@@ -335,6 +343,12 @@ impl Handle for Bytes {
 
     fn set_len(&mut self, _len: u64) -> io::Result<()> {
         Err(read_only())
+    }
+
+    /// The date in the index, which a drive mounted `-ro` gives a program
+    /// from here: without an overlay, nothing else has it.
+    fn modified(&mut self) -> Option<SystemTime> {
+        Some(self.modified)
     }
 }
 
@@ -423,7 +437,14 @@ fn millis(time: SystemTime) -> f64 {
     }
 }
 
+/// The time `ms` milliseconds after 1970, kept within the years DOS has
+/// (1980 to 2107), which an export from anywhere may lie outside of.
 fn from_millis(ms: f64) -> SystemTime {
+    let ms = if ms.is_finite() {
+        ms.clamp(DOS_FIRST_MS, DOS_LAST_MS)
+    } else {
+        DOS_FIRST_MS
+    };
     let at = std::time::Duration::from_millis(ms.abs() as u64);
     if ms < 0.0 {
         SystemTime::UNIX_EPOCH - at
@@ -431,6 +452,10 @@ fn from_millis(ms: f64) -> SystemTime {
         SystemTime::UNIX_EPOCH + at
     }
 }
+
+/// 1 January 1980 and 31 December 2107, in milliseconds after 1970.
+const DOS_FIRST_MS: f64 = 315_532_800_000.0;
+const DOS_LAST_MS: f64 = 4_354_819_199_000.0;
 
 /// The time now, for what the drive makes.
 fn now() -> SystemTime {
@@ -510,6 +535,44 @@ impl Upper {
         changes
     }
 
+    /// What the upper folder holds now, files and folders, as the page
+    /// keeps them, in the order of their keys.
+    pub fn entries(&self) -> Vec<Kept> {
+        let files = self.files.borrow();
+        let folders = self.folders.borrow();
+        let mut all: BTreeMap<&String, Kept> = BTreeMap::new();
+        for (key, file) in files.iter() {
+            let data = file.data.lock().unwrap().clone();
+            let time = millis(*file.modified.lock().unwrap());
+            all.insert(
+                key,
+                Kept {
+                    name: file.name.clone(),
+                    file: Some((data, time)),
+                },
+            );
+        }
+        for (key, name) in folders.iter() {
+            all.insert(
+                key,
+                Kept {
+                    name: name.clone(),
+                    file: None,
+                },
+            );
+        }
+        all.into_values().collect()
+    }
+
+    /// The upper folder with `entries` in place of what `old` holds. The
+    /// page has what `old` held when its changes were last taken, so the
+    /// next `changes` gives the differences, for the page to keep.
+    pub fn replacing(old: &Upper, entries: Vec<Kept>) -> Upper {
+        let upper = Upper::restored(entries);
+        *upper.saved.borrow_mut() = old.saved.borrow().clone();
+        upper
+    }
+
     /// Whether `key` is a folder: the root, a folder made, or one that
     /// something is in.
     fn is_folder(&self, key: &str) -> bool {
@@ -526,8 +589,7 @@ impl Backend for Upper {
     /// The same time for every folder, as the server's have: all the
     /// changes here are the guest's, which the drives see at once.
     fn folder_time(&self, path: &Path) -> Option<SystemTime> {
-        self.is_folder(&key(path))
-            .then(|| dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH))
+        self.is_folder(&key(path)).then(folder_date)
     }
 
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>> {
@@ -569,9 +631,7 @@ impl Backend for Upper {
             return Ok(Meta {
                 is_dir: true,
                 len: 0,
-                modified: Some(
-                    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH),
-                ),
+                modified: Some(folder_date()),
                 readonly: false,
             });
         }
@@ -788,12 +848,15 @@ impl Handle for Open {
     }
 }
 
-/// A server directory's drive: its two layers, which live as long as the
-/// drive.
+/// A server directory's drive, or an archive's folder drive
+/// (`ArchiveDrives`): its two layers, which live as long as the drive.
 pub struct DirDrive {
     /// What the page keeps the drive's changes by: the directory's
-    /// address.
+    /// address, or the archive's with the folder's path.
     pub scope: String,
+    /// What the drive is mounted with (its label, a `[drives]` line's
+    /// type and options), but for the layers.
+    pub opts: MountOptions,
     pub server: Arc<Server>,
     pub upper: Arc<Upper>,
     pub lower_layer: Layer,
@@ -804,15 +867,36 @@ impl DirDrive {
     /// The layers of `server` and of `upper`.
     #[allow(clippy::arc_with_non_send_sync)]
     pub fn new(scope: &str, server: Server, upper: Upper) -> DirDrive {
-        let server = Arc::new(server);
+        DirDrive::over(scope, Arc::new(server), upper)
+    }
+
+    /// The layers of `server`, which another drive may share, and of
+    /// `upper`.
+    #[allow(clippy::arc_with_non_send_sync)]
+    pub fn over(scope: &str, server: Arc<Server>, upper: Upper) -> DirDrive {
         let upper = Arc::new(upper);
         DirDrive {
             scope: scope.to_string(),
+            opts: MountOptions::default(),
             lower_layer: hostfs::add_layer(server.clone()),
             upper_layer: hostfs::add_layer(upper.clone()),
             server,
             upper,
         }
+    }
+
+    /// Mount the layers as the drive `drive`: the files below, the
+    /// changes over them, and not shared with a booted system as a disk.
+    pub fn mount(&self, cpu: &mut Cpu, drive: u8) -> Result<(), String> {
+        let opts = MountOptions {
+            overlay: Some(self.upper_layer.root().to_path_buf()),
+            share: Some(false),
+            ..self.opts.clone()
+        };
+        cpu.bus
+            .mount_drive(drive, self.lower_layer.root(), opts, true)?;
+        cpu.bus.sync_drive_bda();
+        Ok(())
     }
 }
 

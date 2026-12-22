@@ -2712,8 +2712,13 @@ pub fn def_dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // No room for a dialog's state.
         return super::defwnd::def_window_proc(cpu, args);
     };
-    set_dlg_long(state, hwnd, DWL_MSGRESULT, 0);
     let proc = dlg_long(state, hwnd, DWL_DLGPROC);
+    if msg == super::message::WM_DRAWITEM
+        && let Some(result) = super::super::mfc42::modal_draw(cpu, proc, args)
+    {
+        return result;
+    }
+    set_dlg_long(user(cpu), hwnd, DWL_MSGRESULT, 0);
     let message_box = i.flags & DF_MSGBOX != 0 && msg == WM_COMMAND;
     if proc == 0 && !message_box && !handled(msg) && !returns_result(msg) {
         return super::defwnd::def_window_proc(cpu, args);

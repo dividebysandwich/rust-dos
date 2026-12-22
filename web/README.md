@@ -97,31 +97,35 @@ save states window (Ctrl+F9).
 
 *Export saves* in *Drives* (its *Saves* part) saves a `.zip` archive of
 your saved games: the files on C: that a `?zip=` archive can't give
-back, and the save states unless you clear *With save states*. *Import
-saves* puts such an archive back, in this browser or another one, on
-the C: in use. See [Saves](#saves-export-import-and-restore).
+back, what programs changed on the drives of server directories
+(`?dir=`) and of [folders in an archive](#images-in-the-archive), and
+the save states unless you clear *With save states*. *Import saves* puts
+such an archive back, in this browser or another one, on the C: in use
+and these drives. See [Saves](#saves-export-import-and-restore).
 
 *Drives* also has a *Download* button for C:, which saves its image as
 `rust-dos-C.img`. To get files back from a downloaded image, drop it on
 the page, which puts it in the first free drive letter from D: on, or
 pick D: or a later letter in *Drives* before *Choose image*, and copy the
-files to C: with `COPY` or `XCOPY`. A hard disk image inserted as A: or
-B: is taken for a floppy and doesn't work. An image can't replace C:
-itself.
+files to C: with `COPY` or `XCOPY`. Each file you copy then takes memory
+twice, on the image and on C:, so the files of a nearly full 2 GB C: may
+not all fit in the 4 GB the page has at most ([Sizes](#sizes)): the
+emulator stops when it runs out. A hard disk image inserted as A: or B:
+is taken for a floppy and doesn't work. An image can't replace C: itself.
 
 The settings can be kept by copying the text in *Config file* and
 pasting it back later. Game profiles can't be exported: they are lost
 with the site's data.
 
-*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
-1 GB, and restarts the machine. It erases only the C: in use, the one
-`?disk=` names or the page's own, and leaves the other disks alone. It
-keeps the settings and the save states, and forgets which files `?zip=`
-archives put on C:. It also erases the changes programs made to server
-directories' drives (`?dir=`), which are kept with that C:. If the page
-address has a `?zip=`, or an archive dropped on the page restarted the
-machine in this tab, the restart copies the whole archive to the new C:
-again.
+*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB,
+1 GB or 2 GB, and restarts the machine. It erases only the C: in use,
+the one `?disk=` names or the page's own, and leaves the other disks
+alone. It keeps the settings and the save states, and forgets which files
+`?zip=` archives put on C:. It also erases the changes programs made to
+the drives of server directories (`?dir=`) and of folders in an archive,
+saved games too, which are kept with that C:. If the page address has a
+`?zip=`, or an archive dropped on the page restarted the machine in this
+tab, the restart copies the whole archive to the new C: again.
 
 ### Saves: export, import and restore
 
@@ -133,6 +137,7 @@ page's own C:). Any zip program opens it:
 | --- | --- |
 | `rust-dos-saves.json` | What the page needs to import it: the format's version, the disk's name, the games the page had from `?zip=`, and each file with its DOS date |
 | `C/` | The files, at their places on C: (`C/KEEN/SAVEGAM0.CK4` is `C:\KEEN\SAVEGAM0.CK4`) |
+| `dirs/0/`, `dirs/1/`, ... | What programs changed on each `?dir=` drive, at their places in the directory; the manifest gives each folder's directory address |
 | `states/` | The save states, one file each |
 
 The files are every file on C: except those still as a `?zip=` copy
@@ -144,6 +149,16 @@ one in memory only (`?persist=0`) or one filled by dropping files, it is
 every file on C:. *Export saves* says how many files and save states it
 saved, or that there was nothing to save, and names the files it
 couldn't read, which aren't in it.
+
+Each `?dir=` drive with changes gets a folder of its own under `dirs/`:
+the files programs made or changed there, the folders they made, and
+`.rust-dos-deleted`, the list of the server's files they deleted or
+renamed. An export holds every `?dir=` drive of the page, as it holds
+all of C:, since each one's changes are told apart by its directory's
+address and an import puts them back by it; a page with `?zip=` and
+`?dir=` exports both C:'s files and the drives' changes. An export with
+`dirs/` is format version 2, which pages that can't import a `?dir=`
+drive's changes refuse; one without is version 1, which they read.
 
 *Import saves* takes only an archive made by *Export saves*, with its
 `rust-dos-saves.json`. Dropping such an archive on the page, or picking
@@ -160,27 +175,47 @@ archive put on C: keeps its place in the record of `?zip=` copies, so a
 later `?zip=` copy leaves the imported file alone; so does a file no
 archive has.
 
+A directory's changes go to the `?dir=` drive of the same address, over
+the changes it has: a file of the export replaces the drive's file at
+the same path, and the drive's other changes stay. The lists of files
+deleted or renamed are joined. The drive is mounted again with them, so
+it shows them at once and keeps its current directory. Mounting it again
+closes the files programs have open on it, so while a program has a file
+open there the import refuses and says so: quit the game and import at
+the DOS prompt. When the export has a directory the page doesn't mount,
+and the page mounts one with no counterpart in the export, the page asks
+before it puts the changes there; this is how saves move to a site where
+the game is at another address. Changes for a directory that no drive
+takes go in the browser's storage under the directory's own address, for
+a later visit that mounts it; with C: in memory only they can't be
+imported.
+
 When the page address has `?zip=` archives, the import checks that the
 saves are for one of them: an export made with `?zip=` archives names
 the directories on C: they went to (the deepest one that holds all of an
-archive's files), and saves for `C:\KEEN` on a page
-whose archive goes to `C:\DOOM` are taken only after the page asks. A
-newer version of the same game's archive goes to the same directory, so
-its saves are taken without a question.
+archive's files), and saves for `C:\KEEN` on a page whose archive goes
+to `C:\DOOM` are taken only after the page asks. A newer version of the
+same game's archive goes to the same directory, so its saves are taken
+without a question.
 
-*Restore game files* is there when the page address has `?zip=`
-archives and C: is kept in the browser. It lists what it does and asks
-first: the files of the archives that changed on C: are deleted, and the
-machine restarts, which copies the archive's version of them again. With
-*Delete the files the game made, saved games too*, the files in the
-archives' directories on C: that no archive has go too, and so do the
-directories left empty. An archive packed as `GAMES\KEEN\...` has
-`C:\GAMES\KEEN`, so other games in `C:\GAMES` stay. While C: can't be
-saved in the browser's storage, Restore changes nothing, since the
-machine wouldn't restart. Files elsewhere on C:, and the save states,
-stay; a save state taken before the restore expects the files it was
-taken with, so delete it in the save states window (Ctrl+F9) if it
-doesn't load.
+*Restore game files* is there when the page address has `?zip=` archives
+or `?dir=` directories and C: is kept in the browser. It lists what it
+does and asks first: the files of the archives that changed on C: are
+deleted, and the machine restarts, which copies the archive's version of
+them again. With *Delete the files the game made, saved games too*, the
+files in the archives' directories on C: that no archive has go too, and
+so do the directories left empty. An archive packed as `GAMES\KEEN\...`
+has `C:\GAMES\KEEN`, so other games in `C:\GAMES` stay. On a `?dir=`
+drive, Restore drops the copies of the server's files that programs
+changed and the list of files deleted or renamed, so the server's files
+come back. With *Delete the files the game made*, the files and folders
+programs made there go too; without it they stay, as does the copy of a
+renamed file under its new name. While C: or the drives' changes can't
+be saved in the browser's storage, Restore leaves C: as it is and
+doesn't restart, since the restart would bring back what the browser
+has. Files elsewhere on C:, and the save states, stay; a save state
+taken before the restore expects the files it was taken with, so delete
+it in the save states window (Ctrl+F9) if it doesn't load.
 
 An import, like a file dropped on the page, writes C: while DOS runs.
 Import at the DOS prompt, or before the game starts, so the game doesn't
@@ -188,17 +223,18 @@ read a saved game that changes under it.
 
 ### Sizes
 
-The largest C: the page makes is 1 GB. The emulator holds C: in its
-memory, as it does each disk or CD image you insert, though the parts
-of an image that hold only zeros take no room. It also holds each file
-of a server directory (`?dir=`) that a program opened or the page
-fetched ahead, and every file a program changed there. A WebAssembly
-module has 4 GB of memory at most, for all of these, the emulated PC's
-memory and everything else, and a browser may give it less. The
-browser's storage limit applies to C: and to the server directories'
-changes together; it depends on the browser and on the free space on
-your disk. The site has one limit for all its disks (`?disk=`). When
-the storage is full, the page says that changes can't be saved, and
+The largest C: the page makes is 2 GB. That is 2000 MB, as a FAT16 disk
+of 2048 MB needs clusters of 64 KB, which DOS doesn't read. The emulator
+holds C: in its memory, as it does each disk or CD image you insert,
+though the parts of an image that hold only zeros take no room. It also
+holds each file of a server directory (`?dir=`) that a program opened or
+the page fetched ahead, and every file a program changed there. A
+WebAssembly module has 4 GB of memory at most, for all of these, the
+emulated PC's memory and everything else, and a browser may give it
+less. The browser's storage limit applies to C: and to the server
+directories' changes together; it depends on the browser and on the free
+space on your disk. The site has one limit for all its disks (`?disk=`).
+When the storage is full, the page says that changes can't be saved, and
 tries again every two seconds.
 
 ### Inserted images
@@ -372,20 +408,20 @@ file's commands run after the browser's own `[autoexec]` commands and
 the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
 archive's start in its directory on C: and a `?conf=` file's in `C:\`.
 A batch file run without `CALL` ends the commands of its own file only.
-An archive's `[drives]` mounts the images in the archive ([images in
-the archive](#images-in-the-archive)). A `?conf=` file's `[drives]` is
-ignored, since there are no host directories in a browser and no
-archive to take images from. The page shows a warning for each line it
-can't use, naming the file it is in.
+An archive's `[drives]` mounts the images and folders in the archive
+([images in the archive](#images-in-the-archive)). A `?conf=` file's
+`[drives]` is ignored, since there are no host directories in a browser
+and no archive to take images from. The page shows a warning for each
+line it can't use, naming the file it is in.
 
 This is the file a [game package](../GAME-PACKAGES.md#game-packages)
 has, and a package works as an archive here when its `[autoexec]` uses
 paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
 switches to C: with `C:` first. A package becomes C: in the program, and
 here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
-misses it. Its `[drives]` mounts the disk and CD images in the
-package, as below. `EXIT` in its `[autoexec]` stops the machine before
-`?run=`.
+misses it. Its `[drives]` mounts the disk and CD images and the folders
+in the package, as below. `EXIT` in its `[autoexec]` stops the machine
+before `?run=`.
 
 None of these is saved. Saving in the settings window or in *Config
 file* keeps the browser's own settings, without the archive's or the
@@ -401,13 +437,14 @@ the browser, so this works only for profiles made in that browser.
 ### Images in the archive
 
 The `[drives]` of an archive's `rust-dos.conf` puts the disk and CD
-images in the archive in drives before DOS starts, so its `[autoexec]`
-can use them:
+images and the folders in the archive in drives before DOS starts, so
+its `[autoexec]` can use them:
 
 ```ini
 [drives]
 A=DISKS/DISK1.IMG
 D=CD/POOL.CUE
+E=DATA
 
 [autoexec]
 D:
@@ -420,21 +457,45 @@ program ([`[drives]`](../CONFIGURATION.md#drives)): a CUE sheet with
 the BIN files it names, in its folder or below it, a list of images
 that Ctrl+F4 steps through, a wildcard, and the drive types and
 options. A subchannel file beside an image with its name (`GAME.SUB`)
-is read with it. A CUE sheet with another extension than `.cue`, which
-the program reads by its contents, gets no BIN files here. The images
-are read from the downloaded archive into the emulator's memory, as an
-image picked in *Drives* is, and aren't copied to C:, nor are the
-files the sheets name. Writes to them last until the page closes or
-reloads; the next visit mounts the archive's images as they are in it.
-A line's `-overlay` and `-boot` are left out: the page starts its own
-DOS, and `BOOT` starts the system on a drive.
+is read with it, and a CUE sheet with another extension (`GAME.SHT`)
+is read by its contents, as the program reads it, and gets its BIN
+files too. The images are read from the downloaded archive into the
+emulator's memory, as an image picked in *Drives* is, and aren't copied
+to C:, nor are the files the sheets name. Writes to them last until the
+page closes or reloads; the next visit mounts the archive's images as
+they are in it. A line's `-overlay` is left out.
+
+A folder in the archive is a drive made from its files and folders,
+empty ones too, as the program makes one from a folder on the computer,
+and its files aren't copied to C:. `D=CD cdrom` makes a CD of it.
+Another folder, such as `E=DATA`, keeps what programs write to it as a
+[`?dir=`](#directories-on-the-server) drive does: in the browser's
+storage with C:, by the archive's address and the folder, so a game that
+keeps its saves on its data drive finds them on the next visit. *Export
+saves* and *Import saves* take them along, and *Restore game files* in
+*Drives* puts the archive's copies back. A file that the archive's new
+version changes keeps the copy changed here, with a notice. Only the
+page's DOS has such a drive. The program also gives it to a system
+booted from a disk image, as a hard disk; the page doesn't, whether
+`-boot` or `BOOT` starts the system and whatever the line's `-share`
+says. A CD made from a folder does go in the booted system's CD-ROM
+drive.
+
+A line's `-boot` boots its disk image when the machine starts, after
+the `[autoexec]` lines, as in the program, so the system on the disk
+starts without typing `BOOT`. With `?run=` or `?game=`, which run in
+DOS, the drive isn't booted, and a notice says so. The embedding page's
+`booted` event comes as the machine starts either way. A booted
+system's state can't be saved in the browser, as after `BOOT` typed by
+hand. An archive dropped on the running machine that can't restart it
+leaves the drive for `BOOT`.
 
 The page leaves a line out, with a warning that names it, when it names
-a folder (`D=CD cdrom`), a path outside the archive (`../GAME.ISO` or a
-path on a computer), an image the archive doesn't have, C:, which is the
-page's own disk, a drive that an earlier `?zip=` archive's image is in,
-or the drive of a directory on the server (`?dir=`). A drive that can't
-be mounted, such as a CUE sheet whose BIN file is missing, is left out
+a path outside the archive (`../GAME.ISO` or a path on a computer), an
+image or folder the archive doesn't have, C:, which is the page's own
+disk, a drive that an earlier `?zip=` archive's image is in, or the
+drive of a directory on the server (`?dir=`). A drive that can't be
+mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
 
 A package's [`automount`
@@ -448,9 +509,9 @@ goes in the first free drive from D:, with a warning that says which,
 because C: is the page's own disk; the package's other files are copied
 there as always, and its commands start there, so a game installed in
 the image has to be started from its drive. A folder in it
-(`automount/e/`) is copied to C: with a warning, as only images can be
-drives here, and its systems for `os=` (`win98se.vhd`) are copied to C:
-as files.
+(`automount/e/` a CD, `automount/e.hd/` a drive that keeps its
+changes) is a drive as a `[drives]` folder is, and its systems for
+`os=` (`win98se.vhd`) are copied to C: as files.
 
 An archive whose `rust-dos.conf` has no `[drives]` section, or that has
 no `rust-dos.conf`, and that has no drives in an `automount` folder,
@@ -593,8 +654,10 @@ last only for the visit.
 When the server's copy of a file changes (the index gives it another
 size or time) after a program here changed it, the copy changed here
 stays, and the page says so once, naming the file. To get the server's
-copy back, erase C:. A file the server no longer has stays on the drive
-if a program changed it here.
+copy back, use *Restore game files* in *Drives*
+([Saves](#saves-export-import-and-restore)), or erase C:. *Export saves*
+takes the drive's changes along to another browser. A file the server no
+longer has stays on the drive if a program changed it here.
 
 ## Embedding
 
@@ -685,9 +748,9 @@ program}`.
 | `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them, after what an earlier `type` is still typing. A line break is Enter; characters the keyboard layout has no key for are left out. A key the player presses, or a save state loaded, stops the typing. |
 | `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
-| `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states, failed}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, the number of files and save states in it, and the reasons of the files and directories of C: that couldn't be read, which aren't in it. |
-| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C: and save states without asking. Saves for another game's directory fail unless `force` is `true`. Its result is `{files, replaced, states, replacedStates, failed}`: the numbers of files written, of files on C: they replaced, of save states and of other save states they replaced, and the reasons of what couldn't be written or kept. |
-| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing. |
+| `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states, dirs, dirFiles, failed}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, the number of files of C: and of save states in it, the number of `?dir=` drives with changes in it and of their files, and the reasons of the files and directories of C: that couldn't be read, which aren't in it. |
+| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C:, on `?dir=` drives and save states without asking. Saves for another game's directory, or a directory's changes that would go to a drive of another address, fail unless `force` is `true`. It fails while a program has a file open on a `?dir=` drive it would change. Its result is `{files, replaced, states, replacedStates, dirs, dirFiles, replacedDirFiles, failed}`: the numbers of files written on C:, of files on C: they replaced, of save states and of other save states they replaced, of directories whose changes were imported, of their files and of the drives' files they replaced, and the reasons of what couldn't be written or kept. |
+| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, on C: and the `?dir=` drives together, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing; while the `?dir=` drives' changes can't be saved it fails after putting the server's files back on them, and leaves C: as it is. |
 
 `status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
 `restart` after the machine stopped too. `start`, `export`, `import`
@@ -718,7 +781,7 @@ The page sends these events to the host page:
 | Event | Fields | When |
 | --- | --- | --- |
 | `ready` | `autostart` | The page has set up the machine, C: and the drives, and takes commands. With `autostart: false` it waits for `start`. |
-| `booted` | | DOS has started. |
+| `booted` | | The machine has started: DOS, or the system on a `-boot` drive. |
 | `program` | `name` | The program DOS runs changed: `name` is its file name as DOS started it (`KEEN4E.EXE`), or `""` back at the prompt. A batch file's programs each have their own. |
 | `saved` | | Changes to C: were saved in the browser's storage, which happens up to every two seconds while programs write C:. |
 | `error` | `message` | A warning the page showed, such as an archive that couldn't be loaded or a setting it couldn't take. |

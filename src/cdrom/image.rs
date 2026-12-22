@@ -2182,6 +2182,13 @@ fn sheet(path: &Path) -> Option<Result<CueSheet, String>> {
     (named || sheet.is_ok()).then_some(sheet)
 }
 
+/// Whether `CdImage::open` reads the file at `path` as a CUE sheet or a
+/// CloneCD descriptor (`sheet`), whose tracks are in other files: by its
+/// extension, or by the contents of a small file of any other name.
+pub fn is_sheet(path: &Path) -> bool {
+    sheet(path).is_some()
+}
+
 /// The names of the companion Track 0 pregap file beside a CUE sheet
 /// whose name is `stem` and an extension: redumper's first.
 fn lead_file_names(stem: &str) -> [String; 2] {
@@ -2384,6 +2391,58 @@ fn windows_track_list(tracks: impl Iterator<Item = (bool, u32)>) -> Option<(usiz
         audio |= is_audio;
     }
     None
+}
+
+/// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
+/// primary volume descriptor and `files` in its root, each a name and
+/// its data, from sector 19 on. For tests here and elsewhere.
+#[cfg(test)]
+pub(crate) fn iso_with_root_files(pvd: [u8; DATA_SECTOR], files: &[(&[u8], &[u8])]) -> Vec<u8> {
+    fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
+        let mut r = vec![0u8; 33];
+        r[2..6].copy_from_slice(&lba.to_le_bytes());
+        r[6..10].copy_from_slice(&lba.to_be_bytes());
+        r[10..14].copy_from_slice(&size.to_le_bytes());
+        r[14..18].copy_from_slice(&size.to_be_bytes());
+        r[25] = if dir { 2 } else { 0 };
+        r[28] = 1;
+        r[31] = 1;
+        r[32] = id.len() as u8;
+        r.extend_from_slice(id);
+        if r.len() % 2 == 1 {
+            r.push(0);
+        }
+        r[0] = r.len() as u8;
+        r
+    }
+    let data_sectors: u32 = files
+        .iter()
+        .map(|(_, data)| (data.len().max(1)).div_ceil(DATA_SECTOR) as u32)
+        .sum();
+    let sectors = 19 + data_sectors.max(1);
+    let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
+    let mut pvd = pvd;
+    let root = record(&[0], 18, DATA_SECTOR as u32, true);
+    pvd[156..156 + root.len()].copy_from_slice(&root);
+    pvd[80..84].copy_from_slice(&sectors.to_le_bytes());
+    pvd[84..88].copy_from_slice(&sectors.to_be_bytes());
+    pvd[128..130].copy_from_slice(&2048u16.to_le_bytes());
+    pvd[130..132].copy_from_slice(&2048u16.to_be_bytes());
+    disc[16 * DATA_SECTOR..17 * DATA_SECTOR].copy_from_slice(&pvd);
+    disc[17 * DATA_SECTOR..17 * DATA_SECTOR + 6].copy_from_slice(b"\xFFCD001");
+    let mut dir = record(&[0], 18, DATA_SECTOR as u32, true);
+    dir.extend(record(&[1], 18, DATA_SECTOR as u32, true));
+    let mut lba = 19u32;
+    for (name, data) in files {
+        let mut id = name.to_vec();
+        id.extend_from_slice(b";1");
+        dir.extend(record(&id, lba, data.len() as u32, false));
+        let at = lba as usize * DATA_SECTOR;
+        disc[at..at + data.len()].copy_from_slice(data);
+        lba += (data.len().max(1)).div_ceil(DATA_SECTOR) as u32;
+    }
+    disc[18 * DATA_SECTOR..18 * DATA_SECTOR + dir.len()].copy_from_slice(&dir);
+    disc
 }
 
 #[cfg(test)]
@@ -3130,57 +3189,6 @@ mod tests {
     /// primary volume descriptor and one file, `name`, in its root.
     fn iso_with_root_file(pvd: [u8; DATA_SECTOR], name: &[u8]) -> Vec<u8> {
         iso_with_root_files(pvd, &[(name, &[0; 20])])
-    }
-
-    /// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
-    /// primary volume descriptor and `files` in its root, each a name and
-    /// its data, from sector 19 on.
-    fn iso_with_root_files(pvd: [u8; DATA_SECTOR], files: &[(&[u8], &[u8])]) -> Vec<u8> {
-        fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
-            let mut r = vec![0u8; 33];
-            r[2..6].copy_from_slice(&lba.to_le_bytes());
-            r[6..10].copy_from_slice(&lba.to_be_bytes());
-            r[10..14].copy_from_slice(&size.to_le_bytes());
-            r[14..18].copy_from_slice(&size.to_be_bytes());
-            r[25] = if dir { 2 } else { 0 };
-            r[28] = 1;
-            r[31] = 1;
-            r[32] = id.len() as u8;
-            r.extend_from_slice(id);
-            if r.len() % 2 == 1 {
-                r.push(0);
-            }
-            r[0] = r.len() as u8;
-            r
-        }
-        let data_sectors: u32 = files
-            .iter()
-            .map(|(_, data)| (data.len().max(1)).div_ceil(DATA_SECTOR) as u32)
-            .sum();
-        let sectors = 19 + data_sectors.max(1);
-        let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
-        let mut pvd = pvd;
-        let root = record(&[0], 18, DATA_SECTOR as u32, true);
-        pvd[156..156 + root.len()].copy_from_slice(&root);
-        pvd[80..84].copy_from_slice(&sectors.to_le_bytes());
-        pvd[84..88].copy_from_slice(&sectors.to_be_bytes());
-        pvd[128..130].copy_from_slice(&2048u16.to_le_bytes());
-        pvd[130..132].copy_from_slice(&2048u16.to_be_bytes());
-        disc[16 * DATA_SECTOR..17 * DATA_SECTOR].copy_from_slice(&pvd);
-        disc[17 * DATA_SECTOR..17 * DATA_SECTOR + 6].copy_from_slice(b"\xFFCD001");
-        let mut dir = record(&[0], 18, DATA_SECTOR as u32, true);
-        dir.extend(record(&[1], 18, DATA_SECTOR as u32, true));
-        let mut lba = 19u32;
-        for (name, data) in files {
-            let mut id = name.to_vec();
-            id.extend_from_slice(b";1");
-            dir.extend(record(&id, lba, data.len() as u32, false));
-            let at = lba as usize * DATA_SECTOR;
-            disc[at..at + data.len()].copy_from_slice(data);
-            lba += (data.len().max(1)).div_ceil(DATA_SECTOR) as u32;
-        }
-        disc[18 * DATA_SECTOR..18 * DATA_SECTOR + dir.len()].copy_from_slice(&dir);
-        disc
     }
 
     /// `iso` as a BIN of whole Mode 1 sectors, with its CUE sheet, in `dir`.

@@ -128,22 +128,6 @@ pub(crate) fn deterministic_speed(speed: CpuSpeed, from_args: Option<CpuSpeed>) 
     }
 }
 
-/// The drive to boot from at startup: the disk image mounted with -boot,
-/// unless `skip` (--no-boot, or a game launched).
-pub(crate) fn startup_boot(cpu: &mut Cpu, skip: bool) -> Option<u8> {
-    let drive = cpu.bus.disk.boot_drive()?;
-    if skip {
-        cpu.bus.log_string(&format!("[BOOT] Not booting from drive {} at startup", disk::drive_name(drive)));
-        return None;
-    }
-    if cpu.bus.disk.bios_image(drive).is_none() {
-        config_warning(cpu, &format!("drive {} can't boot: it isn't a disk image", disk::drive_name(drive)));
-        return None;
-    }
-    cpu.bus.log_string(&format!("[BOOT] Booting from drive {} at startup", disk::drive_name(drive)));
-    Some(drive)
-}
-
 /// Build the CPU with drive C: from `-d`, the config file or the working
 /// directory (in that order), then mount the config's other drives. Opens
 /// the log file.
@@ -677,10 +661,11 @@ pub(crate) fn start_dos(
     // A disk image that boots at startup boots after the [autoexec] lines,
     // which may mount more for it, in place of AUTOEXEC.BAT: the system on
     // the disk has its own.
-    commands.push(match startup_boot(cpu, args.no_boot || startup_game.is_some()) {
-        Some(drive) => StartupItem::Lines(vec![format!("BOOT -l {}", disk::drive_key(drive))]),
-        None => StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
-    });
+    let (item, warning) = rust_dos::boot::after_autoexec(cpu, args.no_boot || startup_game.is_some());
+    if let Some(warning) = warning {
+        config_warning(cpu, &warning);
+    }
+    commands.push(item);
     // A newer version under the box: the answer if it comes in a moment,
     // else what the last check found.
     let update = update_check.as_mut().and_then(|check| {

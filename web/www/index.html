@@ -90,7 +90,7 @@
 
     <fieldset id="saves">
       <legend>Saves</legend>
-      <p class="note">An export is a .zip archive of the files on C: that the game's archive can't give back, such as saved games and changed settings, and of the save states. Import puts them back on this C:, in this browser or another one.</p>
+      <p class="note">An export is a .zip archive of the files on C: that the game's archive can't give back, such as saved games and changed settings, of what programs changed on the drives of server directories (?dir=) and of folders in an archive, and of the save states. Import puts them back on this C: and these drives, in this browser or another one.</p>
       <div class="row">
         <label><input type="checkbox" id="export-states" checked> With save states</label>
         <button type="button" id="export-saves">Export saves</button>
@@ -104,13 +104,15 @@
 
     <fieldset id="erase">
       <legend>Erase C:</legend>
-      <p class="note">Starts over with an empty C: of the size you pick, and restarts the machine. Everything on C: is lost, and so are the changes programs made to server directories' drives; download C:'s image first to keep it.</p>
+      <p class="note">Starts over with an empty C: of the size you pick, and restarts the machine. Everything on C: is lost, and so is what programs changed on the drives of server directories and of folders in an archive, saved games too. Download C:'s image first to keep C:, and Export saves to keep the other drives' changes.</p>
       <div class="row">
         <label for="c-size">Size</label>
         <select id="c-size">
           <option value="250">250 MB</option>
           <option value="500">500 MB</option>
           <option value="1000">1 GB</option>
+          <!-- 2048 MB would take 64 KB clusters, which DOS can't read. -->
+          <option value="2000">2 GB</option>
         </select>
         <button type="button" id="erase-c" class="danger">Erase C: and restart</button>
       </div>
