@@ -1046,9 +1046,8 @@ impl Pacer {
             && self.cost.too_slow();
     }
 
-    /// The longest batch on a host that is always behind, for a display
-    /// with frames of `frame`. None on any other, whose batches run all
-    /// the way to the wall clock.
+    /// The longest batch on a host that is always behind. None on any
+    /// other, whose batches run all the way to the wall clock.
     ///
     /// Each batch shows one picture. Run to the wall clock, on a host that
     /// is always a little behind each is longer than the one before, up to
@@ -1058,8 +1057,8 @@ impl Pacer {
     /// can't, the rest is dropped in the end all the same. So a batch is
     /// one frame, or longer where a picture is dear (`BATCH_SHARE`), and
     /// the next follows without a wait.
-    fn each_batch(&self, frame: Duration) -> Option<Duration> {
-        let most = (self.cost.batch * BATCH_SHARE).max(frame);
+    fn each_batch(&self) -> Option<Duration> {
+        let most = (self.cost.batch * BATCH_SHARE).max(FRAME);
         (self.each_now && most < MAX_LAG).then_some(most)
     }
 
@@ -1418,7 +1417,7 @@ impl Pacer {
             self.anchor_ticks
         } else {
             let most = self
-                .each_batch(FRAME)
+                .each_batch()
                 .map(|most| emulated + duration_to_ticks(most));
             self.more = most.is_some_and(|most| most < wall);
             most.unwrap_or(wall).min(wall).max(emulated)
@@ -1436,8 +1435,7 @@ impl Pacer {
     /// the retrace's lets the frame have what programs set during the
     /// retrace for it, such as Jazz Jackrabbit's pixel panning, which goes
     /// with the Start Address it set before. A host that falls behind skips
-    /// retraces rather than slowing the machine down, up to a point
-    /// (`each_batch`).
+    /// retraces rather than slowing the machine down.
     pub fn retrace_batch_end(&mut self, clock: &Clock, refresh: &CrtTiming, now: Instant) -> u64 {
         self.wall_paced = true;
         if self.fast_forward {
@@ -1448,31 +1446,18 @@ impl Pacer {
         let mut wall =
             self.anchor_ticks + duration_to_ticks(now.saturating_duration_since(self.anchor_wall));
         if wall > emulated + duration_to_ticks(MAX_LAG) {
-            self.drops(wall - emulated, now);
             self.lose(wall - emulated, blocked);
             self.anchor_wall = now;
             self.anchor_ticks = emulated;
             wall = emulated;
         }
-        let mut backlog = ticks_to_duration(wall.saturating_sub(emulated)).as_nanos() as u64;
-        // The batch goes on to a picture's start after the backlog, which
-        // is a frame of its own.
-        let frame = refresh.frame_ns();
-        if let Some(most) = self.each_batch(Duration::from_nanos(frame)) {
-            // To the nearest whole frame.
-            let frames = (most.as_nanos() as u64 + frame / 2) / frame;
-            backlog = backlog.min(frame * (frames - 1));
-        }
         // The picture's start in the display's nanoseconds, which count
         // from where the clock's ticks do.
-        let from_ns = clock.now_ns() + backlog;
+        let from_ns = clock.now_ns() + ticks_to_duration(wall.saturating_sub(emulated)).as_nanos() as u64;
         let display_ns = refresh.next_display(from_ns) + RETRACE_MARGIN_NS;
         let ahead = (((display_ns - clock.now_ns()) as u128 * PIT_HZ as u128).div_ceil(1_000_000_000)) as u64;
         let target = emulated + ahead;
-        // Before the anchor where a batch that `batch_end` anchored at its
-        // end stopped short: due at once.
-        let due = ticks_to_duration(target.saturating_sub(self.anchor_ticks));
-        self.deadline = Some((self.anchor_wall + due, target));
+        self.deadline = Some((self.anchor_wall + ticks_to_duration(target - self.anchor_ticks), target));
         self.period = Duration::from_nanos(refresh.frame_ns());
         clock.icount_at(target)
     }
@@ -3475,8 +3460,6 @@ mod tests {
         /// For each batch: the work before its picture, and the picture.
         batch: Duration,
         picture: Duration,
-        /// Its display follows the machine's, if it does.
-        refresh: Option<CrtTiming>,
         /// The seconds after which it stops for 100 ms.
         hiccups: &'static [f64],
     }
@@ -3487,7 +3470,6 @@ mod tests {
                 cost: |_| 0.5,
                 batch: Duration::from_micros(200),
                 picture: Duration::from_micros(400),
-                refresh: None,
                 hiccups: &[],
             }
         }
@@ -3522,10 +3504,7 @@ mod tests {
             let (mut pictures, mut idle, mut gap) = (0, Duration::ZERO, Duration::ZERO);
             while now < from + Duration::from_secs(10) {
                 let (at, before) = (now, clock.now_ns());
-                let end = match &self.refresh {
-                    Some(refresh) => pacer.retrace_batch_end(&clock, refresh, now),
-                    None => pacer.batch_end(&clock, now),
-                };
+                let end = pacer.batch_end(&clock, now);
                 clock.icount = end.max(clock.icount);
                 let ran = Duration::from_nanos(clock.now_ns() - before);
                 let since = (now - start).as_secs_f64();
@@ -3534,20 +3513,12 @@ mod tests {
                     hiccup = hiccups.next();
                     running += Duration::from_millis(100);
                 }
-                now += running + self.batch;
-                let mut slept = match pacer.deadline.take() {
-                    Some((due, _)) => due.saturating_duration_since(now),
-                    None => Duration::ZERO,
-                };
-                now += slept + self.picture;
+                now += running + self.batch + self.picture;
                 pacer.frame_took(&clock, running, self.batch + self.picture);
                 // `end_frame`'s.
                 pacer.ran = !ran.is_zero();
-                if self.refresh.is_none() {
-                    let wait = pacer.until_next_frame(now);
-                    now += wait;
-                    slept += wait;
-                }
+                let slept = pacer.until_next_frame(now);
+                now += slept;
                 if begun.is_some() {
                     pictures += 1;
                     idle += slept;
@@ -3567,29 +3538,23 @@ mod tests {
         }
     }
 
-    const DISPLAYS: [(Option<CrtTiming>, f64); 2] =
-        [(None, 60.0), (Some(CrtTiming::VGA_400), 70.0)];
-
     #[test]
     fn a_host_always_behind_shows_each_frame_it_runs() {
-        for (refresh, hz) in DISPLAYS {
-            // A few percent behind, far behind, and with dearer pictures.
-            let costs: [(fn(f64) -> f64, u64); 3] =
-                [(|_| 1.02, 400), (|_| 1.4, 400), (|_| 1.02, 600)];
-            for (n, (cost, picture)) in costs.into_iter().enumerate() {
-                let host = MadeUp {
-                    cost,
-                    picture: Duration::from_micros(picture),
-                    refresh,
-                    ..MadeUp::default()
-                };
-                let (before, now) = (host.run(false), host.run(true));
-                let seen = format!("{hz} {n} {before:?} {now:?}");
-                assert!(now.pictures > hz * now.speed * 0.97, "{seen}");
-                assert!(before.pictures < hz * before.speed * 0.8, "{seen}");
-                assert!(now.speed > before.speed * 0.96, "{seen}");
-                assert!(now.gap < before.gap / 2, "{seen}");
-            }
+        // A few percent behind, far behind, and with dearer pictures.
+        let costs: [(fn(f64) -> f64, u64); 3] =
+            [(|_| 1.02, 400), (|_| 1.4, 400), (|_| 1.02, 600)];
+        for (n, (cost, picture)) in costs.into_iter().enumerate() {
+            let host = MadeUp {
+                cost,
+                picture: Duration::from_micros(picture),
+                ..MadeUp::default()
+            };
+            let (before, now) = (host.run(false), host.run(true));
+            let seen = format!("{n} {before:?} {now:?}");
+            assert!(now.pictures > 60.0 * now.speed * 0.97, "{seen}");
+            assert!(before.pictures < 60.0 * before.speed * 0.8, "{seen}");
+            assert!(now.speed > before.speed * 0.97, "{seen}");
+            assert!(now.gap < before.gap / 2, "{seen}");
         }
     }
 
@@ -3598,22 +3563,19 @@ mod tests {
         // With time to spare, and only just: from 0.96 on it keeps up by
         // showing fewer pictures, which it has to go on with.
         let costs: [fn(f64) -> f64; 5] = [|_| 0.3, |_| 0.9, |_| 0.95, |_| 0.965, |_| 0.975];
-        for (refresh, hz) in DISPLAYS {
-            for (n, cost) in costs.into_iter().enumerate() {
-                for hiccups in [&[][..], &[5.0], &[4.0, 4.3, 7.0, 9.5, 12.0]] {
-                    let host = MadeUp {
-                        cost,
-                        picture: Duration::from_micros(700),
-                        refresh,
-                        hiccups,
-                        ..MadeUp::default()
-                    };
-                    let now = host.run(true);
-                    assert_eq!(now, host.run(false), "{hz} {n} {hiccups:?}");
-                    // 100 ms of the ten seconds for each hiccup.
-                    let least = 0.996 - 0.012 * hiccups.len() as f64;
-                    assert!(now.speed > least, "{hz} {n} {hiccups:?} {now:?}");
-                }
+        for (n, cost) in costs.into_iter().enumerate() {
+            for hiccups in [&[][..], &[5.0], &[4.0, 4.3, 7.0, 9.5, 12.0]] {
+                let host = MadeUp {
+                    cost,
+                    picture: Duration::from_micros(700),
+                    hiccups,
+                    ..MadeUp::default()
+                };
+                let now = host.run(true);
+                assert_eq!(now, host.run(false), "{n} {hiccups:?}");
+                // 100 ms of the ten seconds for each hiccup.
+                let least = 0.996 - 0.012 * hiccups.len() as f64;
+                assert!(now.speed > least, "{n} {hiccups:?} {now:?}");
             }
         }
     }
@@ -3622,16 +3584,13 @@ mod tests {
     fn a_host_that_keeps_up_again_goes_back_to_whole_batches() {
         // Two heavy seconds, and then a scene that it keeps up with, but
         // not with a picture for each frame.
-        for (refresh, hz) in DISPLAYS {
-            let host = MadeUp {
-                cost: |at| if at < 2.0 { 1.3 } else { 0.975 },
-                picture: Duration::from_micros(600),
-                refresh,
-                ..MadeUp::default()
-            };
-            let now = host.run(true);
-            assert!(now.speed > 0.99, "{hz} {now:?}");
-        }
+        let host = MadeUp {
+            cost: |at| if at < 2.0 { 1.3 } else { 0.975 },
+            picture: Duration::from_micros(600),
+            ..MadeUp::default()
+        };
+        let now = host.run(true);
+        assert!(now.speed > 0.99, "{now:?}");
     }
 
     #[test]
@@ -3666,10 +3625,10 @@ mod tests {
         batches(&mut pacer, &mut clock, 60, |_| 1.1);
         let lag = duration_to_ticks(MAX_LAG) + 1;
         pacer.drops(lag, start);
-        assert_eq!(pacer.each_batch(FRAME), None);
+        assert_eq!(pacer.each_batch(), None);
         let now = start + Duration::from_secs(1);
         pacer.drops(lag, now);
-        assert_eq!(pacer.each_batch(FRAME), Some(FRAME));
+        assert_eq!(pacer.each_batch(), Some(FRAME));
         (pacer, clock, now)
     }
 
@@ -3693,10 +3652,10 @@ mod tests {
             pacer.ran = ran;
             pacer.drops(lag, now);
             pacer.drops(lag, now);
-            assert_eq!(pacer.each_batch(FRAME).is_some(), each, "{speed:?} {ran}");
+            assert_eq!(pacer.each_batch().is_some(), each, "{speed:?} {ran}");
             // Another speed is measured afresh.
             pacer.set_speed(CpuSpeed::Fixed(900));
-            assert_eq!(pacer.each_batch(FRAME), None);
+            assert_eq!(pacer.each_batch(), None);
         }
         assert!(cost.too_slow());
     }
@@ -3730,23 +3689,6 @@ mod tests {
             assert!((ran - ends).abs() < 2000, "{ran} {ends}");
             assert_eq!(pacer.until_next_frame(now).is_zero(), more);
         }
-    }
-
-    #[test]
-    fn a_picture_due_before_the_anchor_is_due_at_once() {
-        // `batch_end` drops a backlog and anchors at the end of its batch,
-        // which stops short, and the display then follows the machine's:
-        // the next picture is before the anchor.
-        let (mut pacer, clock, now) = behind();
-        pacer.anchor_wall = now;
-        pacer.anchor_ticks = clock.now_ticks();
-        let now = now + Duration::from_millis(60);
-        pacer.batch_end(&clock, now);
-        let refresh = CrtTiming::VGA_400;
-        pacer.retrace_batch_end(&clock, &refresh, now);
-        let (at, ticks) = pacer.deadline.unwrap();
-        assert!(ticks < pacer.anchor_ticks);
-        assert_eq!(at, now);
     }
 
     #[test]
