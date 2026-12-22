@@ -1,10 +1,11 @@
 # The sizes and widths of Windows' raster fonts
 
 `rwidths.c` (`RWIDTHS.EXE`) asks for MS Serif, Small Fonts, Courier and
-Fixedsys at each height from -50 to 50, regular and bold, in each character
-set that the face has (#1336). Where the metrics or a width differ from
-those of the height before, it logs the TEXTMETRIC and the widths of all
-256 characters. A height without a line has the same font as the one before.
+Fixedsys at each height from -50 to 50 (#1336). Where the metrics or a
+width differ from those of the height before, it logs the TEXTMETRIC and
+the widths of all 256 characters. A height without a line has the same font
+as the one before. It then logs what differs with bold, the metrics alone
+for heights up to 200, and those for widths from 1 to 60 at four heights.
 
     WATCOM=/path/to/openwatcom sh build.sh
 
@@ -14,19 +15,29 @@ those of the height before, it logs the TEXTMETRIC and the widths of all
         --timeout 300 --out results-win98se.txt
 
 `results-win98se.txt` is from Windows 98 SE (English) on 86Box 6.0 at 96
-dots an inch, without the lines for bold. Bold adds 1 to each width and to
-the average and the largest one.
+dots an inch, without the lines of Small Fonts at heights that give Tahoma.
 
 ## What it found
 
 - MS Serif has sizes 10, 11, 13, 16, 19, 21, 27 and 35 pixels high, and
   Small Fonts 3, 5, 6, 8, 10 and 11. Both have the Western character set
   alone on an English Windows.
-- Other heights are one of these drawn 2 to 5 times as high and as wide.
-  Windows takes what misses the height asked for by least, and rather a
-  size as it is than an enlarged one. `nearest_size` in
-  `src/win32/gdi32/font.rs` has the rule fitted to the log.
+- Other heights are one of these drawn 2 to 8 times as high, and as many
+  times as wide up to 5. Windows takes what misses the height asked for by
+  least, and rather a size as it is than an enlarged one. `nearest_size` in
+  `src/win32/gdi32/font.rs` has the rule fitted to the log. It is good up
+  to 50 pixels; beyond that it is often a size off.
+- A width asked for doubles the width of a size that isn't enlarged, once
+  it is near twice its average. It has no other effect than picking a
+  neighbouring size at some widths, which the built-in Windows doesn't do.
+- Small Fonts higher than 140 pixels, or 110 in its letters, is Tahoma.
+  The built-in Windows stays with Small Fonts.
+- Bold is overhang 1: the average and the largest width are 1 more, a text
+  is 1 longer for each letter and 1 more at its end, and `GetCharWidth`
+  counts both for each character.
 - Courier has 13, 16 and 20 pixels, and Fixedsys 15. The built-in Windows
   doesn't follow these two yet.
 
-`ms_serif_and_small_fonts_have_windows_98s_sizes` replays the log.
+Two tests replay the log: `ms_serif_and_small_fonts_have_windows_98s_sizes`
+and, for some of the large heights and the widths,
+`ms_serif_and_small_fonts_are_stretched_as_windows_98_does`.

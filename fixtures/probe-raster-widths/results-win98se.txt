@@ -351,6 +351,60 @@ ask 50 set 0 weight 400: MS Serif height 50 ascent 40 internal 10 external 0 ave
 10 10 20 25 20 20 10 20 15 30 15 25 25 10 30 20 10 20 10 10 10 25 20 10 15 10 15 25 30 30 30 20
 35 35 35 35 35 35 40 25 25 25 25 25 10 15 15 15 30 30 30 30 30 30 30 20 30 30 30 30 30 35 25 25
 20 20 20 20 20 20 30 20 20 20 20 20 10 15 15 15 25 20 25 25 25 25 25 20 25 20 20 20 20 20 20 20
+bold: 0 values other than widths 2 wider, average and largest 1, overhang 1, 1 letter 2 and 10 letters 11
+tall -200 set 0 weight 400: MS Serif height 210 ascent 162 internal 18 external 0 average 80 max 165 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -181 set 0 weight 400: MS Serif height 175 ascent 135 internal 15 external 0 average 80 max 165 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -150 set 0 weight 400: MS Serif height 162 ascent 126 internal 18 external 0 average 60 max 115 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -141 set 0 weight 400: MS Serif height 140 ascent 108 internal 12 external 0 average 64 max 132 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -125 set 0 weight 400: MS Serif height 135 ascent 105 internal 15 external 0 average 60 max 115 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -113 set 0 weight 400: MS Serif height 133 ascent 105 internal 21 external 0 average 40 max 90 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -111 set 0 weight 400: MS Serif height 126 ascent 96 internal 18 external 0 average 45 max 85 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -107 set 0 weight 400: MS Serif height 105 ascent 81 internal 9 external 0 average 48 max 99 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -94 set 0 weight 400: MS Serif height 105 ascent 80 internal 15 external 0 average 45 max 85 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -86 set 0 weight 400: MS Serif height 95 ascent 75 internal 15 external 0 average 40 max 90 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -78 set 0 weight 400: MS Serif height 81 ascent 63 internal 9 external 0 average 36 max 69 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -70 set 0 weight 400: MS Serif height 80 ascent 65 internal 15 external 0 average 30 max 70 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -64 set 0 weight 400: MS Serif height 70 ascent 54 internal 6 external 0 average 32 max 66 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -61 set 0 weight 400: MS Serif height 65 ascent 55 internal 10 external 0 average 25 max 55 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -54 set 0 weight 400: MS Serif height 63 ascent 48 internal 9 external 0 average 27 max 51 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -53 set 0 weight 400: MS Serif height 64 ascent 52 internal 12 external 0 average 24 max 56 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall -51 set 0 weight 400: MS Serif height 54 ascent 42 internal 6 external 0 average 24 max 46 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 51 set 0 weight 400: MS Serif height 50 ascent 40 internal 10 external 0 average 20 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 52 set 0 weight 400: MS Serif height 52 ascent 44 internal 8 external 0 average 20 max 44 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 54 set 0 weight 400: MS Serif height 54 ascent 42 internal 6 external 0 average 24 max 46 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 55 set 0 weight 400: MS Serif height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 57 set 0 weight 400: MS Serif height 57 ascent 45 internal 9 external 0 average 24 max 54 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 63 set 0 weight 400: MS Serif height 63 ascent 48 internal 9 external 0 average 27 max 51 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 64 set 0 weight 400: MS Serif height 64 ascent 52 internal 12 external 0 average 24 max 56 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 65 set 0 weight 400: MS Serif height 65 ascent 55 internal 10 external 0 average 25 max 55 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 70 set 0 weight 400: MS Serif height 70 ascent 54 internal 6 external 0 average 32 max 66 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 76 set 0 weight 400: MS Serif height 76 ascent 60 internal 12 external 0 average 32 max 72 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 80 set 0 weight 400: MS Serif height 80 ascent 65 internal 15 external 0 average 30 max 70 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 81 set 0 weight 400: MS Serif height 81 ascent 63 internal 9 external 0 average 36 max 69 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 84 set 0 weight 400: MS Serif height 84 ascent 64 internal 12 external 0 average 36 max 68 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 92 set 0 weight 400: MS Serif height 95 ascent 75 internal 15 external 0 average 40 max 90 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 102 set 0 weight 400: MS Serif height 105 ascent 81 internal 9 external 0 average 48 max 99 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 108 set 0 weight 400: MS Serif height 108 ascent 84 internal 12 external 0 average 48 max 92 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 123 set 0 weight 400: MS Serif height 126 ascent 96 internal 18 external 0 average 45 max 85 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 130 set 0 weight 400: MS Serif height 135 ascent 105 internal 15 external 0 average 60 max 115 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 140 set 0 weight 400: MS Serif height 140 ascent 108 internal 12 external 0 average 64 max 132 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 157 set 0 weight 400: MS Serif height 162 ascent 126 internal 18 external 0 average 60 max 115 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 168 set 0 weight 400: MS Serif height 175 ascent 135 internal 15 external 0 average 80 max 165 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 189 set 0 weight 400: MS Serif height 189 ascent 147 internal 21 external 0 average 60 max 115 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+tall 200 set 0 weight 400: MS Serif height 210 ascent 162 internal 18 external 0 average 80 max 165 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+with a width, height -8
+width 1 set 0 weight 400: MS Serif height 10 ascent 8 internal 2 external 0 average 4 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+width 7 set 0 weight 400: MS Serif height 11 ascent 9 internal 2 external 0 average 5 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+width 8 set 0 weight 400: MS Serif height 10 ascent 8 internal 2 external 0 average 8 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+with a width, height -13
+width 1 set 0 weight 400: MS Serif height 16 ascent 13 internal 3 external 0 average 6 max 14 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+width 10 set 0 weight 400: MS Serif height 16 ascent 13 internal 3 external 0 average 12 max 28 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+with a width, height 10
+width 1 set 0 weight 400: MS Serif height 10 ascent 8 internal 2 external 0 average 4 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+width 7 set 0 weight 400: MS Serif height 11 ascent 9 internal 2 external 0 average 5 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+width 8 set 0 weight 400: MS Serif height 10 ascent 8 internal 2 external 0 average 8 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
+with a width, height 20
+width 1 set 0 weight 400: MS Serif height 20 ascent 16 internal 4 external 0 average 8 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 17 set 0
 face Small Fonts
 enum set 0 height 3 internal 0 type 1
 ask -50 set 0 weight 400: Small Fonts height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
@@ -686,6 +740,28 @@ ask 50 set 0 weight 400: Small Fonts height 50 ascent 40 internal 10 external 0 
 10 10 20 25 20 20 10 20 15 30 15 25 25 10 30 20 10 20 10 10 10 25 20 10 15 10 15 25 30 30 30 20
 30 30 30 30 30 30 40 25 25 25 25 25 10 15 15 15 30 30 30 30 30 30 30 20 30 30 30 30 30 30 25 25
 20 20 20 20 20 20 30 20 20 20 20 20 10 15 15 15 25 20 25 25 25 25 25 20 25 20 20 20 20 20 20 20
+bold: 0 values other than widths 2 wider, average and largest 1, overhang 1, 1 letter 2 and 10 letters 11
+tall -110 set 0 weight 400: Small Fonts height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall -60 set 0 weight 400: Small Fonts height 66 ascent 54 internal 12 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall -53 set 0 weight 400: Small Fonts height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 51 set 0 weight 400: Small Fonts height 50 ascent 40 internal 10 external 0 average 20 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 55 set 0 weight 400: Small Fonts height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 66 set 0 weight 400: Small Fonts height 66 ascent 54 internal 12 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 70 set 0 weight 400: Small Fonts height 70 ascent 56 internal 14 external 0 average 20 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 76 set 0 weight 400: Small Fonts height 77 ascent 63 internal 14 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 86 set 0 weight 400: Small Fonts height 88 ascent 72 internal 16 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+with a width, height -8
+width 1 set 0 weight 400: Small Fonts height 10 ascent 8 internal 2 external 0 average 4 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+width 7 set 0 weight 400: Small Fonts height 11 ascent 9 internal 2 external 0 average 5 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+width 8 set 0 weight 400: Small Fonts height 10 ascent 8 internal 2 external 0 average 8 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+with a width, height -13
+width 1 set 0 weight 400: Small Fonts height 11 ascent 9 internal 2 external 0 average 5 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+width 6 set 0 weight 400: Small Fonts height 12 ascent 10 internal 2 external 0 average 6 max 26 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+with a width, height 10
+width 1 set 0 weight 400: Small Fonts height 10 ascent 8 internal 2 external 0 average 4 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+width 7 set 0 weight 400: Small Fonts height 10 ascent 8 internal 2 external 0 average 6 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+with a width, height 20
+width 1 set 0 weight 400: Small Fonts height 20 ascent 16 internal 4 external 0 average 8 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
 face Courier
 enum set 0 height 13 internal 0 type 1
 ask -50 set 0 weight 400: Courier height 48 ascent 39 internal 0 external 0 average 27 max 27 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
@@ -841,6 +917,54 @@ ask 47 set 0 weight 400: Courier height 48 ascent 39 internal 0 external 0 avera
 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27
 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27
 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27
+bold: 0 values other than widths 2 wider, average and largest 1, overhang 1, 1 letter 2 and 10 letters 11
+tall -200 set 0 weight 400: Courier height 160 ascent 128 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -153 set 0 weight 400: Courier height 140 ascent 112 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -134 set 0 weight 400: Courier height 128 ascent 104 internal 0 external 0 average 45 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -127 set 0 weight 400: Courier height 120 ascent 96 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -116 set 0 weight 400: Courier height 112 ascent 91 internal 0 external 0 average 45 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -111 set 0 weight 400: Courier height 100 ascent 80 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -96 set 0 weight 400: Courier height 96 ascent 78 internal 0 external 0 average 45 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -95 set 0 weight 400: Courier height 100 ascent 80 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -92 set 0 weight 400: Courier height 91 ascent 77 internal 0 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -90 set 0 weight 400: Courier height 80 ascent 64 internal 0 external 0 average 48 max 48 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -74 set 0 weight 400: Courier height 65 ascent 55 internal 0 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -64 set 0 weight 400: Courier height 64 ascent 52 internal 0 external 0 average 36 max 36 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -63 set 0 weight 400: Courier height 60 ascent 48 internal 0 external 0 average 36 max 36 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -57 set 0 weight 400: Courier height 52 ascent 44 internal 0 external 0 average 32 max 32 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -51 set 0 weight 400: Courier height 48 ascent 39 internal 0 external 0 average 27 max 27 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 51 set 0 weight 400: Courier height 48 ascent 39 internal 0 external 0 average 27 max 27 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 52 set 0 weight 400: Courier height 52 ascent 44 internal 0 external 0 average 32 max 32 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 58 set 0 weight 400: Courier height 60 ascent 48 internal 0 external 0 average 36 max 36 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 64 set 0 weight 400: Courier height 64 ascent 52 internal 0 external 0 average 36 max 36 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 65 set 0 weight 400: Courier height 65 ascent 55 internal 0 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 75 set 0 weight 400: Courier height 80 ascent 64 internal 0 external 0 average 48 max 48 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 91 set 0 weight 400: Courier height 91 ascent 77 internal 0 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 93 set 0 weight 400: Courier height 100 ascent 80 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 96 set 0 weight 400: Courier height 96 ascent 78 internal 0 external 0 average 45 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 97 set 0 weight 400: Courier height 100 ascent 80 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 112 set 0 weight 400: Courier height 112 ascent 91 internal 0 external 0 average 45 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 117 set 0 weight 400: Courier height 120 ascent 96 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 128 set 0 weight 400: Courier height 128 ascent 104 internal 0 external 0 average 45 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 135 set 0 weight 400: Courier height 140 ascent 112 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 154 set 0 weight 400: Courier height 160 ascent 128 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height -8
+width 1 set 0 weight 400: Courier height 13 ascent 11 internal 0 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Courier height 16 ascent 13 internal 0 external 0 average 9 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 14 set 0 weight 400: Courier height 13 ascent 11 internal 0 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height -13
+width 1 set 0 weight 400: Courier height 13 ascent 11 internal 0 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Courier height 13 ascent 11 internal 0 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height 10
+width 1 set 0 weight 400: Courier height 13 ascent 11 internal 0 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Courier height 16 ascent 13 internal 0 external 0 average 9 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 14 set 0 weight 400: Courier height 13 ascent 11 internal 0 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height 20
+width 1 set 0 weight 400: Courier height 20 ascent 16 internal 0 external 0 average 12 max 12 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 19 set 0 weight 400: Courier height 20 ascent 16 internal 0 external 0 average 24 max 24 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 35 set 0 weight 400: Courier height 20 ascent 16 internal 0 external 0 average 36 max 36 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 47 set 0 weight 400: Courier height 20 ascent 16 internal 0 external 0 average 48 max 48 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 59 set 0 weight 400: Courier height 20 ascent 16 internal 0 external 0 average 60 max 60 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
 face Fixedsys
 enum set 0 height 15 internal 3 type 1
 ask -50 set 0 weight 400: Fixedsys height 60 ascent 48 internal 12 external 0 average 32 max 32 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
@@ -897,4 +1021,28 @@ ask 40 set 0 weight 400: Fixedsys height 45 ascent 36 internal 9 external 0 aver
 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24
 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24
 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24 24
+bold: 0 values other than widths 2 wider, average and largest 1, overhang 1, 1 letter 2 and 10 letters 11
+tall -148 set 0 weight 400: Fixedsys height 120 ascent 96 internal 24 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -92 set 0 weight 400: Fixedsys height 105 ascent 84 internal 21 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -80 set 0 weight 400: Fixedsys height 90 ascent 72 internal 18 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -68 set 0 weight 400: Fixedsys height 75 ascent 60 internal 15 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall -56 set 0 weight 400: Fixedsys height 60 ascent 48 internal 12 external 0 average 32 max 32 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 51 set 0 weight 400: Fixedsys height 45 ascent 36 internal 9 external 0 average 24 max 24 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 55 set 0 weight 400: Fixedsys height 60 ascent 48 internal 12 external 0 average 32 max 32 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 70 set 0 weight 400: Fixedsys height 75 ascent 60 internal 15 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 88 set 0 weight 400: Fixedsys height 90 ascent 72 internal 18 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 102 set 0 weight 400: Fixedsys height 105 ascent 84 internal 21 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+tall 116 set 0 weight 400: Fixedsys height 120 ascent 96 internal 24 external 0 average 40 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height -8
+width 1 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height -13
+width 1 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height 10
+width 1 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+with a width, height 20
+width 1 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 8 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
+width 13 set 0 weight 400: Fixedsys height 15 ascent 12 internal 3 external 0 average 16 max 16 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 48 set 0
 done

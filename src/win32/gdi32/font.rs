@@ -146,8 +146,10 @@ const WGL4: [u8; 6] = [
 ];
 
 /// A face GDI has: its name, pitch and family, character sets, the cell
-/// height it has when no height is asked for, its weight, and for one of
-/// Windows 98's TrueType faces its family in `truetype`.
+/// height that enumerating the faces gives it, its weight, and for one of
+/// Windows 98's TrueType faces its family in `truetype`. A font with no
+/// height asked for has that cell height too, but for MS Serif and Small
+/// Fonts (`raster_of`).
 struct Face {
     name: &'static str,
     pitch_family: u8,
@@ -269,7 +271,7 @@ const FACES: &[Face] = &[
         name: "Small Fonts",
         pitch_family: FF_SWISS | VARIABLE_PITCH,
         charset: Sets::System,
-        cell: 11,
+        cell: 3,
         weight: 400,
         truetype: None,
     },
@@ -317,6 +319,8 @@ struct Raster {
     internal: i32,
     /// tmAveCharWidth.
     average: i32,
+    /// tmMaxCharWidth, where it was logged; else the widest character's.
+    max: Option<i32>,
     /// The character drawn for a byte the font doesn't have.
     default: u8,
     widths: [u8; 224],
@@ -331,6 +335,7 @@ const RASTERS: &[Raster] = &[
         ascent: 13,
         internal: 3,
         average: 7,
+        max: None,
         default: 128,
         widths: [
             4, 4, 6, 8, 8, 11, 9, 4, 4, 4, 6, 8, 4, 4, 4, 4,
@@ -356,6 +361,7 @@ const RASTERS: &[Raster] = &[
         ascent: 11,
         internal: 2,
         average: 5,
+        max: None,
         default: 129,
         widths: [
             3, 3, 5, 7, 6, 8, 6, 2, 3, 3, 4, 6, 3, 3, 3, 5,
@@ -381,6 +387,7 @@ const RASTERS: &[Raster] = &[
         ascent: 13,
         internal: 3,
         average: 7,
+        max: None,
         default: 129,
         widths: [
             3, 3, 5, 7, 7, 12, 9, 3, 4, 4, 5, 7, 3, 4, 3, 4,
@@ -406,6 +413,7 @@ const RASTERS: &[Raster] = &[
         ascent: 16,
         internal: 4,
         average: 8,
+        max: None,
         default: 129,
         widths: [
             4, 4, 6, 9, 9, 14, 11, 3, 5, 5, 6, 9, 4, 5, 4, 4,
@@ -431,6 +439,7 @@ const RASTERS: &[Raster] = &[
         ascent: 19,
         internal: 6,
         average: 9,
+        max: None,
         default: 129,
         widths: [
             5, 5, 7, 10, 10, 15, 13, 4, 6, 6, 7, 11, 5, 6, 5, 5,
@@ -456,6 +465,7 @@ const RASTERS: &[Raster] = &[
         ascent: 23,
         internal: 5,
         average: 12,
+        max: None,
         default: 129,
         widths: [
             6, 6, 8, 13, 13, 22, 16, 4, 8, 8, 10, 14, 6, 8, 6, 7,
@@ -481,6 +491,7 @@ const RASTERS: &[Raster] = &[
         ascent: 29,
         internal: 5,
         average: 16,
+        max: None,
         default: 129,
         widths: [
             9, 9, 11, 18, 18, 28, 22, 7, 11, 11, 12, 19, 9, 10, 9, 9,
@@ -506,6 +517,7 @@ const RASTERS: &[Raster] = &[
         ascent: 8,
         internal: 2,
         average: 4,
+        max: Some(8),
         default: 128,
         widths: [
             2, 2, 4, 6, 4, 5, 5, 2, 3, 3, 3, 4, 2, 3, 2, 3,
@@ -531,6 +543,7 @@ const RASTERS: &[Raster] = &[
         ascent: 9,
         internal: 2,
         average: 5,
+        max: Some(9),
         default: 128,
         widths: [
             2, 2, 4, 6, 6, 7, 6, 2, 3, 3, 3, 4, 2, 3, 2, 3,
@@ -556,6 +569,7 @@ const RASTERS: &[Raster] = &[
         ascent: 11,
         internal: 2,
         average: 5,
+        max: Some(11),
         default: 128,
         widths: [
             2, 3, 4, 6, 5, 10, 8, 2, 3, 3, 5, 6, 2, 3, 2, 3,
@@ -581,6 +595,7 @@ const RASTERS: &[Raster] = &[
         ascent: 13,
         internal: 3,
         average: 6,
+        max: Some(14),
         default: 128,
         widths: [
             3, 3, 5, 7, 6, 12, 10, 3, 4, 4, 7, 7, 3, 4, 3, 4,
@@ -606,6 +621,7 @@ const RASTERS: &[Raster] = &[
         ascent: 15,
         internal: 3,
         average: 8,
+        max: Some(18),
         default: 128,
         widths: [
             4, 4, 6, 8, 8, 13, 12, 4, 5, 5, 7, 9, 4, 5, 4, 5,
@@ -631,6 +647,7 @@ const RASTERS: &[Raster] = &[
         ascent: 16,
         internal: 3,
         average: 9,
+        max: Some(17),
         default: 128,
         widths: [
             4, 4, 8, 9, 9, 15, 14, 4, 6, 6, 9, 10, 4, 6, 4, 5,
@@ -656,6 +673,7 @@ const RASTERS: &[Raster] = &[
         ascent: 21,
         internal: 3,
         average: 12,
+        max: Some(23),
         default: 128,
         widths: [
             6, 7, 10, 12, 12, 20, 19, 6, 8, 8, 8, 14, 6, 8, 6, 7,
@@ -681,6 +699,7 @@ const RASTERS: &[Raster] = &[
         ascent: 27,
         internal: 3,
         average: 16,
+        max: Some(33),
         default: 128,
         widths: [
             8, 9, 12, 16, 16, 28, 25, 9, 11, 11, 16, 18, 8, 10, 8, 8,
@@ -706,6 +725,7 @@ const RASTERS: &[Raster] = &[
         ascent: 2,
         internal: 0,
         average: 1,
+        max: Some(2),
         default: 128,
         widths: [
             0, 0, 0, 1, 2, 2, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0,
@@ -731,6 +751,7 @@ const RASTERS: &[Raster] = &[
         ascent: 4,
         internal: 1,
         average: 3,
+        max: Some(4),
         default: 128,
         widths: [
             1, 2, 2, 3, 3, 4, 3, 0, 2, 2, 2, 2, 2, 2, 2, 3,
@@ -756,6 +777,7 @@ const RASTERS: &[Raster] = &[
         ascent: 5,
         internal: 1,
         average: 3,
+        max: Some(13),
         default: 128,
         widths: [
             1, 2, 3, 3, 4, 4, 3, 1, 2, 2, 2, 2, 2, 2, 2, 3,
@@ -781,6 +803,7 @@ const RASTERS: &[Raster] = &[
         ascent: 7,
         internal: 1,
         average: 4,
+        max: Some(7),
         default: 128,
         widths: [
             1, 2, 3, 5, 4, 5, 5, 2, 3, 3, 3, 4, 2, 3, 2, 3,
@@ -806,6 +829,7 @@ const RASTERS: &[Raster] = &[
         ascent: 8,
         internal: 2,
         average: 4,
+        max: Some(8),
         default: 128,
         widths: [
             2, 2, 4, 6, 4, 5, 5, 2, 3, 3, 3, 4, 2, 3, 2, 3,
@@ -831,6 +855,7 @@ const RASTERS: &[Raster] = &[
         ascent: 9,
         internal: 2,
         average: 5,
+        max: Some(9),
         default: 128,
         widths: [
             2, 2, 4, 6, 6, 7, 6, 2, 3, 3, 3, 4, 2, 3, 2, 3,
@@ -887,10 +912,11 @@ fn raster_of(fi: usize, device_height: i32) -> Option<(usize, i32)> {
 /// in pixels, a font `device_height` (not 0) high gets on Windows 98 SE,
 /// and how many times higher it is drawn: the one whose height misses the
 /// one asked for by least. A pixel too high counts as much as five too few,
-/// and each time a size is drawn higher nearly as much as one. A size goes
-/// up to 5 times as high, but one under 6 pixels isn't enlarged. The rule
-/// was fitted to the log in fixtures/probe-raster-widths and gives all but
-/// 8 of its 200 heights.
+/// and each time a size is drawn higher nearly as much as one, or as five
+/// from the sixth time on. A size goes up to 8 times as high, but one under
+/// 6 pixels isn't enlarged. The rule was fitted to the log in
+/// fixtures/probe-raster-widths: up to 50 pixels it gives all but 9 of the
+/// 200 heights, and beyond that it is often a size off.
 fn nearest_size(
     sizes: impl Iterator<Item = (i32, i32)>,
     device_height: i32,
@@ -899,14 +925,15 @@ fn nearest_size(
     let scaled = sizes.enumerate().flat_map(|(i, (height, internal))| {
         let lead = if device_height < 0 { internal } else { 0 };
         let h = height - lead;
-        let most = if height < 6 { 1 } else { 5 };
+        let most = if height < 6 { 1 } else { 8 };
         (1..=most).map(move |scale| (i, height, i64::from(h.max(1)), scale))
     });
     scaled
         .min_by_key(|&(_, height, h, scale)| {
             let over = i64::from(scale) * h - want;
             let missed = if over > 0 { 40 + 10 * over } else { -10 * over };
-            (missed + 9 * i64::from(scale - 1), scale, -height)
+            let enlarged = 9 * (scale - 1) + 40 * (scale - 5).max(0);
+            (missed + i64::from(enlarged), scale, -height)
         })
         .map(|(i, _, _, scale)| (i, scale))
 }
@@ -1480,6 +1507,15 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
     let glyphs = (0..256usize)
         .map(|b| {
             let w = raster_width(r, page, b as u8, key.glyph_width);
+            if w == 0 {
+                // Windows' font has no column for it.
+                return Glyph {
+                    rows: vec![0; key.cell as usize],
+                    stride: 1,
+                    advance: made_bold as i32,
+                    offset: 0,
+                };
+            }
             if let Some(rows) = outlined.get_mut(b).and_then(Option::take) {
                 let y_scale = (key.cell / r.height).max(1) as usize;
                 let x_scale = key.glyph_width.max(1);
@@ -1876,7 +1912,9 @@ fn realize_with(
     // one of its sizes, stretched as Windows stretches them: by whole
     // numbers, higher as `raster_of` says, and wider by as many times its
     // average width as the width asked for holds, or with no width asked
-    // for as many times as higher.
+    // for as many times as higher. MS Serif and Small Fonts are at most 5
+    // times wider, and a width asked for only draws a size that isn't
+    // enlarged twice as wide (fixtures/probe-raster-widths).
     let raster = raster_of(fi, device_height);
     let mut ascent = None;
     let mut x_scale = 1;
@@ -1884,7 +1922,12 @@ fn realize_with(
         let r = &RASTERS[i];
         (cell, internal) = (r.height * y_scale, r.internal * y_scale);
         ascent = Some(r.ascent * y_scale);
-        x_scale = if device_width > 0 {
+        let logged = matches!(fi, SERIF_FACE | SMALL_FACE);
+        x_scale = if logged && y_scale == 1 && 3 * device_width >= 5 * r.average {
+            2
+        } else if logged {
+            y_scale.min(5)
+        } else if device_width > 0 {
             (device_width / r.average).clamp(1, 8)
         } else {
             y_scale
@@ -1919,13 +1962,17 @@ fn realize_with(
         widths: raster.map_or(Widths::Rom, |(i, _)| Widths::Raster(i)),
     };
     let glyphs = glyphs_of(key, None);
-    let average = match raster {
+    let (average, max) = match raster {
         Some((i, _)) => {
             let r = &RASTERS[i];
-            let made_bold = key.bold && face.weight < 600;
-            r.average * x_scale + made_bold as i32
+            let wider = i32::from(key.bold && face.weight < 600);
+            let max = r.max.map(|m| m * x_scale + wider);
+            (
+                r.average * x_scale + wider,
+                max.unwrap_or_else(|| widest(&glyphs)),
+            )
         }
-        None => glyphs.glyphs[b'x' as usize].advance,
+        None => (glyphs.glyphs[b'x' as usize].advance, widest(&glyphs)),
     };
     let descent = match ascent {
         Some(a) => cell - a,
@@ -1956,7 +2003,7 @@ fn realize_with(
         page,
         csb: csb_of(sys, fi),
         average,
-        max: widest(&glyphs),
+        max,
         chars,
         glyphs,
         kern: None,
@@ -5150,7 +5197,7 @@ mod tests {
                     let at = words.iter().position(|w| *w == name).unwrap();
                     words[at + 1].parse().unwrap()
                 };
-                let metrics = ["height", "ascent", "internal", "average"].map(after);
+                let metrics = ["height", "ascent", "internal", "average", "max"].map(after);
                 let widths = lines.by_ref().take(8).flat_map(|l| l.split(' '));
                 let widths: Vec<i32> = widths.map(|w| w.parse().unwrap()).collect();
                 logged.insert(words[1].parse::<i32>().unwrap(), (metrics, widths));
@@ -5166,15 +5213,65 @@ mod tests {
                     others.push((face, height));
                     continue;
                 }
-                let got = [f.height, f.ascent, f.internal_leading, f.average];
+                let got = [f.height, f.ascent, f.internal_leading, f.average, f.max];
                 assert_eq!(got, *metrics, "{face} {height}");
                 for b in 0x20..=0xFFu8 {
                     assert_eq!(f.advance(b), widths[b as usize], "{face} {height} {b:02X}");
                 }
             }
         }
-        assert!(others.len() <= 8, "{others:?}");
+        assert!(others.len() <= 9, "{others:?}");
         assert!(others.iter().all(|&(_, h)| h == 4 || !(-14..=28).contains(&h)));
+    }
+
+    /// MS Serif and Small Fonts are drawn up to 8 times as high but 5 times
+    /// as wide, and a width asked for at most doubles a size, as the probe
+    /// logged: the height and average width of each.
+    #[test]
+    fn ms_serif_and_small_fonts_are_stretched_as_windows_98_does() {
+        for (face, height, width, logged) in [
+            ("MS Serif", 200, 0, (210, 80)),
+            ("MS Serif", 189, 0, (189, 60)),
+            ("Small Fonts", 88, 0, (88, 25)),
+            ("MS Serif", -8, 5, (10, 4)),
+            ("MS Serif", -8, 60, (10, 8)),
+            ("MS Serif", -13, 9, (16, 6)),
+            ("MS Serif", -13, 10, (16, 12)),
+            ("MS Serif", 20, 60, (20, 8)),
+            ("Small Fonts", 20, 3, (20, 8)),
+        ] {
+            let log = Log::of(&logfont(height, width, 400, 1, 0, face));
+            let f = realize(&log, height, width);
+            assert_eq!((f.height, f.average), logged, "{face} {height} {width}");
+        }
+    }
+
+    /// MS Serif's larger sizes are drawn from Liberation Serif: each glyph
+    /// is in its cell and its width, and none lost the thin upright of its
+    /// plus sign, which left a minus sign at 16 pixels.
+    #[test]
+    fn ms_serif_sizes_are_drawn_from_outlines() {
+        for height in [16, 19, 21, 27, 35] {
+            let r = RASTERS
+                .iter()
+                .find(|r| (r.face, r.height) == (SERIF_FACE, height))
+                .unwrap();
+            let glyphs = outline_rows(r, CodePage::WESTERN);
+            for b in b'!'..=b'~' {
+                let rows = glyphs[b as usize].as_ref();
+                let rows = rows.unwrap_or_else(|| panic!("{height} {}", b as char));
+                assert_eq!(rows.len(), height as usize);
+                let all = rows.iter().fold(0, |a, r| a | r);
+                let width = i32::from(r.widths[b as usize - 0x20]);
+                assert!(
+                    all != 0 && 64 - all.leading_zeros() as i32 <= width,
+                    "{height} {}",
+                    b as char
+                );
+            }
+            let plus = glyphs[b'+' as usize].as_ref().unwrap();
+            assert!(plus.iter().filter(|&&r| r != 0).count() >= 5, "{height}");
+        }
     }
 
     /// The small sizes have a letter drawn for each printable ASCII

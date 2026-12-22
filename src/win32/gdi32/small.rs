@@ -5,17 +5,18 @@
 //! Filled one bit a pixel, an outline loses its thin parts at these
 //! sizes, and the VGA's glyphs squeezed into the 2 to 5 columns that most
 //! of Windows' widths leave run together. These were drawn for this
-//! project, pixel by pixel: the printable ASCII characters and a few of
-//! code page 1252. The widths are Windows' (`font::RASTERS`), so a letter
+//! project, pixel by pixel: the printable ASCII characters and the
+//! common ones of code page 1252. The widths are Windows' (`font::RASTERS`), so a letter
 //! that is wider in one size than in another is there once for each
 //! number of columns, and takes the most that its width leaves room for.
 //!
 //! At 6 and 7 points there is no room for serifs, so MS Serif shares Small
 //! Fonts' letters there. A letter with an accent is its letter with
-//! `sans8`'s mark. Characters these don't cover keep the VGA's glyph.
+//! `sans8`'s mark where there is room for it. Characters these don't cover
+//! keep the VGA's glyph.
 
 use super::sans8::{Place, bits, mark, span};
-use crate::win32::convert::decompose;
+use crate::win32::convert::{TILDE, decompose};
 
 /// One of the drawn sets: each glyph's character, how many rows above the
 /// baseline it starts, and its rows, `#` lit.
@@ -52,11 +53,18 @@ impl Set {
             rows[..(ascent - self.small) as usize].fill(0);
         }
         let mut mark: Vec<u64> = pattern.iter().map(|r| bits(r)).collect();
+        if m == TILDE && body < span(&mark) {
+            // One that fits the letters of three columns.
+            mark = vec![bits(".##"), bits("##.")];
+        }
         let wide = span(&mark);
-        let shift = (body - columns) / 2;
+        let shift = match place {
+            Place::Beside => 0,
+            _ => (body - columns) / 2,
+        };
         let x = match place {
             // Two columns right of the ascender.
-            Place::Beside => columns.min(body) + 1,
+            Place::Beside => columns + 1,
             Place::BelowRight => shift + columns - wide,
             _ => shift + (columns - wide) / 2,
         };
@@ -253,6 +261,25 @@ const SIX: &[(char, i32, &str)] = &[
     ('¡', 4, "#/./#/#/#/#"),
     ('¿', 4, ".#./.../.#./#../#.#/.#."),
     ('·', 3, "#"),
+    ('‘', 6, "#/#"),
+    ('’', 6, "#/#"),
+    ('“', 6, "#.#/#.#"),
+    ('”', 6, "#.#/#.#"),
+    ('–', 3, "###"),
+    ('—', 3, "#####"),
+    ('—', 3, "#######"),
+    ('…', 1, "#.#"),
+    ('…', 1, "#.#.#"),
+    ('•', 4, "##/##"),
+    ('£', 6, ".##/#../##./#../#../###"),
+    ('¥', 6, "#.#/#.#/.#./###/.#./.#."),
+    ('×', 4, "#.#/.#./#.#"),
+    ('÷', 5, ".#./.../###/.../.#."),
+    ('«', 4, ".#.#/#.#./.#.#"),
+    ('»', 4, "#.#./.#.#/#.#."),
+    ('µ', 4, "#.#/#.#/#.#/###/#.."),
+    ('Ø', 6, ".####/#..##/#.#.#/#.#.#/##..#/####."),
+    ('Æ', 6, ".####/#.#../####./#.#../#.#../#.###"),
 ];
 
 /// Capitals 7 rows high, small letters 5: 7 points, in both faces.
@@ -367,6 +394,26 @@ const SEVEN: &[(char, i32, &str)] = &[
     ('¡', 5, "#/./#/#/#/#/#"),
     ('¿', 5, "..#./..../..#./.#../#.../#..#/.##."),
     ('·', 3, "#"),
+    ('‘', 7, "#/#"),
+    ('’', 7, "#/#"),
+    ('“', 7, "#.#/#.#"),
+    ('”', 7, "#.#/#.#"),
+    ('–', 3, "####"),
+    ('—', 3, "#######"),
+    ('…', 1, "#.#.#"),
+    ('•', 5, "##/##"),
+    ('£', 7, ".##./#..#/#.../###./#.../#.../####"),
+    ('¥', 7, "#.#/#.#/#.#/.#./###/.#./.#."),
+    ('×', 4, "#.#/.#./#.#"),
+    ('÷', 5, ".#./.../###/.../.#."),
+    ('«', 4, ".#.#/#.#./.#.#"),
+    ('»', 4, "#.#./.#.#/#.#."),
+    ('µ', 5, "#..#/#..#/#..#/#..#/###./#..."),
+    ('E', 7, "####/#.../#.../###./#.../#.../####"),
+    ('N', 7, "#...#/##..#/##..#/#.#.#/#..##/#..##/#...#"),
+    ('O', 7, ".###./#...#/#...#/#...#/#...#/#...#/.###."),
+    ('Ø', 7, ".####/#..##/#.#.#/#.#.#/#.#.#/##..#/####."),
+    ('Æ', 7, ".#####/#.#.../#.#.../#####./#.#.../#.#.../#.####"),
 ];
 
 /// Letters with serifs, capitals 8 rows high and small ones 5: MS Serif
@@ -470,6 +517,22 @@ const SERIF: &[(char, i32, &str)] = &[
     ('ß', 8, ".##./#..#/#..#/#.#./#..#/#..#/#..#/#.#."),
     ('¡', 5, "#/./#/#/#/#/#/#"),
     ('·', 3, "#"),
+    ('‘', 8, "#/#"),
+    ('’', 8, "#/#"),
+    ('“', 8, "#.#/#.#"),
+    ('”', 8, "#.#/#.#"),
+    ('–', 3, "###"),
+    ('—', 3, "###"),
+    ('£', 8, ".##./#..#/#.../###./#.../#.../#.../####"),
+    ('×', 5, "#...#/.#.#./..#../.#.#./#...#"),
+    ('÷', 5, "..#../...../#####/...../..#.."),
+    ('«', 5, ".#.#/#.#./.#.#"),
+    ('»', 5, "#.#./.#.#/#.#."),
+    ('¿', 5, "..#./..../..#./.#../#.../#..#/.##."),
+    ('æ', 5, ".##.##./...#..#/.######/#..#.../.###.##"),
+    ('ø', 5, ".###/#.##/#.##/##.#/###."),
+    ('Ø', 8, "..###.#/.#...#./#...#.#/#..#..#/#..#..#/#.#...#/.#...#./#.###.."),
+    ('Æ', 8, "..#####./..##..#./.#.#..../.#.###../.####.../#..#..../#..#...#/##.#####"),
 ];
 
 #[cfg(test)]
@@ -505,5 +568,13 @@ mod tests {
         let capital = set.glyph(0xC9, 3, 8, 7).unwrap();
         assert_ne!(capital[0], 0);
         assert_eq!(set.glyph(0x0436, 5, 10, 8), None);
+        // A letter of three columns has room for the narrow tilde.
+        assert!(set.glyph(0xF1, 3, 10, 8).is_some());
+        // The caron of a Central European l stands clear of it.
+        for (height, ascent) in [(8, 7), (10, 8), (11, 9)] {
+            let set = set_of(false, height).unwrap();
+            let l = set.glyph(0x013E, 5, height, ascent).unwrap();
+            assert!(l.contains(&0b101), "{height}");
+        }
     }
 }

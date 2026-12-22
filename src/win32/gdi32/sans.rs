@@ -113,12 +113,6 @@ fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Option<Vec<u64>> {
     let left = all.trailing_zeros();
     rows.iter_mut().for_each(|r| *r >>= left);
     let drawn = 64 - (all >> left).leading_zeros() as i32;
-    // A letter of one stem whose serifs have no room keeps the stem.
-    if width <= 2 && (2..=4).contains(&drawn) {
-        let stem = (0..drawn).max_by_key(|&x| run(&rows, x)).unwrap_or(0);
-        rows.iter_mut().for_each(|r| *r = *r >> stem & 1);
-        return Some(rows);
-    }
     if 2 * (width - 1).max(1) < drawn {
         return None;
     }
