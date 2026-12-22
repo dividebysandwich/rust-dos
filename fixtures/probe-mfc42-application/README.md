@@ -41,6 +41,10 @@ too.
   the window with the capture, with the wait cursor on. The application's
   (6375) does so for the window that the thread's virtual GetMainWnd
   returns. USER32's WinHelp returns 1 for a help file that doesn't exist.
+- **ExitInstance (2725)** returns the wParam of m_msgCur (byte 60), which
+  AfxWinMain then returns: that of WM_QUIT after Run's loop, or of the
+  last message that the program itself put there. A message that it took
+  into another structure doesn't count.
 - **Documents.** Without a document manager or a list of recent files,
   SaveAllModified (5731) returns 1, OnDDECommand (4486) 0, and
   AddToRecentFileList (1089) does nothing.

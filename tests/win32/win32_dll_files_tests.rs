@@ -4088,6 +4088,39 @@ fn mfc42_creation_attaches_the_window_and_replaces_the_former_procedure() {
     assert_eq!(run("mfc42_creation", None, &[], exe), 41);
 }
 
+/// ExitInstance returns the wParam of the thread's last message, which the
+/// program's own loop may have put there (fixtures/probe-mfc42-application).
+/// Combat Flight Simulator does so, and ended with 1 after a mission.
+#[test]
+fn mfc42_exit_instance_returns_the_last_messages_wparam() {
+    let kernel32: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
+    let imports = [("KERNEL32.DLL", kernel32)];
+    let exe = program(&imports, b"MFC42.DLL\0", |a, l| {
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        // The application object, with a wParam in m_msgCur.
+        for _ in 0..64 {
+            a.push(0)?;
+        }
+        a.mov(esi, esp)?;
+        a.push(561)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.push(0)?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.mov(dword_ptr(esi + 60), 42)?;
+        a.push(2725)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import("ExitProcess"))
+    });
+    assert_eq!(run("mfc42_exit_instance", None, &[], exe), 42);
+}
+
 /// Run gives IsIdleMessage each message that it pumped, and calls OnIdle
 /// again, from 0, only after one for which it returns TRUE
 /// (fixtures/probe-mfc42-application).

@@ -1408,7 +1408,6 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
         put(cpu, app.wrapping_add(offset), value);
     }
-    put(cpu, state() + 0x1110, 0);
     put(cpu, state() + 12, args[0]);
     put(cpu, state() + 8, args[0]);
     thread::watch_messages(cpu);
@@ -1417,9 +1416,15 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn init_application(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
 }
+/// CWinApp::ExitInstance: the wParam of the thread's last message, which a
+/// message loop of the program's own may have put there
+/// (fixtures/probe-mfc42-application).
 fn exit_instance(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(get(cpu, state() + 0x1110))
+    let thread = cpu.ecx();
+    Some(get(cpu, thread.wrapping_add(LAST_WPARAM)))
 }
+/// CWinThread's m_msgCur.wParam.
+const LAST_WPARAM: u32 = 60;
 fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     init_window(cpu, this);
@@ -1629,7 +1634,10 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // posted command and a button click differ here.
 fn keep_exit_code(cpu: &mut Cpu, window: u32) {
     let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
-    put(cpu, state() + 0x1110, last);
+    let app = get(cpu, state() + 4);
+    if app != 0 {
+        put(cpu, app.wrapping_add(LAST_WPARAM), last);
+    }
 }
 /// CWnd::UpdateData(save). The mark in the last variable keeps the
 /// dialog open, where OnOK's exchange ends it.
@@ -4392,11 +4400,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &[obj.wrapping_add(52), 0, 0, 0],
             1,
         ),
-        (PUMP, 1) if value == 0 => {
-            let code = get(cpu, obj.wrapping_add(60));
-            put(cpu, state() + 0x1110, code);
-            Next::Done(0)
-        }
+        (PUMP, 1) if value == 0 => Next::Done(0),
         (PUMP, 1) => member(cpu, obj, 24, &[obj.wrapping_add(52)], 2),
         (PUMP, 2) if value != 0 => Next::Done(1),
         (PUMP, 2) => Next::call(
