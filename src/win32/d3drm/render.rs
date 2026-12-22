@@ -10,7 +10,7 @@ use crate::win32::ddraw;
 use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
 use crate::win32::ddraw::d3d::texture::palette_argb;
-use crate::win32::ddraw::d3d::{draw, hal, states};
+use crate::win32::ddraw::d3d::{draw, hal, shadow, states};
 use crate::win32::ddraw::surface::{self, Surface};
 
 type Matrix = [f32; 16];
@@ -685,9 +685,15 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     if anew {
         visual::take_palette(cpu, &texture, &colors);
     }
+    if *texture.given != 0 && !*texture.drawn {
+        for _ in 0..DRAWN_REFERENCES {
+            ddraw::add_ref(cpu, *texture.given);
+        }
+    }
     scene::state(cpu, |s| {
         if let Some(t) = s.textures.get_mut(&at) {
             *t.surface = interface;
+            *t.drawn = true;
             *t.palette = colors;
             *t.mipmapped = mips;
             *t.size = size;
@@ -697,12 +703,24 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     interface
 }
 
+/// The references of a program's surface that a texture made from it holds
+/// from its first drawing on, beside the one from its start
+/// (surf-win98se.txt, "drawn").
+const DRAWN_REFERENCES: u32 = 2;
+
 /// Give back the surfaces of a texture that goes: its own and the one it
 /// was made from.
 pub(super) fn forget(cpu: &mut Cpu, texture: &Texture) {
-    for at in [*texture.surface, *texture.given] {
-        if ddraw::this(cpu, at).is_some() {
-            ddraw::release(cpu, at);
+    let given = if *texture.drawn {
+        1 + DRAWN_REFERENCES
+    } else {
+        1
+    };
+    for (at, count) in [(*texture.surface, 1), (*texture.given, given)] {
+        for _ in 0..count {
+            if ddraw::this(cpu, at).is_some() {
+                ddraw::release(cpu, at);
+            }
         }
     }
 }
@@ -737,18 +755,17 @@ fn rgb565(color: u32) -> u16 {
 /// The largest side of a texture on the card.
 const LARGEST: u32 = 256;
 
-/// The surface that a texture was made from.
-fn given(cpu: &mut Cpu, texture: &Texture) -> Option<Surface> {
+/// The surface that a texture was made from, and its id.
+fn given(cpu: &mut Cpu, texture: &Texture) -> Option<(u32, Surface)> {
     let (_, id) = ddraw::this(cpu, *texture.given)?;
-    ddraw::state(cpu).surface(id).cloned()
+    Some((id, ddraw::state(cpu).surface(id)?.clone()))
 }
 
 /// The palette of a texture's image or surface, or an empty one where the
 /// pixels are colors.
 pub(super) fn read_palette(cpu: &mut Cpu, texture: &Texture) -> Option<Vec<u32>> {
     if *texture.given != 0 {
-        let s = given(cpu, texture)?;
-        let (_, id) = ddraw::this(cpu, *texture.given)?;
+        let (id, s) = given(cpu, texture)?;
         let colors = visual::indexed(&s).then(|| palette_argb(cpu, id).to_vec());
         return Some(colors.unwrap_or_default());
     }
@@ -826,20 +843,31 @@ fn image(cpu: &mut Cpu, at: u32) -> Option<Source> {
 }
 
 /// The pixels of a texture as 16-bit ones, with sides that are a power of
-/// two. A surface that isn't a texture's shows black.
+/// two. A surface that isn't a texture's shows nothing of its pixels on
+/// Windows. The log can't tell black from not drawn: this draws black.
 fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> {
-    let source = match given(cpu, texture) {
-        Some(s) if s.caps[0] & surface::DDSCAPS_TEXTURE == 0 => {
+    let source = if *texture.given == 0 {
+        image(cpu, texture.image)?
+    } else {
+        let (id, s) = given(cpu, texture)?;
+        if s.caps[0] & surface::DDSCAPS_TEXTURE == 0 {
             return Some(([s.width, s.height], [1, 1], vec![0]));
         }
-        Some(s) => Source {
+        // What a card drew into it goes into its pixels first, and a
+        // missing page comes in before anything changes.
+        shadow::expose(cpu, id);
+        let size = s.size() as usize;
+        if s.memory == surface::MEM_SYSTEM && !cpu.bus.guest_probe(s.bits, size, false) {
+            return None;
+        }
+        surface::will_read_rows(cpu, &s, 0, s.pitch, s.height, s.pitch as usize);
+        Source {
             size: [s.width, s.height],
             bytes: s.format.bits / 8,
             pitch: s.pitch,
             masks: (!visual::indexed(&s)).then_some([s.format.r, s.format.g, s.format.b]),
             pixels: Pixels::Surface(Box::new(s)),
-        },
-        None => image(cpu, texture.image)?,
+        }
     };
     let [w, h] = source.size;
     let bytes = source.bytes;

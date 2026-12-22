@@ -250,9 +250,11 @@ groups through the program's immediate-mode device, whose transforms,
 viewport and texture it puts back, which is rust-dos's choice. The render
 states stay as the probe's log has them. A texture's pixels go into a
 DirectDraw surface when it is first drawn, after Changed, and when the
-texture quality starts or stops to want mipmaps. Fog, materials, Pick and
-update callbacks still report missing calls. See
-`fixtures/probe-d3drm-meshes` and `fixtures/probe-d3drm-render`.
+texture quality starts or stops to want mipmaps. They come from the
+program's image, or from the surface that the texture was made from and
+holds references of. Fog, materials, Pick and update callbacks still
+report missing calls. See `fixtures/probe-d3drm-meshes`,
+`fixtures/probe-d3drm-render` and `fixtures/probe-d3drm-surfaces`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the

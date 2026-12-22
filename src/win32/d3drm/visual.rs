@@ -91,6 +91,8 @@ pub(super) struct Texture {
     /// The interface of the program's surface that it was made from, of
     /// which it holds a reference, or 0.
     pub given: Since<SURFACES_SAVED, u32>,
+    /// It was drawn, and holds more references of that surface.
+    pub drawn: Since<SURFACES_SAVED, bool>,
     colors: u32,
     shades: u32,
     pub decal_size: [f32; 2],
@@ -133,6 +135,7 @@ crate::state_fields!(Mesh { groups });
 crate::state_fields!(Texture {
     image,
     given,
+    drawn,
     colors,
     shades,
     decal_size,
@@ -243,8 +246,8 @@ pub(super) fn drop_ref(cpu: &mut Cpu, base: u32) -> u32 {
 }
 
 /// Bring in what the end of a mesh or a texture touches: its block, its
-/// root and the same of the textures it holds. A call can't run again
-/// after a missing page once the object is gone.
+/// root, its surfaces, and the same of the textures it holds. A call can't
+/// run again after a missing page once the object is gone.
 pub(super) fn reach(cpu: &mut Cpu, base: u32) {
     let held = scene::state(cpu, |s| {
         let groups = s.meshes.get(&base).map(|mesh| mesh.groups.iter());
@@ -258,6 +261,12 @@ pub(super) fn reach(cpu: &mut Cpu, base: u32) {
             let views = if is_mesh { MESH_VIEWS } else { TEXTURE_VIEWS };
             cpu.bus.guest_probe(at, views * com::HEADER as usize, true);
             super::reach(cpu, root);
+            let surfaces = with_texture(cpu, at, |t| [*t.surface, *t.given]);
+            for surface in surfaces.unwrap_or_default() {
+                if surface != 0 {
+                    cpu.bus.guest_probe(surface, com::HEADER as usize, true);
+                }
+            }
         }
     }
 }

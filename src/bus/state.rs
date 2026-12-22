@@ -129,7 +129,9 @@ const WIN32_VERSION: u16 = 219;
 /// LOGPEN each pen was made with (`gdi32::dc::STRETCHED_SAVED`) and
 /// DrawDib's palettes (`vfw::msvfw32::PALETTES_SAVED`).
 /// Versions through 215 have no fibers, and those through 216 no scene
-/// state of Direct3D Retained Mode, `d3drm::scene::SAVED`.
+/// state of Direct3D Retained Mode, `d3drm::scene::SAVED`. Its meshes and
+/// textures are missing through 217 (`VISUALS_SAVED` there), and textures
+/// made from surfaces through 218 (`SURFACES_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1619,7 +1621,7 @@ mod tests {
         (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
         (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
         (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
-        (219, 0x4267_E17C_473E_A893), // Retained Mode textures from surfaces
+        (219, 0x6D46_3EFC_DD30_BC6F), // Retained Mode textures from surfaces
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

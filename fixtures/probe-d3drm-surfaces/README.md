@@ -22,19 +22,27 @@ rust-dos-lock shared --name surf-probe -- python "$root/tools/guest_probe.py" --
 ## What the log shows
 
 - The texture holds a reference to the surface until it goes. The program
-  can give up its own while it uses the texture. Once drawn, two more
-  references are out. Two textures of one surface are two objects.
+  can give up its own while it uses the texture. Once drawn, the texture
+  holds two more. Two textures of one surface are two objects.
 - GetImage gives a null pointer. Texture3's GetSurface gives the surface.
 - Changed, the texture quality and SetDecalTransparency work as for a
-  texture of an image: new pixels show after Changed, a new palette when
-  the quality goes to 2 or back.
+  texture of an image: new pixels show after Changed, and a new palette
+  when the quality goes to 2.
 - Surfaces with 8, 16 and 32 bits show their colors, on the card too, and
-  so do those of 6 by 6, 64 by 8 and 512 by 512 pixels. Plain offscreen
-  surfaces show black.
+  so do those of 6 by 6, 64 by 8 and 512 by 512 pixels. Nothing of a plain
+  offscreen surface shows. The scene is black there, so the log can't tell
+  a black square from none.
 - A null surface, a null output and a surface with 8 bits and no palette
   give 0x88760316. The first sets the output to 0.
 - The version of the root decides the interface that comes back, seen for
   the third.
+
+The log doesn't have GetSurface of a texture made from an image, what a
+surface without a palette leaves in the output, or a new palette when the
+quality goes back from 2, which `shade-win98se.txt` in
+`fixtures/probe-d3drm-render` has for images. rust-dos answers GetSurface
+with 0x88760311 and a null pointer, sets the output to 0, and treats the
+palette as an image's.
 
 The program ends the parts for a palette set later and for a locked
 surface early, since it gets no texture without a palette.

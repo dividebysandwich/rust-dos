@@ -7122,7 +7122,7 @@ fn a_retained_texture_shows_the_surface_it_was_made_from() {
     let r = &results(&cpu, base, count)[10..];
     // The calls whose results count, among those that succeed with 0.
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
-    assert_eq!(other, [BAD_VALUE, BAD_VALUE, 3, 2, 1, 1], "{r:X?}");
+    assert_eq!(other, [BAD_VALUE, BAD_VALUE, 5, 4, 3, 1], "{r:X?}");
     let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
     assert_eq!(seen, [0xf800, 0xf800, 0x07e0, 0x07e0], "{seen:X?}");
 }
