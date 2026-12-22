@@ -604,7 +604,7 @@ The settings window makes the same profile without the command line:
 1. Put the CD image in a folder named after the game and its year, as in
    step 1.
 2. Start Rust-DOS, press **Ctrl+F12**, and on the Games page choose
-   *+ Make a game from its CD images, with the almanac's settings*. Pick
+   *+ Install a game from its CD images, with the almanac's settings*. Pick
    the folder, with *Use this directory*, or the image in it.
 3. The window asks the almanac and shows what the profile will have:
    the game, its discs, the setup, the almanac's page its settings come

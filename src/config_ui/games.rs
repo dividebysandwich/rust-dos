@@ -304,7 +304,7 @@ impl ConfigUi {
                 let text = match i - self.games.len() {
                     0 => "+ New game from the current settings...",
                     1 => "+ Import a game's package, a GOG game or DOSBox .conf...",
-                    _ => "+ Make a game from its CD images, with the almanac's settings...",
+                    _ => "+ Install a game from its CD images, with the almanac's settings...",
                 };
                 g.text(2, row, text, draw::KEY);
                 continue;

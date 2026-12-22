@@ -1,5 +1,5 @@
-//! The Games page's *Make a game from its CD images*: a game profile made
-//! from a folder with a game's disc images, as `rust-dos make-config
+//! The Games page's *Install a game from its CD images*: a game profile
+//! made from a folder with a game's disc images, as `rust-dos make-config
 //! rust-dos` makes it (main_make_config.rs), with the settings the almanac
 //! recommends for the game the folder's name finds. The host makes the
 //! profile on a thread of its own, as the almanac is asked; the window
@@ -247,8 +247,8 @@ impl DiscView {
 }
 
 impl ConfigUi {
-    /// A folder picked for *Make a game from its CD images*: ask the host
-    /// for its profile.
+    /// A folder picked for *Install a game from its CD images*: ask the
+    /// host for its profile.
     pub(super) fn open_disc_game(&mut self, dir: PathBuf, host: &mut dyn Host) {
         self.status = None;
         let mut view = DiscView {
@@ -431,7 +431,7 @@ impl ConfigUi {
         g.text_to(
             2,
             row,
-            "Make a game from its CD images, with the almanac's settings",
+            "Install a game from its CD images, with the almanac's settings",
             draw::BRIGHT,
             end,
         );

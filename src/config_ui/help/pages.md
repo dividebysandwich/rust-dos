@@ -87,7 +87,7 @@ doesn't switch profiles. Press **Enter** to start one.
 - *+ Import a game's package, a GOG game or DOSBox .conf*: turns a
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
-- *+ Make a game from its CD images*: makes a profile from a folder
+- *+ Install a game from its CD images*: makes a profile from a folder
   with a game's CD images, with the settings the almanac has for it.
   Its first start runs the setup.
 
@@ -139,7 +139,7 @@ Pick a game's package (a zip or 7z archive, or a folder with a
 profile with its settings, drives, CD images and manuals, and **Enter**
 on the Games page launches it.
 
-# Make a game from its CD images {#disc-game}
+# Install a game from its CD images {#disc-game}
 
 Pick the folder that holds the game's CD images, named after the game
 and its year, such as `Enemy Infestation (1998)`. The almanac finds the

@@ -5929,7 +5929,7 @@ almanac's `win32=true`), the profile starts from a Pentium II with
 it, and on the Voodoo3 for the others.
 
 The settings window makes the `rust-dos` profile too, without the
-command line: *+ Make a game from its CD images* on the Games page
+command line: *+ Install a game from its CD images* on the Games page
 (Ctrl+F12) picks `DIR`, shows the game, the installer and the
 almanac's game it found, and writes the profile on *Create*. Left and
 Right pick another installer among the programs on the first disc that

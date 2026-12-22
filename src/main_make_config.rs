@@ -660,7 +660,7 @@ fn ask_almanac(
     Ok(Some((info, recommendation)))
 }
 
-/// The settings window's *Make a game from its CD images*
+/// The settings window's *Install a game from its CD images*
 /// (`Host::disc_game`): `one` for the rust-dos profile, in the games
 /// folder of `library`, with what the window asks in place of the
 /// command's options, as the work to run on a thread of its own.
