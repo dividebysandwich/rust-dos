@@ -135,7 +135,7 @@ checks. The input comes at fixed times, since the game's screens animate
 all the time and leave no picture to wait for: look at the pictures when
 a build changes the game's timing.
 
-Pictures on the build of 91be1616:
+Pictures, the same on the builds of 91be1616 and of main at 407b0836:
 
 | Stop (ms) | Shows | Voodoo3 | ToadForce |
 |---|---|---|---|
