@@ -4146,7 +4146,7 @@ fn a_box_about_too_little_memory_has_the_hint_while_it_is_open() {
         let (mut shown, mut since) = (0, 0);
         let ended = (0..400).any(|_| {
             let ended = run_to_exit(&mut cpu, 1);
-            if memory_hint::shown(&mut cpu).is_some() {
+            if memory_hint::shown(&cpu).is_some() {
                 (shown, since) = (shown + 1, 0);
             } else {
                 since += 1;

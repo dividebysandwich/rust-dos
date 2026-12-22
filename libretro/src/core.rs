@@ -438,8 +438,10 @@ impl Core {
         let machine = std::mem::take(&mut m.cpu.bus.notices);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
         // A program lacks memory: once for each time the hint shows.
-        let hint = rust_dos::win32::memory_hint::shown(&mut m.cpu);
-        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()) {
+        // Or it uses more than there is, which is told once a session.
+        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        let paging = rust_dos::win32::memory_hint::take_paging(&mut m.cpu);
+        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()).or(paging) {
             let (problem, answer) = (hint.problem(), hint.answer());
             let place = m.memory_place(hint.next.is_none());
             m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));

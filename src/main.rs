@@ -946,17 +946,23 @@ fn main() -> Result<ExitCode, String> {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a
-        // moment when it uses more than there is. The settings window,
+        // while when it uses more than there is. The settings window,
         // which the hint sends the player to, hides it: in a picture 640
         // pixels wide the hint would cover the window's title and tabs.
-        let lacks = rust_dos::win32::memory_hint::shown(&mut cpu).filter(|_| !ui.is_open());
-        osd.set_hint(lacks.map(|hint| {
+        let hint_text = |hint: rust_dos::win32::memory_hint::Hint| {
             let open = hotkeys
                 .key_text(Action::SettingsWindow)
                 .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());
             let how = format!("Settings: {open}. Save with F2, then restart Rust-DOS");
             format!("{}\n{}\n{how}", hint.problem(), hint.answer())
-        }));
+        };
+        let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
+        osd.set_hint(lacks.map(hint_text));
+        if ui.is_open() {
+            osd.clear_remark();
+        } else if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
+            osd.remark(hint_text(hint));
+        }
         profile::set_host(Zone::Events);
         let frame_start = std::time::Instant::now();
         if let Some((start, times)) = last_frame {

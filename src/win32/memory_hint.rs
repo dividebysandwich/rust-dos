@@ -35,49 +35,43 @@ pub struct Hint {
 /// that only starts, or comes back from another one, reads fewer.
 const WINDOW: u64 = 5_000_000_000;
 const MANY: u64 = 1024;
-/// How long the hint for them shows, in the machine's time.
-const PAGING_SHOWN: u64 = 10_000_000_000;
 
 /// The pages read back from the page file since a moment, and whether
-/// the session has had its hint for them. It isn't in save states, and a
-/// load keeps only that the hint has shown (`over_reset`). The next
+/// the session had its hint for them. It isn't in save states, and a
+/// load keeps only that the hint was given (`over_reset`). The next
 /// session starts with a new one (`create_process_from`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Paging {
     /// The start of the window, and `PagingCounts::ins` then.
     since: u64,
     ins: u64,
-    /// When the hint goes, once it has shown.
-    until: Option<u64>,
+    /// Whether the hint for them was given.
+    told: bool,
 }
 
 impl Paging {
     /// What stays of it over `Win32::reset`, which a state's load goes
-    /// through and which zeroes `PagingCounts`: whether the hint has
-    /// shown. One that shows now goes, as its end was in the time of the
-    /// machine before the load. The count starts again.
+    /// through and which zeroes `PagingCounts`: whether the hint was
+    /// given. The count starts again.
     pub(super) fn over_reset(self) -> Paging {
         Paging {
-            until: self.until.map(|_| 0),
+            told: self.told,
             ..Paging::default()
         }
     }
 
-    /// Whether to show the hint at `now`, with `ins` pages read back as
-    /// `PagingCounts::ins` counts them: for `PAGING_SHOWN`, once a session.
+    /// Whether to give the hint at `now`, with `ins` pages read back as
+    /// `PagingCounts::ins` counts them: once a session.
     fn heavy(&mut self, now: u64, ins: u64) -> bool {
-        if let Some(until) = self.until {
-            return now < until;
+        if self.told {
+            return false;
         }
         // A new window, also should the clock have gone back.
         if self.since == 0 || now < self.since || now - self.since >= WINDOW {
             (self.since, self.ins) = (now, ins);
         }
-        if ins - self.ins < MANY {
-            return false;
-        }
-        self.until = Some(now + PAGING_SHOWN);
-        true
+        self.told = ins - self.ins >= MANY;
+        self.told
     }
 }
 
@@ -122,12 +116,17 @@ fn hint(cpu: &Cpu) -> Option<Hint> {
 }
 
 /// The hint to show now: a message box about too little memory
-/// (`about_memory`) is on the screen, or the programs read many pages
-/// back from the page file (`Paging`). Frontends ask once a frame.
-pub fn shown(cpu: &mut Cpu) -> Option<Hint> {
-    if super::user32::dialog::memory_box_open(&cpu.bus.win32.user) {
-        return hint(cpu);
-    }
+/// (`about_memory`) is on the screen.
+pub fn shown(cpu: &Cpu) -> Option<Hint> {
+    super::user32::dialog::memory_box_open(&cpu.bus.win32.user)
+        .then(|| hint(cpu))
+        .flatten()
+}
+
+/// The hint to show for a while from now on, as the programs read many
+/// pages back from the page file (`Paging`): given once a session.
+/// Frontends ask once a frame while they can show it.
+pub fn take_paging(cpu: &mut Cpu) -> Option<Hint> {
     cpu.bus.win32.pool.as_ref()?;
     let (now, ins) = (cpu.bus.clock.now_ns(), cpu.bus.win32.paging.ins);
     let paging = cpu.bus.win32.paging_hint.heavy(now, ins);
@@ -264,11 +263,11 @@ mod tests {
         }
     }
 
-    /// The hint for a program that pages shows once, for its time, after many
-    /// pages were read back in a short time, and not for as many over a
-    /// long one.
+    /// The hint for a program that pages is given once, after many pages
+    /// were read back in a short time, and not for as many over a long
+    /// one.
     #[test]
-    fn many_pages_read_back_show_the_hint_once() {
+    fn many_pages_read_back_give_the_hint_once() {
         const SECOND: u64 = 1_000_000_000;
         let mut paging = Paging::default();
         for second in 1..100 {
@@ -278,14 +277,13 @@ mod tests {
             );
         }
         assert!(paging.heavy(100 * SECOND, 20_000));
-        assert!(paging.heavy(109 * SECOND, 20_000));
-        assert!(!paging.heavy(110 * SECOND, 90_000));
+        assert!(!paging.heavy(101 * SECOND, 40_000));
         assert!(!paging.heavy(200 * SECOND, 900_000));
     }
 
     /// A state's load, which goes through `Win32::reset` to a machine of
-    /// another time, starts the count again. It ends a hint that shows,
-    /// and doesn't bring back one that the session has had.
+    /// another time, starts the count again and doesn't bring back a hint
+    /// that the session has had.
     #[test]
     fn a_loaded_state_doesnt_bring_the_hint_back() {
         const SECOND: u64 = 1_000_000_000;
