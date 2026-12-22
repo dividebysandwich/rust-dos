@@ -27,7 +27,7 @@
 //! or Voodoo2's renderer keeps no copy, so its pages stay dirty.
 //!
 //! Memory read back for the program is hot for a while (`cool`), but for
-//! the rows of a 3D buffer it waits for once a frame (`gpu_wait`): the
+//! a few rows of a 3D buffer it reads once a frame (`gpu_wait`): the
 //! program reads or writes it, and a 2D operation there is cheaper on the
 //! CPU than drawn on the GPU and read back again. It stays hot while the
 //! program goes on reading it (`touch`), and cools once a period goes by

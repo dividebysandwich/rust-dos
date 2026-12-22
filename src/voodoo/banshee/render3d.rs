@@ -2245,11 +2245,10 @@ pub(crate) mod tests {
 
     #[test]
     fn gpu_reads_once_a_frame_leave_the_frames_to_the_gpu() {
-        // MechWarrior 3 locks each finished frame and blends its cockpit
-        // into it, and MechWarrior 4 reads a byte of every second one.
-        // Both flip between two buffers. Every triangle was drawn in
-        // software too for that; now each such frame has one trip to the
-        // GPU, and the depth buffer stays there.
+        // MechWarrior 4 flips between two buffers and reads a byte of
+        // every second frame. Its triangles were drawn in software too
+        // for that; now each such frame has one trip to the GPU, and the
+        // depth buffer stays there.
         use super::super::super::gpu::HOT_FRAMES;
         for every in [1, 2] {
             let log = Rc::default();
@@ -2332,7 +2331,7 @@ pub(crate) mod tests {
         // A window's buffer of 64 rows on a desktop of more, with the
         // depth buffer right after them: the rows the desktop has below
         // the window's are the depth buffer's, and a read back of the
-        // whole colour buffer (`SWEEP_READS`) leaves them alone.
+        // whole colour buffer (`MANY_READS`) leaves them alone.
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
@@ -2350,35 +2349,31 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn gpu_reads_of_row_after_row_take_one_trip_a_frame() {
-        // A program that reads a finished frame row by row would make a
-        // trip to the GPU for each: the third brings back the whole
-        // buffer, and the next frame has it back at its first read.
+    fn gpu_reads_of_row_after_row_leave_the_frames_to_software() {
+        // MechWarrior 3 reads every row of each finished frame, and would
+        // wait for the whole frame: the third row brings back the rest,
+        // and the next frames are drawn beside the program, with nothing
+        // to read back.
         let log = Rc::default();
         let mut v = gpu_frame_in_linear_buffer(&log);
         draw_frame(&mut v, B);
-        for frame in 0..4 {
+        for frame in 0..6 {
             let buffer = [A, B][frame % 2];
             draw_frame(&mut v, buffer);
             log.borrow_mut().clear();
             for y in 10..40 {
-                assert_eq!(v.banshee_linear_load(buffer + y * 1280, 2), 0x1234);
+                v.banshee_linear_load(buffer + y * 1280, 2);
             }
             let key = Some(buffer / 2);
-            let whole = vec![format!("read {key:?} 0..64")];
-            let expected = if frame < 2 {
-                vec![
-                    format!("read {key:?} 10..11"),
-                    format!("read {key:?} 11..12"),
-                    format!("read {key:?} 0..10"),
-                    format!("read {key:?} 12..64"),
-                ]
-            } else {
-                whole
-            };
+            let mut expected = Vec::new();
+            if frame < 2 {
+                expected = ["10..11", "11..12", "0..10", "12..64"]
+                    .map(|rows| format!("read {key:?} {rows}"))
+                    .to_vec();
+            }
             assert_eq!(reads(&log), expected, "frame {frame}");
         }
-        assert_eq!(gpu_only(&v), 18, "all of it on the GPU");
+        assert_eq!(gpu_only(&v), 12, "the frames after are software's");
     }
 
     /// The pixels of the recording's `Pixels` commands in `frame`, one by
