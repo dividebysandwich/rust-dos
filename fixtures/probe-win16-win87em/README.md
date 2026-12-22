@@ -16,8 +16,9 @@ tag word, and the stack from its top) before the call and after it, with
 the carry flag.
 
 Functions 6 and 7 are left out where they are invalid operations and the
-control word leaves those unmasked: a first version of the probe made such
-calls, and Windows ended it with an error box.
+control word leaves those unmasked, so what they do then isn't measured.
+An earlier version of the probe that divided by zero with that exception
+unmasked ended in an error box of Windows'. Its log wasn't kept.
 
 ## Building and running
 
@@ -57,8 +58,8 @@ FPU keeps values as doubles and has other tag words.
   1332h too. Before that, a task has 037Fh.
 - The control word reads back with bit 6 set and bits 13 to 15 clear.
 - BX comes back changed: twice the function, but 12 for function 10, and 4
-  for the first start. CX after most functions, and function 0's DX,
-  hold selectors of WIN87EM's own data.
+  for the first start. CX after most functions and function 0's DX hold
+  other values, probably selectors, since they differ from run to run.
 
 Functions 8 and 9 aren't called, nor is the handler that function 3 sets:
 rust-dos's x87 doesn't raise unmasked exceptions yet (#914).
@@ -66,7 +67,12 @@ rust-dos's x87 doesn't raise unmasked exceptions yet (#914).
 ## On rust-dos
 
 The unit test `fp_math_does_what_windows_98_s_win87em_does` replays each
-call from the state before it. rust-dos doesn't give the selectors nor
-function 3's AX: CX, and function 0's DX and function 3's AX, keep what
-the program had there. It doesn't load a control word with WIN87EM, and a
+call from the state before it. CX after most functions, function 0's DX
+and function 3's AX keep what the program had there. It doesn't load a control word with WIN87EM, and a
 task starts with 027Fh (#4994).
+
+Run on rust-dos, the probe differs from Windows 98 SE in two more ways,
+both in the x87 and outside `__fpMath` (#5001). After its own FLDCW of
+1332h, the control word reads back as 1332h and not 1372h, which shows in
+AX after function 6 and in CX after 6 and 7. And its plain FISTP and FDIV
+don't set the precision flag.

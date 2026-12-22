@@ -28,8 +28,7 @@ Basic 3 program: the files of its archive, copied to a folder.
   first player at 36 s, the first turn's map at 44 s and the design window
   at 49 s.
 - **What it reaches:** WIN87EM's `__fpMath` for each `Int` of the program,
-  and the 16-bit `SubtractRect`, which the scroll bar control of its list
-  calls. Without the first, the game stops with "Illegal function call"
+  and the 16-bit `SubtractRect`, which its VSVBX.VBX control calls. Without the first, the game stops with "Illegal function call"
   as it draws its stars. Without the second, it ends after the title.
 
 ## Results

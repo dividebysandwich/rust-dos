@@ -804,8 +804,8 @@ fn round_top(cpu: &mut Cpu, control: u16) {
 /// __fpMath: the function in BX, as Windows 98 SE's WIN87EM does it with
 /// a coprocessor (fixtures/probe-win16-win87em). BX comes back changed, CF
 /// is set by the reset and the end alone, and the registers that nothing is
-/// said of are the caller's. (Windows leaves a selector of WIN87EM's in CX
-/// after most, and in DX after the start.) Visual Basic's `Int` is function
+/// said of are the caller's. (Windows leaves other values in CX after most,
+/// and in DX after the start.) Visual Basic's `Int` is function
 /// 6 with AX=0400h.
 ///
 /// Function 3 sets the program's handler of floating-point errors, which
@@ -849,8 +849,7 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         // Pop the top of the stack to a long in DX:AX, rounded in the
         // same way. 80000000h, with IE and no PE, is what a long doesn't
         // hold where the control word masks invalid operations. Where it
-        // doesn't, as after the start, Windows calls the error handler
-        // (#914).
+        // doesn't, as after the start, it isn't measured (#914).
         7 => {
             let before = cpu.get_fpu_flags();
             round_top(cpu, rounding);
@@ -3107,8 +3106,8 @@ mod tests {
                 ("sw", status_word(&cpu)),
                 ("tw", tag_word(&cpu)),
             ];
-            // Function 0's DX and CX after most hold selectors of
-            // WIN87EM's, and function 3's AX a value that isn't known.
+            // Function 0's DX, function 3's AX and CX after most hold
+            // values that the probe doesn't identify.
             // Function 0's BX is 4 the first time.
             if function != 3 {
                 ours.push(("ax", cpu.ax()));
