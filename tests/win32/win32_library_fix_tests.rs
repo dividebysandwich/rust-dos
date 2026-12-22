@@ -73,13 +73,35 @@ fn library(
 /// Run a program that calls the DLL `file`, named `name`, with
 /// `game_fixes` at `fixes`: its exit code, and the log's game fix lines.
 fn run(test: &str, name: &str, file: Vec<u8>, fixes: bool) -> (u8, Vec<String>) {
+    let call = |a: &mut CodeAssembler, iat: &[u32], _: u32| {
+        a.call(dword_ptr(u64::from(iat[0])))?;
+        a.ret()
+    };
+    run_program(test, (name, "Probe"), call, (name, file), fixes)
+}
+
+/// Run a program that imports a function of a DLL, `import`, with the code
+/// `f` makes from the import's slot and the address of the name of the DLL
+/// beside it, `library` (its name and file): as `run` does.
+fn run_program(
+    test: &str,
+    import: (&str, &str),
+    f: impl Fn(&mut CodeAssembler, &[u32], u32) -> Result<(), IcedError>,
+    (name, file): (&str, Vec<u8>),
+    fixes: bool,
+) -> (u8, Vec<String>) {
     let mut b = Builder::exe(PROGRAM);
     b.subsystem(pe::SUBSYSTEM_CONSOLE);
-    let iat = b.imports(&[(name, &[Imp::Name("Probe")])]).concat();
+    let iat = b.imports(&[(import.0, &[Imp::Name(import.1)])]).concat();
+    let text = format!("{name}\0");
+    let data = b.section(
+        ".data",
+        text.as_bytes(),
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ,
+    );
     let rva = b.next_rva();
     let mut a = CodeAssembler::new(32).unwrap();
-    a.call(dword_ptr(u64::from(iat[0]))).unwrap();
-    a.ret().unwrap();
+    f(&mut a, &iat, PROGRAM + data).unwrap();
     let code = a.assemble(u64::from(PROGRAM + rva)).unwrap();
     b.section(
         ".text",
@@ -172,10 +194,34 @@ fn another_version_of_a_dll_is_left_as_it_is() {
     }
 }
 
+/// A DLL loaded as data (LOAD_LIBRARY_AS_DATAFILE), whose code doesn't
+/// run, keeps the bytes of its file.
+#[test]
+fn a_dll_loaded_as_data_is_left_as_it_is() {
+    const LOAD_LIBRARY_AS_DATAFILE: u32 = 2;
+    let (name, _, code) = fix(ANY);
+    let (at, old, _) = first_change(code);
+    let byte = |a: &mut CodeAssembler, iat: &[u32], text: u32| {
+        a.push(LOAD_LIBRARY_AS_DATAFILE)?;
+        a.push(0)?;
+        a.push(text)?;
+        a.call(dword_ptr(u64::from(iat[0])))?;
+        // The handle of a data mapping can have its low bit set.
+        a.and(eax, !1i32)?;
+        a.movzx(eax, byte_ptr(eax + at as u32))?;
+        a.ret()
+    };
+    let load = ("KERNEL32.DLL", "LoadLibraryExA");
+    let library = (name, byte_library(ANY));
+    let (got, lines) = run_program("library_as_data", load, byte, library, true);
+    assert_eq!((got, lines), (old, Vec::new()));
+}
+
 /// LEGO Island's reading thread, from the second lock of its list on,
-/// with the list empty: whether it still deletes the read it looked at
-/// under the first.
-fn lego_island_deletes_the_read(fixes: bool) -> bool {
+/// with the list empty: 1 when it still deletes the read it looked at
+/// under the first, 0 when it goes on without. Another code says that the
+/// program crashed.
+fn lego_island_deletes_the_read(fixes: bool) -> u8 {
     const NAME: &str = "lego-island-read-twice";
     let (name, ..) = fix(NAME);
     // The function's frame: the thread's object at EBP-10h, whose count
@@ -201,11 +247,11 @@ fn lego_island_deletes_the_read(fixes: bool) -> bool {
         (0xD_155C, &[0xC3]),
     ];
     let test = format!("lego_island_read_twice_{fixes}");
-    run(&test, name, library(NAME, take, more), fixes).0 == 1
+    run(&test, name, library(NAME, take, more), fixes).0
 }
 
 #[test]
 fn lego_island_s_reader_leaves_a_read_it_no_longer_has() {
-    assert!(lego_island_deletes_the_read(false));
-    assert!(!lego_island_deletes_the_read(true));
+    assert_eq!(lego_island_deletes_the_read(false), 1);
+    assert_eq!(lego_island_deletes_the_read(true), 0);
 }
