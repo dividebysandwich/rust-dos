@@ -3133,6 +3133,112 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     assert_eq!(run("mfc42_dynlink", None, &[("RES.DLL", &dll)], exe), 39);
 }
 
+/// CreateEx gives the object its window before the first message:
+/// PreSubclassWindow runs with a handle. A window's end calls
+/// PostNcDestroy, and a second window of another class brings its own
+/// former procedure. See fixtures/probe-mfc42-window-slots.
+#[test]
+fn mfc42_creation_attaches_the_window_and_replaces_the_former_procedure() {
+    const TABLE: i32 = 64;
+    const ATTACHED: i32 = TABLE + 48 * 4;
+    const ENDED: i32 = ATTACHED + 4;
+    let exe = program(
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["DestroyWindow"]),
+        ],
+        b"MFC42.DLL\0STATIC\0EDIT\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            for _ in 0..=ENDED / 4 {
+                a.push(0)?;
+            }
+            // The CWnd, its table and the two counters.
+            a.mov(ebp, esp)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 567)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.mov(edx, dword_ptr(ebp))?;
+            for offset in (0..48 * 4).step_by(4) {
+                a.mov(eax, dword_ptr(edx + offset))?;
+                a.mov(dword_ptr(ebp + TABLE + offset), eax)?;
+            }
+            a.lea(eax, ptr(ebp + TABLE))?;
+            a.mov(dword_ptr(ebp), eax)?;
+            // CALL leaves each override's address on top.
+            for (slot, counter, attached) in [(22, ATTACHED, true), (43, ENDED, false)] {
+                let mut after = a.create_label();
+                let mut skip = a.create_label();
+                a.call(after)?;
+                a.cmp(dword_ptr(ecx + 32), 0)?;
+                if attached {
+                    a.je(skip)?;
+                } else {
+                    a.jne(skip)?;
+                }
+                a.inc(dword_ptr(ecx + counter))?;
+                a.set_label(&mut skip)?;
+                a.ret()?;
+                a.set_label(&mut after)?;
+                a.pop(dword_ptr(ebp + TABLE + slot * 4))?;
+            }
+            for (i, class) in [10, 17].into_iter().enumerate() {
+                resolve(a, 2152)?;
+                for _ in 0..3 {
+                    a.push(0)?; // The parameter, the menu and the parent.
+                }
+                for size in [20, 20, 0, 0] {
+                    a.push(size)?;
+                }
+                a.push(0x8000_0000u32 as i32)?; // WS_POPUP
+                a.push(0)?;
+                a.push(l.at(class) as i32)?;
+                a.push(0)?;
+                a.mov(ecx, ebp)?;
+                a.call(eax)?;
+                a.cmp(eax, 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + ATTACHED), i as i32 + 1)?;
+                a.jne(failed)?;
+                if i == 0 {
+                    a.mov(ebx, dword_ptr(ebp + 44))?;
+                    a.test(ebx, ebx)?;
+                    a.jz(failed)?;
+                } else {
+                    a.cmp(dword_ptr(ebp + 44), ebx)?;
+                    a.je(failed)?;
+                }
+                a.push(dword_ptr(ebp + 32))?;
+                a.call(l.import("DestroyWindow"))?;
+                a.cmp(dword_ptr(ebp + ENDED), i as i32 + 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 32), 0)?;
+                a.jne(failed)?;
+            }
+            a.push(41)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_creation", None, &[], exe), 41);
+}
+
 /// CObArray initializes an empty collection over nonzero storage.
 /// Runtime creation must give the same vtable as the constructor.
 #[test]
