@@ -818,6 +818,24 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
         .and_then(|p| disk.qualify_path(&p))
 }
 
+/// The DLL file `bytes`, read from `path`, as a game fix patches it
+/// before it loads, or None when no fix applies. A DLL with the name of
+/// one that a fix is for, but in another version, gets a line in the log.
+fn patch_library(bus: &mut Bus, path: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    let patched = super::patch_at_load(bus, path, bytes);
+    if patched.is_none() && bus.game_fixes {
+        let misses =
+            crate::game_fixes::library_misses(path, bytes, |fix| bus.game_fix_enabled(fix));
+        for fix in misses {
+            bus.log_string(&format!(
+                "[game fix] {}: {} isn't the version of the file that the fix is for",
+                fix.name, path
+            ));
+        }
+    }
+    patched
+}
+
 /// The contents of the file at the DOS path `path`, a module to load:
 /// reading what the loader reads takes the drive's time
 /// (`diskio::program_image_len`).
@@ -1119,7 +1137,12 @@ pub(super) fn load_module(
     let (path, bytes, guest) = match find_file(l, name, &file) {
         Some(path) => {
             let bytes = read_file(l.bus, &path).ok_or_else(not_found)?;
-            (path, bytes, false)
+            let patched = if datafile {
+                None
+            } else {
+                patch_library(l.bus, &path, &bytes)
+            };
+            (path, patched.map_or(bytes, Into::into), false)
         }
         None if !has_path || in_system => {
             let host = guest_file(l.bus, &file).ok_or_else(not_found)?;
