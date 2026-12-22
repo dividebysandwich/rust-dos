@@ -72,11 +72,17 @@ pub(super) fn step(value: f32) -> f32 {
     (value * 256.0).floor().clamp(0.0, 255.0) / 255.0
 }
 
+const PARALLEL_POINT: u32 = 4;
+
 /// A light's D3DRMLIGHTTYPE and its color, each channel from 0 to 1.
 pub(super) fn kind_and_color(cpu: &mut Cpu, base: u32) -> (u32, [f32; 3]) {
     let kind = cpu.bus.guest_read_32(base + TYPE);
     let packed = cpu.bus.guest_read_32(base + COLOR);
-    let color = super::scene::state(cpu, |s| s.light_colors.get(&base).copied());
+    // A parallel point light takes its D3DCOLOR: a half gives 127
+    // (objects-win98se.txt, "light 3 before", 39e0), where a directional
+    // one gives 128.
+    let exact = super::scene::state(cpu, |s| s.light_colors.get(&base).copied());
+    let color = exact.filter(|_| kind != PARALLEL_POINT);
     let color = color.unwrap_or([16, 8, 0].map(|shift| (packed >> shift & 0xff) as f32 / 255.0));
     (kind, color)
 }

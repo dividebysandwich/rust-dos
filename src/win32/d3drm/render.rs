@@ -308,9 +308,14 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     for (state, value) in STATES {
         set_state(cpu, view.device, state, value);
     }
-    // It stays on once a group with a material was drawn, also for groups
-    // without one.
-    let shone = scene::state(cpu, |s| s.shone.contains(&view.wrapper));
+    // It is on for the groups with a material, and still in the next
+    // Render, whether that has any or not. cases-win98se.txt has it off
+    // some Renders later. That it goes off after one is a choice.
+    let shone = scene::state(cpu, |s| {
+        let before = s.shone.len();
+        s.shone.retain(|&at| at != view.wrapper);
+        s.shone.len() != before
+    });
     set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
@@ -375,6 +380,8 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
     let lit = group.quality & LIGHT_ON != 0;
     let base = [16, 8, 0].map(|shift| (color >> shift & 0xff) as f32);
     let material = shown.material.as_ref().filter(|_| lit);
+    let under = material.and_then(Material::ambient);
+    let under = under.map_or(base, |color| color.map(|c| 255.0 * c));
     let glow = material.map_or([0.0; 3], |m| m.emissive.map(glow));
     let origin = [place[12], place[13], place[14]];
     let vertices: Vec<Vertex> = group
@@ -387,7 +394,7 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
             let light = if lit {
                 shine(lamps, at, normal_there, origin)
             } else {
-                [0.0; 3]
+                [[0.0; 3]; 2]
             };
             let gloss = material.map(|m| {
                 let there = Spot {
@@ -400,7 +407,9 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
             });
             let mut tex = [[0.0; 4]; 8];
             tex[0] = [v[6], v[7], 0.0, 1.0];
-            let sum: [f32; 3] = std::array::from_fn(|i| base[i] * light[i] + glow[i]);
+            let [ambient, light] = light;
+            let sum: [f32; 3] =
+                std::array::from_fn(|i| under[i] * ambient[i] + base[i] * light[i] + glow[i]);
             let [r, g, b] = sum.map(channel);
             // The two are rounded as one, and added after the texture.
             let specular = gloss.map(|gloss| {
@@ -647,13 +656,18 @@ fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
     }
 }
 
-/// How much of each channel the lights give a vertex. The ambient ones
-/// give 1 at most together, the others add up past it: ten point lights
-/// turn a group of a tenth of white nearly white (shine-win98se.txt,
-/// "diffuse alone"). The vertex belongs to a frame at `origin`: a parallel
-/// point light shines on all of it the way from the light to there, and
-/// not at all when it is there itself.
-fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3]) -> [f32; 3] {
+/// How much of each channel the ambient lights give a vertex, and how much
+/// the others do. The ambient ones give 1 at most together, the others add
+/// up past it: ten point lights turn a group of a tenth of white nearly
+/// white (shine-win98se.txt, "diffuse alone"). The vertex belongs to a
+/// frame at `origin`: a parallel point light shines on all of it the way
+/// from the light to there, and not at all when it is there itself.
+fn shine(
+    lamps: &[Lamp],
+    at: [f32; 3],
+    normal_there: [f32; 3],
+    origin: [f32; 3],
+) -> [[f32; 3]; 2] {
     let mut sum = [0.0f32; 3];
     let mut ambient = [0.0f32; 3];
     for lamp in lamps {
@@ -678,7 +692,7 @@ fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3])
             *sum += color * amount.max(0.0);
         }
     }
-    std::array::from_fn(|i| sum[i] + ambient[i].min(1.0))
+    [ambient.map(|v| v.min(1.0)), sum]
 }
 
 /// A vertex in the scene: its place, its normal, its frame's place and the
@@ -710,6 +724,11 @@ fn highlight(lamps: &[Lamp], there: &Spot, place: &Matrix, material: &Material) 
             DIRECTIONAL => lamp.direction.map(|c| -c),
             _ => normal(sub(lamp.position, there.origin)),
         };
+        // One behind the face gives none (cases-win98se.txt, "behind the
+        // square"), though the middle can still face it.
+        if dot(there.normal, to_light) <= 0.0 {
+            continue;
+        }
         let middle = normal(std::array::from_fn(|i| to_light[i] + to_eye[i]));
         let facing = dot(there.normal, middle);
         if facing <= 0.0 {
@@ -1009,8 +1028,9 @@ fn image(cpu: &mut Cpu, at: u32) -> Option<Source> {
     })
 }
 
-/// The pixels of a texture, with sides that are a power of two. A surface that isn't a texture's shows nothing of its pixels on
-/// Windows. The log can't tell black from not drawn: this draws black.
+/// The pixels of a texture, with sides that are a power of two. A surface
+/// that isn't a texture's shows nothing of its pixels on Windows. The log
+/// can't tell black from not drawn: this draws black.
 fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> {
     let source = if *texture.given == 0 {
         image(cpu, texture.image)?

@@ -499,6 +499,7 @@ static void more_picks(void) {
   }
 }
 
+#ifndef OBJECTS_PART
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT (WINAPI *make)(IDirect3DRM **);
   IDirect3DRM *first = NULL;
@@ -528,3 +529,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

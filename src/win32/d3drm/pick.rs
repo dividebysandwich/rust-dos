@@ -1,7 +1,7 @@
 //! A viewport's Pick and its IDirect3DRMPickedArray on Windows 98 SE.
 //!
-//! The evidence is the last part of
-//! fixtures/probe-d3drm-objects/objects-win98se.txt.
+//! The evidence is in fixtures/probe-d3drm-objects: the last part of
+//! objects-win98se.txt, and cases-win98se.txt.
 
 use super::render::{places, tree};
 use super::visual::Group;
@@ -39,9 +39,11 @@ crate::state_fields!(Pick {
 crate::state_fields!(Picked { refs, picks });
 
 /// Pick(x, y, out): what is at a point of the device's target, the nearest
-/// first. The scene counts as it is now, drawn or not. Textures among the
-/// visuals don't count, nor do faces turned away. Whatever a group's
-/// quality or alpha, it is found.
+/// first, each face on its own. The scene counts as it is now, drawn or
+/// not, but the viewport sees it from where it last saw its camera, and
+/// sees a camera that moved only after this. Textures among the visuals
+/// don't count, nor do faces turned away. Whatever a group's quality or
+/// alpha, it is found.
 pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = viewport::block(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -51,9 +53,10 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // violation in the program.
         return Some(BAD_VALUE);
     }
-    if viewport::view_of(cpu, at).is_none() {
+    let Some(seen) = viewport::view_of(cpu, at) else {
         return Some(BAD_VALUE);
-    }
+    };
+    let point = [args[1], args[2]].map(|v| f64::from(v as i32));
     let camera = viewport::camera_of(cpu, at);
     let root = frame::top(cpu, camera);
     let order = tree::<true>(cpu, root);
@@ -61,22 +64,27 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         frame::transform::refresh(cpu, node);
     }
     let there = places(cpu, &order, render::IDENTITY)?;
-    let (_, view) = frame::transform::camera(cpu, camera);
-    let ray = Ray::new(&viewport::lens(cpu, at), [args[1], args[2]]);
+    // Its first row and column aren't in the viewport either.
+    let inside = [0, 1].iter().all(|&i| {
+        let [from, size] = [seen.area[i], seen.area[i + 2]].map(f64::from);
+        point[i] > from && point[i] < from + size
+    });
+    let ray = Ray::new(&viewport::lens(cpu, at), point);
     let mut found_at: Vec<(f64, Pick)> = Vec::new();
     for (i, (&(node, _), place)) in order.iter().zip(&there).enumerate() {
         for mesh in scene::visuals(cpu, node) {
             let found = scene::state(cpu, |s| {
                 let groups = s.meshes.get(&mesh).map(|m| m.groups.iter());
                 let groups = groups.into_iter().flatten().enumerate();
-                let hit = |(id, group)| Some((id as u32, ray.first(group, place, &view)?));
-                groups.filter_map(hit).collect::<Vec<_>>()
+                let mut all = Vec::new();
+                for (id, group) in groups.filter(|_| inside) {
+                    let hits = ray.faces(group, place, &seen.view);
+                    all.extend(hits.into_iter().map(|(face, z)| (id as u32, face, z)));
+                }
+                all
             });
-            for (group, (face, z)) in found {
-                let point = [args[1], args[2]].map(|v| v as i32 as f32);
-                let position = [point[0], point[1], ray.depth(z)];
-                // Of two at one depth the later comes first.
-                let to = found_at.partition_point(|&(before, _)| before < z);
+            for (group, face, z) in found {
+                let position = [point[0] as f32, point[1] as f32, ray.depth(z)];
                 let pick = Pick {
                     mesh,
                     frames: path(&order, i),
@@ -84,7 +92,7 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     group,
                     position,
                 };
-                found_at.insert(to, (z, pick));
+                found_at.push((z, pick));
             }
         }
     }
@@ -98,10 +106,26 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         com::free_interface(cpu, array);
         return None;
     }
+    sort(&mut found_at);
     let picks = found_at.into_iter().map(|(_, pick)| pick).collect();
     scene::state(cpu, |s| s.picked.insert(array, Picked { refs: 1, picks }));
     com::write_out(cpu, args[3], array);
     Some(0)
+}
+
+/// Sort by the depth. Those of one depth come out in the order that the
+/// C library's sort for short lists leaves, which all the logs agree with:
+/// the first of the farthest changes places with the last, and so on.
+fn sort<T>(list: &mut [(f64, T)]) {
+    for last in (1..list.len()).rev() {
+        let mut farthest = 0;
+        for i in 1..=last {
+            if list[i].0 > list[farthest].0 {
+                farthest = i;
+            }
+        }
+        list.swap(farthest, last);
+    }
 }
 
 /// The frames of a `tree` from its top down to the one at `i`.
@@ -129,9 +153,12 @@ struct Ray {
 }
 
 impl Ray {
-    fn new(lens: &viewport::Lens, point: [u32; 2]) -> Ray {
+    fn new(lens: &viewport::Lens, point: [f64; 2]) -> Ray {
+        // Of two faces with a side at the point, the one to its right is
+        // hit, or else the one below, as when they are drawn.
+        let nudge = [1e-6, 1e-9];
         let [x, y] = [0, 1].map(|i| {
-            let away = f64::from(point[i] as i32) - lens.center[i];
+            let away = point[i] + nudge[i] - lens.center[i];
             away / lens.scale[i]
         });
         let (from, way) = if lens.perspective {
@@ -149,9 +176,9 @@ impl Ray {
         }
     }
 
-    /// The nearest face of a group that faces the camera on this line, and
-    /// how far away it is. The log has no group with two such faces.
-    fn first(&self, group: &Group, place: &[f32; 16], view: &[f32; 16]) -> Option<(u32, f64)> {
+    /// The faces of a group that face the camera on this line, and how far
+    /// away each is.
+    fn faces(&self, group: &Group, place: &[f32; 16], view: &[f32; 16]) -> Vec<(u32, f64)> {
         let seen: Vec<[f64; 3]> = group
             .vertices
             .iter()
@@ -161,19 +188,13 @@ impl Ray {
                 frame::transform::moved(at, view).map(f64::from)
             })
             .collect();
-        let mut best: Option<(u32, f64)> = None;
+        let mut hits = Vec::new();
         for (face, corners) in render::faces(group).into_iter().enumerate() {
-            for i in 2..corners.len() {
-                let triangle = [corners[0], corners[i - 1], corners[i]];
-                let Some(z) = self.meets(&seen, triangle) else {
-                    continue;
-                };
-                if best.is_none_or(|(_, before)| z < before) {
-                    best = Some((face as u32, z));
-                }
-            }
+            let hit = (2..corners.len())
+                .find_map(|i| self.meets(&seen, [corners[0], corners[i - 1], corners[i]]));
+            hits.extend(hit.map(|z| (face as u32, z)));
         }
-        best
+        hits
     }
 
     /// How far along the line a triangle is, between the front and the
@@ -299,4 +320,31 @@ pub(super) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::write_floats(cpu, desc + 8, &pick.position);
     }
     Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sort;
+
+    /// objects-win98se.txt ("one mesh twice") and cases-win98se.txt ("three
+    /// meshes at one depth", "a frame among the visuals"): what the scene
+    /// has in its order, and Windows' list.
+    #[test]
+    fn picks_of_one_depth_come_in_windows_order() {
+        for (depths, order) in [
+            (&[10., 30., 30., 8.][..], &[3, 0, 2, 1][..]),
+            (&[10., 10., 10.], &[1, 2, 0]),
+            (&[10., 9., 8., 9., 8., 6.], &[5, 2, 4, 3, 1, 0]),
+        ] {
+            let mut list: Vec<(f64, usize)> = depths
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(i, z)| (z, i))
+                .collect();
+            sort(&mut list);
+            let got: Vec<usize> = list.into_iter().map(|(_, i)| i).collect();
+            assert_eq!(got, order);
+        }
+    }
 }

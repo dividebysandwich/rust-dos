@@ -15,6 +15,8 @@ pub(super) struct Material {
     pub specular: [f32; 3],
     pub emissive: [f32; 3],
     ambient: [f32; 3],
+    /// The program set the ambient color.
+    own_ambient: bool,
 }
 
 impl Default for Material {
@@ -24,6 +26,7 @@ impl Default for Material {
             specular: [1.0; 3],
             emissive: [0.0; 3],
             ambient: [0.0; 3],
+            own_ambient: false,
         }
     }
 }
@@ -32,7 +35,8 @@ crate::state_fields!(Material {
     power,
     specular,
     emissive,
-    ambient
+    ambient,
+    own_ambient
 });
 
 pub(super) const SPECULAR: usize = 0;
@@ -40,6 +44,12 @@ pub(super) const EMISSIVE: usize = 1;
 pub(super) const AMBIENT: usize = 2;
 
 impl Material {
+    /// The color that ambient light shines on in place of the group's,
+    /// once the program set it.
+    pub fn ambient(&self) -> Option<[f32; 3]> {
+        self.own_ambient.then_some(self.ambient)
+    }
+
     fn color(&mut self, which: usize) -> &mut [f32; 3] {
         match which {
             SPECULAR => &mut self.specular,
@@ -59,11 +69,15 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !com::write_out(cpu, args[2], 0) {
         return Some(BAD_VALUE);
     }
+    let power = super::float(args[1]);
+    if power < 0.0 {
+        return Some(BAD_VALUE);
+    }
     let Some(base) = visual::new_material(cpu, root) else {
         return Some(E_OUTOFMEMORY);
     };
     let material = Material {
-        power: super::float(args[1]),
+        power,
         ..Material::default()
     };
     scene::state(cpu, |s| s.materials.insert(base, material));
@@ -100,7 +114,10 @@ pub(super) fn power(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// values below 0 and over 1 too.
 pub(super) fn set<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let color = [1, 2, 3].map(|i| super::float(args[i]));
-    let set = with(cpu, args[0], |m| *m.color(WHICH) = color);
+    let set = with(cpu, args[0], |m| {
+        *m.color(WHICH) = color;
+        m.own_ambient |= WHICH == AMBIENT;
+    });
     Some(set.map_or(D3DRMERR_BADVALUE, |()| 0))
 }
 
