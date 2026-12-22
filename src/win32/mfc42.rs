@@ -144,6 +144,7 @@ pub static DLL: Dll = Dll {
             name: "ListTables",
             ordinal: 0,
             size: lists::TABLES_SIZE,
+        },
         // The map's entries, which outgrew the room after it.
         Var {
             name: "CWinApp_entries",
