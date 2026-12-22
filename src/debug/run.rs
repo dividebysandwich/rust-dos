@@ -992,13 +992,15 @@ impl DebugHub {
     fn goes_on(&mut self, cpu: &Cpu) -> bool {
         let here = Resumed::at(cpu);
         if let Some(i) = self.resumed.iter().rposition(|r| *r == here) {
-            self.resumed.truncate(i);
+            // (The others can be another process's.)
+            self.resumed.remove(i);
             return true;
         }
         // A stack popped past the one an instruction was left with has no
         // frame to come back to it by. (A handler that leaves its frame
         // some other way costs one stop, if the machine comes to the
-        // instruction again with the same stack.)
+        // instruction again with the same stack. One that moves to a stack
+        // higher in the segment makes the instruction stop once more.)
         let mask = super::overrides::sp_mask(cpu);
         self.resumed.retain(|r| {
             let popped = here.sp.wrapping_sub(r.sp) & mask;

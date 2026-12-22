@@ -2306,6 +2306,21 @@ fn a_run_from_a_handler_to_where_it_returns_stops_there() {
         stopped_by(&mut cpu, &mut hub, go(until), "breakpoint");
         assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
     }
+    // And by an override armed there.
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+    assert_eq!(cpu.ip(), 0x110);
+    let arm = Cmd::AddOverride {
+        addr: back,
+        ret: crate::debug::overrides::Ret::Near,
+        pop: 0,
+        code: None,
+        name: None,
+    };
+    ask(&mut cpu, &mut hub, arm, 0).unwrap();
+    stopped_by(&mut cpu, &mut hub, go(None), "override");
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
 }
 
 #[test]
