@@ -4155,7 +4155,8 @@ last. Go through these in order:
    has a `windows_resolution` line, as one an earlier settings window saved.
 4. **It says there isn't enough memory, or virtual memory:** raise
    `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
-   pick while a game's message box says so in English.
+   pick while a game's message box says so in English, and once when a
+   game runs slower because it doesn't fit in the memory.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).

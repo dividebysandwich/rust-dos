@@ -169,11 +169,19 @@ pub struct Pool {
     pub page_file: PageFile,
 }
 
+/// The most the page file holds. Windows 98 SE lets its swap file grow
+/// as far as the free space of its disk allows, whatever RAM the machine
+/// has: with 16 MB as with 64, and 1.7 GB free on the disk, it reports a
+/// page file of 1.8 GB and commits nearly all of it
+/// (fixtures/probe-win32-memory-status). The pages written to this one
+/// are in the emulator's own memory and in save states, so it stops at
+/// what a machine with a disk of 1 GB free would have.
+const PAGE_FILE_BYTES: u32 = 1 << 30;
+
 /// The page file: where the committed pages of programs' own memory that
-/// have no physical page are (`PAGED`). Windows 98 lets its swap file
-/// grow as far as the disk allows by default; this one may hold twice as
-/// many pages as the machine has, what GlobalMemoryStatus has always
-/// reported as its size.
+/// have no physical page are (`PAGED`). It takes memory of the host's
+/// only for the pages written out to it, whatever its size
+/// (`PAGE_FILE_BYTES`).
 #[derive(Clone, Debug, Default)]
 pub struct PageFile {
     /// The pages it may hold.
@@ -327,8 +335,7 @@ impl PageFile {
 
 impl Pool {
     /// Take the largest free block of extended memory, if it is at least
-    /// `min` bytes, with a page file twice the size of the machine's
-    /// memory.
+    /// `min` bytes, with a page file of `PAGE_FILE_BYTES`.
     pub fn take(bus: &mut Bus, min: u32) -> Option<Pool> {
         let end = bus.ram().len() as u32;
         let (largest, _) = bus.xms.dpmi_free(end);
@@ -340,7 +347,7 @@ impl Pool {
             base,
             len: largest,
             page_file: PageFile {
-                size: end / PAGE * 2,
+                size: PAGE_FILE_BYTES / PAGE,
                 ..PageFile::default()
             },
             ..Pool::default()

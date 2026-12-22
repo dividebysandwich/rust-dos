@@ -255,12 +255,16 @@ fn find_swap_file(cpu: &mut Cpu, regs: &mut [u32; 7]) -> Option<Result<u16, u16>
         return None;
     }
 
+    // Windows gives the size the file has now (24 MB on the probe's
+    // machine), which is far below what it may grow to
+    // (`Pool::page_file`'s size): here twice the RAM stands for it.
+    let ram = cpu.bus.ram().len() as u32 / crate::win32::memory::PAGE;
     let pages = cpu
         .bus
         .win32
         .pool
         .as_ref()
-        .map_or(0, |pool| pool.page_file.size);
+        .map_or(0, |pool| pool.page_file.size.min(ram * 2));
     regs[EBX] = pages & 0xFFFF;
     regs[ECX] = pages >> 16;
     Some(Ok(3))

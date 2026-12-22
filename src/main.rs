@@ -945,8 +945,9 @@ fn main() -> Result<ExitCode, String> {
         for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
             osd.notify(title, detail, true);
         }
-        // While a program's message box says it lacks memory.
-        osd.set_hint(rust_dos::win32::memory_hint::shown(&cpu).map(|hint| {
+        // While a program's message box says it lacks memory, and for a
+        // moment when it is slow for want of it.
+        osd.set_hint(rust_dos::win32::memory_hint::shown(&mut cpu).map(|hint| {
             let open = hotkeys
                 .key_text(Action::SettingsWindow)
                 .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());

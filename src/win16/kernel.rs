@@ -682,17 +682,17 @@ impl MemoryInfo {
     }
 }
 
-/// The memory as Windows 98 SE reports it, from the built-in Windows'
-/// pool of physical pages and its page file. There, with 64 MB, the
-/// total is the machine's pages, the swap file is as large, and what
-/// can be allocated (MaxPagesAvailable and FreeLinearSpace, and in
-/// bytes LargestFreeBlock) is what is left of both; here that is what a
-/// program can commit (`Pool::commit_room`). The linear space is the
-/// paging file's pages and the memory's together, and the lockable and
-/// unlocked pages are about as many as the free ones. The page file is
-/// twice the RAM, so the figures for what can be allocated come out at
-/// about three times the RAM, where Windows 98 SE gives twice; the
-/// probe's README lists each figure that differs.
+/// The memory as Windows 98 SE reports it to a Win16 program
+/// (fixtures/probe-win16-memmaninfo), from the built-in Windows' pool of
+/// physical pages and its page file. There, with 64 MB and with 128, the
+/// total is the machine's pages, the swap file is as large, and what can
+/// be allocated (MaxPagesAvailable and FreeLinearSpace, and in bytes
+/// LargestFreeBlock) is both together, though the swap file can grow far
+/// past that and GlobalMemoryStatus says so. Here it is that too, or
+/// what a program can commit (`Pool::commit_room`) once that is less.
+/// The linear space is the swap file's pages and the memory's together,
+/// and the lockable and unlocked pages are about as many as the free
+/// ones. The probe's README lists each figure that differs.
 pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
     let page = crate::win32::memory::PAGE;
     let total = cpu.bus.ram().len() as u32 / page;
@@ -707,8 +707,8 @@ pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
         };
     };
     let free = pool.available() / page;
-    let room = pool.commit_room();
-    let swap = pool.page_file.size;
+    let swap = pool.page_file.size.min(total);
+    let room = pool.commit_room().min(total + swap);
     MemoryInfo {
         largest_free: room.saturating_mul(page),
         max_pages_available: room,
@@ -2534,7 +2534,7 @@ mod tests {
 
     /// With a pool, the figures hang together as on Windows 98 SE: the
     /// total is the RAM's pages, the free ones are no more than that,
-    /// what can be allocated is the pool's free pages and the page file
+    /// the swap file is as large as the RAM, what can be allocated is both
     /// together, GetFreeSpace is no more than the RAM, and GlobalCompact
     /// no more than GlobalAlloc's limit.
     #[test]
@@ -2548,8 +2548,8 @@ mod tests {
         let info = memory_info(&cpu);
         assert_eq!(info.total_pages, ram / page);
         assert!(info.free_pages > 0 && info.free_pages <= info.total_pages);
-        assert_eq!(info.swap_file_pages, ram / page * 2);
-        assert!(info.max_pages_available > info.free_pages);
+        assert_eq!(info.swap_file_pages, ram / page);
+        assert_eq!(info.max_pages_available, ram / page * 2);
         assert_eq!(info.largest_free, info.max_pages_available * page);
         assert_eq!(info.total_linear_pages, info.swap_file_pages + info.total_pages);
         assert_eq!(free_space(&cpu), info.total_pages * page);

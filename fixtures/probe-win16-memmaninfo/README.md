@@ -95,3 +95,8 @@ GlobalCompact reported failed. With this change GlobalAlloc gives up to
 0xFF0000, and GlobalReAlloc fails for the three as before. One figure
 still differs: a block of 0xFEFFE0 has that GlobalSize here, where
 Windows rounds it up to 0xFF0000 (#3787).
+
+Since #1065 the page file is 1 GB whatever the RAM is, and rust-dos
+reports to Win16 programs what Windows 98 SE does here: a SwapFilePages
+as large as TotalPages, and both together as MaxPagesAvailable,
+FreeLinearSpace and LargestFreeBlock.

@@ -701,6 +701,7 @@ pub struct Win32 {
     /// The process that last asked for more memory than the RAM and the
     /// page file have room for (memory_hint.rs).
     short_of_memory: Option<u32>,
+    paging_hint: memory_hint::Paging,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -3315,6 +3316,7 @@ crate::state_fields!(Win32 {
     enabled,
     on_demand,
     short_of_memory,
+    paging_hint,
     guest_dlls,
     guest_replace,
     version,

@@ -2530,7 +2530,7 @@ it:
   mutex's `owner` and `count`, a thread's `exit_code`...), `name` and
   `refs` (handles of it and the system's holds). `std` lists the handles
   of standard input, output and error.
-- `page_file`, in pages: its `size` (twice the machine's memory), the
+- `page_file`, in pages: its `size` (1 GB of them), the
   committed pages it holds (`used`), the physical pages of programs' own
   memory and modules' images that may go out to it (`pageable`), and
   since start the pages of zeros given a physical page (`zero_ins`, most

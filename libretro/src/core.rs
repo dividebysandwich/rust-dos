@@ -437,8 +437,8 @@ impl Core {
         // demand, as the program's OSD shows them.
         let machine = std::mem::take(&mut m.cpu.bus.notices);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
-        // While a program's message box says it lacks memory: once a box.
-        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        // A program lacks memory: once for each time the hint shows.
+        let hint = rust_dos::win32::memory_hint::shown(&mut m.cpu);
         if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()) {
             let (problem, answer) = (hint.problem(), hint.answer());
             m.notices.push(format!("{problem}. {answer} in the core options, then restart the game"));

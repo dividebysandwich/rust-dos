@@ -36,6 +36,7 @@ in this reference guest. The output ends with a NUL after the pathname.
 For CX=086Eh, the tested drive numbers and input flags do not change
 the result. The probe leaves ESI, EDI and the high words of EAX, EBX
 and ECX at zero on input. It does not show how Windows handles
-nonzero values there. The built-in Windows reports the capacity of
-its emulated page file in the same units. The filename describes the
-guest page file; the emulator keeps its pages in memory.
+nonzero values there. The built-in Windows reports twice the machine's
+memory in the same units, which its page file may outgrow, as Windows'
+own does. The filename describes the guest page file; the emulator
+keeps its pages in memory.
