@@ -2383,6 +2383,44 @@ fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
 }
 
 #[test]
+fn coming_back_to_one_resume_leaves_another_stacks() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-two-stacks");
+    for ip in ["0101", "0103"] {
+        let addr = format!("{cs}:{ip}");
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    let ss = cpu.ss();
+    let at = |cpu: &mut Cpu, ip: u16, ss: u16| {
+        cpu.set_ip(ip);
+        cpu.set_ss(ss);
+    };
+    // Two tasks went on from a breakpoint, and an interrupt came before
+    // either ran its instruction.
+    for (ip, ss) in [(0x101, ss), (0x103, ss + 0x100)] {
+        at(&mut cpu, ip, ss);
+        hub.paused = true;
+        hub.resume(&cpu);
+    }
+    assert_eq!(hub.resumed.len(), 2);
+    hub.begin_batch(&cpu);
+    // The first comes back first: neither stops again.
+    for (ip, ss) in [(0x101, ss), (0x103, ss + 0x100)] {
+        at(&mut cpu, ip, ss);
+        let phys = ((cpu.cs() as usize) << 4) + ip as usize;
+        let stopped = hub.before_exec(&cpu, phys, cpu.bus.ram());
+        assert!(!stopped, "{ip:04X} stopped again");
+    }
+    assert!(hub.resumed.is_empty());
+}
+
+#[test]
 fn a_resume_is_forgotten_when_its_program_ends() {
     let (mut cpu, mut hub, cs) = irq_program("pause-irq-ended");
     for addr in ["0103", "0110"] {
