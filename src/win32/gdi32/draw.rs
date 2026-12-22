@@ -576,29 +576,36 @@ pub fn pen_stroke(cpu: &mut Cpu, c: &Canvas) -> Stroke {
 }
 
 /// The points of the line from (`x0`, `y0`) to (`x1`, `y1`), without the
-/// last, as Bresenham's algorithm steps. They come one at a time: a line
-/// with far coordinates has billions.
+/// last, as Windows 98 SE draws it (fixtures/probe-polygon-fill): of two
+/// pixels as near, the one a line drawn from the top down reaches first,
+/// so a line covers the same pixels drawn either way. They come one at a
+/// time: a line with far coordinates has billions.
 pub fn line_points(x0: i32, y0: i32, x1: i32, y1: i32) -> impl Iterator<Item = (i32, i32)> {
-    let dx = (x1 as i64 - x0 as i64).abs();
-    let dy = -(y1 as i64 - y0 as i64).abs();
-    let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
-    let mut err = dx + dy;
+    let dx = (i64::from(x1) - i64::from(x0)).abs();
+    let dy = (i64::from(y1) - i64::from(y0)).abs();
+    let sign = |from: i32, to: i32| if from < to { 1 } else { -1 };
+    // A step along the longer way, and one across.
+    let (along, across) = if dx >= dy {
+        ((sign(x0, x1), 0), (0, sign(y0, y1)))
+    } else {
+        ((0, sign(y0, y1)), (sign(x0, x1), 0))
+    };
+    let (n, m) = (dx.max(dy), dx.min(dy));
+    // Over 0 where the line is past the half to the next pixel across, or
+    // at it, for a line drawn from the bottom up.
+    let mut err = i64::from(y1 < y0) - n;
     let (mut x, mut y) = (x0, y0);
-    std::iter::from_fn(move || {
-        if (x, y) == (x1, y1) {
-            return None;
-        }
+    (0..n).map(move |_| {
         let point = (x, y);
-        let e2 = 2 * err;
-        if e2 >= dy {
-            err += dy;
-            x += sx;
+        err += 2 * m;
+        if err > 0 {
+            err -= 2 * n;
+            x += across.0;
+            y += across.1;
         }
-        if e2 <= dx {
-            err += dx;
-            y += sy;
-        }
-        Some(point)
+        x += along.0;
+        y += along.1;
+        point
     })
 }
 
@@ -665,8 +672,34 @@ impl Canvas {
     }
 }
 
+/// Where the polygon's edge from (`x`, `y`) down by `dx` and `dy` (over 0)
+/// is on the row `y` + `k`, as Windows 98 SE has it
+/// (fixtures/probe-polygon-fill): at its upper end on its first row; the
+/// pixel nearest to it for one that goes down at least as much as across;
+/// and for a flatter one, the last of the pixels that a line down it has
+/// on the row.
+fn edge_x(x: i32, dx: i64, dy: i64, k: i64) -> i64 {
+    // 32-bit points can need more than 64 bits here.
+    let floor = |n: i128| match i64::try_from(n) {
+        Ok(n) => n.div_euclid(2 * dy),
+        Err(_) => n.div_euclid(2 * i128::from(dy)) as i64,
+    };
+    let to = |half: i64| i128::from(2 * k + half) * i128::from(dx);
+    let across = if k == 0 {
+        0
+    } else if dx.abs() <= dy {
+        floor(to(0) + i128::from(dy))
+    } else if dx > 0 {
+        floor(to(1) - 1)
+    } else {
+        floor(to(1)) + 1
+    };
+    i64::from(x) + across
+}
+
 /// The runs of pixels the polygons `figures` cover, as (row, first,
-/// after last): a pixel is in when its center is.
+/// after last): on each row from their first to the one before their last,
+/// from an edge's pixel (`edge_x`) to the one before the next edge's.
 pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i32, i32)> {
     let mut edges: Vec<((i32, i32), (i32, i32))> = Vec::new();
     for f in figures {
@@ -686,8 +719,8 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
     }
     let top = edges.iter().map(|e| e.0.1.min(e.1.1)).min().unwrap();
     let bottom = edges.iter().map(|e| e.0.1.max(e.1.1)).max().unwrap();
-    // An edge crosses the centers of the rows from its upper end's to
-    // the one before its lower end's. A row looks at those that cross it
+    // An edge is on the rows from its upper end's to the one before its
+    // lower end's. A row looks at those that cross it
     // alone, in the order they were made: a figure of a rectangle a row,
     // such as a widened path's, made every row look at every edge.
     let upper = |i: usize| edges[i].0.1.min(edges[i].1.1);
@@ -695,9 +728,8 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
     order.sort_by_key(|&i| upper(i));
     let (mut next, mut active, mut merged) = (0, Vec::new(), Vec::new());
     let mut out = Vec::new();
-    let mut xs: Vec<(f64, i32)> = Vec::new();
+    let mut xs: Vec<(i64, i32)> = Vec::new();
     for y in top..bottom {
-        let cy = y as f64 + 0.5;
         // Those that start on this row, in the order they were made (a
         // stable sort keeps it among those of one row), merged into the
         // others: inserting each moved every one after it, many times
@@ -727,13 +759,11 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
         xs.clear();
         for &(a, b) in active.iter().map(|&i| &edges[i]) {
             let (lo, hi, dir) = if a.1 < b.1 { (a, b, 1) } else { (b, a, -1) };
-            if cy < lo.1 as f64 || cy >= hi.1 as f64 {
-                continue;
-            }
-            let t = (cy - lo.1 as f64) / (hi.1 as f64 - lo.1 as f64);
-            xs.push((lo.0 as f64 + t * (hi.0 as f64 - lo.0 as f64), dir));
+            let [dx, dy, k] = [(hi.0, lo.0), (hi.1, lo.1), (y, lo.1)]
+                .map(|(to, from)| i64::from(to) - i64::from(from));
+            xs.push((edge_x(lo.0, dx, dy, k), dir));
         }
-        xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        xs.sort_by_key(|x| x.0);
         if winding {
             let mut count = 0;
             for i in 0..xs.len() {
@@ -752,7 +782,7 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
                         j += 1;
                     }
                     let end = xs.get(j).map_or(start, |e| e.0);
-                    let (x0, x1) = ((start - 0.5).ceil() as i32, (end - 0.5).ceil() as i32);
+                    let (x0, x1) = (start as i32, end as i32);
                     if x1 > x0 {
                         out.push((y, x0, x1));
                     }
@@ -761,7 +791,7 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
         } else {
             for pair in xs.chunks(2) {
                 if let [a, b] = pair {
-                    let (x0, x1) = ((a.0 - 0.5).ceil() as i32, (b.0 - 0.5).ceil() as i32);
+                    let (x0, x1) = (a.0 as i32, b.0 as i32);
                     if x1 > x0 {
                         out.push((y, x0, x1));
                     }
@@ -4593,5 +4623,97 @@ mod sprite_blit_tests {
             let got = get_pixel(&mut b.cpu, &[b.field, x, y]);
             assert_eq!(got, Some(want), "({x}, {y})");
         }
+    }
+}
+
+#[cfg(test)]
+mod line_and_polygon_tests {
+    use super::*;
+
+    type Points = Vec<(i32, i32)>;
+
+    /// The rows of 32 pixels a line of the log gives, the leftmost pixel
+    /// the highest bit, or `before` where it says they are the same.
+    fn rows(words: &[&str], before: &[u32]) -> Vec<u32> {
+        if words == ["same"] {
+            return before.to_vec();
+        }
+        let mut rows = Vec::new();
+        for w in words {
+            let (bits, n) = w.split_once('x').unwrap_or((w, "1"));
+            let row = u32::from_str_radix(bits, 16).unwrap();
+            rows.extend(std::iter::repeat_n(row, n.parse().unwrap()));
+        }
+        assert_eq!(rows.len(), 32);
+        rows
+    }
+
+    fn plot(bits: &mut [u32], (x, y): (i32, i32)) {
+        if (0..32).contains(&x) && (0..32).contains(&y) {
+            bits[y as usize] |= 1 << (31 - x);
+        }
+    }
+
+    /// Every fill, region and line of Windows 98 SE's log. Fills lay half
+    /// a pixel up and left of their outlines, which left a gap in a
+    /// filled arrow (Space Empires II's spin buttons), and a line's ties
+    /// went the other way.
+    #[test]
+    fn lines_and_polygons_take_windows_98s_pixels() {
+        let log = include_str!("../../../fixtures/probe-polygon-fill/results-win98se.txt");
+        let (mut figures, mut before): (Vec<Points>, _) = (Vec::new(), vec![0; 32]);
+        let mut seen = [0; 3];
+        for line in log.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[0] {
+                "points" | "two" => {
+                    let points: Points = words[1..]
+                        .iter()
+                        .map(|p| {
+                            let (x, y) = p.split_once(',').unwrap();
+                            (x.parse().unwrap(), y.parse().unwrap())
+                        })
+                        .collect();
+                    let size = if words[0] == "two" { 3 } else { points.len() };
+                    figures = points.chunks(size).map(<[_]>::to_vec).collect();
+                    before = vec![0; 32];
+                }
+                "fill" | "region" => {
+                    let want = rows(&words[2..], &before);
+                    let mut got = vec![0; 32];
+                    for (y, x0, x1) in polygon_spans(&figures, words[1] == "2") {
+                        (x0.max(0)..x1.min(32)).for_each(|x| plot(&mut got, (x, y)));
+                    }
+                    assert_eq!(got, want, "{} {} of {figures:?}", words[0], words[1]);
+                    before = want;
+                    seen[0] += 1;
+                }
+                "outline" | "LineTo" | "LineDDA" => {
+                    let want = rows(&words[1..], &before);
+                    let mut got = vec![0; 32];
+                    let f = &figures[0];
+                    for (i, a) in f.iter().enumerate() {
+                        let b = f[(i + 1) % f.len()];
+                        line_points(a.0, a.1, b.0, b.1).for_each(|p| plot(&mut got, p));
+                    }
+                    assert_eq!(got, want, "{} of {figures:?}", words[0]);
+                    before = want;
+                    seen[1] += 1;
+                }
+                "done" => seen[2] += 1,
+                _ => panic!("{line}"),
+            }
+        }
+        assert_eq!(seen, [82 * 4 + 6 * 2, 82 * 3, 1]);
+    }
+
+    /// Far points don't overflow: from one end of 32 bits to the other,
+    /// the middle rows of a triangle are where they should be.
+    #[test]
+    fn edges_of_32_bit_points_dont_overflow() {
+        let (lo, hi) = (i64::from(i32::MIN), i64::from(i32::MAX));
+        let half = (hi - lo) / 2;
+        assert_eq!(edge_x(i32::MIN, hi - lo, hi - lo, half), lo + half);
+        assert_eq!(edge_x(i32::MAX, lo - hi, hi - lo, half), hi - half);
     }
 }
