@@ -116,3 +116,36 @@ Pictures with the fix, on the build of 91be1616:
 | second+44000 | the book closing | `17ea1fbd34078e8852862b683459b0d6` |
 | second+48000 | the saved player loaded | `7d3105dfeab8df0e2bc79766bbeb0f89` |
 | second+52000 | the same, after the speech | `92f2b19cb9cdffa2fa554ce474179bd9` |
+
+## Walk
+
+`walk.plan.json` signs in the made-up player BOB, picks Mama, leaves the
+Information Center through its door and walks and turns on the island.
+It is the scene for Direct3D Retained Mode: each frame has hundreds of
+groups, most of them out of the view or behind the player.
+
+```powershell
+rust-dos-lock shared --name lego-walk -- python fixtures/run.py fixtures/lego-island/walk.plan.json --setup game-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name walk --no-state-cache
+```
+
+The setup `game-toadforce` plays it on the ToadForce, which transforms
+the vertices itself. Both use the software renderer at 150000 cycles.
+The installation must hold no saved player, which `walk.files.json`
+checks. The input comes at fixed times, since the game's screens animate
+all the time and leave no picture to wait for: look at the pictures when
+a build changes the game's timing.
+
+Pictures on the build of 91be1616:
+
+| Stop (ms) | Shows | Voodoo3 | ToadForce |
+|---|---|---|---|
+| 34000 | the Information Center | `b43a7054655f9b4c4802a31523cd3722` | `d1eb18ca80431d508e963f7ccb19b8e7` |
+| 42100 | the book with the name's first letters | `fa92b702c884deed5773ab159e5af2ae` | `fa92b702c884deed5773ab159e5af2ae` |
+| 55500 | BOB signed in, Mama picked and at the exit | `94662c365c4523a061b275b363367981` | `f5c16217fd6d6b6c816f676437051607` |
+| 61500 | the same, before the click on the arrow | `46334938e428d45eba47f2e72c3dcf42` | `b1707c1ce7f1b87f21e2c2779fe9ba34` |
+| 66500 | the floor's elevator | `bdd334bb4f2f9f75503b060ed2e2be1f` | `c5a0374a4bd162c332df43ed0406ead1` |
+| 71500 | the door to the island | `27bfc64185d37674d1faa19dfb5e9726` | `69b1a65c971ff1f5ef238900ce980d85` |
+| 78500 | the island | `bd95592fa82fedf5e196d293c3a433ac` | `f9859f5584317eba1e0161d605b7203e` |
+| 82000 | the Information Center from outside | `64f6aa9bcb53c2305d50fd1c139db9c0` | `9a832090df5fbd981ec3092b8c38df31` |
+| 84000 | after a turn to the right | `07594ebbb94e6045885529927f14ac39` | `46e49df231d01d3a590f1251a4487eee` |
+| 88000 | the end of the path | `3896de86d0cc08e5b3aa316c944e88b4` | `635a8a9210ff2d5db85882abc565ec6f` |
