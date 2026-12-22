@@ -241,8 +241,8 @@ links. The viewport interfaces share one reference count and one
 application value. See `fixtures/probe-d3drm-device` and
 `fixtures/probe-d3drm-viewport`.
 
-A mesh or a texture is a block of interfaces in guest memory. Its
-reference count, groups, vertices and callbacks are host state
+A mesh, a texture or a material is a block of interfaces in guest
+memory. Its reference count, groups, vertices and callbacks are host state
 (`d3drm/visual.rs`). When its last reference goes, a task runs the
 program's destroy callbacks before the block is freed. A viewport's
 Render (`d3drm/render.rs`) lights the vertices itself and draws the
@@ -252,9 +252,12 @@ states stay as the probe's log has them. A texture's pixels go into a
 DirectDraw surface when it is first drawn, after Changed, and when the
 texture quality starts or stops to want mipmaps. They come from the
 program's image, or from the surface that the texture was made from and
-holds references of. Fog, materials, Pick and update callbacks still
-report missing calls. See `fixtures/probe-d3drm-meshes`,
-`fixtures/probe-d3drm-render` and `fixtures/probe-d3drm-surfaces`.
+holds references of. A material's highlight goes into the vertices'
+specular color (`d3drm/material.rs` has the object). Pick
+(`d3drm/pick.rs`) looks for the point in the scene itself and draws
+nothing. Fog and update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
+`fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the

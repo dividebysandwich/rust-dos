@@ -4,6 +4,7 @@
 //! the Retained Mode device from. The vertices are lit here, and Direct3D
 //! gets their colors. See fixtures/probe-d3drm-render.
 
+use super::material::Material;
 use super::visual::{Group, Texture};
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, frame, light, scene, viewport, visual};
 use crate::win32::ddraw;
@@ -23,6 +24,8 @@ pub(super) struct View {
     /// Device2's SetRenderMode.
     pub mode: u32,
     pub area: [u32; 4],
+    /// The camera's place in the scene.
+    pub eye: [f32; 3],
     /// From the scene to the camera, and on to Direct3D's clip space.
     pub view: Matrix,
     pub projection: Matrix,
@@ -77,6 +80,8 @@ struct Shown {
     /// The mesh, or a texture that is a visual itself.
     mesh: u32,
     group: usize,
+    /// The group's material, which doesn't count under a frame's.
+    material: Option<Material>,
 }
 
 // D3DRMLIGHTTYPE.
@@ -144,16 +149,19 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     surface,
                     mesh: at,
                     group: 0,
+                    material: None,
                 });
                 continue;
             }
-            let groups: Vec<(u32, u32)> = scene::state(cpu, |s| {
+            let groups: Vec<(u32, u32, Option<Material>)> = scene::state(cpu, |s| {
                 let groups = s.meshes.get(&at).map(|mesh| mesh.groups.iter());
                 let groups = groups.into_iter().flatten();
-                groups.map(|g| (g.color, g.texture)).collect()
+                let of = |g: &Group| s.materials.get(&*g.material).cloned();
+                groups.map(|g| (g.color, g.texture, of(g))).collect()
             });
-            for (group, its) in groups.into_iter().enumerate() {
-                let (color, texture) = own.unwrap_or(its);
+            for (group, (color, texture, material)) in groups.into_iter().enumerate() {
+                let material = material.filter(|_| own.is_none());
+                let (color, texture) = own.unwrap_or((color, texture));
                 let surface = texture_surface(cpu, &view, texture);
                 shown.push(Shown {
                     place,
@@ -161,6 +169,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     surface,
                     mesh: at,
                     group,
+                    material,
                 });
             }
         }
@@ -195,9 +204,10 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// A frame and all it shows: the frames under it and, with `VISUALS`, the
-/// frames among its visuals, and what those show. Each has the index of the one above. A
-/// frame can be there more than once, but not under itself.
-fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>)> {
+/// frames among its visuals, and what those show. Each has the index of
+/// the one above. A frame can be there more than once, but not under
+/// itself.
+pub(super) fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>)> {
     let mut order = vec![(top, None)];
     let mut i = 0;
     while i < order.len() && order.len() < 1 << 16 {
@@ -228,7 +238,11 @@ fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>
 
 /// The place in the scene of each frame of a `tree`, the first of which is
 /// under `above`. A frame among another's visuals moves with that one.
-fn places(cpu: &mut Cpu, order: &[(u32, Option<usize>)], above: Matrix) -> Option<Vec<Matrix>> {
+pub(super) fn places(
+    cpu: &mut Cpu,
+    order: &[(u32, Option<usize>)],
+    above: Matrix,
+) -> Option<Vec<Matrix>> {
     let mut places: Vec<Matrix> = Vec::with_capacity(order.len());
     for &(node, up) in order {
         let above = up.map_or(above, |i| places[i]);
@@ -268,7 +282,7 @@ struct Saved {
 
 /// The render states that every render leaves on the device, as the
 /// probe's log has them.
-const STATES: [(u32, u32); 11] = [
+const STATES: [(u32, u32); 10] = [
     (d3d::RS_ZENABLE, 1),
     (d3d::RS_ZWRITEENABLE, 1),
     (d3d::RS_SRCBLEND, 2),
@@ -278,7 +292,6 @@ const STATES: [(u32, u32); 11] = [
     (d3d::RS_ZFUNC, 4),
     (RS_ALPHABLEND, 1),
     (d3d::RS_FOGENABLE, 0),
-    (d3d::RS_SPECULARENABLE, 0),
     (RS_COLORKEY, 1),
 ];
 const RS_ALPHABLEND: u32 = 27;
@@ -292,6 +305,10 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     for (state, value) in STATES {
         set_state(cpu, view.device, state, value);
     }
+    // It stays on once a group with a material was drawn, also for groups
+    // without one.
+    let shone = scene::state(cpu, |s| *s.shone);
+    set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
         transforms: [d.transforms[1], d.transforms[2], d.transforms[3]],
@@ -354,6 +371,8 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
     let color = *color;
     let lit = group.quality & LIGHT_ON != 0;
     let base = [16, 8, 0].map(|shift| (color >> shift & 0xff) as f32);
+    let material = shown.material.as_ref().filter(|_| lit);
+    let glow = material.map_or([0.0; 3], |m| m.emissive.map(glow));
     let origin = [place[12], place[13], place[14]];
     let vertices: Vec<Vertex> = group
         .vertices
@@ -361,17 +380,37 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
         .map(|v| {
             let v = v.map(f32::from_bits);
             let at = frame::transform::moved([v[0], v[1], v[2]], place);
+            let normal_there = turned([v[3], v[4], v[5]], place);
             let light = if lit {
-                shine(lamps, at, turned([v[3], v[4], v[5]], place), origin)
+                shine(lamps, at, normal_there, origin)
             } else {
                 [0.0; 3]
             };
+            let gloss = material.map(|m| {
+                let there = Spot {
+                    at,
+                    normal: normal_there,
+                    origin,
+                    eye: view.eye,
+                };
+                highlight(lamps, &there, place, m)
+            });
             let mut tex = [[0.0; 4]; 8];
             tex[0] = [v[6], v[7], 0.0, 1.0];
-            let [r, g, b]: [u32; 3] = std::array::from_fn(|i| channel(base[i], light[i]));
+            let sum: [f32; 3] = std::array::from_fn(|i| base[i] * light[i] + glow[i]);
+            let [r, g, b] = sum.map(channel);
+            // The two are rounded as one, and added after the texture.
+            let specular = gloss.map(|gloss| {
+                let [r, g, b]: [u32; 3] = std::array::from_fn(|i| {
+                    let all = (sum[i] + 255.0 * gloss[i]).round();
+                    (all - sum[i].round()).clamp(0.0, 255.0) as u32
+                });
+                0xff00_0000 | r << 16 | g << 8 | b
+            });
             Vertex {
                 position: [at[0], at[1], at[2], 1.0],
                 diffuse: Some(color & 0xff00_0000 | r << 16 | g << 8 | b),
+                specular,
                 tex,
                 ..Vertex::default()
             }
@@ -385,6 +424,7 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
         through,
         mapping: group.mapping,
         quality: group.quality,
+        gloss: material.is_some(),
     };
     send(cpu, view, &vertices, &order, look);
 }
@@ -397,6 +437,8 @@ struct Look {
     /// The group's D3DRMMAPPING and quality.
     mapping: u32,
     quality: u32,
+    /// The vertices have a highlight.
+    gloss: bool,
 }
 
 /// Draw triangles whose vertices are in the space that the device's view
@@ -427,6 +469,10 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
     ] {
         set_state(cpu, view.device, state, value);
     }
+    if look.gloss {
+        set_state(cpu, view.device, d3d::RS_SPECULARENABLE, 1);
+        scene::state(cpu, |s| *s.shone = true);
+    }
     if matches!(filter, 4 | 6) {
         // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
         let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
@@ -435,7 +481,10 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
     if let Some(d) = d3d::get(cpu, view.device) {
         d.transforms[1] = IDENTITY;
     }
-    let format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
+    let mut format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
+    if look.gloss {
+        format |= pipeline::FVF_SPECULAR;
+    }
     let Some(layout) = pipeline::Layout::of(format) else {
         return;
     };
@@ -493,31 +542,53 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
         through: false,
         mapping: PERSPECTIVE,
         quality: visual::GOURAUD,
+        gloss: false,
     };
     send(cpu, view, &vertices, &[0, 1, 2, 0, 2, 3], look);
     set_view(cpu, view.view);
 }
 
-/// A channel of a group's color under that much light, which every lit
-/// color of the logs agrees with.
-fn channel(color: f32, light: f32) -> u32 {
-    (color * light).round().min(255.0) as u32
+/// A channel of a lit color, which every one of the logs agrees with.
+fn channel(value: f32) -> u32 {
+    value.round().min(255.0) as u32
+}
+
+/// What a channel of a material's emissive color adds. It is rounded on
+/// its own: a half gives 128 (objects-win98se.txt, "emissive").
+fn glow(value: f32) -> f32 {
+    (255.0 * value).round().clamp(0.0, 255.0)
 }
 
 const FVF_TEX1: u32 = 0x100;
 #[rustfmt::skip]
-const IDENTITY: Matrix = [
+pub(super) const IDENTITY: Matrix = [
     1., 0., 0., 0.,
     0., 1., 0., 0.,
     0., 0., 1., 0.,
     0., 0., 0., 1.,
 ];
 
+/// The vertices of each of a group's faces.
+pub(super) fn faces(group: &Group) -> Vec<&[u32]> {
+    if group.per_face != 0 {
+        let corners = group.data.chunks_exact(group.per_face as usize);
+        return corners.collect();
+    }
+    let mut faces = Vec::new();
+    let mut rest = &group.data[..];
+    while let Some((&count, data)) = rest.split_first() {
+        let (corners, next) = data.split_at(data.len().min(count as usize));
+        faces.push(corners);
+        rest = next;
+    }
+    faces
+}
+
 /// A group's faces as triangles. Each face is a fan. Those that name a
 /// vertex the group doesn't have aren't drawn.
 fn triangles(group: &Group) -> Vec<u32> {
     let mut order = Vec::new();
-    let mut face = |corners: &[u32]| {
+    for corners in faces(group) {
         for i in 2..corners.len() {
             let triangle = [corners[0], corners[i - 1], corners[i]];
             if triangle
@@ -527,25 +598,16 @@ fn triangles(group: &Group) -> Vec<u32> {
                 order.extend(triangle);
             }
         }
-    };
-    if group.per_face != 0 {
-        group
-            .data
-            .chunks_exact(group.per_face as usize)
-            .for_each(face);
-        return order;
-    }
-    let mut rest = &group.data[..];
-    while let Some((&count, data)) = rest.split_first() {
-        let (corners, next) = data.split_at(data.len().min(count as usize));
-        face(corners);
-        rest = next;
     }
     order
 }
 
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] - b[i])
 }
 
 fn normal(v: [f32; 3]) -> [f32; 3] {
@@ -610,6 +672,78 @@ fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3])
         }
     }
     std::array::from_fn(|i| sum[i] + ambient[i].min(1.0))
+}
+
+/// A vertex in the scene: its place, its normal, its frame's place and the
+/// camera's.
+struct Spot {
+    at: [f32; 3],
+    normal: [f32; 3],
+    origin: [f32; 3],
+    eye: [f32; 3],
+}
+
+/// The highlight that a material gives a vertex. The two directions, to
+/// the light and to the camera, are those from the frame's place, for
+/// every vertex of it. A camera at that place has no direction and leaves
+/// the light's. Under a point or a spot light it also fades with the
+/// vertex's distance from the light, as the frame's own axes measure it.
+/// This gives each of the 60 pixels of shine-win98se.txt. A spot light's
+/// cone is a choice: the log has it only where it is whole.
+fn highlight(lamps: &[Lamp], there: &Spot, place: &Matrix, material: &Material) -> [f32; 3] {
+    let mut sum = [0.0f32; 3];
+    if material.power <= 0.0 {
+        return sum;
+    }
+    let to_eye = normal(sub(there.eye, there.origin));
+    for lamp in lamps {
+        let to_light = match lamp.kind {
+            AMBIENT => continue,
+            DIRECTIONAL => lamp.direction.map(|c| -c),
+            _ => normal(sub(lamp.position, there.origin)),
+        };
+        let middle = normal(std::array::from_fn(|i| to_light[i] + to_eye[i]));
+        let facing = dot(there.normal, middle);
+        if facing <= 0.0 {
+            continue;
+        }
+        let mut amount = facing.powf(material.power);
+        if matches!(lamp.kind, POINT | SPOT) {
+            let away = sub(lamp.position, there.at);
+            let own = inverse(away, place);
+            let distance = dot(own, own).sqrt();
+            if distance == 0.0 {
+                continue;
+            }
+            amount /= distance;
+            if lamp.kind == SPOT {
+                amount *= cone(-dot(lamp.direction, normal(away)), lamp.cone);
+            }
+        }
+        for (i, sum) in sum.iter_mut().enumerate() {
+            *sum += lamp.color[i] * material.specular[i] * amount;
+        }
+    }
+    sum
+}
+
+/// A way in the scene as the frame at `place` measures it: the vector
+/// that the frame's turn and scale make `v` of. None is there for a frame
+/// that is flat, which gives zeros.
+fn inverse(v: [f32; 3], place: &Matrix) -> [f32; 3] {
+    let [x, y, z] = [0, 4, 8].map(|i| [place[i], place[i + 1], place[i + 2]]);
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let volume = dot(x, cross(y, z));
+    if volume == 0.0 {
+        return [0.0; 3];
+    }
+    [cross(y, z), cross(z, x), cross(x, y)].map(|axis| dot(v, axis) / volume)
 }
 
 /// The DirectDraw texture with the pixels of the texture `at`: its

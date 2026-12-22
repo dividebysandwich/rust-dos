@@ -196,6 +196,35 @@ pub(super) fn render_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }))
 }
 
+/// SetBufferCount(count): a number that the program can read back.
+pub(super) fn set_buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if args[1] == 0 {
+        return Some(super::BAD_VALUE);
+    }
+    super::scene::state(cpu, |s| s.buffers.insert(at, args[1]));
+    Some(0)
+}
+
+pub(super) fn buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(super::scene::state(cpu, |s| {
+        s.buffers.get(&at).copied().unwrap_or(1)
+    }))
+}
+
+/// Bring a device in before it is counted. False if it is none.
+pub(super) fn hold(cpu: &mut Cpu, at: u32) -> bool {
+    base(cpu, at) == Some(at) && {
+        cpu.bus.guest_probe(at, SIZE as usize, true);
+        true
+    }
+}
+
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, d3d, device, out) = (args[0], args[1], args[2], args[3]);
     let Some(owner) = super::root(cpu, this) else {
@@ -275,6 +304,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Retain the supplied Direct3D object even when another made
     // the device.
     retain_draw(cpu, d3d, legacy);
+    super::scene::state(cpu, |s| s.devices.push(at));
     cpu.bus
         .guest_write_32(out, at + version as u32 * com::HEADER);
     Some(0)
@@ -335,7 +365,11 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     }
     cpu.bus.guest_write_32(at + REFS, 0);
-    super::scene::state(cpu, |s| s.render_modes.remove(&at));
+    super::scene::state(cpu, |s| {
+        s.render_modes.remove(&at);
+        s.buffers.remove(&at);
+        s.devices.retain(|&device| device != at);
+    });
     let owner = cpu.bus.guest_read_32(at + ROOT);
     let d3d = cpu.bus.guest_read_32(at + D3D);
     let immediate = cpu.bus.guest_read_32(at + DEVICE);

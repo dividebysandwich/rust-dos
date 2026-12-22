@@ -7544,3 +7544,126 @@ fn retained_lights_together_pass_the_groups_color() {
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
     assert_eq!(peek(&cpu, base + SEEN), 0xffdf);
 }
+
+// Windows 98 SE, fixtures/probe-d3drm-objects. A black group shows a
+// material's highlight alone: white under a directional light, and a 15th
+// of it under a point light 15 away. The mesh holds the material.
+#[test]
+fn a_retained_material_gives_a_group_a_highlight() {
+    const MATERIAL: u32 = 0x6c;
+    const SAME: u32 = 0x70;
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xff00_0000)])?;
+        let power = Arg::I(10f32.to_bits());
+        c.com(a, l, ROOT2, 13, &[power, Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 28, &[Arg::I(0), Arg::At(SAME)])?;
+        retained_look(a, l, c, SEEN)?;
+        retained_lamp(a, l, c, 1)?;
+        retained_look(a, l, c, SEEN + 4)?;
+        retained_lamp(a, l, c, 3)?;
+        retained_look(a, l, c, SEEN + 8)?;
+        // The program's two references. The mesh keeps its own.
+        c.com(a, l, MATERIAL, 2, &[])?;
+        c.com(a, l, MATERIAL, 2, &[])?;
+        retained_look(a, l, c, SEEN + 12)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        retained_look(a, l, c, SEEN + 16)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_material", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [2, 1], "{r:X?}");
+    assert_eq!(peek(&cpu, base + SAME), peek(&cpu, base + MATERIAL));
+    let seen: Vec<u32> = (0..5).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0], "{seen:X?}");
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
+// first, with the frames from the scene down, before anything was drawn.
+// The device and the viewport are found through their lists.
+#[test]
+fn a_retained_pick_and_the_lists_find_what_is_there() {
+    const NEAR: u32 = 0x64;
+    const ARM: u32 = 0x88;
+    const PICKED: u32 = 0x68;
+    const FOUND: u32 = 0x6c;
+    const FRAMES: u32 = 0x70;
+    const LAST: u32 = 0x74;
+    const LIST: u32 = 0x78;
+    const ITEM: u32 = 0x7c;
+    const NONE: u32 = 0x84;
+    const WHERE: u32 = 0x900;
+    const PLACE: u32 = 0xa00;
+    const IID_RM_MESH: u32 = 0xa80;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        for (i, value) in [(0, 1f32), (5, 1.), (10, 1.), (15, 1.), (14, -2.)] {
+            a.mov(dword_ptr(l.at(PLACE + 4 * i)), value.to_bits())?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::Val(RM_SCENE), Arg::At(ARM)])?;
+        c.com(a, l, ARM, 14, &[Arg::I(0), Arg::At(PLACE)])?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH)), 0xa3a8_0d01u32)?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH + 4)), 0x11cf_6e12)?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH + 8)), 0x0000_4aac)?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH + 12)), 0xa125_38c0u32)?;
+        // The same square 2 nearer.
+        let iid = Arg::At(IID_RM_MESH);
+        c.com(a, l, RM_MESH, 3, &[Arg::I(0), iid, Arg::At(NEAR)])?;
+        c.com(a, l, ARM, 18, &[Arg::Val(NEAR)])?;
+        // Left of the middle and below it, in the second face.
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        c.com(a, l, PICKED, 3, &[])?;
+        let args = [Arg::I(0), Arg::At(FOUND), Arg::At(FRAMES), Arg::At(WHERE)];
+        c.com(a, l, PICKED, 4, &args)?;
+        c.com(a, l, FRAMES, 3, &[])?;
+        c.com(a, l, FRAMES, 4, &[Arg::I(1), Arg::At(LAST)])?;
+        let args = [Arg::I(1), Arg::I(0), Arg::I(0), Arg::At(WHERE + 20)];
+        c.com(a, l, PICKED, 4, &args)?;
+        let args = [Arg::I(2), Arg::I(0), Arg::I(0), Arg::I(0)];
+        c.com(a, l, PICKED, 4, &args)?;
+        c.com(a, l, PICKED, 2, &[])?;
+        c.com(a, l, FOUND, 2, &[])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(2), Arg::I(2), Arg::At(PICKED)])?;
+        c.com(a, l, PICKED, 3, &[])?;
+        // The lists hold a reference of what is in them.
+        c.com(a, l, ROOT2, 30, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(0), Arg::At(ITEM)])?;
+        c.com(a, l, ITEM, 2, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, WRAPPER, 23, &[Arg::At(LIST)])?;
+        c.com(a, l, RM_PORT, 2, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(NONE)])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, WRAPPER, 23, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, WRAPPER, 17, &[Arg::I(2)])?;
+        c.com(a, l, WRAPPER, 18, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_pick", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    let expected = [2, 2, BAD_VALUE, 2, 1, 2, 1, BAD_VALUE, 2];
+    assert_eq!(other, expected, "{r:X?}");
+    let at = |i: u32| peek(&cpu, base + i);
+    assert_eq!(at(FOUND), at(NEAR));
+    assert_eq!(at(LAST), at(ARM));
+    let place = |i: u32| f32::from_bits(at(WHERE + i));
+    assert_eq!([at(WHERE), at(WHERE + 4)], [1, 0]);
+    assert_eq!([place(8), place(12)], [76.0, 44.0]);
+    // The depths that Windows gives for 8 and 10.
+    assert!((place(16) - 0.883_835).abs() < 1e-6, "{}", place(16));
+    assert!((place(36) - 0.909_088).abs() < 1e-6, "{}", place(36));
+}

@@ -1621,7 +1621,7 @@ mod tests {
         (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
         (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
         (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
-        (219, 0x6D46_3EFC_DD30_BC6F), // Retained Mode textures from surfaces
+        (219, 0x2365_0251_CAF0_CB96), // Retained Mode textures from surfaces, materials and picks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

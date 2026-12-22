@@ -21,6 +21,8 @@
 mod device;
 mod frame;
 mod light;
+mod material;
+mod pick;
 pub(super) mod render;
 pub(super) mod scene;
 pub(super) mod visual;
@@ -114,7 +116,7 @@ static APIS: &[Api] = &[
     method("D3DRM_CreateTexture", 3, visual::create_texture),
     method("D3DRM_CreateLight", 4, light::create),
     method("D3DRM_CreateLightRGB", 6, light::create),
-    method("D3DRM_CreateMaterial", 3, rm_create_material),
+    method("D3DRM_CreateMaterial", 3, material::create),
     method("D3DRM_CreateDevice", 4, rm_create_device),
     method(
         "D3DRM_CreateDeviceFromSurface",
@@ -155,7 +157,7 @@ static APIS: &[Api] = &[
         2,
         rm_set_default_texture_shades,
     ),
-    method("D3DRM_GetDevices", 2, rm_get_devices),
+    method("D3DRM_GetDevices", 2, scene::devices),
     method("D3DRM_GetNamedObject", 3, rm_get_named_object),
     method("D3DRM_EnumerateObjects", 3, rm_enumerate_objects),
     method("D3DRM_Load", 11, rm_load),
@@ -311,13 +313,13 @@ static APIS: &[Api] = &[
     }),
     missing!("Device_AddUpdateCallback", 3),
     missing!("Device_DeleteUpdateCallback", 3),
-    missing!("Device_SetBufferCount", 2),
-    missing!("Device_GetBufferCount", 1),
+    method("Device_SetBufferCount", 2, device::set_buffers),
+    method("Device_GetBufferCount", 1, device::buffers),
     method("Device_SetDither", 2, device::set_dither),
     method("Device_SetShades", 2, device::set_shades),
     method("Device_SetQuality", 2, device::set_quality),
     method("Device_SetTextureQuality", 2, device::set_texture_quality),
-    missing!("Device_GetViewports", 2),
+    method("Device_GetViewports", 2, scene::viewports),
     method("Device_GetDither", 1, device::dither),
     method("Device_GetShades", 1, device::shades),
     method("Device_GetHeight", 1, device::height),
@@ -371,7 +373,7 @@ static APIS: &[Api] = &[
     method("Viewport_GetCamera", 2, viewport::camera),
     method("Viewport_GetDevice", 2, viewport::device),
     missing!("Viewport_GetPlane", 5),
-    missing!("Viewport_Pick", 4),
+    method("Viewport_Pick", 4, pick::pick),
     method("Viewport_GetUniformScaling", 1, viewport::uniform),
     method("Viewport_GetX", 1, viewport::x),
     method("Viewport_GetY", 1, viewport::y),
@@ -446,7 +448,7 @@ static APIS: &[Api] = &[
     method("Mesh_SetGroupColorRGB", 5, visual::set_group_color_rgb),
     method("Mesh_SetGroupMapping", 3, visual::set_group_mapping),
     method("Mesh_SetGroupQuality", 3, visual::set_group_quality),
-    missing!("Mesh_SetGroupMaterial", 3),
+    method("Mesh_SetGroupMaterial", 3, material::set_group),
     method("Mesh_SetGroupTexture", 3, visual::set_group_texture),
     method("Mesh_GetGroupCount", 1, visual::group_count),
     method("Mesh_GetGroup", 7, visual::group),
@@ -454,7 +456,7 @@ static APIS: &[Api] = &[
     method("Mesh_GetGroupColor", 2, visual::group_color),
     method("Mesh_GetGroupMapping", 2, visual::group_mapping),
     method("Mesh_GetGroupQuality", 2, visual::group_quality),
-    method("Mesh_GetGroupMaterial", 3, visual::group_material),
+    method("Mesh_GetGroupMaterial", 3, material::of_group),
     method("Mesh_GetGroupTexture", 3, visual::group_texture),
     method("Texture_QueryInterface", 3, visual::query),
     method("Texture_AddRef", 1, visual::add_ref),
@@ -495,6 +497,32 @@ static APIS: &[Api] = &[
     missing!("Texture3_GetCacheOptions", 3),
     missing!("Texture3_SetDownsampleCallback", 3),
     missing!("Texture3_SetValidationCallback", 3),
+    // Materials.
+    method("Material_QueryInterface", 3, visual::query),
+    method("Material_AddRef", 1, visual::add_ref),
+    method("Material_Release", 1, visual::release),
+    missing!("Material_Clone", 4),
+    method("Material_AddDestroyCallback", 3, visual::add_callback),
+    method("Material_DeleteDestroyCallback", 3, visual::delete_callback),
+    method("Material_SetAppData", 2, visual::set_app_data),
+    method("Material_GetAppData", 1, visual::app_data),
+    missing!("Material_SetName", 2),
+    method("Material_GetName", 3, visual::name),
+    method("Material_GetClassName", 3, visual::class_name),
+    method("Material_SetPower", 2, material::set_power),
+    method("Material_SetSpecular", 4, material::set::<{ material::SPECULAR }>),
+    method("Material_SetEmissive", 4, material::set::<{ material::EMISSIVE }>),
+    method("Material_GetPower", 1, material::power),
+    method("Material_GetSpecular", 4, material::get::<{ material::SPECULAR }>),
+    method("Material_GetEmissive", 4, material::get::<{ material::EMISSIVE }>),
+    method("Material2_GetAmbient", 4, material::get::<{ material::AMBIENT }>),
+    method("Material2_SetAmbient", 4, material::set::<{ material::AMBIENT }>),
+    // IDirect3DRMPickedArray.
+    missing!("Picked_QueryInterface", 3),
+    method("Picked_AddRef", 1, pick::add_ref),
+    method("Picked_Release", 1, pick::release),
+    method("Picked_GetSize", 1, pick::size),
+    method("Picked_GetPick", 5, pick::get),
 ];
 
 /// The vtables, in `VTABLES` order.
@@ -1036,6 +1064,79 @@ static VTABLES: &[Vtable] = &[
         name: "IUnknown",
         methods: TEXTURE_OBJECT2.split_at(3).0,
     },
+    Vtable {
+        name: "IDirect3DRMMaterial",
+        methods: MATERIAL_METHODS.split_at(17).0,
+    },
+    Vtable {
+        name: "IDirect3DRMMaterial2",
+        methods: MATERIAL_METHODS,
+    },
+    Vtable {
+        name: "IDirect3DRMObject2",
+        methods: MATERIAL_OBJECT2,
+    },
+    Vtable {
+        name: "IUnknown",
+        methods: MATERIAL_OBJECT2.split_at(3).0,
+    },
+    Vtable {
+        name: "IDirect3DRMDeviceArray",
+        methods: ARRAY_METHODS,
+    },
+    Vtable {
+        name: "IDirect3DRMViewportArray",
+        methods: ARRAY_METHODS,
+    },
+    Vtable {
+        name: "IDirect3DRMPickedArray",
+        methods: PICKED_METHODS,
+    },
+];
+
+const MATERIAL_METHODS: &[&str] = &[
+    "Material_QueryInterface",
+    "Material_AddRef",
+    "Material_Release",
+    "Material_Clone",
+    "Material_AddDestroyCallback",
+    "Material_DeleteDestroyCallback",
+    "Material_SetAppData",
+    "Material_GetAppData",
+    "Material_SetName",
+    "Material_GetName",
+    "Material_GetClassName",
+    "Material_SetPower",
+    "Material_SetSpecular",
+    "Material_SetEmissive",
+    "Material_GetPower",
+    "Material_GetSpecular",
+    "Material_GetEmissive",
+    "Material2_GetAmbient",
+    "Material2_SetAmbient",
+];
+
+const MATERIAL_OBJECT2: &[&str] = &[
+    "Material_QueryInterface",
+    "Material_AddRef",
+    "Material_Release",
+    "Object2_AddDestroyCallback",
+    "Object2_Clone",
+    "Object2_DeleteDestroyCallback",
+    "Object2_GetClientData",
+    "Object2_GetDirect3DRM",
+    "Object2_GetName",
+    "Object2_SetClientData",
+    "Object2_SetName",
+    "Object2_GetAge",
+];
+
+const PICKED_METHODS: &[&str] = &[
+    "Picked_QueryInterface",
+    "Picked_AddRef",
+    "Picked_Release",
+    "Picked_GetSize",
+    "Picked_GetPick",
 ];
 
 const MESH_OBJECT2: &[&str] = &[
@@ -1353,7 +1454,6 @@ super::not_written_handlers! {
     rm_create_face: "IDirect3DRM::CreateFace" => E_NOTIMPL,
     rm_create_animation: "IDirect3DRM::CreateAnimation" => E_NOTIMPL,
     rm_create_animation_set: "IDirect3DRM::CreateAnimationSet" => E_NOTIMPL,
-    rm_create_material: "IDirect3DRM::CreateMaterial" => E_NOTIMPL,
     rm_create_device: "IDirect3DRM::CreateDevice" => E_NOTIMPL,
     rm_create_device_from_surface: "IDirect3DRM::CreateDeviceFromSurface" => E_NOTIMPL,
     rm_create_device_from_clipper: "IDirect3DRM::CreateDeviceFromClipper" => E_NOTIMPL,
@@ -1365,7 +1465,6 @@ super::not_written_handlers! {
     rm_set_search_path: "IDirect3DRM::SetSearchPath" => E_NOTIMPL,
     rm_add_search_path: "IDirect3DRM::AddSearchPath" => E_NOTIMPL,
     rm_get_search_path: "IDirect3DRM::GetSearchPath" => E_NOTIMPL,
-    rm_get_devices: "IDirect3DRM::GetDevices" => E_NOTIMPL,
     rm_get_named_object: "IDirect3DRM::GetNamedObject" => E_NOTIMPL,
     rm_enumerate_objects: "IDirect3DRM::EnumerateObjects" => E_NOTIMPL,
     rm_load: "IDirect3DRM::Load" => E_NOTIMPL,
