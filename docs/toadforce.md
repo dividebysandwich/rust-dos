@@ -1259,8 +1259,12 @@ has an OpenGL 3.2 context, and in a deterministic run only with
   runs joined into one. A game that locks its back buffer every frame
   to write a picture into it, as Nocturne does with its backgrounds,
   so costs one copy of that picture to the GPU. A surface written in
-  parts of pixels, or in more than 1024 rectangles, is read back
-  around what was written and copied to the host again.
+  parts of pixels, or in more than 1024 rectangles, goes in a few
+  larger rectangles when the program read it first: the pixels fetched
+  for the read (below) fill them around the written ones. MechWarrior 3
+  does this with the compass and crosshair it blends into every frame.
+  Without such a read the surface is read back around what was written
+  and copied to the host again.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),

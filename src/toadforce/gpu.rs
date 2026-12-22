@@ -37,11 +37,14 @@
 //!   processor writes there (`Gpu::writing`): card memory has those,
 //!   and the host the rest. Before the host next uses the surface, the
 //!   written pixels go to its copy (`Host::write`), as rectangles of
-//!   whole pixels. A surface written in parts of pixels, or in more
-//!   rectangles than the host takes, is read back around what was
-//!   written instead. A read by the program of bytes the host has
+//!   whole pixels. A read by the program of bytes the host has
 //!   (`Gpu::read`) is answered from the host's pixels, fetched once
-//!   for as long as the host's copy stays as it is. So a program that
+//!   for as long as the host's copy stays as it is. A surface written
+//!   in parts of pixels, or in more rectangles than the host takes,
+//!   goes in a few larger ones, with the fetched pixels between the
+//!   written ones, as a game needs that blends its own display into
+//!   each frame. With nothing fetched it is read back around what was
+//!   written. So a program that
 //!   locks its back buffer and writes all of it, as one with drawn
 //!   backgrounds does every frame, costs one upload, and one that only
 //!   reads costs the read-back a lock used to.
@@ -809,8 +812,9 @@ impl Decline {
 }
 
 /// The most rectangles of written pixels the card hands a host for one
-/// surface (`Host::write`). A surface written in more is read back
-/// around them.
+/// surface (`Host::write`). A surface written in more goes in a few
+/// larger ones when its pixels were fetched (`Written::around`), and is
+/// read back around what was written otherwise.
 const WRITTEN_RECTS: usize = 1024;
 
 /// A surface that is ahead on the host, for translated code that writes
@@ -943,6 +947,66 @@ impl Written {
             }
         }
         (rects.len() <= WRITTEN_RECTS).then_some(rects)
+    }
+
+    /// The pixels of `surface` around the written ones: for each group
+    /// of rows with written bytes, down to the next row with none, a
+    /// rectangle from the leftmost written pixel of them to the
+    /// rightmost.
+    fn around(&self, surface: &Surface) -> Vec<Rect> {
+        let bytes = surface.format.bytes();
+        let mut rects: Vec<Rect> = Vec::new();
+        for y in 0..surface.height {
+            let row = y * surface.pitch;
+            let (mut from, mut to) = (u32::MAX, 0);
+            self.runs(row, row + surface.width * bytes, |first, end| {
+                from = from.min(first);
+                to = end;
+            });
+            if to == 0 {
+                continue;
+            }
+            let (left, right) = ((from - row) / bytes, (to - row).div_ceil(bytes));
+            match rects.last_mut().filter(|r| r.top + r.height == y) {
+                Some(rect) => {
+                    let right = right.max(rect.left + rect.width);
+                    rect.left = rect.left.min(left);
+                    rect.width = right - rect.left;
+                    rect.height += 1;
+                }
+                None => rects.push(Rect {
+                    left,
+                    top: y,
+                    width: right - left,
+                    height: 1,
+                }),
+            }
+        }
+        rects
+    }
+
+    /// Fill the bytes of `rects` of `surface` that weren't written in
+    /// `memory`, card memory, with those of `fetched`, which has the
+    /// host's pixels of the surface at the same offsets.
+    fn fill(&self, surface: &Surface, rects: &[Rect], fetched: &[u8], memory: &mut [u8]) {
+        let bytes = surface.format.bytes();
+        for rect in rects {
+            for y in rect.top..rect.top + rect.height {
+                let row = y * surface.pitch;
+                let mut at = row + rect.left * bytes;
+                let end = at + rect.width * bytes;
+                let mut copy = |from: u32, to: u32| {
+                    let from = (surface.offset + from) as usize;
+                    let to = (surface.offset + to) as usize;
+                    memory[from..to].copy_from_slice(&fetched[from..to]);
+                };
+                self.runs(at, end, |first, after| {
+                    copy(at, first);
+                    at = after;
+                });
+                copy(at, end);
+            }
+        }
     }
 }
 
@@ -1500,7 +1564,7 @@ impl Gpu {
             writes,
             ..
         } = self;
-        fetched.get_mut().of.clear();
+        let Fetched { bytes: pixels, of } = fetched.get_mut();
         let mut left = Vec::new();
         for a in ahead {
             if !a.written.any {
@@ -1514,6 +1578,16 @@ impl Gpu {
                 a.written.clear();
                 continue;
             }
+            // Too many rectangles, or parts of pixels: with the host's
+            // pixels fetched, for the program's reads, a few larger
+            // rectangles have the pixels around the written ones too.
+            let rects = rects.or_else(|| {
+                of.contains(&a.surface).then(|| {
+                    let rects = a.written.around(&a.surface);
+                    a.written.fill(&a.surface, &rects, pixels, memory);
+                    rects
+                })
+            });
             let wrote = match (rects, host.get_mut().as_mut()) {
                 (Some(rects), Some(host)) => host.write(&a.surface, &rects, memory),
                 _ => false,
@@ -1525,6 +1599,7 @@ impl Gpu {
                 left.push(range(&a.surface));
             }
         }
+        of.clear();
         for bytes in left {
             self.settle(memory, Some(bytes), Cause::Program);
         }
