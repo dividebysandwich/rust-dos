@@ -496,6 +496,11 @@ ProcessWndProcException=0 last=4242
   OnIdle 1
   IsIdleMessage 113=1
   IsIdleMessage 8003=1
+== exit code
+AfxWinMain=7 m_msgCur 12 7
+ExitInstance=42
+own message: 42
+m_msgCur: 9
 == delete
 field 10=1
 field 11=-2
