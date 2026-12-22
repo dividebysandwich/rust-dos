@@ -325,12 +325,14 @@ server hands it games, and its size limits.
   or Esc releases it. Sound starts with the first key press or click.
 
 The page takes parameters: `?zip=URL` copies a zip or 7z archive to C: at
-startup, `?dir=URL` mounts a directory on the web server as a read-only
-drive from D: on (`?dir=E:URL` names the drive) whose files download as
-programs open them, `?run=COMMAND` types a command at the first prompt
-(these three can repeat), and `?game=NAME` launches a game profile, for
-example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A `?dir=` directory
-needs a `rust-dos-index.json`, which `tools/web_dir_index.py` makes (see
+startup, `?dir=URL` mounts a directory on the web server as a drive from D:
+on (`?dir=E:URL` names the drive) whose files download as programs open them
+and whose changes the browser keeps with C: (`?prefetch=MB` downloads that
+many megabytes of it ahead, 32 by default), `?run=COMMAND` types a command
+at the first prompt (these three can repeat), and `?game=NAME` launches a
+game profile, for example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A
+`?dir=` directory needs a `rust-dos-index.json`, which
+`tools/web_dir_index.py` makes (see
 [web/README.md](web/README.md#directories-on-the-server)). `?disk=NAME`
 keeps a C: of its own, with its own save states, apart from the page's C: (a
 name of 1 to 64 letters, digits, `.`, `_` and `-`), so a site can give each

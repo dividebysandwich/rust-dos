@@ -111,21 +111,26 @@ they are lost with the site's data.
 1 GB, and restarts the machine. It erases only the C: in use, the one
 `?disk=` names or the page's own, and leaves the other disks alone. It
 keeps the settings and the save states, and forgets which files `?zip=`
-archives put on C:. If the page address has a `?zip=`, or an archive
-dropped on the page restarted the machine in this tab, the restart
-copies the whole archive to the new C: again.
+archives put on C:. It also erases the changes programs made to server
+directories' drives (`?dir=`), which are kept with that C:. If the page
+address has a `?zip=`, or an archive dropped on the page restarted the
+machine in this tab, the restart copies the whole archive to the new C:
+again.
 
 ### Sizes
 
 The largest C: the page makes is 1 GB. The emulator holds C: in its
 memory, as it does each disk or CD image you insert, though the parts
 of an image that hold only zeros take no room. It also holds each file
-of a server directory (`?dir=`) that a program opened. A WebAssembly
+of a server directory (`?dir=`) that a program opened or the page
+fetched ahead, and every file a program changed there. A WebAssembly
 module has 4 GB of memory at most, for all of these, the emulated PC's
 memory and everything else, and a browser may give it less. The
-browser's storage limit applies to C: as well; it depends on the
-browser and on the free space on your disk. The site has one limit for
-all its disks (`?disk=`).
+browser's storage limit applies to C: and to the server directories'
+changes together; it depends on the browser and on the free space on
+your disk. The site has one limit for all its disks (`?disk=`). When
+the storage is full, the page says that changes can't be saved, and
+tries again every two seconds.
 
 ### Inserted images
 
@@ -447,13 +452,14 @@ archive's settings aren't applied.
 
 ### Directories on the server
 
-`?dir=URL` mounts a directory on the web server as a read-only drive,
-the next free one from D: on that no archive's `[drives]` names.
-`?dir=E:URL` names the drive. Nothing is copied to C:, and the game
-doesn't have to fit there: a file is downloaded the first time a program
-opens it, and stays in memory until the page closes. Listing the drive
-downloads nothing. `?dir=` can be given more than once, and the drives
-are there before the `[autoexec]` commands and `?run=` run:
+`?dir=URL` mounts a directory on the web server as a drive, the next
+free one from D: on that no archive's `[drives]` names. `?dir=E:URL`
+names the drive. Nothing is copied to C:, and the game doesn't have to
+fit there: a file is downloaded the first time a program opens it, or
+before that in the background (below), and stays in memory until the
+page closes. Listing the drive downloads nothing. `?dir=` can be given
+more than once, and the drives are there before the `[autoexec]`
+commands and `?run=` run:
 
 ```
 ?dir=games/PQ3/&run=d:&run=pq3
@@ -485,20 +491,40 @@ the top of the directory's drive. If the directory can't be mounted,
 because its index can't be read or its drive is taken, its
 `rust-dos.conf` is left out.
 
-While a file downloads, the page stops: the emulator can't go on with
-a program that waits for the file, so the picture and the sound stop
-until it is there, as a PC waits for its disk. On a slow connection, a
-large file can stop the page for seconds. The browser's own cache keeps
-the files as the web server allows, so the next visit may not download
-them again. A browser's developer tools may warn that these downloads
-use a synchronous XMLHttpRequest on the main thread; the page needs
-that to wait for the file.
+Once DOS has started, the page downloads the directory's files in the
+background, four at a time, smallest first (games open their small
+files, such as settings and palettes, more often at startup), up to
+32 MB of them for each directory. A program that opens a file
+downloaded this way gets it at once. `?prefetch=MB` sets how many
+megabytes of each directory to download ahead, `?prefetch=all`
+downloads every file, and `?prefetch=0` none. A file larger than what
+is left of the 32 MB is downloaded when a program opens it.
 
-The drive can't be written: a program that tries gets an error, as on
-a CD. A game that writes its saved games or settings in its own
-directory has to run from C: instead: serve it as a `?zip=` archive,
-whose files are copied to C:, or copy its files to C: in DOS with
-`COPY`, one directory at a time (`MD C:\PQ3` and `COPY D:\*.* C:\PQ3`).
+While a program waits for a file that isn't there yet, the page stops:
+the emulator can't go on with the program, so the picture and the sound
+stop until the file has downloaded, as a PC waits for its disk. On a
+slow connection, a large file can stop the page for seconds. The
+browser's own cache keeps the files as the web server allows, so the
+next visit may not download them again. A browser's developer tools may
+warn that these downloads use a synchronous XMLHttpRequest on the main
+thread; the page needs that to wait for the file.
+
+Programs can write on the drive: a game that keeps its saved games or
+settings in its own directory runs from it as it is. The server's files
+stay as they are. A file a program changes is copied into the browser's
+storage first, and the copy is changed; new files and directories go
+there too, and a file deleted or renamed is hidden by its old name. The
+page keeps these changes with C: (the one `?disk=` names, or the page's
+own), by the directory's address, so the next visit to any page of the
+site that mounts the same directory has them, whatever drive letter it
+mounts it as. *Erase C:* erases them with C:, and with `?persist=0` they
+last only for the visit.
+
+When the server's copy of a file changes (the index gives it another
+size or time) after a program here changed it, the copy changed here
+stays, and the page says so once, naming the file. To get the server's
+copy back, erase C:. A file the server no longer has stays on the drive
+if a program changed it here.
 
 ## Embedding
 

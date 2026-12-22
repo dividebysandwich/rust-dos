@@ -3,7 +3,10 @@
 // tools/web_dir_index.py makes: each file's path, size and time. The page
 // downloads the index before DOS starts, and the emulator lists the
 // drive's files from it. A file's contents are downloaded the first time
-// a program opens it, and kept in memory from then on.
+// a program opens it, unless the page fetched them in the background
+// before then (prefetchList), and kept in memory from then on. What
+// programs write goes over the server's files (web/src/dir_drives.rs),
+// and the page keeps it in the browser's storage (below).
 //
 // The emulator runs a DOS call to its end within one animation frame, so
 // it can't wait for a download to arrive later: the file is downloaded
@@ -190,4 +193,141 @@ export function downloadNow(url, size, warn, request = requestNow) {
   }
   warn(`${url} couldn't be loaded byte for byte: it starts with a byte order mark, and the server doesn't send parts of files`);
   return null;
+}
+
+// The drive's changes (lib.rs's `take_dir_changes`) are kept in the
+// browser's storage beside C: (storage.js), one record for each file or
+// folder under `dir:<directory's address>\n<path in lower case>`, so a
+// directory reached from another page address on the site, or mounted
+// as another drive, has the same changes. A record holds the path as the
+// program made it, a file's contents and date, and the server's size and
+// date of the file when it was first changed (`base`), which tells the
+// page that the server's copy changed since.
+
+/// The prefix of the records of the directories' changes.
+export const DIR_PREFIX = 'dir:';
+
+/// The key of the record of the entry `key` (a path in lower case) of
+/// the directory at `scope`.
+export function dirRecordKey(scope, key) {
+  return `${DIR_PREFIX}${scope}\n${key}`;
+}
+
+/// The key, in lower case, that a path in the index has on the drive.
+export function indexKey(path) {
+  return path
+    .split(/[\\/]/)
+    .filter((name) => name && name !== '.' && name !== '..')
+    .join('/')
+    .toLowerCase();
+}
+
+/// The server's size and date of each file the index's `files` list:
+/// "size time" by its key, which a record's `base` is.
+export function serverStamps(files) {
+  const stamps = new Map();
+  for (const file of Array.isArray(files) ? files : []) {
+    if (typeof file?.path === 'string') {
+      const key = indexKey(file.path);
+      if (!stamps.has(key)) {
+        stamps.set(key, `${file.size} ${file.time ?? ''}`);
+      }
+    }
+  }
+  return stamps;
+}
+
+/// The keys of the files kept (`records`, {key, base}) whose server copy
+/// changed since they were first changed here: the index (`stamps`, from
+/// serverStamps) gives another size or date for them. A file the server
+/// no longer has isn't one: the copy here is all there is.
+export function changedOnServer(records, stamps) {
+  return records
+    .filter((record) => record.base != null && stamps.has(record.key) && stamps.get(record.key) !== record.base)
+    .map((record) => record.key);
+}
+
+/// The name of the drive's list of the server's files and folders that
+/// were deleted or renamed on it, one path a line, which is a file of its
+/// changes (overlay.rs's DELETED).
+export const DELETED_NAME = '.rust-dos-deleted';
+
+/// The keys of the files and folders of the server's that the drive's
+/// changes (`records`, {key, data}) hide: those deleted or renamed away.
+export function hiddenKeys(records) {
+  const list = records.find((record) => record.key === DELETED_NAME && record.data != null);
+  if (!list) {
+    return [];
+  }
+  return new TextDecoder()
+    .decode(list.data)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map(indexKey);
+}
+
+/// How many megabytes of a directory's files the page fetches in the
+/// background unless ?prefetch= says otherwise.
+export const DEFAULT_PREFETCH_MB = 32;
+
+/// The bytes of each directory's files that the ?prefetch= value `value`
+/// lets the page fetch in the background: megabytes, "all" for every
+/// file, 0 for none; the default for no value or one that isn't a
+/// number.
+export function prefetchBudget(value) {
+  if (value == null || value === '') {
+    return DEFAULT_PREFETCH_MB * 1024 * 1024;
+  }
+  if (value.toLowerCase() === 'all') {
+    return Infinity;
+  }
+  const megabytes = Number(value);
+  return Number.isFinite(megabytes) && megabytes >= 0 ? megabytes * 1024 * 1024 : DEFAULT_PREFETCH_MB * 1024 * 1024;
+}
+
+/// The paths of the index's files (`files`) to fetch in the background,
+/// in order: smallest first, in the index's order where sizes are equal,
+/// as many as `budget` bytes hold. Games open their small files (settings,
+/// palettes, the main program) at startup more than their large ones, and
+/// small ones fetch most files soonest. The files of `skip` (a Set of
+/// keys: those the drive's changes have, and those they hide), and those
+/// in its folders, are left out.
+export function prefetchList(files, budget, skip = new Set()) {
+  const skipped = (key) => {
+    for (let at = key; at; at = at.slice(0, Math.max(0, at.lastIndexOf('/')))) {
+      if (skip.has(at)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const listed = (Array.isArray(files) ? files : [])
+    .map((file, at) => ({ file, at }))
+    .filter(({ file }) => typeof file?.path === 'string' && Number.isFinite(file?.size) && file.size >= 0)
+    .filter(({ file }) => !skipped(indexKey(file.path)));
+  listed.sort((a, b) => a.file.size - b.file.size || a.at - b.at);
+  const paths = [];
+  let total = 0;
+  for (const { file } of listed) {
+    if (total + file.size > budget) {
+      break;
+    }
+    total += file.size;
+    paths.push(file.path);
+  }
+  return paths;
+}
+
+/// Run `task` on each of `items`, at most `concurrency` at once, while
+/// `going()` says to go on. Resolves when all are done.
+export async function eachAtMost(items, concurrency, task, going = () => true) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length && going()) {
+      const item = items[next++];
+      await task(item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
 }

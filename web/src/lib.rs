@@ -7,6 +7,7 @@
 //! screen.
 
 mod archive_drives;
+mod dir_drives;
 mod sevenz;
 
 use std::cell::RefCell;
@@ -30,7 +31,6 @@ use rust_dos::savestate::{self, slots};
 use rust_dos::joystick::PadState;
 use rust_dos::keylayout::{Layout, LayoutSetting};
 use rust_dos::keyboard::{self, MOD_ALT, MOD_CTRL, MOD_LSHIFT, MOD_RSHIFT, PcKey};
-use rust_dos::memfs::{Fetch, Fetched, MemFs, Node};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::mount::MountSpec;
 use rust_dos::timer::{CpuSpeed, Pacer};
@@ -38,6 +38,7 @@ use rust_dos::video::mono::Monochrome;
 use rust_dos::video::shader::{self, Glsl, Shader, Upscaler};
 use rust_dos::video::{self, Frame};
 use archive_drives::{ArchiveDrives, is_drive_warning};
+use dir_drives::{Change, DirDrive, Fetch, Kept, Server, Upper};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_time::{Duration, Instant};
@@ -259,7 +260,10 @@ pub struct Machine {
     /// the one being set up (`plan_archive_drives`).
     archives: Vec<ArchiveDrives>,
     /// The drives that directories on the server are (`mount_dir`).
-    dir_drives: std::collections::BTreeSet<u8>,
+    dir_drives: BTreeMap<u8, DirDrive>,
+    /// The changes of server directories' drives taken out since the
+    /// page last took them (`take_dir_changes`), by the drives' scopes.
+    dir_changes: Vec<(String, Change)>,
     /// The game profiles the page keeps, by id, and the game launched and
     /// not ended yet.
     games: BTreeMap<String, String>,
@@ -359,7 +363,8 @@ impl Machine {
             held: HashMap::new(),
             staged: None,
             archives: Vec::new(),
-            dir_drives: std::collections::BTreeSet::new(),
+            dir_drives: BTreeMap::new(),
+            dir_changes: Vec::new(),
             games: BTreeMap::new(),
             game: None,
             states: BTreeMap::new(),
@@ -1210,7 +1215,7 @@ impl Machine {
             None => return "{}".to_string(),
         };
         let Some(drives) = self.archives.last_mut() else { return "{}".to_string() };
-        let (mounted, taken) = drives.mount(&mut self.cpu, &held, &self.dir_drives);
+        let (mounted, taken) = drives.mount(&mut self.cpu, &held, &self.dir_drives.keys().copied().collect());
         let warnings = drives.warnings.clone();
         if let Some(last) = mounted.last() {
             let last = last.clone();
@@ -1222,7 +1227,7 @@ impl Machine {
     /// Take the disk out of `drive`.
     pub fn unmount(&mut self, drive: u8) -> Result<(), JsError> {
         self.cpu.bus.unmount_drive(drive).map_err(|e| JsError::new(&e))?;
-        self.dir_drives.remove(&drive);
+        self.drop_dir(drive);
         self.drives_changed(&format!("Drive {}: is empty", drive_letter(drive)));
         Ok(())
     }
@@ -1242,7 +1247,11 @@ impl Machine {
                     "letter": info.letter().to_string(),
                     "kind": info.kind.name(),
                     "label": info.label,
-                    "image": info.image.map(|path| self.image_name(&path)),
+                    // A server directory's is the page's to show.
+                    "image": info
+                        .image
+                        .filter(|_| !self.dir_drives.contains_key(&info.drive))
+                        .map(|path| self.image_name(&path)),
                     "size": size,
                     "read_only": info.read_only,
                 })
@@ -1388,28 +1397,91 @@ impl Machine {
     }
 
     /// Mount the directory on a web server that `index` lists (the text of
-    /// its rust-dos-index.json, see `mount_listing`) as the read-only drive
-    /// `drive`, named `label`. Its files are downloaded as programs open
-    /// them: `fetch` is called with a file's path in the index and gives
-    /// its contents as a Uint8Array, or null if they couldn't be
-    /// downloaded, before it returns. Returns the number of files.
+    /// its rust-dos-index.json, see `mount_listing`) as the drive `drive`,
+    /// named `label` (`dir_drives`). Its files are downloaded as programs
+    /// open them: `fetch` is called with a file's path in the index and
+    /// gives its contents as a Uint8Array, or null if they couldn't be
+    /// downloaded, before it returns. The drive's changes are those the
+    /// page kept by `scope` (the directory's address): `saved` lists them,
+    /// each as [path, contents or null for a folder, date in milliseconds
+    /// since 1970]. Returns the number of files.
     pub fn mount_dir(
         &mut self,
         drive: u8,
         label: &str,
         index: &str,
         fetch: js_sys::Function,
+        scope: &str,
+        saved: js_sys::Array,
     ) -> Result<u32, JsError> {
         let fetch: Fetch = Rc::new(move |path: &str| {
             let data = fetch.call1(&JsValue::NULL, &JsValue::from_str(path)).ok()?;
             data.dyn_ref::<js_sys::Uint8Array>()
                 .map(js_sys::Uint8Array::to_vec)
         });
+        let saved = saved
+            .iter()
+            .filter_map(|entry| {
+                let entry = entry.dyn_into::<js_sys::Array>().ok()?;
+                let name = entry.get(0).as_string()?;
+                let file = entry
+                    .get(1)
+                    .dyn_ref::<js_sys::Uint8Array>()
+                    .map(|data| (data.to_vec(), entry.get(2).as_f64().unwrap_or(0.0)));
+                Some(Kept { name, file })
+            })
+            .collect();
         let count = self
-            .mount_listing(drive, label, index, fetch)
+            .mount_listing(drive, label, index, fetch, scope, saved)
             .map_err(|e| JsError::new(&e))?;
         self.drives_changed(&format!("{} is drive {}:", label, drive_letter(drive)));
         Ok(count as u32)
+    }
+
+    /// The changes to the server directories' drives since the last call,
+    /// for the page to keep: each [scope, key, path, contents, date], the
+    /// key the path in lower case, which the page keeps it by, contents
+    /// and date null for a folder, and path null where the entry is gone.
+    pub fn take_dir_changes(&mut self) -> js_sys::Array {
+        let mut changes = std::mem::take(&mut self.dir_changes);
+        for dir in self.dir_drives.values() {
+            changes.extend(dir.upper.changes().into_iter().map(|c| (dir.scope.clone(), c)));
+        }
+        changes
+            .into_iter()
+            .map(|(scope, change)| {
+                let (name, data, time) = match change.now {
+                    None => (JsValue::NULL, JsValue::NULL, JsValue::NULL),
+                    Some(Kept { name, file: None }) => (name.into(), JsValue::NULL, JsValue::NULL),
+                    Some(Kept { name, file: Some((data, time)) }) => (
+                        name.into(),
+                        js_sys::Uint8Array::from(&data[..]).into(),
+                        time.into(),
+                    ),
+                };
+                js_sys::Array::of5(&scope.into(), &change.key.into(), &name, &data, &time)
+            })
+            .collect()
+    }
+
+    /// Whether the contents of the file at `path` in the index of the
+    /// directory in `drive` are here already: true for no such file or
+    /// drive, which has nothing to fetch.
+    pub fn dir_has(&self, drive: u8, path: &str) -> bool {
+        self.dir_drives.get(&drive).is_none_or(|dir| dir.server.has(path))
+    }
+
+    /// The contents of the file at `path` in the index of the directory
+    /// in `drive`, which the page fetched before a program opened it.
+    /// Returns whether they were taken.
+    pub fn dir_put(&mut self, drive: u8, path: &str, data: Vec<u8>) -> bool {
+        self.dir_drives.get(&drive).is_some_and(|dir| dir.server.put(path, data))
+    }
+
+    /// How many files of the directory in `drive` had to be downloaded
+    /// when a program opened them.
+    pub fn dir_fetched(&self, drive: u8) -> u32 {
+        self.dir_drives.get(&drive).map_or(0, |dir| dir.server.fetched())
     }
 }
 
@@ -1439,7 +1511,8 @@ impl Machine {
     }
 
     /// Mount the files that `index` lists as `drive` (see `mount_dir`),
-    /// each fetched with `fetch` when it is first read. The index is JSON:
+    /// each fetched with `fetch` when it is first read, with the changes
+    /// `saved` over them. The index is JSON:
     ///
     /// ```json
     /// {"files": [{"path": "Saves/Game One.sav", "size": 1234,
@@ -1447,8 +1520,8 @@ impl Machine {
     ///  "dirs": ["Empty Dir"]}
     /// ```
     ///
-    /// Paths are relative, with `/` between names; long names become DOS
-    /// names as `dos_paths` makes them, and stay the long names Windows
+    /// Paths are relative, with `/` between names; long names get DOS
+    /// names as a folder's do on the host, and stay the long names Windows
     /// programs see. `time` is the local time the file was last changed,
     /// which DOS shows. `dirs` lists the directories with no files in
     /// them, which the files' paths don't make. Returns the number of
@@ -1459,6 +1532,8 @@ impl Machine {
         label: &str,
         index: &str,
         fetch: Fetch,
+        scope: &str,
+        saved: Vec<Kept>,
     ) -> Result<usize, String> {
         let index: serde_json::Value =
             serde_json::from_str(index).map_err(|e| format!("The index isn't JSON: {e}"))?;
@@ -1466,8 +1541,7 @@ impl Machine {
             .get("files")
             .and_then(|f| f.as_array())
             .ok_or("The index has no \"files\" list")?;
-        let mut paths = Vec::new();
-        let mut stamps = Vec::new();
+        let mut listed = Vec::new();
         for (i, file) in files.iter().enumerate() {
             let path = file.get("path").and_then(|p| p.as_str());
             let size = file.get("size").and_then(|s| s.as_u64());
@@ -1478,8 +1552,7 @@ impl Machine {
                 .get("time")
                 .and_then(|t| t.as_str())
                 .map_or((0, DOS_EPOCH), dos_stamp);
-            paths.push(path.to_string());
-            stamps.push((size, stamp));
+            listed.push((path.to_string(), size, stamp));
         }
         let dirs: Vec<String> = match index.get("dirs") {
             Some(dirs) => dirs
@@ -1494,42 +1567,32 @@ impl Machine {
                 .collect::<Result<_, _>>()?,
             None => Vec::new(),
         };
-        let count = paths.len();
-        let all: Vec<String> = paths.into_iter().chain(dirs).collect();
-        let dos = Self::dos_paths(all.clone());
-        let mut tree = MemFs::new();
-        for (i, (path, dos)) in all.iter().zip(&dos).enumerate() {
-            if dos.is_empty() {
-                continue;
-            }
-            match stamps.get(i) {
-                Some(&(size, (time, date))) => {
-                    let file = Fetched::new(path, size, time, date, fetch.clone());
-                    tree.insert_node(dos, Node::Fetched(Rc::new(file)));
-                }
-                None => tree.insert_dir(dos),
-            }
-            // Each name that changed keeps its long name, which Windows
-            // programs see.
-            let longs = path
-                .split(['/', '\\'])
-                .filter(|p| !p.is_empty() && *p != "." && *p != "..");
-            let mut at = String::new();
-            for (long, short) in longs.zip(dos.split('\\')) {
-                at = if at.is_empty() {
-                    short.to_string()
-                } else {
-                    format!("{at}\\{short}")
-                };
-                if long != short {
-                    tree.set_long_name(&at, long);
-                }
-            }
-        }
-        self.cpu.bus.disk.mount_memory(drive, tree, label)?;
+        let server = Server::new(listed, dirs, fetch);
+        let count = server.len();
+        let dir = DirDrive::new(scope, server, Upper::restored(saved));
+        let opts = MountOptions {
+            label: Some(label.to_string()),
+            overlay: Some(dir.upper_layer.root().to_path_buf()),
+            share: Some(false),
+            ..MountOptions::default()
+        };
+        self.cpu
+            .bus
+            .mount_drive(drive, dir.lower_layer.root(), opts, true)?;
         self.cpu.bus.sync_drive_bda();
-        self.dir_drives.insert(drive);
+        self.drop_dir(drive);
+        self.dir_drives.insert(drive, dir);
         Ok(count)
+    }
+
+    /// `drive` is no longer a server directory's: its changes not taken
+    /// yet wait for the page's next `take_dir_changes`.
+    fn drop_dir(&mut self, drive: u8) {
+        if let Some(dir) = self.dir_drives.remove(&drive) {
+            let changes = dir.upper.changes();
+            self.dir_changes
+                .extend(changes.into_iter().map(|c| (dir.scope.clone(), c)));
+        }
     }
 
     /// Hand `action` the settings window, and the machine as its host.
@@ -2883,7 +2946,7 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         let index = r#"{"files": [{"path": "GO.BAT", "size": 2}]}"#;
         assert_eq!(
-            m.mount_listing(3, "GAMES", index, Rc::new(|_: &str| None)),
+            m.mount_listing(3, "GAMES", index, Rc::new(|_: &str| None), "s", vec![]),
             Ok(1)
         );
         let paths = vec!["DISK1.IMG".to_string()];
@@ -3013,7 +3076,8 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         // JMP $
-        m.put_file("LOOP.COM", &[0xEB, 0xFE], 0, 0x21).unwrap();
+        m.put_file("LOOP.COM", "LOOP.COM", &[0xEB, 0xFE], 0, 0x21)
+            .unwrap();
         m.boot(vec![], vec![]);
         assert_eq!(m.program(), "", "at the prompt");
         m.type_text("loop\r\n");
@@ -3082,6 +3146,20 @@ mod tests {
         m.put_file(
             "GAME\\SETUP.CFG",
             "game/setup.cfg",
+            b"sound=sb",
+            0x5a21,
+            0x5b34,
+        )
+        .unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("\\GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("GAME"), None, "a directory isn't a file");
+        assert_eq!(m.file_stamp("GAME\\MISSING.CFG"), None);
+        assert_eq!(m.file_stamp("NODIR\\SETUP.CFG"), None);
+
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
             b"sound=gus,irq=5",
             0x6000,
             0x5b35,
@@ -3120,12 +3198,10 @@ mod tests {
         assert_eq!(odd.long_name, None);
     }
 
-    /// A server directory's index (`?dir=`) becomes a read-only drive whose
-    /// DOS names are the ones `dos_paths` gives, with each file's size and
-    /// date from the index, and its contents fetched by their index path
-    /// when a program opens it.
-    #[test]
-    fn a_server_directory_is_a_drive() {
+
+    /// The fetch of a test's server directory: each file's contents are
+    /// `<path>`, and the paths asked for are counted.
+    fn test_fetch() -> (Fetch, Rc<RefCell<Vec<String>>>) {
         let fetched = Rc::new(RefCell::new(Vec::<String>::new()));
         let fetch: Fetch = {
             let fetched = fetched.clone();
@@ -3134,16 +3210,38 @@ mod tests {
                 Some(format!("<{path}>").into_bytes())
             })
         };
-        let index = r#"{"files": [
-            {"path": "PQ3/SIERRA.EXE", "size": 16, "time": "1993-05-12T14:30:08"},
-            {"path": "PQ3/Read me first.txt", "size": 25, "time": "2001-02-03 04:05"},
-            {"path": "GO.BAT", "size": 8}],
-            "dirs": ["PQ3/Saved Games"]}"#;
+        (fetch, fetched)
+    }
+
+    const TEST_INDEX: &str = r#"{"files": [
+        {"path": "PQ3/SIERRA.EXE", "size": 16, "time": "1993-05-12T14:30:08"},
+        {"path": "PQ3/Read me first.txt", "size": 25, "time": "2001-02-03 04:05"},
+        {"path": "GO.BAT", "size": 8}],
+        "dirs": ["PQ3/Saved Games"]}"#;
+
+    /// A server directory's index (`?dir=`) becomes a drive whose DOS
+    /// names are those a host folder's long names get, with each file's
+    /// size and date from the index, and its contents fetched by their
+    /// index path when a program opens it, or not at all when the page
+    /// fetched them before.
+    #[test]
+    fn a_server_directory_is_a_drive() {
+        let (fetch, fetched) = test_fetch();
         let mut m = Machine::new("", vec![], vec![]);
-        assert_eq!(m.mount_listing(3, "PQ3", index, fetch), Ok(3));
+        assert_eq!(
+            m.mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", vec![]),
+            Ok(3)
+        );
         assert!(
-            m.mount_listing(4, "X", r#"{"dirs": []}"#, Rc::new(|_: &str| None))
+            m.mount_listing(4, "X", r#"{"dirs": []}"#, Rc::new(|_: &str| None), "s", vec![])
                 .is_err()
+        );
+        assert!(!m.dir_has(3, "PQ3/SIERRA.EXE"));
+        assert!(m.dir_put(3, "PQ3/SIERRA.EXE", b"prefetched".to_vec()));
+        assert!(m.dir_has(3, "PQ3/SIERRA.EXE"));
+        assert!(
+            !m.dir_put(3, "PQ3/SIERRA.EXE", b"again".to_vec()),
+            "the first contents stay"
         );
         let disk = &mut m.cpu.bus.disk;
         let listed: Vec<_> = disk
@@ -3163,11 +3261,11 @@ mod tests {
                     (4 << 11) | (5 << 5),
                     (21 << 9) | (2 << 5) | 3
                 ),
-                // Directories have the date of drives held in memory.
                 entry("SAVEDG~1", 0, 0, 0x5021),
+                // The contents fetched already, with their size.
                 entry(
                     "SIERRA.EXE",
-                    16,
+                    10,
                     (14 << 11) | (30 << 5) | 4,
                     (13 << 9) | (5 << 5) | 12
                 ),
@@ -3180,13 +3278,99 @@ mod tests {
         );
         let h = disk.open_file(r"D:\PQ3\README~1.TXT", 0, 0x1000).unwrap();
         assert_eq!(disk.read_file(h, 64).unwrap(), b"<PQ3/Read me first.txt>");
+        let h = disk.open_file(r"D:\PQ3\SIERRA.EXE", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"prefetched");
         assert_eq!(*fetched.borrow(), ["PQ3/Read me first.txt"]);
         assert!(disk.is_directory(r"D:\PQ3\SAVEDG~1"));
-        assert_eq!(
-            disk.open_file(r"D:\GO.BAT", 1, 0x1000),
-            Err(0x05),
-            "read-only"
-        );
+        assert_eq!(m.dir_fetched(3), 1);
+    }
+
+    /// What a program writes on a server directory's drive goes over the
+    /// server's files, and the page gets it to keep: a file made, one
+    /// changed (copied up first), a folder made, a file deleted below
+    /// (by the list of deleted names) and one renamed. A new visit that
+    /// mounts the drive with what the page kept sees the same files, and
+    /// has nothing new to keep.
+    #[test]
+    fn a_server_directorys_changes_are_kept() {
+        let (fetch, _) = test_fetch();
+        let mut m = Machine::new("", vec![], vec![]);
+        m.mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", vec![])
+            .unwrap();
+        let disk = &mut m.cpu.bus.disk;
+        let h = disk.create_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0x1000).unwrap();
+        disk.write_file(h, b"level 3").unwrap();
+        disk.close_file(h);
+        let h = disk.open_file(r"D:\GO.BAT", 2, 0x1000).unwrap();
+        disk.write_file(h, b"!").unwrap();
+        disk.close_file(h);
+        disk.create_directory(r"D:\NEW").unwrap();
+        disk.delete_file(r"D:\PQ3\README~1.TXT").unwrap();
+        disk.rename_file(r"D:\PQ3\SIERRA.EXE", r"D:\PQ3\GAME.EXE").unwrap();
+
+        let mut kept = BTreeMap::new();
+        let take = |m: &mut Machine, kept: &mut BTreeMap<String, Kept>| {
+            let changes: Vec<_> = std::mem::take(&mut m.dir_changes)
+                .into_iter()
+                .chain(m.dir_drives.values().flat_map(|d| {
+                    d.upper.changes().into_iter().map(|c| (d.scope.clone(), c))
+                }))
+                .collect();
+            for (scope, change) in &changes {
+                assert_eq!(scope, "http://x/pq3/");
+                match &change.now {
+                    Some(saved) => kept.insert(change.key.clone(), saved.clone()),
+                    None => kept.remove(&change.key),
+                };
+            }
+            changes.len()
+        };
+        assert!(take(&mut m, &mut kept) > 0);
+        assert_eq!(take(&mut m, &mut kept), 0, "nothing changed since");
+        let file = |kept: &BTreeMap<String, Kept>, key: &str| {
+            kept.get(key)
+                .and_then(|saved| saved.file.as_ref())
+                .map(|(data, _)| data.clone())
+        };
+        assert_eq!(file(&kept, "pq3/saved games/save1.sav").as_deref(), Some(&b"level 3"[..]));
+        assert_eq!(file(&kept, "go.bat").as_deref(), Some(&b"!GO.BAT>"[..]));
+        assert_eq!(file(&kept, "pq3/game.exe").as_deref(), Some(&b"<PQ3/SIERRA.EXE>"[..]));
+        assert!(kept.get("new").is_some_and(|saved| saved.file.is_none()));
+        let deleted = String::from_utf8(file(&kept, ".rust-dos-deleted").unwrap()).unwrap();
+        let mut deleted: Vec<&str> = deleted.lines().collect();
+        deleted.sort();
+        assert_eq!(deleted, ["PQ3/Read me first.txt", "PQ3/SIERRA.EXE"]);
+
+        // Ejecting the drive leaves its last changes for the page.
+        let disk = &mut m.cpu.bus.disk;
+        let h = disk.create_file(r"D:\LAST.TXT", 0x1000).unwrap();
+        disk.close_file(h);
+        m.unmount(3).unwrap();
+        assert_eq!(take(&mut m, &mut kept), 1);
+        assert!(kept.contains_key("last.txt"));
+
+        let (fetch, _) = test_fetch();
+        let mut again = Machine::new("", vec![], vec![]);
+        let saved = kept.values().cloned().collect();
+        again
+            .mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", saved)
+            .unwrap();
+        assert_eq!(take(&mut again, &mut kept), 0, "what was kept is kept already");
+        let disk = &mut again.cpu.bus.disk;
+        let names = |disk: &mut rust_dos::disk::DiskController, pattern: &str| -> Vec<String> {
+            disk.list_directory(pattern, 0x16)
+                .unwrap()
+                .into_iter()
+                .map(|e| e.filename)
+                .filter(|name| !name.starts_with('.'))
+                .collect()
+        };
+        assert_eq!(names(disk, r"D:\*.*"), ["GO.BAT", "LAST.TXT", "NEW", "PQ3"]);
+        assert_eq!(names(disk, r"D:\PQ3\*.*"), ["GAME.EXE", "SAVEDG~1"]);
+        let h = disk.open_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"level 3");
+        let h = disk.open_file(r"D:\GO.BAT", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"!GO.BAT>");
     }
 
     #[test]
