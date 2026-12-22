@@ -1730,9 +1730,18 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         })
         .filter(|&e| e != 0)
         .collect();
+    // A film that covered the screen had the mouse pointer hidden.
+    let covered = state(cpu).objects.iter().any(|o| {
+        o.pid == pid
+            && matches!(&o.kind, Kind::Graph { g }
+                if g.full_screen.as_ref().is_some_and(|s| s.on))
+    });
     state(cpu).objects.retain(|o| o.pid != pid);
     for e in events {
         super::object::objects(cpu).release(e);
+    }
+    if covered {
+        graph::show_pointer(cpu);
     }
 }
 

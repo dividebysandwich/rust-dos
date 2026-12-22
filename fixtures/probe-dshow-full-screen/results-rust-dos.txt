@@ -29,7 +29,7 @@ A: owner, AutoShow off, full-screen on, Run; hidden and released at the end
     pointer shown=1 any=0 arrow=0
     top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
-    messages 20 200
+    messages 200
   completed with event 1
   completed: active ours foreground ours at the middle ours screen 640x480
     FullScreenMode -1 (0) Visible 9 (8004023B) AutoShow 9 (8004023B) style 00000000
@@ -52,11 +52,11 @@ A: owner, AutoShow off, full-screen on, Run; hidden and released at the end
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     messages
   released, before the queue is emptied: active main foreground main at the middle main screen 640x480
-    pointer shown=1 any=0 arrow=0
+    pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     messages 46 85 14 47 86 6(1) 7
   released, queue emptied: active main foreground main at the middle main screen 640x480
-    pointer shown=1 any=0 arrow=0
+    pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     messages 84 20 200 F
 B: owner, AutoShow on, full-screen on, Run, full-screen off
@@ -78,7 +78,7 @@ B: owner, AutoShow on, full-screen on, Run, full-screen off
     pointer shown=1 any=0 arrow=0
     top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
-    messages 20 200
+    messages 200
   put_FullScreenMode(0) 0
   full-screen off: active main foreground main at the middle ours screen 640x480
     FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
@@ -121,7 +121,7 @@ C: owner, AutoShow off, Run, then full-screen on and off
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     child VideoRenderer style 56000000 ex 00000100 rect 66,85,394,352
-    messages 20 200 46 85 14 47 86 6(1) 7
+    messages 200 46 85 14 47 86 6(1) 7
   released, before the queue is emptied: active main foreground main at the middle main screen 640x480
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
@@ -304,7 +304,7 @@ H: owner and message drain, full-screen on, Run, every method, messages, off
     IVideoWindow_IsCursorHidden(video, &a) 8004023B
       hidden 9
     IBasicVideo_get_VideoWidth(basic, &a) 0
-    IBasicVideo_GetVideoSize(basic, &a, &b) 8004023B
+    IBasicVideo_GetVideoSize(basic, &a, &b) 0
     IBasicVideo_put_DestinationWidth(basic, 100) 0
     IBasicVideo_get_DestinationWidth(basic, &a) 0
     IBasicVideo_SetDestinationPosition(basic, 0, 0, 100, 100) 0
@@ -319,7 +319,7 @@ H: owner and message drain, full-screen on, Run, every method, messages, off
     pointer shown=1 any=0 arrow=0
     top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
-    messages 86 6(0) 8 20 200 20 200 40D
+    messages 86 6(0) 8 200 200 40D
     posted 100: 100(11,20003)
     posted 101: 101(11,20003)
     posted 102: 102(11,20003)
@@ -328,40 +328,40 @@ H: owner and message drain, full-screen on, Run, every method, messages, off
     posted 105: 105(11,20003)
     posted 106: 106(11,20003)
     posted 107: 107(11,20003)
-    posted 200: 20(404,2000001) 200(11,20003)
-    posted 201: 21(404,2010001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2010001) 201(11,20003) F(0,0)
-    posted 202: 20(404,2020001) 202(11,20003)
-    posted 203: 20(404,2030001) 203(11,20003)
-    posted 204: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2040001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2040001) 204(11,20003) F(0,0)
-    posted 205: 20(404,2050001) 205(11,20003) 7B(404,150003)
-    posted 206: 20(404,2060001) 206(11,20003)
-    posted 207: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2070001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2070001) 207(11,20003) F(0,0)
-    posted 208: 20(404,2080001) 208(11,20003)
-    posted 209: 20(404,2090001) 209(11,20003)
+    posted 200: 200(11,20003)
+    posted 201: 201(11,20003)
+    posted 202: 202(11,20003)
+    posted 203: 203(11,20003)
+    posted 204: 204(11,20003)
+    posted 205: 205(11,20003) 7B(404,150003)
+    posted 206: 206(11,20003)
+    posted 207: 207(11,20003)
+    posted 208: 208(11,20003)
+    posted 209: 209(11,20003)
     posted 20A:
-    posted A0: 20(404,2000001) A0(1,20003)
-    posted A1: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2010001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2010001) A1(1,20003) F(0,0)
-    posted A2: 20(404,2020001) A2(1,20003)
-    posted A3: 20(404,2030001) A3(1,20003)
-    posted A4: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2040001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2040001) A4(1,20003) F(0,0)
-    posted A5: 20(404,2050001) A5(1,20003)
-    posted A6: 20(404,2060001) A6(1,20003)
-    posted A7: 86(0,424) 6(0,424)(0) 8(424,0) 21(404,2070001) 46(0,51FD20) 85(1,0) 14(1A8,0) 47(0,51FD20) 86(1,424) 6(2,424)(2) 7(424,0) 20(404,2070001) A7(1,20003) F(0,0)
-    posted A8: 20(404,2080001) A8(1,20003)
-    posted A9: 20(404,2090001) A9(1,20003)
+    posted A0: A0(1,20003)
+    posted A1: A1(1,20003)
+    posted A2: A2(1,20003)
+    posted A3: A3(1,20003)
+    posted A4: A4(1,20003)
+    posted A5: A5(1,20003)
+    posted A6: A6(1,20003)
+    posted A7: A7(1,20003)
+    posted A8: A8(1,20003)
+    posted A9: A9(1,20003)
     posted 21:
     posted 111:
     posted 113:
     posted 463:
     posted key A: 100(41,1E0001) 102(61,1E0001) 102(61,1E0001) 101(41,C01E0001)
-    sent 101: 101(11,20003)
+    sent 101:
   put_FullScreenMode(0) 0
   full-screen off: active main foreground main at the middle ours screen 640x480
     FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     child VideoRenderer style 56000000 ex 00000100 rect 44,63,372,330
-    messages
+    messages 46 85 14 47 86 6(1) 7
   released, before the queue is emptied: active main foreground main at the middle main screen 640x480
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
@@ -369,7 +369,7 @@ H: owner and message drain, full-screen on, Run, every method, messages, off
   released, queue emptied: active main foreground main at the middle main screen 640x480
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
-    messages 84 20 200 F
+    messages 84 20 200 84 20 200 F
 I: owner, no message drain, full-screen on, Run, messages
   RenderFile 0
   put_Owner 0
@@ -411,11 +411,11 @@ I: owner, no message drain, full-screen on, Run, messages
     posted key A:
     sent 101:
   released, before the queue is emptied: active main foreground main at the middle main screen 640x480
-    pointer shown=1 any=0 arrow=0
+    pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     messages 46 85 14 47 86 6(1) 7
   released, queue emptied: active main foreground main at the middle main screen 640x480
-    pointer shown=1 any=0 arrow=0
+    pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     messages 84 20 200 F
 J: owner and message drain, not full-screen, Run, messages
@@ -430,7 +430,7 @@ J: owner and message drain, not full-screen, Run, messages
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     child VideoRenderer style 56000000 ex 00000100 rect 88,107,416,374
-    messages 20 20 200
+    messages 20 200
     posted 100: 100(11,20003)
     posted 101: 101(11,20003)
     posted 102: 102(11,20003)
@@ -439,33 +439,33 @@ J: owner and message drain, not full-screen, Run, messages
     posted 105: 105(11,20003)
     posted 106: 106(11,20003)
     posted 107: 107(11,20003)
-    posted 200: 20(42C,2000001) 20(404,2000001) 200(11,20003)
-    posted 201: 20(42C,2010001) 20(404,2010001) 201(11,20003)
-    posted 202: 20(42C,2020001) 20(404,2020001) 202(11,20003)
-    posted 203: 20(42C,2030001) 20(404,2030001) 203(11,20003)
-    posted 204: 20(42C,2040001) 20(404,2040001) 204(11,20003)
-    posted 205: 20(42C,2050001) 20(404,2050001) 205(11,20003) 7B(404,150003)
-    posted 206: 20(42C,2060001) 20(404,2060001) 206(11,20003)
-    posted 207: 20(42C,2070001) 20(404,2070001) 207(11,20003)
-    posted 208: 20(42C,2080001) 20(404,2080001) 208(11,20003)
-    posted 209: 20(42C,2090001) 20(404,2090001) 209(11,20003)
+    posted 200: 200(11,20003)
+    posted 201: 201(11,20003)
+    posted 202: 202(11,20003)
+    posted 203: 203(11,20003)
+    posted 204: 204(11,20003)
+    posted 205: 205(11,20003) 7B(404,150003)
+    posted 206: 206(11,20003)
+    posted 207: 207(11,20003)
+    posted 208: 208(11,20003)
+    posted 209: 209(11,20003)
     posted 20A:
-    posted A0: 20(42C,2000001) 20(404,2000001) A0(1,20003) 40D(0,0)
-    posted A1: 20(42C,2010001) 20(404,2010001) A1(1,20003)
-    posted A2: 20(42C,2020001) 20(404,2020001) A2(1,20003)
-    posted A3: 20(42C,2030001) 20(404,2030001) A3(1,20003)
-    posted A4: 20(42C,2040001) 20(404,2040001) A4(1,20003)
-    posted A5: 20(42C,2050001) 20(404,2050001) A5(1,20003)
-    posted A6: 20(42C,2060001) 20(404,2060001) A6(1,20003)
-    posted A7: 20(42C,2070001) 20(404,2070001) A7(1,20003)
-    posted A8: 20(42C,2080001) 20(404,2080001) A8(1,20003)
-    posted A9: 20(42C,2090001) 20(404,2090001) A9(1,20003)
+    posted A0: A0(1,20003) 40D(0,0)
+    posted A1: A1(1,20003)
+    posted A2: A2(1,20003)
+    posted A3: A3(1,20003)
+    posted A4: A4(1,20003)
+    posted A5: A5(1,20003)
+    posted A6: A6(1,20003)
+    posted A7: A7(1,20003)
+    posted A8: A8(1,20003)
+    posted A9: A9(1,20003)
     posted 21: 21(1,20003)
     posted 111:
     posted 113:
     posted 463:
     posted key A: 100(41,1E0001) 102(61,1E0001) 102(61,1E0001) 101(41,C01E0001)
-    sent 101: 101(11,20003)
+    sent 101:
   released, before the queue is emptied: active main foreground main at the middle main screen 640x480
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
@@ -500,7 +500,7 @@ K: as A, with the program's window active first, off at the end
     pointer shown=1 any=0 arrow=0
     top shown VideoRenderer style 94000000 ex 00000100 rect 0,0,640,480
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
-    messages 20 200
+    messages 200
   put_FullScreenMode(0) 0
   full-screen off: active main foreground main at the middle ours screen 640x480
     FullScreenMode 0 (0) Visible -1 (0) AutoShow 0 (0) style 56000000
@@ -516,4 +516,112 @@ K: as A, with the program's window active first, off at the end
     pointer shown=1 any=1 arrow=1
     top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
     messages 84 20 200 84 20 200 F
+L: no owner, Run, the film's window told to close
+  RenderFile 0
+  Run 0
+  WM_CLOSE posted, the window is there: 1
+    event 2 (0, 0)
+    GetState 0 state 2
+  closed: active main foreground main at the middle main screen 640x480
+    FullScreenMode 0 (0) Visible 0 (0) AutoShow -1 (0) style 04CF0000
+    pointer shown=1 any=1 arrow=1
+    top hidden VideoRenderer style 04CF0000 ex 00000100 rect 0,0,328,267
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F 85 14
+  put_FullScreenMode(0) 1
+  full-screen off: active main foreground main at the middle main screen 640x480
+    FullScreenMode 0 (0) Visible 0 (0) AutoShow -1 (0) style 04CF0000
+    pointer shown=1 any=1 arrow=1
+    top hidden VideoRenderer style 04CF0000 ex 00000100 rect 0,0,328,267
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+M: no owner, full-screen on, Run, the film's window told to close
+  RenderFile 0
+  put_FullScreenMode(-1) 0
+  Run 0
+  WM_CLOSE posted, the window is there: 1
+    event 2 (0, 0)
+    event 12 (0, 0)
+    GetState 0 state 2
+  closed: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 22,22,350,289
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 86 6(0) 8 F 85 14
+  put_FullScreenMode(0) 1
+  full-screen off: active ours foreground ours at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 14CF0000
+    pointer shown=1 any=1 arrow=1
+    top shown VideoRenderer style 14CF0000 ex 00000100 rect 22,22,350,289
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+N: owner and message drain, full-screen on, Run, the film's window told to close
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  put_FullScreenMode(-1) 0
+  Run 0
+  WM_CLOSE posted, the window is there: 1
+    event 2 (0, 0)
+    event 12 (0, 0)
+    GetState 0 state 2
+  closed: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 44,63,372,330
+    messages 86 6(0) 8 200 46 85 14 47 86 6(1) 7 40D 40D 84 20 200 20 200 F 14
+  put_FullScreenMode(0) 1
+  full-screen off: active main foreground main at the middle ours screen 640x480
+    FullScreenMode 0 (0) Visible -1 (0) AutoShow -1 (0) style 56000000
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    child VideoRenderer style 56000000 ex 00000100 rect 44,63,372,330
+    messages
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 210 14
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
+O: owner and message drain, full-screen on, Run, a loop that takes only main's messages
+  RenderFile 0
+  put_Owner 0
+  put_WindowStyle 0
+  put_MessageDrain 0
+  SetNotifyWindow 0
+  put_FullScreenMode(-1) 0
+  Run 0
+    took 100, key state 0
+    took 201, key state 0
+    main got 100 102 101 201 202 102
+  released, before the queue is emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 46 85 14 47 86 6(1) 7
+  released, queue emptied: active main foreground main at the middle main screen 640x480
+    pointer shown=1 any=1 arrow=1
+    top shown DsFull style 15CF0000 ex 00000100 rect -4,-4,644,484
+    messages 84 20 200 F
 done

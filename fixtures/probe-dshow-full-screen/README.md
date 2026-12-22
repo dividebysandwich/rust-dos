@@ -33,6 +33,11 @@ program's. A value of 9 is one that the method didn't write.
 - J: the messages of H with a drain, not full-screen.
 - K: as A, with the program's window made active first, and the mode
   turned off at the end.
+- L, M, N: a WM_CLOSE, such as Alt+F4's, posted to the video window: not
+  full-screen, full-screen, and full-screen with an owner and a drain.
+- O: a key and a click of the devices (`keybd_event`, `mouse_event`)
+  while the mode is on, for a program whose loop asks PeekMessage for its
+  own window's messages only.
 
 ## What Windows 98 SE does
 
@@ -65,13 +70,20 @@ in 86Box, run by `tools/guest_probe.py`:
   translates WM_KEYDOWN and passes both on, and the program's loop
   translates the WM_KEYDOWN again.
 - Without a drain nothing is passed on (I).
+- The keys and clicks also reach the drain when the program's loop takes
+  only its own window's messages, and GetKeyState doesn't see them (O).
+- WM_CLOSE doesn't destroy the video window or stop the graph, and queues
+  EC_USERABORT. Not full-screen, it hides the window (L). Full-screen, it
+  ends the mode as `put_FullScreenMode(OAFALSE)` does, with
+  EC_FULLSCREEN_LOST after EC_USERABORT, and leaves the window shown (M,
+  N).
 
 ## What rust-dos does
 
-`results-rust-dos-main.txt` is main at 9ffda7a30: the window stays hidden
-with AutoShow off, every method works, the drain gets nothing and the
-pointer stays. `results-rust-dos.txt` is the build with the fix. What
-still differs:
+`results-rust-dos-main.txt` is main at 9ffda7a30 (cases A to K): the
+window stays hidden with AutoShow off, every method works, the drain
+gets nothing and the pointer stays. `results-rust-dos.txt` is the build
+with the fix. What still differs:
 
 - The program's window gets no WM_ACTIVATEAPP when the mode is turned on
   or off (K). On Windows the video window belongs to a thread of
@@ -83,6 +95,13 @@ still differs:
   where Windows shows 0 while it is a child or full-screen.
 - With the pointer hidden, GetCursorInfo gives no cursor in both, and
   flags of 0 on Windows but CURSOR_SHOWING in rust-dos.
+- The style of a video window without an owner is 14CF0000h, where
+  Windows has WS_CLIPCHILDREN too, 16CF0000h (D to G).
+- With the video window in the program's (J), a WM_MOUSEACTIVATE posted
+  to it reaches the program's window, and a WM_MOUSEWHEEL doesn't. On
+  Windows the wheel does and WM_MOUSEACTIVATE doesn't.
+- After the release in O, Windows' log has no pointer, where it has one
+  after the release in A. rust-dos shows the arrow in both.
 - The window at the start: in this run Windows' welcome window was in
   front of the program's.
 

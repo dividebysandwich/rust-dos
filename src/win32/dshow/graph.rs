@@ -63,6 +63,8 @@ use filter::{STATE_PAUSED, STATE_RUNNING, STATE_STOPPED};
 pub const EC_COMPLETE: u32 = 0x01;
 const EC_USERABORT: u32 = 0x02;
 const EC_ERRORABORT: u32 = 0x03;
+/// Full-screen mode ended without the program asking for it.
+const EC_FULLSCREEN_LOST: u32 = 0x12;
 
 /// IMediaEventEx's flag that stops the notifications.
 const AM_MEDIAEVENT_NONOTIFY: u32 = 0x01;
@@ -105,9 +107,6 @@ const HWND_TOP: u32 = 0;
 const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const SWP_SHOWWINDOW: u32 = 0x0040;
-
-/// The standard arrow's resource ID.
-const IDC_ARROW: u32 = 32512;
 
 /// ShowWindow's commands.
 const SW_HIDE: u32 = 0;
@@ -228,13 +227,30 @@ pub fn new(cpu: &mut Cpu) -> u32 {
 /// The graph `id` goes: its device closes, its event too, and its link
 /// and clock are let go.
 pub fn close(cpu: &mut Cpu, id: u32) {
-    if let Some(i) = mci::graph_device(cpu, id) {
-        mci::close_device(cpu, i);
-    }
+    close_player(cpu, id);
     filter::forget(cpu, id);
     super::renderer::forget(cpu, id);
     let event = graph(cpu, id).map_or((0, 0), |g| std::mem::take(&mut g.event));
     super::free_event(cpu, event);
+}
+
+/// The device the graph `id` plays through closes, if it has one, and
+/// full-screen mode ends with the renderer's window.
+pub(super) fn close_player(cpu: &mut Cpu, id: u32) {
+    if let Some(i) = mci::graph_device(cpu, id) {
+        mci::close_device(cpu, i);
+    }
+    let mode = graph(cpu, id).and_then(|g| g.full_screen.take());
+    if mode.is_some_and(|s| s.on) {
+        show_pointer(cpu);
+    }
+}
+
+/// Full-screen mode, which hid the mouse pointer, ended: the arrow
+/// shows, until a window under it sets another cursor.
+pub(super) fn show_pointer(cpu: &mut Cpu) {
+    let arrow = user32::resource::system_cursor(cpu, user32::resource::IDC_ARROW);
+    user32::cursor::set(cpu, arrow);
 }
 
 /// IUnknown::Release of the graph `id`'s last reference: the video
@@ -252,23 +268,11 @@ pub fn close(cpu: &mut Cpu, id: u32) {
 /// window gone.
 pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let window = mci::graph_device(cpu, id).map_or(0, |i| own(cpu, i));
-    let pointer = if covers_screen(cpu, id) {
-        call(cpu, "LoadCursorA", &[0, IDC_ARROW], &[]).map(Some)
-    } else {
-        Ok(None)
-    };
-    let Ok(pointer) = pointer else {
-        return video::make_call(cpu);
-    };
     if window != 0
         && user32::user(cpu).is_window(window)
         && call(cpu, "DestroyWindow", &[window], &[]).is_err()
     {
         return video::make_call(cpu);
-    }
-    // Full-screen mode had hidden it.
-    if let Some(arrow) = pointer {
-        user32::cursor::set(cpu, arrow);
     }
     video::command_done(cpu);
     if filter::has_filters(cpu, id) {
@@ -416,9 +420,8 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
 /// graph's for it, without a window when its pictures go to a filter of
 /// the program's, else with its window hidden.
 pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u32> {
-    if let Some(i) = mci::graph_device(cpu, id) {
-        mci::close_device(cpu, i);
-    }
+    // The new renderer's window starts outside full-screen mode.
+    close_player(cpu, id);
     let mut p = Parms {
         open_type: "MPEGVideo".to_string(),
         element: path.clone(),
@@ -443,10 +446,8 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     if let Some(g) = graph(cpu, id) {
         g.file = path;
         g.complete_taken = false;
-        // The new renderer's window starts outside full-screen mode, and
         // frame_format resets so a subsequent audio-only file does not
         // inherit TIME_FORMAT_FRAME.
-        g.full_screen = None;
         *g.frame_format = false;
     }
     super::renderer::shown_again(cpu, id);
@@ -1783,11 +1784,13 @@ pub fn put_message_drain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
-/// Whether the message, which came to the window `hwnd` from its queue,
-/// goes to the message drain of the graph `id`: a renderer's window
-/// posts these there and does nothing with them itself, full-screen or
-/// not (Windows 98 SE, cases H, I and J of
-/// fixtures/probe-dshow-full-screen).
+/// Whether the message `args` that a renderer's window got goes to the
+/// message drain of its graph `id`: the window posts these there and does
+/// nothing with them itself, full-screen or not (Windows 98 SE, cases H,
+/// I and J of fixtures/probe-dshow-full-screen). A message the program
+/// sends with SendMessage stays with the window. The window is on the
+/// program's thread here, where InSendMessage is false for such a
+/// message, so only what DispatchMessageA delivers goes to the drain.
 pub fn drained(cpu: &mut Cpu, id: u32, args: &[u32]) -> bool {
     use user32::message as m;
     let msg = args[1];
@@ -1798,7 +1801,7 @@ pub fn drained(cpu: &mut Cpu, id: u32, args: &[u32]) -> bool {
             | m::WM_NCMOUSEMOVE..=WM_NCMBUTTONDBLCLK
     );
     let drain = graph(cpu, id).map_or(0, |g| g.drain);
-    if !input || drain == 0 || m::in_send_message(cpu, &[]) == Some(1) {
+    if !input || drain == 0 || !m::dispatching(cpu) {
         return false;
     }
     m::post_message(cpu, &[drain, msg, args[2], args[3]]);
@@ -1842,6 +1845,22 @@ fn full_screen(cpu: &mut Cpu, id: u32) -> Option<FullScreen> {
 /// Whether the graph's video covers the screen in full-screen mode.
 pub fn covers_screen(cpu: &mut Cpu, id: u32) -> bool {
     full_screen(cpu, id).is_some_and(|s| s.on)
+}
+
+/// The message drain of the graph whose renderer's window is `hwnd`,
+/// when its video covers the screen; 0 otherwise.
+pub fn covering_drain(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    let ours = |o: &super::Object| match &o.kind {
+        Kind::Graph { g } if g.full_screen.as_ref().is_some_and(|s| s.on) => Some((o.id, g.drain)),
+        _ => None,
+    };
+    let covering: Vec<_> = super::state(cpu).objects.iter().filter_map(ours).collect();
+    for (id, drain) in covering {
+        if mci::graph_device(cpu, id).is_some_and(|i| own(cpu, i) == hwnd) {
+            return drain;
+        }
+    }
+    0
 }
 
 /// IVideoWindow::put_FullScreenMode(this, on): the renderer's window
@@ -1907,22 +1926,55 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(s) = saved else {
                 return Ok(S_FALSE);
             };
-            let style = (s.style & !WS_VISIBLE) | shown;
-            call(cpu, "SetWindowLongA", &[own, GWL_STYLE, style], &[])?;
-            if s.owner != 0 {
-                call(cpu, "SetParent", &[own, s.owner], &[])?;
-            }
-            let [x, y, w, h] = s.rect.map(|v| v as u32);
-            let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW;
-            call(cpu, "SetWindowPos", &[own, 0, x, y, w, h, flags], &[])?;
-            mci::device(cpu, i).video.dest = s.dest;
-            let arrow = call(cpu, "LoadCursorA", &[0, IDC_ARROW], &[])?;
-            user32::cursor::set(cpu, arrow);
-            if let Some(g) = graph(cpu, id) {
-                g.full_screen = None;
-            }
+            give_back(cpu, (id, i), own, &s)?;
         }
         Ok(S_OK)
+    })
+}
+
+/// Full-screen mode ends: the renderer's window `own` of the graph and
+/// device `from` gets back what `s` kept.
+fn give_back(cpu: &mut Cpu, from: (u32, usize), own: u32, s: &FullScreen) -> Result<(), u32> {
+    let style = user32::user(cpu).window(own).map_or(0, |w| w.style);
+    let style = (s.style & !WS_VISIBLE) | (style & WS_VISIBLE);
+    call(cpu, "SetWindowLongA", &[own, GWL_STYLE, style], &[])?;
+    if s.owner != 0 {
+        call(cpu, "SetParent", &[own, s.owner], &[])?;
+    }
+    let [x, y, w, h] = s.rect.map(|v| v as u32);
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+    call(cpu, "SetWindowPos", &[own, 0, x, y, w, h, flags], &[])?;
+    let (id, i) = from;
+    mci::device(cpu, i).video.dest = s.dest;
+    if let Some(g) = graph(cpu, id) {
+        g.full_screen = None;
+    }
+    show_pointer(cpu);
+    Ok(())
+}
+
+/// WM_CLOSE came to the renderer's window of the graph `id`, such as
+/// Alt+F4's: the window stays, the graph goes on, and EC_USERABORT tells
+/// the program. Full-screen mode ends, with EC_FULLSCREEN_LOST too;
+/// otherwise the window is hidden. So Windows 98 SE does it (cases L, M
+/// and N of fixtures/probe-dshow-full-screen).
+pub fn close_asked(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    with_calls(cpu, |cpu| {
+        let Some(i) = mci::graph_device(cpu, id) else {
+            return Ok(0);
+        };
+        let own = own(cpu, i);
+        let covered = full_screen(cpu, id);
+        if let Some(s) = &covered {
+            give_back(cpu, (id, i), own, s)?;
+        } else {
+            call(cpu, "ShowWindow", &[own, SW_HIDE], &[])?;
+        }
+        queue(cpu, id, EC_USERABORT, 0, 0);
+        if covered.is_some() {
+            queue(cpu, id, EC_FULLSCREEN_LOST, 0, 0);
+        }
+        Ok(0)
     })
 }
 
@@ -1949,6 +2001,12 @@ pub fn notify_owner_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// width, height): the picture's own size.
 pub fn get_ideal_image_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, _, m) = hr!(windowed(cpu, args[0]));
+    put_size(cpu, args, &m)
+}
+
+/// Write the size of the pictures of `m` to the places of `args` after
+/// the interface: width, height.
+fn put_size(cpu: &mut Cpu, args: &[u32], m: &Media) -> Option<u32> {
     hr!(put32(cpu, args[1], m.width));
     hr!(put32(cpu, args[2], m.height));
     Some(S_OK)
@@ -2003,9 +2061,11 @@ pub fn get_video_height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put32(cpu, args[1], m.height).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IBasicVideo::GetVideoSize(this, width, height).
+/// IBasicVideo::GetVideoSize(this, width, height). Full-screen mode
+/// doesn't refuse it, as it does GetMinIdealImageSize.
 pub fn get_video_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    get_ideal_image_size(cpu, args)
+    let (_, _, m) = hr!(renderer(cpu, args[0]));
+    put_size(cpu, args, &m)
 }
 
 /// The source rectangle (`source`) or the destination one: left, top,

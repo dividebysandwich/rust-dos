@@ -356,6 +356,54 @@ static void drained(void)
     seen_len = 0;
 }
 
+/* What a WM_CLOSE posted to the film's window does, such as Alt+F4's: the
+   events that come, and whether the graph still runs. */
+static void closed(void)
+{
+    long code, a, b;
+    OAFilterState running = 9;
+    renderer = 0;
+    EnumWindows(find, 0);
+    EnumChildWindows(main_window, find, 0);
+    while (IMediaEventEx_GetEvent(events, &code, &a, &b, 0) == S_OK)
+        ;
+    PostMessageA(renderer, WM_CLOSE, 0, 0);
+    pump(500);
+    put("  WM_CLOSE posted, the window is there: %d\r\n", !!IsWindow(renderer));
+    while (IMediaEventEx_GetEvent(events, &code, &a, &b, 0) == S_OK)
+        put("    event %X (%X, %d)\r\n", code, a, !!b);
+    put("    GetState %X", IMediaControl_GetState(control, 0, &running));
+    put(" state %d\r\n", running);
+    state("closed");
+    full(OAFALSE);
+    state("full-screen off");
+}
+
+/* A key and a click of the devices while the program takes only the
+   messages of its own window. */
+static void only_main(void)
+{
+    DWORD t, w;
+    MSG m;
+    seen_len = 0;
+    keybd_event(VK_SPACE, 0x39, 0, 0);
+    keybd_event(VK_SPACE, 0x39, KEYEVENTF_KEYUP, 0);
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    for (t = GetTickCount(); GetTickCount() - t < 500; Sleep(5))
+        while (PeekMessageA(&m, main_window, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_KEYDOWN || m.message == WM_LBUTTONDOWN)
+                put("    took %X, key state %d\r\n", m.message,
+                    GetKeyState(m.message == WM_KEYDOWN ? VK_SPACE : VK_LBUTTON) < 0);
+            TranslateMessage(&m);
+            DispatchMessageA(&m);
+        }
+    put("    main got");
+    WriteFile(log, seen, seen_len, &w, 0);
+    put("\r\n");
+    seen_len = 0;
+}
+
 void start(void)
 {
     WNDCLASSA wc = {0};
@@ -507,6 +555,31 @@ void start(void)
     state("running");
     full(OAFALSE);
     state("full-screen off");
+    release();
+
+    open("L: no owner, Run, the film's window told to close");
+    run();
+    closed();
+    release();
+
+    open("M: no owner, full-screen on, Run, the film's window told to close");
+    full(OATRUE);
+    run();
+    closed();
+    release();
+
+    open("N: owner and message drain, full-screen on, Run, the film's window told to close");
+    owner();
+    full(OATRUE);
+    run();
+    closed();
+    release();
+
+    open("O: owner and message drain, full-screen on, Run, a loop that takes only main's messages");
+    owner();
+    full(OATRUE);
+    run();
+    only_main();
     release();
 
     put("done\r\n");

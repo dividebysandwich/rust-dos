@@ -1758,6 +1758,13 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if graph.is_some_and(|id| crate::win32::dshow::graph::drained(cpu, id, args)) {
         return Some(0);
     }
+    // A device that closes has no graph any more when the WM_CLOSE it
+    // posted comes, which destroys the window below.
+    if msg == WM_CLOSE
+        && let Some(id) = graph
+    {
+        return crate::win32::dshow::graph::close_asked(cpu, id);
+    }
     // The pointer is hidden over a film that covers the screen.
     if msg == user32::message::WM_SETCURSOR
         && graph.is_some_and(|id| crate::win32::dshow::graph::covers_screen(cpu, id))
