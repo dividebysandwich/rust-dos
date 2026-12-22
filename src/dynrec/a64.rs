@@ -2344,7 +2344,10 @@ impl Gen<'_> {
             Uop::AddConst { t, v, size } => {
                 let t = r(t);
                 let (plus, minus) = (v, v.wrapping_neg());
-                if plus < 4096 {
+                if size == 8 {
+                    debug_assert!(v < 4096);
+                    dynasm!(self.ops ; .arch aarch64 ; add XSP(t), XSP(t), plus);
+                } else if plus < 4096 {
                     dynasm!(self.ops ; .arch aarch64 ; add WSP(t), WSP(t), plus);
                 } else if minus < 4096 {
                     dynasm!(self.ops ; .arch aarch64 ; sub WSP(t), WSP(t), minus);
@@ -2467,6 +2470,21 @@ impl Gen<'_> {
             Uop::BailUnlessRam { t } => {
                 let at = self.ops.new_dynamic_label();
                 dynasm!(self.ops ; .arch aarch64 ; tst X(r(t)), NOT_RAM ; b.ne =>at);
+                let end = self.end();
+                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: false });
+            }
+            Uop::BailAcrossPages { t } => {
+                let at = self.ops.new_dynamic_label();
+                // (TBZ reaches only 32 KB, and `at` is after the whole
+                // block, with the slow paths of the instructions before.)
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; tst X(r(t)), NOT_RAM
+                    ; b.eq >within
+                    ; tst X(r(t)), 1u64 << DEV_BIT
+                    ; b.eq =>at
+                    ; within:
+                );
                 let end = self.end();
                 self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: false });
             }

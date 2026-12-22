@@ -2628,7 +2628,12 @@ impl Gen<'_> {
             Uop::Copy { dst, src } => dynasm!(self.ops ; .arch x64 ; mov Rd(r(dst)), Rd(r(src))),
             Uop::AddConst { t, v, size } => {
                 let t = r(t);
-                dynasm!(self.ops ; .arch x64 ; add Rd(t), v as i32);
+                if size == 8 {
+                    debug_assert!(v < 4096);
+                    dynasm!(self.ops ; .arch x64 ; add Rq(t), v as i32);
+                } else {
+                    dynasm!(self.ops ; .arch x64 ; add Rd(t), v as i32);
+                }
                 if size == 2 {
                     dynasm!(self.ops ; .arch x64 ; movzx Rd(t), Rw(t));
                 }
@@ -2776,6 +2781,19 @@ impl Gen<'_> {
                 let end = self.end();
                 let (wb, reload) = (self.cache.dirty, self.cache.loaded);
                 self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false });
+            }
+            Uop::BailAcrossPages { t } => {
+                let at = self.ops.new_dynamic_label();
+                // (`SLOW`'s handles don't have `DEV_BIT`.)
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp Rq(r(t)), RAM_HANDLES
+                    ; jbe >within
+                    ; bt Rq(r(t)), DEV_BIT as i8
+                    ; jnc =>at
+                    ; within:
+                );
+                self.bail(at, false);
             }
             Uop::Imul { size, a, b } => {
                 let a = r(a);
