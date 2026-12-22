@@ -1,6 +1,6 @@
 //! The small icon in the caption of a window whose class gives only a big
-//! one, as Windows 98 SE draws it (`fixtures/probe-class-icon`): the icon's
-//! own 16 by 16 image, or an average of the 32 by 32 one.
+//! one, as Windows 95 and 98 SE draw it (`fixtures/probe-class-icon`): the
+//! icon's own 16 by 16 image, or an average of the 32 by 32 one.
 
 use iced_x86::code_asm::*;
 use rust_dos::config::{DesktopDepth, WindowsVersion};
@@ -183,7 +183,7 @@ fn program(images: &[(u8, Vec<u8>)]) -> Vec<u8> {
 }
 
 /// The rows the program sees, as the probe's log has them.
-fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
+fn seen(name: &str, exe: &[u8], version: WindowsVersion, depth: DesktopDepth) -> Vec<String> {
     let dir = PathBuf::from("target/test_win32_small_icon").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -191,7 +191,7 @@ fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
     let mut cpu = Cpu::new(dir.clone());
     cpu.bus.win32.enabled = true;
     cpu.bus.win32.depth = depth;
-    cpu.bus.win32.version = WindowsVersion::Win98Se;
+    cpu.bus.win32.version = version;
     cpu.bus.configure_voodoo(Some(Board::Voodoo3));
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -210,10 +210,14 @@ fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
     panic!("the program didn't end");
 }
 
-/// Windows 98 SE's rows for icon `icon` at `bits`: under the case's title,
-/// or under the one that it names as the same.
-fn windows(bits: u32, icon: u32) -> Vec<String> {
-    let log = include_str!("../../fixtures/probe-class-icon/results-win98se.txt");
+/// The real Windows' rows for icon `icon` at `bits`: under the case's
+/// title, or under the one that it names as the same.
+fn windows(version: WindowsVersion, bits: u32, icon: u32) -> Vec<String> {
+    let log = if version == WindowsVersion::Win95 {
+        include_str!("../../fixtures/probe-class-icon/results-win95.txt")
+    } else {
+        include_str!("../../fixtures/probe-class-icon/results-win98se.txt")
+    };
     let mut case = format!("voodoo3, Win32, {bits} bits, icon {icon}, class, active");
     loop {
         let title = format!("== {case}");
@@ -225,11 +229,14 @@ fn windows(bits: u32, icon: u32) -> Vec<String> {
     }
 }
 
-const DEPTHS: [(u32, DesktopDepth); 4] = [
-    (8, DesktopDepth::Palette),
-    (16, DesktopDepth::HighColor),
-    (24, DesktopDepth::TrueColor24),
-    (32, DesktopDepth::TrueColor32),
+/// The versions and depths that the probe measured with the Voodoo3.
+const CASES: [(WindowsVersion, u32, DesktopDepth); 6] = [
+    (WindowsVersion::Win95, 8, DesktopDepth::Palette),
+    (WindowsVersion::Win95, 16, DesktopDepth::HighColor),
+    (WindowsVersion::Win98Se, 8, DesktopDepth::Palette),
+    (WindowsVersion::Win98Se, 16, DesktopDepth::HighColor),
+    (WindowsVersion::Win98Se, 24, DesktopDepth::TrueColor24),
+    (WindowsVersion::Win98Se, 32, DesktopDepth::TrueColor32),
 ];
 
 /// On main at d6ece32f7 every second pixel of the big icon was left out.
@@ -238,10 +245,11 @@ fn a_caption_averages_a_class_icon_without_a_small_image() {
     let opaque = |_, _| false;
     let colors = program(&[(32, image(32, pairs, opaque))]);
     let masked = program(&[(32, image(32, solid, holes))]);
-    for (bits, depth) in DEPTHS {
+    for (version, bits, depth) in CASES {
         for (icon, exe) in [(1, &colors), (2, &masked)] {
-            let name = format!("average_{bits}_{icon}");
-            assert_eq!(seen(&name, exe, depth), windows(bits, icon), "{name}");
+            let name = format!("average_{version:?}_{bits}_{icon}");
+            let expected = windows(version, bits, icon);
+            assert_eq!(seen(&name, exe, version, depth), expected, "{name}");
         }
     }
 }
@@ -252,8 +260,9 @@ fn a_caption_shows_a_class_icons_own_small_image() {
     let index = |x, y| (x + 3 * y) % 16;
     let clear = |x, y| (x + y) % 5 == 0;
     let exe = program(&[(32, image(32, index, clear)), (16, image(16, index, clear))]);
-    for (bits, depth) in DEPTHS {
-        let name = format!("small_{bits}");
-        assert_eq!(seen(&name, &exe, depth), windows(bits, 5), "{name}");
+    for (version, bits, depth) in CASES {
+        let name = format!("small_{version:?}_{bits}");
+        let expected = windows(version, bits, 5);
+        assert_eq!(seen(&name, &exe, version, depth), expected, "{name}");
     }
 }

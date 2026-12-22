@@ -115,6 +115,29 @@ static void copied(HINSTANCE inst, int icon) {
   DestroyIcon(s);
 }
 
+/* Windows 95 changes the depth by a restart alone. With C:\\DEPTH.TXT
+   saying "8", the program sets 8 bits and restarts, and the next start,
+   from WIN.INI, measures. */
+static int restarted(int bpp) {
+  HDC screen = GetDC(NULL);
+  int now = GetDeviceCaps(screen, BITSPIXEL);
+  DEVMODE mode;
+  MSG msg;
+  ReleaseDC(NULL, screen);
+  if (now == bpp) return 1;
+  memset(&mode, 0, sizeof mode);
+  mode.dmSize = sizeof mode;
+  mode.dmBitsPerPel = bpp;
+  mode.dmFields = DM_BITSPERPEL;
+  ChangeDisplaySettings(&mode, CDS_UPDATEREGISTRY);
+  /* The shell has to finish its start before it can end. */
+  SetTimer(NULL, 0, 20000, NULL);
+  while (GetMessage(&msg, NULL, 0, 0) && msg.message != WM_TIMER)
+    DispatchMessage(&msg);
+  ExitWindowsEx(EWX_REBOOT, 0);
+  return 0;
+}
+
 static int depth(int bpp) {
   DEVMODE mode;
   LONG answer;
@@ -140,14 +163,21 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show) {
   int i;
 #ifdef __NT__
   static int depths[] = {16, 8, 24, 32};
-  int k;
+  int k, one = 0;
   OFSTRUCT of;
+  out = _lopen("C:\\DEPTH.TXT", OF_READ);
+  if (out != HFILE_ERROR) {
+    _lread(out, line, 2);
+    _lclose(out);
+    for (i = 0; i < 2 && line[i] >= '0'; i++) one = one * 10 + line[i] - '0';
+  }
+  if (one && !restarted(one)) return 0;
   out = OpenFile("C:\\ICON.TXT", &of, OF_CREATE | OF_WRITE);
   SystemParametersInfo(0x1009, 0, NULL, 0); /* captions of one colour */
   for (k = 0; k < 4; k++) {
     STARTUPINFO si;
     PROCESS_INFORMATION pi;
-    if (!depth(depths[k])) continue;
+    if (one ? depths[k] != one : !depth(depths[k])) continue;
     for (i = 1; i <= 5; i++) {
       caption(inst, i, 0);
       if (i < 3 || i == 5) caption(inst, i, 1);
@@ -161,7 +191,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show) {
       WaitForSingleObject(pi.hProcess, 60000);
     reopen();
   }
-  ChangeDisplaySettings(NULL, 0);
+  if (!one) ChangeDisplaySettings(NULL, 0);
   lstrcpy(line, "done\r\n");
   put();
 #else

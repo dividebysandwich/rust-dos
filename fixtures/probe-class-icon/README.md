@@ -11,20 +11,22 @@ in the class and by WM_SETICON (ICON_BIG), and logs the 16 by 16 pixels of
 the caption's icon, active and inactive. It also logs CopyImage's 16 by 16
 copy. `results-win98se.txt` is from Windows 98 SE in 86Box, with the
 Voodoo3 3000 PCI (driver 4.11.01.1151) and the S3 ViRGE, which has no 32
-bits. `pack.py` made it from the two logs.
+bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
+16 and 8 bits. `pack.py` made both from the logs.
 
 - **A group with a 16 by 16 image** (icon 5): the caption shows that
   image, at all depths.
 - **A group with a 32 by 32 image alone** (icons 1 to 3): each pixel is the
-  average of a 2 by 2 block, rounded down. The first row is the average of
-  the block's lower row alone.
+  average of a 2 by 2 block, rounded down. On Windows 98 SE the first row
+  is the average of the block's lower row alone.
   - At 24 and 32 bits that is the pixel.
   - At 16 bits a channel's level is the average's, plus 1 unless the
     level is 0, up to the highest.
   - At 8 bits each channel is rounded down to a multiple of 51, and the
-    pixel is the nearest of the 20 static colours. The picture is one pixel
-    too far to the right. The first column has the last pixels of the rows
-    below, and is black in the last row. The mask isn't moved.
+    pixel is the nearest of the 20 static colours. On Windows 98 SE the
+    picture is also one pixel too far to the right: the first column has
+    the last pixels of the rows below, and is black in the last row. The
+    mask isn't moved.
 - **The mask**, and a two-colour icon's image (icon 4), are the AND of the
   block's four bits.
 - A Win16 program and WM_SETICON give the same as a Win32 program's class.
@@ -37,11 +39,12 @@ depths. It averages the icon as the desktop's depth has it, so icon 3, with
 256 colours, can differ by a level at 16 bits and more at 8. GCL_HICONSM
 stays 0.
 
-Not measured: a class whose hIconSm is a 32 by 32 icon, icons of other
-sizes, and a desktop with a palette that a program realized.
+Not measured: Windows 95 at 24 and 32 bits, a class whose hIconSm is a 32
+by 32 icon, icons of other sizes, and a desktop with a palette that a
+program realized.
 
 The test `win32_small_icon_tests` compares icons 1, 2 and 5 with the
-Voodoo3's results.
+Voodoo3's results of both versions.
 
 ## Running it
 
@@ -65,3 +68,8 @@ python tools/guest_probe.py --kind windows --image IMAGE --86box 86BOX \
     --run 'C:\ICON32.EXE' --log 'C:\ICON.TXT' --done done \
     --timeout 240 --work WORK --out OUT
 ```
+
+Windows 95 changes the depth only by a restart, so 16 bits is the depth
+the image has. For 8 bits, also `--put` a file with the text `8` as
+`C:\DEPTH.TXT`: the program then sets that depth, restarts Windows after
+20 seconds and measures it alone.

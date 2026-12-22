@@ -3027,12 +3027,12 @@ fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
 
 /// The colours of the 16 by 16 icon that Windows 95 and 98 SE make of an
 /// icon with only a 32 by 32 image, for the caption of a window that has no
-/// small one. Each pixel is the average of a 2 by 2 block, but on 98 SE the
-/// first row averages the block's second row alone. On a 256-colour desktop
-/// the colours are also rounded down to multiples of 51 and matched to the
-/// static ones, and the rows are one pixel too far to the right, with the
-/// next row's last pixel in the first column. (fixtures/probe-class-icon,
-/// the same with the Voodoo3 and the S3 ViRGE.)
+/// small one. Each pixel is the average of a 2 by 2 block. On a 256-colour
+/// desktop it is also rounded down to multiples of 51 and matched to the
+/// static colours. 98 SE draws two things differently: the first row
+/// averages the block's second row alone, and with 256 colours the rows are
+/// one pixel too far to the right, with the next row's last pixel in the
+/// first column (fixtures/probe-class-icon).
 fn small_copy(cpu: &mut Cpu, color: u32) -> Option<gdi32::surface::Surface> {
     use gdi32::surface::{Surface, Target, nearest};
 
@@ -3059,7 +3059,7 @@ fn small_copy(cpu: &mut Cpu, color: u32) -> Option<gdi32::surface::Surface> {
         }
         sum.map(|s| s / 4)
     };
-    let shift = i32::from(big.bpp == 8);
+    let shift = i32::from(big.bpp == 8 && is_98);
     for y in 0..16 {
         for x in 0..16 {
             let c = match (x - shift, y) {
