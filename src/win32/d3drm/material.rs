@@ -4,7 +4,9 @@
 //! The object is like a mesh's or a texture's (`visual`). What it draws is
 //! in `render`. See fixtures/probe-d3drm-objects.
 
-use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, scene, visual};
+use super::{
+    BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, scene, visual,
+};
 use crate::savestate::Since;
 
 #[derive(Clone, Debug)]
