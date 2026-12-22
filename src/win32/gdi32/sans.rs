@@ -48,21 +48,33 @@ pub fn glyphs(
     let Some((ppem, stem)) = size_of(serif, height) else {
         return vec![None; chars.len()];
     };
-    let size = Metrics {
-        key: SizeKey {
-            ppem,
-            x_ppem: ppem,
-            bold: false,
-        },
-        height,
-        ascent,
-        internal: height - ppem,
-        external: 0,
-        average: 0,
-        max: 0,
-    };
     let known = |c: u16| Some(u32::from(c)).filter(|&c| outlines.has_char(c));
-    let drawn = outlines.draw_chars(&size, chars.iter().map(|&(c, _)| known(c)).collect());
+    let draw = |ppem: i32, chars: &[(u16, i32)]| {
+        let size = Metrics {
+            key: SizeKey {
+                ppem,
+                x_ppem: ppem,
+                bold: false,
+            },
+            height,
+            ascent,
+            internal: height - ppem,
+            external: 0,
+            average: 0,
+            max: 0,
+        };
+        outlines.draw_chars(&size, chars.iter().map(|&(c, _)| known(c)).collect())
+    };
+    let mut drawn = draw(ppem, chars);
+    if serif && ppem == 14 {
+        // Half of each of these lies between two columns at 14 pixels, and
+        // the plus sign came out as a minus sign.
+        for (i, &c) in chars.iter().enumerate() {
+            if matches!(c.0, 0x2B | 0x5E | 0xB1) {
+                drawn[i] = draw(ppem - 1, &[c]).remove(0);
+            }
+        }
+    }
     chars
         .iter()
         .zip(drawn)
