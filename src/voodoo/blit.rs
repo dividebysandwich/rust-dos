@@ -745,12 +745,10 @@ impl Voodoo {
         if queue.is_none() && self.writes_queue() {
             // The rows it has left to write, whose pixels it may read.
             let (base, stride) = self.blt_dst();
-            self.flush_in(&[blt_rows(
-                base,
-                stride,
-                self.blt.y,
-                self.blt.y + self.blt.rows,
-            )]);
+            let rows = blt_rows(base, stride, self.blt.y, self.blt.y + self.blt.rows);
+            if self.workers_queue() || self.gpu.get_mut().tracker.buffers_in(rows.0, rows.1) {
+                self.flush_in(&[rows]);
+            }
         }
         if synced {
             debug_assert!(
@@ -1758,10 +1756,10 @@ mod tests {
         // drawn in software, and the next read finds it in the memory
         // without waiting for the GPU.
         // The buffer stays with software while the game goes on reading
-        // it, though nothing is behind the GPU there to read back: it
-        // would otherwise go back to the renderer once a period
-        // (`HOT_FRAMES`) and wait for the GPU at the next read. A period
-        // without reads gives it back to the renderer.
+        // it, though nothing is behind the GPU there to read back. It
+        // goes back to the renderer for a frame, to see if the game still
+        // waits too often, after one period (`HOT_FRAMES`) and then after
+        // two. A period without reads gives it back for good.
         use crate::voodoo::gpu::HOT_FRAMES;
         let mut v = glide_card(2);
         v.set_mirror(true);
@@ -1804,8 +1802,9 @@ mod tests {
             fill(&mut v, 0x00F8_0000);
             assert_eq!(v.lfb_read(100 << 9 | 5) & 0xFFFF, 0xF800);
         }
-        assert_eq!(gpu_only(&v), before, "still drawn in software");
-        for _ in 0..2 * HOT_FRAMES {
+        assert_eq!(gpu_only(&v), before + 2, "software but for two frames");
+        let before = gpu_only(&v);
+        for _ in 0..3 * HOT_FRAMES {
             v.take_mirror();
         }
         fill(&mut v, 0x0000_00F8);

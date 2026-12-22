@@ -1060,9 +1060,9 @@ impl Voodoo {
     /// A 2D register written: the engine runs commands into the memory.
     /// The bytes a command reads and draws into are brought up to date
     /// first, as for a program's read: the drawing queued before is done,
-    /// and what only the GPU has there is read back and turns hot, so
-    /// that a buffer of the 3D engine's blitted from every frame is drawn
-    /// in software, as one the program reads every frame is. A command
+    /// and what only the GPU has there is read back, so that a buffer of
+    /// the 3D engine's blitted from several times a frame is drawn in
+    /// software, as one the program reads that often is. A command
     /// whose bytes can't be bounded reads back all of the memory without
     /// it turning hot: the engine reads little of it, and every 3D buffer
     /// hot would send all the drawing to software for a second. A command

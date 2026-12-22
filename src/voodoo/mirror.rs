@@ -270,6 +270,16 @@ impl LayoutKey {
         self.colors().chain(aux).map(|b| b.span(self.height))
     }
 
+    /// The bytes of `buffer`'s rows, up to where the next buffer starts:
+    /// the rows are as many as the desktop has, so those of a window's
+    /// smaller buffer can reach into the auxiliary buffer after it.
+    pub fn own_bytes(&self, buffer: &BufferKey) -> (u32, u32) {
+        let (start, end) = row_bytes(buffer.at / 2, buffer.stride, (0, self.height));
+        let next = self.buffers().map(|(base, ..)| base * 2);
+        let next = next.filter(|&at| at > start).min();
+        (start, next.map_or(end, |at| end.min(at)))
+    }
+
     /// The buffers' rows that bytes `start..end` of the frame buffer may
     /// hold pixels of: the buffer's key (`buffers`) and rows `first..last`.
     pub fn rows_in(&self, start: u32, end: u32) -> Vec<(Option<u32>, u32, u32)> {

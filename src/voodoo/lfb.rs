@@ -342,7 +342,7 @@ impl Voodoo {
                 None => {
                     let st = self.raster_state(dest, 0);
                     if raster::lfb_reads_buffers(&st) {
-                        self.flush();
+                        self.flush_drawn_here();
                     }
                     pipeline.insert(st)
                 }
