@@ -14439,21 +14439,29 @@ fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
 
 /// RPCRT4's UuidEqual says TRUE for two UUIDs with the same bytes and
 /// FALSE when a byte differs, with a NULL pointer the nil UUID, and
-/// writes RPC_S_OK at its status pointer each time. As Windows 98 SE's
+/// writes RPC_S_OK at its status pointer each time. It writes the status
+/// before it compares, so a status inside one of two equal UUIDs makes
+/// them differ, and it reads nothing after the first byte that differs,
+/// so a UUID may run off the end of its memory there. As Windows 98 SE's
 /// does (fixtures/probe-uuid-equal). Impossible Creatures calls it as it
 /// starts (#4927).
 #[test]
 fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
-    let imports: &[(&str, &[&str])] = &[("RPCRT4.DLL", &["UuidEqual"])];
+    let imports: &[(&str, &[&str])] = &[
+        ("RPCRT4.DLL", &["UuidEqual"]),
+        ("KERNEL32.DLL", &["VirtualAlloc"]),
+    ];
     const A: u32 = 0x40;
     const SAME: u32 = 0x50;
-    const OTHER: u32 = 0x60;
-    const NIL: u32 = 0x70;
-    const STATUS: u32 = 0x80;
+    const COPY: u32 = 0x60;
+    const OTHER: u32 = 0x70;
+    const NIL: u32 = 0x80;
+    const STATUS: u32 = 0x90;
     let uuid: [u8; 16] = std::array::from_fn(|i| i as u8 + 1);
-    let mut data = vec![0u8; 0x90];
+    let mut data = vec![0u8; 0xA0];
     put(&mut data, A as usize, &uuid);
     put(&mut data, SAME as usize, &uuid);
+    put(&mut data, COPY as usize, &uuid);
     put(&mut data, OTHER as usize, &uuid);
     data[OTHER as usize + 15] ^= 0x80;
     let main = |a: &mut CodeAssembler, l: &Layout| {
@@ -14479,6 +14487,27 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
             a.or(eax, dword_ptr(l.at(STATUS)))?;
             check(a, false, bit as u32)?;
         }
+        // The status over the first four bytes of a UUID.
+        a.push(l.at(COPY) as i32)?;
+        a.push(l.at(COPY) as i32)?;
+        a.push(l.at(A) as i32)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        check(a, false, 7)?;
+        // A UUID with one byte, which differs, before the end of a page
+        // that nothing follows.
+        a.push(4)?;
+        a.push(0x3000)?;
+        a.push(0x1000)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.add(eax, 0xFFF)?;
+        a.push(l.at(STATUS) as i32)?;
+        a.push(l.at(A) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        check(a, false, 8)?;
         a.mov(eax, ebx)?;
         a.ret()
     };
@@ -14486,9 +14515,9 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
     let (code, text) = run_files("uuid_equal", &[("T.EXE", exe)]);
     assert_eq!(
         code,
-        0x7F,
-        "the checks that failed: {:07b} {text}",
-        !code & 0x7F
+        0x1FF,
+        "the checks that failed: {:09b} {text}",
+        !code & 0x1FF
     );
 }
 
