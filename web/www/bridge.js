@@ -33,6 +33,16 @@ export function parentOrigins(values) {
   return { origins, refused };
 }
 
+/// A command's result whose `transfer` objects (ArrayBuffers in it) move
+/// to the parent with the reply, rather than being copied, and are gone
+/// from the page then.
+export class Transfer {
+  constructor(result, transfer) {
+    this.result = result;
+    this.transfer = transfer;
+  }
+}
+
 /// The bridge between the page and the window that holds it (`parent`):
 /// `commands` has a function for each command, by type, which gets the
 /// message and returns the reply's `result` (or a promise of it), or
@@ -60,7 +70,7 @@ export class Bridge {
     if (!message || typeof message !== 'object' || !('v' in message)) {
       return null;
     }
-    const answer = (reply) => {
+    const answer = (reply, transfer = []) => {
       const out = {
         v: VERSION,
         type: 'reply',
@@ -68,7 +78,7 @@ export class Bridge {
         command: typeof message.type === 'string' ? message.type : null,
         ...reply,
       };
-      this.parent.postMessage(out, event.origin);
+      this.parent.postMessage(out, event.origin, transfer);
       return out;
     };
     if (message.v !== VERSION) {
@@ -82,7 +92,10 @@ export class Bridge {
     return Promise.resolve()
       .then(() => command(message))
       .then(
-        (result) => answer({ ok: true, result: result ?? null }),
+        (result) =>
+          result instanceof Transfer
+            ? answer({ ok: true, result: result.result }, result.transfer)
+            : answer({ ok: true, result: result ?? null }),
         (error) => answer({ ok: false, error: error?.message ?? String(error) }),
       );
   }

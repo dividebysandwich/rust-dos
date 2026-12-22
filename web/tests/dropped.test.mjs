@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 import { archivesFor, visitId } from '../www/dropped.js';
+import { MANIFEST } from '../www/saves.js';
 import { archiveSettings, pathsFromTop } from '../www/zip.js';
 
 const source = readFileSync(new URL('../www/main.js', import.meta.url), 'utf8');
@@ -78,6 +79,10 @@ function page({ store = true, restarts = true, session = new Session() } = {}) {
     visitId,
     location: { href: 'http://x/' },
     zipFiles: async () => did.files,
+    MANIFEST,
+    // The names in the dropped archive's directory.
+    zipNames: () => (did.files ?? []).map((file) => file.path),
+    importFromPage: async (name) => did.push(['import', name]),
     store: store && {
       keepDropped: async (record) => did.push(['keep', record && [record.address, ...record.archives.map((a) => a.name), ...record.images.map((i) => i.name)]]),
     },
@@ -222,4 +227,11 @@ test('a drop after the load copies every file only while the record is empty', a
   await copyZipToC('G.ZIP', files, [], true);
   await copyZipToC('G.ZIP', files, [], false);
   assert.deepEqual(firsts, [false, true]);
+});
+
+test('a dropped export of saves is imported, as Import saves does, and not copied as a game', async () => {
+  const p = page();
+  const saves = dropped('keen-saves.zip', [entry(MANIFEST, '{}'), entry('C/KEEN/SAVEGAM0.CK4', 'x')]);
+  assert.deepEqual(await p.drop(saves), [['import', 'keen-saves.zip']]);
+  assert.equal(p.did.restarted, false);
 });

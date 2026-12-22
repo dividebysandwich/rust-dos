@@ -95,7 +95,13 @@ save states window (Ctrl+F9).
 
 ### Backing up
 
-*Drives* has a *Download* button for C:, which saves its image as
+*Export saves* in *Drives* (its *Saves* part) saves a `.zip` archive of
+your saved games: the files on C: that a `?zip=` archive can't give
+back, and the save states unless you clear *With save states*. *Import
+saves* puts such an archive back, in this browser or another one, on
+the C: in use. See [Saves](#saves-export-import-and-restore).
+
+*Drives* also has a *Download* button for C:, which saves its image as
 `rust-dos-C.img`. To get files back from a downloaded image, drop it on
 the page, which puts it in the first free drive letter from D: on, or
 pick D: or a later letter in *Drives* before *Choose image*, and copy the
@@ -104,8 +110,8 @@ B: is taken for a floppy and doesn't work. An image can't replace C:
 itself.
 
 The settings can be kept by copying the text in *Config file* and
-pasting it back later. Save states and game profiles can't be exported:
-they are lost with the site's data.
+pasting it back later. Game profiles can't be exported: they are lost
+with the site's data.
 
 *Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
 1 GB, and restarts the machine. It erases only the C: in use, the one
@@ -116,6 +122,69 @@ directories' drives (`?dir=`), which are kept with that C:. If the page
 address has a `?zip=`, or an archive dropped on the page restarted the
 machine in this tab, the restart copies the whole archive to the new C:
 again.
+
+### Saves: export, import and restore
+
+An export is a `.zip` archive named after the disk and the time, such as
+`keen-saves_2026-12-22_14-03-07.zip` (`rust-dos-saves_...` for the
+page's own C:). Any zip program opens it:
+
+| In the archive | What it is |
+| --- | --- |
+| `rust-dos-saves.json` | What the page needs to import it: the format's version, the disk's name, the games the page had from `?zip=`, and each file with its DOS date |
+| `C/` | The files, at their places on C: (`C/KEEN/SAVEGAM0.CK4` is `C:\KEEN\SAVEGAM0.CK4`) |
+| `states/` | The save states, one file each |
+
+The files are every file on C: except those still as a `?zip=` copy
+left them: saved games, settings files the game or its set-up program
+changed, and files you dropped on the page or a program installed. On a
+C: of its own for one game (`?disk=keen&zip=games/keen.zip`) that is
+the game's saves and settings. On a C: without a `?zip=` record, such as
+one in memory only (`?persist=0`) or one filled by dropping files, it is
+every file on C:. *Export saves* says how many files and save states it
+saved, or that there was nothing to save, and names the files it
+couldn't read, which aren't in it.
+
+*Import saves* takes only an archive made by *Export saves*, with its
+`rust-dos-saves.json`. Dropping such an archive on the page, or picking
+it with *Add files*, imports it the same way; any other archive dropped
+there is copied to C: as a game. The import refuses an archive made by a
+newer version of the page, and names what is damaged in one that is.
+Files you added to the archive's `C/` folder yourself, with DOS names of
+up to 8 and 3 characters, are imported too, with the dates the archive
+gives them. The files go on the C: in use at their own paths, with the
+long names they had, and the save states into their slots. Before it
+replaces a file on C: that has other contents, or a save state with
+another one, the page lists them and asks. A changed file that an
+archive put on C: keeps its place in the record of `?zip=` copies, so a
+later `?zip=` copy leaves the imported file alone; so does a file no
+archive has.
+
+When the page address has `?zip=` archives, the import checks that the
+saves are for one of them: an export made with `?zip=` archives names
+the directories on C: they went to (the deepest one that holds all of an
+archive's files), and saves for `C:\KEEN` on a page
+whose archive goes to `C:\DOOM` are taken only after the page asks. A
+newer version of the same game's archive goes to the same directory, so
+its saves are taken without a question.
+
+*Restore game files* is there when the page address has `?zip=`
+archives and C: is kept in the browser. It lists what it does and asks
+first: the files of the archives that changed on C: are deleted, and the
+machine restarts, which copies the archive's version of them again. With
+*Delete the files the game made, saved games too*, the files in the
+archives' directories on C: that no archive has go too, and so do the
+directories left empty. An archive packed as `GAMES\KEEN\...` has
+`C:\GAMES\KEEN`, so other games in `C:\GAMES` stay. While C: can't be
+saved in the browser's storage, Restore changes nothing, since the
+machine wouldn't restart. Files elsewhere on C:, and the save states,
+stay; a save state taken before the restore expects the files it was
+taken with, so delete it in the save states window (Ctrl+F9) if it
+doesn't load.
+
+An import, like a file dropped on the page, writes C: while DOS runs.
+Import at the DOS prompt, or before the game starts, so the game doesn't
+read a saved game that changes under it.
 
 ### Sizes
 
@@ -208,8 +277,9 @@ first copy gives. A changed file keeps its name and its changes: if
 next free name. A page load that finds no such record for C:, such as
 one filled before the page kept it, copies every file of its archives.
 
-To get the archive's copy of a changed file back, delete the file on
-C: and reload the page, or erase C:. With `?persist=0`, or when the
+To get the archive's copy of the changed files back, use *Restore game
+files* in *Drives* ([Saves](#saves-export-import-and-restore)), delete
+a file on C: and reload the page, or erase C:. With `?persist=0`, or when the
 browser can't store C:, C: starts out empty and gets every file.
 
 The record belongs to C:, so each `?disk=` has its own. A site that
@@ -615,13 +685,25 @@ program}`.
 | `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them, after what an earlier `type` is still typing. A line break is Enter; characters the keyboard layout has no key for are left out. A key the player presses, or a save state loaded, stops the typing. |
 | `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
+| `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states, failed}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, the number of files and save states in it, and the reasons of the files and directories of C: that couldn't be read, which aren't in it. |
+| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C: and save states without asking. Saves for another game's directory fail unless `force` is `true`. Its result is `{files, replaced, states, replacedStates, failed}`: the numbers of files written, of files on C: they replaced, of save states and of other save states they replaced, and the reasons of what couldn't be written or kept. |
+| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing. |
 
 `status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
-`restart` after the machine stopped too. `start` fails until the machine
-is set up, which the `ready` event tells, and the other commands fail
-until DOS has started and after the machine has stopped. The names
-`export`, `import` and `restore` are kept for saving and restoring C:
-and the save states.
+`restart` after the machine stopped too. `start`, `export`, `import`
+and `restore` fail until the machine is set up, which the `ready` event
+tells, so with `?autostart=0` a host page can import a player's saves
+before DOS starts. The other commands fail until DOS has started, and
+all but the first five fail after the machine has stopped.
+
+The page builds an export in its memory, so how large one can be
+depends on the memory the browser gives the page, and at most 4 GB and
+65,534 files and save states, which a `.zip` without its large-archive
+extension holds.
+A player's saves are usually far smaller. A save state holds the
+emulated PC's memory, a few megabytes or more, so a host page that only
+keeps saved games sends `states: false`. An import holds the archive and
+its files in memory once more while it unpacks them.
 
 Browsers allow full screen only just after the player clicks or presses
 a key in the frame, and a message isn't that. Chrome and Edge let the

@@ -312,7 +312,10 @@ server hands it games, and its size limits.
   insert them. An archive is used as `?zip=` uses it (below): its disk and
   CD images go in drives, and one with a `rust-dos.conf` restarts the
   machine with its settings, for the rest of the tab's visit. *Drives*
-  inserts and ejects images, and downloads or erases C:.
+  inserts and ejects images, and downloads or erases C:. Its *Saves* part
+  exports the saved games and the save states as a `.zip` archive,
+  imports one back in any browser, and puts a `?zip=` archive's changed
+  files back.
 * *Settings* opens the [settings window](CONFIGURATION.md#settings-window),
   and *Config file* edits `rust-dos.conf` as text; the browser keeps both.
   There are no host directories to mount.

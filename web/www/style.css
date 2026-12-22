@@ -383,6 +383,8 @@ textarea {
 
 .warnings { margin: 0; padding-left: 18px; color: var(--danger); }
 .warnings:empty { display: none; }
+#ask-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+#ask-list:empty { display: none; }
 
 @media (max-width: 560px) {
   .bar { gap: 6px 12px; }
