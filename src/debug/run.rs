@@ -227,8 +227,7 @@ impl DebugHub {
         // to the hook (`stop_offsets`). All else needs every instruction,
         // on the interpreter, as do the return of a call back, a `run`
         // until its program starts and a wait for an address.
-        self.every_instruction =
-            watching || self.overrides.calling() || self.run_wait.is_some() || self.wants_address();
+        self.every_instruction = watching || self.overrides.calling() || self.run_wait.is_some();
         watching || self.stops_armed
     }
 
@@ -1000,7 +999,8 @@ impl crate::exec::ExecHook for DebugHub {
     }
 
     fn per_instruction(&self) -> bool {
-        self.every_instruction
+        // (Deterministic mode starts a wait for an address in the batch.)
+        self.every_instruction || self.wants_address()
     }
 
     fn stop_offsets(&self) -> PageOffsets {
