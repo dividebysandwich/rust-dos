@@ -21,8 +21,8 @@ use super::message::{
     WM_CTLCOLORDLG, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, WM_ENTERIDLE, WM_ENTERMENULOOP,
     WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_GETTEXTLENGTH, WM_INITDIALOG,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL,
-    WM_QUERYDRAGICON, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR, WM_TIMER,
-    WM_USER, WM_VKEYTOITEM,
+    WM_QUERYDRAGICON, WM_QUIT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR,
+    WM_TIMER, WM_USER, WM_VKEYTOITEM,
 };
 use super::window::{
     self, CW_USEDEFAULT, DWL_DLGPROC, DWL_MSGRESULT, SW_SHOWNORMAL, SWP_HIDEWINDOW, SWP_NOACTIVATE,
@@ -1640,7 +1640,8 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         201 => call_api(cpu, "PeekMessageA", &[msg, 0, 0, 0, PM_REMOVE], 202),
         202 => {
             if value != 0 {
-                return goto(206);
+                let message = cpu.bus.guest_read_32(msg + 4);
+                return goto(if message == WM_QUIT { 210 } else { 206 });
             }
             // The dialog shows the first time the queue is empty.
             if t.var(C_FIRST) != 0 {
@@ -1657,12 +1658,7 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(204)
         }
         204 => call_api(cpu, "GetMessageA", &[msg, 0, 0, 0], 205),
-        205 => {
-            if value == 0 {
-                return goto(220);
-            }
-            goto(206)
-        }
+        205 => goto(if value == 0 { 210 } else { 206 }),
         206 => {
             let state = user(cpu);
             if !state.is_window(hwnd) {
@@ -1695,6 +1691,21 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], 201);
             }
             goto(201)
+        }
+        // WM_QUIT ends the loop and stays for the program's own, with its
+        // code. The result is the ID of the default button, or 1
+        // (fixtures/probe-win16-modal-quit).
+        210 => {
+            let code = cpu.bus.guest_read_32(msg + 8);
+            let state = user(cpu);
+            if let Some(mut i) = info(state, hwnd)
+                && i.flags & DF_END == 0
+            {
+                i.result = i.result.max(1);
+                set_info(state, hwnd, &i);
+            }
+            super::message::post_quit_message(cpu, &[code]);
+            goto(220)
         }
         220 => {
             if t.var(C_MODE) & M_MSGBOX != 0 {
