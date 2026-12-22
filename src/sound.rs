@@ -151,6 +151,55 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
     warnings
 }
 
+/// Notices music made for a Roland MT-32 that something else plays: the
+/// notes are right, but the instruments are others. Some players want it
+/// so, and a program that runs is told of once.
+#[derive(Default)]
+pub struct Mt32Music {
+    told: bool,
+}
+
+impl Mt32Music {
+    /// What plays the MT-32's music in its place, the first time the
+    /// program started from the prompt sends some. A port of the host may
+    /// well have an MT-32 behind it, so it isn't told.
+    pub fn poll(&mut self, cpu: &mut Cpu) -> Option<&'static str> {
+        let news = cpu.bus.mpu.take_news();
+        if cpu.shell_idle() {
+            self.told = false;
+        }
+        if self.told || !(news.mt32_setup || news.midi && started_for_mt32(cpu)) {
+            return None;
+        }
+        let synth = match cpu.bus.mpu.synth_name() {
+            "gus" => "the Ultrasound patches",
+            "soundfont" => "the SoundFont",
+            "sc55" => "the Sound Canvas",
+            _ => return None,
+        };
+        self.told = true;
+        Some(synth)
+    }
+}
+
+/// Whether the program running is one known to have been started with
+/// music for the MT-32, for a game that plays the MT-32's own sounds:
+/// nothing it sends tells it from General MIDI. That is The Secret of
+/// Monkey Island from floppies (EGA and VGA, in any language: `000.LFL`
+/// is its index, which the CD version doesn't have), with R on its
+/// command line.
+fn started_for_mt32(cpu: &mut Cpu) -> bool {
+    let psp = cpu.current_psp;
+    if crate::mcb::read_name(&mut cpu.bus, psp.wrapping_sub(1)) != "MONKEY" {
+        return false;
+    }
+    let tail = psp as u32 * 16 + 0x80;
+    let length = cpu.bus.guest_read_8(tail).min(126) as u32;
+    let line: Vec<u8> = (1..=length).map(|i| cpu.bus.guest_read_8(tail + i)).collect();
+    line.split(|b| b.is_ascii_whitespace()).any(|word| word.eq_ignore_ascii_case(b"r"))
+        && cpu.bus.disk.is_file("000.LFL")
+}
+
 /// What to tell the player when the module `sound` asks for doesn't play,
 /// so that a game set up for it is silent: the reason is in the log, which
 /// a player of a game that starts by itself doesn't see.

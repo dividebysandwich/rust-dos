@@ -34,7 +34,7 @@ pub struct Osd {
     next: std::collections::VecDeque<String>,
     passing_next: bool,
     /// Notifications waiting, and the one showing until its time.
-    queued: std::collections::VecDeque<(String, String, bool)>,
+    queued: std::collections::VecDeque<(String, String, Duration)>,
     notice: Option<(String, String, Instant)>,
     /// What shows in the bottom right corner.
     corner: Vec<String>,
@@ -107,7 +107,17 @@ impl Osd {
 
     /// A notification: `title` over `detail`, shown longer if `big`.
     pub fn notify(&mut self, title: impl Into<String>, detail: impl Into<String>, big: bool) {
-        self.queued.push_back((title.into(), detail.into(), big));
+        self.notify_for(title, detail, if big { NOTIFIED_BIG } else { NOTIFIED });
+    }
+
+    /// A notification shown for `time`.
+    pub fn notify_for(
+        &mut self,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        time: Duration,
+    ) {
+        self.queued.push_back((title.into(), detail.into(), time));
     }
 
     /// Show the badge of a known-good configuration, a title and the line
@@ -133,9 +143,9 @@ impl Osd {
             self.notice = None;
         }
         if self.notice.is_none()
-            && let Some((title, detail, big)) = self.queued.pop_front()
+            && let Some((title, detail, time)) = self.queued.pop_front()
         {
-            self.notice = Some((title, detail, now + if big { NOTIFIED_BIG } else { NOTIFIED }));
+            self.notice = Some((title, detail, now + time));
         }
         self.notice.as_ref().map(|(t, d, _)| (t.as_str(), d.as_str()))
     }

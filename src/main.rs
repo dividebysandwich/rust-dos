@@ -625,6 +625,7 @@ fn main() -> Result<ExitCode, String> {
     let mut slot_writing = false;
     // What the player was told of a MIDI module that can't play.
     let mut silent_told = None;
+    let mut mt32_music = rust_dos::sound::Mt32Music::default();
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -2945,6 +2946,18 @@ fn main() -> Result<ExitCode, String> {
             if let Some(message) = silent.filter(|_| !ui.is_open()) {
                 osd.show_next(message);
             }
+        }
+
+        // Music for an MT-32 on another synthesizer: only a hint, as it
+        // may be what the player wants.
+        if let Some(synth) = mt32_music.poll(&mut cpu) {
+            let title = format!("Roland MT-32 music, playing on {}", synth);
+            cpu.bus.log_string(&format!("[MIDI] {}", title));
+            osd.notify_for(
+                title,
+                "For the original sound, choose MT-32 in the Sound settings",
+                std::time::Duration::from_secs(5),
+            );
         }
 
         // Update Audio
