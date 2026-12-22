@@ -64,12 +64,18 @@ both show, in the same demanding scene (a fight, not a menu):
    resolution, so say which scale the Voodoo3 ran at.
 2. Compare the pictures first. A card with a fault that a player sees
    loses to one without, and the fault is a finding.
-3. Then compare `fps`, `emulated_speed`, stutter and `cpu_use` with
+3. The ToadForce wins if the game uses something on it that the Voodoo3
+   lacks and that improves the picture, such as bump mapping, 32-bit
+   colour, cube maps or textures over 256 pixels a side. Turn these on
+   in the game's options, and check in the pictures or the card's status
+   that the game uses them. The Voodoo3 wins only if the game can't hold
+   full speed on the ToadForce and can on the Voodoo3.
+4. Otherwise compare `fps`, `emulated_speed`, stutter and `cpu_use` with
    `cycles=auto`. Such numbers are timing measurements: take them under
    the run lock's exclusive hold, or leave the choice open and say so
    while the machine is busy. One run on each card is enough when the
    difference is large. Take more only for a close call that matters.
-4. With no clear difference, take the Voodoo3 for a game from before
+5. With no clear difference, take the Voodoo3 for a game from before
    2000 and the ToadForce for a later one.
 
 Report the card, why it was chosen, and both cards' figures.
