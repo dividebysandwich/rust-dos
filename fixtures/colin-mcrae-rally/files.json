@@ -1,0 +1,13 @@
+{
+ "args": {
+  "game": {
+   "Codemasters/CMRally/Game.exe": "9e2fbbce6ecff4fc7876fc64bd25fb42",
+   "Codemasters/CMRally/Rally.exe": "5a9f73dcfc228b8780cefe5ff8b8620e",
+   "REGISTRY.REG": "d650f9aa1df501d1c2595c2c18ac0724"
+  },
+  "disc": {
+   ".": "6e02de4918355874794fb9e7d7cd0283",
+   "Colin McRae Rally (Europe) (En,Fr,De,Es) (Rerelease).bin": "fea35848963195c3454c359f92f3d1af"
+  }
+ }
+}

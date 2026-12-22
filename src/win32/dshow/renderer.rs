@@ -211,9 +211,7 @@ pub fn remove(cpu: &mut Cpu, id: u32, f: Option<u32>) -> bool {
     if !graph(cpu, id).is_some_and(|g| g.shown.filter == f) || !present(cpu, id) {
         return false;
     }
-    if let Some(i) = mci::graph_device(cpu, id) {
-        mci::close_device(cpu, i);
-    }
+    super::graph::close_player(cpu, id);
     // A program that still holds the filter or its pin finds them out of
     // the graph; the next renderer is new.
     let (filter, pin) = graph(cpu, id).map_or((0, 0), |g| {
