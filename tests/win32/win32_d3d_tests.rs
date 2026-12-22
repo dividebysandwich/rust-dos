@@ -7525,7 +7525,8 @@ fn retained_lamp(
 // alone": ten point lights turn a group of a tenth of white nearly white.
 // They don't stop at the group's own color, as ambient ones do.
 // The sum is 249 of 255, which the Voodoo3 cuts to ffdf and the software
-// device here makes f7de.
+// device here makes f7de. Lights that stopped at the group's own color
+// would give 18c3.
 #[test]
 fn retained_lights_together_pass_the_groups_color() {
     const SEEN: u32 = 0xa00;
@@ -7624,7 +7625,7 @@ fn a_retained_texture_keeps_the_colors_of_its_palette() {
         count = c.next;
         Ok(())
     });
-    let mut cpu = machine("retained_palette", exe);
+    let mut cpu = machine("retained_texture_colors", exe);
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
