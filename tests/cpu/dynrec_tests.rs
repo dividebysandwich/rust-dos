@@ -7920,6 +7920,8 @@ fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
     const MAKERS: u32 = 21;
     let (input, output) = (DATA, DATA + 0x10000);
     let (mut a, mut b) = twins(|rig| {
+        // (With MMX.)
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumII;
         // Just over 1.5 and its double, 2^53 + 1, 3.0 and 1e-3 as singles.
         for (at, v) in [
             (0, 1u32),
