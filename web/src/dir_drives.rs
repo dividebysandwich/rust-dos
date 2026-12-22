@@ -38,6 +38,11 @@ pub type Fetch = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
 /// memory give theirs, 1 January 2020.
 const FOLDER_DATE: u16 = 0x5021;
 
+/// The time every folder has (`FOLDER_DATE`).
+pub fn folder_date() -> SystemTime {
+    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH)
+}
+
 /// A path under a layer as the drives' maps key it: `/`-separated, in
 /// lower case, "" for the root.
 fn key(path: &Path) -> String {
@@ -96,7 +101,7 @@ impl Server {
     /// and the empty folders `dirs` make. A path listed twice, in any
     /// case, is the first one.
     pub fn new(files: Vec<(String, u64, (u16, u16))>, dirs: Vec<String>, fetch: Fetch) -> Server {
-        let folder_time = dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH);
+        let folder_time = folder_date();
         let mut server = Server {
             files: BTreeMap::new(),
             folders: BTreeMap::from([(String::new(), Vec::new())]),
@@ -216,6 +221,7 @@ impl Backend for Server {
         let file = self.files.get(&key(path)).ok_or_else(not_found)?;
         Ok(Box::new(Bytes {
             data: self.data(file)?,
+            modified: file.modified,
             pos: 0,
         }))
     }
@@ -299,6 +305,7 @@ impl Backend for Server {
 /// A file of the server's, opened to read.
 struct Bytes {
     data: Arc<[u8]>,
+    modified: SystemTime,
     pos: u64,
 }
 
@@ -336,6 +343,12 @@ impl Handle for Bytes {
 
     fn set_len(&mut self, _len: u64) -> io::Result<()> {
         Err(read_only())
+    }
+
+    /// The date in the index, which a drive mounted `-ro` gives a program
+    /// from here: without an overlay, nothing else has it.
+    fn modified(&mut self) -> Option<SystemTime> {
+        Some(self.modified)
     }
 }
 
@@ -576,8 +589,7 @@ impl Backend for Upper {
     /// The same time for every folder, as the server's have: all the
     /// changes here are the guest's, which the drives see at once.
     fn folder_time(&self, path: &Path) -> Option<SystemTime> {
-        self.is_folder(&key(path))
-            .then(|| dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH))
+        self.is_folder(&key(path)).then(folder_date)
     }
 
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>> {
@@ -619,9 +631,7 @@ impl Backend for Upper {
             return Ok(Meta {
                 is_dir: true,
                 len: 0,
-                modified: Some(
-                    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH),
-                ),
+                modified: Some(folder_date()),
                 readonly: false,
             });
         }

@@ -98,10 +98,10 @@ save states window (Ctrl+F9).
 *Export saves* in *Drives* (its *Saves* part) saves a `.zip` archive of
 your saved games: the files on C: that a `?zip=` archive can't give
 back, what programs changed on the drives of server directories
-(`?dir=`), and the save states unless you clear *With save states*.
-*Import saves* puts such an archive back, in this browser or another
-one, on the C: in use and the server directories' drives. See
-[Saves](#saves-export-import-and-restore).
+(`?dir=`) and of [folders in an archive](#images-in-the-archive), and
+the save states unless you clear *With save states*. *Import saves* puts
+such an archive back, in this browser or another one, on the C: in use
+and these drives. See [Saves](#saves-export-import-and-restore).
 
 *Drives* also has a *Download* button for C:, which saves its image as
 `rust-dos-C.img`. To get files back from a downloaded image, drop it on
@@ -119,11 +119,11 @@ with the site's data.
 1 GB, and restarts the machine. It erases only the C: in use, the one
 `?disk=` names or the page's own, and leaves the other disks alone. It
 keeps the settings and the save states, and forgets which files `?zip=`
-archives put on C:. It also erases the changes programs made to server
-directories' drives (`?dir=`), which are kept with that C:. If the page
-address has a `?zip=`, or an archive dropped on the page restarted the
-machine in this tab, the restart copies the whole archive to the new C:
-again.
+archives put on C:. It also erases the changes programs made to the
+drives of server directories (`?dir=`) and of folders in an archive,
+saved games too, which are kept with that C:. If the page address has a
+`?zip=`, or an archive dropped on the page restarted the machine in this
+tab, the restart copies the whole archive to the new C: again.
 
 ### Saves: export, import and restore
 
@@ -405,20 +405,20 @@ file's commands run after the browser's own `[autoexec]` commands and
 the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
 archive's start in its directory on C: and a `?conf=` file's in `C:\`.
 A batch file run without `CALL` ends the commands of its own file only.
-An archive's `[drives]` mounts the images in the archive ([images in
-the archive](#images-in-the-archive)). A `?conf=` file's `[drives]` is
-ignored, since there are no host directories in a browser and no
-archive to take images from. The page shows a warning for each line it
-can't use, naming the file it is in.
+An archive's `[drives]` mounts the images and folders in the archive
+([images in the archive](#images-in-the-archive)). A `?conf=` file's
+`[drives]` is ignored, since there are no host directories in a browser
+and no archive to take images from. The page shows a warning for each
+line it can't use, naming the file it is in.
 
 This is the file a [game package](../GAME-PACKAGES.md#game-packages)
 has, and a package works as an archive here when its `[autoexec]` uses
 paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
 switches to C: with `C:` first. A package becomes C: in the program, and
 here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
-misses it. Its `[drives]` mounts the disk and CD images in the
-package, as below. `EXIT` in its `[autoexec]` stops the machine before
-`?run=`.
+misses it. Its `[drives]` mounts the disk and CD images and the folders
+in the package, as below. `EXIT` in its `[autoexec]` stops the machine
+before `?run=`.
 
 None of these is saved. Saving in the settings window or in *Config
 file* keeps the browser's own settings, without the archive's or the
@@ -462,16 +462,21 @@ to C:, nor are the files the sheets name. Writes to them last until the
 page closes or reloads; the next visit mounts the archive's images as
 they are in it. A line's `-overlay` is left out.
 
-A folder in the archive is a drive made from its files, as the program
-makes one from a folder on the computer, and its files aren't copied to
-C:. `D=CD cdrom` makes a CD of it. Another folder, such as `E=DATA`,
-keeps what programs write to it as a [`?dir=`](#directories-on-the-server)
-drive does: in the browser's storage with C:, by the archive's address
-and the folder, so a game that keeps its saves on its data drive finds
-them on the next visit. *Export saves* and *Import saves* take them
-along, and *Restore game files* in *Drives* puts the archive's copies
-back. A file that the archive's new version changes keeps the copy
-changed here, with a notice.
+A folder in the archive is a drive made from its files and folders,
+empty ones too, as the program makes one from a folder on the computer,
+and its files aren't copied to C:. `D=CD cdrom` makes a CD of it.
+Another folder, such as `E=DATA`, keeps what programs write to it as a
+[`?dir=`](#directories-on-the-server) drive does: in the browser's
+storage with C:, by the archive's address and the folder, so a game that
+keeps its saves on its data drive finds them on the next visit. *Export
+saves* and *Import saves* take them along, and *Restore game files* in
+*Drives* puts the archive's copies back. A file that the archive's new
+version changes keeps the copy changed here, with a notice. Only the
+page's DOS has such a drive. The program also gives it to a system
+booted from a disk image, as a hard disk; the page doesn't, whether
+`-boot` or `BOOT` starts the system and whatever the line's `-share`
+says. A CD made from a folder does go in the booted system's CD-ROM
+drive.
 
 A line's `-boot` boots its disk image when the machine starts, after
 the `[autoexec]` lines, as in the program, so the system on the disk

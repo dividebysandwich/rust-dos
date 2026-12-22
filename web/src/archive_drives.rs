@@ -50,17 +50,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use std::rc::Rc;
 
-use crate::dir_drives::{DirDrive, Fetch, Kept, Server, Upper};
+use crate::dir_drives::{DirDrive, Fetch, Kept, Server, Upper, folder_date};
 use rust_dos::automount;
 use rust_dos::cdrom::image::{is_sheet as image_is_sheet, track_files};
 use rust_dos::config;
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{
-    DRIVE_C, DRIVE_D, DRIVE_Z, DriveKind, FLOPPY_DRIVES, MountOptions, drive_name, has_programs,
-    loose_image, pick_image,
+    DRIVE_C, DRIVE_D, DRIVE_Z, DriveKind, FLOPPY_DRIVES, MountOptions, dos_to_system_time,
+    drive_name, has_programs, loose_image, pick_image,
 };
 use rust_dos::diskimage::{self, ImageKind};
 use rust_dos::hostfs::{self, Backend, Handle, Layer, Listed, Meta, Mode};
@@ -89,12 +90,24 @@ struct File {
     stamp: (u16, u16),
 }
 
+impl File {
+    /// The date the archive gives it, which a folder CD shows; None for a
+    /// file a drive made.
+    fn modified(&self) -> Option<SystemTime> {
+        let (time, date) = self.stamp;
+        self.archive
+            .then(|| dos_to_system_time(time, date).unwrap_or_else(folder_date))
+    }
+}
+
 /// The archive's files, by their paths in lower case.
 #[derive(Default)]
 struct Files {
     files: Mutex<BTreeMap<String, File>>,
-    /// Folders made on the drives (an image's delta files may want one).
-    folders: Mutex<BTreeSet<String>>,
+    /// The folders the archive lists, which may hold no file, and those
+    /// made on the drives (an image's delta files may want one): their
+    /// paths as `File::name` has a file's, by them in lower case.
+    folders: Mutex<BTreeMap<String, String>>,
 }
 
 fn key(path: &Path) -> String {
@@ -109,7 +122,7 @@ impl Files {
     fn is_folder(&self, key: &str) -> bool {
         let prefix = format!("{key}/");
         key.is_empty()
-            || self.folders.lock().unwrap().contains(key)
+            || self.folders.lock().unwrap().contains_key(key)
             || self
                 .files
                 .lock()
@@ -117,14 +130,27 @@ impl Files {
                 .keys()
                 .any(|k| k.starts_with(&prefix))
     }
+
+    /// Add the folder `path` that the archive lists, and those it is in.
+    fn add_folder(&self, path: &str) {
+        let path = path.trim_end_matches('/');
+        let mut folders = self.folders.lock().unwrap();
+        let ends = path.match_indices('/').map(|(at, _)| at);
+        for end in ends.chain([path.len()]) {
+            let name = &path[..end];
+            folders
+                .entry(name.to_ascii_lowercase())
+                .or_insert_with(|| name.to_string());
+        }
+    }
 }
 
 impl Backend for Files {
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>> {
         let key = key(path);
         let mut files = self.files.lock().unwrap();
-        let data = match files.get(&key) {
-            Some(file) => file.data.clone(),
+        let (data, modified) = match files.get(&key) {
+            Some(file) => (file.data.clone(), file.modified()),
             None if mode.create => {
                 let name = hostfs::layer_path(path);
                 let data = Arc::new(Mutex::new(Vec::new()));
@@ -137,35 +163,39 @@ impl Backend for Files {
                         stamp: (0, 0),
                     },
                 );
-                data
+                (data, None)
             }
             None => return Err(not_found()),
         };
         if mode.truncate {
             data.lock().unwrap().clear();
         }
-        Ok(Box::new(Open { data, pos: 0 }))
+        Ok(Box::new(Open {
+            data,
+            modified,
+            pos: 0,
+        }))
     }
 
     fn metadata(&self, path: &Path) -> io::Result<Meta> {
         let key = key(path);
-        let len = self
+        let found = self
             .files
             .lock()
             .unwrap()
             .get(&key)
-            .map(|file| file.data.lock().unwrap().len() as u64);
-        match len {
-            Some(len) => Ok(Meta {
+            .map(|file| (file.data.lock().unwrap().len() as u64, file.modified()));
+        match found {
+            Some((len, modified)) => Ok(Meta {
                 is_dir: false,
                 len,
-                modified: None,
+                modified,
                 readonly: false,
             }),
             None if self.is_folder(&key) => Ok(Meta {
                 is_dir: true,
                 len: 0,
-                modified: None,
+                modified: Some(folder_date()),
                 readonly: false,
             }),
             None => Err(not_found()),
@@ -194,7 +224,11 @@ impl Backend for Files {
                     Some(f.data.lock().unwrap().len() as u64),
                 )
             })
-            .chain(folders.iter().map(|k| (k.as_str(), k.as_str(), None)));
+            .chain(
+                folders
+                    .iter()
+                    .map(|(k, name)| (k.as_str(), name.as_str(), None)),
+            );
         for (k, name, len) in names {
             let Some(rest) = k.strip_prefix(&prefix) else {
                 continue;
@@ -219,7 +253,10 @@ impl Backend for Files {
     }
 
     fn create_dir(&self, path: &Path) -> io::Result<()> {
-        self.folders.lock().unwrap().insert(key(path));
+        self.folders
+            .lock()
+            .unwrap()
+            .insert(key(path), hostfs::layer_path(path));
         Ok(())
     }
 
@@ -251,11 +288,21 @@ impl Backend for Files {
         );
         Ok(())
     }
+
+    /// The same time for every folder, as a server directory's have, so
+    /// that a folder CD's drive keeps what it read of a folder
+    /// (`host_dir.rs`): without one, each open and each FindNext lists
+    /// every folder on the path again. The archive's names don't change
+    /// once its drives are mounted.
+    fn folder_time(&self, path: &Path) -> Option<SystemTime> {
+        self.is_folder(&key(path)).then(folder_date)
+    }
 }
 
 /// A file opened on a drive.
 struct Open {
     data: Arc<Mutex<Vec<u8>>>,
+    modified: Option<SystemTime>,
     pos: u64,
 }
 
@@ -312,6 +359,10 @@ impl Handle for Open {
         self.data.lock().unwrap().resize(len as usize, 0);
         Ok(())
     }
+
+    fn modified(&mut self) -> Option<SystemTime> {
+        self.modified
+    }
 }
 
 /// An archive's drives: its files, and the drives to mount from them.
@@ -336,8 +387,8 @@ pub struct ArchiveDrives {
     /// Whether the archive's `automount` folder has drives, which `mount`
     /// reads once their files are there.
     automount: bool,
-    /// The folders that are drives, by their keys, with the archive's
-    /// spelling.
+    /// The folders that are drives, by their keys, as `[drives]` spells
+    /// them, or the archive for its automount folder's.
     folders: BTreeMap<String, String>,
     /// The changes the page keeps for each folder drive (`keep`), by the
     /// folder's key: what it keeps them by, and the changes.
@@ -368,10 +419,19 @@ pub struct Mounted {
 impl ArchiveDrives {
     /// Read the `[drives]` of the configuration text `text` against the
     /// archive `name` with the files `paths` (`/`-separated, from its
-    /// top). Returns them, and the indices in `paths` of the files the
-    /// drives need, for `add`.
+    /// top), and after them the folders it lists, each with a `/` at the
+    /// end, which tell of the empty ones. Returns the drives, and the
+    /// indices in `paths` of the files they need, for `add`.
     pub fn plan(name: &str, text: &str, paths: &[String]) -> (ArchiveDrives, Vec<usize>) {
+        let count = paths
+            .iter()
+            .position(|path| path.ends_with('/'))
+            .unwrap_or(paths.len());
+        let (paths, listed_folders) = paths.split_at(count);
         let files = Arc::new(Files::default());
+        for folder in listed_folders {
+            files.add_folder(folder);
+        }
         for path in paths {
             let file = File {
                 name: path.clone(),
@@ -690,6 +750,7 @@ impl ArchiveDrives {
             }
         }
         out.dirs = std::mem::take(&mut self.dirs);
+        self.kept.clear();
         let mut files = self.files.files.lock().unwrap();
         files.retain(|k, file| !file.archive || taken.contains(k));
         out.taken = files
@@ -734,8 +795,17 @@ impl ArchiveDrives {
             self.drives.push(drive);
             return Ok(format!("{named} is drive {letter}, a CD"));
         }
-        // The files below the folder, by their paths in it.
+        // The folders and files below the folder, by their paths in it. A
+        // game that saves in an empty folder needs it there.
         let at = if folder.is_empty() { 0 } else { folder.len() + 1 };
+        let empty: Vec<String> = {
+            let folders = self.files.folders.lock().unwrap();
+            folders
+                .iter()
+                .filter(|(k, _)| in_folder(&folder, k))
+                .map(|(_, name)| name[at..].to_string())
+                .collect()
+        };
         let files = self.files.files.lock().unwrap();
         let listed = keys
             .iter()
@@ -754,10 +824,13 @@ impl ArchiveDrives {
             let file = files.get(&format!("{prefix}{}", path.to_ascii_lowercase()))?;
             Some(file.data.lock().unwrap().clone())
         });
-        let server = Server::new(listed, Vec::new(), fetch);
+        let server = Server::new(listed, empty, fetch);
+        // Two drives can be the same folder: each starts with its changes,
+        // as two drives of one `?dir=` directory do.
         let (scope, saved) = self
             .kept
-            .remove(&folder)
+            .get(&folder)
+            .cloned()
             .unwrap_or_else(|| (format!("{}#{shown}", self.name), Vec::new()));
         let mut dir = DirDrive::new(&scope, server, Upper::restored(saved));
         dir.opts = opts;
@@ -979,8 +1052,9 @@ fn is_sheet(name: &str) -> bool {
 }
 
 /// The drive letters that the automount folder of an archive with the
-/// files `paths` (from its top) takes by its images' and folders' names:
-/// not its C:, which goes in a free drive.
+/// files and folders `paths` (as `ArchiveDrives::plan` takes them) takes
+/// by its images' and folders' names: not its C:, which goes in a free
+/// drive.
 pub fn automount_drives(paths: &[String]) -> BTreeSet<u8> {
     paths
         .iter()

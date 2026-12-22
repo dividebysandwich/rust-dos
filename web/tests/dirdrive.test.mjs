@@ -208,7 +208,10 @@ test('prefetch runs at most so many at once, and stops when told', async () => {
 // other folders and from other archives, and its files' stamps change
 // when the archive's copy of a file does, as a server's index's do.
 test('archive folder drives: scope and stamps', () => {
-  assert.equal(archiveFolderScope('games/a.zip', 'DATA'), 'games/a.zip#DATA');
+  assert.equal(archiveFolderScope('games/a.zip', 'DATA'), 'games/a.zip#data/');
+  // [drives] names the folder in any case.
+  assert.equal(archiveFolderScope('games/a.zip', 'Data'), archiveFolderScope('games/a.zip', 'DATA'));
+  assert.equal(archiveFolderScope('games/a.zip', ''), 'games/a.zip#');
   assert.notEqual(archiveFolderScope('games/a.zip', 'DATA'), archiveFolderScope('games/b.zip', 'DATA'));
   const files = [
     { data: new Uint8Array(3), time: 1, date: 2 },

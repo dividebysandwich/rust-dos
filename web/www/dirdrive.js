@@ -240,9 +240,12 @@ export function serverStamps(files) {
 /// What the browser keeps the changes to the folder `folder` (from the
 /// archive's top, "" for the top) of the archive at `url` by, when
 /// [drives] makes it a drive: as a ?dir= directory's are kept by its
-/// address.
+/// address, with a slash at the end as that has. In lower case, since
+/// [drives] names a folder in any case: a later version of the archive
+/// that spells it another way has the same saves.
 export function archiveFolderScope(url, folder) {
-  return `${url}#${folder}`;
+  const path = folder.toLowerCase();
+  return `${url}#${path}${path ? '/' : ''}`;
 }
 
 /// The archive's size and date of each file in the folder `folder` (as

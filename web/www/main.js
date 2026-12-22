@@ -45,7 +45,7 @@ import {
 } from './dirdrive.js';
 import { archivesFor, visitId } from './dropped.js';
 import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
-import { archiveKind, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
+import { archiveKind, archivePaths, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
 import {
   MANIFEST,
   dirKey,
@@ -2127,15 +2127,16 @@ let emulatorLoading = null;
 const NO_TIME = { time: 0, date: (1 << 5) | 1 };
 
 /// The files of the archive `bytes` named `name`: {path, data, time,
-/// date, crc}. It is read as a zip or a 7z by its first bytes, whatever
+/// date, crc}. The folders it lists go in `folders`, as unzip puts them
+/// there. It is read as a zip or a 7z by its first bytes, whatever
 /// its name says; a notice says when the name says otherwise.
-async function archiveFiles(name, bytes) {
+async function archiveFiles(name, bytes, folders = []) {
   const kind = archiveKind(bytes);
   if (!kind) {
     // A zip can have other bytes in front of it, as a self-extracting
     // program has: unzip finds it from its end.
     try {
-      return await unzip(bytes);
+      return await unzip(bytes, folders);
     } catch {
       throw new Error('not a zip or 7z archive');
     }
@@ -2145,7 +2146,7 @@ async function archiveFiles(name, bytes) {
     toast(notice, 'warn');
   }
   if (kind === 'zip') {
-    return unzip(bytes);
+    return unzip(bytes, folders);
   }
   await emulatorLoading;
   // The module decodes it all at once, and the page is still until it
@@ -2175,6 +2176,7 @@ async function archiveFiles(name, bytes) {
       const when = Number.isNaN(modified) ? NO_TIME : dosTime(new Date(modified));
       files.push({ path: archive.path(i), data: archive.take(i), ...when, crc: archive.crc(i) >>> 0 });
     }
+    folders.push(...archive.folders());
   } finally {
     archive.free();
   }
@@ -2182,14 +2184,21 @@ async function archiveFiles(name, bytes) {
   return files;
 }
 
-/// The files of a zip or 7z archive, for C:. They go in a directory named
-/// after the archive, unless they are all in one directory in it already.
+/// The files of a zip or 7z archive, for C:, and the paths of the folders
+/// it lists, for its drives: {files, folders}. They go in a directory
+/// named after the archive, unless the files are all in one directory in
+/// it already, which the folders are then those of.
 async function zipFiles(name, bytes) {
-  const files = await archiveFiles(name, bytes);
+  const listed = [];
+  const files = await archiveFiles(name, bytes, listed);
   const tops = new Set(files.map((file) => file.path.split('/')[0]));
   const inOne = tops.size === 1 && files.every((file) => file.path.includes('/'));
   const prefix = inOne ? '' : `${name.replace(/\.(zip|7z)$/i, '')}/`;
-  return files.map((file) => ({ ...file, path: prefix + file.path }));
+  const folders = inOne ? listed.filter((path) => tops.has(path.split('/')[0])) : listed;
+  return {
+    files: files.map((file) => ({ ...file, path: prefix + file.path })),
+    folders: folders.map((path) => prefix + path),
+  };
 }
 
 /// Add what was dropped or picked ({path, file}): files and folders go on
@@ -2263,14 +2272,14 @@ async function addArchives(files, images = []) {
         await importFromPage(file.name, bytes);
         continue;
       }
-      zip = { name: file.name, url: file.name, files: await zipFiles(file.name, bytes) };
+      zip = { name: file.name, url: file.name, ...(await zipFiles(file.name, bytes)) };
     } catch (error) {
       toast(`${file.name}: ${error.message ?? error}`, 'warn');
       continue;
     }
     const text = archiveSettings(zip.files);
     if (text == null) {
-      const taken = await mountArchiveDrives(zip, '');
+      const taken = await mountArchiveInTurn(zip, '');
       await copyZipToC(zip.url, zip.files, taken, true);
     } else {
       restartWith.push({ file, zip, text });
@@ -2300,7 +2309,7 @@ async function addArchives(files, images = []) {
   // Without a restart, the images go in drives now and the settings are
   // left out.
   for (const { zip } of restartWith) {
-    const taken = await mountArchiveDrives(zip, archiveSettings(zip.files));
+    const taken = await mountArchiveInTurn(zip, archiveSettings(zip.files));
     await copyZipToC(zip.url, zip.files, taken, true);
     toast(`${zip.name}'s rust-dos.conf isn't applied: ${reason}.`, 'warn');
   }
@@ -2326,7 +2335,7 @@ async function droppedArchives() {
     const zips = [];
     for (const { name, file } of archives) {
       try {
-        zips.push({ zip: { name, url: name, files: await zipFiles(name, new Uint8Array(await file.arrayBuffer())) } });
+        zips.push({ zip: { name, url: name, ...(await zipFiles(name, new Uint8Array(await file.arrayBuffer()))) } });
       } catch (error) {
         toast(`${name}: ${error.message ?? error}`, 'warn');
       }
@@ -2347,9 +2356,9 @@ function urlName(url, fallback) {
   return decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || fallback);
 }
 
-/// Download the archive at `url`: {name, url, files}, the files for C:
-/// and the full address that copyZipToC goes by, or null if it couldn't
-/// be loaded, which the page says.
+/// Download the archive at `url`: {name, url, files, folders}, the files
+/// and folders of zipFiles and the full address that copyZipToC goes by,
+/// or null if it couldn't be loaded, which the page says.
 async function downloadZip(url) {
   try {
     const response = await fetch(url);
@@ -2357,7 +2366,7 @@ async function downloadZip(url) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
     const name = urlName(url, 'download.zip');
-    return { name, url: new URL(url, location.href).href, files: await zipFiles(name, new Uint8Array(await response.arrayBuffer())) };
+    return { name, url: new URL(url, location.href).href, ...(await zipFiles(name, new Uint8Array(await response.arrayBuffer()))) };
   } catch (error) {
     toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
     return null;
@@ -2671,7 +2680,7 @@ async function mountArchiveDrives(zip, text) {
       return indices.length;
     };
     // A sheet read by its contents asks for its tracks once it is here.
-    hand(machine.plan_archive_drives(zip.name, text, paths));
+    hand(machine.plan_archive_drives(zip.name, text, archivePaths(zip)));
     while (hand(machine.more_archive_files())) {}
     for (const folder of machine.archive_folders()) {
       const scope = archiveFolderScope(zip.url, folder);
@@ -2700,6 +2709,19 @@ async function mountArchiveDrives(zip, text) {
     toast(message);
   }
   return taken;
+}
+
+/// The archives whose drives are being mounted (mountArchiveInTurn).
+let mountingArchives = Promise.resolve();
+
+/// mountArchiveDrives, one archive at a time: the machine's calls from
+/// plan_archive_drives to mount_archive_drives are about the last archive
+/// planned, and the page reads the browser's storage between them. One
+/// dropped while the page mounts an archive of its own waits for that.
+function mountArchiveInTurn(zip, text) {
+  const mounted = mountingArchives.then(() => mountArchiveDrives(zip, text));
+  mountingArchives = mounted.catch(() => {});
+  return mounted;
 }
 
 /// The archives' folders that are drives keeping their changes as
@@ -3461,7 +3483,7 @@ $('export-saves').addEventListener('click', async () => {
   try {
     const saves = await exportSaves($('export-states').checked);
     if (!saves.files && !saves.states && !saves.dirs) {
-      const where = serverDirs.size ? 'C: and the server directories have' : 'C: has';
+      const where = serverDirs.size ? 'C: and the drives whose changes are kept have' : 'C: has';
       toast($('export-states').checked ? `${where} no saved games or changed files, and there are no save states, to export.` : `${where} no saved games or changed files to export.`);
       return;
     }
@@ -3824,7 +3846,7 @@ async function start() {
     for (const drive of text == null ? [] : drivesNamedIn(text)) {
       taken.add(drive);
     }
-    for (const drive of zip ? Machine.automount_drives(pathsFromTop(zip.files)) : []) {
+    for (const drive of zip ? Machine.automount_drives(archivePaths(zip)) : []) {
       taken.add(drive);
     }
   }
@@ -3891,7 +3913,7 @@ async function start() {
   for (const { zip } of downloaded) {
     if (zip) {
       const text = archiveSettings(zip.files);
-      const taken = await mountArchiveDrives(zip, text ?? '');
+      const taken = await mountArchiveInTurn(zip, text ?? '');
       visitArchives.push({ name: zip.name, files: await copyZipToC(zip.url, zip.files, taken) });
     }
   }

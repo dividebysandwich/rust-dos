@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-import { archiveSettings, filesLeft, pathsFromTop } from '../www/zip.js';
+import { archivePaths, archiveSettings, filesLeft, pathsFromTop } from '../www/zip.js';
 
 const source = readFileSync(new URL('../www/main.js', import.meta.url), 'utf8');
 
@@ -66,6 +66,24 @@ test('[drives] paths start at the top of the archive, inside the directory that 
   assert.deepEqual(filesLeft([file('PQ3/CD/POOL.CUE'), file('PQ3/PQ3.EXE')], ['CD/POOL.CUE']), [1]);
 });
 
+// A folder drive has the archive's empty folders too: a game that saves in
+// one would get a path that isn't there.
+test("an archive's folders come with its files, from the same top", async () => {
+  const zipFiles = (paths, folders) =>
+    load('zipFiles', {
+      archiveFiles: async (name, bytes, listed) => {
+        listed.push(...folders);
+        return paths.map((path) => file(path));
+      },
+    })('PQ3.zip', new Uint8Array());
+  const inOne = await zipFiles(['PQ3/PQ3.EXE'], ['PQ3/', 'PQ3/DATA/SAVES/', 'OTHER/']);
+  assert.deepEqual([...inOne.folders], ['PQ3/', 'PQ3/DATA/SAVES/']);
+  assert.deepEqual(archivePaths(inOne), ['PQ3.EXE', 'DATA/SAVES/']);
+  const loose = await zipFiles(['PQ3.EXE'], ['DATA/', 'DATA/SAVES/']);
+  assert.deepEqual([...loose.folders], ['PQ3/DATA/', 'PQ3/DATA/SAVES/']);
+  assert.deepEqual(archivePaths(loose), ['PQ3.EXE', 'DATA/', 'DATA/SAVES/']);
+});
+
 test("the archive's [drives] get only the files they need, and say what they took", async () => {
   const files = [file('PQ3/PQ3.EXE'), file('PQ3/CD/POOL.CUE', 'sheet'), file('PQ3/CD/POOL.BIN', 'track')];
   const added = [];
@@ -73,7 +91,7 @@ test("the archive's [drives] get only the files they need, and say what they too
     plan_archive_drives(name, text, paths) {
       assert.equal(name, 'PQ3.zip');
       assert.equal(text, '[drives]\nD=CD/POOL.CUE\n');
-      assert.deepEqual(paths, ['PQ3.EXE', 'CD/POOL.CUE', 'CD/POOL.BIN']);
+      assert.deepEqual(paths, ['PQ3.EXE', 'CD/POOL.CUE', 'CD/POOL.BIN', 'SAVES/']);
       return [1];
     },
     // The sheet's track, asked for once the sheet is here.
@@ -89,17 +107,42 @@ test("the archive's [drives] get only the files they need, and say what they too
   const toasts = [];
   const mountArchiveDrives = load('mountArchiveDrives', {
     machine,
+    archivePaths,
     pathsFromTop,
     toast: (text, kind) => toasts.push([text, kind]),
     JSON,
   });
-  const taken = await mountArchiveDrives({ name: 'PQ3.zip', files }, '[drives]\nD=CD/POOL.CUE\n');
+  const taken = await mountArchiveDrives({ name: 'PQ3.zip', files, folders: ['PQ3/', 'PQ3/SAVES/'] }, '[drives]\nD=CD/POOL.CUE\n');
   assert.deepEqual(taken, ['CD/POOL.BIN', 'CD/POOL.CUE']);
   assert.deepEqual(added, [['CD/POOL.CUE', 'sheet'], ['CD/POOL.BIN', 'track']]);
   assert.deepEqual(toasts, [
     ["PQ3.zip's rust-dos.conf: [drives] E: CD is a folder", 'warn'],
     ['CD/POOL.CUE from PQ3.zip is in drive D:', undefined],
   ]);
+});
+
+// The machine's calls between plan_archive_drives and mount_archive_drives
+// are about the last archive planned: another planned in between, such as
+// one dropped while the page loads, would be mounted in its place.
+test("an archive's drives are mounted once those of the archive before are, or failed", async () => {
+  const steps = [];
+  const mountArchiveInTurn = load('mountArchiveInTurn', {
+    mountingArchives: Promise.resolve(),
+    mountArchiveDrives: async (zip) => {
+      steps.push(`plan ${zip}`);
+      await new Promise((resolve) => setTimeout(resolve));
+      steps.push(`mount ${zip}`);
+      if (zip === 'a') {
+        throw new Error('damaged');
+      }
+      return [zip];
+    },
+  });
+  const first = mountArchiveInTurn('a', '');
+  const second = mountArchiveInTurn('b', '');
+  await assert.rejects(first, /damaged/);
+  assert.deepEqual(await second, ['b']);
+  assert.deepEqual(steps, ['plan a', 'mount a', 'plan b', 'mount b']);
 });
 
 test("the images the drives took stay off C:, and the other files keep their DOS names", async () => {
