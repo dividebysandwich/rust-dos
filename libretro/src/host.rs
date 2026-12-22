@@ -44,6 +44,9 @@ pub struct Machine {
     pub saved_drives: BTreeMap<u8, MountSpec>,
     /// Messages for the frontend to show.
     pub notices: Vec<String>,
+    /// The hint about too little memory that a program's open message box
+    /// got, which is told once (`rust_dos::win32::memory_hint`).
+    pub memory_hint: Option<rust_dos::win32::memory_hint::Hint>,
     /// A host request closed the running program, so frontend-held input
     /// sequences must be released too.
     pub program_closed: bool,

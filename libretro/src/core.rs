@@ -271,6 +271,7 @@ impl Core {
                 confirm_launch: None,
                 saved_drives,
                 notices: Vec::new(),
+                memory_hint: None,
                 program_closed: false,
             },
             content,
@@ -436,6 +437,13 @@ impl Core {
         // demand, as the program's OSD shows them.
         let machine = std::mem::take(&mut m.cpu.bus.notices);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
+        // While a program's message box says it lacks memory: once a box.
+        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()) {
+            let (problem, answer) = (hint.problem(), hint.answer());
+            m.notices.push(format!("{problem}. {answer} in the core options, then restart the game"));
+        }
+        m.memory_hint = hint;
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);

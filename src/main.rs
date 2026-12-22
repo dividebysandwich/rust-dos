@@ -945,6 +945,14 @@ fn main() -> Result<ExitCode, String> {
         for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
             osd.notify(title, detail, true);
         }
+        // While a program's message box says it lacks memory.
+        osd.set_hint(rust_dos::win32::memory_hint::shown(&cpu).map(|hint| {
+            let open = hotkeys
+                .key_text(Action::SettingsWindow)
+                .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());
+            let how = format!("Settings: {open}. Save with F2, then restart Rust-DOS");
+            format!("{}\n{}\n{how}", hint.problem(), hint.answer())
+        }));
         profile::set_host(Zone::Events);
         let frame_start = std::time::Instant::now();
         if let Some((start, times)) = last_frame {

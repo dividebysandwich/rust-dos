@@ -63,6 +63,7 @@ pub(crate) mod loader;
 mod lz32;
 pub(crate) mod mapping;
 pub(crate) mod memory;
+pub mod memory_hint;
 mod mpr;
 mod msacm32;
 mod msimg32;
@@ -697,6 +698,9 @@ pub struct Win32 {
     /// put back keep (`hardware::keep_depth_pick`) until the depth is
     /// set again.
     pub depth_picked: bool,
+    /// The process that last asked for more memory than the RAM and the
+    /// page file have room for (memory_hint.rs).
+    short_of_memory: Option<u32>,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -2595,6 +2599,8 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // The running thread's time up to now is its own, before its process
     // may go and the next thread or the idle loop takes over.
     thread::charge(cpu);
+    let id = cpu.bus.win32.processes[index].id;
+    memory_hint::ended(cpu, id, code);
     if !remove_process(cpu, index, code) {
         return;
     }
@@ -3308,6 +3314,7 @@ crate::state_fields!(Win32 {
 } skip {
     enabled,
     on_demand,
+    short_of_memory,
     guest_dlls,
     guest_replace,
     version,

@@ -27,6 +27,9 @@ pub struct Osd {
     busy: Option<String>,
     /// A message that shows until `clear_lasting`.
     lasting: Option<String>,
+    /// What may help with what the program shows, under the others, for
+    /// as long as `set_hint` gives it.
+    hint: Option<String>,
     /// A message that shows until the time.
     passing: Option<(String, Instant)>,
     /// Messages to pass, each after the one before, and whether the one
@@ -50,6 +53,7 @@ impl Osd {
     pub fn is_empty(&self) -> bool {
         self.busy.is_none()
             && self.lasting.is_none()
+            && self.hint.is_none()
             && self.passing.is_none()
             && self.next.is_empty()
             && self.queued.is_empty()
@@ -94,6 +98,11 @@ impl Osd {
 
     pub fn clear_lasting(&mut self) {
         self.lasting = None;
+    }
+
+    /// Show `text` while no other message does, until the next call.
+    pub fn set_hint(&mut self, text: Option<String>) {
+        self.hint = text;
     }
 
     /// Show `text` over every other message until the next call, which
@@ -155,7 +164,7 @@ impl Osd {
             self.passing = Some((text, now + SHOWN));
             self.passing_next = true;
         }
-        self.passing.as_ref().map(|(text, _)| text.as_str()).or(self.lasting.as_deref())
+        self.passing.as_ref().map(|(text, _)| text.as_str()).or(self.lasting.as_deref()).or(self.hint.as_deref())
     }
 
     /// Let the messages' time go by for a frame that is shown without
@@ -240,6 +249,20 @@ mod tests {
 
     fn lit(frame: &Frame) -> bool {
         frame.rgba.as_chunks::<4>().0.iter().any(|p| p[..3].iter().any(|&b| b != 0))
+    }
+
+    #[test]
+    fn a_hint_shows_under_the_other_messages_until_it_goes() {
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.set_hint(Some("More memory may help".to_string()));
+        assert!(!osd.is_empty());
+        osd.show_at("Sound off", start);
+        assert_eq!(osd.text_at(start), Some("Sound off"));
+        assert_eq!(osd.text_at(start + SHOWN), Some("More memory may help"));
+        osd.set_hint(None);
+        assert_eq!(osd.text_at(start + SHOWN), None);
+        assert!(osd.is_empty());
     }
 
     #[test]
