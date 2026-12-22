@@ -1,0 +1,26 @@
+a 16-bit client
+AX=0000h: ax=FFFF bx=0002 cx=0000 
+  real mode's AX=0014h: cf=0000 mask=0000 no handler 
+AX=000Ch with a handler by selector
+  real mode's AX=0014h: cf=0000 mask=001F a handler by selector
+AX=000Ch for motion
+  events: called ax=0001 bx=0001 a position in cx, dx ds=data es=other ss=other caller=other if=0001 cpl=0003 
+AX=000Ch for the left button
+  events: called ax=0002 bx=0001 a position in cx, dx ds=data es=other ss=other caller=other if=0001 cpl=0003 
+AX=0014h in its place: ax=0014 bx=0000 cx=000A 
+  the old one: es=code the offset given
+AX=0014h with no handler: ax=0014 bx=0000 cx=0015 
+  the old one: es=code the offset given
+  real mode's AX=0014h: cf=0000 mask=0000 no handler 
+AX=000Ch with mask 0 and a null handler
+  real mode's AX=0014h: cf=0000 mask=0000 no handler 
+a reset after AX=000Ch
+  real mode's AX=0014h: cf=0000 mask=0000 a handler by selector
+AX=0018h, a handler for a key: ax=0018 bx=0000 cx=0021 
+AX=0019h: ax=0019 bx=0097 cx=0021 
+  BX:DX or ES:DX: bx=code es=0 the offset given
+AX=0009h with a shape by selector: back
+AX=0015h: a size that fits
+AX=0016h into a buffer by selector: written
+AX=0017h, then the position: cx=0050 dx=0040 
+done

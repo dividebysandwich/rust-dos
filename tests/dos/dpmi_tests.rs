@@ -1910,6 +1910,9 @@ fn sse_program() -> Vec<u8> {
 /// The mouse event handler of `mouse_program`, real-mode code: it counts
 /// its calls and keeps the event mask and the position it was given.
 const MOUSE_HANDLER: u16 = 0x1200;
+/// The cursor shape and the state buffer of `mouse_selector_program`.
+const MOUSE_SHAPE: u16 = 0x2200;
+const MOUSE_STATE: u16 = 0x2240;
 
 /// A program that installs a real-mode mouse event handler, as
 /// ShadowCaster's does, enters protected mode and waits there with
@@ -1997,6 +2000,142 @@ fn a_real_mode_mouse_handler_runs_while_the_client_is_in_protected_mode() {
     // The motion event, at the new position.
     assert_eq!(word(&cpu, psp, R + 2), 0x0001);
     assert_eq!(word(&cpu, psp, R + 4) as i32, x + 16);
+}
+
+/// A client that gives the mouse driver its pointers by selector, as
+/// Metalizer's setup does its event handler: the cursor's shape (INT 33h
+/// AX=0009h) and the handler (000Ch). It waits in protected mode for the
+/// handler to run, sets it again with AX=0014h, which returns it, saves
+/// and restores the driver's state (0016h, 0017h), and takes the handler
+/// away. Exit code 2Ah once all of that is done, EEh if the handler never
+/// ran.
+fn mouse_selector_program(bits32: bool) -> Vec<u8> {
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        let mut wait = a.create_label();
+        let mut called = a.create_label();
+        a.xor(ax, ax)?;
+        a.int(0x33)?;
+        enter(a, bits32, fail)?;
+        a.push(ds)?;
+        a.pop(es)?;
+        a.mov(ax, 0x0009)?;
+        a.mov(bx, 3)?;
+        a.mov(cx, 5)?;
+        a.mov(edx, MOUSE_SHAPE as u32)?;
+        a.int(0x33)?;
+        a.push(cs)?;
+        a.pop(es)?;
+        a.mov(ax, 0x000C)?;
+        a.mov(cx, 0x0001)?;
+        a.mov(edx, MOUSE_HANDLER as u32)?;
+        a.int(0x33)?;
+        step(a, 4)?;
+        a.mov(edi, 5_000_000)?;
+        a.sti()?;
+        a.set_label(&mut wait)?;
+        a.cmp(word_ptr(R), 0)?;
+        a.jne(called)?;
+        a.dec(edi)?;
+        a.jnz(wait)?;
+        exit(a, 0xEE)?;
+        a.set_label(&mut called)?;
+        // The old handler, in CX and ES:EDX.
+        a.mov(ax, 0x0014)?;
+        a.mov(cx, 0x0002)?;
+        a.mov(edx, MOUSE_HANDLER as u32)?;
+        a.int(0x33)?;
+        a.mov(word_ptr(R + 0x10), cx)?;
+        a.mov(word_ptr(R + 0x12), es)?;
+        a.mov(word_ptr(R + 0x14), dx)?;
+        // The state, with the mask 2 in its first word.
+        a.push(ds)?;
+        a.pop(es)?;
+        a.mov(ax, 0x0016)?;
+        a.mov(edx, MOUSE_STATE as u32)?;
+        a.int(0x33)?;
+        a.mov(ax, word_ptr(MOUSE_STATE))?;
+        a.mov(word_ptr(R + 0x16), ax)?;
+        a.mov(word_ptr(MOUSE_STATE), 0x0004)?;
+        a.mov(ax, 0x0017)?;
+        a.mov(edx, MOUSE_STATE as u32)?;
+        a.int(0x33)?;
+        // No handler any more; the old one's mask is the restored one.
+        a.xor(cx, cx)?;
+        a.mov(es, cx)?;
+        a.xor(edx, edx)?;
+        a.mov(ax, 0x0014)?;
+        a.int(0x33)?;
+        a.mov(word_ptr(R + 0x18), cx)?;
+        step(a, 5)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEF)
+    });
+    // It finds its data through the client's selector, kept in its code.
+    let handler = asm16(MOUSE_HANDLER, |a| {
+        a.push(ds)?;
+        a.push(ax)?;
+        a.mov(ax, word_ptr(DSSEL).cs())?;
+        a.mov(ds, ax)?;
+        a.pop(ax)?;
+        a.inc(word_ptr(R))?;
+        a.mov(word_ptr(R + 2), ax)?;
+        a.mov(word_ptr(R + 4), cx)?;
+        a.pop(ds)?;
+        a.xor(bx, bx)?;
+        a.xor(bp, bp)?;
+        if bits32 {
+            a.db(&[0x66, 0xCB])
+        } else {
+            a.retf()
+        }
+    });
+    let mut image = com(&[(0x100, main), (MOUSE_HANDLER, handler)]);
+    let at = (MOUSE_SHAPE - 0x100) as usize;
+    let shape = (0..64).map(|i| i as u8);
+    image[at..at + 64].copy_from_slice(&shape.collect::<Vec<u8>>());
+    image
+}
+
+fn check_mouse_selectors(bits32: bool) {
+    let test = if bits32 { "mouse_sel32" } else { "mouse_sel16" };
+    let files = [("T.COM", mouse_selector_program(bits32))];
+    let (mut cpu, psp) = machine(test, &files, "T.COM");
+    let mut batches = 0;
+    while word(&cpu, psp, STEP) != 4 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+        batches += 1;
+        assert!(batches < 200, "the program didn't reach step 4");
+    }
+    let shape = cpu.bus.mouse.graphics_cursor.expect("a cursor shape");
+    assert_eq!((shape.hot_x, shape.hot_y), (3, 5));
+    assert_eq!((shape.screen[0], shape.cursor[15]), (0x0100, 0x3F3E));
+    let x = cpu.bus.mouse.x;
+    cpu.bus.mouse.set_position(x + 16, cpu.bus.mouse.y);
+    cpu.bus.refresh_irq();
+    let ended = run_to_exit(&mut cpu, 2000);
+    let w = |offset: u16| word(&cpu, psp, offset);
+    assert!(ended, "the program didn't end (step {}, {} calls)", w(STEP), w(R));
+    assert_eq!(cpu.errorlevel, 0x2A, "{} handler calls", w(R));
+    // The motion event, at the new position.
+    assert_eq!((w(R), w(R + 2), w(R + 4) as i32), (1, 1, x + 16));
+    // The old handler as the client gave it.
+    assert_eq!((w(R + 0x10), w(R + 0x12), w(R + 0x14)), (1, w(CSSEL), MOUSE_HANDLER));
+    // The state, saved and restored.
+    assert_eq!((w(R + 0x16), w(R + 0x18)), (2, 4));
+    assert_eq!(cpu.bus.mouse.callback_mask, 0);
+}
+
+#[test]
+fn a_16_bit_client_calls_the_mouse_driver_with_selectors() {
+    check_mouse_selectors(false);
+}
+
+#[test]
+fn a_32_bit_client_calls_the_mouse_driver_with_selectors() {
+    check_mouse_selectors(true);
 }
 
 #[test]
