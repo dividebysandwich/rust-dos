@@ -107,9 +107,11 @@ one, on the C: in use and the server directories' drives. See
 `rust-dos-C.img`. To get files back from a downloaded image, drop it on
 the page, which puts it in the first free drive letter from D: on, or
 pick D: or a later letter in *Drives* before *Choose image*, and copy the
-files to C: with `COPY` or `XCOPY`. A hard disk image inserted as A: or
-B: is taken for a floppy and doesn't work. An image can't replace C:
-itself.
+files to C: with `COPY` or `XCOPY`. Each file you copy then takes memory
+twice, on the image and on C:, so the files of a nearly full 2 GB C: may
+not all fit in the 4 GB the page has at most ([Sizes](#sizes)): the
+emulator stops when it runs out. A hard disk image inserted as A: or B:
+is taken for a floppy and doesn't work. An image can't replace C: itself.
 
 The settings can be kept by copying the text in *Config file* and
 pasting it back later. Game profiles can't be exported: they are lost
@@ -221,19 +223,19 @@ read a saved game that changes under it.
 
 ### Sizes
 
-The largest C: the page makes is 2 GB (2000 MB, as a larger FAT16 disk
-needs clusters of 64 KB, which DOS doesn't read). The emulator holds C:
-in its memory, as it does each disk or CD image you insert, though the
-parts of an image that hold only zeros take no room. It also holds each
-file of a server directory (`?dir=`) that a program opened or the page
-fetched ahead, and every file a program changed there. A WebAssembly
-module has 4 GB of memory at most, for all of these, the emulated PC's
-memory and everything else, and a browser may give it less. The
-browser's storage limit applies to C: and to the server directories'
-changes together; it depends on the browser and on the free space on
-your disk. The site has one limit for all its disks (`?disk=`). When the
-storage is full, the page says that changes can't be saved, and tries
-again every two seconds.
+The largest C: the page makes is 2 GB. That is 2000 MB, as a FAT16 disk
+of 2048 MB needs clusters of 64 KB, which DOS doesn't read. The emulator
+holds C: in its memory, as it does each disk or CD image you insert,
+though the parts of an image that hold only zeros take no room. It also
+holds each file of a server directory (`?dir=`) that a program opened or
+the page fetched ahead, and every file a program changed there. A
+WebAssembly module has 4 GB of memory at most, for all of these, the
+emulated PC's memory and everything else, and a browser may give it
+less. The browser's storage limit applies to C: and to the server
+directories' changes together; it depends on the browser and on the free
+space on your disk. The site has one limit for all its disks (`?disk=`).
+When the storage is full, the page says that changes can't be saved, and
+tries again every two seconds.
 
 ### Inserted images
 

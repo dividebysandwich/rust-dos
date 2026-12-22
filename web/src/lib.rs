@@ -1382,8 +1382,12 @@ impl Machine {
         } else {
             parts.clone()
         };
-        if data.len() > diskimage::CHUNK {
-            make_room(data.len() as u64);
+        if data.len() > diskimage::CHUNK
+            && let Some(image) = self.cpu.bus.disk.bios_image(DRIVE_C)
+        {
+            // The module never gives memory back, so make no more room
+            // than C: can still take up: the file may not fit on it.
+            make_room(unused_bytes(&image).min(data.len() as u64));
         }
         volume
             .put_file_as(&parts, &longs, data, time, date)
@@ -2540,6 +2544,18 @@ fn make_room(bytes: u64) {
     }
 }
 
+/// The bytes of `image`'s pieces that hold only zeros and so take no
+/// memory yet: the most that writing to it can add.
+fn unused_bytes(image: &DiskImage) -> u64 {
+    let Some(memory) = image.memory() else {
+        return 0;
+    };
+    let unused = (0..memory.chunk_count())
+        .filter(|&i| memory.chunk(i).is_none())
+        .count();
+    unused as u64 * diskimage::CHUNK as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3410,6 +3426,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
+    }
+
+    /// `put_file` makes room for no more than C:'s pieces that take no
+    /// memory yet. A deleted file's pieces stay in memory, so counting
+    /// them would grow the module, for good, by room nothing needs.
+    #[test]
+    fn unused_bytes_leaves_out_the_pieces_a_deleted_file_had() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let unused = |m: &Machine| unused_bytes(&m.cpu.bus.disk.bios_image(DRIVE_C).unwrap());
+        let empty = unused(&m);
+        assert!(empty > 7 << 20, "an empty C: takes next to no memory");
+        m.put_file("BIG.BIN", "", &vec![0x4d; 1 << 20], 0, 0x21)
+            .unwrap();
+        let copied = unused(&m);
+        assert!(copied <= empty - (1 << 20), "the file's pieces take memory");
+        m.remove_c("BIG.BIN", false).unwrap();
+        assert_eq!(unused(&m), copied, "and still do once it is deleted");
     }
 
     /// A file copied to C: keeps the DOS path the page chose for it, and
