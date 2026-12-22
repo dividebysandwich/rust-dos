@@ -3187,10 +3187,7 @@ impl Gen<'_> {
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops ; .arch x64 ; movsd Rx(x.0), QWORD [rbx + rax * 8 + FPU_F64]);
             }
-            Uop::FSet { i, x, canon } => {
-                if canon {
-                    self.fpu_canon(x.0);
-                }
+            Uop::FSet { i, x } => {
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops
                     ; .arch x64
@@ -3451,7 +3448,6 @@ impl Gen<'_> {
                     ; movsd xmm2, Rx(num.0)
                     ; divsd xmm2, Rx(den.0)
                 );
-                self.fpu_canon(2);
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops
                     ; .arch x64
@@ -3586,28 +3582,7 @@ impl Gen<'_> {
                 };
                 self.fpu_sum([a, b, 0], sub, Some((x, kind)));
             }
-            Uop::FCom { a, b } => {
-                // C0, C2 and C3 are where CF, PF and ZF are in AH's flags.
-                // C1 is cleared.
-                const C0_TO_C3: i16 = 0x4700;
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; and WORD [rbx + FPU_FLAGS], !C0_TO_C3
-                    ; ucomisd Rx(a.0), Rx(b.0)
-                    ; mov eax, 0
-                    ; mov ecx, 0
-                    ; mov edx, 0
-                    ; setb al
-                    ; setp cl
-                    ; sete dl
-                    ; shl eax, 8
-                    ; shl ecx, 10
-                    ; shl edx, 14
-                    ; or eax, ecx
-                    ; or eax, edx
-                    ; or WORD [rbx + FPU_FLAGS], ax
-                );
-            }
+            Uop::FCom { a, b, regs } => self.fpu_compare(a, b, regs),
             Uop::FStatus { t } => {
                 let t = r(t);
                 dynasm!(self.ops
@@ -4232,19 +4207,43 @@ impl Gen<'_> {
                     ; jnz >precise_done
                 );
             }
-            Precise::Compare(a, b) => {
-                // Unordered: the handler. EDX = 1 where equal.
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; ucomisd Rx(a.0), Rx(b.0)
-                    ; jp =>at
-                    ; mov edx, 0
-                    ; sete dl
-                );
-            }
         }
-        let compare = matches!(when, Precise::Compare(..));
         dynasm!(self.ops ; .arch x64 ; precise_regs:);
+        self.fpu_beyond_double(regs, None, at);
+        dynasm!(self.ops ; .arch x64 ; precise_done:);
+        self.fpu_bail(at);
+    }
+
+    /// `Uop::FCom`.
+    fn fpu_compare(&mut self, a: X, b: X, regs: u8) {
+        // C0 and C3 are where CF and ZF are in AX after LAHF. (C2 is PF's
+        // place, which is clear: the handler has the unordered.)
+        const C0_C3: i32 = 0x4100;
+        const C0_TO_C3: i32 = 0x4700;
+        let at = self.ops.new_dynamic_label();
+        dynasm!(self.ops ; .arch x64 ; ucomisd Rx(a.0), Rx(b.0) ; jp =>at);
+        if has_lahf() {
+            dynasm!(self.ops ; .arch x64 ; lahf);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; pushfq ; pop rax ; shl eax, 8);
+        }
+        dynasm!(self.ops ; .arch x64 ; and eax, C0_C3 ; mov edx, eax);
+        self.fpu_beyond_double(regs, Some(1 << 14), at);
+        dynasm!(self.ops
+            ; .arch x64
+            ; movzx eax, WORD [rbx + FPU_FLAGS]
+            ; and eax, !C0_TO_C3
+            ; or eax, edx
+            ; mov WORD [rbx + FPU_FLAGS], ax
+        );
+        self.fpu_bail(at);
+    }
+
+    /// Go to `at` where one of the registers in `regs` isn't stale and has
+    /// significand bits below a double's 53. For a compare, with the bit
+    /// of EDX that says the doubles are equal: only where it is set, but
+    /// also for a format the FPU doesn't take. EDX stays.
+    fn fpu_beyond_double(&mut self, regs: u8, equal: Option<i32>, at: DynamicLabel) {
         dynasm!(self.ops ; .arch x64 ; mov eax, DWORD [rbx + FPU_TOP]);
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
             dynasm!(self.ops
@@ -4255,7 +4254,7 @@ impl Gen<'_> {
                 ; jne >precise_next
                 ; shl ecx, 4
             );
-            if compare {
+            if let Some(equal) = equal {
                 // A nonzero exponent with the integer bit clear: a format
                 // the FPU doesn't take. The bits below a double's only
                 // where the doubles are equal.
@@ -4266,7 +4265,7 @@ impl Gen<'_> {
                     ; test WORD [rbx + rcx + FPU_X80 + 8], 0x7FFF
                     ; jnz =>at
                     ; precise_int:
-                    ; test edx, edx
+                    ; test edx, equal
                     ; jz >precise_next
                 );
             }
@@ -4277,7 +4276,11 @@ impl Gen<'_> {
                 ; precise_next:
             );
         }
-        dynasm!(self.ops ; .arch x64 ; precise_done:);
+    }
+
+    /// At `at`, the handler runs the FPU instruction, whose operations have
+    /// changed nothing, and the block ends after it.
+    fn fpu_bail(&mut self, at: DynamicLabel) {
         let end = self.end();
         let (wb, reload) = (self.cache.dirty, self.cache.loaded);
         self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true });
