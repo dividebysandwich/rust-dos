@@ -204,8 +204,9 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0 => matrix,
         1 => product(matrix, read(cpu, base, false)?),
         2 => product(read(cpu, base, false)?, matrix),
-        // Windows takes any other value and changes nothing.
-        _ => return Some(0),
+        // Windows takes any other value and keeps the local matrix. A
+        // child that outlived its parent does move there, though.
+        _ => read(cpu, base, false)?,
     };
     if !prepare(cpu, base) {
         return Some(com::E_OUTOFMEMORY);

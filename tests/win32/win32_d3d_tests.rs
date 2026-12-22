@@ -6441,12 +6441,17 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
         c.com(a, l, E, 2, &[])?;
         c.com(a, l, F, GET, &[Arg::At(READS + 192)])?;
         // 25: Frame3 wants an output, unlike Frame above.
-        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::I(0)])
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::I(0)])?;
+        // 26 to 28: a combine value beyond AFTER moves D, which outlived
+        // its parent, to its local matrix (outlived-win98se.txt).
+        c.com(a, l, D, ADD, &[Arg::I(3), scale()])?;
+        c.com(a, l, D, QUERY_INTERFACE, &[Arg::At(IID_FRAME3), Arg::At(WORLD)])?;
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::At(READS + 256)])
     });
     let mut cpu = machine("retained_transforms", exe);
     run_until_done(&mut cpu, base);
-    let r = results(&cpu, base, 36);
-    let mut expected = [0; 26];
+    let r = results(&cpu, base, 39);
+    let mut expected = [0; 29];
     expected[8] = BAD_VALUE;
     expected[25] = E_INVALIDARG;
     assert_eq!(&r[10..], &expected, "{r:X?}");
@@ -6466,6 +6471,7 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
         0, 0, 0x3f80_0000, 0,
         0x40e0_0000, 0xc000_0001, 0x3f80_0000, 0x3f80_0000,
     ]);
+    assert_eq!(read(4), read(2));
     let flattened =
         affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0.; 3], [7., -2., 0.]]);
     assert_eq!(read(3).map(f32::from_bits), flattened.map(f32::from_bits));

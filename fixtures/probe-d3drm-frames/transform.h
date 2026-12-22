@@ -54,6 +54,57 @@ static LONG WINAPI fault(EXCEPTION_POINTERS *e) {
   ExitProcess(9);
   return 0;
 }
+#ifdef FRAME_OUTLIVED
+static void more(Object *from) {
+  static const DWORD ends[]={0x3f7fffff,0x3f800001,0x3f7ffffe,0x3f800002};
+  static const DWORD edges[]={1,0x80000000,0x33d6bf95,0x3f800000};
+  static Matrix odd;
+  Frame make=(Frame)((void **)from->v)[4];
+  Matrix move={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,1};
+  Matrix scale={2,0,0,0, 0,3,0,0, 0,0,4,0, 0,0,0,1};
+  Matrix turn={0,1,0,0, -1,0,0,0, 0,0,1,0, 1,2,-3,1};
+  Object *a=NULL,*b=NULL,*c=NULL,*d=NULL,*e=NULL,*v;
+  int i,k;
+  if (make(from,NULL,&a) || !a || make(from,a,&b) || !b ||
+      make(from,NULL,&c) || !c || make(from,c,&d) || !d ||
+      make(from,NULL,&e) || !e) ExitProcess(15);
+  apply(a,0,move);
+  apply(a,1,scale);
+  apply(b,0,turn);
+  line("drop parent=%u",a->v->drop(a));
+  both("outlived",b);
+  apply(c,0,scale);
+  apply(d,0,move);
+  relative("against-outlived",d,b);
+  relative("outlived-against",b,d);
+  apply(b,3,scale);
+  both("outlived-mode",b);
+  apply(b,0xffffffff,scale);
+  both("outlived-mode",b);
+  relative("against-outlived",d,b);
+
+  /* How exact the last column has to be. */
+  for (i=0;i<16;i++) {
+    for (k=0;k<16;k++) odd[k]=k%5==0;
+    if (i<4) ((DWORD *)odd)[15]=ends[i];
+    else ((DWORD *)odd)[4*((i-4)/4)+3]=edges[i%4];
+    line("column %d %08x",i<4?3:(i-4)/4,i<4?ends[i]:edges[i%4]);
+    apply(e,0,odd);
+  }
+  both("column",e);
+
+  apply(e,0,turn);
+
+  /* Null outputs. The second one is the last line of the log: Windows
+     doesn't go on after it. */
+  line("silent root");
+  for (i=0;i<2;i++) {
+    v=view(e,i);
+    line("null output %d hr=%08x",i,((GetMatrix)((void **)v->v)[29])(v,NULL));
+    line("view release=%u",v->v->drop(v));
+  }
+}
+#endif
 static void exercise(Object *first,Object *from,int version) {
   Frame make=(Frame)((void **)from->v)[4];
   Matrix move={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,1};
@@ -153,6 +204,11 @@ static void exercise(Object *first,Object *from,int version) {
   line("drop c=%u",c->v->drop(c));
   line("drop b=%u",b->v->drop(b));
   line("drop a=%u",a->v->drop(a));
+
+#ifdef FRAME_OUTLIVED
+  more(from);
+  return;
+#endif
 
   /* Null outputs come last: the program doesn't end after them on
      Windows, so the log has no last line. */

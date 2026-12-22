@@ -181,9 +181,10 @@ through Frame, Frame2 and Frame3 with a null reference.
   0x88760316 by every combine value tried (0 to 3), as is a null
   matrix (0 to 4). The frame keeps its matrix.
 - GetTransform with a null output returns 0 from Frame and Frame2, and
-  0x80070057 from Frame3 (tried with a null reference). The program
-  doesn't end after these calls, so the log has no `done` line. Run the
-  helper with `--settle 45` instead of `--done done`.
+  0x80070057 from Frame3 (tried with a null reference). Windows doesn't
+  go on for long after the first two, so no program can count on them.
+  The log has no `done` line. Run the helper with `--settle 45` instead
+  of `--done done`.
 - A relative read uses a general inverse. The tilted reference under an
   unevenly scaled parent has axes that aren't perpendicular.
 - A reference whose own inverse existed before its parent collapsed
@@ -199,6 +200,19 @@ through Frame, Frame2 and Frame3 with a null reference.
   BEFORE or AFTER starts from that one. Rounding only the sum of each
   entry gives the three detached local matrices in these logs bit for
   bit, but for the sign of one zero.
+
+Add `/DFRAME_OUTLIVED` to those two for `outlived-win98se.txt`, with
+`--settle 45` again. After the edge cases of the first root interface it
+adds these, and ends at the second null output:
+
+- A relative read uses the place in the scene of a child that outlived
+  its parent, as the reference and as the target.
+- A combine value beyond AFTER on such a child does change something:
+  its place in the scene becomes its local matrix. The local matrix
+  stays.
+- The last column has to be exactly (0, 0, 0, 1) in every row. Corners
+  one and two units in the last place off are refused, and so is the
+  smallest denormal in place of a zero. A negative zero is taken.
 
 For a restore check, add `/DFRAME_RESTORE` to the basic transform
 build. The first run through the helper waits ten seconds before the
