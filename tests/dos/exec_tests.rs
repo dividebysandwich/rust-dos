@@ -808,6 +808,71 @@ fn exec_gives_an_exe_file_no_more_than_its_maxalloc_paragraphs() {
 }
 
 #[test]
+fn exec_command_tail_does_not_spill_past_the_psp() {
+    // 3D Pinball's LOADER hands EXEC a command line whose length byte
+    // counts 204 bytes, past the PSP's tail area (80h..FFh). DOS copies
+    // the 128 PSP bytes verbatim, length byte included, so the rest
+    // must not land on the child's first image bytes, where the game's
+    // unpacker reads them last.
+    #[rustfmt::skip]
+    let parent = [
+        0xB4, 0x4A,             // MOV AH,4Ah: shrink to 1000h paragraphs
+        0xBB, 0x00, 0x10,       // MOV BX,1000h
+        0xCD, 0x21,             // INT 21h
+        0xB8, 0x00, 0x4B,       // MOV AX,4B00h
+        0xBB, 0x00, 0x02,       // MOV BX,0200h
+        0xBA, 0x00, 0x03,       // MOV DX,0300h
+        0xCD, 0x21,             // INT 21h
+        0xF4,                   // HLT
+    ];
+    let dir = scratch(
+        "exec_long_tail",
+        &[
+            ("PARENT.COM", &parent),
+            ("CHILD.EXE", &exe(&[0xF4], 0, 0xFFFF)),
+        ],
+    );
+    let mut cpu = Cpu::new(dir);
+    assert!(cpu.load_executable("PARENT.COM", None));
+    let psp = cpu.current_psp;
+    let base = psp as usize * 16;
+    cpu.bus.write_16(base + 0x202, 0x0280);
+    cpu.bus.write_16(base + 0x204, psp);
+    let mut tail = vec![0xAA; 204];
+    tail.insert(0, 204);
+    tail.push(0x0D);
+    cpu.bus.load_bytes(base + 0x280, &tail);
+    cpu.bus.load_bytes(base + 0x300, b"CHILD.EXE\0");
+
+    for _ in 0..1000 {
+        let at = cpu.get_physical_addr(cpu.cs(), cpu.ip());
+        if cpu.bus.read_8(at) == 0xF4 && cpu.current_psp != psp {
+            break;
+        }
+        cpu.step();
+    }
+    let child_psp = cpu.current_psp;
+    assert_ne!(child_psp, psp, "the child ran to its HLT");
+    let child_base = child_psp as usize * 16;
+    assert_eq!(
+        cpu.bus.read_8(child_base + 0x80),
+        204,
+        "the child's tail length, verbatim as DOS copies it"
+    );
+    assert_eq!(
+        cpu.bus.read_8(child_base + 0xFF),
+        0xAA,
+        "the PSP's last byte is the tail's 127th"
+    );
+    // The child's first image byte is still its HLT, not tail spill.
+    assert_eq!(
+        cpu.bus.read_8(child_base + 0x100),
+        0xF4,
+        "the child's image"
+    );
+}
+
+#[test]
 fn exec_of_an_exe_file_too_big_for_memory_fails_with_insufficient_memory() {
     #[rustfmt::skip]
     let parent = [
