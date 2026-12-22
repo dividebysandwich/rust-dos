@@ -99,8 +99,14 @@ fn program() -> Vec<u8> {
     let code_rva = b.next_rva();
     let mut a = CodeAssembler::new(32).unwrap();
     let mut body = || -> Result<(), IcedError> {
+        // The window procedure's address: that of a jump to it, which the
+        // call leaves on the stack.
         let mut owner = a.create_label();
-        a.lea(eax, ptr(owner))?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.jmp(owner)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
         a.mov(var(CLASS + 4), eax)?;
         a.mov(var(CLASS + 36), (at + OWNER) as i32)?;
         a.push((at + CLASS) as i32)?;

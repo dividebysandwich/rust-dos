@@ -1,14 +1,16 @@
 # When a combo box's list opens and closes
 
 `combo.c` (`COMBO.EXE`) opens and closes the list of a drop-down list and
-of a drop-down combo box with `CB_SHOWDROPDOWN`, clicks, F4, Enter, Escape
-and by taking the focus. In each notification that the owner gets, it logs
-whether the list is open (`CB_GETDROPPEDSTATE`), whether it is visible,
-where it is and who has the capture. It does so five times: with an owner
-that does nothing, one that resizes the combo box in CBN_DROPDOWN as
-Borland's VCL does (hidden and shown again with two `SetWindowPos`), one
-that fills the list there, one that moves the combo box there, and one that
-opens the list again in CBN_SELCHANGE.
+of a drop-down combo box with `CB_SHOWDROPDOWN`, clicks, presses that are
+dragged onto the list, F4, Enter, Escape and by taking the focus. In each
+notification that the owner gets, and after each step, it logs whether the
+list is open (`CB_GETDROPPEDSTATE`), whether it is visible, where it is
+and who has the capture. It does so with eight owners: one that does
+nothing, one that resizes the combo box in CBN_DROPDOWN as Borland's VCL
+does (hidden and shown again with two `SetWindowPos`), one that fills the
+list there, one that moves the combo box there, one that opens the list
+again in CBN_SELCHANGE, one that opens it itself in CBN_DROPDOWN, and two
+that close it or move the combo box in CBN_SELENDOK and CBN_SELENDCANCEL.
 
     WATCOM=/path/to/openwatcom sh build.sh
 
@@ -26,5 +28,18 @@ opens the list again in CBN_SELCHANGE.
   answered, with the size and the items that the combo box then has.
 - At CBN_SELENDOK and CBN_SELENDCANCEL the list is still open and visible.
   It is closed at CBN_CLOSEUP, and at the CBN_SELCHANGE after a click.
+- A press of the mouse button gives the combo box the capture once the
+  list is open, and the list gets it when the button goes up. So an owner
+  that hides the combo box in CBN_DROPDOWN, which takes the capture away,
+  doesn't stop a drag onto the list. `CB_SHOWDROPDOWN` gives the capture
+  to the list at once.
+- An owner that opens the list in CBN_DROPDOWN gets CBN_DROPDOWN again,
+  and one that closes it in CBN_SELENDOK or CBN_SELENDCANCEL gets
+  CBN_SELENDCANCEL again.
 - Resizing a combo box whose list is open closes the list without a
   notification.
+
+Two differences are left in the built-in Windows: it leaves a hidden list
+at 0, 24, where Windows moves it to -54, -49, and the list of a drop-down
+combo box keeps its selection while the button is down, where Windows has
+none (-1).
