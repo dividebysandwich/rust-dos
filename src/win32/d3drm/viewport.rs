@@ -391,7 +391,8 @@ pub(super) fn reach_links(cpu: &mut Cpu) {
     let _ = links(cpu);
 }
 
-/// Bring in what the last release of a viewport touches.
+/// Bring in what the last release of a viewport touches, but for its
+/// camera, which others can hold too (`scene::reach_all`).
 pub(super) fn reach(cpu: &mut Cpu, at: u32) {
     if !hold(cpu, at) || !cpu.bus.guest_probe(at, SIZE as usize, true) {
         return;
@@ -408,8 +409,6 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
     }
     let owner = cpu.bus.guest_read_32(at + ROOT);
     super::reach(cpu, owner);
-    let camera = cpu.bus.guest_read_32(at + CAMERA);
-    super::frame::reach(cpu, &[camera]);
 }
 
 /// The viewports of a device, the oldest first.
@@ -427,7 +426,8 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
         if n != 0 {
             cpu.bus.guest_write_32(at + REFS, n);
-            return after(cpu, task, n);
+            // This is an array's release, whose own count is 0.
+            return after(cpu, task, 0);
         }
     }
     // Windows 98 SE passes the original Object (Viewport1) to the

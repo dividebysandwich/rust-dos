@@ -468,14 +468,16 @@ fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
 /// Bring in what the end of each of `items` touches, before any gives a
 /// reference up.
 fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
+    let mut frames = items.to_vec();
     for &item in items {
         if device::base(cpu, item).is_some() {
             device::reach(cpu, item);
         } else if viewport::block(cpu, item).is_some() {
             viewport::reach(cpu, item);
+            frames.push(viewport::camera_of(cpu, item));
         }
     }
-    frame::reach(cpu, items) && !cpu.bus.guest_faulted()
+    frame::reach(cpu, &frames) && !cpu.bus.guest_faulted()
 }
 
 fn retain(cpu: &mut Cpu, item: u32) {

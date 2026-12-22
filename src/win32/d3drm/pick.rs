@@ -60,9 +60,6 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let camera = viewport::camera_of(cpu, at);
     let root = frame::top(cpu, camera);
     let order = tree::<true>(cpu, root);
-    for &(node, _) in &order {
-        frame::transform::refresh(cpu, node);
-    }
     let there = places(cpu, &order, render::IDENTITY)?;
     // Its first row and column aren't in the viewport either.
     let inside = [0, 1].iter().all(|&i| {
@@ -105,6 +102,11 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(array, com::HEADER as usize, true) {
         com::free_interface(cpu, array);
         return None;
+    }
+    // Last, since a call that runs again after a missing page has to see
+    // the camera at its old place once more.
+    for &(node, _) in &order {
+        frame::transform::refresh(cpu, node);
     }
     sort(&mut found_at);
     let picks = found_at.into_iter().map(|(_, pick)| pick).collect();

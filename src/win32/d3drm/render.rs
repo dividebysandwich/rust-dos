@@ -725,7 +725,8 @@ fn highlight(lamps: &[Lamp], there: &Spot, place: &Matrix, material: &Material) 
             _ => normal(sub(lamp.position, there.origin)),
         };
         // One behind the face gives none (cases-win98se.txt, "behind the
-        // square"), though the middle can still face it.
+        // square"), though the middle can still face it. The logs can't
+        // tell the way from the frame's place from the vertex's own.
         if dot(there.normal, to_light) <= 0.0 {
             continue;
         }
@@ -832,8 +833,11 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             made
         }
     };
+    let bare = ddraw::state(cpu)
+        .surface(id)
+        .is_some_and(|s| s.palette == 0);
     if picture.bits == 8
-        && (anew || !fits)
+        && (anew || bare)
         && let Some(dd) = d3d::get(cpu, view.device).map(|d| d.ddraw)
     {
         palette::attach_new(cpu, dd, id, &colors);

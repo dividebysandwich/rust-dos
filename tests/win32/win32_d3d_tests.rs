@@ -7524,6 +7524,8 @@ fn retained_lamp(
 // Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse
 // alone": ten point lights turn a group of a tenth of white nearly white.
 // They don't stop at the group's own color, as ambient ones do.
+// The sum is 249 of 255, which the Voodoo3 cuts to ffdf and the software
+// device here makes f7de.
 #[test]
 fn retained_lights_together_pass_the_groups_color() {
     const SEEN: u32 = 0xa00;
@@ -7542,7 +7544,7 @@ fn retained_lights_together_pass_the_groups_color() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    assert_eq!(peek(&cpu, base + SEEN), 0xffdf);
+    assert_eq!(peek(&cpu, base + SEEN), 0xf7de);
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-objects. A black group shows a
@@ -7587,7 +7589,9 @@ fn a_retained_material_gives_a_group_a_highlight() {
 
 // Windows 98 SE, fixtures/probe-d3drm-objects/objects-win98se.txt,
 // "textured, no material": a texel of the palette color (128, 64, 0) under
-// four fifths of white. A texture of 16 bits would give 69a0.
+// four fifths of white, which is 102, 51 and 0. The Voodoo3 cuts that to
+// 6180, the software device here rounds it to 61a0. A texture of 16 bits
+// would give 69a0 on both.
 #[test]
 fn a_retained_texture_keeps_the_colors_of_its_palette() {
     const TEXTURE: u32 = 0x6c;
@@ -7624,7 +7628,7 @@ fn a_retained_texture_keeps_the_colors_of_its_palette() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    assert_eq!(peek(&cpu, base + SEEN), 0x6180);
+    assert_eq!(peek(&cpu, base + SEEN), 0x61a0);
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest

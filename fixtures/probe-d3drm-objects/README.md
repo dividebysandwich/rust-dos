@@ -100,13 +100,14 @@ Pick:
   null. Past the end it gives 0x88760316 and writes nothing.
 
 The logs don't settle these, and rust-dos made a choice: a spot light's
-highlight between its umbra and penumbra, an emissive color under a
-texture (it is multiplied), ambient light beside others (each part counts
-on its own), SetAmbient with black (it counts), when exactly render state
-29 goes back to 0 (after one Render without a material), which of two
-faces has the side they share (the one to the right or below), the order
-of more than eight entries of one depth, and what GetPick gives once a
-mesh of the array is gone.
+highlight between its umbra and penumbra, whether a light is behind a vertex
+as seen from there or from the frame's place (rust-dos takes the frame's
+place), an emissive color under a texture (it is multiplied), ambient light
+beside others (each part counts on its own), SetAmbient with black (it
+counts), when exactly render state 29 goes back to 0 (after one Render
+without a material), which of two faces has the side they share (the one to
+the right or below), the order of more than eight entries of one depth, and
+what GetPick gives once a mesh of the array is gone.
 
 A group without light in its quality is drawn black by rust-dos, as in
 `probe-d3drm-render`. Here Windows doesn't. Before any lit Render it shows

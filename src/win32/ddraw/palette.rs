@@ -190,7 +190,8 @@ pub fn attach_new(cpu: &mut Cpu, dd: u32, id: u32, colors: &[u32]) {
         },
     );
     let interface = super::iface(cpu, made, V_PALETTE);
-    if interface == 0 {
+    let size = super::com::HEADER as usize;
+    if interface == 0 || !cpu.bus.guest_probe(interface, size, true) {
         super::destroy(cpu, made);
         return;
     }
