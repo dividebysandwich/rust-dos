@@ -120,6 +120,10 @@ fn init_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         MAIN_WINDOW if value != 0 => member(cpu, value, ON_CMD_MSG, &query, APPLICATION),
         MAIN_WINDOW | APPLICATION if value == 0 => {
             let app = get(cpu, state() + 4);
+            if app == 0 {
+                t.step = SHOW;
+                return init_step(cpu, t, 0);
+            }
             member(cpu, app, ON_CMD_MSG, &query, SHOW)
         }
         APPLICATION | SHOW => {
