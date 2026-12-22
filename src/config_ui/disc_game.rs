@@ -114,9 +114,12 @@ fn publish_new(temp: &Path, path: &Path) -> std::io::Result<()> {
         // SAFETY: Both strings are live and null-terminated.
         #[cfg(target_os = "macos")]
         let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+        // The system call itself: the musl of the Alpine packages has no
+        // renameat2, and they then fail to link.
         #[cfg(target_os = "linux")]
         let result = unsafe {
-            libc::renameat2(
+            libc::syscall(
+                libc::SYS_renameat2,
                 libc::AT_FDCWD,
                 from.as_ptr(),
                 libc::AT_FDCWD,
