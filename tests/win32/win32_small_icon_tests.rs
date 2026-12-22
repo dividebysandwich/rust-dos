@@ -3,7 +3,7 @@
 //! own 16 by 16 image, or an average of the 32 by 32 one.
 
 use iced_x86::code_asm::*;
-use rust_dos::config::DesktopDepth;
+use rust_dos::config::{DesktopDepth, WindowsVersion};
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
@@ -191,6 +191,7 @@ fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
     let mut cpu = Cpu::new(dir.clone());
     cpu.bus.win32.enabled = true;
     cpu.bus.win32.depth = depth;
+    cpu.bus.win32.version = WindowsVersion::Win98Se;
     cpu.bus.configure_voodoo(Some(Board::Voodoo3));
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -209,12 +210,19 @@ fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
     panic!("the program didn't end");
 }
 
-/// Windows 98 SE's rows for icon `icon` at `bits`.
+/// Windows 98 SE's rows for icon `icon` at `bits`: under the case's title,
+/// or under the one that it names as the same.
 fn windows(bits: u32, icon: u32) -> Vec<String> {
     let log = include_str!("../../fixtures/probe-class-icon/results-win98se.txt");
-    let title = format!("== voodoo3, Win32, {bits} bits, icon {icon}, class, active");
-    let rows = log.lines().skip_while(|l| *l != title).skip(1).take(16);
-    rows.map(str::to_string).collect()
+    let mut case = format!("voodoo3, Win32, {bits} bits, icon {icon}, class, active");
+    loop {
+        let title = format!("== {case}");
+        let mut lines = log.lines().skip_while(|l| *l != title).skip(1).peekable();
+        match lines.peek().and_then(|l| l.strip_prefix("same as ")) {
+            Some(same) => case = same.to_string(),
+            None => return lines.take(16).map(str::to_string).collect(),
+        }
+    }
 }
 
 const DEPTHS: [(u32, DesktopDepth); 4] = [

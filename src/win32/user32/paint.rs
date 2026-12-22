@@ -3025,17 +3025,18 @@ fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
     );
 }
 
-/// The colours of the 16 by 16 icon that Windows 98 SE makes of an icon
-/// with only a 32 by 32 image, for the caption of a window that has no
-/// small one. Each pixel is the average of a 2 by 2 block, but the first
-/// row averages the block's second row alone. On a 256-colour desktop the
-/// colours are also rounded down to multiples of 51 and matched to the
+/// The colours of the 16 by 16 icon that Windows 95 and 98 SE make of an
+/// icon with only a 32 by 32 image, for the caption of a window that has no
+/// small one. Each pixel is the average of a 2 by 2 block, but on 98 SE the
+/// first row averages the block's second row alone. On a 256-colour desktop
+/// the colours are also rounded down to multiples of 51 and matched to the
 /// static ones, and the rows are one pixel too far to the right, with the
 /// next row's last pixel in the first column. (fixtures/probe-class-icon,
 /// the same with the Voodoo3 and the S3 ViRGE.)
 fn small_copy(cpu: &mut Cpu, color: u32) -> Option<gdi32::surface::Surface> {
     use gdi32::surface::{Surface, Target, nearest};
 
+    let is_98 = crate::win32::version::is_98(cpu);
     let big = Surface::load_all(cpu, Target::Bitmap(color))?;
     let mut small = Surface::memory(16, 16, big.bpp, big.colors.clone(), big.masks);
     small.device = big.device;
@@ -3045,7 +3046,7 @@ fn small_copy(cpu: &mut Cpu, color: u32) -> Option<gdi32::surface::Surface> {
         _ => [0; 3],
     };
     let average = |x: i32, y: i32| -> [u32; 3] {
-        let rows = if y == 0 { [1, 1] } else { [2 * y, 2 * y + 1] };
+        let rows = if y == 0 && is_98 { [1, 1] } else { [2 * y, 2 * y + 1] };
         let mut sum = [0; 3];
         for row in rows {
             for column in [2 * x, 2 * x + 1] {
@@ -3301,7 +3302,7 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
             let class_gives = super::class::of(state, hwnd).is_some_and(|c| c.icon_small == icon);
             let copied = super::resource::icon(cpu, icon)
                 .filter(|ic| !ic.cursor && (ic.width, ic.height, size) == (32, 32, 16))
-                .filter(|_| !given && !class_gives && crate::win32::version::is_98(cpu));
+                .filter(|_| !given && !class_gives);
             if let Some(ic) = copied {
                 if let Some(small) = super::resource::small_of(cpu, &ic) {
                     draw_icon_at(cpu, hdc, (left, y), small, (size, size), DI_NORMAL);
