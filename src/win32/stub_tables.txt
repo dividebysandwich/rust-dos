@@ -6145,6 +6145,11 @@ Light_GetColor
 Light_GetType
 Light_SetEnableFrame
 Light_GetEnableFrame
+Array_QueryInterface
+Array_AddRef
+Array_Release
+Array_GetSize
+Array_GetElement
 
 DLL RICHED32.DLL
 RichEditWndProc

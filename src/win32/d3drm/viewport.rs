@@ -1,13 +1,11 @@
 //! Retained Mode viewport interfaces on Windows 98 SE.
 //! See fixtures/probe-d3drm-viewport for creation and lifetime.
 
-use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
+use super::scene::View;
+use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
-// SDK d3drm.h: BADVALUE is 790. The older shared constant above
-// contains 781 (BADOBJECT), used for the existing object failures.
-const VIEWPORT_BAD_VALUE: u32 = 0x8876_0316;
 const FIRST: usize = 14;
 const VIEWS: u32 = 4;
 const REFS: u32 = VIEWS * com::HEADER;
@@ -78,7 +76,7 @@ pub(super) fn set_distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Optio
     }
     // Windows rejects the tested quiet NaN as well as equality.
     if f32::from_bits(args[1]).partial_cmp(&lower) != Some(std::cmp::Ordering::Greater) {
-        return Some(VIEWPORT_BAD_VALUE);
+        return Some(BAD_VALUE);
     }
     let block = if let Some(block) = saved {
         block
@@ -148,13 +146,14 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(device) = super::device::base(cpu, device) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let Some((_, camera)) = super::frame::object(cpu, camera) else {
-        return Some(D3DRMERR_BADVALUE);
+    let camera = match super::frame::argument(cpu, camera) {
+        Ok(camera) => camera,
+        Err(error) => return Some(error),
     };
     let w = super::device::width(cpu, &[device])?;
     let h = super::device::height(cpu, &[device])?;
     if x > w || width > w - x || y > h || height > h - y {
-        return Some(VIEWPORT_BAD_VALUE);
+        return Some(BAD_VALUE);
     }
     let second = com::interface_of(cpu, dll_index(), this)?.0 == super::VT_D3DRM3;
     let list = head();
@@ -384,6 +383,7 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     if let Some(block) = block {
         crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
     }
+    super::scene::state(cpu, |s| s.views.remove(&at));
     for i in 1..VIEWS {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
@@ -395,6 +395,9 @@ fn relation(cpu: &mut Cpu, args: &[u32], field: u32) -> Option<u32> {
     let Some((vt, at)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
+    if args[1] == 0 {
+        return Some(BAD_VALUE);
+    }
     let base = cpu.bus.guest_read_32(at + field);
     let ptr = if vt == FIRST + 1 && base != 0 {
         base + 2 * com::HEADER
@@ -452,9 +455,212 @@ pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(super) fn height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     read(cpu, args[0], HEIGHT)
 }
-pub(super) fn uniform(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(1)
+pub(super) fn uniform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(view(cpu, at).uniform)
 }
-pub(super) fn projection(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(super) fn projection(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(view(cpu, at).projection)
+}
+
+fn view(cpu: &mut Cpu, at: u32) -> View {
+    super::scene::state(cpu, |s| s.views.get(&at).cloned()).unwrap_or_default()
+}
+
+/// SetUniformScaling and SetProjection take any value and give it back.
+pub(super) fn set_uniform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    super::scene::state(cpu, |s| s.views.entry(at).or_default().uniform = args[1]);
+    Some(0)
+}
+
+pub(super) fn set_projection(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    super::scene::state(cpu, |s| s.views.entry(at).or_default().projection = args[1]);
+    Some(0)
+}
+
+/// SetCamera(frame). The viewport holds a reference to its camera.
+pub(super) fn set_camera(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let camera = match super::frame::argument(cpu, args[1]) {
+        Ok(camera) => camera,
+        Err(error) => return Some(error),
+    };
+    let old = cpu.bus.guest_read_32(at + CAMERA);
+    if !super::frame::hold(cpu, camera) || !super::frame::reach(cpu, &[old]) {
+        return None;
+    }
+    super::frame::increment(cpu, camera);
+    cpu.bus.guest_write_32(at + CAMERA, camera);
+    super::frame::release(cpu, &[old]);
+    Some(0)
+}
+
+/// Configure(x, y, width, height): the part of the device's target that
+/// the viewport draws in.
+pub(super) fn configure(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let [_, x, y, width, height] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let device = cpu.bus.guest_read_32(at + DEVICE);
+    // The device wrapper can go before its viewports.
+    if super::device::base(cpu, device).is_none() {
+        return Some(BAD_VALUE);
+    }
+    let w = super::device::width(cpu, &[device])?;
+    let h = super::device::height(cpu, &[device])?;
+    if x > w || width > w - x || y > h || height > h - y {
+        return Some(BAD_VALUE);
+    }
+    for (field, value) in [(X, x), (Y, y), (WIDTH, width), (HEIGHT, height)] {
+        cpu.bus.guest_write_32(at + field, value);
+    }
+    Some(0)
+}
+
+/// ForceUpdate(x1, y1, x2, y2).
+pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(object(cpu, args[0]).map_or(D3DRMERR_BADVALUE, |_| 0))
+}
+
+/// How a viewport projects what its camera sees.
+struct Lens {
+    /// The middle of the viewport on the target.
+    center: [f64; 2],
+    /// Pixels per unit: at a distance of 1 with a perspective, else at
+    /// any.
+    scale: [f64; 2],
+    front: f64,
+    back: f64,
+    perspective: bool,
+    /// The type is one of D3DRMPROJECTIONTYPE's.
+    known: bool,
+}
+
+// D3DRMPROJECTIONTYPE. The right-handed ones mirror x.
+const ORTHOGRAPHIC: u32 = 1;
+const RIGHT_HAND_PERSPECTIVE: u32 = 2;
+const RIGHT_HAND_ORTHOGRAPHIC: u32 = 3;
+
+fn lens(cpu: &mut Cpu, at: u32) -> Lens {
+    let [x, y, w, h] =
+        [X, Y, WIDTH, HEIGHT].map(|field| f64::from(cpu.bus.guest_read_32(at + field)));
+    let mut set = DEFAULTS;
+    if let Some(block) = distances(cpu, at) {
+        for (i, value) in set.iter_mut().enumerate() {
+            *value = f32::from_bits(cpu.bus.guest_read_32(block + 4 * i as u32));
+        }
+    }
+    let [front, back, field] = set.map(f64::from);
+    let view = view(cpu, at);
+    let perspective = !matches!(view.projection, ORTHOGRAPHIC | RIGHT_HAND_ORTHOGRAPHIC);
+    let unit = if perspective {
+        front / field
+    } else {
+        1.0 / field
+    };
+    let half = if view.uniform != 0 {
+        [w.max(h) / 2.0; 2]
+    } else {
+        [w / 2.0, h / 2.0]
+    };
+    let right = matches!(
+        view.projection,
+        RIGHT_HAND_PERSPECTIVE | RIGHT_HAND_ORTHOGRAPHIC
+    );
+    Lens {
+        center: [x + w / 2.0, y + h / 2.0],
+        scale: [half[0] * if right { -unit } else { unit }, -half[1] * unit],
+        front,
+        back,
+        perspective,
+        known: view.projection <= RIGHT_HAND_ORTHOGRAPHIC,
+    }
+}
+
+/// Transform(dst, src): a point of the scene to the target's pixels, a
+/// D3DRMVECTOR4D that isn't divided by its w yet.
+pub(super) fn transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(args[2], 12, false) || !cpu.bus.guest_probe(args[1], 16, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let point = super::read_floats(cpu, args[2])?;
+    let camera = cpu.bus.guest_read_32(at + CAMERA);
+    let (_, back) = super::frame::transform::camera(cpu, camera);
+    let [x, y, z] = super::frame::transform::moved(point, &back).map(f64::from);
+    let lens = lens(cpu, at);
+    let depth = 1.0 / (lens.back - lens.front);
+    let (w, depth) = if lens.perspective {
+        (z, depth * lens.back)
+    } else {
+        (1.0, depth)
+    };
+    if !lens.known {
+        // Windows gives no numbers for type 4 and meaningless ones for
+        // -1, both with a w of 1.
+        super::write_floats(cpu, args[1], &[f32::NAN, f32::NAN, f32::NAN, 1.0]);
+        return Some(0);
+    }
+    let to = [
+        x * lens.scale[0] + w * lens.center[0],
+        y * lens.scale[1] + w * lens.center[1],
+        (z - lens.front) * depth,
+        w,
+    ];
+    super::write_floats(cpu, args[1], &to.map(|v| v as f32));
+    Some(0)
+}
+
+/// InverseTransform(dst, src): from a D3DRMVECTOR4D of the target's
+/// pixels to the scene.
+pub(super) fn inverse_transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(args[2], 16, false) || !cpu.bus.guest_probe(args[1], 12, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let [x, y, z, w]: [f32; 4] = super::read_floats(cpu, args[2])?;
+    let point = [x, y, z].map(|v| f64::from(v) / f64::from(w));
+    let [x, y, z] = point;
+    let lens = lens(cpu, at);
+    let range = lens.back - lens.front;
+    let (z, w) = if lens.perspective {
+        let z = lens.front * lens.back / (lens.back - z * range);
+        (z, z)
+    } else {
+        (lens.front + z * range, 1.0)
+    };
+    let seen = if lens.known {
+        [
+            (x - lens.center[0]) / lens.scale[0] * w,
+            (y - lens.center[1]) / lens.scale[1] * w,
+            z,
+        ]
+    } else {
+        point
+    };
+    let camera = cpu.bus.guest_read_32(at + CAMERA);
+    let (place, _) = super::frame::transform::camera(cpu, camera);
+    let to = super::frame::transform::moved(seen.map(|v| v as f32), &place);
+    super::write_floats(cpu, args[1], &to);
     Some(0)
 }

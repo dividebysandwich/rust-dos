@@ -10,16 +10,18 @@
 //! are written, and compute as Wine's d3drm does, in single precision.
 //! Direct3DRMCreate supplies all three Retained Mode interfaces.
 //! Frames support identity, lifetime, parent and scene queries.
-//! A frame can hold lights and transfer them to another frame.
+//! A frame can hold lights and transfer them to another frame, and it
+//! lists its children, visuals and lights.
 //! Devices wrap immediate-mode interfaces, report target dimensions
 //! and keep their own quality settings.
-//! Viewports report their geometry, camera and device and keep
-//! the front and back clipping distances and field.
+//! Viewports keep their geometry, camera, projection, clipping
+//! distances and field, and transform points with them.
 //! Other slots report missing calls through `super::not_written`.
 
 mod device;
 mod frame;
 mod light;
+pub(super) mod scene;
 pub(super) mod viewport;
 
 use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
@@ -174,23 +176,23 @@ static APIS: &[Api] = &[
     missing!("Frame_Clone", 4),
     missing!("Frame_AddDestroyCallback", 3),
     missing!("Frame_DeleteDestroyCallback", 3),
-    missing!("Frame_SetAppData", 2),
-    missing!("Frame_GetAppData", 1),
+    method("Frame_SetAppData", 2, scene::set_app_data),
+    method("Frame_GetAppData", 1, scene::app_data),
     missing!("Frame_SetName", 2),
     missing!("Frame_GetName", 3),
     missing!("Frame_GetClassName", 3),
-    missing!("Frame_AddChild", 2),
+    method("Frame_AddChild", 2, frame::add_child),
     method("Frame_AddLight", 2, light::attach),
     missing!("Frame_AddMoveCallback", 3),
     method("Frame_AddTransform", 3, frame::transform::add),
     missing!("Frame_AddTranslation", 5),
     missing!("Frame_AddScale", 5),
     missing!("Frame_AddRotation", 6),
-    missing!("Frame_AddVisual", 2),
-    missing!("Frame_GetChildren", 2),
-    missing!("Frame_GetColor", 1),
-    missing!("Frame_GetLights", 2),
-    missing!("Frame_GetMaterialMode", 1),
+    method("Frame_AddVisual", 2, scene::add_visual),
+    method("Frame_GetChildren", 2, scene::list::<{ scene::FRAMES }>),
+    method("Frame_GetColor", 1, scene::color),
+    method("Frame_GetLights", 2, scene::list::<{ scene::LIGHTS }>),
+    method("Frame_GetMaterialMode", 1, scene::material_mode),
     method("Frame_GetParent", 2, frame::parent),
     missing!("Frame_GetPosition", 3),
     missing!("Frame_GetRotation", 4),
@@ -200,34 +202,34 @@ static APIS: &[Api] = &[
     method("Frame_GetTransform", 2, frame::transform::get),
     missing!("Frame_GetVelocity", 4),
     missing!("Frame_GetOrientation", 4),
-    missing!("Frame_GetVisuals", 2),
+    method("Frame_GetVisuals", 2, scene::list::<{ scene::VISUALS }>),
     missing!("Frame_GetTextureTopology", 3),
-    missing!("Frame_InverseTransform", 3),
+    method("Frame_InverseTransform", 3, frame::transform::point::<true>),
     missing!("Frame_Load", 6),
     missing!("Frame_LookAt", 4),
     missing!("Frame_Move", 2),
-    missing!("Frame_DeleteChild", 2),
-    missing!("Frame_DeleteLight", 2),
+    method("Frame_DeleteChild", 2, frame::delete_child),
+    method("Frame_DeleteLight", 2, light::detach),
     missing!("Frame_DeleteMoveCallback", 3),
-    missing!("Frame_DeleteVisual", 2),
-    missing!("Frame_GetSceneBackground", 1),
+    method("Frame_DeleteVisual", 2, scene::delete_visual),
+    method("Frame_GetSceneBackground", 1, scene::background),
     missing!("Frame_GetSceneBackgroundDepth", 2),
     missing!("Frame_GetSceneFogColor", 1),
     missing!("Frame_GetSceneFogEnable", 1),
     missing!("Frame_GetSceneFogMode", 1),
     missing!("Frame_GetSceneFogParams", 4),
-    missing!("Frame_SetSceneBackground", 2),
-    missing!("Frame_SetSceneBackgroundRGB", 4),
+    method("Frame_SetSceneBackground", 2, scene::set_background),
+    method("Frame_SetSceneBackgroundRGB", 4, scene::set_background_rgb),
     missing!("Frame_SetSceneBackgroundDepth", 2),
     missing!("Frame_SetSceneBackgroundImage", 2),
     missing!("Frame_SetSceneFogEnable", 2),
     missing!("Frame_SetSceneFogColor", 2),
     missing!("Frame_SetSceneFogMode", 2),
     missing!("Frame_SetSceneFogParams", 4),
-    missing!("Frame_SetColor", 2),
-    missing!("Frame_SetColorRGB", 4),
+    method("Frame_SetColor", 2, scene::set_color),
+    method("Frame_SetColorRGB", 4, scene::set_color_rgb),
     missing!("Frame_GetZbufferMode", 1),
-    missing!("Frame_SetMaterialMode", 2),
+    method("Frame_SetMaterialMode", 2, scene::set_material_mode),
     missing!("Frame_SetOrientation", 8),
     missing!("Frame_SetPosition", 5),
     missing!("Frame_SetRotation", 6),
@@ -236,7 +238,7 @@ static APIS: &[Api] = &[
     missing!("Frame_SetTextureTopology", 3),
     missing!("Frame_SetVelocity", 6),
     missing!("Frame_SetZbufferMode", 2),
-    missing!("Frame_Transform", 3),
+    method("Frame_Transform", 3, frame::transform::point::<false>),
     missing!("Frame_AddMoveCallback2", 4),
     missing!("Frame_GetBox", 2),
     missing!("Frame_GetBoxEnable", 1),
@@ -254,7 +256,7 @@ static APIS: &[Api] = &[
     missing!("Frame_Save", 4),
     missing!("Frame3_AddMoveCallback", 4),
     method("Frame3_GetTransform", 3, frame::transform::get),
-    missing!("Frame3_GetVisuals", 3),
+    method("Frame3_GetVisuals", 3, scene::visuals3),
     missing!("Frame3_TransformVectors", 5),
     missing!("Frame3_InverseTransformVectors", 5),
     missing!("Frame3_SetTraversalOptions", 2),
@@ -336,13 +338,15 @@ static APIS: &[Api] = &[
     method("Viewport_SetFront", 2, viewport::set_distance::<0>),
     method("Viewport_SetBack", 2, viewport::set_distance::<1>),
     method("Viewport_SetField", 2, viewport::set_distance::<2>),
-    missing!("Viewport_SetUniformScaling", 2),
-    missing!("Viewport_SetCamera", 2),
-    missing!("Viewport_SetProjection", 2),
-    missing!("Viewport_Transform", 3),
-    missing!("Viewport_InverseTransform", 3),
-    missing!("Viewport_Configure", 5),
-    missing!("Viewport_ForceUpdate", 5),
+    method("Viewport_SetUniformScaling", 2, viewport::set_uniform),
+    method("Viewport_SetCamera", 2, viewport::set_camera),
+    method("Viewport_SetProjection", 2, viewport::set_projection),
+    method("Viewport_Transform", 3, viewport::transform),
+    method("Viewport_InverseTransform", 3, viewport::inverse_transform),
+    method("Viewport_Configure", 5, viewport::configure),
+    // It marks a part of the target to update with the next frame, which
+    // nothing here keeps track of.
+    method("Viewport_ForceUpdate", 5, viewport::force_update),
     missing!("Viewport_SetPlane", 5),
     method("Viewport_GetCamera", 2, viewport::camera),
     method("Viewport_GetDevice", 2, viewport::device),
@@ -391,6 +395,13 @@ static APIS: &[Api] = &[
     method("Light_GetType", 1, light::kind),
     missing!("Light_SetEnableFrame", 2),
     missing!("Light_GetEnableFrame", 2),
+    // IDirect3DRMFrameArray, VisualArray and LightArray. On Windows 98 SE
+    // their QueryInterface faults, so no program gets anything from it.
+    method("Array_QueryInterface", 3, |_, _| Some(E_NOTIMPL)),
+    method("Array_AddRef", 1, scene::array_add),
+    method("Array_Release", 1, scene::array_release),
+    method("Array_GetSize", 1, scene::array_size),
+    method("Array_GetElement", 3, scene::array_element),
 ];
 
 /// The vtables, in `VTABLES` order.
@@ -888,6 +899,26 @@ static VTABLES: &[Vtable] = &[
             "Light_Release",
         ],
     },
+    Vtable {
+        name: "IDirect3DRMFrameArray",
+        methods: ARRAY_METHODS,
+    },
+    Vtable {
+        name: "IDirect3DRMVisualArray",
+        methods: ARRAY_METHODS,
+    },
+    Vtable {
+        name: "IDirect3DRMLightArray",
+        methods: ARRAY_METHODS,
+    },
+];
+
+const ARRAY_METHODS: &[&str] = &[
+    "Array_QueryInterface",
+    "Array_AddRef",
+    "Array_Release",
+    "Array_GetSize",
+    "Array_GetElement",
 ];
 
 const fn methods<const N: usize>() -> [&'static str; N] {
@@ -1121,8 +1152,14 @@ fn direct3drm_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 const D3DRM_OK: u32 = 0;
-/// D3DRMERR_BADVALUE: MAKE_DDHRESULT(781).
+/// D3DRMERR_BADOBJECT, MAKE_DDHRESULT(781), in spite of its name here.
 const D3DRMERR_BADVALUE: u32 = 0x8876_030D;
+/// D3DRMERR_BADTYPE: MAKE_DDHRESULT(782).
+const BAD_TYPE: u32 = 0x8876_030E;
+/// D3DRMERR_NOTFOUND: MAKE_DDHRESULT(785).
+const NOT_FOUND: u32 = 0x8876_0311;
+/// D3DRMERR_BADVALUE, MAKE_DDHRESULT(790).
+const BAD_VALUE: u32 = 0x8876_0316;
 
 // Windows 98 SE uses a separate count per interface and keeps
 // each pointer stable even when its own count returns to zero.

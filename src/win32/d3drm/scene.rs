@@ -1,0 +1,406 @@
+//! What Retained Mode's frames and viewports hold beside their guest
+//! memory: colors, modes, visuals and where a viewport sees its camera,
+//! and the arrays that list a frame's children, visuals and lights.
+//!
+//! It is kept here because the objects' size in guest memory can't grow:
+//! a program saved by an older version has them as they were. An object
+//! without an entry has the values of a new one.
+//!
+//! The evidence is in fixtures/probe-d3drm-scene, from Windows 98 SE.
+
+use std::collections::BTreeMap;
+
+use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, frame, light};
+use crate::win32::with_process;
+
+pub(in crate::win32) const SAVED: u16 = 217;
+
+type Matrix = [f32; 16];
+
+/// A process's Retained Mode objects, by their address.
+#[derive(Clone, Debug, Default)]
+pub(in crate::win32) struct State {
+    frames: BTreeMap<u32, Frame>,
+    pub(super) views: BTreeMap<u32, View>,
+    arrays: BTreeMap<u32, Array>,
+}
+
+#[derive(Clone, Debug)]
+struct Frame {
+    color: u32,
+    background: u32,
+    material_mode: u32,
+    app_data: u32,
+    /// The frames it draws, each as often as the program added it.
+    visuals: Vec<u32>,
+    /// Its place in the scene as a viewport sees it, which Windows keeps
+    /// apart from its matrices (`frame::transform::camera`). None before
+    /// the first time it is worked out.
+    place: Option<Matrix>,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Frame {
+            color: 0xffff_ffff,
+            background: 0xff00_0000,
+            material_mode: 0,
+            app_data: 0,
+            visuals: Vec::new(),
+            place: None,
+        }
+    }
+}
+
+/// A viewport's D3DRMPROJECTIONTYPE and uniform scaling.
+#[derive(Clone, Debug)]
+pub(super) struct View {
+    pub projection: u32,
+    pub uniform: u32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View {
+            projection: 0,
+            uniform: 1,
+        }
+    }
+}
+
+/// An IDirect3DRM*Array: its references and the objects it holds one of
+/// each of.
+#[derive(Clone, Debug, Default)]
+struct Array {
+    refs: u32,
+    items: Vec<u32>,
+}
+
+crate::state_fields!(State {
+    frames,
+    views,
+    arrays
+});
+crate::state_fields!(Frame {
+    color,
+    background,
+    material_mode,
+    app_data,
+    visuals,
+    place
+});
+crate::state_fields!(View {
+    projection,
+    uniform
+});
+crate::state_fields!(Array { refs, items });
+
+pub(super) fn state<T>(cpu: &mut Cpu, f: impl FnOnce(&mut State) -> T) -> T {
+    with_process(cpu, |p, _| f(&mut p.d3drm))
+}
+
+fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T) -> T {
+    state(cpu, |s| f(s.frames.entry(base).or_default()))
+}
+
+pub(super) fn set_place(cpu: &mut Cpu, base: u32, place: Matrix) {
+    with(cpu, base, |f| f.place = Some(place));
+}
+
+pub(super) fn place(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
+    with(cpu, base, |f| f.place)
+}
+
+/// The frames a frame draws. One that the program released too often is
+/// gone, though it is on the list still.
+pub(super) fn visuals(cpu: &mut Cpu, base: u32) -> Vec<u32> {
+    let all = with(cpu, base, |f| f.visuals.clone());
+    let mut there = all.clone();
+    there.retain(|&v| frame::object(cpu, v).is_some());
+    // A missing page hides a frame that is there.
+    if there.len() == all.len() || cpu.bus.guest_faulted() {
+        return all;
+    }
+    with(cpu, base, |f| f.visuals.clone_from(&there));
+    there
+}
+
+/// Forget a frame that goes. The visuals it held, which the caller
+/// releases.
+pub(super) fn drop_frame(cpu: &mut Cpu, base: u32) -> Vec<u32> {
+    state(cpu, |s| s.frames.remove(&base)).map_or_else(Vec::new, |f| f.visuals)
+}
+
+/// A setter of one of a frame's values, given the call's arguments.
+fn set(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&mut Frame)) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    with(cpu, base, f);
+    Some(0)
+}
+
+fn get(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&Frame) -> u32) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(with(cpu, base, |frame| f(frame)))
+}
+
+/// The opaque color of three D3DVALUE arguments.
+fn rgb(args: &[u32]) -> u32 {
+    let [red, green, blue] = [1, 2, 3].map(|i| super::float(args[i]));
+    super::color(red, green, blue, 1.0)
+}
+
+pub(super) fn set_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.color = args[1])
+}
+
+pub(super) fn set_color_rgb(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.color = rgb(args))
+}
+
+pub(super) fn color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.color)
+}
+
+pub(super) fn set_background(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.background = args[1])
+}
+
+pub(super) fn set_background_rgb(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.background = rgb(args))
+}
+
+/// The frame's own background. One under it doesn't take it over.
+pub(super) fn background(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.background)
+}
+
+/// SetMaterialMode takes any value.
+pub(super) fn set_material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.material_mode = args[1])
+}
+
+pub(super) fn material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.material_mode)
+}
+
+pub(super) fn set_app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.app_data = args[1])
+}
+
+pub(super) fn app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.app_data)
+}
+
+/// AddVisual(visual): a frame can be one, which makes it no child, and
+/// the same visual can be there more than once.
+pub(super) fn add_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((view, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let visual = match frame::argument(cpu, args[1]) {
+        Ok(visual) => visual,
+        // Frame3 reads a null pointer, which raises an access violation
+        // in the program. A light gets the answer of one that isn't an
+        // object.
+        Err(_) if view == frame::FRAME3_VIEW && args[1] == 0 => {
+            cpu.bus.guest_read_32(0);
+            return Some(D3DRMERR_BADVALUE);
+        }
+        Err(_) if view == frame::FRAME3_VIEW => return Some(D3DRMERR_BADVALUE),
+        Err(error) => return Some(error),
+    };
+    if !frame::hold(cpu, visual) {
+        return None;
+    }
+    frame::increment(cpu, visual);
+    with(cpu, base, |f| f.visuals.push(visual));
+    Some(0)
+}
+
+/// DeleteVisual(visual): the first of the visual's places goes.
+pub(super) fn delete_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let visual = match frame::argument(cpu, args[1]) {
+        Ok(visual) => visual,
+        Err(error) => return Some(error),
+    };
+    let place = visuals(cpu, base).iter().position(|&v| v == visual);
+    let Some(place) = place else {
+        return Some(super::NOT_FOUND);
+    };
+    if !frame::reach(cpu, &[visual]) {
+        return None;
+    }
+    with(cpu, base, |f| f.visuals.remove(place));
+    frame::release(cpu, &[visual]);
+    Some(0)
+}
+
+/// Frame3's GetVisuals(count, visuals). Without a buffer it gives how
+/// many there are. With one, the program can't ask for more than that,
+/// and gets their IUnknown interfaces.
+pub(super) fn visuals3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let [_, count, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(count, 4, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let visuals = visuals(cpu, base);
+    if out == 0 {
+        cpu.bus.guest_write_32(count, visuals.len() as u32);
+        return Some(0);
+    }
+    let wanted = cpu.bus.guest_read_32(count) as usize;
+    if wanted > visuals.len() {
+        return Some(com::E_INVALIDARG);
+    }
+    if !cpu.bus.guest_probe(out, 4 * wanted, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    if !hold_all(cpu, &visuals[..wanted]) {
+        return None;
+    }
+    for (i, &visual) in visuals[..wanted].iter().enumerate() {
+        frame::increment(cpu, visual);
+        let unknown = visual + frame::UNKNOWN_VIEW * com::HEADER;
+        cpu.bus.guest_write_32(out + 4 * i as u32, unknown);
+    }
+    Some(0)
+}
+
+/// The arrays' vtables: of frames, visuals and lights.
+const FIRST: usize = 21;
+pub(super) const FRAMES: usize = 0;
+pub(super) const VISUALS: usize = 1;
+pub(super) const LIGHTS: usize = 2;
+
+/// Frame's GetChildren, GetVisuals and GetLights(array): an array of
+/// what the frame has at the time.
+pub(super) fn list<const KIND: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((view, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    // Only Frame3 checks for a null output. The others write to it, which
+    // raises an access violation in the program.
+    if args[1] == 0 && view == frame::FRAME3_VIEW {
+        return Some(com::E_INVALIDARG);
+    }
+    if !cpu.bus.guest_probe(args[1], 4, true) {
+        return Some(BAD_VALUE);
+    }
+    let items = match KIND {
+        FRAMES => frame::children(cpu, base),
+        LIGHTS => light::lights_of(cpu, base),
+        _ => visuals(cpu, base),
+    };
+    if !hold_all(cpu, &items) {
+        return None;
+    }
+    let Some(array) = com::new_interface(cpu, dll_index(), FIRST + KIND, 0, 0) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    if !cpu.bus.guest_probe(array, com::HEADER as usize, true) {
+        com::free_interface(cpu, array);
+        return None;
+    }
+    for &item in &items {
+        retain(cpu, item);
+    }
+    state(cpu, |s| s.arrays.insert(array, Array { refs: 1, items }));
+    com::write_out(cpu, args[1], array);
+    Some(0)
+}
+
+/// Bring in each of `items` before any is counted (`frame::hold`). False
+/// if one has to be waited for.
+fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
+    for &item in items {
+        frame::hold(cpu, item);
+    }
+    !cpu.bus.guest_faulted()
+}
+
+fn retain(cpu: &mut Cpu, item: u32) {
+    if frame::object(cpu, item).is_some() {
+        frame::increment(cpu, item);
+    } else {
+        light::add(cpu, &[item]);
+    }
+}
+
+fn drop_item(cpu: &mut Cpu, item: u32) {
+    if frame::object(cpu, item).is_some() {
+        frame::release(cpu, &[item]);
+    } else {
+        light::release(cpu, &[item]);
+    }
+}
+
+pub(super) fn array_add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(state(cpu, |s| {
+        s.arrays.get_mut(&args[0]).map_or(0, |a| {
+            a.refs += 1;
+            a.refs
+        })
+    }))
+}
+
+pub(super) fn array_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let last = state(cpu, |s| {
+        s.arrays
+            .get(&args[0])
+            .filter(|a| a.refs == 1)
+            .map(|a| a.items.clone())
+    });
+    if let Some(items) = last
+        && !(cpu.bus.guest_probe(args[0], com::HEADER as usize, true) && frame::reach(cpu, &items))
+    {
+        return None;
+    }
+    let left = state(cpu, |s| {
+        let a = s.arrays.get_mut(&args[0])?;
+        a.refs -= 1;
+        Some(a.refs)
+    });
+    if left == Some(0) {
+        let gone = state(cpu, |s| s.arrays.remove(&args[0])).unwrap_or_default();
+        for item in gone.items {
+            drop_item(cpu, item);
+        }
+        com::free_interface(cpu, args[0]);
+    }
+    Some(left.unwrap_or(0))
+}
+
+pub(super) fn array_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(state(cpu, |s| {
+        s.arrays.get(&args[0]).map_or(0, |a| a.items.len() as u32)
+    }))
+}
+
+/// GetElement(index, out), with a reference for the caller. Past the
+/// end the output is null.
+pub(super) fn array_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let item = state(cpu, |s| {
+        let array = s.arrays.get(&args[0])?;
+        array.items.get(args[1] as usize).copied()
+    });
+    if !com::write_out(cpu, args[2], item.unwrap_or(0)) {
+        return Some(BAD_VALUE);
+    }
+    match item {
+        Some(item) => retain(cpu, item),
+        None => return Some(BAD_VALUE),
+    }
+    Some(0)
+}
