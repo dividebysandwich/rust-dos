@@ -106,8 +106,9 @@ place), an emissive color under a texture (it is multiplied), ambient light
 beside others (each part counts on its own), SetAmbient with black (it
 counts), when exactly render state 29 goes back to 0 (after one Render
 without a material), which of two faces has the side they share (the one to
-the right or below), the order of more than eight entries of one depth, and
-what GetPick gives once a mesh of the array is gone.
+the right or below), the order of more than eight entries of one depth, what
+GetPick gives once a mesh of the array is gone, and what the Release of an
+array gives when a destroy callback kept one of its viewports (0).
 
 A group without light in its quality is drawn black by rust-dos, as in
 `probe-d3drm-render`. Here Windows doesn't. Before any lit Render it shows
