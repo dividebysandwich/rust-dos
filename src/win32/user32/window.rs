@@ -3941,7 +3941,13 @@ pub fn get_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(0);
     };
-    if size as i32 <= 0 || buffer == 0 {
+    if buffer == 0 {
+        return Some(0);
+    }
+    // The size is unsigned, and a live window's text ends in a NUL even
+    // with a size of 0. See fixtures/probe-mfc42-members.
+    if size == 0 {
+        cpu.bus.guest_write_8(buffer, 0);
         return Some(0);
     }
     if w.pid != current_pid(cpu) {
