@@ -685,6 +685,7 @@ pub(crate) mod tests {
         v.gpu.get_mut().tracker.cool_all();
         frame(&mut v, &model, A);
         v.gpu_sync(A, A + 4);
+        v.gpu.get_mut().tracker.heat(A, A + 4);
         command_2d(&mut v, FILL, a, a, (0, 0), (0, 0), all, 0x1234);
         let s = &status(&v)["gpu_2d"];
         let drawn = serde_json::json!({

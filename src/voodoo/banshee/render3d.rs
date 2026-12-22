@@ -2304,9 +2304,10 @@ pub(crate) mod tests {
     fn gpu_reads_of_two_buffers_in_turn_turn_them_hot() {
         // A program that reads one buffer, draws into another and reads
         // that, over and over in one frame, waits each time: from the
-        // second wait on the buffers turn hot, whichever they are. The
-        // software rasterizer gets the rows it lacks once, and nothing
-        // is read back after that.
+        // second wait on the buffers turn hot, whichever they are. Each
+        // read is of a tile's 32 rows, so the third passes `FEW_ROWS` and
+        // brings back all of A. The software rasterizer gets the rows it
+        // lacks of B once, and nothing is read back after that.
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         draw_frame(&mut v, A);
@@ -2322,8 +2323,8 @@ pub(crate) mod tests {
             v.banshee_linear_load(buffer, 2);
         }
         assert_eq!(gpu_only(&v), before, "drawn in software");
-        let rest = |buffer: u32| format!("read {:?} 32..64", Some(buffer / 2));
-        assert_eq!(reads(&log), ["read None 0..64".to_string(), rest(B), rest(A)]);
+        let rest = format!("read {:?} 32..64", Some(B / 2));
+        assert_eq!(reads(&log), ["read None 0..64".to_string(), rest]);
     }
 
     #[test]
