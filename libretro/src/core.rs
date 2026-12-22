@@ -611,7 +611,7 @@ impl Core {
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, false, dir));
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
@@ -626,7 +626,7 @@ impl Core {
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
         let voodoo_gl = crate::gl::with_screen(|s| {
-            s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir)
+            s.cards.run_voodoo(bus, renderer, &voodoo_settings, dir)
         })
         .is_some_and(|run| run.shown);
         if !voodoo_gl

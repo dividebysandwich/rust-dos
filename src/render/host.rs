@@ -10,28 +10,27 @@ use crate::config::Settings;
 use crate::toadforce::format::Surface;
 
 /// Whether OpenGL draws a 3dfx card (a Voodoo Graphics or Voodoo2 add-on,
-/// a Banshee or a Voodoo3) with `renderer`, in a run that is
-/// `deterministic` or not (`Renderer::wants_opengl`).
-pub fn voodoo_on_gl(renderer: Renderer, deterministic: bool) -> bool {
-    renderer.wants_opengl(deterministic)
+/// a Banshee or a Voodoo3) with `renderer` (`Renderer::wants_opengl`).
+pub fn voodoo_on_gl(renderer: Renderer) -> bool {
+    renderer.wants_opengl()
 }
 
-/// Whether OpenGL draws a ToadForce's triangles with `renderer`, in a run
-/// that is `deterministic` or not (`Renderer::wants_opengl`).
-pub fn toadforce_on_gl(renderer: Renderer, deterministic: bool) -> bool {
-    renderer.wants_opengl(deterministic)
+/// Whether OpenGL draws a ToadForce's triangles with `renderer`
+/// (`Renderer::wants_opengl`).
+pub fn toadforce_on_gl(renderer: Renderer) -> bool {
+    renderer.wants_opengl()
 }
 
-/// Whether the machine `settings` give has a card that OpenGL draws in a
-/// run that isn't deterministic (`voodoo_on_gl`, `toadforce_on_gl`), or
-/// asks for OpenGL with `renderer=opengl` alone: a frontend that has to
-/// ask for its OpenGL when the content is loaded asks for it then.
+/// Whether the machine `settings` give has a card that OpenGL draws
+/// (`voodoo_on_gl`, `toadforce_on_gl`), or asks for OpenGL with
+/// `renderer=opengl` alone: a frontend that has to ask for its OpenGL
+/// when the content is loaded asks for it then.
 pub fn wants_opengl(settings: &Settings) -> bool {
     let voodoo = settings.voodoo_board().is_some();
     let toadforce = settings.machine.is_toadforce();
     settings.voodoo_renderer() == Renderer::OpenGl
-        || (voodoo && voodoo_on_gl(settings.voodoo_renderer(), false))
-        || (toadforce && toadforce_on_gl(settings.toadforce_renderer(), false))
+        || (voodoo && voodoo_on_gl(settings.voodoo_renderer()))
+        || (toadforce && toadforce_on_gl(settings.toadforce_renderer()))
 }
 
 /// What a frame of the 3dfx card's OpenGL renderer gave
@@ -83,10 +82,10 @@ mod tests {
             for renderer in Renderer::ALL {
                 let s = settings(machine, add_on, renderer);
                 let drawn = if s.machine.is_toadforce() {
-                    toadforce_on_gl(s.toadforce_renderer(), false)
+                    toadforce_on_gl(s.toadforce_renderer())
                 } else {
                     assert!(s.voodoo_board().is_some(), "{name} has a 3dfx card");
-                    voodoo_on_gl(s.voodoo_renderer(), false)
+                    voodoo_on_gl(s.voodoo_renderer())
                 };
                 assert_eq!(wants_opengl(&s), drawn, "{name} with renderer={}", renderer.name());
                 assert_eq!(drawn, renderer != Renderer::Software, "{name}, {}", renderer.name());
@@ -95,18 +94,6 @@ mod tests {
         for renderer in Renderer::ALL {
             let s = settings(Adapter::Vga, false, renderer);
             assert_eq!(wants_opengl(&s), renderer == Renderer::OpenGl, "{}", renderer.name());
-        }
-    }
-
-    /// A deterministic run leaves either card to its rasteriser with
-    /// `auto`, whose pictures don't depend on the host's GPU, and draws
-    /// it with OpenGL with `opengl`.
-    #[test]
-    fn a_deterministic_run_draws_with_opengl_only_when_asked() {
-        for on_gl in [voodoo_on_gl, toadforce_on_gl] {
-            assert!(!on_gl(Renderer::Auto, true));
-            assert!(on_gl(Renderer::OpenGl, true));
-            assert!(!on_gl(Renderer::Software, true));
         }
     }
 }

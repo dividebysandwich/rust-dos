@@ -6219,6 +6219,30 @@ Texture3_SetCacheOptions
 Texture3_GetCacheOptions
 Texture3_SetDownsampleCallback
 Texture3_SetValidationCallback
+Material_QueryInterface
+Material_AddRef
+Material_Release
+Material_Clone
+Material_AddDestroyCallback
+Material_DeleteDestroyCallback
+Material_SetAppData
+Material_GetAppData
+Material_SetName
+Material_GetName
+Material_GetClassName
+Material_SetPower
+Material_SetSpecular
+Material_SetEmissive
+Material_GetPower
+Material_GetSpecular
+Material_GetEmissive
+Material2_GetAmbient
+Material2_SetAmbient
+Picked_QueryInterface
+Picked_AddRef
+Picked_Release
+Picked_GetSize
+Picked_GetPick
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -7227,6 +7251,31 @@ CWnd_IsDialogMessage
 CDialog_PreTranslateMessage
 CDialog_OnSetFont
 CDialog_PreInitDialog
+ImageListClass
+TempImageListClass
+CreateImageList
+CreateTempImageList
+DeleteImageList
+ListNcDestroy
+CImageList_ctor
+CImageList_dtor
+CImageList_Attach
+CImageList_FromHandle
+CListCtrl_dtor
+CListCtrl_GetItemData
+CListCtrl_GetMessageMap
+CListCtrl_InsertColumn
+CListCtrl_InsertItem
+CListCtrl_SetItem
+DDV_MaxChars
+DDV_MinMaxInt
+DDX_TextInt
+DDX_TextString
+CRichEditCtrl_dtor
+CRichEditCtrl_Create
+CRichEditCtrl_SetParaFormat
+CRichEditCtrl_SetSel
+CRichEditCtrl_SetSelectionCharFormat
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
@@ -9038,3 +9087,6 @@ CSpinButtonCtrl_class 40
 CStatic_class 40
 TargetMaps 172
 CCmdTargetTable 88
+CImageList_class 40
+CListCtrl_messageMap 8
+ListTables 304

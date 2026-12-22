@@ -45,4 +45,30 @@ rust-dos-lock shared --name lego-startup -- python fixtures/run.py fixtures/lego
 Check the D3DRM calls in `emulator.log` as well as the pictures. The
 game queries for the second root interface, retains it and creates
 two frames with no parent. The next call is CreateDeviceFromD3D.
-This scene does not establish that the game is playable.
+The plan's three pictures come before the first film.
+
+## Information Center
+
+`center.plan.json` skips the films with the space bar, waits in the
+Information Center while the Infomaniac talks, and clicks the Infomaniac.
+The game asks Pick which model is under the pointer. The answer decides
+whether the figure comes to the front, which the last picture shows.
+
+```powershell
+rust-dos-lock shared --name lego-center -- python fixtures/run.py fixtures/lego-island/center.plan.json --setup game-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name center --no-state-cache
+```
+
+It uses the installation and the machine of the game startup, with the
+software renderer. Two runs give the same pictures, instruction counts and
+answers. A build without CreateTextureFromSurface returns to the prompt
+before the first stop, and `emulator.log` names the call.
+
+| Stop (ms) | Shows | Picture |
+|---|---|---|
+| 7000 | nothing yet | `992e576bf471eef226c1657a6637df18` |
+| 10000 | a film | `fac3252e1ae0545f0e6c957f83469b5c` |
+| 13000 | the Infomaniac in front | `b114a0eb88b196a535e08758d55eb54d` |
+| 16000 | the figure beside the desk | `b43a7054655f9b4c4802a31523cd3722` |
+| 24000 | the same, talking | `e0f5baf2fcb0e92df41f282ff3f38920` |
+| 25000 | the same, just before the click | `b43a7054655f9b4c4802a31523cd3722` |
+| 28000 | the figure in front after it | `e0637d81c963b99e0bd508802e8af90e` |

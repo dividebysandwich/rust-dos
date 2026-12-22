@@ -11,7 +11,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, frame, light, visual,
+    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, device, dll_index, frame, light,
+    material, pick, viewport, visual,
 };
 use crate::savestate::Since;
 use crate::win32::with_process;
@@ -19,6 +20,9 @@ use crate::win32::with_process;
 pub(in crate::win32) const SAVED: u16 = 217;
 /// Meshes, textures and what drawing them keeps are saved from here on.
 pub(super) const VISUALS_SAVED: u16 = 218;
+/// Textures made from a surface, materials, picks and the list of
+/// devices are saved from here on.
+pub(super) const SURFACES_SAVED: u16 = 219;
 
 type Matrix = [f32; 16];
 
@@ -40,6 +44,16 @@ pub(in crate::win32) struct State {
     pub(super) light_cones: Since<VISUALS_SAVED, BTreeMap<u32, [f32; 2]>>,
     /// The devices' render modes that aren't 0, by the wrapper's block.
     pub(super) render_modes: Since<VISUALS_SAVED, BTreeMap<u32, u32>>,
+    pub(super) materials: Since<SURFACES_SAVED, BTreeMap<u32, material::Material>>,
+    /// The devices whose last Render drew a group with a material, which
+    /// leaves its mark on them (`render::begin`).
+    pub(super) shone: Since<SURFACES_SAVED, Vec<u32>>,
+    /// The devices' blocks, in the order they were made. One from a state
+    /// saved before this isn't there, so GetDevices leaves it out.
+    pub(super) devices: Since<SURFACES_SAVED, Vec<u32>>,
+    /// Their buffer counts that aren't 1.
+    pub(super) buffers: Since<SURFACES_SAVED, BTreeMap<u32, u32>>,
+    pub(super) picked: Since<SURFACES_SAVED, BTreeMap<u32, pick::Picked>>,
 }
 
 #[derive(Clone, Debug)]
@@ -107,7 +121,12 @@ crate::state_fields!(State {
     leaving,
     light_colors,
     light_cones,
-    render_modes
+    render_modes,
+    materials,
+    shone,
+    devices,
+    buffers,
+    picked
 });
 crate::state_fields!(Frame {
     color,
@@ -346,11 +365,12 @@ pub(super) fn visuals3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// The arrays' vtables: of frames, visuals and lights.
-const FIRST: usize = 21;
-pub(super) const FRAMES: usize = 0;
-pub(super) const VISUALS: usize = 1;
-pub(super) const LIGHTS: usize = 2;
+/// The arrays' vtables.
+pub(super) const FRAMES: usize = 21;
+pub(super) const VISUALS: usize = 22;
+pub(super) const LIGHTS: usize = 23;
+const DEVICES: usize = 36;
+const VIEWPORTS: usize = 37;
 
 /// Frame's GetChildren, GetVisuals and GetLights(array): an array of
 /// what the frame has at the time.
@@ -371,11 +391,57 @@ pub(super) fn list<const KIND: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32
         LIGHTS => light::lights_of(cpu, base),
         _ => visuals(cpu, base),
     };
+    give_array(cpu, KIND, items, args[1])
+}
+
+/// GetDevices(array) of a root: the devices of all of them. It succeeds
+/// without an output too.
+pub(super) fn devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if super::root(cpu, args[0]).is_none() {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    if args[1] == 0 {
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(args[1], 4, true) {
+        return Some(BAD_VALUE);
+    }
+    let items = state(cpu, |s| s.devices.to_vec());
+    give_array(cpu, DEVICES, items, args[1])
+}
+
+/// GetViewports(array) of a device, the oldest first. It writes to a null
+/// output, which raises an access violation in the program.
+pub(super) fn viewports(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = device::base(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(args[1], 4, true) {
+        return Some(BAD_VALUE);
+    }
+    let Some(items) = viewport::of_device(cpu, at) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    give_array(cpu, VIEWPORTS, items, args[1])
+}
+
+/// Make the array with that vtable and write it to `out`.
+fn give_array(cpu: &mut Cpu, table: usize, items: Vec<u32>, out: u32) -> Option<u32> {
+    let Some(array) = new_array(cpu, table, items)? else {
+        return Some(E_OUTOFMEMORY);
+    };
+    com::write_out(cpu, out, array);
+    Some(0)
+}
+
+/// An array with a reference of each of `items`. None if a page has to be
+/// waited for, Some(None) without memory for it.
+pub(super) fn new_array(cpu: &mut Cpu, table: usize, items: Vec<u32>) -> Option<Option<u32>> {
     if !hold_all(cpu, &items) {
         return None;
     }
-    let Some(array) = com::new_interface(cpu, dll_index(), FIRST + KIND, 0, 0) else {
-        return Some(E_OUTOFMEMORY);
+    let Some(array) = com::new_interface(cpu, dll_index(), table, 0, 0) else {
+        return Some(None);
     };
     if !cpu.bus.guest_probe(array, com::HEADER as usize, true) {
         com::free_interface(cpu, array);
@@ -385,22 +451,42 @@ pub(super) fn list<const KIND: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32
         retain(cpu, item);
     }
     state(cpu, |s| s.arrays.insert(array, Array { refs: 1, items }));
-    com::write_out(cpu, args[1], array);
-    Some(0)
+    Some(Some(array))
 }
 
 /// Bring in each of `items` before any is counted (`frame::hold`). False
 /// if one has to be waited for.
 fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
     for &item in items {
-        frame::hold(cpu, item);
+        if !device::hold(cpu, item) && !viewport::hold(cpu, item) {
+            frame::hold(cpu, item);
+        }
     }
     !cpu.bus.guest_faulted()
+}
+
+/// Bring in what the end of each of `items` touches, before any gives a
+/// reference up.
+fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
+    let mut frames = items.to_vec();
+    for &item in items {
+        if device::base(cpu, item).is_some() {
+            device::reach(cpu, item);
+        } else if viewport::block(cpu, item).is_some() {
+            viewport::reach(cpu, item);
+            frames.push(viewport::camera_of(cpu, item));
+        }
+    }
+    frame::reach(cpu, &frames) && !cpu.bus.guest_faulted()
 }
 
 fn retain(cpu: &mut Cpu, item: u32) {
     if frame::object(cpu, item).is_some() {
         frame::increment(cpu, item);
+    } else if device::base(cpu, item).is_some() {
+        device::add(cpu, &[item]);
+    } else if viewport::block(cpu, item).is_some() {
+        viewport::add(cpu, &[item]);
     } else if visual::retain(cpu, item) == 0 {
         light::add(cpu, &[item]);
     }
@@ -411,6 +497,8 @@ fn drop_item(cpu: &mut Cpu, item: u32) {
         frame::release(cpu, &[item]);
     } else if visual::object(cpu, item).is_some() {
         visual::drop_ref(cpu, item);
+    } else if device::base(cpu, item).is_some() {
+        device::release(cpu, &[item]);
     } else {
         light::release(cpu, &[item]);
     }
@@ -433,7 +521,7 @@ pub(super) fn array_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .map(|a| a.items.clone())
     });
     if let Some(items) = last
-        && !(cpu.bus.guest_probe(args[0], com::HEADER as usize, true) && frame::reach(cpu, &items))
+        && !(cpu.bus.guest_probe(args[0], com::HEADER as usize, true) && reach_all(cpu, &items))
     {
         return None;
     }
@@ -444,10 +532,16 @@ pub(super) fn array_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     if left == Some(0) {
         let gone = state(cpu, |s| s.arrays.remove(&args[0])).unwrap_or_default();
-        for item in gone.items {
-            drop_item(cpu, item);
-        }
         com::free_interface(cpu, args[0]);
+        let mut ports = Vec::new();
+        for item in gone.items {
+            if viewport::block(cpu, item).is_some() {
+                ports.push(item);
+            } else {
+                drop_item(cpu, item);
+            }
+        }
+        return viewport::release_all(cpu, &ports);
     }
     Some(left.unwrap_or(0))
 }

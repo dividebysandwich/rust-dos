@@ -16,7 +16,6 @@
   "setups": {
     "toadforce": {
       "window": "hidden",
-      "toadforce_gl": true,
       "audio_peak": true,
       "answers": {
         "/api/status": [

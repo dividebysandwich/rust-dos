@@ -528,7 +528,7 @@ How the two renderers compare:
 
 | | CPU (`software`) | Graphics card (`opengl`) |
 |---|---|---|
-| Default for | Runs whose window lacks the OpenGL the card needs (below), and `--deterministic` runs with `auto` | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
+| Default for | Runs whose window lacks the OpenGL the card needs (below) | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
@@ -611,11 +611,11 @@ help.
 The ToadForce's games draw more than the 3dfx cards' do. If you have to use
 `toadforce_renderer=software`, choose a lower resolution in the game.
 
-A run with `--deterministic` draws on the CPU with the default settings, so
-that its pictures are the same on every computer. The libretro core draws
-every 3dfx card, a Banshee or Voodoo3 included, with the frontend's OpenGL
-when `voodoo_renderer` is `auto` or `opengl` and the frontend has OpenGL 3,
-and on the CPU otherwise ([its
+A run with `--deterministic` draws with the same renderer as any other run.
+Set `renderer=software` for pictures that are the same on every computer.
+The libretro core draws every 3dfx card, a Banshee or Voodoo3 included, with
+the frontend's OpenGL when `voodoo_renderer` is `auto` or `opengl` and the
+frontend has OpenGL 3, and on the CPU otherwise ([its
 README](libretro/README.md#the-3dfx-voodoo-with-opengl)).
 
 ### What each card can draw
@@ -801,7 +801,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone. An imported DOSBox configuration has it when the file turns it on: DOSBox Staging's `[voodoo] voodoo=true` on an SVGA machine, or DOSBox-X's or DOSBox ECE's card named by its renderer (`voodoo_card` or `[pci] voodoo`). DOSBox Staging has its card on when the file doesn't say, but such a file imports without one, so DOS games that don't use the card don't get it |
 | `voodoo_model` | `voodoo1`, `voodoo2` | The add-on card: the Voodoo Graphics, or the Voodoo2 ([3dfx Voodoo2](#3dfx-voodoo2)) |
 | `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8`. DOSBox Staging's `voodoo_memsize` and DOSBox ECE's `voodoomem` (`standard` or `max`) import as `4` or `12`; a Staging card whose file gives no size imports as `4`, Staging's default |
-| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, whose pictures then depend on the graphics card. `software` always draws on the CPU |
+| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it or after a crash in the driver's setup. `opengl` tries OpenGL again after such a crash. `software` always draws on the CPU |
 | `voodoo_scale` | `2`, `1` to `4` | OpenGL: how many times the card's resolution it draws at |
 | `voodoo_msaa` | `off`, `2`, `4`, `8` | OpenGL: samples a pixel of multisampled antialiasing, which smooths the triangles' edges |
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
@@ -1370,16 +1370,14 @@ the blitter's copies, reads back as it wrote it. A save state keeps OpenGL's
 pixels too, so states of the same scene saved on two GPUs differ slightly in
 the card's memory, and in what the game did with pixels it read back. Such a
 state loads on any machine. A game that needs the card's exact pixels, or
-states that match byte for byte, can have `voodoo_readback=exact`. A
-deterministic run gets the exact pixels unless `voodoo_renderer=opengl` has
-OpenGL draw it too. The pixel counters are always exact: drawing left to
-OpenGL isn't counted, and once a game reads the counters everything after is
-drawn in software and counted. OpenGL keeps the alpha planes in the alpha of
-the colour buffer drawn into, so a game that blends by the alpha it wrote
-into the same buffer (Lands of Lore 2) stays on the GPU. Once a game blends
-by alpha written with another colour buffer, by the CPU or by the blitter,
-or tests depth against the alpha planes, everything after is drawn in
-software too.
+states that match byte for byte, can have `voodoo_readback=exact`. The pixel
+counters are always exact: drawing left to OpenGL isn't counted, and once a
+game reads the counters everything after is drawn in software and counted.
+OpenGL keeps the alpha planes in the alpha of the colour buffer drawn into,
+so a game that blends by the alpha it wrote into the same buffer (Lands of
+Lore 2) stays on the GPU. Once a game blends by alpha written with another
+colour buffer, by the CPU or by the blitter, or tests depth against the
+alpha planes, everything after is drawn in software too.
 
 With `voodoo_readback=exact` the software rasterizer keeps the card's
 memory, which games read back and save states keep, but it only draws
@@ -1606,11 +1604,10 @@ pictures are those of `software` to within a step or two of a color
 channel where textures are filtered or a 16-bit screen is blended.
 `software` draws every pixel on the processor, the same on every
 computer: use it when a picture looks wrong with OpenGL, and report
-the game. `auto` and `opengl` differ in two places. Where OpenGL isn't
-there, `auto` draws on the processor without a word, and `opengl` says
-so in the log first. In a run with `--deterministic`, `auto` draws on
-the processor and `opengl` with OpenGL. Drawing on the processor is too
-slow for some games at their usual resolutions: choose a lower one in
+the game. `auto` and `opengl` differ where OpenGL isn't there (`auto`
+draws on the processor without a word, and `opengl` says so in the log
+first) and after a crash in the driver (above). Drawing on the processor is
+too slow for some games at their usual resolutions: choose a lower one in
 the game there.
 
 ### Direct3D on an S3 ViRGE
@@ -1893,7 +1890,9 @@ order.
     real-mode program with no frames to go by, which is also the least
     `auto` goes down to.
   * `max` runs everything as fast as the host keeps up with in real time.
-  * A number such as `3000` is a fixed speed.
+  * A number such as `3000` is a fixed speed. If your computer can't
+    keep it up, the program runs slower than real time. The desktop
+    version still shows most of the frames it makes, but not with `vrr`.
 
   Loading a [save state](REFERENCE.md#save-states) keeps the speed the
   machine runs at (this setting, `--cycles`, or the last one the window, the
