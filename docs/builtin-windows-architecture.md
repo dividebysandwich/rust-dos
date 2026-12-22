@@ -696,7 +696,7 @@ All output goes through the emulated video hardware (`screen.rs`):
   with accents built from them. A letter that code page 1252 lacks is as
   wide as its glyph there. Its sizes over 8 points are drawn from the
   outlines of the bundled Liberation Sans, one bit a pixel, with columns
-  between the stems dropped or doubled where Windows' width differs
+  beside the stems dropped or doubled where Windows' width differs
   (`gdi32/sans.rs`). The System font's 16-pixel size, VGASYS.FON's, is
   drawn with the glyphs of Wine's System font (`gdi32/system16.rs`, from
   `tools/gen_system_glyphs.py`), which has VGASYS.FON's widths. The

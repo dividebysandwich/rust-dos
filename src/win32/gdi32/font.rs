@@ -1067,9 +1067,9 @@ fn stretched(
 
 /// The glyphs of a raster size: each byte's ROM glyph, its lit columns
 /// squeezed or stretched to the character's width less the column
-/// between characters, or the glyph `outline_rows` or `drawn_rows` gives. A bold face's
-/// widths have its extra column in them; a font made bold moves on a
-/// column more.
+/// between characters, or the glyph `outline_rows` or `drawn_rows` gives.
+/// A bold face's widths have its extra column in them; a font made bold
+/// moves on a column more.
 fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
     let native_bold = FACES[r.face].weight >= 600;
     let made_bold = key.bold && !native_bold;
@@ -4680,6 +4680,25 @@ mod tests {
                     let rows = regular.glyphs[b as usize].rows.iter();
                     rows.copied().filter(|&r| r != 0).collect::<Vec<u64>>()
                 };
+                // No letter's stem is wider, whatever the page's width for
+                // it: those that Windows' letter goes on further than
+                // Liberation's had theirs doubled into a block.
+                for (b, rows) in outline_rows(r, page).iter().enumerate().skip(0x20) {
+                    let letter = char::from_u32(page.char(b as u8) as u32);
+                    let (Some(rows), Some(c)) = (rows, letter.filter(|c| c.is_alphabetic())) else {
+                        continue;
+                    };
+                    let high = rows.iter().filter(|&&r| r != 0).count();
+                    let is_stem = |x: &u32| {
+                        let column = rows.split(|r| r >> x & 1 == 0);
+                        3 * column.map(<[u64]>::len).max().unwrap_or(0) >= 2 * high
+                    };
+                    let columns: Vec<u32> = (0..64).collect();
+                    let stems = columns.split(|x| !is_stem(x)).map(<[u32]>::len);
+                    // Some of the 16-pixel size have no room for two apart.
+                    let most = if height == 16 { 2 } else { stem as usize };
+                    assert!(stems.max().unwrap() <= most, "{height} {c}");
+                }
                 // One stem from top to bottom, without serifs.
                 for b in [b'I', b'l'] {
                     let rows = rows(b);
@@ -4813,14 +4832,16 @@ mod tests {
     #[test]
     fn big_ms_sans_serif_glyphs_stay_in_their_rows() {
         // 128 pixels scales the 37 pixel size's widths past the 64
-        // columns a glyph row holds. The glyph is drawn no wider than
-        // the other faces' widest, but moves on as far.
+        // columns of a word, so a row has two, and the "W" its right side.
         let log = Log::of(&logfont(128, 0, 700, 0, 0, "MS Sans Serif"));
         let f = realize(&log, 128, 0);
-        assert!(f.advance(b'W') > 64);
-        let all = f.glyph(b'W').rows.iter().fold(0, |a, &r| a | r);
-        assert_ne!(all, 0);
-        assert!(all >> 62 == 0, "no lit column wraps around");
+        let (g, wide) = (f.glyph(b'W'), f.advance(b'W') as u32);
+        assert!(wide > 64);
+        assert_eq!(g.stride, 2);
+        let all = |word| g.rows.iter().skip(word).step_by(2).fold(0, |a, &r| a | r);
+        assert_ne!(all(0), 0);
+        let last = 128 - all(1).leading_zeros();
+        assert!((wide - 12..=wide).contains(&last), "{last} of {wide}");
     }
 
     #[test]

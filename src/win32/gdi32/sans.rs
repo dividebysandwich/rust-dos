@@ -6,8 +6,8 @@
 //! its instructions give stems of whole pixels, so filled one bit a pixel
 //! its letters read as Windows' do. Each keeps the width that Windows
 //! gives its character, less a column between characters. Where the outline
-//! is wider or narrower, columns between the stems go or are doubled, so
-//! the stems stay as they are.
+//! is wider or narrower, columns beside the stems go or are doubled, and
+//! the stems of a size are all as wide.
 
 use super::ttf::{Drawn, Metrics, SizeKey, Ttf};
 
@@ -28,7 +28,8 @@ fn size_of(height: i32) -> Option<(i32, i32)> {
 /// The glyphs of `chars`, each a character and its width in pixels, in the
 /// size `height` pixels high whose baseline is `ascent` rows down: their
 /// rows, the leftmost pixel in bit 0. None for a character that `outlines`
-/// lacks, and for all of them in a size that isn't drawn from outlines.
+/// lacks or whose width is far too small for it, and for all of them in a
+/// size that isn't drawn from outlines.
 pub fn glyphs(
     outlines: &Ttf,
     height: i32,
@@ -58,15 +59,18 @@ pub fn glyphs(
         .zip(drawn)
         .map(|(&(c, width), d)| {
             known(c)?;
-            (d.stride == 1 && d.rows.len() == height as usize)
-                .then(|| fit(d, width, stem, joins(c) || width <= NARROW))
+            if d.stride != 1 || d.rows.len() != height as usize {
+                return None;
+            }
+            fit(d, width, stem, joins(c))
         })
         .collect()
 }
 
-/// The widest letter that may take the column between characters: in fewer
-/// columns the bar of an "f" or a "t" loses a side, and they read as an
-/// "l".
+/// The widest letter that may take the column between characters, where it
+/// would lose two or more of its own; one of three columns always may. The
+/// bar of an "f" or a "t" loses a side in fewer columns, and they read as
+/// an "l".
 const NARROW: i32 = 5;
 
 /// Whether the character reaches both ends of its width, so that a row of
@@ -77,33 +81,55 @@ fn joins(c: u16) -> bool {
 
 /// The rows of the glyph `d` made to go `width` columns on, the last of
 /// them free unless `whole` lets the glyph have it, and its stems `stem`
-/// columns wide.
-fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Vec<u64> {
+/// columns wide. None where the width would take over half of its columns,
+/// which leaves nothing to read.
+fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Option<Vec<u64>> {
     let mut rows = d.rows;
     let all = rows.iter().fold(0, |a, r| a | r);
     if all == 0 {
-        return rows;
+        return Some(rows);
     }
     let left = all.trailing_zeros();
     rows.iter_mut().for_each(|r| *r >>= left);
-    let mut lit = 64 - (all >> left).leading_zeros() as i32;
-    let most = (width - i32::from(!whole)).max(1);
-    // A letter of two stems grows by what Windows' goes on further.
-    let grown = if lit >= 4 { width - d.advance } else { 0 };
-    let want = (lit + grown.max(0)).min((width - 1).max(lit)).min(most);
-    lit += even_stems(&mut rows, lit, stem);
-    while lit != want {
-        let x = plainest(&rows, lit);
-        if lit > want {
-            drop_column(&mut rows, x);
-        } else {
-            double_column(&mut rows, x);
-        }
-        lit += (want - lit).signum();
+    let drawn = 64 - (all >> left).leading_zeros() as i32;
+    if 2 * (width - 1).max(1) < drawn {
+        return None;
     }
-    let at = (d.offset + left as i32).clamp(0, (width - 1 - lit).max(0));
+    let mut lit = drawn + even_stems(&mut rows, drawn, stem);
+    let whole = whole || width <= 3 || width <= NARROW && lit > width;
+    let most = (width - i32::from(!whole)).max(1);
+    while lit > most {
+        let x = plainest(&rows, lit, u32::MAX);
+        drop_column(&mut rows, x);
+        lit -= 1;
+    }
+    // Where Windows' letter goes on further, this one grows with it, but
+    // for a sixth of its columns at most, and never at a stem.
+    let room = (width - d.advance).max(0);
+    let grown = (drawn + room.min((drawn / 6).max(1))).min(width - 1);
+    let tallest = (0..lit).map(|x| run(&rows, x)).max().unwrap_or(0);
+    while drawn >= 4 && lit < grown {
+        let x = plainest(&rows, lit, tallest * 3 / 4);
+        if run(&rows, x) > tallest * 3 / 4 {
+            break;
+        }
+        double_column(&mut rows, x);
+        lit += 1;
+    }
+    let beside = (room - (lit - drawn).max(0)).max(0) / 2;
+    let at = (d.offset + left as i32 + beside).clamp(0, (width - 1 - lit).max(0));
     rows.iter_mut().for_each(|r| *r <<= at);
-    rows
+    Some(rows)
+}
+
+/// The longest run of pixels down the column `x`.
+fn run(rows: &[u64], x: i32) -> u32 {
+    let (mut run, mut most) = (0, 0);
+    for r in rows {
+        run = if r >> x & 1 != 0 { run + 1 } else { 0 };
+        most = most.max(run);
+    }
+    most
 }
 
 /// The column `x` goes, and the one right of it has its pixels too.
@@ -124,17 +150,16 @@ fn double_column(rows: &mut [u64], x: i32) {
 /// outlines' instructions round some letters' stems up and others' down at
 /// a size between the two. How many columns wider the glyph is then.
 fn even_stems(rows: &mut [u64], lit: i32, stem: i32) -> i32 {
-    let high = rows.iter().filter(|&&r| r != 0).count();
+    let high = rows.iter().filter(|&&r| r != 0).count() as u32;
     // The longest run of pixels in a column, in thirds of the glyph's
     // height: a stem's has two or more, and one in the side of a round
     // letter may have one, beside a longer one.
     let thirds = |rows: &[u64], x: i32| {
-        let (mut run, mut most) = (0, 0);
-        for r in rows {
-            run = if r >> x & 1 != 0 { run + 1 } else { 0 };
-            most = most.max(run);
+        if high >= 6 {
+            3 * run(rows, x) / high
+        } else {
+            0
         }
-        if high >= 6 { 3 * most / high } else { 0 }
     };
     let (mut x, mut end) = (0, lit);
     while x < end {
@@ -154,13 +179,15 @@ fn even_stems(rows: &mut [u64], lit: i32, stem: i32) -> i32 {
 }
 
 /// Which of the `lit` columns of `rows` differs least from the one right
-/// of it, with the fewest pixels, nearest to the middle.
-fn plainest(rows: &[u64], lit: i32) -> i32 {
+/// of it, with the fewest pixels, nearest to the middle; one with a run of
+/// over `longest` pixels only where all have.
+fn plainest(rows: &[u64], lit: i32, longest: u32) -> i32 {
     let count = |bit: &dyn Fn(u64) -> u64| rows.iter().filter(|&&r| bit(r) & 1 != 0).count();
     (0..lit - 1)
         .min_by_key(|&x| {
             let differ = count(&|r| r >> x ^ r >> (x + 1));
-            (differ, count(&|r| r >> x), (2 * x + 2 - lit).abs())
+            let middle = (2 * x + 2 - lit).abs();
+            (run(rows, x) > longest, differ, count(&|r| r >> x), middle)
         })
         .unwrap_or(0)
 }
