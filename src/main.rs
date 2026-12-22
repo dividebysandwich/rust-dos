@@ -2995,6 +2995,9 @@ fn main() -> Result<ExitCode, String> {
             Zone::FrameCompose
         });
         display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer(), det.is_some());
+        // What the program drew since the last frame comes with the time
+        // that the machine ran, not with the picture.
+        let mut cards_drew = cpu.bus.host_frames.lap(Phase::Video);
         // A ToadForce's picture from the OpenGL renderer's own copy of
         // the surface shown, with nothing read back, unless something
         // looks at the frame in memory: screenshots, recordings,
@@ -3009,12 +3012,14 @@ fn main() -> Result<ExitCode, String> {
             || settings.monochrome.phosphor().is_some();
         let toadforce_gl = display.show_toadforce(&mut cpu.bus, !toadforce_memory);
         cpu.bus.sync_display();
+        cpu.bus.host_frames.lap(Phase::Video);
         let voodoo_gl = display.run_voodoo(
             &mut cpu.bus,
             settings.voodoo_renderer(),
             &settings.voodoo,
             det.is_some(),
         );
+        cards_drew += cpu.bus.host_frames.lap(Phase::Video);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut cpu.bus.voodoo
@@ -3035,9 +3040,6 @@ fn main() -> Result<ExitCode, String> {
         }
         voodoo_gl_shown = voodoo_gl;
         let (width, height) = video::frame_size(&cpu.bus);
-        // The cards' work up to here comes with the emulated time. What
-        // follows is the picture's own (`Pacer::frame_took`).
-        cpu.bus.host_frames.lap(Phase::Video);
         let resized = cached_frame.resize(width, height);
         if resized {
             cpu.bus.vga.mark_dirty_full();
@@ -3344,7 +3346,7 @@ fn main() -> Result<ExitCode, String> {
                 draw_recording_indicator(&mut screen, frame_w);
             }
         }
-        let composing = cpu.bus.host_frames.lap(Phase::Video);
+        cpu.bus.host_frames.lap(Phase::Video);
         // Waiting for the deadline of a frame paced to the retrace is
         // neither the frame's work nor time the CPU could have had.
         profile::set_host(Zone::FrameWait);
@@ -3391,13 +3393,13 @@ fn main() -> Result<ExitCode, String> {
             }
         }
 
-        let presenting = cpu.bus.host_frames.lap(Phase::Present);
+        cpu.bus.host_frames.lap(Phase::Present);
         profile::set_host(Zone::Frontend);
         let overhead = frame_start.elapsed().saturating_sub(exec_time + waited);
         pacer.frame_took(
             &cpu.bus.clock,
-            exec_time + overhead,
-            composing + presenting,
+            exec_time + cards_drew,
+            overhead.saturating_sub(cards_drew),
         );
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);

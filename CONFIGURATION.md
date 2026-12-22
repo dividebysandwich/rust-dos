@@ -1894,8 +1894,8 @@ order.
     `auto` goes down to.
   * `max` runs everything as fast as the host keeps up with in real time.
   * A number such as `3000` is a fixed speed. If your computer can't
-    keep it up, the program runs slower than real time, but the frames
-    it makes are still shown.
+    keep it up, the program runs slower than real time. The desktop
+    version still shows most of the frames it makes.
 
   Loading a [save state](REFERENCE.md#save-states) keeps the speed the
   machine runs at (this setting, `--cycles`, or the last one the window, the
