@@ -575,6 +575,11 @@ pub fn frndint(cpu: &mut Cpu) {
         rounded(cpu, Some(std::cmp::Ordering::Equal));
         return;
     }
+    if st0.get_exponent() == 0 && st0.get_mantissa() != 0 {
+        // A denormal rounds as the least normal number does.
+        st0.set_exponent(1);
+        st0.set_mantissa(1 << 63);
+    }
     if let Some(n) = precise.then(|| st0.round_int(rc)).flatten() {
         let negative = st0.get_sign();
         let magnitude = n.unsigned_abs() as u64;

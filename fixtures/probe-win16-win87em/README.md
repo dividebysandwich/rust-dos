@@ -6,16 +6,18 @@
 machine with a coprocessor (#4987).
 
 `em.c` and `fp.asm` (`EM16.EXE`) call the functions in a program's order,
-then functions 6 and 7 for 26 values, with each rounding control in AX
-and two control words, then functions with none, two and eight values on
-the stack and with exception flags set. Last, a second task asks for the
-control word while the first one runs. A line has the registers and the
-coprocessor's state (control, status and tag word, and the stack from its
-top) before the call and after it, with the carry flag.
+then function 6 for 26 values, with each rounding control in AX and two
+control words, and function 7 for the same values rounded to the nearest
+and for five of them with the other roundings. Then come functions with
+none, two and eight values on the stack and with exception flags set.
+Last, a second task asks for the control word while the first one runs. A
+line has the registers and the coprocessor's state (control, status and
+tag word, and the stack from its top) before the call and after it, with
+the carry flag.
 
-Functions 6 and 7 are left out where they are invalid operations and the control
-word leaves those unmasked, since Windows then ends the program with an
-error box.
+Functions 6 and 7 are left out where they are invalid operations and the
+control word leaves those unmasked: a first version of the probe made such
+calls, and Windows ended it with an error box.
 
 ## Building and running
 
@@ -37,8 +39,8 @@ FPU keeps values as doubles and has other tag words.
 |---|---|---|
 | 0, start | empties the stack, loads control word 1332h | AX 0 |
 | 1, reset | the same | AX 0, CF set |
-| 2, end | the same | AX 0, CF set |
-| 3, set the error handler | takes DX:AX | AX the last handler's segment, DX the AX given |
+| 2, end | empties the stack, loads control word 1332h | AX 0, CF set |
+| 3, set the error handler | takes DX:AX | DX the AX given, AX 253Eh both times |
 | 4, set the control word | loads AX, less bits 0, 1, 6 and 7 | AX as loaded |
 | 5, get the control word | | the AX given to 4 last, or 1332h |
 | 6, round | FRNDINT by bits 10 and 11 of AX | AX the control word with those bits, CX without |
@@ -54,7 +56,8 @@ FPU keeps values as doubles and has other tag words.
 - Loading WIN87EM gives the task that loads it first the control word
   1332h too. Before that, a task has 037Fh.
 - The control word reads back with bit 6 set and bits 13 to 15 clear.
-- BX comes back changed. CX after most functions, and function 0's DX,
+- BX comes back changed: twice the function, but 12 for function 10, and 4
+  for the first start. CX after most functions, and function 0's DX,
   hold selectors of WIN87EM's own data.
 
 Functions 8 and 9 aren't called, nor is the handler that function 3 sets:
@@ -63,5 +66,7 @@ rust-dos's x87 doesn't raise unmasked exceptions yet (#914).
 ## On rust-dos
 
 The unit test `fp_math_does_what_windows_98_s_win87em_does` replays each
-call from the state before it. rust-dos leaves the selectors out: CX, and
-function 3's AX and function 0's DX, keep what the program had there.
+call from the state before it. rust-dos doesn't give the selectors nor
+function 3's AX: CX, and function 0's DX and function 3's AX, keep what
+the program had there. It doesn't load a control word with WIN87EM, and a
+task starts with 027Fh (#4994).

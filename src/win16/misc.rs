@@ -826,8 +826,8 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             em_control(cpu, EM_CONTROL);
             cpu.set_ax(0);
         }
-        // Set the error handler DX:AX. (Windows leaves the last one's
-        // segment in AX, and AX in DX.)
+        // Set the error handler DX:AX. DX comes back with the AX given.
+        // (Windows leaves something else in AX, which isn't known.)
         3 => cpu.set_dx(argument),
         // Set the control word: AX comes back without the bits kept.
         4 => {
@@ -848,7 +848,9 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         }
         // Pop the top of the stack to a long in DX:AX, rounded in the
         // same way. 80000000h, with IE and no PE, is what a long doesn't
-        // hold.
+        // hold where the control word masks invalid operations. Where it
+        // doesn't, as after the start, Windows calls the error handler
+        // (#914).
         7 => {
             let before = cpu.get_fpu_flags();
             round_top(cpu, rounding);
@@ -875,7 +877,7 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         }
         // Whether there is a coprocessor.
         11 => cpu.set_ax(1),
-        // 8 and 9 (which the probe doesn't call), and none.
+        // 8, 9 and what is past 11, which the probe doesn't call.
         _ => return Some(0),
     }
     // What the dispatch leaves in BX.
@@ -3105,8 +3107,9 @@ mod tests {
                 ("sw", status_word(&cpu)),
                 ("tw", tag_word(&cpu)),
             ];
-            // Selectors of WIN87EM's: function 3's AX, function 0's DX, and
-            // CX after most. Function 0's BX is 4 the first time.
+            // Function 0's DX and CX after most hold selectors of
+            // WIN87EM's, and function 3's AX a value that isn't known.
+            // Function 0's BX is 4 the first time.
             if function != 3 {
                 ours.push(("ax", cpu.ax()));
             }
@@ -3130,6 +3133,6 @@ mod tests {
             }
             calls += 1;
         }
-        assert!(calls > 200, "{calls} calls in the log");
+        assert_eq!(calls, 298);
     }
 }
