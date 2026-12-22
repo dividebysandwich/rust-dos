@@ -2373,6 +2373,23 @@ IOleAdviseHolder_EnumAdvise
 IOleAdviseHolder_SendOnRename
 IOleAdviseHolder_SendOnSave
 IOleAdviseHolder_SendOnClose
+CreateBindCtx
+IBindCtx_QueryInterface
+IBindCtx_AddRef
+IBindCtx_Release
+IBindCtx_RegisterObjectBound
+IBindCtx_RevokeObjectBound
+IBindCtx_ReleaseBoundObjects
+IBindCtx_SetBindOptions
+IBindCtx_GetBindOptions
+IBindCtx_GetRunningObjectTable
+IBindCtx_RegisterObjectParam
+IBindCtx_GetObjectParam
+IBindCtx_EnumObjectParam
+IBindCtx_RevokeObjectParam
+OleLockRunning
+OleIsRunning
+OleSetContainedObject
 
 DLL DDRAW.DLL
 DllCanUnloadNow

@@ -21,6 +21,7 @@ use crate::cpu::Cpu;
 use crate::savestate::Since;
 
 mod advise;
+mod bindctx;
 mod calls;
 mod compobj;
 mod dragdrop;
@@ -337,6 +338,23 @@ static APIS: &[Api] = &[
     stdcall("IOleAdviseHolder_SendOnRename", 0, 2, advise::send_on_rename),
     stdcall("IOleAdviseHolder_SendOnSave", 0, 1, advise::send_on_save),
     stdcall("IOleAdviseHolder_SendOnClose", 0, 1, advise::send_on_close),
+    stdcall("CreateBindCtx", 84, 2, bindctx::create_bind_ctx),
+    stdcall("IBindCtx_QueryInterface", 0, 3, bindctx::query_interface),
+    stdcall("IBindCtx_AddRef", 0, 1, bindctx::add_ref),
+    stdcall("IBindCtx_Release", 0, 1, bindctx::release),
+    stdcall("IBindCtx_RegisterObjectBound", 0, 2, bindctx::register_object_bound),
+    stdcall("IBindCtx_RevokeObjectBound", 0, 2, bindctx::revoke_object_bound),
+    stdcall("IBindCtx_ReleaseBoundObjects", 0, 1, bindctx::release_bound_objects),
+    stdcall("IBindCtx_SetBindOptions", 0, 2, bindctx::set_bind_options),
+    stdcall("IBindCtx_GetBindOptions", 0, 2, bindctx::get_bind_options),
+    stdcall("IBindCtx_GetRunningObjectTable", 0, 2, bindctx::running_object_table),
+    stdcall("IBindCtx_RegisterObjectParam", 0, 3, bindctx::register_object_param),
+    stdcall("IBindCtx_GetObjectParam", 0, 3, bindctx::get_object_param),
+    stdcall("IBindCtx_EnumObjectParam", 0, 2, bindctx::enum_object_param),
+    stdcall("IBindCtx_RevokeObjectParam", 0, 2, bindctx::revoke_object_param),
+    stdcall("OleLockRunning", 198, 3, run::ole_lock_running),
+    stdcall("OleIsRunning", 195, 1, run::ole_is_running),
+    stdcall("OleSetContainedObject", 212, 2, run::ole_set_contained_object),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
@@ -521,6 +539,24 @@ static VTABLES: &[Vtable] = &[
             "IOleAdviseHolder_SendOnRename",
             "IOleAdviseHolder_SendOnSave",
             "IOleAdviseHolder_SendOnClose",
+        ],
+    },
+    Vtable {
+        name: "IBindCtx",
+        methods: &[
+            "IBindCtx_QueryInterface",
+            "IBindCtx_AddRef",
+            "IBindCtx_Release",
+            "IBindCtx_RegisterObjectBound",
+            "IBindCtx_RevokeObjectBound",
+            "IBindCtx_ReleaseBoundObjects",
+            "IBindCtx_SetBindOptions",
+            "IBindCtx_GetBindOptions",
+            "IBindCtx_GetRunningObjectTable",
+            "IBindCtx_RegisterObjectParam",
+            "IBindCtx_GetObjectParam",
+            "IBindCtx_EnumObjectParam",
+            "IBindCtx_RevokeObjectParam",
         ],
     },
 ];

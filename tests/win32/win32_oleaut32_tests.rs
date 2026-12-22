@@ -740,3 +740,246 @@ fn ole_load_picture_fails_rle8_codes_of_no_size() {
         assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
     }
 }
+
+/// CreateBindCtx's IBindCtx as Windows 98 SE has it
+/// (fixtures/probe-bind-context): a new context's options and how the
+/// sizes of a caller's limit what is copied, parameters under names
+/// whose case counts, and a reference held for each parameter and bound
+/// object until it is replaced, revoked or the context goes. The objects
+/// are contexts too, whose AddRef gives their references.
+#[test]
+fn a_bind_context_keeps_options_parameters_and_bound_objects() {
+    const E_FAIL: i32 = 0x8000_4005_u32 as i32;
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+    const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
+    const MK_E_NOTBOUND: i32 = 0x8004_01E9_u32 as i32;
+    const ADD_REF: i32 = 1;
+    const RELEASE: i32 = 2;
+    const REGISTER_BOUND: i32 = 3;
+    const REVOKE_BOUND: i32 = 4;
+    const RELEASE_BOUND: i32 = 5;
+    const SET_OPTIONS: i32 = 6;
+    const GET_OPTIONS: i32 = 7;
+    const REGISTER_PARAM: i32 = 9;
+    const GET_PARAM: i32 = 10;
+    const ENUM_PARAM: i32 = 11;
+    const REVOKE_PARAM: i32 = 12;
+    // 0x00: the context, 0x04 and 0x08: the objects, 0x0C: a result,
+    // 0x10 and 0x20: names, 0x40: options.
+    let mut data = vec![0u8; 0x80];
+    put(&mut data, 0x10, &wide("One"));
+    put(&mut data, 0x20, &wide("one"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["CreateBindCtx"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (context, first, second, out) = (l.var(0), l.var(4), l.var(8), l.var(0xC));
+        let (one, lower, options) = (l.at(0x10), l.at(0x20), l.at(0x40));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        // The method `index` of the context with an object, after `args`.
+        let with = |a: &mut CodeAssembler, index: i32, object: i32, args: &[i32]| {
+            a.push(dword_ptr(object as u64))?;
+            method(a, context, index, args)
+        };
+        call(a, l.import(1), &[1, l.at(0)])?;
+        check(a, None, E_INVALIDARG)?;
+        call(a, l.import(1), &[0, 0])?;
+        check(a, None, E_INVALIDARG)?;
+        for at in [0, 4, 8] {
+            call(a, l.import(1), &[0, l.at(at)])?;
+            check(a, None, 0)?;
+        }
+
+        // 32 bytes at most, and as many as both sides have.
+        a.mov(l.var(0x40), 36)?;
+        a.mov(l.var(0x60), -1)?;
+        method(a, context, GET_OPTIONS, &[options])?;
+        check(a, None, 0)?;
+        for (i, v) in [32, 0, 2, 0, 0, 0x15, 0x409, 0, -1].into_iter().enumerate() {
+            check(a, Some(l.var(0x40 + 4 * i as u32)), v)?;
+        }
+        a.mov(l.var(0x40), 16)?;
+        a.mov(l.var(0x44), 7)?;
+        method(a, context, SET_OPTIONS, &[options])?;
+        check(a, None, 0)?;
+        a.mov(l.var(0x40), 32)?;
+        a.mov(l.var(0x44), -1)?;
+        a.mov(l.var(0x50), -1)?;
+        method(a, context, GET_OPTIONS, &[options])?;
+        check(a, Some(l.var(0x40)), 16)?;
+        check(a, Some(l.var(0x44)), 7)?;
+        check(a, Some(l.var(0x50)), -1)?;
+        a.mov(l.var(0x40), 64)?;
+        method(a, context, SET_OPTIONS, &[options])?;
+        check(a, None, E_INVALIDARG)?;
+
+        // A parameter, one that takes its place, and another case.
+        a.mov(out, -1)?;
+        method(a, context, GET_PARAM, &[one, l.at(0xC)])?;
+        check(a, None, E_FAIL)?;
+        check(a, Some(out), 0)?;
+        with(a, REGISTER_PARAM, l.at(4), &[one])?;
+        check(a, None, 0)?;
+        method(a, context, GET_PARAM, &[lower, l.at(0xC)])?;
+        check(a, None, E_FAIL)?;
+        method(a, context, GET_PARAM, &[one, l.at(0xC)])?;
+        check(a, None, 0)?;
+        a.mov(eax, out)?;
+        a.sub(eax, first)?;
+        check(a, None, 0)?;
+        // The test's own, the parameter's and GetObjectParam's.
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 2)?;
+        with(a, REGISTER_PARAM, l.at(8), &[one])?;
+        check(a, None, 0)?;
+        method(a, first, ADD_REF, &[])?;
+        check(a, None, 2)?;
+        method(a, context, ENUM_PARAM, &[l.at(0xC)])?;
+        check(a, None, E_NOTIMPL)?;
+        method(a, context, REVOKE_PARAM, &[lower])?;
+        check(a, None, E_FAIL)?;
+        method(a, context, REVOKE_PARAM, &[one])?;
+        check(a, None, 0)?;
+        method(a, second, ADD_REF, &[])?;
+        check(a, None, 2)?;
+
+        // Bound objects, twice the same.
+        with(a, REGISTER_BOUND, l.at(4), &[])?;
+        with(a, REGISTER_BOUND, l.at(4), &[])?;
+        check(a, None, 0)?;
+        with(a, REVOKE_BOUND, l.at(4), &[])?;
+        check(a, None, 0)?;
+        with(a, REVOKE_BOUND, l.at(8), &[])?;
+        check(a, None, MK_E_NOTBOUND)?;
+        method(a, first, ADD_REF, &[])?;
+        check(a, None, 4)?;
+        method(a, context, RELEASE_BOUND, &[])?;
+        check(a, None, 0)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 2)?;
+
+        // The last release lets go of both kinds.
+        with(a, REGISTER_BOUND, l.at(4), &[])?;
+        with(a, REGISTER_PARAM, l.at(8), &[one])?;
+        method(a, context, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 1)?;
+        method(a, second, RELEASE, &[])?;
+        check(a, None, 1)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("bind_context", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// OleLockRunning, OleIsRunning and OleSetContainedObject call the
+/// object's IRunnableObject and give its answer. Without that interface
+/// they do nothing, and the object counts as running
+/// (fixtures/probe-bind-context). Windows Media Player 6.4's control calls
+/// OleLockRunning as LEGO Creator: Knights' Kingdom shows its opening
+/// film. The program's object answers with the method's place and its
+/// arguments.
+#[test]
+fn the_ole_helpers_call_an_objects_irunnableobject() {
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+    // 0x00: a bind context, 0x04: the object, with its vtable's address,
+    // 0x10: the vtable, 0x40: the references released.
+    let data = vec![0u8; 0x80];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLE32.dll",
+            &[
+                "CreateBindCtx",
+                "OleLockRunning",
+                "OleIsRunning",
+                "OleSetContainedObject",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let mut labels = [(); 5].map(|_| a.create_label());
+        let mut start = a.create_label();
+        a.jmp(start)?;
+        let [query, release, is_running, lock, contained] = &mut labels;
+        a.set_label(query)?;
+        a.mov(ecx, dword_ptr(esp + 12))?;
+        a.mov(edx, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(ecx), edx)?;
+        a.xor(eax, eax)?;
+        a.ret_1(12)?;
+        a.set_label(release)?;
+        a.inc(l.var(0x40))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(is_running)?;
+        a.mov(eax, 0x500)?;
+        a.ret_1(4)?;
+        a.set_label(lock)?;
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.shl(eax, 4)?;
+        a.add(eax, dword_ptr(esp + 12))?;
+        a.add(eax, 0x600)?;
+        a.ret_1(12)?;
+        a.set_label(contained)?;
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.add(eax, 0x700)?;
+        a.ret_1(8)?;
+
+        a.set_label(&mut start)?;
+        for (label, slot) in labels.iter().zip([0, 2, 5, 6, 7]) {
+            a.lea(eax, dword_ptr(*label))?;
+            a.mov(l.var(0x10 + 4 * slot), eax)?;
+        }
+        a.mov(l.var(4), l.at(0x10))?;
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, v: i32| {
+            n += 1;
+            expect_eax(a, v, n)
+        };
+        let object = l.at(4);
+        call(a, l.import(2), &[object, 5, 7])?;
+        check(a, 0x657)?;
+        call(a, l.import(3), &[object])?;
+        check(a, 0x500)?;
+        call(a, l.import(4), &[object, 1])?;
+        check(a, 0x701)?;
+        a.mov(eax, l.var(0x40))?;
+        check(a, 3)?;
+
+        // No object, and one without the interface.
+        call(a, l.import(2), &[0, 1, 0])?;
+        check(a, E_INVALIDARG)?;
+        call(a, l.import(3), &[0])?;
+        check(a, 0)?;
+        call(a, l.import(4), &[0, 1])?;
+        check(a, E_INVALIDARG)?;
+        call(a, l.import(1), &[0, l.at(0)])?;
+        for (import, args, want) in [(2, vec![1, 0], 0), (3, vec![], 1), (4, vec![1], 0)] {
+            for &arg in args.iter().rev() {
+                a.push(arg)?;
+            }
+            a.push(l.var(0))?;
+            a.call(l.import(import))?;
+            check(a, want)?;
+        }
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("runnable_object", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
