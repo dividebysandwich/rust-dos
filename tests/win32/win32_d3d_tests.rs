@@ -6411,6 +6411,52 @@ fn a_retained_child_released_too_often_leaves_its_parent() {
 }
 
 #[test]
+fn a_light_and_a_visual_released_too_often_leave_the_others() {
+    // The first root interface, whose references frames and lights hold.
+    const ROOT: u32 = 0x40;
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const VISUAL: u32 = 0x5c;
+    const LIGHTS: [u32; 2] = [0x60, 0x64];
+    const LIST: u32 = 0x68;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT, 1, &[])?;
+        for frame in [A, B, VISUAL] {
+            c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(frame)])?;
+        }
+        for (light, frame) in LIGHTS.into_iter().zip([A, B]) {
+            c.com(a, l, ROOT2, 11, &[Arg::I(0), Arg::I(0), Arg::At(light)])?;
+            c.com(a, l, frame, 12, &[Arg::Val(light)])?;
+        }
+        c.com(a, l, A, 18, &[Arg::Val(VISUAL)])?;
+        // The newest light and the visual, twice each.
+        for object in [LIGHTS[1], VISUAL] {
+            c.com(a, l, object, 2, &[])?;
+            c.com(a, l, object, 2, &[])?;
+        }
+        // The older light is still on its frame, and the visual isn't.
+        c.com(a, l, A, 21, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, A, 32, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        for object in [LIGHTS[0], A, B] {
+            c.com(a, l, object, 2, &[])?;
+        }
+        c.com(a, l, ROOT, 1, &[])
+    });
+    let mut cpu = machine("retained_gone_light", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 33)[10..];
+    assert_eq!(r[1..9], [0; 8], "{r:X?}");
+    assert_eq!(r[9..13], [1, 0, 1, 0], "{r:X?}");
+    assert_eq!(r[13..19], [0, 1, 0, 0, 0, 0], "{r:X?}");
+    assert_eq!(r[19..22], [1, 0, 0], "{r:X?}");
+    assert_eq!(r[22], r[0] + 1, "{r:X?}");
+}
+
+#[test]
 fn a_new_retained_child_can_take_the_place_of_one_released_too_often() {
     const PARENT: u32 = 0x54;
     const FIRST: u32 = 0x58;
@@ -6558,4 +6604,182 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
     let flattened =
         affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0.; 3], [7., -2., 0.]]);
     assert_eq!(read(3).map(f32::from_bits), flattened.map(f32::from_bits));
+}
+
+// Windows 98 SE, scene-win98se.txt in fixtures/probe-d3drm-scene: a
+// child stays where it is when it changes parents, the lists keep the
+// order in which things were added, and a frame's color and background
+// are its own.
+#[test]
+fn retained_frames_list_what_they_hold_like_windows() {
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const C: u32 = 0x5c;
+    const LIST: u32 = 0x60;
+    const ITEM: u32 = 0x64;
+    const LIGHT1: u32 = 0x6c;
+    const LIGHT2: u32 = 0x70;
+    const MATRICES: u32 = 0x710;
+    const READ: u32 = 0xa00;
+    const NOT_FOUND: u32 = 0x8876_0311;
+    const BAD_OBJECT: u32 = 0x8876_030d;
+    const BAD_TYPE: u32 = 0x8876_030e;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let placed = |s: f32, [x, y, z]: [f32; 3]| {
+        [s, 0., 0., 0., 0., s, 0., 0., 0., 0., s, 0., x, y, z, 1.].map(f32::to_bits)
+    };
+    let matrices = [placed(2., [10., 20., 30.]), placed(1., [1., 2., 3.])];
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in matrices.iter().flatten().enumerate() {
+            a.mov(dword_ptr(l.at(MATRICES + 4 * i as u32)), *word)?;
+        }
+        for frame in [A, B, C] {
+            c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(frame)])?;
+        }
+        c.com(a, l, A, 14, &[Arg::I(0), Arg::At(MATRICES)])?;
+        c.com(a, l, B, 14, &[Arg::I(0), Arg::At(MATRICES + 64)])?;
+        // 5 to 10: B, C, then B again, which goes last.
+        for child in [B, C, B] {
+            c.com(a, l, A, 11, &[Arg::Val(child)])?;
+        }
+        c.com(a, l, B, 29, &[Arg::At(READ)])?;
+        c.com(a, l, A, 19, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        // 11 to 17: the elements, one past the end, the array's release.
+        for (i, at) in [ITEM, ITEM + 4].into_iter().enumerate() {
+            c.com(a, l, LIST, 4, &[Arg::I(i as u32), Arg::At(at)])?;
+            c.com(a, l, at, 2, &[])?;
+        }
+        c.com(a, l, LIST, 4, &[Arg::I(2), Arg::At(READ + 64)])?;
+        c.com(a, l, LIST, 2, &[])?;
+        // 17 to 20: what can't be added or deleted.
+        c.com(a, l, A, 11, &[Arg::I(0)])?;
+        c.com(a, l, C, 38, &[Arg::Val(B)])?;
+        c.com(a, l, A, 38, &[Arg::Val(B)])?;
+        c.com(a, l, A, 38, &[Arg::Val(B)])?;
+        c.com(a, l, B, 29, &[Arg::At(READ + 128)])?;
+        // 22 to 30: colors and modes.
+        c.com(a, l, A, 20, &[])?;
+        c.com(a, l, A, 42, &[])?;
+        let rgb = [1f32, 0., 0.5].map(|v| Arg::I(v.to_bits()));
+        c.com(a, l, A, 57, &rgb)?;
+        c.com(a, l, A, 49, &rgb)?;
+        c.com(a, l, A, 20, &[])?;
+        c.com(a, l, A, 42, &[])?;
+        c.com(a, l, C, 42, &[])?;
+        c.com(a, l, A, 59, &[Arg::I(u32::MAX)])?;
+        c.com(a, l, A, 22, &[])?;
+        // 31 on: two lights, the first added again, then deleted.
+        for light in [LIGHT1, LIGHT2] {
+            c.com(a, l, ROOT2, 11, &[Arg::I(0), Arg::I(0), Arg::At(light)])?;
+            c.com(a, l, A, 12, &[Arg::Val(light)])?;
+        }
+        c.com(a, l, A, 12, &[Arg::Val(LIGHT1)])?;
+        c.com(a, l, A, 21, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(READ + 68)])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, A, 39, &[Arg::Val(LIGHT1)])?;
+        c.com(a, l, A, 39, &[Arg::Val(LIGHT1)])?;
+        // A light in place of a frame, and a matrix that isn't there.
+        c.com(a, l, A, 11, &[Arg::Val(LIGHT1)])?;
+        c.com(a, l, A, 14, &[Arg::I(0), Arg::I(16)])
+    });
+    let mut cpu = machine("retained_scene", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 53)[10..];
+    assert_eq!(r[..11], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2], "{r:X?}");
+    // C with its own, A's and the array's reference left, then B.
+    assert_eq!(r[11..17], [0, 3, 0, 3, BAD_VALUE, 0], "{r:X?}");
+    assert_eq!(r[17..22], [BAD_OBJECT, NOT_FOUND, 0, NOT_FOUND, 0], "{r:X?}");
+    let (white, black, pink) = (0xffff_ffff, 0xff00_0000, 0xffff_007f);
+    assert_eq!(r[22..31], [white, black, 0, 0, pink, pink, black, 0, u32::MAX], "{r:X?}");
+    assert_eq!(r[31..41], [0, 0, 0, 0, 0, 0, 0, 0, 0, NOT_FOUND], "{r:X?}");
+    assert_eq!(r[41..], [BAD_TYPE, BAD_VALUE], "{r:X?}");
+    let at = |offset| peek(&cpu, base + offset);
+    // Root2 gave their second interfaces, and the list the first.
+    assert_eq!([at(ITEM) + 8, at(ITEM + 4) + 8, at(READ + 64)], [at(C), at(B), 0]);
+    assert_eq!(at(READ + 68), at(LIGHT1));
+    // B's matrix under A, and the same after it left A.
+    for read in [READ, READ + 128] {
+        let local: [u32; 16] = std::array::from_fn(|i| at(read + 4 * i as u32));
+        assert_eq!(local.map(f32::from_bits), placed(0.5, [-4.5, -9., -13.5]).map(f32::from_bits));
+    }
+}
+
+// Windows 98 SE, camera-win98se.txt and scene-win98se.txt in
+// fixtures/probe-d3drm-scene. A viewport sees its camera where the frame
+// was before its last change, until something works the frame's place
+// out again.
+#[test]
+fn retained_viewport_projects_points_like_windows() {
+    const CAMERA: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const POINT: u32 = 0x700;
+    const PIXEL: u32 = 0x70c;
+    const MATRIX: u32 = 0x71c;
+    const READ: u32 = 0xa00;
+    let shift = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., -5., 1.];
+    let words = [1f32, 2., 10., 100., 50., 0.5, 2.].into_iter().chain(shift);
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.enumerate() {
+            a.mov(dword_ptr(l.at(POINT + 4 * i as u32)), word.to_bits())?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        let args = [
+            Arg::Val(WRAPPER),
+            Arg::Val(CAMERA),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(160),
+            Arg::I(80),
+            Arg::At(PORT),
+        ];
+        c.com(a, l, ROOT2, 20, &args)?;
+        let mut read = READ;
+        let mut both = |a: &mut CodeAssembler, c: &mut Calls| {
+            c.com(a, l, PORT, 20, &[Arg::At(read), Arg::At(POINT)])?;
+            c.com(a, l, PORT, 21, &[Arg::At(read + 16), Arg::At(PIXEL)])?;
+            read += 32;
+            Ok::<_, IcedError>(())
+        };
+        both(a, c)?;
+        // The projections: orthographic, then the right-handed two.
+        for projection in [1, 2, 3, 0] {
+            c.com(a, l, PORT, 19, &[Arg::I(projection)])?;
+            both(a, c)?;
+        }
+        c.com(a, l, CAMERA, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        both(a, c)?;
+        c.com(a, l, CAMERA, 29, &[Arg::At(READ + 0x200)])?;
+        both(a, c)?;
+        c.com(a, l, PORT, 18, &[Arg::I(0)])
+    });
+    let mut cpu = machine("retained_projection", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 33)[10..];
+    assert_eq!(r.iter().filter(|&&r| r != 0).collect::<Vec<_>>(), [&0x8876_030d], "{r:X?}");
+    let read = |i: u32| -> [f32; 7] {
+        std::array::from_fn(|k| f32::from_bits(peek(&cpu, base + READ + 32 * i + 4 * k as u32)))
+    };
+    // The log's projections, on this target: 160 by 80, front 1, back
+    // 100, field 0.5.
+    let z = 100. * 9. / 99.;
+    let far = 100. / (100. - 0.25 * 99.);
+    let near = 1. + 0.25 * 99.;
+    let [x, y] = [(50. - 80.) / 160., (40. - 25.) / 160.];
+    let left = [960., 80., z, 10., x * far, y * far, far];
+    let expected = [
+        left,
+        [240., -280., 1. / 11., 1., x, y, near],
+        [640., 80., z, 10., -x * far, y * far, far],
+        [-80., -280., 1. / 11., 1., -x, y, near],
+        left,
+        left,
+        [1360., 280., 100. * 14. / 99., 15., x * far, y * far, far - 5.],
+    ];
+    for (i, want) in expected.iter().enumerate() {
+        for (got, want) in read(i as u32).iter().zip(want) {
+            assert!((got - want).abs() <= 1e-5 * want.abs().max(1.), "{i}: {:?}", read(i as u32));
+        }
+    }
 }

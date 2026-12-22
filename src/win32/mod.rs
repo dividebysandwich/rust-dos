@@ -537,6 +537,8 @@ pub struct Process {
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
     pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
+    /// What its Retained Mode objects hold (D3DRM.DLL).
+    d3drm: crate::savestate::Since<{ d3drm::scene::SAVED }, d3drm::scene::State>,
     /// Its XML documents and their nodes' objects (MSXML.DLL).
     msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
     /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
@@ -3198,6 +3200,7 @@ crate::state_fields!(Process {
     winsock_block,
     winsock_startups,
     d3dxof,
+    d3drm,
     msxml,
     shdocvw,
     setupapi,

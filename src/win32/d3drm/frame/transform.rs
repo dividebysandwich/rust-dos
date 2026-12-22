@@ -3,12 +3,11 @@
 //! also exposes the frame's position in the scene.
 
 use super::{CHILD, Cpu, NEXT, PARENT, VIEWS, com, object};
-use crate::win32::d3drm::{read_floats, write_floats};
+use crate::win32::d3drm::{BAD_VALUE, read_floats, scene, write_floats};
 use crate::win32::with_process;
 
 type Matrix = [f32; 16];
 const BYTES: usize = size_of::<Matrix>();
-const BAD_VALUE: u32 = 0x8876_0316;
 #[rustfmt::skip]
 const IDENTITY: Matrix = [
     1., 0., 0., 0.,
@@ -157,12 +156,89 @@ pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
     let Some(block) = storage(cpu, child) else {
         return;
     };
-    if let (Some(local), Some(above)) = (read(cpu, child, false), read(cpu, parent, true)) {
+    if let (Some(local), Some(above)) = (read(cpu, child, false), world(cpu, parent)) {
         let world = product(local, above);
-        let local = inverse(above).map_or(world, |inv| product(world, inv));
+        let local = relative(world, above);
         write_floats(cpu, block, &local);
         write_floats(cpu, block + BYTES as u32, &world);
     }
+}
+
+// A frame's local matrix under a parent, from the places of both in
+// the scene. A collapsed parent gives the place in the scene.
+fn relative(world: Matrix, parent: Matrix) -> Matrix {
+    inverse(parent).map_or(world, |inv| product(world, inv))
+}
+
+/// Keep a frame where it is in the scene while it moves under `parent`.
+/// False, with nothing changed, if there is no memory for its matrices.
+pub(super) fn adopt(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
+    let (Some(place), Some(above)) = (world(cpu, child), world(cpu, parent)) else {
+        return false;
+    };
+    if !prepare(cpu, child) {
+        return false;
+    }
+    let Some(block) = storage(cpu, child) else {
+        return false;
+    };
+    write_floats(cpu, block, &relative(place, above));
+    true
+}
+
+/// Work out the places in the scene of a frame and the frames above it
+/// again, for the viewports that look through them (`place`).
+pub(super) fn refresh(cpu: &mut Cpu, base: u32) {
+    let mut at = base;
+    let mut seen = std::collections::HashSet::new();
+    while at != 0 && seen.insert(at) {
+        let Some(matrix) = world(cpu, at) else {
+            return;
+        };
+        scene::set_place(cpu, at, matrix);
+        at = cpu.bus.guest_read_32(at + PARENT);
+    }
+}
+
+/// The place in the scene that a viewport sees a camera at, and what
+/// undoes it. Windows doesn't work it out again when the frame changes:
+/// it does when a program reads a matrix of the frame or of one under
+/// it, before it changes the frame, and when it renders the scene.
+pub(in crate::win32::d3drm) fn camera(cpu: &mut Cpu, base: u32) -> (Matrix, Matrix) {
+    if scene::place(cpu, base).is_none() {
+        // Nothing looked for it yet, in a program saved before places
+        // were kept too.
+        refresh(cpu, base);
+    }
+    let place = scene::place(cpu, base).unwrap_or(IDENTITY);
+    (place, inverse(place).unwrap_or(IDENTITY))
+}
+
+/// `point` moved by an affine matrix.
+pub(in crate::win32::d3drm) fn moved(point: [f32; 3], m: &Matrix) -> [f32; 3] {
+    let p = point.map(f64::from);
+    std::array::from_fn(|c| {
+        let term = |r: usize| p[r] * f64::from(m[4 * r + c]);
+        (term(0) + term(1) + term(2) + f64::from(m[12 + c])) as f32
+    })
+}
+
+// Frame_Transform(dst, src) and Frame_InverseTransform(dst, src): from
+// the frame to the scene, and back. A collapsed frame leaves the point
+// as it is on the way back.
+pub(crate) fn point<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    if !cpu.bus.guest_probe(args[2], 12, false) || !cpu.bus.guest_probe(args[1], 12, true) {
+        return Some(BAD_VALUE);
+    }
+    let from = read_floats(cpu, args[2])?;
+    refresh(cpu, base);
+    let (place, back) = camera(cpu, base);
+    let to = moved(from, if BACK { &back } else { &place });
+    write_floats(cpu, args[1], &to);
+    Some(0)
 }
 
 fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
@@ -192,7 +268,13 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = object(cpu, args[0]) else {
         return Some(BAD_VALUE);
     };
-    if args[2] == 0 || !cpu.bus.guest_probe(args[2], BYTES, false) {
+    if args[2] == 0 {
+        return Some(BAD_VALUE);
+    }
+    // Windows checks this pointer. It uses the module's others as they
+    // are, so a bad one raises an access violation in the program.
+    if !cpu.bus.guest_probe(args[2], BYTES, false) {
+        cpu.bus.take_access_violation();
         return Some(BAD_VALUE);
     }
     let mut matrix: Matrix = read_floats(cpu, args[2])?;
@@ -205,6 +287,7 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for i in 0..4 {
         matrix[4 * i + 3] = IDENTITY[4 * i + 3];
     }
+    refresh(cpu, base);
     let next = match args[1] {
         0 => matrix,
         1 => product(matrix, read(cpu, base, false)?),
@@ -239,12 +322,14 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(out, BYTES, true) {
         return Some(BAD_VALUE);
     }
+    refresh(cpu, base);
     let result = match args {
         [_, _] => read(cpu, base, false),
         [_, 0, _] => world(cpu, base),
         [_, reference, _] => {
-            let Some((_, other)) = object(cpu, *reference) else {
-                return Some(BAD_VALUE);
+            let other = match super::argument(cpu, *reference) {
+                Ok(other) => other,
+                Err(error) => return Some(error),
             };
             if other == base {
                 return Some(BAD_VALUE);
@@ -252,6 +337,7 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if other == cpu.bus.guest_read_32(base + PARENT) {
                 read(cpu, base, false)
             } else {
+                refresh(cpu, other);
                 let Some(reference) = world(cpu, other) else {
                     return Some(BAD_VALUE);
                 };

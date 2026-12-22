@@ -211,6 +211,13 @@ each child. When the parent dies, a surviving child becomes the scene
 root for its descendants. GetScene walks the parent links. See
 `fixtures/probe-d3drm-frames`.
 
+What a frame holds beyond its links and its matrix (colors, material
+mode, visuals, the place in the scene that Windows worked out last) and
+a viewport's projection are in the process's host state,
+`d3drm/scene.rs`, by the object's address. A viewport looks from the
+last place worked out for its camera, which a later change of the
+matrix doesn't move by itself. See `fixtures/probe-d3drm-scene`.
+
 The frame views share a local transform. Frame3 can read the world
 transform or specify a reference frame. A child that outlives its
 parent keeps its world transform. Like Windows, the built-in works out

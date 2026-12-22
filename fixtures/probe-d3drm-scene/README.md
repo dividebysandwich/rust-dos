@@ -36,7 +36,8 @@ For the others the names are `CAMERA.EXE` and `CAMERA.TXT`, and
 ## What the logs show
 
 Each part runs from the first, second and third root interface, with the
-same results. The viewports take the second and third.
+same results but where Frame3 is named. The viewports take the second and
+third.
 
 Frames:
 
@@ -82,9 +83,10 @@ Viewports:
   brings the frame's place up to date before it changes the frame, so
   the viewport is one change behind. GetTransform (local or not) of the
   frame, of one under it or with it as the reference, the frame's
-  Transform and InverseTransform, AddChild, Tick, and Render of its scene
-  bring it up to date. SetCamera, SetFront, ForceUpdate and Render of
-  another scene don't.
+  Transform and InverseTransform, AddChild with the camera as the child,
+  Tick, and Render of its scene bring it up to date. SetCamera, SetFront,
+  ForceUpdate and Render of another scene don't. AddChild with the camera
+  as the parent wasn't tried, nor was DeleteChild with a change pending.
 - A camera with collapsed axes shows the scene as from the scene's
   origin.
 
