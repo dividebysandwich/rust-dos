@@ -10,6 +10,12 @@ of the same edges, and with both pen and brush. It logs the bitmap's rows.
 rectangles, and 24 each of Pie, Chord and Arc, with the regions of
 CreateEllipticRgn and CreateRoundRectRgn.
 
+`slices.c` (`SLICES.EXE`) draws 129 thin and nearly whole pies, chords and
+arcs on ellipses up to 198 pixels wide, some with an end at the center or
+both at one point, and rounded rectangles with corners of 0 and sides of
+1. It logs each one's number of pixels, and up to 60 of them or of those
+missing from the whole shape.
+
     WATCOM=/path/to/openwatcom sh build.sh
 
     python tools/guest_probe.py --kind windows --image w98se.img \
@@ -17,12 +23,15 @@ CreateEllipticRgn and CreateRoundRectRgn.
         --run 'C:\POLYFILL.EXE' --log 'C:\POLYFILL.LOG' --done done \
         --timeout 240 --out results-win98se.txt
 
-CURVES.EXE runs in the same way, with the log `C:\CURVES.LOG`.
+CURVES.EXE and SLICES.EXE run in the same way, with the logs
+`C:\CURVES.LOG` and `C:\SLICES.LOG`.
 
-`results-win98se.txt` and `results-curves-win98se.txt` are from Windows
-98 SE (English) on 86Box 6.0. The unit tests
-`lines_and_polygons_take_windows_98s_pixels` and
-`curves_take_windows_98s_pixels` in `src/win32/gdi32/draw.rs` replay them.
+`results-win98se.txt`, `results-curves-win98se.txt` and
+`results-slices-win98se.txt` are from Windows 98 SE (English) on 86Box
+6.0. The unit tests `lines_and_polygons_take_windows_98s_pixels`,
+`curves_take_windows_98s_pixels` and
+`slices_and_corners_take_windows_98s_pixels` in `src/win32/gdi32/draw.rs`
+replay them.
 
 ## What it found
 
@@ -51,10 +60,16 @@ Curves are such chains of pixels, filled and drawn by the same rules:
   16x11, differ by one pixel a quarter.
 - One a pixel wide or high draws nothing, and its region can't be made.
 - A rounded rectangle's corners are those of an ellipse one wider and one
-  higher than asked for, up to the rectangle's size.
+  higher than asked for, up to the rectangle's size. With a corner size of
+  0 it is a rectangle, and its region has all of the rectangle's pixels.
+  With any other, one a pixel wide or high draws nothing, and its region
+  can't be made. The region of a negative size is a shape of its own that
+  goes past the rectangle, and isn't copied.
 - The region has the pixels that the shape fills without a pen, so not its
   last row, nor the last pixel of each row.
-- Pies, chords and arcs have pixels of the same ellipse. How Windows picks
-  the ends isn't worked out: the pixel nearest to the end's direction is
-  right in 7 of 24 arcs, 12 of 24 pies and 14 of 24 chords. In the others an
-  end is a pixel or two further along.
+- Pies, chords and arcs have an unbroken piece of the same ellipse, seen
+  from the center rounded down. Two ends in exactly the same direction give
+  the whole ellipse, and one at the center draws nothing. Any thinner slice
+  has a few pixels of the ellipse or none, never all of it.
+- How Windows picks the pixel at an end isn't worked out: it is within two
+  of the one nearest to the end's direction, before it or after it.

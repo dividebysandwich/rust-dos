@@ -720,9 +720,9 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
     let top = edges.iter().map(|e| e.0.1.min(e.1.1)).min().unwrap();
     let bottom = edges.iter().map(|e| e.0.1.max(e.1.1)).max().unwrap();
     // An edge is on the rows from its upper end's to the one before its
-    // lower end's. A row looks at those that cross it
-    // alone, in the order they were made: a figure of a rectangle a row,
-    // such as a widened path's, made every row look at every edge.
+    // lower end's. A row looks at those that cross it alone, in the order
+    // they were made: a figure of a rectangle a row, such as a widened
+    // path's, made every row look at every edge.
     let upper = |i: usize| edges[i].0.1.min(edges[i].1.1);
     let mut order: Vec<usize> = (0..edges.len()).collect();
     order.sort_by_key(|&i| upper(i));
@@ -1247,34 +1247,74 @@ pub(super) fn oval_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, i32)>>
     Some(out)
 }
 
+/// The outline of the device rectangle `r` whose corners are quarters of
+/// an ellipse `ew` by `eh`, as Windows 98 SE rounds them: one wider and
+/// higher than asked for. A size of 0 leaves the corners square, and a
+/// rounded rectangle a pixel wide or high has no points. None where the
+/// ellipse is too large to list.
+pub(super) fn round_rect_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, i32)>> {
+    if ew == 0 || eh == 0 {
+        let (right, bottom) = (r.right - 1, r.bottom - 1);
+        let top = [(right, r.top), (r.left, r.top)];
+        return Some([top, [(r.left, bottom), (right, bottom)]].concat());
+    }
+    if r.width() < 2 || r.height() < 2 {
+        return Some(Vec::new());
+    }
+    let corner = |size: i32, side: i32| size.saturating_abs().saturating_add(1).min(side);
+    oval_points(r, corner(ew, r.width()), corner(eh, r.height()))
+}
+
 /// The points of the arc of the ellipse in `r`, from its pixel in the
-/// direction of the first of `ends` to the one in that of the second,
-/// counterclockwise or `clockwise`. On Windows 98 SE an end can be a pixel
-/// or two further along.
+/// direction of the first of `ends` from the center to the one in that of
+/// the second, counterclockwise or `clockwise`. Two ends in the same
+/// direction give the whole ellipse, and one at the center none of it
+/// (fixtures/probe-polygon-fill). An end is within two pixels of Windows
+/// 98 SE's, on either side of it.
 fn arc_pixels(r: &Rect, ends: [(i32, i32); 2], clockwise: bool) -> Option<Vec<(i32, i32)>> {
+    use std::f64::consts::{FRAC_PI_2, TAU};
     let mut oval = oval_points(r, r.width(), r.height())?;
+    let center = pie_center(r);
+    if r.width() < 2 || r.height() < 2 || ends.contains(&center) {
+        return Some(Vec::new());
+    }
     if !clockwise {
         oval.reverse();
     }
-    let angle = |(x, y): (i32, i32)| {
-        let twice = |v: i32, a: i32, b: i32| 2.0 * f64::from(v) - f64::from(a) - f64::from(b) + 1.0;
-        twice(y, r.top, r.bottom).atan2(twice(x, r.left, r.right))
-    };
+    let off = |v: i32, c: i32| f64::from(v) - f64::from(c);
+    let angle = |(x, y): (i32, i32)| off(y, center.1).atan2(off(x, center.0));
     let nearest = |end: (i32, i32)| {
         let to = angle(end);
         let off = |i: &usize| {
-            let turn = (angle(oval[*i]) - to).rem_euclid(std::f64::consts::TAU);
-            turn.min(std::f64::consts::TAU - turn)
+            let turn = (angle(oval[*i]) - to).rem_euclid(TAU);
+            turn.min(TAU - turn)
         };
         (0..oval.len()).min_by(|i, j| off(i).total_cmp(&off(j)))
     };
     let (from, to) = (nearest(ends[0])?, nearest(ends[1])?);
     let n = oval.len();
+    // The rounding to pixels can take the ends of a thin or a nearly whole
+    // arc past each other, so the angle between them says which it is.
+    let turn = angle(ends[1]) - angle(ends[0]);
+    let turn = if clockwise { turn } else { -turn }.rem_euclid(TAU);
+    let [(ax, ay), (bx, by)] = ends.map(|(x, y)| {
+        let off = |v: i32, c: i32| i128::from(v) - i128::from(c);
+        (off(x, center.0), off(y, center.1))
+    });
+    let same = ax * by == ay * bx && ax * bx + ay * by > 0;
     let steps = match (to + n - from) % n {
-        0 => n,
+        _ if same => n,
+        steps if turn < FRAC_PI_2 && 2 * steps > n => 0,
+        steps if turn > TAU - FRAC_PI_2 && 2 * steps < n => n,
         steps => steps,
     };
     Some((0..=steps).map(|i| oval[(from + i) % n]).collect())
+}
+
+/// The pixel in the middle of the ellipse in `r`, where a pie's sides meet.
+fn pie_center(r: &Rect) -> (i32, i32) {
+    let middle = |from: i32, to: i32| ((i64::from(from) + i64::from(to) - 1).div_euclid(2)) as i32;
+    (middle(r.left, r.right), middle(r.top, r.bottom))
 }
 
 /// The points of the ellipse in the device rectangle `r`, as a polygon.
@@ -1349,15 +1389,14 @@ pub fn ellipse(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Ellipse of the device rectangle `r`.
 pub(super) fn ellipse_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<u32> {
-    let points = ellipse_points(&r);
     if in_path(dc) {
-        path_figures(cpu, hdc, &[points]);
+        path_figures(cpu, hdc, &[ellipse_points(&r)]);
         return Some(TRUE);
     }
     if r.width() < 2 || r.height() < 2 {
         return Some(TRUE);
     }
-    let points = oval_points(&r, r.width(), r.height()).unwrap_or(points);
+    let points = oval_points(&r, r.width(), r.height()).unwrap_or_else(|| ellipse_points(&r));
     draw_figures(cpu, hdc, &[points], true, true);
     Some(TRUE)
 }
@@ -1393,16 +1432,17 @@ pub(super) fn arc_in(
 ) -> Option<u32> {
     let [(x0, y0), (x1, y1)] = ends;
     let clockwise = dc.attrs.arc_dir == 2;
-    let a0 = angle_of(&r, x0, y0);
-    let a1 = angle_of(&r, x1, y1);
     let pixels = (!in_path(dc)).then(|| arc_pixels(&r, ends, clockwise));
-    let mut points = pixels
-        .flatten()
-        .unwrap_or_else(|| arc_points(&r, a0, a1, clockwise));
+    let mut points = pixels.flatten().unwrap_or_else(|| {
+        let (a0, a1) = (angle_of(&r, x0, y0), angle_of(&r, x1, y1));
+        arc_points(&r, a0, a1, clockwise)
+    });
+    if points.is_empty() {
+        return Some(TRUE);
+    }
     let closed = kind != ArcKind::Arc;
     if kind == ArcKind::Pie {
-        let c = ((r.left + r.right - 1) / 2, (r.top + r.bottom - 1) / 2);
-        points.push(c);
+        points.push(pie_center(&r));
     }
     if in_path(dc) {
         if closed {
@@ -1450,12 +1490,20 @@ pub(super) fn round_rect_in(
     r: Rect,
     corner: (i32, i32),
 ) -> Option<u32> {
-    let ew = dc.width_to_device(corner.0).min(r.width()).max(1);
+    let ew = dc.width_to_device(corner.0);
     let eh = {
         let (_, y0) = dc.to_device(0, 0);
         let (_, y1) = dc.to_device(0, corner.1);
-        (y1 - y0).abs().min(r.height()).max(1)
+        (y1 - y0).abs()
     };
+    let pixels = (!in_path(dc)).then(|| round_rect_points(&r, ew, eh));
+    if let Some(points) = pixels.flatten() {
+        if !points.is_empty() {
+            draw_figures(cpu, hdc, &[points], true, true);
+        }
+        return Some(TRUE);
+    }
+    let (ew, eh) = (ew.min(r.width()).max(1), eh.min(r.height()).max(1));
     let quarter =
         |cx: Rect, from: f64| arc_points(&cx, from, from + std::f64::consts::FRAC_PI_2, false);
     let mut points = Vec::new();
@@ -1479,9 +1527,6 @@ pub(super) fn round_rect_in(
         path_figures(cpu, hdc, &[points]);
         return Some(TRUE);
     }
-    // Windows 98 SE's corners are one wider and higher than asked for.
-    let corner = |size: i32, side: i32| size.saturating_add(1).min(side);
-    let points = oval_points(&r, corner(ew, r.width()), corner(eh, r.height())).unwrap_or(points);
     draw_figures(cpu, hdc, &[points], true, true);
     Some(TRUE)
 }
@@ -4733,6 +4778,7 @@ mod sprite_blit_tests {
 #[cfg(test)]
 mod line_and_polygon_tests {
     use super::*;
+    use crate::win32::gdi32::rgn;
 
     type Points = Vec<(i32, i32)>;
 
@@ -4813,7 +4859,7 @@ mod line_and_polygon_tests {
 
     /// The curves of the second log: ellipses and rounded rectangles have
     /// Windows' pixels, but for one a quarter in two of them, and arcs,
-    /// pies and chords all but a few at their ends.
+    /// pies and chords are off by a pixel or two at their ends.
     #[test]
     fn curves_take_windows_98s_pixels() {
         let log = include_str!("../../../fixtures/probe-polygon-fill/results-curves-win98se.txt");
@@ -4834,11 +4880,11 @@ mod line_and_polygon_tests {
                 points = match shape {
                     "ellipse" if n[0] == 1 || n[1] == 1 => Vec::new(),
                     "ellipse" => oval_points(&r, n[0], n[1]).unwrap(),
-                    "roundrect" => oval_points(&r, n[0].min(n[2] + 1), n[1].min(n[3] + 1)).unwrap(),
+                    "roundrect" => round_rect_points(&r, n[2], n[3]).unwrap(),
                     _ => arc_pixels(&r, ends(), false).unwrap(),
                 };
-                if shape == "pie" {
-                    points.push(((r.left + r.right - 1) / 2, (r.top + r.bottom - 1) / 2));
+                if shape == "pie" && !points.is_empty() {
+                    points.push(pie_center(&r));
                 }
                 before = vec![0; 32];
                 continue;
@@ -4848,7 +4894,19 @@ mod line_and_polygon_tests {
             }
             let want = rows(&words[1..], &before);
             let mut got = vec![0; 32];
-            if words[0] == "outline" {
+            if words[0] == "region" {
+                let r = Rect::new(1, 1, 1 + n[0], 1 + n[1]);
+                let region = match shape {
+                    "ellipse" => rgn::elliptic_region(r),
+                    _ => rgn::round_rect_region(r, n[2], n[3]),
+                };
+                let region = region.unwrap();
+                for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                    if region.contains(x, y) {
+                        plot(&mut got, (x, y));
+                    }
+                }
+            } else if words[0] == "outline" {
                 let closed = if shape == "arc" { None } else { points.first() };
                 let ends = points.iter().skip(1).chain(closed);
                 for (a, b) in points.iter().zip(ends) {
@@ -4875,7 +4933,76 @@ mod line_and_polygon_tests {
             seen += 1;
         }
         assert_eq!(seen, 180 * 2 + 169 + 40 * 3 + 24 * 5);
-        assert!(wrong_ends <= 501, "{wrong_ends}");
+        assert!(wrong_ends <= 420, "{wrong_ends}");
+    }
+
+    /// Thin and nearly whole arcs of ellipses up to 200 pixels wide, whose
+    /// ends can fall on one pixel: a thin one was drawn as the whole
+    /// ellipse. Then rounded rectangles and their regions, with corners of
+    /// 0 and sides of 1.
+    #[test]
+    fn slices_and_corners_take_windows_98s_pixels() {
+        use std::collections::HashSet;
+        let log = include_str!("../../../fixtures/probe-polygon-fill/results-slices-win98se.txt");
+        let outline = |points: &[(i32, i32)], closed: bool| -> HashSet<(i32, i32)> {
+            let first = points.first().filter(|_| closed);
+            let lines = points.iter().zip(points.iter().skip(1).chain(first));
+            let pixels = lines.flat_map(|(a, b)| line_points(a.0, a.1, b.0, b.1));
+            pixels.collect()
+        };
+        let (mut shape, mut n, mut arcs, mut corners) = ("", Vec::new(), 0, 0);
+        for line in log.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            if let "roundrect" | "pie" | "chord" | "arc" = words[0] {
+                shape = words[0];
+                let numbers = words[1..].iter().map(|v| v.parse::<i32>().unwrap());
+                n = numbers.collect();
+                continue;
+            }
+            let r = || Rect::new(1, 1, 1 + n[0], 1 + n[1]);
+            match (shape, words[0]) {
+                // One of a 2 by 20 ellipse draws nothing on Windows.
+                ("arc", "outline") if n[0] != 2 => {
+                    let points = arc_pixels(&r(), [(n[2], n[3]), (n[4], n[5])], false).unwrap();
+                    let (got, want) = (outline(&points, false).len(), words[1].parse().unwrap());
+                    assert!(got.abs_diff(want) <= 2, "{n:?}: {got} for {want}");
+                    arcs += 1;
+                }
+                // A negative corner's region is a shape of its own.
+                ("roundrect", _) if words[0] != "region" && words[0] != "no" || n[2] >= 0 => {
+                    let points = round_rect_points(&r(), n[2], n[3]).unwrap();
+                    let region = rgn::round_rect_region(r(), n[2], n[3]);
+                    let got = match words[0] {
+                        "outline" => outline(&points, true),
+                        "fill" => polygon_spans(&[points], false)
+                            .into_iter()
+                            .flat_map(|(y, x0, x1)| (x0..x1).map(move |x| (x, y)))
+                            .collect(),
+                        _ => (0..32 * 32)
+                            .map(|i| (i % 32, i / 32))
+                            .filter(|&(x, y)| region.as_ref().is_some_and(|r| r.contains(x, y)))
+                            .collect(),
+                    };
+                    let rounded = n[2] != 0 && n[3] != 0;
+                    assert_eq!(region.is_none(), rounded && n[..2].contains(&1));
+                    if words[0] == "no" {
+                        assert!(region.is_none(), "{n:?}");
+                        continue;
+                    }
+                    let want: usize = words[1].parse().unwrap();
+                    assert_eq!(got.len(), want, "{n:?} {}", words[0]);
+                    let pixels = words[2..].iter().filter_map(|p| p.split_once(','));
+                    for (x, y) in pixels {
+                        let at = (x.parse().unwrap(), y.parse().unwrap());
+                        assert_eq!(got.contains(&at), words[2] != "without", "{n:?} {at:?}");
+                    }
+                    corners += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(arcs, 42);
+        assert!(corners > 60, "{corners}");
     }
 
     /// Far points don't overflow: from one end of 32 bits to the other,
