@@ -139,6 +139,8 @@ pub struct Core {
     touched: bool,
     frames: u64,
     cursor_visible: bool,
+    /// Tells the player of a MIDI module that can't play.
+    silent_module: rust_dos::sound::SilentModule,
     /// Keys the machine has down, by the frontend's key code.
     held: HashMap<u32, (u8, bool)>,
     /// The devices in the gamepad ports, and their buttons last frame.
@@ -300,6 +302,7 @@ impl Core {
             touched: false,
             frames: 0,
             cursor_visible: true,
+            silent_module: Default::default(),
             held: HashMap::new(),
             ports: [DEVICE_GAMEPORT; 2],
             pads: [0; 2],
@@ -572,6 +575,11 @@ impl Core {
             for warning in m.hardware.apply(&mut m.cpu, &settings) {
                 m.warn(&warning);
             }
+        }
+        // A module whose ROMs are missing leaves the game silent.
+        let open = self.ui.is_open();
+        if let Some(message) = self.silent_module.poll(&mut m.cpu, &m.hardware.sound, open) {
+            m.notices.push(message.to_string());
         }
         if self.ui.is_open() {
             self.ui.poll(&mut self.m);

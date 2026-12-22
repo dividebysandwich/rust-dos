@@ -91,9 +91,16 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
             s.midiport
         )
     };
-    if !changed(&midi) {
-        return warnings;
+    if changed(&midi) {
+        warnings.extend(start_midi(cpu, &sound));
     }
+    warnings
+}
+
+/// Give the MPU-401 the synthesizer `sound` asks for, in place of the one
+/// it has. Returns the problems.
+fn start_midi(cpu: &mut Cpu, sound: &SoundConfig) -> Vec<String> {
+    let mut warnings = Vec::new();
     cpu.bus.mpu.remove_synth();
     let soundfont = match sound.midisynth {
         MidiSynth::SoundFont => true,
@@ -101,7 +108,7 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
         MidiSynth::Gus | MidiSynth::Mt32 | MidiSynth::Sc55 | MidiSynth::Host | MidiSynth::None => false,
     };
     if sound.midisynth == MidiSynth::Mt32 {
-        match start_mt32(cpu, &sound) {
+        match start_mt32(cpu, sound) {
             Ok(what) => cpu.bus.log_string(&format!("[CONFIG] MIDI on the {}", what)),
             Err(e) => warnings.push(format!("midisynth=mt32: {}", e)),
         }
@@ -114,7 +121,7 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
             Err(e) => warnings.push(format!("midisynth=sc55: {}", e)),
         }
     } else if sound.midisynth == MidiSynth::Host {
-        match start_host(cpu, &sound) {
+        match start_host(cpu, sound) {
             Ok(name) => cpu.bus.log_string(&format!("[CONFIG] MIDI out of the host's port {}", name)),
             Err(e) => warnings.push(format!("midisynth=host: {}", e)),
         }
@@ -154,7 +161,7 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
 /// What to tell the player when the module `sound` asks for doesn't play,
 /// so that a game set up for it is silent: the reason is in the log, which
 /// a player of a game that starts by itself doesn't see.
-pub fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
+fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
     let playing = cpu.bus.mpu.synth_name();
     match sound.midisynth {
         MidiSynth::Mt32 if playing != "mt32" => {
@@ -164,6 +171,63 @@ pub fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
             Some("The Sound Canvas can't play: no MIDI music (see Sound in the settings)")
         }
         _ => None,
+    }
+}
+
+/// Whether the ROMs of the module `sound` asks for are there.
+fn module_found(sound: &SoundConfig) -> bool {
+    match sound.midisynth {
+        #[cfg(not(target_arch = "wasm32"))]
+        MidiSynth::Mt32 => {
+            let (roms, lib) = (sound.mt32roms.as_deref(), sound.mt32lib.as_deref());
+            crate::mt32::find(roms, sound.mt32model, lib).is_ok()
+        }
+        MidiSynth::Sc55 => {
+            crate::sc55::rom::find(sound.sc55roms.as_deref(), &sound.sc55model).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Watches for a module that can't play (`silent_module`), for a frontend
+/// to tell the player once. A player who then puts the ROMs in the folder
+/// the settings window names changes no setting, so the module is tried
+/// again as the window closes.
+#[derive(Default)]
+pub struct SilentModule {
+    /// What the player was told, for as long as it holds.
+    told: Option<&'static str>,
+    /// Whether the settings window was open the last time.
+    window: bool,
+}
+
+impl SilentModule {
+    /// Look at the module, each frame: `sound` is what the machine has,
+    /// and `window` whether the settings window is open, which the message
+    /// waits for. Returns what to tell the player.
+    pub fn poll(
+        &mut self,
+        cpu: &mut Cpu,
+        sound: &SoundConfig,
+        window: bool,
+    ) -> Option<&'static str> {
+        let was_open = std::mem::replace(&mut self.window, window);
+        if window {
+            return None;
+        }
+        if was_open && silent_module(cpu, sound).is_some() && module_found(sound) {
+            for warning in start_midi(cpu, sound) {
+                cpu.bus.log_string(&format!("[CONFIG] Warning: {}", warning));
+            }
+            // A program that runs has set the module up already.
+            cpu.bus.mpu.after_load();
+        }
+        let silent = silent_module(cpu, sound);
+        if silent == self.told {
+            return None;
+        }
+        self.told = silent;
+        silent
     }
 }
 
@@ -206,4 +270,52 @@ fn start_host(cpu: &mut Cpu, sound: &SoundConfig) -> Result<String, String> {
 #[cfg(not(all(feature = "hostmidi", not(target_arch = "wasm32"))))]
 fn start_host(_: &mut Cpu, _: &SoundConfig) -> Result<String, String> {
     Err("this build has no MIDI out of the host (the `hostmidi` feature)".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A game that starts from the window's launch choices starts after
+    /// the window was open: the message waits for it to close, comes once,
+    /// and comes again only after another synthesizer. The library isn't
+    /// there on any computer, whether it has munt and ROMs or not.
+    #[test]
+    fn a_silent_module_is_told_once_the_window_is_closed() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let silent = SoundConfig {
+            midisynth: MidiSynth::Mt32,
+            mt32lib: Some(std::path::PathBuf::from("no-such-munt")),
+            ..SoundConfig::default()
+        };
+        let other = SoundConfig {
+            midisynth: MidiSynth::None,
+            ..SoundConfig::default()
+        };
+        let mut watch = SilentModule::default();
+        assert_eq!(
+            watch.poll(&mut cpu, &silent, true),
+            None,
+            "the window is open"
+        );
+        let told = watch.poll(&mut cpu, &silent, false);
+        assert!(
+            told.is_some_and(|text| text.contains("MT-32")),
+            "{:?}",
+            told
+        );
+        assert_eq!(watch.poll(&mut cpu, &silent, false), None, "told already");
+        assert_eq!(watch.poll(&mut cpu, &silent, true), None);
+        assert_eq!(
+            watch.poll(&mut cpu, &silent, false),
+            None,
+            "told before the window opened"
+        );
+        assert_eq!(watch.poll(&mut cpu, &other, false), None);
+        assert_eq!(
+            watch.poll(&mut cpu, &silent, false),
+            told,
+            "asked for again"
+        );
+    }
 }

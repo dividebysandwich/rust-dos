@@ -1,6 +1,6 @@
 //! munt's library and the synthesizer it plays.
 
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -13,7 +13,8 @@ const BLOCK: usize = 64;
 
 /// Where the ROMs are looked for without an `mt32roms` setting: rust-dos's
 /// own directory, DOSBox Staging's, and where Linux packages of munt's ROM
-/// data put them.
+/// data put them. Last comes the folder that rust-dos up to 1.11 took for
+/// Staging's on Windows and macOS: its log named it, so ROMs may be there.
 pub fn default_rom_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(user) = rust_dos_hostdirs::user_dir() {
@@ -25,6 +26,13 @@ pub fn default_rom_dirs() -> Vec<PathBuf> {
     if cfg!(unix) {
         dirs.push(PathBuf::from("/usr/share/mt32-rom-data"));
         dirs.push(PathBuf::from("/usr/local/share/mt32-rom-data"));
+    }
+    if let Some(config) = rust_dos_hostdirs::config_dir() {
+        let dir = config.join("dosbox").join("mt32-roms");
+        // On Linux it is Staging's own.
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
     }
     dirs
 }
@@ -119,8 +127,10 @@ struct Api {
     version: unsafe extern "C" fn() -> *const c_char,
     create_context: unsafe extern "C" fn(ReportHandler, *mut c_void) -> Context,
     free_context: unsafe extern "C" fn(Context),
-    identify_rom_file: unsafe extern "C" fn(*mut RomInfo, *const c_char, *const c_char) -> c_int,
-    add_rom_file: unsafe extern "C" fn(Context, *const c_char) -> c_int,
+    // By their bytes: munt opens a path in the system's code page, which
+    // on Windows has no name for many folders, such as a user's own.
+    identify_rom_data: unsafe extern "C" fn(*mut RomInfo, *const u8, usize, *const c_char) -> c_int,
+    add_rom_data: unsafe extern "C" fn(Context, *const u8, usize, *const c_char) -> c_int,
     set_stereo_output_samplerate: unsafe extern "C" fn(Context, f64),
     open_synth: unsafe extern "C" fn(Context) -> c_int,
     close_synth: unsafe extern "C" fn(Context),
@@ -144,8 +154,8 @@ impl Api {
                 version: f!(b"mt32emu_get_library_version_string"),
                 create_context: f!(b"mt32emu_create_context"),
                 free_context: f!(b"mt32emu_free_context"),
-                identify_rom_file: f!(b"mt32emu_identify_rom_file"),
-                add_rom_file: f!(b"mt32emu_add_rom_file"),
+                identify_rom_data: f!(b"mt32emu_identify_rom_data"),
+                add_rom_data: f!(b"mt32emu_add_rom_data"),
                 set_stereo_output_samplerate: f!(b"mt32emu_set_stereo_output_samplerate"),
                 open_synth: f!(b"mt32emu_open_synth"),
                 close_synth: f!(b"mt32emu_close_synth"),
@@ -212,13 +222,20 @@ struct Rom {
 fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
     let listing = std::fs::read_dir(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
     let mut roms = Vec::new();
+    // The ROMs and their halves are 32 KB to 1 MB, each a power of two:
+    // what can't be one isn't read.
+    let rom_sized = |len: u64| len.is_power_of_two() && (32 << 10..=1 << 20).contains(&len);
     for entry in listing.flatten() {
         let path = entry.path();
-        // The ROMs are 32 KB to 1 MB: skip what can't be one.
-        if !entry.metadata().is_ok_and(|m| m.is_file() && (16 * 1024..=2 * 1024 * 1024).contains(&m.len())) {
+        if !entry
+            .metadata()
+            .is_ok_and(|m| m.is_file() && rom_sized(m.len()))
+        {
             continue;
         }
-        let Some(c_path) = path.to_str().and_then(|p| CString::new(p).ok()) else { continue };
+        let Ok(data) = std::fs::read(&path) else {
+            continue;
+        };
         let mut info = RomInfo {
             control_rom_id: std::ptr::null(),
             control_rom_description: std::ptr::null(),
@@ -227,9 +244,11 @@ fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
             pcm_rom_description: std::ptr::null(),
             pcm_rom_sha1_digest: std::ptr::null(),
         };
-        // SAFETY: a valid out-structure and a NUL-terminated path; the ids
-        // point into the library's static tables.
-        let rc = unsafe { (api.identify_rom_file)(&mut info, c_path.as_ptr(), std::ptr::null()) };
+        // SAFETY: a valid out-structure and a buffer of the length given;
+        // the ids point into the library's static tables.
+        let rc = unsafe {
+            (api.identify_rom_data)(&mut info, data.as_ptr(), data.len(), std::ptr::null())
+        };
         if rc < 0 {
             continue;
         }
@@ -403,8 +422,10 @@ pub fn find(
     find_with(&api, rom_dir, model)
 }
 
-/// What `find` was asked and answered last, and when: the settings window
-/// asks every frame, and munt reads each file to know it.
+/// What `find` was asked and answered lately, and when: the settings window
+/// asks every frame, and munt reads each file to know it. While a game's
+/// profile has ROMs of its own, the window asks for the main
+/// configuration's too, so one answer isn't enough.
 struct Lately {
     when: std::time::Instant,
     rom_dir: Option<PathBuf>,
@@ -412,7 +433,7 @@ struct Lately {
     lib: Option<PathBuf>,
     answer: Result<Found, Problem>,
 }
-static LATELY: Mutex<Option<Lately>> = Mutex::new(None);
+static LATELY: Mutex<Vec<Lately>> = Mutex::new(Vec::new());
 
 /// `find`, its answer kept for a couple of seconds.
 pub fn find_cached(
@@ -421,16 +442,15 @@ pub fn find_cached(
     lib: Option<&Path>,
 ) -> Result<Found, Problem> {
     let mut lately = LATELY.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(l) = lately.as_ref()
-        && l.when.elapsed() < std::time::Duration::from_secs(2)
-        && l.rom_dir.as_deref() == rom_dir
-        && l.model == model
-        && l.lib.as_deref() == lib
-    {
+    lately.retain(|l| l.when.elapsed() < std::time::Duration::from_secs(2));
+    let asked = |l: &&Lately| {
+        l.rom_dir.as_deref() == rom_dir && l.model == model && l.lib.as_deref() == lib
+    };
+    if let Some(l) = lately.iter().find(asked) {
         return l.answer.clone();
     }
     let answer = find(rom_dir, model, lib);
-    *lately = Some(Lately {
+    lately.push(Lately {
         when: std::time::Instant::now(),
         rom_dir: rom_dir.map(Path::to_path_buf),
         model,
@@ -447,6 +467,9 @@ pub struct Mt32 {
     /// The message on the display, until it is taken. munt keeps the
     /// address of the mutex, which the Arc doesn't move.
     lcd: Arc<Mutex<Option<String>>>,
+    /// The control and PCM ROM, which munt doesn't copy and refers to for
+    /// as long as the context lives.
+    roms: [Vec<u8>; 2],
     /// A block of rendered frames (left, right interleaved) and how many
     /// were used.
     block: [f32; BLOCK * 2],
@@ -474,6 +497,8 @@ impl Mt32 {
         let found = find_with(&api, rom_dir, model).map_err(|e| e.to_string())?;
         let name = found.module();
         let Found { control_id, control, pcm } = found;
+        let read = |rom: &Path| std::fs::read(rom).map_err(|e| format!("{}: {}", rom.display(), e));
+        let roms = [read(&control)?, read(&pcm)?];
 
         let lcd: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let handler = ReportHandler { v0: &REPORT_HANDLER };
@@ -487,15 +512,19 @@ impl Mt32 {
             api,
             context,
             lcd,
+            roms,
             block: [0.0; BLOCK * 2],
             at: BLOCK,
             description: String::new(),
             _lib: library,
         };
-        for rom in [&control, &pcm] {
-            let c_path = CString::new(rom.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-            // SAFETY: a live context and a NUL-terminated path.
-            let rc = unsafe { (synth.api.add_rom_file)(synth.context, c_path.as_ptr()) };
+        for (rom, data) in [&control, &pcm].into_iter().zip(&synth.roms) {
+            // SAFETY: a live context, and a buffer of the length given that
+            // `synth` keeps until Drop has freed the context.
+            let rc = unsafe {
+                let (data, len) = (data.as_ptr(), data.len());
+                (synth.api.add_rom_data)(synth.context, data, len, std::ptr::null())
+            };
             if rc < 0 {
                 return Err(format!("{}: libmt32emu refused it (error {})", rom.display(), rc));
             }
@@ -609,6 +638,55 @@ mod tests {
         let err = pick_roms(&roms, Mt32Model::Mt32).err().unwrap();
         assert!(err.contains("ctrl_mt32_1_07"), "{}", err);
         assert!(pick_roms(&[], Mt32Model::Auto).err().unwrap().contains("no ROMs"));
+    }
+
+    /// A folder whose name the system's code page doesn't have, as below a
+    /// Windows user's own: munt couldn't open the files by their paths.
+    /// Runs where munt's library and ROMs are, as tests/devices does.
+    #[test]
+    fn roms_play_from_a_folder_named_in_any_letters() {
+        let roms = std::env::var_os("RUST_DOS_MT32_ROMS").map(PathBuf::from);
+        let found = match find(roms.as_deref(), Mt32Model::Auto, None) {
+            Ok(found) => found,
+            Err(e) => return eprintln!("skipped, no MT-32: {}", e),
+        };
+        let name = format!("rust-dos-mt32-{}-J\u{f6}rg-\u{418}\u{433}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(&found.control, dir.join("control.rom")).unwrap();
+        std::fs::copy(&found.pcm, dir.join("pcm.rom")).unwrap();
+        let problem = Mt32::open(Some(&dir), Mt32Model::Auto, None, 44100).err();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(problem, None);
+    }
+
+    /// Staging's own folder is searched, and the one rust-dos took for it
+    /// before on Windows and macOS, where a player may have put the ROMs.
+    #[test]
+    fn stagings_folder_and_the_one_searched_before_are_both_there() {
+        let dirs = default_rom_dirs();
+        let staging = rust_dos_hostdirs::dosbox_staging_dir().map(|d| d.join("mt32-roms"));
+        let before = rust_dos_hostdirs::config_dir().map(|d| d.join("dosbox").join("mt32-roms"));
+        for dir in [staging, before].into_iter().flatten() {
+            let times = dirs.iter().filter(|d| **d == dir).count();
+            assert_eq!(times, 1, "{} in {:?}", dir.display(), dirs);
+        }
+    }
+
+    /// Two settings asked for in turn, as the window does with a game's
+    /// profile, each keep their answer.
+    #[test]
+    fn answers_to_two_questions_are_kept_side_by_side() {
+        let libs = ["no-such-munt-1", "no-such-munt-2"].map(Path::new);
+        let ask = |lib| find_cached(None, Mt32Model::Auto, Some(lib));
+        let first = libs.map(ask);
+        assert!(first.iter().all(|answer| matches!(answer, Err(Problem::Library(_)))));
+        assert_eq!(libs.map(ask), first);
+        let kept = LATELY.lock().unwrap();
+        for lib in libs {
+            let times = kept.iter().filter(|l| l.lib.as_deref() == Some(lib)).count();
+            assert_eq!(times, 1, "{}", lib.display());
+        }
     }
 
     /// Half a set in the first folder doesn't hide the whole one in the

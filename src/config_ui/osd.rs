@@ -82,6 +82,21 @@ impl Osd {
         }
     }
 
+    /// Show `text` for a moment once every message before it has had its
+    /// time, one of `show` too: for what must not hide them, such as an
+    /// error of the same frame.
+    pub fn show_after(&mut self, text: impl Into<String>) {
+        self.show_after_at(text, Instant::now());
+    }
+
+    fn show_after_at(&mut self, text: impl Into<String>, now: Instant) {
+        if self.passing.as_ref().is_some_and(|(_, until)| now < *until) {
+            self.next.push_back(text.into());
+        } else {
+            self.show_next_at(text, now);
+        }
+    }
+
     fn show_at(&mut self, text: impl Into<String>, now: Instant) {
         self.passing = Some((text.into(), now + SHOWN));
         self.passing_next = false;
@@ -282,6 +297,22 @@ mod tests {
         assert!(!osd.is_empty());
         osd.pass_at(start + SHOWN);
         assert!(osd.is_empty());
+    }
+
+    #[test]
+    fn a_message_shown_after_the_others_hides_none() {
+        // A game that didn't start says why in the frame that finds the
+        // MIDI module silent.
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_at("Drive D: can't be set up", start);
+        osd.show_after_at("The MT-32 can't play", start);
+        assert_eq!(osd.text_at(start), Some("Drive D: can't be set up"));
+        assert_eq!(osd.text_at(start + SHOWN), Some("The MT-32 can't play"));
+        assert_eq!(osd.text_at(start + SHOWN * 2), None);
+        // Alone, it shows at once.
+        osd.show_after_at("The MT-32 can't play", start);
+        assert_eq!(osd.text_at(start), Some("The MT-32 can't play"));
     }
 
     // Rewind's message has the keys that step on lines under it: they

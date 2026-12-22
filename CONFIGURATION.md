@@ -2900,9 +2900,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   archives and subfolders aren't searched. Without the setting rust-dos
   looks in `mt32-roms` in its configuration directory
   (`%APPDATA%\rust-dos\mt32-roms` on Windows,
-  `~/.config/rust-dos/mt32-roms` on Linux,
+  `~/.config/rust-dos/mt32-roms` on Linux, for the Flatpak `mt32-roms` in
+  `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos`,
   `~/Library/Application Support/rust-dos/mt32-roms` on macOS; in portable
-  mode, `mt32-roms` in the portable data folder), then in DOSBox Staging's
+  mode, `mt32-roms` in the portable data folder; with a `rust-dos.conf`
+  beside the executable, `mt32-roms` beside it), then in DOSBox Staging's
   `mt32-roms` (in `%LOCALAPPDATA%\DOSBox` on Windows, `~/.config/dosbox`
   on Linux, `~/Library/Preferences/DOSBox` on macOS), and on Linux in
   `/usr/share/mt32-rom-data`. The settings window's *MT-32 ROMs* row
