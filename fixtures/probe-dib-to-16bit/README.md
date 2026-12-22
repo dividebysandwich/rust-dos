@@ -1,0 +1,59 @@
+# Colours at 16 bits a pixel on Windows 98 SE
+
+Two programs log the pixels that GDI makes of colours on a 16-bit
+display, and the colours it gives back for pixels. They make their
+bitmaps from numbers.
+
+- `dib16.c` (`DIB16.EXE`) sets a mode of 640x480 with DirectDraw and
+  draws bits of 1, 4, 8, 16, 24 and 32 bits a pixel on DirectDraw
+  surfaces, bitmaps of the display's and DIB sections, by each call that
+  takes them. It also logs `SetPixel`, pens, text, `GetPixel`,
+  `GetDIBits`, and `GetBitmapBits` and `SetBitmapBits` of part of a
+  bitmap. A row of pixels that an earlier line had is named instead of
+  repeated.
+- `colour16.c` (`COLOUR16.EXE`) sets the mode with
+  `ChangeDisplaySettings`. It logs the system's colours and grays by
+  each call, solid brushes, pattern brushes, how pictures of each width
+  and four heights are drawn, and which pixels `TransparentBlt` leaves
+  out for a colour.
+
+Build them with `build.sh`. Each result is from Windows 98 SE (English)
+on 86Box 6.0, run with `tools/guest_probe.py`:
+
+- `results-*-voodoo3.txt`: a Voodoo 3 3000 PCI (`--set
+  Video.gfxcard=voodoo3_3k_pci`) with 3dfx's driver 4.12.01.0666 and
+  DirectX 7, whose pixels are 5:6:5;
+- `results-*-virge.txt`: the standard machine's S3 ViRGE, whose pixels
+  are 5:5:5.
+
+## What they show
+
+For a channel of n bits, with c the colour's 8 bits and v the pixel's:
+
+- A colour table's colour and a COLORREF (`SetPixel`, a pen, a text's
+  colours) become max(0, c - half a step) with its low bits cut off.
+  Half a step is 4 for 5 bits and 2 for 6. So 4, 4, 4 is black.
+- A pixel of 24 or 32 bits only has its low bits cut off.
+- A 5:5:5 pixel's green gets a 0 as its sixth bit in 5:6:5, and a 5:6:5
+  one's loses it.
+- `GetPixel`, `SetPixel`'s result and `GetNearestColor` give v + 1 at the
+  channel's place in 8 bits, but 0 for 0 and 255 for the highest. That
+  colour set with `SetPixel` makes the same pixel again.
+- A blit to 32 bits and `GetDIBits` fill the new low bits with the lowest
+  bit of v.
+- `TransparentBlt` leaves out the pixel of max(0, c - 1) with its low bits
+  cut off. The ViRGE's lines for a second channel are empty because their
+  source has 5:6:5 pixels.
+- A pattern brush's pixels follow the rule of the bits it came from.
+- A solid brush is dithered over 8x8 pixels, each channel by itself, unless
+  the display can show its colour. The built-in GDI doesn't do this
+  (#5035).
+- `GetBitmapBits` and `SetBitmapBits` copy the number of bytes asked for,
+  also within a row. A count of 0 or less gives 0 and error 87, and
+  `GetBitmapBits` without a buffer gives 0.
+
+3dfx's driver cuts the low bits off 8-bit pictures of a single row too, when
+they are copied at their own size on the desktop (`height 1` in
+`results-colour16-voodoo3.txt`), but not in the mode that DirectDraw set.
+The built-in GDI takes the general rule there. On the ViRGE, 32-bit pixels
+can set bit 15, which 5:5:5 doesn't use.
