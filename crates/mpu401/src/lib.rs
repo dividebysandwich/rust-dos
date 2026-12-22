@@ -110,6 +110,28 @@ pub struct Mpu401 {
     /// The channels whose notes don't reach the synthesizer (the
     /// visualizer's), a bit each.
     mute: u16,
+    /// What programs sent, until it is asked for.
+    news: News,
+}
+
+/// What programs sent since `Mpu401::take_news` was asked last.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    /// Any MIDI at all.
+    pub midi: bool,
+    /// The setup of an MT-32's sounds.
+    pub mt32_setup: bool,
+}
+
+/// Whether a System Exclusive message (without its F0 and F7) writes to
+/// the sounds of an MT-32: its timbres and patches, which only music made
+/// for the MT-32 sets. Its display, volume and reset don't count, as a
+/// program may send those to any module.
+fn sets_up_mt32(body: &[u8]) -> bool {
+    // Roland, the device, the MT-32, Data Set 1, and the address: the
+    // parts' patches (03) and timbres (04), and the memory of both (05,
+    // 08).
+    matches!(body, [0x41, _, 0x16, 0x12, 0x03 | 0x04 | 0x05 | 0x08, _, _, _, _, ..])
 }
 
 impl Default for Mpu401 {
@@ -131,7 +153,13 @@ impl Mpu401 {
             synth: Synth::None,
             held: [[0; 128]; 16],
             mute: 0,
+            news: News::default(),
         }
+    }
+
+    /// What programs sent since this was asked last.
+    pub fn take_news(&mut self) -> News {
+        std::mem::take(&mut self.news)
     }
 
     /// Play General MIDI with Ultrasound patches.
@@ -279,6 +307,7 @@ impl Mpu401 {
 
     /// A MIDI byte for the synthesizer.
     pub fn write_data(&mut self, byte: u8) {
+        self.news.midi = true;
         match byte {
             // Real-time messages may come between any bytes.
             0xF8..=0xFF => return,
@@ -342,6 +371,7 @@ impl Mpu401 {
 
     /// A whole System Exclusive message came, in `self.sysex`.
     fn sysex_done(&mut self) {
+        self.news.mt32_setup |= sets_up_mt32(&self.sysex);
         self.shadow.sysex(&self.sysex);
         self.synth.sysex(&self.sysex);
     }
@@ -395,7 +425,7 @@ impl Mpu401 {
 }
 
 // The synthesizer is the host's; `after_load` tells it what it missed.
-rust_dos_savestate::state_fields!(Mpu401 { read_buf, status, data, have, in_sysex, sysex, shadow } skip { synth, held, mute });
+rust_dos_savestate::state_fields!(Mpu401 { read_buf, status, data, have, in_sysex, sysex, shadow } skip { synth, held, mute, news });
 
 #[cfg(test)]
 mod tests {
@@ -418,6 +448,30 @@ mod tests {
         assert_eq!(mpu.sysex.len(), 300);
         assert!(!mpu.in_sysex);
         assert_eq!(mpu.sysex[299], (299 % 0x80) as u8);
+    }
+
+    /// Setting an MT-32's sounds tells its music from General MIDI's; what
+    /// a program may send to any module, and a Sound Canvas's own setup,
+    /// don't.
+    #[test]
+    fn music_for_an_mt32_is_known_by_its_sounds() {
+        let sent = |body: &[u8]| {
+            let mut mpu = Mpu401::new();
+            mpu.write_data(0xF0);
+            body.iter().for_each(|&b| mpu.write_data(b));
+            mpu.write_data(0xF7);
+            (mpu.take_news().mt32_setup, mpu.take_news().mt32_setup)
+        };
+        // A timbre's name, a part's patch: told once.
+        assert_eq!(sent(&[0x41, 0x10, 0x16, 0x12, 0x08, 0, 0, 0x41, 0x37]), (true, false));
+        assert_eq!(sent(&[0x41, 0x10, 0x16, 0x12, 0x03, 0, 0, 0x02, 0x7B]), (true, false));
+        // The display's text, the volume, the reset.
+        assert_eq!(sent(&[0x41, 0x10, 0x16, 0x12, 0x20, 0, 0, 0x41, 0x1F]), (false, false));
+        assert_eq!(sent(&[0x41, 0x10, 0x16, 0x12, 0x10, 0, 0x16, 0x64, 0x76]), (false, false));
+        assert_eq!(sent(&[0x41, 0x10, 0x16, 0x12, 0x7F, 0, 0, 0, 0x01]), (false, false));
+        // GS reset and GM on.
+        assert_eq!(sent(&[0x41, 0x10, 0x42, 0x12, 0x40, 0, 0x7F, 0, 0x41]), (false, false));
+        assert_eq!(sent(&[0x7E, 0x7F, 0x09, 0x01]), (false, false));
     }
 
     #[test]

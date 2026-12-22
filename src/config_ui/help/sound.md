@@ -103,7 +103,9 @@ What plays the music of games set up for *General MIDI*, *Roland* or
   General MIDI sound.
 - **MT-32 (munt)**: an emulated Roland MT-32, for Sierra, LucasArts and
   Origin games of 1988-1992, which sound best on one. Needs the MT-32's
-  ROMs: *MT-32 ROMs* on this page shows whether they were found.
+  ROMs: *MT-32 ROMs* on this page shows whether they were found. A game
+  that plays MT-32 music on another synthesizer has other instruments
+  than its composer meant; a note on the screen says so as it starts.
 - **Sound Canvas**: an emulated Roland SC-55, the General MIDI module
   many games of 1991-1997 (Doom, Descent, Duke Nukem 3D) were composed
   on. Needs the Sound Canvas ROMs, which this page can download.

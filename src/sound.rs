@@ -158,6 +158,58 @@ fn start_midi(cpu: &mut Cpu, sound: &SoundConfig) -> Vec<String> {
     warnings
 }
 
+/// Notices music made for a Roland MT-32 that something else plays: the
+/// notes are right, but the instruments are others. Some players want it
+/// so, and a program that runs is told of once.
+#[derive(Default)]
+pub struct Mt32Music {
+    told: bool,
+}
+
+impl Mt32Music {
+    /// Look at what programs sent, each frame. Returns a title and a line
+    /// that say what plays the MT-32's music in its place, the first time
+    /// the program started from the prompt sends some. A port of the host
+    /// may well have an MT-32 behind it, so that isn't told.
+    pub fn poll(&mut self, cpu: &mut Cpu) -> Option<(String, &'static str)> {
+        let news = cpu.bus.mpu.take_news();
+        if cpu.shell_idle() {
+            self.told = false;
+        }
+        if self.told || !(news.mt32_setup || news.midi && started_for_mt32(cpu)) {
+            return None;
+        }
+        let synth = match cpu.bus.mpu.synth_name() {
+            "gus" => "the Ultrasound patches",
+            "soundfont" => "the SoundFont",
+            "sc55" => "the Sound Canvas",
+            _ => return None,
+        };
+        self.told = true;
+        let title = format!("Roland MT-32 music, playing on {}", synth);
+        cpu.bus.log_string(&format!("[MIDI] {}", title));
+        Some((title, "For the original sound, choose MT-32 in the Sound settings"))
+    }
+}
+
+/// Whether the program running is one known to have been started with
+/// music for the MT-32, for a game that plays the MT-32's own sounds:
+/// nothing it sends tells it from General MIDI. That is The Secret of
+/// Monkey Island from floppies (EGA and VGA, in any language: `000.LFL`
+/// is its index, which the CD version doesn't have), with R on its
+/// command line.
+fn started_for_mt32(cpu: &mut Cpu) -> bool {
+    let psp = cpu.current_psp;
+    if crate::mcb::read_name(&mut cpu.bus, psp.wrapping_sub(1)) != "MONKEY" {
+        return false;
+    }
+    let tail = psp as u32 * 16 + 0x80;
+    let length = cpu.bus.guest_read_8(tail).min(126) as u32;
+    let line: Vec<u8> = (1..=length).map(|i| cpu.bus.guest_read_8(tail + i)).collect();
+    line.split(|b| b.is_ascii_whitespace()).any(|word| word.eq_ignore_ascii_case(b"r"))
+        && cpu.bus.disk.is_file("000.LFL")
+}
+
 /// What to tell the player when the module `sound` asks for doesn't play,
 /// so that a game set up for it is silent: the reason is in the log, which
 /// a player of a game that starts by itself doesn't see.
@@ -275,6 +327,45 @@ fn start_host(_: &mut Cpu, _: &SoundConfig) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A machine with a program running, as DOS leaves it: its name in
+    /// the memory block before its PSP, and its command line.
+    fn running(name: &str, arguments: &str, root: &std::path::Path) -> Box<Cpu> {
+        let mut cpu = Cpu::new(root.to_path_buf());
+        apply_config(&mut cpu, &SoundConfig::default(), None);
+        cpu.current_psp = 0x2000;
+        crate::mcb::name_program(&mut cpu.bus, 0x2000, name);
+        cpu.set_command_tail(0x2000, arguments);
+        cpu
+    }
+
+    /// The floppy versions of The Secret of Monkey Island send an MT-32
+    /// nothing but notes, so only how it was started tells. It is told
+    /// once, and not with AdLib's music, the CD version or another game.
+    #[test]
+    fn monkey_island_started_for_an_mt32_is_told_once() {
+        let floppy = crate::test_dir::path("mt32-music-floppy");
+        let cd = crate::test_dir::path("mt32-music-cd");
+        std::fs::create_dir_all(&floppy).unwrap();
+        std::fs::create_dir_all(&cd).unwrap();
+        std::fs::write(floppy.join("000.LFL"), b"index").unwrap();
+        let told = |name, arguments, root| {
+            let mut cpu = running(name, arguments, root);
+            let mut music = Mt32Music::default();
+            assert_eq!(music.poll(&mut cpu), None, "{} sent nothing yet", name);
+            [0; 2].map(|_| {
+                cpu.bus.mpu.write_data(0xB0);
+                music.poll(&mut cpu).map(|(title, _)| title)
+            })
+        };
+        let title = "Roland MT-32 music, playing on the Ultrasound patches";
+        let once = [Some(title.to_string()), None];
+        assert_eq!(told("MONKEY.EXE", "r", &floppy), once);
+        assert_eq!(told("MONKEY.EXE", "e R", &floppy), once);
+        assert_eq!(told("MONKEY.EXE", "a", &floppy), [None, None]);
+        assert_eq!(told("MONKEY.EXE", "r", &cd), [None, None]);
+        assert_eq!(told("OTHER.EXE", "r", &floppy), [None, None]);
+    }
 
     /// A game that starts from the window's launch choices starts after
     /// the window was open: the message waits for it to close, comes once,

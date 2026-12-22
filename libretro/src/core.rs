@@ -141,6 +141,8 @@ pub struct Core {
     cursor_visible: bool,
     /// Tells the player of a MIDI module that can't play.
     silent_module: rust_dos::sound::SilentModule,
+    /// Tells the player of music for an MT-32 on something else.
+    mt32_music: rust_dos::sound::Mt32Music,
     /// Keys the machine has down, by the frontend's key code.
     held: HashMap<u32, (u8, bool)>,
     /// The devices in the gamepad ports, and their buttons last frame.
@@ -303,6 +305,7 @@ impl Core {
             frames: 0,
             cursor_visible: true,
             silent_module: Default::default(),
+            mt32_music: Default::default(),
             held: HashMap::new(),
             ports: [DEVICE_GAMEPORT; 2],
             pads: [0; 2],
@@ -580,6 +583,9 @@ impl Core {
         let open = self.ui.is_open();
         if let Some(message) = self.silent_module.poll(&mut m.cpu, &m.hardware.sound, open) {
             m.notices.push(message.to_string());
+        }
+        if let Some((title, detail)) = self.mt32_music.poll(&mut m.cpu) {
+            m.notices.push(format!("{title}. {detail}"));
         }
         if self.ui.is_open() {
             self.ui.poll(&mut self.m);

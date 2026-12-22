@@ -556,6 +556,10 @@ midisynth=sc55
 midisynth=mt32
 ```
 
+A game set to *Roland MT-32* also plays on the other synthesizers, with
+other instruments than its composer meant. Rust-DOS shows a note when it
+notices that, once each time the game starts.
+
 The MT-32's ROMs don't come with Rust-DOS: a control ROM (64 or 128 KB)
 and a PCM ROM (512 KB, or 1 MB for the CM-32L) of the same model. Unpack
 them into one of these folders, which you may have to make. The files'
