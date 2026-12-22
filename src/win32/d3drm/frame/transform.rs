@@ -17,35 +17,42 @@ const IDENTITY: Matrix = [
     0., 0., 0., 1.,
 ];
 
+// Windows adds up each entry on the x87 and rounds only the sum. With
+// that, the detached matrices of the probe come out bit for bit but
+// for the sign of one zero.
 fn product(a: Matrix, b: Matrix) -> Matrix {
     std::array::from_fn(|i| {
-        let r = i & !3;
-        let c = i & 3;
-        a[r] * b[c] + a[r + 1] * b[c + 4] + a[r + 2] * b[c + 8] + a[r + 3] * b[c + 12]
+        let term = |k: usize| f64::from(a[(i & !3) + k]) * f64::from(b[(i & 3) + 4 * k]);
+        (term(0) + term(1) + term(2) + term(3)) as f32
     })
 }
 
 // Invert the linear part, then undo the translation in that basis.
+// The determinant is rounded before the test: a scale of 1e-14 still
+// has an inverse, and one of 1e-16 counts as collapsed.
 fn inverse(m: Matrix) -> Option<Matrix> {
-    let mut inv = IDENTITY;
+    let m = m.map(f64::from);
+    let mut minors = [0.0; 12];
     for r in 0..3 {
         for c in 0..3 {
             let a = 4 * ((c + 1) % 3);
             let b = 4 * ((c + 2) % 3);
             let x = (r + 1) % 3;
             let y = (r + 2) % 3;
-            inv[4 * r + c] = m[a + x] * m[b + y] - m[a + y] * m[b + x];
+            minors[4 * r + c] = m[a + x] * m[b + y] - m[a + y] * m[b + x];
         }
     }
-    let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8];
+    let det = (m[0] * minors[0] + m[1] * minors[4] + m[2] * minors[8]) as f32;
     if det == 0.0 {
         return None;
     }
-    for entry in &mut inv[..12] {
-        *entry /= det;
+    let mut inv = IDENTITY;
+    for i in (0..12).filter(|i| i % 4 != 3) {
+        inv[i] = (minors[i] / f64::from(det)) as f32;
     }
     for i in 0..3 {
-        inv[12 + i] = -(m[12] * inv[i] + m[13] * inv[4 + i] + m[14] * inv[8 + i]);
+        let term = |k: usize| m[12 + k] * f64::from(inv[4 * k + i]);
+        inv[12 + i] = -(term(0) + term(1) + term(2)) as f32;
     }
     Some(inv)
 }
@@ -136,14 +143,18 @@ pub(super) fn free(cpu: &mut Cpu, base: u32) {
     }
 }
 
-// A surviving child keeps both its old world transform (Frame3)
-// and its local transform (Frame and Frame2) until the next update.
+// A surviving child keeps its place in the scene. Windows then works
+// out its local matrix from that and the parent's last place, so a
+// collapsed parent leaves the child flattened too.
 pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
     let Some(block) = storage(cpu, child) else {
         return;
     };
     if let (Some(local), Some(above)) = (read(cpu, child, false), read(cpu, parent, true)) {
-        write_floats(cpu, block + BYTES as u32, &product(local, above));
+        let world = product(local, above);
+        let local = inverse(above).map_or(world, |inv| product(world, inv));
+        write_floats(cpu, block, &local);
+        write_floats(cpu, block + BYTES as u32, &world);
     }
 }
 
@@ -177,14 +188,17 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[2] == 0 || !cpu.bus.guest_probe(args[2], BYTES, false) {
         return Some(BAD_VALUE);
     }
-    let matrix = read_floats(cpu, args[2])?;
+    let matrix: Matrix = read_floats(cpu, args[2])?;
+    // Only an affine matrix is taken, whatever the combine value.
+    if (0..4).any(|i| matrix[4 * i + 3] != IDENTITY[4 * i + 3]) {
+        return Some(BAD_VALUE);
+    }
     let next = match args[1] {
         0 => matrix,
         1 => product(matrix, read(cpu, base, false)?),
         2 => product(read(cpu, base, false)?, matrix),
-        // The first value beyond AFTER is a successful no-op.
-        3 => return Some(0),
-        _ => return Some(BAD_VALUE),
+        // Windows takes any other value and changes nothing.
+        _ => return Some(0),
     };
     if !prepare(cpu, base) {
         return Some(com::E_OUTOFMEMORY);
@@ -200,7 +214,11 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     };
     let out = *args.last()?;
-    if out == 0 || !cpu.bus.guest_probe(out, BYTES, true) {
+    if out == 0 {
+        // Frame and Frame2 report success, Frame3 doesn't.
+        return Some(if args.len() == 2 { 0 } else { com::E_INVALIDARG });
+    }
+    if !cpu.bus.guest_probe(out, BYTES, true) {
         return Some(BAD_VALUE);
     }
     let result = match args {

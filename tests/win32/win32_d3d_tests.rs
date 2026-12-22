@@ -6360,3 +6360,113 @@ fn retained_viewport_owns_camera_but_not_device() {
     assert_eq!(&r[21..], &[0, 0, 0xfedc_ba98, 0]);
     assert_eq!(peek(&cpu, base + RETURNED), 0);
 }
+
+// Windows 98 SE, edges-win98se.txt in fixtures/probe-d3drm-frames.
+// Every expected matrix is that log's. The child's local matrix after
+// its parent went is Windows' own rounding, and a collapsed parent
+// leaves the child flat.
+#[test]
+fn retained_frames_combine_and_outlive_transforms_like_windows() {
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const WORLD: u32 = 0x5c;
+    const C: u32 = 0x60;
+    const D: u32 = 0x64;
+    const E: u32 = 0x68;
+    const F: u32 = 0x6c;
+    const IID_FRAME3: u32 = 0x700;
+    const MATRICES: u32 = 0x710;
+    const READS: u32 = 0xa00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    const E_INVALIDARG: u32 = 0x8007_0057;
+    const CREATE_FRAME: u32 = 4;
+    const ADD: u32 = 14;
+    const GET: u32 = 29;
+
+    fn affine(rows: [[f32; 3]; 4]) -> [u32; 16] {
+        std::array::from_fn(|i| match i % 4 {
+            3 => f32::from(u8::from(i == 15)).to_bits(),
+            c => rows[i / 4][c].to_bits(),
+        })
+    }
+    let diagonal = |x, y, z, at| affine([[x, 0., 0.], [0., y, 0.], [0., 0., z], at]);
+    let mut project = diagonal(1., 1., 1., [3., -4., 5.]);
+    project[3] = 1f32.to_bits();
+    let matrices = [
+        diagonal(2., 3., 4., [3., -4., 5.]),
+        diagonal(2., 3., 4., [0.; 3]),
+        diagonal(1., 1., 1., [3., -4., 5.]),
+        affine([[0., 1., 0.], [-1., 0., 0.], [0., 0., 1.], [1., 2., -3.]]),
+        affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0., 0., 1.], [7., -2., 1.]]),
+        diagonal(1., 1., 0., [0.; 3]),
+        project,
+    ];
+    let matrix = |i: u32| Arg::At(MATRICES + 64 * i);
+    let [scale_move, scale, shift, turn, tilt, flat, project] =
+        [0, 1, 2, 3, 4, 5, 6].map(|i| move || matrix(i));
+
+    let (exe, base) = retained_program(|a, l, c| {
+        let frame3 = [0xff6b_7f70u32, 0x11d1_a40e, 0x0000_f991, 0x668e_75f8];
+        for (i, word) in frame3.iter().chain(matrices.iter().flatten()).enumerate() {
+            a.mov(dword_ptr(l.at(IID_FRAME3 + 4 * i as u32)), *word)?;
+        }
+        // 0 to 6: BEFORE and AFTER on a child act on its local matrix.
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::I(0), Arg::At(A)])?;
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::Val(A), Arg::At(B)])?;
+        c.com(a, l, A, ADD, &[Arg::I(0), scale_move()])?;
+        c.com(a, l, B, ADD, &[Arg::I(0), turn()])?;
+        c.com(a, l, B, ADD, &[Arg::I(1), scale()])?;
+        c.com(a, l, B, ADD, &[Arg::I(2), shift()])?;
+        let args = [Arg::At(IID_FRAME3), Arg::At(WORLD)];
+        c.com(a, l, B, QUERY_INTERFACE, &args)?;
+        // 7 to 11: calls that change nothing, then both reads.
+        c.com(a, l, B, ADD, &[Arg::I(u32::MAX), scale()])?;
+        c.com(a, l, B, ADD, &[Arg::I(0), project()])?;
+        c.com(a, l, B, GET, &[Arg::I(0)])?;
+        c.com(a, l, B, GET, &[Arg::At(READS)])?;
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::At(READS + 64)])?;
+        // 12 to 18: a child outlives an ordinary parent.
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::I(0), Arg::At(C)])?;
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::Val(C), Arg::At(D)])?;
+        c.com(a, l, D, ADD, &[Arg::I(0), tilt()])?;
+        c.com(a, l, C, ADD, &[Arg::I(0), tilt()])?;
+        c.com(a, l, C, ADD, &[Arg::I(1), scale()])?;
+        c.com(a, l, C, 2, &[])?;
+        c.com(a, l, D, GET, &[Arg::At(READS + 128)])?;
+        // 19 to 24: and one that has collapsed.
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::I(0), Arg::At(E)])?;
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::Val(E), Arg::At(F)])?;
+        c.com(a, l, F, ADD, &[Arg::I(0), tilt()])?;
+        c.com(a, l, E, ADD, &[Arg::I(0), flat()])?;
+        c.com(a, l, E, 2, &[])?;
+        c.com(a, l, F, GET, &[Arg::At(READS + 192)])?;
+        // 25: Frame3 wants an output, unlike Frame above.
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::I(0)])
+    });
+    let mut cpu = machine("retained_transforms", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 36);
+    let mut expected = [0; 26];
+    expected[8] = BAD_VALUE;
+    expected[25] = E_INVALIDARG;
+    assert_eq!(&r[10..], &expected, "{r:X?}");
+    let read = |i: u32| -> [u32; 16] {
+        std::array::from_fn(|k| peek(&cpu, base + READS + 64 * i + 4 * k as u32))
+    };
+    let turned = |x, y, z, at| affine([[0., x, 0.], [y, 0., 0.], [0., 0., z], at]);
+    assert_eq!(read(0).map(f32::from_bits), turned(2., -3., 4., [4., -2., 2.]).map(f32::from_bits));
+    assert_eq!(
+        read(1).map(f32::from_bits),
+        turned(6., -6., 16., [11., -10., 13.]).map(f32::from_bits)
+    );
+    #[rustfmt::skip]
+    assert_eq!(read(2), [
+        0x3f5d_b3d8, 0x3f00_0000, 0, 0,
+        0xbeff_ffff, 0x3f5d_b3d8, 0, 0,
+        0, 0, 0x3f80_0000, 0,
+        0x40e0_0000, 0xc000_0001, 0x3f80_0000, 0x3f80_0000,
+    ]);
+    let flattened =
+        affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0.; 3], [7., -2., 0.]]);
+    assert_eq!(read(3).map(f32::from_bits), flattened.map(f32::from_bits));
+}

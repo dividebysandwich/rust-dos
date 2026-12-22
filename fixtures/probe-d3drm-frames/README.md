@@ -153,20 +153,52 @@ retain the composed world matrix. Compare local matrices numerically.
 The detached grandchild has a Y translation of 0x33000000 (about
 0.00000003) where it started at zero. In the relative case, one
 detached local element changes from positive zero to negative zero.
-The observations do not establish an exact rounding rule.
+The edge cases below show where these come from.
 
 Add `/DFRAME_DETACH` to the basic transform build for
 `detach-win98se.txt`. This variant initializes every element of
 the result to 1.0 and prints it even on error. The self-reference
 error leaves the output untouched. AFTER and BEFORE on a surviving
 child combine with the local transform. Both its local and world
-reads then give the combined matrix. The first combine value beyond
-AFTER (3) succeeds without changing the translated frame.
+reads then give the combined matrix. A combine value of 3 succeeds
+without changing the translated frame.
 
 For two independent frames a reference with zero Z scale gives the
 target's world transform. So does one with zero X scale, translation
 and unequal Y and Z scales. References across two Direct3DRMCreate
 roots follow the same inverse order as the earlier separate trees.
+
+Add `/DFRAME_EDGES` to the basic transform build for
+`edges-win98se.txt`. Every read starts from a matrix of ones and is
+printed even on error. `local`, `second` and `world` are the reads
+through Frame, Frame2 and Frame3 with a null reference.
+
+- On a child of a moved and scaled root, BEFORE and AFTER combine with
+  the local matrix. The world matrix follows from the parent's.
+- The combine values 3, 4, 5, 100, 0x7fffffff, 0x80000000 and
+  0xffffffff succeed and change nothing.
+- A matrix whose last column isn't (0, 0, 0, 1) is refused with
+  0x88760316 by every combine value tried (0 to 3), as is a null
+  matrix (0 to 4). The frame keeps its matrix.
+- GetTransform with a null output returns 0 from Frame and Frame2, and
+  0x80070057 from Frame3 (tried with a null reference). The program
+  doesn't end after these calls, so the log has no `done` line. Run the
+  helper with `--settle 45` instead of `--done done`.
+- A relative read uses a general inverse. The tilted reference under an
+  unevenly scaled parent has axes that aren't perpendicular.
+- A reference whose own inverse existed before its parent collapsed
+  gives the target's world matrix, here a child whose local matrix is
+  another one. A collapsed parent as the reference still gives the
+  child's local matrix.
+- References scaled by 0.01 down to 1e-14 have an inverse, and one
+  scaled by 1e-16 counts as collapsed. At 1e-14 the result is 0.05%
+  off, which a determinant rounded to a single gives.
+- A child that outlives its parent gets a new local matrix: its world
+  matrix times the inverse of the parent's, or its world matrix alone
+  after a collapsed parent, which leaves the child flat. The next
+  BEFORE or AFTER starts from that one. Computing each sum in extended
+  precision and rounding it to a single gives the three detached local
+  matrices in these logs bit for bit, but for the sign of one zero.
 
 For a restore check, add `/DFRAME_RESTORE` to the basic transform
 build. The first run through the helper waits ten seconds before the

@@ -8,7 +8,7 @@ static void readback(char *tag,Object *frame,int version,Object *reference) {
   union { Matrix m; DWORD bits[16]; } result;
   HRESULT hr;
   int i;
-#ifdef FRAME_DETACH
+#if defined(FRAME_DETACH) || defined(FRAME_EDGES)
   for (i=0;i<16;i++) result.bits[i]=0x3f800000;
 #else
   for (i=0;i<16;i++) result.bits[i]=0;
@@ -18,7 +18,7 @@ static void readback(char *tag,Object *frame,int version,Object *reference) {
   else
     hr=((GetMatrix)((void **)frame->v)[29])(frame,result.m);
   line("%s v=%d hr=%08x",tag,version,hr);
-#ifndef FRAME_DETACH
+#if !defined(FRAME_DETACH) && !defined(FRAME_EDGES)
   if (hr) return;
 #endif
   for (i=0;i<16;i+=4)
@@ -31,7 +31,141 @@ static void apply(Object *frame,DWORD mode,Matrix m) {
   line("add=%u hr=%08x",mode,hr);
 }
 
-#ifdef FRAME_DETACH
+#if defined(FRAME_EDGES)
+static void both(char *tag,Object *frame) {
+  Object *local=view(frame,0),*second=view(frame,1),*world=view(frame,2);
+  line("%s",tag);
+  readback("local",local,1,NULL);
+  readback("second",second,2,NULL);
+  readback("world",world,3,NULL);
+  local->v->drop(local);
+  second->v->drop(second);
+  world->v->drop(world);
+}
+static void relative(char *tag,Object *frame,Object *reference) {
+  Object *a=view(frame,2),*b=view(reference,2);
+  readback(tag,a,3,b);
+  a->v->drop(a);
+  b->v->drop(b);
+}
+static LONG WINAPI fault(EXCEPTION_POINTERS *e) {
+  line("fault=%08x",e->ExceptionRecord->ExceptionCode);
+  line("done");
+  ExitProcess(9);
+  return 0;
+}
+static void exercise(Object *first,Object *from,int version) {
+  Frame make=(Frame)((void **)from->v)[4];
+  Matrix move={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,1};
+  Matrix scale={2,0,0,0, 0,3,0,0, 0,0,4,0, 0,0,0,1};
+  Matrix turn={0,1,0,0, -1,0,0,0, 0,0,1,0, 1,2,-3,1};
+  /* The sine and cosine of 30 degrees. */
+  Matrix tilt={0.8660254f,0.5f,0,0, -0.5f,0.8660254f,0,0, 0,0,1,0, 7,-2,1,1};
+  Matrix flat={1,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,1};
+  Matrix weight={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,2};
+  Matrix project={1,0,0,1, 0,1,0,0, 0,0,1,0, 3,-4,5,1};
+  static const DWORD modes[]={3,4,5,100,0x7fffffff,0x80000000,0xffffffff};
+  static const float sizes[]={1e-2f,1e-4f,1e-8f,1e-12f,1e-14f,1e-16f};
+  Object *a=NULL,*b=NULL,*c=NULL,*d=NULL,*e=NULL;
+  int i;
+  SetUnhandledExceptionFilter(fault);
+  line("version=%d",version);
+  /* c tilted under a scaled parent has axes that aren't
+     perpendicular. b is a child of a moved and scaled root. */
+  if (make(from,NULL,&a) || !a || make(from,a,&b) || !b ||
+      make(from,NULL,&d) || !d || make(from,d,&c) || !c) ExitProcess(10);
+  apply(a,0,move);
+  apply(a,1,scale);
+  apply(b,0,turn);
+  apply(c,0,tilt);
+  relative("tilted-reference",b,c);
+  apply(d,0,scale);
+  relative("sheared-reference",b,c);
+  relative("sheared-target",c,b);
+
+  /* BEFORE and AFTER on an attached child, then odd modes. */
+  apply(b,1,scale);
+  both("child-before",b);
+  apply(b,2,move);
+  both("child-after",b);
+  for (i=0;i<sizeof(modes)/sizeof(modes[0]);i++) {
+    apply(b,modes[i],scale);
+    both("child-mode",b);
+    apply(b,0,turn);
+  }
+
+  /* A reference that had an inverse before it collapsed. */
+  apply(d,0,flat);
+  relative("collapsed-reference",b,c);
+  both("collapsed-target",b);
+  relative("collapsed-parent-reference",c,d);
+  both("collapsed-child",c);
+  apply(d,0,move);
+  relative("restored-reference",b,c);
+  if (make(from,NULL,&e) || !e) ExitProcess(11);
+  for (i=0;i<sizeof(sizes)/sizeof(sizes[0]);i++) {
+    static Matrix tiny;
+    tiny[0]=tiny[5]=tiny[10]=sizes[i];
+    tiny[15]=1;
+    apply(e,0,tiny);
+    relative("tiny-reference",b,e);
+  }
+  e->v->drop(e);
+
+  /* The child of a collapsed parent outlives it. */
+  apply(d,0,flat);
+  line("drop collapsed=%u",d->v->drop(d));
+  both("outlived",c);
+  apply(c,1,scale);
+  both("outlived-before",c);
+  c->v->drop(c);
+  if (make(from,NULL,&d) || !d || make(from,d,&c) || !c) ExitProcess(12);
+  apply(c,0,tilt);
+  apply(d,0,flat);
+  d->v->drop(d);
+  apply(c,2,scale);
+  both("outlived-after",c);
+  c->v->drop(c);
+  /* The same with an ordinary parent, to compare the rounding. */
+  if (make(from,NULL,&d) || !d || make(from,d,&c) || !c) ExitProcess(13);
+  apply(c,0,tilt);
+  apply(d,0,tilt);
+  apply(d,1,scale);
+  both("ordinary-attached",c);
+  d->v->drop(d);
+  both("ordinary-outlived",c);
+
+  /* Last columns other than (0, 0, 0, 1). */
+  for (i=0;i<3;i++) {
+    apply(c,0,turn);
+    apply(c,i,weight);
+    both("weight",c);
+    apply(c,0,turn);
+    apply(c,i,project);
+    both("project",c);
+  }
+  apply(c,3,weight);
+
+  /* Null pointers. */
+  apply(c,0,turn);
+  for (i=0;i<5;i++) apply(c,i,NULL);
+  both("null-matrix",c);
+  line("drop c=%u",c->v->drop(c));
+  line("drop b=%u",b->v->drop(b));
+  line("drop a=%u",a->v->drop(a));
+
+  /* Null outputs come last: the program doesn't end after them on
+     Windows, so the log has no last line. */
+  if (version!=3) return;
+  if (make(from,NULL,&c) || !c) ExitProcess(14);
+  for (i=2;i>=0;i--) {
+    Object *v=view(c,i);
+    HRESULT hr=i==2?((Relative)((void **)v->v)[29])(v,NULL,NULL)
+                   :((GetMatrix)((void **)v->v)[29])(v,NULL);
+    line("null output v=%d hr=%08x",i+1,hr);
+  }
+}
+#elif defined(FRAME_DETACH)
 static void exercise(Object *first,Object *from,int version) {
   Frame make=(Frame)((void **)from->v)[4];
   Matrix move={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,1};
