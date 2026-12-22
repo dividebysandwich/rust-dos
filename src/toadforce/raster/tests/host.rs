@@ -1254,35 +1254,40 @@ fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
 }
 
 #[test]
-fn fetched_pixels_stay_until_the_host_draws() {
+fn fetched_pixels_stay_until_the_host_draws_there() {
     let (mut rig, log) = hosted(takes_all);
     triangles(&mut rig);
     let colour = rig.colour();
     let (at, next) = (colour.at(4, 34), colour.at(9, 35));
-    let (first, second) = (peek(&rig, at), peek(&rig, next));
+    let second = peek(&rig, next);
     assert_eq!(log.borrow().read_backs, 1);
     // A frame shown sends what was written to the host, whole pixels or
     // parts of them, and a program that goes on with the frame reads
     // both what it wrote and the rest without another fetch.
-    for (byte, len) in [(0x11, 1), (0x22, 4)] {
+    for (byte, len) in [(0x11, 4), (0x22, 1)] {
         poke(&mut rig, at, &[byte; 4][..len]);
         rig.card.host_shows(&colour, &mut rig.memory);
         assert_eq!(peek(&rig, next), second);
-        let kept = if len == 4 { 0 } else { first & 0xFFFF_FF00 };
-        let wrote = u32::from_le_bytes([byte; 4]) & if len == 4 { !0 } else { 0xFF };
-        assert_eq!(peek(&rig, at), kept | wrote);
+        let now = if len == 4 { 0x1111_1111 } else { 0x1111_1122 };
+        assert_eq!(peek(&rig, at), now);
     }
     assert_eq!((log.borrow().writes, log.borrow().read_backs), (2, 1));
-    // Card memory of nothing the host has, settled for a `BLT` say,
-    // leaves them too.
-    let end = rig.memory.len() as u32;
-    rig.card.settle(&mut rig.memory, Some((end - 4, end)));
-    assert_eq!(peek(&rig, next), second);
-    assert_eq!(log.borrow().read_backs, 1);
+    // A copy of it elsewhere leaves them, as does the read-back of
+    // another surface.
+    poke(&mut rig, at, &[0x33]);
+    let (to, all) = (texture_surface(), rect(0, 0, 32, 32));
+    let copied = rig.run(|w| command::encode::blt(w, &to, &all, &colour, &all, None));
+    assert_eq!(copied, 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (3, 1));
+    let settled = Some(crate::toadforce::gpu::range(&to));
+    rig.card.settle(&mut rig.memory, settled);
+    assert_eq!(log.borrow().read_backs, 2);
+    assert_eq!((peek(&rig, at), peek(&rig, next)), (0x1111_1133, second));
+    assert_eq!(log.borrow().read_backs, 2);
     // After a draw they are fetched again.
     assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
     peek(&rig, next);
-    assert_eq!(log.borrow().read_backs, 2);
+    assert_eq!(log.borrow().read_backs, 3);
 }
 
 /// The bytes of rows `first` to before `end` of the rig's target, the

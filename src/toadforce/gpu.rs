@@ -1478,8 +1478,12 @@ impl Gpu {
     /// `surface` is ahead on the host, which has one copy for it and
     /// its views: the list keeps the largest. Nothing of them is
     /// written: `push` came first. The host changed the copy, so card
-    /// memory has none of its rows any more.
+    /// memory has none of its rows any more, and what was fetched of it
+    /// is old.
     fn mark(&mut self, surface: Surface) {
+        let bytes = range(&surface);
+        let of = &mut self.fetched.get_mut().of;
+        of.retain(|s| !overlap(range(s), bytes));
         if let Some(a) = self.ahead.iter_mut().find(|a| within(&surface, &a.surface)) {
             a.back.clear();
             a.row_reads = 0;
@@ -1567,16 +1571,20 @@ impl Gpu {
 
     /// Before the host uses its copies: what the processor wrote of
     /// the surfaces that are ahead goes to them (`Host::write`). One
-    /// the host doesn't write is read back around what was written.
+    /// the host doesn't write is read back around what was written. The
+    /// host then changes the bytes `changed`: pixels fetched of them for
+    /// the program's reads go.
     #[inline]
-    fn push(&mut self, memory: &mut [u8]) {
+    fn push(&mut self, memory: &mut [u8], changed: &[(u32, u32)]) {
         if self.ahead.iter().any(|a| a.written.any) {
-            self.push_written(memory);
+            self.push_written(memory, changed);
         }
+        let of = &mut self.fetched.get_mut().of;
+        of.retain(|s| !changed.iter().any(|&c| overlap(range(s), c)));
     }
 
     #[cold]
-    fn push_written(&mut self, memory: &mut [u8]) {
+    fn push_written(&mut self, memory: &mut [u8], changed: &[(u32, u32)]) {
         let Gpu {
             host,
             ahead,
@@ -1613,10 +1621,12 @@ impl Gpu {
                 _ => false,
             };
             // The pixels fetched of it stay the host's with those written
-            // put in. Of a view of it that was fetched too, they go.
+            // put in, unless the host changes them next. Of a view of it
+            // that was fetched too, they go.
             let bytes = range(&a.surface);
-            of.retain(|s| wrote && *s == a.surface || !overlap(range(s), bytes));
-            if wrote && of.contains(&a.surface) {
+            let kept = wrote && !changed.iter().any(|&c| overlap(bytes, c));
+            of.retain(|s| kept && *s == a.surface || !overlap(range(s), bytes));
+            if of.contains(&a.surface) {
                 put_rects(&a.surface, rects.iter().flatten(), memory, pixels);
             }
             if wrote {
@@ -1658,10 +1668,10 @@ impl Gpu {
     /// that samples its bytes stays ahead, and the host fills the
     /// image from its copy.
     pub fn draw(&mut self, batch: &Batch, reads: &[(u32, u32)], memory: &mut [u8]) {
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
         let colour = batch.target.colour;
         let depth = batch.target.depth_surface();
+        let target = [range(&colour), depth.map_or((0, 0), |d| range(&d))];
+        self.push(memory, &target);
         let own = |s: &Surface| related(s, &colour) || depth.is_some_and(|d| related(s, &d));
         let drawn = |r: (u32, u32)| {
             overlap(r, range(&colour)) || depth.is_some_and(|d| overlap(r, range(&d)))
@@ -1707,8 +1717,7 @@ impl Gpu {
         if !self.attached() {
             return false;
         }
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
+        self.push(memory, &[range(&clear.surface)]);
         self.settle_others(&clear.surface, false, memory, Cause::Clear);
         let Some(host) = self.host.get_mut() else {
             return false;
@@ -1727,7 +1736,7 @@ impl Gpu {
     /// from its own copy (`Host::shows`). The frame's read-back of the
     /// picture (`take_presents`) is then left out.
     pub fn shows(&mut self, surface: &Surface, memory: &mut [u8]) -> bool {
-        self.push(memory);
+        self.push(memory, &[]);
         let shows = match self.host.get_mut() {
             Some(host) => host.shows(surface, &self.pages),
             None => false,
@@ -1756,8 +1765,7 @@ impl Gpu {
         if !self.ahead.iter().any(|a| fills(dst, &a.surface)) {
             return false;
         }
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
+        self.push(memory, &[range(dst)]);
         self.settle_others(dst, true, memory, Cause::Blit);
         let Some(host) = self.host.get_mut() else {
             return false;
@@ -1787,8 +1795,7 @@ impl Gpu {
         if !self.has_ahead(dst) && !self.has_ahead(src) {
             return false;
         }
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
+        self.push(memory, &[range(dst)]);
         self.settle_others(dst, true, memory, Cause::Blit);
         self.settle_others(src, true, memory, Cause::Blit);
         let Some(host) = self.host.get_mut() else {

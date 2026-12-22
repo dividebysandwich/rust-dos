@@ -985,7 +985,8 @@ directly, at the points where the software renderer would draw them
   the software renderer read the rows back into card memory first. A
   save state and the program's reads of it read nothing back into card
   memory, and the program's writes only where they write parts of
-  pixels or more than 1024 rectangles (see "Between the card and the
+  pixels or more than 1024 rectangles of a surface it didn't read
+  since the GPU last changed it (see "Between the card and the
   host renderer"). The host keeps a framebuffer for each pair of a
   target and its depth buffer, and asks the driver whether it is
   complete once, when it makes it. A driver that runs the commands on
