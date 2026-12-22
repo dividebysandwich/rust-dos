@@ -2055,14 +2055,15 @@ order.
   divides anyway. `exact` rounds every sum once to the precision the control
   word asks for (64, 53 or 24 bits of significand) as its rounding field
   says (to nearest, down, up or toward zero). DOS programs mostly run at 64
-  bits, Win32 programs at 53 (the C runtime sets it) or 24 (Direct3D), and
-  Quake's rasterizer at 24 bits chopped. `fast` saves host CPU in programs
-  that compute a lot with the FPU at 64 bits of precision, on both cores,
-  but isn't exact: sums can differ from a real machine's in the last bits,
-  they are always rounded to nearest at 53 bits whatever the control word
-  says, and FXCH keeps only the doubles of the registers it exchanges (a
-  value loaded as 80 bits loses its last bits there). Saved states load in
-  either mode. In both, products, quotients, square roots and the
+  bits, and so do 16-bit Windows programs that use WIN87EM.DLL, such as
+  Visual Basic 3's. Win32 programs run at 53 (the C runtime sets it) or 24
+  (Direct3D), and Quake's rasterizer at 24 bits chopped. `fast` saves host
+  CPU in programs that compute a lot with the FPU at 64 bits of precision,
+  on both cores, but isn't exact: sums can differ from a real machine's in
+  the last bits, they are always rounded to nearest at 53 bits whatever the
+  control word says, and FXCH keeps only the doubles of the registers it
+  exchanges (a value loaded as 80 bits loses its last bits there). Saved
+  states load in either mode. In both, products, quotients, square roots and the
   transcendental functions are the doubles', so they keep 53 bits of
   significand where a 387 keeps 64, rounded to nearest whatever the control
   word says, and the control word's precision field isn't used for them (a
