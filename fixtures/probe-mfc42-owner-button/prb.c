@@ -63,14 +63,18 @@ static INT_PTR CALLBACK fallback(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
   return !decline;
 }
 static void check(HWND h,char *name) {
-  DWORD answer;
-  char text[100];
+  DWORD answer,last,result;
+  char text[140];
   calls=notified=drawn=0;
   incoming=9999;
+  SetWindowLongA(h,DWL_MSGRESULT,61);
   SetLastError(4242);
   answer=SendMessageA(h,WM_DRAWITEM,id,(LPARAM)&dis);
-  wsprintfA(text,"%s return=%u notify=%u draw=%u fallback=%u in=%u last=%u",name,
-            answer,notified,drawn,calls,incoming,GetLastError());
+  last=GetLastError();
+  result=GetWindowLongA(h,DWL_MSGRESULT);
+  wsprintfA(text,"%s return=%u notify=%u draw=%u fallback=%u "
+            "in=%u last=%u result=%u",name,
+            answer,notified,drawn,calls,incoming,last,result);
   note(text);
 }
 static void direct(DWORD n,DWORD message,DWORD lp) {
@@ -106,6 +110,7 @@ static DWORD __fastcall modal_init(DWORD *self) {
   dis.hwndItem=child;
   dis.hDC=GetDC(child);
   if (!child || !dis.hDC) ExitProcess(15);
+  check(h,"modal-absent");
   __asm {
     lea ecx,button
     call ctor
@@ -121,7 +126,15 @@ static DWORD __fastcall modal_init(DWORD *self) {
     mov attached,eax
   }
   if (!attached) ExitProcess(16);
+  vt[44]=(DWORD)notify;
+  mode=0;
+  check(h,"modal-decline");
+  vt[44]=fn(4396);
   check(h,"modal");
+  i=table[12];
+  table[12]=(DWORD)get_map;
+  check(h,"modal-map");
+  table[12]=i;
   ReleaseDC(child,dis.hDC);
   __asm {
     lea ecx,button
@@ -217,7 +230,7 @@ static DWORD __fastcall init(DWORD *self) {
   decline=0;
   mode=1;
   // Match the owner-drawn button dispatch slots used by SIMSUI.
-  // Only the parent sends the notification to the button.
+  // The dialog sends the notification before the direct checks.
   vt[48]=(DWORD)draw;
   vt[44]=fn(4396);
   check(h,"button");

@@ -1,39 +1,44 @@
 C:\MFC42.DLL
 named button=0 window=0
 dialog notify=1
-unmapped return=1 notify=0 draw=0 fallback=0 in=9999 last=0
+unmapped return=1 notify=0 draw=0 fallback=0 in=9999 last=0 result=0
 fallback id=107 child=1
-replacement return=1 notify=0 draw=0 fallback=1 in=0 last=0
+replacement return=1 notify=0 draw=0 fallback=1 in=0 last=0 result=117
 base proc=1 notify=1
 fallback id=107 child=1
-window return=1 notify=0 draw=0 fallback=1 in=0 last=0
+window return=1 notify=0 draw=0 fallback=1 in=0 last=0 result=117
 notify self=1 id=107 same=1 result=0
 fallback id=107 child=1
-decline return=1 notify=1 draw=0 fallback=1 in=0 last=0
+decline return=1 notify=1 draw=0 fallback=1 in=0 last=0 result=117
 notify self=1 id=107 same=1 result=0
-accept return=1 notify=1 draw=0 fallback=0 in=0 last=0
+accept return=1 notify=1 draw=0 fallback=0 in=0 last=0 result=61
 notify self=1 id=107 same=1 result=0
-keep return=1 notify=1 draw=0 fallback=0 in=0 last=0
+keep return=1 notify=1 draw=0 fallback=0 in=0 last=0 result=61
 notify self=1 id=109 same=1 result=0
-different return=1 notify=1 draw=0 fallback=0 in=0 last=0
+different return=1 notify=1 draw=0 fallback=0 in=0 last=0 result=61
 fallback id=107 child=0
-sibling return=1 notify=0 draw=0 fallback=1 in=0 last=0
+sibling return=1 notify=0 draw=0 fallback=1 in=0 last=0 result=117
 notify self=1 id=107 same=1 result=0
 fallback id=107 child=1
-declines return=1 notify=1 draw=0 fallback=1 in=0 last=0
+declines return=1 notify=1 draw=0 fallback=1 in=0 last=0 result=117
 draw self=1 same=1 child=1 dc=1
-button return=1 notify=0 draw=1 fallback=0 in=0 last=0
+button return=1 notify=0 draw=1 fallback=0 in=0 last=0 result=61
 draw self=1 same=1 child=1 dc=1
-draw-keep return=1 notify=0 draw=1 fallback=0 in=0 last=0
+draw-keep return=1 notify=0 draw=1 fallback=0 in=0 last=0 result=61
 draw self=1 same=1 child=1 dc=1
 direct 4396 msg=43 return=1 result=83 draw=1 in=4242 last=732
 direct 4407 msg=43 return=0 result=83 draw=0 in=9999 last=4242
 direct 4396 msg=44 return=0 result=83 draw=0 in=9999 last=4242
 direct 4407 msg=44 return=0 result=83 draw=0 in=9999 last=4242
 parent
-mapped return=71 notify=0 draw=0 fallback=0 in=9999 last=0
+mapped return=71 notify=0 draw=0 fallback=0 in=9999 last=0 result=61
 notify self=1 id=107 same=1 result=0
-static return=1 notify=1 draw=0 fallback=0 in=0 last=0
+static return=1 notify=1 draw=0 fallback=0 in=0 last=0 result=61
+modal-absent return=1 notify=0 draw=0 fallback=0 in=9999 last=0 result=0
+notify self=1 id=107 same=1 result=0
+modal-decline return=1 notify=1 draw=0 fallback=0 in=0 last=0 result=0
 draw self=1 same=1 child=1 dc=1
-modal return=1 notify=0 draw=1 fallback=0 in=0 last=0
+modal return=1 notify=0 draw=1 fallback=0 in=0 last=0 result=61
+parent
+modal-map return=71 notify=0 draw=0 fallback=0 in=9999 last=0 result=61
 done

@@ -1110,22 +1110,12 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Leave WM_CLOSE to DefDlgProcA. It posts IDCANCEL after
     // pending commands, so the derived map can intercept it.
-    let draw = control_draw(cpu, msg, lp);
-    if msg != 0x111 && !draw {
+    if msg != 0x111 {
         return Some(0);
     }
-    let Some(vars) = task::running_vars(cpu, task::MFC42, |v| {
-        v.first() == Some(&MODAL)
-            && v.get(1)
-                .is_some_and(|obj| super::peek_32(cpu, obj.wrapping_add(32)) == Some(window))
-    }) else {
+    let Some(dlg) = modal_dialog(cpu, window) else {
         return Some(0);
     };
-    let dlg = vars[1];
-    if draw {
-        let vars = vec![MODAL_DRAW, dlg, msg, wp, lp, 0, window];
-        return task::start(cpu, task::MFC42, vars, 0);
-    }
 
     // The main thread exits with the wParam of the message it
     // pumped. A posted command and a button click differ here.
@@ -3220,6 +3210,30 @@ fn pre_translate_window(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+fn modal_dialog(cpu: &Cpu, window: u32) -> Option<u32> {
+    let vars = task::running_vars(cpu, task::MFC42, |v| {
+        v.first() == Some(&MODAL)
+            && v.get(1)
+                .is_some_and(|obj| super::peek_32(cpu, obj.wrapping_add(32)) == Some(window))
+    })?;
+    Some(vars[1])
+}
+
+// A modal CDialog handles the draw at its window procedure, before
+// DefDlgProc clears DWL_MSGRESULT. Keep the two results distinct.
+// See the seeded result in fixtures/probe-mfc42-owner-button.
+pub(super) fn modal_draw(cpu: &mut Cpu, proc: u32, args: &[u32]) -> Option<Option<u32>> {
+    let &[window, msg, wp, lp] = args else {
+        return None;
+    };
+    if proc == 0 || proc != address(cpu, "DialogProc") || !control_draw(cpu, msg, lp) {
+        return None;
+    }
+    let dlg = modal_dialog(cpu, window)?;
+    let vars = vec![MODAL_DRAW, dlg, msg, wp, lp, 0, window];
+    Some(task::start(cpu, task::MFC42, vars, 0))
+}
+
 // DRAWITEMSTRUCT starts with CtlType. Restrict reflection to the
 // measured control types. In particular a menu carries an HMENU
 // instead of a child HWND.
@@ -3336,20 +3350,16 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     )
 }
 
-// DialogProc runs inside DefDlgProc for a modal dialog. Set the
-// result there instead of recursively calling the window procedure.
-fn modal_draw_result(cpu: &mut Cpu, t: &Task, result: u32) -> Next {
-    let index = user32::window::DWL_MSGRESULT as u32;
-    let _ = user32::window::set_window_long(cpu, &[t.var(6), index, result]);
-    Next::Done(1)
-}
-
 // Give a replacement DWL_DLGPROC its normal side effects. MFC
 // returns TRUE even if that procedure sets a different result.
 fn unclaimed_draw(cpu: &mut Cpu, t: &Task) -> Next {
     super::set_last_error(cpu, 0);
     if t.var(0) == MODAL_DRAW {
-        return modal_draw_result(cpu, t, 1);
+        // The default modal procedure leaves a cleared message
+        // result on a miss. Calling DefDlgProc here would reenter.
+        let index = user32::window::DWL_MSGRESULT as u32;
+        let _ = user32::window::set_window_long(cpu, &[t.var(6), index, 0]);
+        return Next::Done(1);
     }
     Next::call(
         user32::address_of(cpu, "CallWindowProcA"),
@@ -3603,12 +3613,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (MAP_MESSAGE | MODAL_DRAW, 0) => member(cpu, obj, 12, &[], 1),
         (MAP_MESSAGE | MODAL_DRAW, 1) => mapped_message(cpu, t, value),
-        (MODAL_DRAW, 2) => modal_draw_result(cpu, t, value),
-        (MODAL_DRAW, 3) => modal_draw_result(cpu, t, 0),
-        (MAP_MESSAGE, 3) => Next::Done(0),
+        (MAP_MESSAGE | MODAL_DRAW, 3) => Next::Done(0),
         (MAP_MESSAGE | MODAL_DRAW, 4) if value == 0 => unclaimed_draw(cpu, t),
-        (MODAL_DRAW, 4) => modal_draw_result(cpu, t, 1),
-        (MAP_MESSAGE, 4 | 5) => Next::Done(1),
+        (MAP_MESSAGE | MODAL_DRAW, 4 | 5) => Next::Done(1),
         (DRAW_BUTTON, 0) => member(cpu, obj, 48, &[t.var(2)], 1),
         (DRAW_BUTTON, 1) => Next::Done(1),
         (FACTORY, 0) => Next::call(obj, &[], 1),

@@ -31,6 +31,12 @@ DC. It checks these cases in order.
 - A subclassed owner-drawn static gets the same child notification.
   A modal dialog forwards the draw to its subclassed button too.
 
+Before each send the helper sets DWL_MSGRESULT to 61. A handled
+draw leaves it at 61, even for an explicit parent method returning
+71. A missing or declining child with the stock procedure leaves
+zero. Both modal and modeless dialogs return one in this case.
+The modeless replacement leaves 117 even if it returns FALSE.
+
 The different-ID case uses 109 in wParam, 111 in the structure and
 107 on the actual button. The override gets 109. Pointing hwndItem
 at the unmapped sibling sends the request to the dialog procedure.
