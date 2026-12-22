@@ -15,18 +15,18 @@ use super::{
     resource_lookup, state,
 };
 
-const WINDOW_PROC: u32 = 71;
-const WND_COMMAND: u32 = 73;
-const WND_NOTIFY: u32 = 74;
-const ON_NOTIFY: u32 = 75;
-const SUBCLASS: u32 = 76;
-const HOOKED: u32 = 77;
-const DEFAULT: u32 = 78;
-const TEARDOWN: u32 = 79;
-const END_DIALOG: u32 = 80;
-const LEAVE_LOOP: u32 = 81;
-const TOOL_HIT: u32 = 82;
-pub(super) const KINDS: std::ops::RangeInclusive<u32> = 71..=82;
+const WINDOW_PROC: u32 = 91;
+const WND_COMMAND: u32 = 92;
+const WND_NOTIFY: u32 = 93;
+const ON_NOTIFY: u32 = 94;
+const SUBCLASS: u32 = 95;
+const HOOKED: u32 = 96;
+const DEFAULT: u32 = 97;
+const TEARDOWN: u32 = 98;
+const END_DIALOG: u32 = 99;
+const LEAVE_LOOP: u32 = 100;
+const TOOL_HIT: u32 = 101;
+pub(super) const KINDS: std::ops::RangeInclusive<u32> = 91..=101;
 
 const PRE_SUBCLASS: u32 = 22;
 const PRE_CREATE: u32 = 25;

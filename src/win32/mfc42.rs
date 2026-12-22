@@ -3867,7 +3867,7 @@ const MODELESS: u32 = 55;
 const DRAW_BUTTON: u32 = 56;
 const MODAL_DRAW: u32 = 57;
 const REFLECTED: u32 = 68;
-const WND_MSG: u32 = 72;
+const WND_MSG: u32 = 90;
 
 /// The last variable of the ATTACHED task of WM_INITDIALOG: whether the
 /// dialog has no place yet, and then the message's result.
@@ -3938,7 +3938,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (58..=64 | messages::CHILD_MESSAGE | messages::CHILD_HEADER, _) => {
             messages::step(cpu, t, value)
         }
-        (kind, _) if kind != WND_MSG && windows::KINDS.contains(&kind) => {
+        (kind, _) if windows::KINDS.contains(&kind) => {
             windows::step(cpu, t, value)
         }
         (APP_EXIT, 0) => Next::call(user32::address_of(cpu, "SendMessageA"), &t.vars[1..5], 1),
