@@ -99,16 +99,17 @@ Viewports:
   - GetTransform, local or not, of the camera or a frame under it, or with
     the camera as the reference, and GetPosition
   - Transform and InverseTransform of the camera or a frame under it
-  - AddChild and DeleteChild of the camera or a frame under it, AddChild
-    to the camera, and the release of its parent
+  - AddChild of the camera, to the camera and to a frame under it,
+    DeleteChild of the camera and of a frame under it, and the release
+    of its parent
   - Tick, and Render of the camera's scene
 
   CreateFrame, AddVisual and AddLight on the camera don't, nor do
   SetCamera, SetFront, ForceUpdate, Render of another scene, a move of
   the parent, or a read of the parent or of a frame beside it.
-- When a frame's own place is brought up to date and has changed, the
-  frames under it follow. So a camera that didn't move itself sees its
-  parent's last move but one.
+- When a parent that moved is brought up to date, a camera right under it
+  follows. So a camera that didn't move itself sees its parent's last
+  move but one. rust-dos moves everything under the parent along.
 - Transform with a camera whose axes are collapsed sees the scene as from
   the scene's origin. InverseTransform gives the camera's place.
 

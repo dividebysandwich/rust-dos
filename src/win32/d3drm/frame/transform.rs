@@ -206,6 +206,7 @@ pub(super) fn refresh(cpu: &mut Cpu, base: u32) {
         if scene::place(cpu, top).unwrap_or(IDENTITY) == matrix {
             continue;
         }
+        let mut places = Vec::new();
         let mut under = vec![top];
         let mut done = std::collections::HashSet::new();
         while let Some(node) = under.pop() {
@@ -215,8 +216,15 @@ pub(super) fn refresh(cpu: &mut Cpu, base: u32) {
             let Some(matrix) = world(cpu, node) else {
                 return;
             };
-            scene::set_place(cpu, node, matrix);
+            places.push((node, matrix));
             under.extend(super::children(cpu, node));
+        }
+        // The call runs again after a missing page, and has to find the
+        // old places then.
+        if !cpu.bus.guest_faulted() {
+            for (node, matrix) in places {
+                scene::set_place(cpu, node, matrix);
+            }
         }
         return;
     }
@@ -258,7 +266,7 @@ pub(crate) fn point<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     Some(0)
 }
 
-fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
+pub(super) fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
     let mut chain = Vec::new();
     let mut seen = std::collections::HashSet::new();
     loop {

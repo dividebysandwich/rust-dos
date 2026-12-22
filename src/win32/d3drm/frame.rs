@@ -313,12 +313,18 @@ pub(super) fn reach(cpu: &mut Cpu, given: &[u32]) -> bool {
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
         pending.extend(super::scene::visuals(cpu, node));
-        pending.extend(children(cpu, node));
+        // A child that stays needs its place in the scene, and so does
+        // what is under it (`transform::detach`).
+        for child in children(cpu, node) {
+            pending.push(child);
+            hold_tree(cpu, child);
+        }
         // One that the program released too often leaves its parent's
         // list.
         let parent = cpu.bus.guest_read_32(node + PARENT);
         if parent != 0 && hold(cpu, parent) {
             children(cpu, parent);
+            transform::world(cpu, parent);
         }
     }
     let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
@@ -328,6 +334,18 @@ pub(super) fn reach(cpu: &mut Cpu, given: &[u32]) -> bool {
     }
     super::light::reach(cpu);
     !cpu.bus.guest_faulted()
+}
+
+/// Bring in the blocks and matrices of a frame and all under it.
+fn hold_tree(cpu: &mut Cpu, base: u32) {
+    let mut under = vec![base];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = under.pop() {
+        if seen.insert(node) && hold(cpu, node) {
+            transform::reach(cpu, node);
+            under.extend(children(cpu, node));
+        }
+    }
 }
 
 /// Bring in the whole block of a frame or a light, so that it can be
