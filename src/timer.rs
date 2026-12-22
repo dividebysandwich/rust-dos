@@ -12,6 +12,7 @@
 
 use crate::autospeed::{AutoSpeed, Backlog};
 use crate::bus::Bus;
+use crate::soundguard::SoundGuard;
 use crate::video::crt::CrtTiming;
 use std::time::Duration;
 use web_time::Instant;
@@ -23,6 +24,9 @@ const FRAME: Duration = Duration::from_micros(16_667);
 /// How far emulated time may fall behind the wall clock before the backlog
 /// is dropped rather than caught up.
 pub(crate) const MAX_LAG: Duration = Duration::from_millis(50);
+/// The emulated time a program can lose to `SoundGuard` before the host has
+/// time to spare again. Grom's load, the longest seen, takes 0.6 s of it.
+pub const MOST_OWED: Duration = Duration::from_secs(1);
 /// A backlog of this much is one gap: running frames, it is dropped at
 /// `MAX_LAG`. The frontend stopped (a page in the background, a window
 /// being dragged, the host asleep), which says nothing of whether the host
@@ -839,6 +843,9 @@ pub struct Pacer {
     /// catches it up or drops it: part of how far behind the wall clock
     /// the frame left the machine, but neither lag nor time lost.
     blocked: Duration,
+    /// The emulated time the program lost to `SoundGuard`, less the time
+    /// the host has had to spare since (`owe`).
+    owed: Duration,
     /// Whether the frames run by the wall clock (`batch_end`). A frontend
     /// that runs them at its own pace (libretro) drops nothing, so that
     /// `lost_ns` says nothing and the host estimate is all there is.
@@ -892,6 +899,7 @@ impl Pacer {
             ran: false,
             backlog: Backlog::default(),
             blocked: Duration::ZERO,
+            owed: Duration::ZERO,
             wall_paced: false,
             anchor_wall: now,
             anchor_ticks: 0,
@@ -998,6 +1006,23 @@ impl Pacer {
     /// system busy all the host has (`auto_busy_os`).
     pub fn set_busy_os(&mut self, on: bool) {
         self.auto.set_busy_os(on);
+    }
+
+    /// Watch the batch that starts at `now`, so that the machine's sound
+    /// keeps up with the wall clock (`SoundGuard`): at `Auto`, whose speed
+    /// is the emulator's to pick, while there is sound to keep going.
+    pub fn sound_guard(&self, cpu: &mut crate::cpu::Cpu, now: Instant) -> Option<SoundGuard> {
+        let CpuSpeed::Auto(_) = self.speed else {
+            return None;
+        };
+        if self.fast_forward || self.unpaced.is_some() || !cpu.bus.audio_feed.sounding() {
+            return None;
+        }
+        if self.owed >= MOST_OWED {
+            return None;
+        }
+        let least = self.auto.least_paced(cpu.pm_latched);
+        Some(SoundGuard::new(&mut cpu.bus, now, least))
     }
 
     /// `end_frame` for `cpu`'s machine. `Auto` takes its CPU model, whose
@@ -1248,6 +1273,34 @@ impl Pacer {
         clock.icount_at(target)
     }
 
+    /// The batch's program lost `held` to its `SoundGuard`. `Auto` isn't
+    /// told: what a load loses says nothing of the speed after it, and
+    /// counted as lag it set a limit that kept Grom's level at 105,000
+    /// cycles/ms, with 31 frames a second instead of 59. A speed over what
+    /// the host runs goes on losing time, though, with no backlog to show
+    /// it, so past `MOST_OWED` there is no guard, and `Auto` sees the host
+    /// fall behind.
+    pub fn owe(&mut self, held: Duration) {
+        self.owed += held;
+    }
+
+    /// The emulated time whose sound comes before the frame loop next waits:
+    /// the rest of the batch that runs to instruction `end`, or what the
+    /// batch after it catches up with the wall clock at `now`. A backlog
+    /// that batch drops brings no sound.
+    pub fn sound_due(&self, clock: &Clock, end: u64, now: Instant) -> Duration {
+        if !self.wall_paced || self.fast_forward || self.unpaced.is_some() {
+            return Duration::ZERO;
+        }
+        let emulated = clock.now_ticks();
+        let wall =
+            self.anchor_ticks + duration_to_ticks(now.saturating_duration_since(self.anchor_wall));
+        let behind = ticks_to_duration(wall.saturating_sub(emulated));
+        let caught_up = if behind > MAX_LAG { Duration::ZERO } else { behind };
+        let rest = ticks_to_duration(clock.ticks_at(end).saturating_sub(emulated));
+        caught_up.max(rest)
+    }
+
     /// Like `batch_end`, but on to where the display (`refresh`'s) next
     /// starts a picture after the wall clock, past the vertical retrace that
     /// latched its Start Address, noting when that is due on the wall
@@ -1343,6 +1396,8 @@ impl Pacer {
         self.last_ns = ns;
         let frame_ns = self.period.as_nanos() as f64;
         let waited = std::mem::take(&mut self.waited);
+        let spare = self.period.saturating_sub(exec + overhead);
+        self.owed = self.owed.saturating_sub(spare);
         let ideal_of = |ns_per_instr: f64, overhead_ns: f64, per_run: f64| {
             let budget_ns = (frame_ns * MAX_BUSY_SHARE - overhead_ns).max(frame_ns * 0.1);
             budget_ns / ns_per_instr / (frame_ns / 1_000_000.0) * per_run
@@ -2858,6 +2913,56 @@ mod tests {
         crate::hostio::add(ms(500));
         assert_eq!(fixed.leave_out_blocked(&mut cpu, ms(510)), ms(510));
         assert_eq!(cpu.bus.host_blocked, crate::hostio::Kept::default());
+    }
+
+    /// The sound about to come is what the next batch catches up, and none
+    /// for a backlog that it drops. In the middle of a batch the rest of it
+    /// comes whatever the backlog.
+    #[test]
+    fn the_sound_due_is_what_the_next_batch_catches_up() {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, start);
+        let mut clock = Clock::new(3000);
+        let ms = Duration::from_millis;
+        assert_eq!(
+            pacer.sound_due(&clock, 0, start + ms(20)),
+            Duration::ZERO,
+            "nothing paces the frames by the wall clock yet"
+        );
+        clock.icount = pacer.batch_end(&clock, start + ms(10));
+        let due = |at, end| pacer.sound_due(&clock, end, start + ms(at)).as_millis();
+        let now = clock.icount;
+        assert!((29..=30).contains(&due(40, now)));
+        assert_eq!(due(5, now), 0, "ahead of the wall clock");
+        assert_eq!(due(200, now), 0, "a backlog that is dropped");
+        assert!((11..=12).contains(&due(200, now + 12 * 3000)));
+    }
+
+    /// A speed over what the host runs isn't hidden for long: once the
+    /// program lost `MOST_OWED` the batches run without a guard, until the
+    /// host had time to spare.
+    #[test]
+    fn the_guard_stands_aside_for_a_speed_the_host_never_runs() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let now = Instant::now();
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, now);
+        assert!(pacer.sound_guard(&mut cpu, now).is_none(), "no sound yet");
+        cpu.bus.audio_feed.silent = 0;
+        assert!(pacer.sound_guard(&mut cpu, now).is_some());
+        // Slowed by a third in every frame, on a host with none to spare.
+        let ms = Duration::from_millis;
+        let frame = |pacer: &mut Pacer, bus: &Bus, exec| {
+            pacer.end_frame(bus, false, 100_000, exec, Duration::ZERO)
+        };
+        for _ in 0..200 {
+            pacer.owe(ms(6));
+            frame(&mut pacer, &cpu.bus, ms(17));
+        }
+        assert!(pacer.sound_guard(&mut cpu, now).is_none());
+        for _ in 0..60 {
+            frame(&mut pacer, &cpu.bus, ms(5));
+        }
+        assert!(pacer.sound_guard(&mut cpu, now).is_some());
     }
 
     /// A frame blocked a second drops its backlog, as any frame that far

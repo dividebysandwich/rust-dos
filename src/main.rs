@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use crate::audio::pump_audio;
+use crate::audio::{pump_audio, pump_early};
 use crate::config::Settings;
 use crate::config_ui::osd::Osd;
 use crate::config_ui::hotkey_help::HelpPause;
@@ -2544,23 +2544,51 @@ fn main() -> Result<ExitCode, String> {
                     }
                 });
             }
-        } else if achievements.checking() && !waiting {
+        } else if !waiting {
+            // The batch runs a millisecond of emulated time at a time, and
+            // hands over its sound in between when it takes the host long.
             // A game's achievements are checked every 1/60 s of emulated
             // time, as in the emulators the sets are made with, fast
             // forwarding or not: the batch runs to each check. The frame
             // still ends at the emulated time it was to end at if the speed
             // drops in it (`Bus::end_work_boost`), as a batch does.
+            let checking = achievements.checking();
+            let early = cpu.bus.audio_device.is_some() && !cpu.bus.mixer.fast_forward && !cpu.bus.mixer.unpaced;
             let mut speed = cpu.bus.clock.cycles_per_ms();
             let end_ticks = cpu.bus.clock.ticks_at(batch_end);
             let mut batch_end = batch_end;
+            let mut guard = early.then(|| pacer.sound_guard(&mut cpu, batch_start)).flatten();
+            if cpu.bus.clock.cycles_per_ms() != speed {
+                speed = cpu.bus.clock.cycles_per_ms();
+                batch_end = cpu.bus.clock.icount_at(end_ticks);
+            }
             loop {
-                cpu.bus.start_batch(batch_end.min(cpu.bus.clock.icount_at(next_check)));
+                let mut end = batch_end;
+                if early {
+                    end = end.min(cpu.bus.clock.icount + cpu.bus.clock.cycles_per_ms() as u64);
+                }
+                if checking {
+                    cpu.bus.start_batch(end.min(cpu.bus.clock.icount_at(next_check)));
+                } else {
+                    cpu.bus.go_on_batch(end);
+                }
                 let reason = exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
                 let now = cpu.bus.clock.now_ticks();
-                if now >= next_check {
+                if checking && now >= next_check {
                     achievements.do_frame(cpu.bus.ram(), cpu.bus.boot.is_some());
                     let frame = timer::frame_ticks();
                     next_check = if next_check + frame <= now { now + frame } else { next_check + frame };
+                }
+                let going_on = reason == exec::StopReason::BatchEnd && now < end_ticks;
+                let now = std::time::Instant::now();
+                if early && going_on && cpu.bus.audio_feed.early_due(now) {
+                    cpu.bus.host_frames.lap(Phase::Cpu);
+                    cpu.bus.audio_feed.due = pacer.sound_due(&cpu.bus.clock, batch_end, now);
+                    pump_early(&mut cpu.bus);
+                    if let Some(guard) = &mut guard {
+                        guard.look(&mut cpu.bus, now);
+                    }
+                    cpu.bus.host_frames.lap(Phase::Other);
                 }
                 if cpu.bus.clock.cycles_per_ms() != speed {
                     speed = cpu.bus.clock.cycles_per_ms();
@@ -2569,6 +2597,9 @@ fn main() -> Result<ExitCode, String> {
                 if reason != exec::StopReason::BatchEnd || cpu.bus.clock.icount >= batch_end {
                     break;
                 }
+            }
+            if let Some(guard) = guard {
+                pacer.owe(guard.finish(&mut cpu.bus, std::time::Instant::now()));
             }
         } else {
             exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
@@ -2934,6 +2965,7 @@ fn main() -> Result<ExitCode, String> {
         // Update Audio
         cpu.bus.host_frames.lap(Phase::Other);
         profile::set_host(Zone::AudioPump);
+        cpu.bus.audio_feed.due = pacer.sound_due(&cpu.bus.clock, cpu.bus.clock.icount, std::time::Instant::now());
         let samples = pump_audio(&mut cpu.bus, waiting);
         profile::set_host(Zone::Frontend);
         if let Some(wav) = &mut sound_recording

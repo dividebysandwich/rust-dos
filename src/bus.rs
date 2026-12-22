@@ -1937,6 +1937,12 @@ impl Bus {
         self.refresh_irq();
     }
 
+    /// Go on with the batch `start_batch` started, until instruction `end`.
+    pub fn go_on_batch(&mut self, end: u64) {
+        self.clock.set_batch_end(end);
+        self.clock.schedule(self.next_event());
+    }
+
     /// Recompute when the next timer event is due, after a device's own
     /// time for one changed outside `service_timers` (the built-in
     /// Windows's multimedia timers and sound device).
@@ -1967,6 +1973,17 @@ impl Bus {
         let Some(speed) = self.activity.work_return.take() else {
             return;
         };
+        // A batch slowed down for the sound (`SoundGuard`) goes back to this
+        // speed after it.
+        if let Some(from) = &mut self.audio_feed.held.from
+            && speed < *from
+        {
+            *from = speed;
+            if speed >= self.clock.cycles_per_ms() {
+                self.activity.work_cuts += 1;
+                return;
+            }
+        }
         if speed >= self.clock.cycles_per_ms() {
             return;
         }

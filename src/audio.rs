@@ -165,6 +165,24 @@ pub struct Feed {
     /// whether the last pump found it dry.
     playing: bool,
     dry: bool,
+    /// Of `extra`, what the count of the stalls gives (`GROWTH_MS`). The
+    /// rest is for the length of one, and goes sooner.
+    steps: usize,
+    /// When the last pump was, and the frames it left queued.
+    left: Option<(web_time::Instant, usize)>,
+    /// The emulated time that the machine is about to catch up with the
+    /// wall clock (`Pacer::sound_due`), whose sound comes at once: what a
+    /// queue found dry doesn't need silence for.
+    pub due: std::time::Duration,
+    /// The sound handed over in the middle of the frame (`pump_early`),
+    /// for the frame's `pump_audio` to return.
+    early: Vec<i16>,
+    /// The last pump left less than its target queued.
+    pub low: bool,
+    /// The frames of silence since the machine last made a sound.
+    pub(crate) silent: usize,
+    /// The batches slowed down so that their sound comes in time.
+    pub held: crate::soundguard::Held,
 }
 
 /// After a pump that finds the queue dry, the queue is kept this much
@@ -182,6 +200,27 @@ pub struct Feed {
 const GROWTH_MS: usize = 10;
 const MOST_GROWTH_MS: usize = 60;
 const CALM_SECONDS: usize = 60;
+/// The queue also grows at once by what it was short of to last the stall
+/// that ran it dry. The stalls of a load come within seconds of each other
+/// and are about as long: Grom's first level starts with frames of 50 to
+/// 100 ms, and at 10 ms more after each, its first dialogue had two or three
+/// gaps before the queue lasted one (#4986). That part goes after
+/// `QUICK_CALM_SECONDS` for each `SHRINK_MS`, so the longer latency of one
+/// stall is over within about a minute.
+const QUICK_CALM_SECONDS: usize = 10;
+/// The least sound a pump that found the queue dry leaves in it, silence
+/// included: with less, a machine that runs slower than the wall clock for
+/// a while would gap at every pump.
+const DRY_LEAST_MS: usize = 20;
+/// How long after the last pump a batch hands over its sound so far
+/// (`pump_early`). Chosen: a third of the default queue, and longer than
+/// the frames of a host that keeps up take.
+const EARLY_AFTER: std::time::Duration = std::time::Duration::from_millis(10);
+/// How far the queue may stand above its target before the oldest sound is
+/// dropped: two frames, and the emulated time that a batch catches up at
+/// most after a slow frame (`timer::MAX_LAG`), whose sound the listener
+/// hasn't heard yet. The resampling takes 5 ms a second of it out.
+const MOST_ABOVE_MS: usize = 33 + crate::timer::MAX_LAG.as_millis() as usize;
 /// More than `STEER_FROM_MS`: a smaller step leaves the queue inside the
 /// band `steer` lets be, and its latency stays where it was.
 const SHRINK_MS: usize = 10;
@@ -201,6 +240,13 @@ impl Default for Feed {
             calm: 0,
             playing: false,
             dry: false,
+            steps: 0,
+            left: None,
+            due: std::time::Duration::ZERO,
+            early: Vec::new(),
+            low: false,
+            silent: usize::MAX,
+            held: Default::default(),
         }
     }
 }
@@ -211,19 +257,32 @@ impl Feed {
         self.extra
     }
 
+    /// Whether the machine made a sound in the last second.
+    pub fn sounding(&self) -> bool {
+        self.silent < crate::opl::RATE as usize
+    }
+
+    /// Whether the last pump was `EARLY_AFTER` or longer before `now`, so
+    /// that a batch still running should hand over its sound so far.
+    pub fn early_due(&self, now: web_time::Instant) -> bool {
+        self.left
+            .is_some_and(|(at, _)| now.saturating_duration_since(at) >= EARLY_AFTER)
+    }
+
     /// The device started over with an empty queue, as a new block size
     /// opens it again: its first pump finds it dry with no stall of the
     /// host, as after a wait.
     pub fn restart(&mut self) {
         self.playing = false;
         self.dry = false;
+        self.left = None;
     }
 
     /// A pump found `queued` frames waiting and brought `frames` of
     /// sound, `idle` while the machine waits. The queue grows at the
-    /// first dry pump of a stretch after the device played sound, and
-    /// shrinks after a calm minute.
-    fn looked(&mut self, queued: usize, frames: usize, idle: bool, rate: usize) {
+    /// first dry pump of a stretch after the device played sound, by
+    /// `GROWTH_MS` and the frames it was `short` of, and shrinks when calm.
+    fn looked(&mut self, queued: usize, frames: usize, idle: bool, rate: usize, short: usize) {
         if idle {
             // The device may run out while nothing runs: no stall of the
             // host, and the next sound starts it again.
@@ -233,7 +292,9 @@ impl Feed {
         if queued == 0 {
             if self.playing && !self.dry {
                 let most = rate * MOST_GROWTH_MS / 1000;
-                self.extra = (self.extra + rate * GROWTH_MS / 1000).min(most);
+                let step = rate * GROWTH_MS / 1000;
+                self.steps = (self.steps + step).min(most);
+                self.extra = (self.extra + step + short).min(most);
             }
             self.dry = true;
             self.calm = 0;
@@ -242,9 +303,16 @@ impl Feed {
         self.playing = true;
         self.dry = false;
         self.calm += frames;
-        if self.calm >= rate * CALM_SECONDS {
+        let shrunk = self.extra.saturating_sub(rate * SHRINK_MS / 1000);
+        if self.extra > self.steps {
+            if self.calm >= rate * QUICK_CALM_SECONDS {
+                self.calm = 0;
+                self.extra = shrunk.max(self.steps);
+            }
+        } else if self.calm >= rate * CALM_SECONDS {
             self.calm = 0;
-            self.extra = self.extra.saturating_sub(rate * SHRINK_MS / 1000);
+            self.extra = shrunk;
+            self.steps = shrunk;
         }
     }
 
@@ -311,6 +379,25 @@ impl Feed {
 /// which the mute leaves alone. `Bus::audio_underruns` counts the calls that
 /// find the queue empty, and `Bus::host_frames` what happened around them.
 pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
+    let samples = pump(bus, idle, false);
+    let mut early = std::mem::take(&mut bus.audio_feed.early);
+    if early.is_empty() {
+        return samples;
+    }
+    early.extend(samples);
+    early
+}
+
+/// Hand over the sound of the frame so far, in the middle of a batch that
+/// takes the host long: the device would otherwise wait for the whole
+/// batch. The frame's `pump_audio` hands over the rest and returns both.
+pub fn pump_early(bus: &mut Bus) {
+    let samples = pump(bus, false, true);
+    bus.audio_feed.early.extend(samples);
+}
+
+/// `pump_audio`, or `pump_early` when `early`: the samples handed over.
+fn pump(bus: &mut Bus, idle: bool, early: bool) -> Vec<i16> {
     bus.host_frames.set_idle(idle);
     bus.audio_catch_up();
     let samples: Vec<i16> = bus.audio_out.drain(..).collect();
@@ -331,24 +418,34 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         };
         let played = preview.as_deref().unwrap_or(&samples);
         let frames = played.len() / 2;
-        feed.looked(queued, frames, idle, rate);
+        // How much longer the time since the last pump was than the sound
+        // it left.
+        let short = feed.left.take().map_or(0, |(at, after)| {
+            let played = at.elapsed().as_secs_f64() * rate as f64;
+            (played as usize).saturating_sub(after)
+        });
+        feed.looked(queued, frames, idle, rate, short);
         let target = device.target_frames() + feed.extra;
-        // Run dry: silence up to the target. A queue that is low but still
-        // playing gets none, as silence there would be a gap: the sound
-        // coming now keeps it going, and the sound of a slow frame comes
-        // with the frame after it, when emulated time catches up.
+        // Run dry: silence up to the target, less the sound that is about
+        // to come as emulated time catches up. Silence in its place would
+        // make the gap longer, and leave no room in the queue for it. A
+        // queue that is low but still playing gets none, as silence there
+        // would be a gap: the sound coming now keeps it going, and the
+        // sound of a slow frame comes with the frame after it.
         let mut pad = 0;
         if queued == 0 && preview.is_none() {
-            pad = target - queued;
+            let due = (feed.due.as_secs_f64() * rate as f64) as usize;
+            let least = (rate * DRY_LEAST_MS / 1000).min(target);
+            pad = target.saturating_sub(due).max(least.saturating_sub(frames));
             if !idle {
                 bus.audio_underruns += 1;
             }
         }
-        // More than two frames' sound beyond the target, as after a slow
-        // frame: the oldest is too late, and goes, down to a frame's. The
-        // sound rather than silence fills the queue back up.
+        // More sound beyond the target than a slow frame leaves: the oldest
+        // is too late, and goes, down to a frame's. The sound rather than
+        // silence fills the queue back up.
         let mut drop = 0;
-        if queued + pad + frames > target + rate / 30 {
+        if queued + pad + frames > target + rate * MOST_ABOVE_MS / 1000 {
             let keep = (target + frames.min(rate / 60)).saturating_sub(queued);
             drop = frames - frames.min(keep);
             pad = keep - (frames - drop);
@@ -356,8 +453,10 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         if pad > 0 || drop > 0 {
             feed.level = None;
             feed.stop_drifting();
-        } else {
-            feed.steer(queued, target, rate);
+        } else if !early {
+            // The level the sound of whole frames comes at.
+            let handed = feed.early.len() / 2;
+            feed.steer(queued.saturating_sub(handed), target, rate);
         }
         let mut out = vec![0; pad * 2];
         feed.resample(&played[drop * 2..], &mut out);
@@ -385,6 +484,12 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
             emulated_ns: bus.clock.now_ns(),
             dropped: skipped,
         };
+        feed.low = !idle && pump.after < target;
+        feed.silent = match peak {
+            0 => feed.silent.saturating_add(samples.len() / 2),
+            _ => 0,
+        };
+        feed.left = (!idle).then_some((now, pump.after));
         bus.host_frames.pump_at(pump, now);
         if let Some(line) = bus.host_frames.log_line(bus.audio_underruns, rate as u32, now) {
             bus.log_string(&line);
@@ -717,5 +822,98 @@ mod tests {
             pump(&mut bus, &device, 735, 735);
         }
         near(&device, 1400);
+    }
+
+    /// A stall 40 ms longer than the sound queued grows the queue by that
+    /// and a step at once, so the next one as long leaves no gap. All but
+    /// the step goes within a minute of calm.
+    #[test]
+    fn the_queue_grows_by_what_a_stall_was_longer_and_soon_gives_it_back() {
+        let ms = |ms: usize| 44_100 * ms / 1000;
+        let mut feed = Feed::default();
+        feed.looked(1000, 735, false, 44_100, 0);
+        feed.looked(0, 735, false, 44_100, ms(40));
+        assert_eq!(feed.extra_frames(), ms(10) + ms(40));
+        // Never more than the most, however long the stall was.
+        feed.looked(1000, 735, false, 44_100, 0);
+        feed.looked(0, 735, false, 44_100, ms(900));
+        assert_eq!(feed.extra_frames(), ms(60));
+        for _ in 0..QUICK_CALM_SECONDS * 60 {
+            feed.looked(1000, 735, false, 44_100, 0);
+        }
+        assert_eq!(feed.extra_frames(), ms(50));
+        for _ in 0..3 * QUICK_CALM_SECONDS * 60 {
+            feed.looked(1000, 735, false, 44_100, 0);
+        }
+        assert_eq!(feed.extra_frames(), ms(20), "the two steps stay longer");
+        for _ in 0..QUICK_CALM_SECONDS * 60 {
+            feed.looked(1000, 735, false, 44_100, 0);
+        }
+        assert_eq!(feed.extra_frames(), ms(20));
+    }
+
+    /// A device run dry by a stall gets silence only for the sound that
+    /// emulated time doesn't bring at once as it catches up. A full queue of
+    /// silence before it made the gap 50 ms longer and left no room for the
+    /// sound, which was dropped: the talk of Grom's first level lost
+    /// syllables after each gap (#4986).
+    #[test]
+    fn a_dry_queue_leaves_room_for_the_sound_about_to_come() {
+        let ms = |ms: usize| 44_100 * ms / 1000;
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let device = std::rc::Rc::new(std::cell::RefCell::new(Device {
+            queued: 0,
+            target: ms(30),
+            played: Vec::new(),
+        }));
+        bus.audio_device = Some(Box::new(device.clone()));
+        pump(&mut bus, &device, 735, 0);
+        pump(&mut bus, &device, 735, 735);
+        // The host stands still until the device has played all it had.
+        bus.audio_feed.due = std::time::Duration::from_millis(40);
+        device.borrow_mut().played.clear();
+        pump(&mut bus, &device, 735, 10_000);
+        let silence = device.borrow().played.iter().filter(|&&s| s == 0).count() / 2;
+        assert_eq!(silence, ms(20) - 735, "up to 20 ms with the frame's own");
+        // The 40 ms come with the frame after it, and all of them play.
+        bus.audio_feed.due = std::time::Duration::ZERO;
+        pump(&mut bus, &device, 735 + ms(40), 735);
+        assert_eq!(bus.host_frames.drops(), (0, 0));
+        let sound = device.borrow().played.iter().filter(|&&s| s == 100).count() / 2;
+        // The resampling may stretch it by 0.5%.
+        assert!(sound.abs_diff(2 * 735 + ms(40)) <= 13, "{sound}");
+    }
+
+    /// Sound handed over in the middle of a slow frame reaches the device
+    /// at once, and the recorder and the stream get the frame's whole, once
+    /// and in order.
+    #[test]
+    fn sound_handed_over_early_is_recorded_whole_and_in_order() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::<i16>::new()));
+        let hook = heard.clone();
+        bus.audio_hook = Some(Box::new(move |s: &[i16]| hook.borrow_mut().extend(s)));
+        let device = std::rc::Rc::new(std::cell::RefCell::new(Device {
+            queued: 0,
+            target: 1400,
+            played: Vec::new(),
+        }));
+        bus.audio_device = Some(Box::new(device.clone()));
+        pump(&mut bus, &device, 735, 0);
+        heard.borrow_mut().clear();
+        device.borrow_mut().played.clear();
+        // The frame's sound finds the queue at its target.
+        device.borrow_mut().queued = 1400;
+        bus.audio_out.extend([1, 2, 3, 4]);
+        pump_early(&mut bus);
+        assert_eq!(device.borrow().played, [1, 2, 3, 4]);
+        bus.audio_out.extend([5, 6]);
+        pump_early(&mut bus);
+        bus.audio_out.extend([7, 8]);
+        assert_eq!(pump_audio(&mut bus, false), [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(*heard.borrow(), [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(device.borrow().played, [1, 2, 3, 4, 5, 6, 7, 8]);
+        bus.audio_out.extend([9, 10]);
+        assert_eq!(pump_audio(&mut bus, false), [9, 10], "the next frame's alone");
     }
 }

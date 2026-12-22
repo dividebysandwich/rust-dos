@@ -69,6 +69,10 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
         // after a slow frame, and how much they dropped.
         "drops": host.drops().0,
         "dropped_ms": queue_ms(host.drops().1 as usize),
+        // The batches `soundguard` slowed down for their sound to come in
+        // time, and the emulated time the program lost to it.
+        "held_batches": cpu.bus.audio_feed.held.batches,
+        "held_ms": cpu.bus.audio_feed.held.time.as_millis() as u64,
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),
