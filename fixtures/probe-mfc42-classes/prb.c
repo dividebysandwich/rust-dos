@@ -132,8 +132,10 @@ static void factories(void)
 
 static DWORD back_eip, back_esp, back_ebp;
 
+static DWORD at;
 static LONG WINAPI fault(EXCEPTION_POINTERS *ep)
 {
+    at = ep->ExceptionRecord->ExceptionInformation[1];
     ep->ContextRecord->Eip = back_eip;
     ep->ContextRecord->Esp = back_esp;
     ep->ContextRecord->Ebp = back_ebp;
@@ -174,6 +176,29 @@ static void where(char *name, DWORD *object)
     line("%s", out);
 }
 
+/* A new object's fields from 4 to 28, in memory that held 12345678h. */
+static void unset(DWORD *object, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        object[i] = 0x12345678;
+}
+static void fields(char *name, DWORD *object)
+{
+    char out[200];
+    int i;
+    wsprintfA(out, " %s's fields:", name);
+    for (i = 1; i < 8; i++) {
+        if (object[i] == 0x12345678)
+            lstrcatA(out, " kept");
+        else if (object[i] == call0(1168, 0))
+            lstrcatA(out, " state");
+        else
+            wsprintfA(out + lstrlenA(out), object[i] < 0x10000 ? " %x" : " ptr", object[i]);
+    }
+    line("%s", out);
+}
+
 /* The words of a map: each as a small number, -1, or a pointer. */
 static void words(char *what, DWORD *p, int n)
 {
@@ -190,13 +215,16 @@ static void maps(void *self)
     static WORD ords[] = {2976, 3081, 2985, 3262, 3136};
     static char *names[] = {"command", "dispatch", "connection", "interface", "event sink"};
     static int size[] = {2, 4, 2, 2, 3};
-    int i, depth;
+    int i, k, depth;
     line("maps: the base, the entries and the rest; then the first entries");
     for (i = 0; i < 5; i++) {
         DWORD *map = (DWORD *)call0(ords[i], self);
         line(" %s: map=%d again the same=%d", names[i], !!map, P(map) == call0(ords[i], self));
         for (depth = 0; map && depth < 4; depth++) {
             words("map", map, size[i]);
+            for (k = 2; k < size[i]; k++)
+                if (map[k])
+                    words("at it", (DWORD *)map[k], 1);
             if (map[1] >= 0x10000)
                 words("entries", (DWORD *)map[1], i == 4 ? 10 : 8);
             if (i == 3 && map[1] >= 0x10000) {
@@ -230,16 +258,40 @@ static DWORD __fastcall destroy(void *self)
     return 1;
 }
 
+static DWORD __stdcall no_thread(void *param)
+{
+    return 0;
+}
+/* CWnd and CWinThread objects that MFC makes itself. */
+static void own_objects(void)
+{
+    static WORD orders[] = {6377, 6378, 6379, 6380};
+    DWORD argv[6];
+    char name[20];
+    int i;
+    fields("CWnd::FromHandle", (DWORD *)call1(2864, 0, GetDesktopWindow()));
+    for (i = 0; i < 4; i++) {
+        wsprintfA(name, "%d", orders[i]);
+        fields(name, (DWORD *)fn(orders[i]));
+    }
+    for (i = 0; i < 6; i++)
+        argv[i] = 0;
+    argv[0] = P(no_thread);
+    argv[4] = CREATE_SUSPENDED;
+    fields("AfxBeginThread", (DWORD *)invoke(fn(1105), 0, 6, argv));
+}
+
 static void targets(void)
 {
     static DWORD object[64], table[64];
     DWORD id[4], out, i, self[64];
     void *wnd;
     line("CCmdTarget's methods");
+    unset(object, 16);
     call0(290, object);
     where("CCmdTarget", object);
     maps(object);
-    line(" fields: %x %x %x %x %x %x", object[1], object[2], object[3], object[4], object[5], object[6]);
+    fields("CCmdTarget", object);
     line(" IsInvokeAllowed(1)=%u (0)=%u (-4)=%u", call1(4080, object, 1), call1(4080, object, 0),
          call1(4080, object, -4));
     for (i = 0; i < 4; i++)
@@ -265,22 +317,26 @@ static void targets(void)
 
     line("CWnd's methods");
     wnd = self;
+    unset(self, 16);
     call0(567, wnd);
+    fields("CWnd", self);
     where("CWnd", wnd);
     /* The ambient properties of an ActiveX control's container, with no
-       site. A property that needs the site faults. */
+       site, and twice with one that is all zeros. */
     SetUnhandledExceptionFilter(fault);
-    for (i = 0; i < 18; i++) {
-        int property = i < 16 ? -701 - (int)i : (int)i - 16;
+    for (i = 0; i < 20; i++) {
+        static DWORD zeros[128];
+        int property = i < 16 ? -701 - (int)i : (int)i % 2;
         DWORD argv[3];
         id[0] = id[1] = id[2] = id[3] = 0x11111111;
-        argv[0] = 0;
+        argv[0] = i < 18 ? 0 : P(zeros);
         argv[1] = property;
         argv[2] = P(id);
         if (guarded(fn(4353), wnd, 3, argv, &out))
             line(" OnAmbientProperty(%d)=%u type=%x value=%x", property, out, id[0], id[2]);
         else
-            line(" OnAmbientProperty(%d) needs a site", property);
+            line(" OnAmbientProperty(%d)%s reads %s%x", property, i < 18 ? "" : " with zeros",
+                 at - P(zeros) < sizeof zeros ? "zeros+" : "", at - P(zeros) < sizeof zeros ? at - P(zeros) : at);
     }
     line(" SetOccDialogInfo=%u", call1(6055, wnd, id));
     for (i = 0; i < 64; i++)
@@ -304,7 +360,9 @@ static void targets(void)
     self[8] = 0;
 
     line("CDialog's methods");
+    unset(self, 24);
     call2(324, self, 101, 0);
+    fields("CDialog", self);
     where("CDialog", self);
     for (i = 0; i < 60; i++)
         if (fn(2446) && ((DWORD *)self[0])[i] == fn(2446))
@@ -316,6 +374,34 @@ static void targets(void)
         if (self[i] == 0x12345678)
             line(" kept at %u", i * 4);
     where("CWinApp", app);
+    own_objects();
+}
+
+/* ReportError (5651) with a class's own GetErrorMessage and DoMessageBox. */
+static DWORD __fastcall own_message(void *self, DWORD edx, char *text, DWORD size, DWORD *help)
+{
+    line("  GetErrorMessage sees last error %d", GetLastError());
+    return 0;
+}
+static DWORD __stdcall own_box(char *text, DWORD type, DWORD help)
+{
+    line("  box, empty text=%d", !*text);
+    return 1;
+}
+static void last_error(void)
+{
+    static DWORD error[8], table[8], ids[] = {0, 101, 0xF108};
+    int i;
+    line("CException::ReportError");
+    call0(350, error);
+    for (i = 0; i < 8; i++)
+        table[i] = ((DWORD *)error[0])[i < 7 ? i : 0];
+    table[5] = P(own_message);
+    error[0] = P(table);
+    for (i = 0; i < 3; i++) {
+        SetLastError(4242);
+        call2(5651, error, 0, ids[i]);
+    }
 }
 
 static DWORD __fastcall instance(void *self)
@@ -323,6 +409,7 @@ static DWORD __fastcall instance(void *self)
     classes();
     factories();
     targets();
+    last_error();
     line("done");
     ExitProcess(0);
     return FALSE;
@@ -355,10 +442,13 @@ void start(void)
     if (!mfc)
         ExitProcess(1);
     version();
+    unset(app, 49);
     call1(561, app, 0);
+    fields("CWinApp", app);
     for (i = 0; i < 41; i++)
         methods[i] = ((DWORD *)app[0])[i];
     methods[22] = P(instance);
+    methods[37] = P(own_box);
     app[0] = P(methods);
     main_fn = (void *)fn(1576);
     main_fn(GetModuleHandleA(0), 0, "", SW_SHOW);

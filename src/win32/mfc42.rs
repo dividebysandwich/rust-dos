@@ -201,6 +201,9 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     for (i, handle) in order.into_iter().enumerate() {
         let object = stubs::var_address(index(), 1 + i);
         process.memory.write_32(bus, object, table)?;
+        for (offset, field) in targets::fields() {
+            process.memory.write_32(bus, object + offset, field)?;
+        }
         process.memory.write_32(bus, object + 32, handle)?;
     }
     // A derived dialog can import the map directly, without calling
@@ -1165,6 +1168,7 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     targets::fill(cpu, table, targets::METHODS);
     put(cpu, this, table);
     put(cpu, s + 4, this);
+    targets::init_fields(cpu, this);
     put(cpu, this.wrapping_add(32), 0);
     Some(this)
 }
@@ -1230,6 +1234,7 @@ fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn init_window(cpu: &mut Cpu, this: u32) {
     cpu.bus.guest_fill(this, 64, 0);
+    targets::init_fields(cpu, this);
     let table = window_table(cpu);
     let class = address(cpu, "CWnd_GetRuntimeClass");
     put(cpu, table, class);
@@ -2289,6 +2294,7 @@ fn event_release(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn begin_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = msvcrt::heap_alloc(cpu, 108)?;
     cpu.bus.guest_fill(obj, 108, 0);
+    targets::init_fields(cpu, obj);
     put(cpu, obj + 40, 1);
     put(cpu, obj + 80, args[1]);
     put(cpu, obj + 84, args[0]);
@@ -2922,6 +2928,7 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
             put(cpu, obj + 8, handle);
         }
     } else {
+        targets::init_fields(cpu, obj);
         let table = window_table(cpu);
         put(cpu, obj, table);
         put(cpu, obj + 32, handle);

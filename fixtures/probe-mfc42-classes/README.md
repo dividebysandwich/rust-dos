@@ -1,9 +1,9 @@
 # MFC42's class descriptors and CCmdTarget's methods for OLE
 
 Combat Flight Simulator (WWII Europe Series) derives its windows and
-documents from MFC42's classes. Its tables name CCmdTarget's virtual
-methods for OLE by ordinal, and it asks the runtime classes of the
-controls and the GDI objects. The built-in MFC42 had neither.
+documents from MFC42's classes. Its import table names CCmdTarget's
+virtual methods for OLE and the runtime classes of the controls and the
+GDI objects by ordinal. The built-in MFC42 had neither.
 
 `prb.c` runs inside `AfxWinMain`, in InitInstance, and logs:
 
@@ -15,8 +15,14 @@ controls and the GDI objects. The built-in MFC42 had neither.
   virtual table that hold each function ("2976@13" is ordinal 2976 in
   slot 13);
 - the five maps, and what each of the other methods returns;
+- the fields that the constructors of CCmdTarget, CWnd, CDialog and
+  CWinApp set, in memory that held a pattern before, and those of the
+  objects that CWnd::FromHandle and AfxBeginThread return and of
+  CWnd::wndTop and its like (6377 to 6380);
 - what OnFinalRelease (4622, 4627) calls, with a table whose destructor,
-  PostNcDestroy and DestroyWindow are the probe's own.
+  PostNcDestroy and DestroyWindow are the probe's own;
+- the last error that a class's own GetErrorMessage sees when
+  CException::ReportError (5651) calls it.
 
 `results-win98se.txt` is from the system's MFC42 6.00.8447 and
 `results-421.txt` from the 4.21.7022 that the game installs, both on
@@ -36,6 +42,8 @@ Windows 98 SE in 86Box.
   The first word is 0, and in the interface and connection maps the
   second is -1, as are the second and seventh in the dispatch and event
   sink maps, and the ninth and tenth in the event sink map.
+- The dispatch map's third and fourth word and the event sink map's third
+  point at words that are -1. In 4.21 the dispatch map's fourth word is 0.
 - IsInvokeAllowed and OnCreateAggregates return 1. GetDispatchIID,
   GetTypeInfoCount, GetTypeLibCache, GetInterfaceHook,
   GetExtraConnectionPoints and GetConnectionHook return 0, and
@@ -46,16 +54,24 @@ Windows 98 SE in 86Box.
   PostNcDestroy (slot 43) without one.
 - CWnd::SetOccDialogInfo returns 0. CDialog's keeps its argument at
   offset 92 and returns 1.
-- CWnd::OnAmbientProperty reads the control's site first, and faults
-  without one, whatever the property. The built-in MFC42 has no ActiveX
-  controls and so makes no site: there the method returns FALSE.
-- CCmdTarget's constructor sets one reference at offset 4, and 1 at
-  offset 20. The fields at 8, 12, 16 (the IDispatch) and 24 are 0. The
-  probe doesn't log the one at 28.
+- CWnd::OnAmbientProperty faults without the control's site, and with one
+  that is all zeros, whatever the property. The log's address, FFFFFFFFh,
+  doesn't tell what it reads. The built-in MFC42 has no ActiveX controls
+  and so makes no site: there the method returns FALSE. Its arguments are
+  those of `CWnd::OnAmbientProperty` in Microsoft's MFC reference.
+- CCmdTarget's constructor sets one reference at offset 4, 1 at offset 20
+  and the module state (1168) at offset 28. The fields at 8, 12, 16 (the
+  IDispatch) and 24 are 0. CWnd's, CDialog's and CWinApp's do the same,
+  and the objects that MFC makes itself have the same fields. Only those
+  of 6377 to 6380 have another pointer at 28, which isn't the state that
+  1168 returns.
+- GetErrorMessage sees the last error that the program had when it called
+  ReportError, with the string ID 0 and with others.
 
 6.00 and 4.21 differ in which slots share a function (6.00 has one
-function for all that return 0 with the same arguments), and in the
-words after the end of a list, which aren't part of it.
+function for all that return 0 with the same arguments), in the dispatch
+map's fourth word, and in the words after the end of a list, which aren't
+part of it.
 
 ## What the built-in Windows does differently
 
@@ -65,7 +81,11 @@ words after the end of a list, which aren't part of it.
   in 6.00.
 - The words after the end of a list are others.
 - OnAmbientProperty returns 0 and leaves the value, where Windows faults
-  without a site.
+  without a site and with one of zeros.
+- The built-in has one module state, so 6377 to 6380 have it too.
+- Slot 1 of the stock tables is empty, so the last release of a CCmdTarget
+  or CWinApp that has no destructor of its own does nothing. The probe
+  doesn't log this.
 - PostNcDestroy (5241) is in slot 43 only. Slot 22, which has the same
   function in Windows, is empty.
 

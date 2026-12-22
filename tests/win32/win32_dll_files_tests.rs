@@ -2773,7 +2773,7 @@ fn mfc42_command_targets_answer_for_a_class_without_ole() {
         a.mov(edx, dword_ptr(edx))?;
         a.cmp(dword_ptr(edx), 0x20400)?;
         check(a, false, 6)?;
-        // GetDispatchMap: only the end, which the property's offset marks.
+        // GetDispatchMap: only the end, whose seventh word is -1.
         mfc42_call(a, l, 3081, target, &[])?;
         a.mov(edx, dword_ptr(eax + 4))?;
         a.cmp(dword_ptr(edx + 24), -1)?;
@@ -2842,6 +2842,40 @@ fn mfc42_last_release_calls_the_class_own_methods() {
         mfc42_call(a, l, 4627, window, &[])
     });
     assert_eq!(run("mfc42_release", None, &[], exe), 0x7F);
+}
+
+/// CCmdTarget's fields are the same in each class that derives from it:
+/// one reference, 1 at 20 and the module state at 28. The third word of a
+/// dispatch map points at -1 (fixtures/probe-mfc42-classes).
+#[test]
+fn mfc42_constructors_set_the_command_targets_fields() {
+    let exe = mfc42_program(|a, l| {
+        let (target, window) = (l.at(0x100), l.at(0x180));
+        let (dialog, app) = (l.at(0x200), l.at(0x300));
+        mfc42_call(a, l, 290, target, &[])?;
+        mfc42_call(a, l, 567, window, &[])?;
+        mfc42_call(a, l, 324, dialog, &[1, 0])?;
+        mfc42_call(a, l, 561, app, &[0])?;
+        mfc42_call(a, l, 1168, 0, &[])?;
+        for (bit, object) in [target, window, dialog, app].into_iter().enumerate() {
+            a.mov(ecx, dword_ptr(object + 28))?;
+            a.xor(ecx, eax)?;
+            for field in [4, 20] {
+                a.mov(edx, dword_ptr(object + field))?;
+                a.xor(edx, 1)?;
+                a.or(ecx, edx)?;
+            }
+            a.push(eax)?;
+            a.test(ecx, ecx)?;
+            check(a, false, bit as u32)?;
+            a.pop(eax)?;
+        }
+        mfc42_call(a, l, 3081, target, &[])?;
+        a.mov(edx, dword_ptr(eax + 8))?;
+        a.cmp(dword_ptr(edx), -1)?;
+        check(a, false, 4)
+    });
+    assert_eq!(run("mfc42_fields", None, &[], exe), 31);
 }
 
 /// The last release doesn't touch the object after its destructor, which

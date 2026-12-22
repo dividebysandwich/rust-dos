@@ -5,7 +5,7 @@
 
 use super::super::Process;
 use super::super::task::{self, Next, Task};
-use super::{Cpu, address, get, hwnd, index, member, put, stubs};
+use super::{Cpu, address, get, hwnd, index, member, put, state, stubs};
 use crate::bus::Bus;
 
 pub(super) const FINAL: u32 = 74;
@@ -32,21 +32,21 @@ const DISPATCH_PART: u32 = 0x40;
 /// The end of the interface and connection maps: no ID, and the offset -1.
 const PART_END: u32 = 0x48;
 const IID: u32 = 0x50;
-/// Zeros: the end of the command map, and a count of none.
+/// Zeros: the end of the command map.
 const NONE: u32 = 0x60;
 /// The end of the dispatch and event sink maps, up to ten words: the
 /// member's ID and the property's offset are -1, as are the event sink's
-/// two control IDs after them, and the rest is 0. The offset is what ends
-/// the list, so zeros alone wouldn't.
+/// two control IDs after them, and the rest is 0.
 const MEMBER_END: u32 = 0x70;
-pub(super) const MAPS_SIZE: u32 = 0xA0;
+/// The words that the dispatch map's third and fourth word and the event
+/// sink map's third point at, which are -1.
+const POINTED_AT: u32 = 0xA0;
+pub(super) const MAPS_SIZE: u32 = 0xAC;
 
 const IID_IDISPATCH: [u32; 4] = [0x0002_0400, 0, 0xC0, 0x4600_0000];
 
 /// Where CCmdTarget keeps its IDispatch.
 const DISPATCH_OFFSET: u32 = 16;
-/// CCmdTarget's field after it, which its constructor sets to 1.
-const AFTER_DISPATCH: u32 = 20;
 
 /// CCmdTarget's virtual methods and their slots, but for OnCmdMsg and
 /// GetMessageMap, which each class's table sets.
@@ -82,8 +82,7 @@ pub(super) const WINDOW_METHODS: &[(u32, &str)] = &[
 
 /// CWnd's own: slot 45, which answers 1 and where CDialog has another
 /// function.
-pub(super) const WINDOW_ONLY_METHODS: &[(u32, &str)] =
-    &[(45, "CCmdTarget_OnCreateAggregates")];
+pub(super) const WINDOW_ONLY_METHODS: &[(u32, &str)] = &[(45, "CCmdTarget_OnCreateAggregates")];
 
 fn maps() -> u32 {
     stubs::var_address(index(), MAPS)
@@ -106,15 +105,15 @@ pub(super) fn init_maps(bus: &mut Bus, process: &mut Process, end: u32) -> Optio
         (COMMAND + 4, none),
         (DISPATCH, end),
         (DISPATCH + 4, at + MEMBER_END),
-        (DISPATCH + 8, none),
-        (DISPATCH + 12, none),
+        (DISPATCH + 8, at + POINTED_AT),
+        (DISPATCH + 12, at + POINTED_AT + 4),
         (CONNECTION, end),
         (CONNECTION + 4, at + PART_END),
         (INTERFACE, end),
         (INTERFACE + 4, at + DISPATCH_PART),
         (EVENT_SINK, end),
         (EVENT_SINK + 4, at + MEMBER_END),
-        (EVENT_SINK + 8, none),
+        (EVENT_SINK + 8, at + POINTED_AT + 8),
         (DISPATCH_PART, at + IID),
         (DISPATCH_PART + 4, DISPATCH_OFFSET),
         (PART_END + 4, u32::MAX),
@@ -122,6 +121,9 @@ pub(super) fn init_maps(bus: &mut Bus, process: &mut Process, end: u32) -> Optio
         (MEMBER_END + 24, u32::MAX),
         (MEMBER_END + 32, u32::MAX),
         (MEMBER_END + 36, u32::MAX),
+        (POINTED_AT, u32::MAX),
+        (POINTED_AT + 4, u32::MAX),
+        (POINTED_AT + 8, u32::MAX),
     ];
     for (offset, word) in words {
         process.memory.write_32(bus, at + offset, word)?;
@@ -134,8 +136,26 @@ pub(super) fn init_maps(bus: &mut Bus, process: &mut Process, end: u32) -> Optio
     Some(())
 }
 
-// CCmdTarget(): one reference, no IDispatch yet, and 1 in the field after
-// its place.
+/// CCmdTarget's fields and their offsets in a new object: one reference,
+/// two that are 0, no IDispatch yet, one that is 1, one that is 0 and the
+/// module state.
+pub(super) fn fields() -> [(u32, u32); 7] {
+    [
+        (4, 1),
+        (8, 0),
+        (12, 0),
+        (16, 0),
+        (20, 1),
+        (24, 0),
+        (28, state()),
+    ]
+}
+pub(super) fn init_fields(cpu: &mut Cpu, obj: u32) {
+    for (offset, field) in fields() {
+        put(cpu, obj.wrapping_add(offset), field);
+    }
+}
+
 pub(super) fn construct(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = stubs::var_address(index(), TABLE);
@@ -146,10 +166,8 @@ pub(super) fn construct(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         (12, "DialogTargetMap"),
     ];
     fill(cpu, table, &own);
-    cpu.bus.guest_fill(obj, 32, 0);
     put(cpu, obj, table);
-    put(cpu, obj.wrapping_add(4), 1);
-    put(cpu, obj.wrapping_add(AFTER_DISPATCH), 1);
+    init_fields(cpu, obj);
     Some(obj)
 }
 
@@ -220,8 +238,8 @@ pub(super) fn set_dialog_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// OnAmbientProperty(site, property, value) answers for the container of
 /// an ActiveX control, which the built-in MFC42 doesn't have, so no site
-/// exists that a caller could pass: it says that it has no value. Without
-/// a site the function of Windows 98 SE faults.
+/// exists that a caller could pass: it says that it has no value. The
+/// function of Windows 98 SE faults without a site.
 pub(super) fn ambient_property(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }

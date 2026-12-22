@@ -1,4 +1,5 @@
 version 4.21.0.7022
+ CWinApp's fields: 1 0 0 0 1 0 state
 GetRuntimeClass
  3571 [CBitmap] is 1792=1 size=8 schema=ffff factory=0 linked=0 bases CGdiObject CObject
  3573 [CBrush] is 1794=1 size=8 schema=ffff factory=0 linked=0 bases CGdiObject CObject
@@ -30,6 +31,7 @@ maps: the base, the entries and the rest; then the first entries
   entries 0 0 0 0 ptr 6 ptr 32
  dispatch: map=1 again the same=1
   map ptr ptr ptr 0
+  at it -1
   entries 0 -1 0 0 0 0 -1 0
  connection: map=1 again the same=1
   map ptr ptr
@@ -40,8 +42,9 @@ maps: the base, the entries and the rest; then the first entries
   interface 20400-0-c0-46000000 at 10
  event sink: map=1 again the same=1
   map ptr ptr ptr
+  at it -1
   entries 0 -1 0 0 0 0 -1 0 -1 -1
- fields: 1 0 0 0 1 0
+ CCmdTarget's fields: 1 0 0 0 1 0 state
  IsInvokeAllowed(1)=1 (0)=1 (-4)=1
  GetDispatchIID=0 id=11111111
  GetTypeInfoCount=0
@@ -54,25 +57,28 @@ maps: the base, the entries and the rest; then the first entries
  OnFinalRelease
   destructor called, flags=1
 CWnd's methods
+ CWnd's fields: 1 0 0 0 1 0 state
  CWnd: 2976@13 2982@21 2985@15 3079@8 3081@14 3136@17 3147@20 3259@19 3262@16 3825@9 3830@11 3831@10 4080@7 4353@39 4465@18 4627@6 6055@47
- OnAmbientProperty(-701) needs a site
- OnAmbientProperty(-702) needs a site
- OnAmbientProperty(-703) needs a site
- OnAmbientProperty(-704) needs a site
- OnAmbientProperty(-705) needs a site
- OnAmbientProperty(-706) needs a site
- OnAmbientProperty(-707) needs a site
- OnAmbientProperty(-708) needs a site
- OnAmbientProperty(-709) needs a site
- OnAmbientProperty(-710) needs a site
- OnAmbientProperty(-711) needs a site
- OnAmbientProperty(-712) needs a site
- OnAmbientProperty(-713) needs a site
- OnAmbientProperty(-714) needs a site
- OnAmbientProperty(-715) needs a site
- OnAmbientProperty(-716) needs a site
- OnAmbientProperty(0) needs a site
- OnAmbientProperty(1) needs a site
+ OnAmbientProperty(-701) reads ffffffff
+ OnAmbientProperty(-702) reads ffffffff
+ OnAmbientProperty(-703) reads ffffffff
+ OnAmbientProperty(-704) reads ffffffff
+ OnAmbientProperty(-705) reads ffffffff
+ OnAmbientProperty(-706) reads ffffffff
+ OnAmbientProperty(-707) reads ffffffff
+ OnAmbientProperty(-708) reads ffffffff
+ OnAmbientProperty(-709) reads ffffffff
+ OnAmbientProperty(-710) reads ffffffff
+ OnAmbientProperty(-711) reads ffffffff
+ OnAmbientProperty(-712) reads ffffffff
+ OnAmbientProperty(-713) reads ffffffff
+ OnAmbientProperty(-714) reads ffffffff
+ OnAmbientProperty(-715) reads ffffffff
+ OnAmbientProperty(-716) reads ffffffff
+ OnAmbientProperty(0) reads ffffffff
+ OnAmbientProperty(1) reads ffffffff
+ OnAmbientProperty(0) with zeros reads ffffffff
+ OnAmbientProperty(1) with zeros reads ffffffff
  SetOccDialogInfo=0
  DestroyWindow at 24
  PostNcDestroy at 43
@@ -81,10 +87,24 @@ CWnd's methods
  OnFinalRelease with a window
   DestroyWindow called
 CDialog's methods
+ CDialog's fields: 1 0 0 0 1 0 state
  CDialog: 2976@13 2982@21 2985@15 3079@8 3081@14 3136@17 3147@20 3259@19 3262@16 3825@9 3830@11 3831@10 4080@7 4353@39 4465@18 4627@6 6052@47
  DestroyWindow at 24
   fields from 64 101 101 0 0 0 0 0 0
  SetOccDialogInfo=1
  kept at 92
  CWinApp: 2976@13 2982@21 2985@15 3079@8 3081@14 3136@17 3147@20 3259@19 3262@16 3825@9 3830@11 3831@10 4080@7 4465@18 4622@6
+ CWnd::FromHandle's fields: 1 0 0 0 1 0 state
+ 6377's fields: 1 0 0 0 1 0 ptr
+ 6378's fields: 1 0 0 0 1 0 ptr
+ 6379's fields: 1 0 0 0 1 0 ptr
+ 6380's fields: 1 0 0 0 1 0 ptr
+ AfxBeginThread's fields: 1 0 0 0 1 0 state
+CException::ReportError
+  GetErrorMessage sees last error 4242
+  box, empty text=0
+  GetErrorMessage sees last error 4242
+  box, empty text=1
+  GetErrorMessage sees last error 4242
+  box, empty text=0
 done

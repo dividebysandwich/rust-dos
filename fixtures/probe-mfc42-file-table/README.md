@@ -64,9 +64,8 @@ a CWinApp, where 4.21 faults.
   message is empty. An exception without one passes the string of the
   ID, whole at 700 characters, and an empty text for an absent one. ID 0
   gives a general text. The type is passed on as it is, and the answer
-  is returned. The last error isn't in the log: that GetErrorMessage
-  still sees the program's own is inferred from the message coming
-  before the string.
+  is returned. GetErrorMessage sees the program's last error
+  (`fixtures/probe-mfc42-classes`).
 - **The box's owner** without a main window is the thread's active
   window. A window that owns that one is disabled too while the box is
   up, and both are enabled after it. A window that isn't related stays

@@ -8947,5 +8947,5 @@ CRichEditCtrl_class 40
 CScrollBar_class 40
 CSpinButtonCtrl_class 40
 CStatic_class 40
-TargetMaps 160
+TargetMaps 172
 CCmdTargetTable 88
