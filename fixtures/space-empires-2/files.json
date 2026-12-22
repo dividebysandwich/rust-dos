@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "GRID.VBX": "cfb06ae03e2e648392cffb47dc5a4f5c",
+   "MSAFINX.DLL": "cdaa94a978f68adaf4be4da537b165e8",
+   "PICCLIP.VBX": "d51cb6360a1cead4801fc85c1afb146d",
+   "SPACEMP2.EXE": "a469091bad34ac2ea04bfd74fc974535",
+   "SPIN.VBX": "8c8b439f01ff6784934eb35103e8c7c5",
+   "THREED.VBX": "541b09b701202b9f82a027a0c2761717",
+   "VBRUN300.DLL": "bb0aed1e9fe364777e8146a82908eb92",
+   "VSVBX.VBX": "376d775c330bce02a3c3f77fd248a843"
+  }
+ }
+}

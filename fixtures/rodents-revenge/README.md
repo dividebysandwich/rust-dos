@@ -51,3 +51,13 @@ On Windows with `d6bc4bae339354a426f13062d2b89395383a298f`:
 | 25000 | 25000000016 | 1791604 | `e532941abf3696824195cb20445a2cf0` | `97e81c130ae1a5c9ab04fac1577def93` |
 | 28000 | 28000000016 | 2067073 | `9ed639a9a25a7445a1ad6b64fa36e9cd` | `97e81c130ae1a5c9ab04fac1577def93` |
 | 35000 | 35000000016 | 2589881 | `3afb308a33ae5bdda05f5302ab8afe15` | `97e81c130ae1a5c9ab04fac1577def93` |
+
+With `1d9d6227ca40c281bd188b9104cc3ecc3e569111`, whose `__fpMath` rounds for `Int` (#4988), New Game puts the
+cat in another place, as the number the game draws for it is rounded down.
+The pictures until 23 s are the same:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 25000 | 25000000016 | 1767256 | `f856ccef921dbae28c666316783b9eb1` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 28000 | 28000000016 | 2027867 | `4570aed2ddeb7783747602014f526ed4` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 35000 | 35000000016 | 2459258 | `e859494b2cdea9f63d1a6b4fddd08aaa` | `97e81c130ae1a5c9ab04fac1577def93` |
