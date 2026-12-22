@@ -1597,6 +1597,7 @@ struct Merge {
     synced: i32,
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     osfxsr_checked: bool,
     /// Set where `to` is translated: where its code starts, and the
     /// counts, cached registers and flags there.
@@ -1682,10 +1683,12 @@ struct Gen<'a> {
     /// Whether an FPU instruction of the block has checked CR0's EM and TS,
     /// which don't change within it, and the registers ST(i) (bit i) known
     /// not to be empty where the code being generated runs: those an
-    /// `FpuGuard` checked or the block pushed. A handler's call forgets
-    /// them (it may be an FPU instruction's).
+    /// `FpuGuard` checked or the block pushed. In `fpu_doubles`, those known
+    /// to hold a double and no more (`known_doubles`). A handler's call
+    /// forgets them (it may be an FPU instruction's).
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     /// Whether an SSE instruction of the block has checked CR4's OSFXSR,
     /// which doesn't change within it.
     osfxsr_checked: bool,
@@ -1780,6 +1783,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         loaded_segs: 0,
         fpu_cr0_checked: false,
         fpu_known: 0,
+        fpu_doubles: 0,
         osfxsr_checked: false,
     };
     g.prologue();
@@ -1805,6 +1809,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.check_next_page();
                 g.fallback(ix as i32);
                 g.fpu_known = 0;
+                g.fpu_doubles = 0;
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
@@ -1855,6 +1860,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         g.settle_ram();
                     }
                     g.uop(uop);
+                    g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
@@ -3330,26 +3336,31 @@ impl Gen<'_> {
                 // as the handlers' `double_to_single_bits` does: cvtsd2ss
                 // rounds to nearest, and where that went the other way
                 // than the rounding, the next single toward it.
+                if self.fpu_doubles & 1 == 0 {
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; test WORD [rbx + FPU_CONTROL], 0xC00
+                        ; jnz >single_regs
+                        ; movq rax, Rx(x.0)
+                        ; test eax, 0x0FFF_FFFF
+                        ; jnz >single_inline
+                        ; single_regs:
+                        ; mov eax, DWORD [rbx + FPU_TOP]
+                        ; cmp BYTE [rbx + rax + FPU_STALE], 0
+                        ; jne >single_inline
+                        ; shl eax, 4
+                        ; test WORD [rbx + rax + FPU_X80], 0x7FF
+                        ; jz >single_inline
+                    );
+                    self.fpu_op(5 << 13, None);
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; mov Rd(r(t)), eax
+                        ; jmp >single_done
+                    );
+                }
                 dynasm!(self.ops
                     ; .arch x64
-                    ; test WORD [rbx + FPU_CONTROL], 0xC00
-                    ; jnz >single_regs
-                    ; movq rax, Rx(x.0)
-                    ; test eax, 0x0FFF_FFFF
-                    ; jnz >single_inline
-                    ; single_regs:
-                    ; mov eax, DWORD [rbx + FPU_TOP]
-                    ; cmp BYTE [rbx + rax + FPU_STALE], 0
-                    ; jne >single_inline
-                    ; shl eax, 4
-                    ; test WORD [rbx + rax + FPU_X80], 0x7FF
-                    ; jz >single_inline
-                );
-                self.fpu_op(5 << 13, None);
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; mov Rd(r(t)), eax
-                    ; jmp >single_done
                     ; single_inline:
                     ; cvtsd2ss xmm2, Rx(x.0)
                     ; movd Rd(r(t)), xmm2
@@ -4179,6 +4190,9 @@ impl Gen<'_> {
     /// holds and one of the registers in `regs` isn't stale and has
     /// significand bits below a double's 53.
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
+        if regs & !self.fpu_doubles == 0 {
+            return;
+        }
         let at = self.ops.new_dynamic_label();
         match when {
             Precise::Directed => {
@@ -4244,6 +4258,10 @@ impl Gen<'_> {
     /// of EDX that says the doubles are equal: only where it is set, but
     /// also for a format the FPU doesn't take. EDX stays.
     fn fpu_beyond_double(&mut self, regs: u8, equal: Option<i32>, at: DynamicLabel) {
+        let regs = regs & !self.fpu_doubles;
+        if regs == 0 {
+            return;
+        }
         dynasm!(self.ops ; .arch x64 ; mov eax, DWORD [rbx + FPU_TOP]);
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
             dynasm!(self.ops
@@ -4372,7 +4390,9 @@ impl Gen<'_> {
             if self.fpu_known >> i & 1 == 0 {
                 dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_TAGS], FPU_EMPTY ; je =>at);
             }
-            dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_STALE], 0 ; je =>at);
+            if self.fpu_doubles >> i & 1 == 0 {
+                dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_STALE], 0 ; je =>at);
+            }
         }
         if a == 8 {
             dynasm!(self.ops ; .arch x64 ; movapd xmm2, Rx(x));
@@ -5689,6 +5709,7 @@ impl Gen<'_> {
                 synced: self.synced[self.ix],
                 fpu_cr0_checked: self.fpu_cr0_checked,
                 fpu_known: self.fpu_known,
+                fpu_doubles: self.fpu_doubles,
                 osfxsr_checked: self.osfxsr_checked,
                 entry: None,
             });
@@ -5747,6 +5768,7 @@ impl Gen<'_> {
             m.entry = Some((entry, synced, self.cache, self.dirty));
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
             self.fpu_known &= m.fpu_known;
+            self.fpu_doubles &= m.fpu_doubles;
             self.osfxsr_checked &= m.osfxsr_checked;
         }
     }

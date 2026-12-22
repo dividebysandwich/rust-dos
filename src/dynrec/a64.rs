@@ -890,6 +890,7 @@ struct Merge {
     synced: i32,
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     /// Set where `to` is translated: where its code starts, the counts
     /// and where the flags are.
     entry: Option<(DynamicLabel, i32, bool)>,
@@ -950,9 +951,11 @@ struct Gen<'a> {
     /// What the code is translated for.
     env: super::Env,
     /// Whether CR0 was checked for FPU instructions, and the registers
-    /// (ST(i) bit i) known not to be empty, see `x64::Gen::fpu_known`.
+    /// (ST(i) bit i) known not to be empty, see `x64::Gen::fpu_known`, and
+    /// to hold a double alone (`known_doubles`).
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     /// The segment registers (bit `Seg`) instructions in the block loaded
     /// so far: their accesses are checked as if they weren't flat.
     loaded_segs: u8,
@@ -1044,6 +1047,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         env,
         fpu_cr0_checked: false,
         fpu_known: 0,
+        fpu_doubles: 0,
         loaded_segs: 0,
         rep_top: None,
         known: [None; 8],
@@ -1066,6 +1070,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.check_watched();
                 g.fallback(ix as u32);
                 g.fpu_known = 0;
+                g.fpu_doubles = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
                 }
@@ -1107,6 +1112,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         g.settle_ram();
                     }
                     g.uop(uop);
+                    g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
@@ -1578,6 +1584,9 @@ impl Gen<'_> {
 
     /// `Uop::FBailPrecise` (see `x64::Gen::fpu_bail_precise`).
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
+        if regs & !self.fpu_doubles == 0 {
+            return;
+        }
         let at = self.ops.new_dynamic_label();
         match when {
             Precise::Directed => {
@@ -1641,6 +1650,10 @@ impl Gen<'_> {
     /// isn't 0 (the doubles are equal), but also for a format the FPU
     /// doesn't take. W4 and W6 stay.
     fn fpu_beyond_double(&mut self, regs: u8, compare: bool, at: DynamicLabel) {
+        let regs = regs & !self.fpu_doubles;
+        if regs == 0 {
+            return;
+        }
         self.field(Access::Ldr64, 1, layout::fpu::TOP);
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
             self.cpu_addr(2, layout::fpu::STALE);
@@ -3021,32 +3034,37 @@ impl Gen<'_> {
             }
             Uop::FToSingle { t, x } => {
                 // As x86-64's.
-                self.field(Access::Ldr16, 0, layout::fpu::CONTROL);
+                if self.fpu_doubles & 1 == 0 {
+                    self.field(Access::Ldr16, 0, layout::fpu::CONTROL);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; tst w0, 0xC00
+                        ; b.ne >single_regs
+                        ; fmov x0, D(d(x))
+                        ; tst w0, 0x0FFF_FFFF
+                        ; b.ne >single_inline
+                        ; single_regs:
+                    );
+                    self.fpu_phys(1, 0);
+                    self.cpu_addr(2, layout::fpu::STALE);
+                    dynasm!(self.ops ; .arch aarch64 ; ldrb w3, [x2, x1] ; cbnz w3, >single_inline);
+                    self.cpu_addr(2, layout::fpu::X80);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; add x2, x2, x1, lsl 4
+                        ; ldr x0, [x2]
+                        ; tst x0, 0x7FF
+                        ; b.eq >single_inline
+                    );
+                    self.fpu_op(5 << 13, None);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; mov W(r(t)), w0
+                        ; b >single_done
+                    );
+                }
                 dynasm!(self.ops
                     ; .arch aarch64
-                    ; tst w0, 0xC00
-                    ; b.ne >single_regs
-                    ; fmov x0, D(d(x))
-                    ; tst w0, 0x0FFF_FFFF
-                    ; b.ne >single_inline
-                    ; single_regs:
-                );
-                self.fpu_phys(1, 0);
-                self.cpu_addr(2, layout::fpu::STALE);
-                dynasm!(self.ops ; .arch aarch64 ; ldrb w3, [x2, x1] ; cbnz w3, >single_inline);
-                self.cpu_addr(2, layout::fpu::X80);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; add x2, x2, x1, lsl 4
-                    ; ldr x0, [x2]
-                    ; tst x0, 0x7FF
-                    ; b.eq >single_inline
-                );
-                self.fpu_op(5 << 13, None);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; mov W(r(t)), w0
-                    ; b >single_done
                     ; single_inline:
                     ; fcvt s16, D(d(x))
                     ; fmov W(r(t)), s16
@@ -4374,6 +4392,7 @@ impl Gen<'_> {
                 synced: self.synced[self.ix],
                 fpu_cr0_checked: self.fpu_cr0_checked,
                 fpu_known: self.fpu_known,
+                fpu_doubles: self.fpu_doubles,
                 entry: None,
             });
         } else if side {
@@ -4423,6 +4442,7 @@ impl Gen<'_> {
             m.entry = Some((entry, synced, self.dirty));
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
             self.fpu_known &= m.fpu_known;
+            self.fpu_doubles &= m.fpu_doubles;
         }
     }
 
