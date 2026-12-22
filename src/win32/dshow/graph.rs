@@ -244,10 +244,11 @@ pub(super) fn close_player(cpu: &mut Cpu, id: u32) {
 }
 
 /// Full-screen mode ends as the renderer's window goes, which hid the
-/// mouse pointer. For a video window without an owner the arrow shows.
-/// One with an owner shares its thread's cursor, which stays hidden until
-/// a window with a class cursor under it sets one (Windows 98 SE, cases
-/// O, P, Q and T of fixtures/probe-dshow-full-screen).
+/// mouse pointer. For a video window without an owner it shows again
+/// (`show_pointer`). One with an owner shares its thread's cursor, which
+/// stays hidden until a window with a class cursor under it sets one
+/// (Windows 98 SE, cases O, P, Q and T of
+/// fixtures/probe-dshow-full-screen).
 fn drop_mode(cpu: &mut Cpu, id: u32) {
     let mode = graph(cpu, id).and_then(|g| g.full_screen.take());
     if mode.is_some_and(|s| s.on && s.owner == 0) {
@@ -255,8 +256,11 @@ fn drop_mode(cpu: &mut Cpu, id: u32) {
     }
 }
 
-/// Full-screen mode, which hid the mouse pointer, ended: the arrow
-/// shows, until a window under it sets another cursor.
+/// Full-screen mode, which hid the mouse pointer, ended: the pointer
+/// shows again. On Windows 98 SE it is the arrow in some cases (D, E, AE
+/// of fixtures/probe-dshow-full-screen) and another cursor in others (F,
+/// G, M). Here it is the arrow, until a window under it sets another
+/// cursor.
 pub(super) fn show_pointer(cpu: &mut Cpu) {
     let arrow = user32::resource::system_cursor(cpu, user32::resource::IDC_ARROW);
     user32::cursor::set(cpu, arrow);
@@ -1994,7 +1998,8 @@ fn give_back(cpu: &mut Cpu, from: (u32, usize), own: u32, s: &FullScreen) -> Res
     }
     // As in `drop_mode`: with an owner the pointer stays hidden until the
     // window under it sets a cursor, as the film's own does at once
-    // (cases K, N, R and AI).
+    // (cases K, N, R and AI). Which cursor it is varies on Windows
+    // (`show_pointer`).
     if s.owner == 0 || user32::input::under_cursor(user32::user(cpu)) == own {
         show_pointer(cpu);
     }

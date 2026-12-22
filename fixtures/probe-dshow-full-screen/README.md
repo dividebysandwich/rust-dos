@@ -95,11 +95,13 @@ in 86Box, run by `tools/guest_probe.py`:
   while the mode is on goes when it ends (Z).
 - The mouse pointer is hidden while the mode is on. In H it is still
   hidden 1 s after Run, after the mouse moves, and 3 s later. When the
-  mode ends, or the graph is released in it, a film without an owner
-  leaves the arrow (D, T, AE). One with an owner leaves the thread's
-  cursor hidden, until the window under it sets its class cursor, as the
-  film's own does (Q, R, S, AI). A cursor that the program sets in the
-  mode shows, with an owner, until the mouse moves (AJ).
+  mode ends, or the graph is released in it, the pointer of a film
+  without an owner shows again, as the arrow in some cases (D, E, AE)
+  and as another cursor in others (F, G, M). A film with an owner leaves
+  the thread's cursor hidden, until the window under it sets one, as the
+  film's own does (Q, R, S, AI). Which cursor that is varies too. A
+  cursor that the program sets in the mode shows, with an owner, until
+  the mouse moves (AJ).
 - While it is on, every method of IVideoWindow but
   `get_FullScreenMode` and `put_FullScreenMode` returns 8004023Bh
   (VFW_E_IN_FULLSCREEN_MODE) and changes nothing (H). IBasicVideo's
@@ -122,7 +124,8 @@ in 86Box, run by `tools/guest_probe.py`:
   program's loop takes only its own window's messages, full-screen or
   not (O, S, T, U). GetKeyState follows the keys as they come when the
   film has an owner (S, U, AK), and doesn't without one (T). The first
-  WM_CHAR is 41h for Shift with A in both, and follows Caps Lock (AL).
+  WM_CHAR is 41h for Shift with A in both. With an owner it follows Caps
+  Lock too (AL, which ran only with one).
 - The mode ends when a window of the program is activated, as with
   `put_FullScreenMode(OAFALSE)`, with EC_FULLSCREEN_LOST, with an owner
   or without, and whatever the program's loop takes (W, AE, AG). Turned
@@ -175,6 +178,10 @@ with the fix. What still differs:
   nor during a WaitForCompletion (AD).
 - With an owner and no drain, GetKeyState follows the keys only when the
   program's loop takes the film's window's messages (AK).
+- When the mode ends, rust-dos shows the arrow where Windows shows
+  another cursor in some cases (F, G, M).
+- Caps Lock pressed over a film without an owner doesn't change the case
+  of the drain's characters. What Windows does there wasn't probed.
 - Input to a film that isn't full-screen waits until the program's loop
   takes it, for the same reason. The program's window then also gets
   WM_SETCURSOR for it, and no WM_PARENTNOTIFY and WM_MOUSEACTIVATE for a

@@ -849,8 +849,9 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
 fn queue_input(cpu: &mut Cpu, tid: u32, msg: Msg, bit: u32) {
     if let Some((drain, shared)) = crate::win32::dshow::graph::covering_drain(cpu, msg.hwnd) {
         // The film's process took the key or button press: a new program
-        // loses its permission to come in front, as with other windows'
-        // (`push_input`, message::input_taken).
+        // loses its permission to come in front. That is inferred from
+        // other windows' input (`push_input`, message::input_taken), and
+        // wasn't probed over a film.
         if message::is_input(msg.message) {
             let pid = user(cpu).window(msg.hwnd).map_or(0, |w| w.pid);
             let input = &mut user(cpu).input;
