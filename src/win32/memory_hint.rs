@@ -106,12 +106,13 @@ const OTHER_MEMORY: [&str; 8] = [
 
 /// What a text says of memory when there is too little of it.
 /// "insufficent" is Midtown Madness's spelling.
-const SHORT: [&str; 16] = [
+const SHORT: [&str; 17] = [
     "insufficient",
     "insufficent",
     "not enough",
     "n't enough",
     "not have enough",
+    "n't have enough",
     "out of",
     "low on",
     "low memory",
