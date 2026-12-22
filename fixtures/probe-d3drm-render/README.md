@@ -29,13 +29,15 @@ more: a lock came back while the card still drew.
 Clear, Render and Update:
 
 - Clear fills the viewport's part of the target with the background of
-  the scene that its camera is in, also after a Render of a part of that
-  scene. With SetSceneBackgroundImage it stretches the image over the
-  viewport. Render clears nothing.
+  the camera's scene, also after a Render of a part of it. No test had
+  the camera in another scene than the one rendered. With
+  SetSceneBackgroundImage it stretches the image over the viewport.
+  Render clears nothing.
 - Update leaves the back buffer as it is.
-- ForceUpdate refuses a rectangle with its corners the wrong way round or
-  past the target, with 0x88760316.
-- A Render leaves the device's render states changed. The log lists them.
+- ForceUpdate refuses a rectangle with both corners the wrong way round,
+  and one past the target both ways, with 0x88760316.
+- A Render leaves the device's render states 4, 27, 29 and 41 changed. 4
+  (perspective correction) was read after a group with the mapping 4.
 
 Light:
 
@@ -44,11 +46,12 @@ Light:
 - An ambient light's color multiplies the group's. A directional light
   shines along its frame's Z axis, a point light from its frame's place.
   A normal's own length counts (the longer ones of `more.c` give more
-  light), the frame's scale doesn't.
-- The light's color isn't rounded before it multiplies: half of 255 and
-  of 127 give 128 and 64.
-- Lights add up. Render of a frame inside a scene uses the lights of the
-  whole scene, and draws the frame at its place there.
+  light), a frame's scale of a half doesn't. No lit face was on a turned
+  frame.
+- Half a light on 255 and on 127 gives at least 128 and 64, so the light's
+  color isn't rounded down before it multiplies.
+- Lights add up. Render of a frame inside a scene uses the lights on the
+  frames above it, and draws the frame at its place there.
 - A new spot light 10 units away leaves a square black whose corners are
   23 degrees from its middle. A parallel point light at the place of the
   square's frame leaves it black too.
@@ -66,14 +69,16 @@ Color and texture:
   a range of 5 to 15.
 - A texture multiplies the lit color.
 - New pixels in the image show after Changed. A new palette doesn't show
-  after Changed, only once the texture quality 2 needs mipmaps. Nor
-  does SetDecalTransparency on a texture that was drawn already. Before
-  the first draw it takes out black, or the color of
+  after Changed, only from a draw with the texture quality 2 on, and it
+  stays when the quality goes back to 0. SetDecalTransparency on a
+  texture that was drawn already doesn't show without Changed. Before the
+  first draw it takes out black, or the color of
   SetDecalTransparentColor.
 - Images with 16, 24 and 32 bits and masks show their colors. So do those
   that aren't square, whose sides aren't a power of two, and one 512
   pixels wide.
-- Texture quality 1 filters between pixels, 0 and 2 don't.
+- Texture quality 1 filters between pixels when it magnifies, 0 and 2
+  don't.
 
 Shape:
 
@@ -84,6 +89,12 @@ Shape:
 AddUpdateCallback's function runs in Update with rectangles of what was
 drawn. Pick lists the near square first.
 
-rust-dos doesn't have Pick, fog, group materials, update callbacks, the
-background image in Clear and a new palette from the texture quality 2 on
-yet.
+The log doesn't settle these, and rust-dos made a choice: how a spot light
+fades, which way a parallel point light shines, the lights of frames
+beside the one rendered, texture qualities 3 to 5, wireframe and points,
+flat shading of vertices with different colors, several lights over the
+full brightness, and a frame with the material mode 2 and no texture. A
+texture among a frame's visuals isn't drawn.
+
+rust-dos doesn't have Pick, fog, group materials, update callbacks and
+the background image in Clear yet.

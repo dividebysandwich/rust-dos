@@ -36,6 +36,8 @@ pub(in crate::win32) struct State {
     pub(super) leaving: Since<VISUALS_SAVED, Vec<u32>>,
     /// The lights' colors as they were given, which a D3DCOLOR rounds.
     pub(super) light_colors: Since<VISUALS_SAVED, BTreeMap<u32, [f32; 3]>>,
+    /// The lights' umbra and penumbra, once the program set one.
+    pub(super) light_cones: Since<VISUALS_SAVED, BTreeMap<u32, [f32; 2]>>,
     /// The devices' render modes that aren't 0, by the wrapper's block.
     pub(super) render_modes: Since<VISUALS_SAVED, BTreeMap<u32, u32>>,
 }
@@ -104,6 +106,7 @@ crate::state_fields!(State {
     textures,
     leaving,
     light_colors,
+    light_cones,
     render_modes
 });
 crate::state_fields!(Frame {

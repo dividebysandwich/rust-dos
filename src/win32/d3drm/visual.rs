@@ -94,6 +94,8 @@ pub(super) struct Texture {
     pub palette: Since<VISUALS_SAVED, Vec<u32>>,
     /// The program changed the pixels since.
     pub stale: Since<VISUALS_SAVED, bool>,
+    /// It was drawn with a texture quality of 2 or more.
+    pub mipmapped: Since<VISUALS_SAVED, bool>,
 }
 
 crate::state_fields!(Object {
@@ -124,7 +126,8 @@ crate::state_fields!(Texture {
     transparent_color,
     surface,
     palette,
-    stale
+    stale,
+    mipmapped
 });
 
 /// The block and the vtable's place, from the class's first, of one of
@@ -233,8 +236,9 @@ pub(super) fn reach(cpu: &mut Cpu, base: u32) {
     for at in std::iter::once(base).chain(held) {
         let root = scene::state(cpu, |s| s.objects.get(&at).map(|o| o.root));
         if let Some(root) = root {
-            let size = TEXTURE_VIEWS * com::HEADER as usize;
-            cpu.bus.guest_probe(at, size, true);
+            let is_mesh = scene::state(cpu, |s| s.meshes.contains_key(&at));
+            let views = if is_mesh { MESH_VIEWS } else { TEXTURE_VIEWS };
+            cpu.bus.guest_probe(at, views * com::HEADER as usize, true);
             super::reach(cpu, root);
         }
     }
@@ -389,6 +393,18 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     cpu.bus.guest_write_32(size, class.len() as u32);
+    Some(0)
+}
+
+/// GetName(size, name): 0 bytes for an object without a name, and none
+/// has one while SetName is missing.
+pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if object(cpu, args[0]).is_none() {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(BAD_VALUE);
+    }
     Some(0)
 }
 
@@ -894,7 +910,8 @@ pub(super) fn image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Changed(pixels, palette): the picture takes up new pixels. It keeps
-/// the palette it was first drawn with, as on Windows 98 SE.
+/// the palette it was first drawn with until it is drawn with a texture
+/// quality of 2, as on Windows 98 SE.
 pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     set_texture_value(cpu, args, |t| *t.stale |= args[1] != 0)
 }

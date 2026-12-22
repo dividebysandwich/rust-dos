@@ -111,6 +111,7 @@ fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
         let root = cpu.bus.guest_read_32(base + ROOT);
         super::release(cpu, &[root]);
         super::scene::state(cpu, |s| s.light_colors.remove(&base));
+        super::scene::state(cpu, |s| s.light_cones.remove(&base));
         for i in 1..VIEWS {
             cpu.bus.guest_write_32(base + i * com::HEADER, 0);
         }
@@ -173,6 +174,26 @@ pub(super) fn set_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     cpu.bus.guest_write_32(base + COLOR, packed);
     Some(0)
+}
+
+/// SetUmbra (0) and SetPenumbra (1): a spot light's angles.
+pub(super) fn set_cone<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let angle = super::float(args[1]);
+    super::scene::state(cpu, |s| {
+        s.light_cones.entry(base).or_insert(NEW_CONE)[WHICH] = angle;
+    });
+    Some(0)
+}
+
+/// A new light's umbra and penumbra, across the whole cone. No log gives
+/// the angles: the light is known not to reach 23 degrees from its middle.
+const NEW_CONE: [f32; 2] = [0.4, 0.5];
+
+pub(super) fn cone(cpu: &mut Cpu, base: u32) -> [f32; 2] {
+    super::scene::state(cpu, |s| s.light_cones.get(&base).copied()).unwrap_or(NEW_CONE)
 }
 
 pub(super) fn kind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

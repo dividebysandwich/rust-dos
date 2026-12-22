@@ -247,10 +247,10 @@ reference count, groups, vertices and callbacks are host state
 program's destroy callbacks before the block is freed. A viewport's
 Render (`d3drm/render.rs`) lights the vertices itself and draws the
 groups through the program's immediate-mode device, whose transforms,
-viewport and texture it puts back. The render states stay as Windows
-leaves them. A texture's pixels go into a DirectDraw surface when it is
-first drawn and after Changed. Fog, materials, Pick and update callbacks
-still report missing calls. See `fixtures/probe-d3drm-meshes` and
+viewport and texture it puts back, which is rust-dos's choice. The render
+states stay as the probe's log has them. A texture's pixels go into a
+DirectDraw surface when it is first drawn and after Changed. Fog,
+materials, Pick and update callbacks still report missing calls. See `fixtures/probe-d3drm-meshes` and
 `fixtures/probe-d3drm-render`.
 
 The viewport and light methods and tables occupy a second read/execute

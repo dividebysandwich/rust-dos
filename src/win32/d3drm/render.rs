@@ -1,9 +1,8 @@
 //! What a Retained Mode viewport draws on Windows 98 SE.
 //!
 //! The scene goes through the immediate mode device that the program made
-//! the Retained Mode device from. Retained Mode lights the vertices
-//! itself and hands Direct3D their colors. See
-//! fixtures/probe-d3drm-render.
+//! the Retained Mode device from. The vertices are lit here, and Direct3D
+//! gets their colors. See fixtures/probe-d3drm-render.
 
 use super::visual::{Group, Texture};
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, frame, light, scene, viewport, visual};
@@ -65,6 +64,7 @@ struct Lamp {
     color: [f32; 3],
     position: [f32; 3],
     direction: [f32; 3],
+    cone: [f32; 2],
 }
 
 /// A group of a mesh in the scene, with the color and the texture's
@@ -109,11 +109,13 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for (&(node, _), place) in all.iter().zip(&there) {
         for lamp in light::lights_of(cpu, node) {
             let (kind, color) = light::kind_and_color(cpu, lamp);
+            let cone = light::cone(cpu, lamp);
             lamps.push(Lamp {
                 kind,
                 color,
                 position: [place[12], place[13], place[14]],
                 direction: normal([place[8], place[9], place[10]]),
+                cone,
             });
         }
     }
@@ -138,7 +140,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             });
             for (group, its) in groups.into_iter().enumerate() {
                 let (color, texture) = own.unwrap_or(its);
-                let surface = texture_surface(cpu, view.device, texture);
+                let surface = texture_surface(cpu, &view, texture);
                 shown.push(Shown {
                     place,
                     color,
@@ -241,8 +243,9 @@ struct Saved {
     in_scene: bool,
 }
 
-/// The render states a render leaves on the device, as the probe's log
-/// lists them.
+/// The render states a render leaves on the device. They agree with the
+/// probe's log, where only 4, 27, 29 and 41 change, and 4 was read after a
+/// group with the mapping 4 only.
 const STATES: [(u32, u32); 12] = [
     (d3d::RS_TEXTUREPERSPECTIVE, 1),
     (d3d::RS_ZENABLE, 1),
@@ -271,7 +274,7 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
         transforms: [d.transforms[1], d.transforms[2], d.transforms[3]],
-        viewport: d.viewport.clone(),
+        viewport: d.viewport,
         current: d.current,
         texture: d.textures[0],
         in_scene: d.in_scene,
@@ -454,26 +457,32 @@ fn normal(v: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// A normal of the frame in the scene. Its length counts, the frame's
-/// scale doesn't.
+/// A normal of the frame in the scene. Its length counts. The log shows
+/// that a frame's scale of a half doesn't.
 fn turned(n: [f32; 3], place: &Matrix) -> [f32; 3] {
     let axes = [0, 4, 8].map(|i| normal([place[i], place[i + 1], place[i + 2]]));
     std::array::from_fn(|c| n[0] * axes[0][c] + n[1] * axes[1][c] + n[2] * axes[2][c])
 }
 
 /// How much of a spot light is left at an angle of this cosine from its
-/// middle, as Direct3D has it: all inside the umbra, nothing outside the
-/// penumbra. These are the angles of a new light, 0.4 and 0.5, across
-/// the whole cone.
-fn cone(cosine: f32) -> f32 {
-    let [inner, outer] = [0.2f32, 0.25].map(f32::cos);
-    ((cosine - outer) / (inner - outer)).clamp(0.0, 1.0)
+/// middle: all inside the umbra, nothing outside the penumbra, and
+/// evenly less between them. The logs only show that a new light leaves a
+/// corner at 23 degrees black, so the rest is a choice of rust-dos.
+fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
+    let [inner, outer] = angles.map(|a| (a / 2.0).cos());
+    if cosine >= inner {
+        1.0
+    } else if cosine <= outer {
+        0.0
+    } else {
+        (cosine - outer) / (inner - outer)
+    }
 }
 
 /// How much of each channel the lights give a vertex, 1 at most. The
-/// vertex belongs to a frame at `origin`: a parallel point light shines on
-/// all of it the way from the light to there, and not at all when it is
-/// there itself.
+/// vertex belongs to a frame at `origin`: a parallel point light doesn't
+/// shine when it is there itself. That it shines the way from the light
+/// to there otherwise isn't in the logs.
 fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3]) -> [f32; 3] {
     let mut sum = [0.0f32; 3];
     for lamp in lamps {
@@ -486,7 +495,7 @@ fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3])
         let amount = match lamp.kind {
             AMBIENT => 1.0,
             POINT => dot(normal_there, to_light),
-            SPOT => dot(normal_there, to_light) * cone(-dot(lamp.direction, to_light)),
+            SPOT => dot(normal_there, to_light) * cone(-dot(lamp.direction, to_light), lamp.cone),
             DIRECTIONAL => -dot(normal_there, lamp.direction),
             _ => dot(normal_there, to_light),
         };
@@ -500,16 +509,23 @@ fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3])
 /// The DirectDraw texture with the pixels of the texture `at`, made from
 /// the program's image when it is first drawn and after Changed: its
 /// interface, or 0 without one.
-fn texture_surface(cpu: &mut Cpu, device: u32, at: u32) -> u32 {
-    let Some(texture) = scene::state(cpu, |s| s.textures.get(&at).cloned()) else {
+fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
+    let device = view.device;
+    let Some(mut texture) = scene::state(cpu, |s| s.textures.get(&at).cloned()) else {
         return 0;
     };
     let kept = *texture.surface;
+    // The first draw with a quality that wants mipmaps takes up the
+    // image's palette again.
+    let again = view.quality >= 2 && !*texture.mipmapped;
+    if again {
+        texture.palette.clear();
+    }
     let lost = match ddraw::this(cpu, kept) {
         Some((_, id)) => surface::lost(cpu, id),
         None => true,
     };
-    if kept != 0 && !lost && !*texture.stale {
+    if kept != 0 && !lost && !again && !*texture.stale {
         return kept;
     }
     let Some((width, height, pixels, colors)) = picture(cpu, &texture) else {
@@ -564,6 +580,7 @@ fn texture_surface(cpu: &mut Cpu, device: u32, at: u32) -> u32 {
         if let Some(t) = s.textures.get_mut(&at) {
             *t.surface = interface;
             *t.palette = colors;
+            *t.mipmapped |= again && !partly;
             *t.stale = partly;
         }
     });
@@ -610,8 +627,7 @@ const LARGEST: u32 = 256;
 type Picture = (u32, u32, Vec<u16>, Vec<u32>);
 
 /// The program's image as 16-bit pixels, with sides that are a power of
-/// two, and the palette it was read with. The palette stays the one that
-/// the texture was first drawn with.
+/// two, and the palette it was read with: the texture's, if it has one.
 fn picture(cpu: &mut Cpu, texture: &Texture) -> Option<Picture> {
     let at = texture.image;
     if !cpu.bus.guest_probe(at, visual::IMAGE_SIZE, false) {

@@ -6833,18 +6833,16 @@ fn retained_meshes_keep_their_groups_and_textures_like_windows() {
         a.mov(dword_ptr(l.at(IMAGE + 52)), 256)?;
         a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
         // callback(object, argument) notes its argument.
-        let mut callback = a.create_label();
         let mut over = a.create_label();
-        a.jmp(over)?;
-        a.set_label(&mut callback)?;
+        // The call leaves the callback's address on the stack.
+        a.call(over)?;
         a.mov(ecx, dword_ptr(l.at(CALLED)))?;
         a.mov(eax, dword_ptr(esp + 8))?;
         a.mov(dword_ptr(ecx * 4 + l.at(ORDER)), eax)?;
         a.inc(dword_ptr(l.at(CALLED)))?;
         a.ret()?;
         a.set_label(&mut over)?;
-        a.lea(eax, dword_ptr(callback))?;
-        a.mov(dword_ptr(l.at(CALLBACK)), eax)?;
+        a.pop(dword_ptr(l.at(CALLBACK)))?;
 
         // 0 to 4: a quad, a group without vertices, and a range past the
         // end.

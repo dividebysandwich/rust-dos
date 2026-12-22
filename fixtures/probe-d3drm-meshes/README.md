@@ -18,9 +18,10 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/mesh.exe" mesh
 rust-dos-lock shared --name mesh-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/mesh.exe=C:\MESH.EXE" --run 'C:\MESH.EXE' --log 'C:\MESH.TXT' --done done --work $work --out "$build/mesh.txt"
 ```
 
-The program sets a 640 by 480 mode with 16 bits and makes a Retained Mode
-device before it makes a texture. Without them CreateTexture didn't
-return.
+The program sets a 640 by 480 mode with 16 bits and makes an
+immediate-mode device before it makes a texture. Without them
+CreateTexture didn't return, in a run whose log isn't kept. Its
+CreateDeviceFromD3D fails with 0x80004002.
 
 ## What the log shows
 
@@ -66,5 +67,8 @@ Textures:
 - A frame holds one reference to its texture and one to the scene's
   background image.
 
-Not in the log: images with `rgb` set and no palette, a name's text, and
-the calls that rust-dos still reports as missing.
+Without a name, GetName gives a size of 0.
+
+Not in the log: images with `rgb` set and no palette, a name's text,
+GetClassName without a buffer or with a short one, Clone with an outer
+object or for another interface, and counts too large for AddGroup.
