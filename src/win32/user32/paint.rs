@@ -3099,7 +3099,7 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
     };
     let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::BLACKONWHITE]);
     let old = gdi32::dc::select_object(cpu, &[mem, ic.mask]).unwrap_or(0);
-    let mut blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
+    let blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
         let (x, y) = (at.0 as u32, at.1 as u32);
         draw::stretch_blt(cpu, &[hdc, x, y, 16, 16, mem, 0, sy, 32, 32, rop]);
     };

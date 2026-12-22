@@ -191,7 +191,7 @@ fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
     let mut cpu = Cpu::new(dir.clone());
     cpu.bus.win32.enabled = true;
     cpu.bus.win32.depth = depth;
-    cpu.bus.configure_voodoo(Board::Voodoo3);
+    cpu.bus.configure_voodoo(Some(Board::Voodoo3));
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
