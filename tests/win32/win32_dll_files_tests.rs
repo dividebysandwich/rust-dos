@@ -2803,11 +2803,12 @@ fn mfc42_last_release_calls_the_class_own_methods() {
         mfc42_call(a, l, 567, window, &[])?;
         mfc42_call(a, l, 324, dialog, &[1, 0])?;
         // GetTypeLib, and CWnd's DestroyWindow, which CDialog has too, and
-        // the slot that answers 1.
+        // CheckAutoCenter (1776), which answers 1. MFC42 6.00 has one
+        // function under 1776 and 4465.
         let slots = [
             (0, target, 11, 3830),
             (1, window, 24, 2446),
-            (2, window, 45, 4465),
+            (2, window, 45, 1776),
             (5, dialog, 24, 2446),
         ];
         for (bit, object, slot, ordinal) in slots {

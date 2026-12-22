@@ -136,8 +136,12 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
 - The opening dialogs get no message 400h (DM_GETDEFID, issue #4961).
 - A template without a FONT line gets no WM_SETFONT (templates 102, 103
   and 107, issue #4963).
-- The work area has no taskbar, so a dialog in its center is 14 pixels
-  lower.
+- The desktop is 800 by 600 and has no taskbar, so three positions differ.
+- After a modal dialog without a main window, the window that was active
+  before is active again.
+- A shown dialog asks its own OnChildNotify for its color (message 136h).
+- DialogBox and MessageBox leave the last error alone when WM_QUIT ends
+  them, and so does the call that DDX_Control makes. Windows changes it.
 - A modal dialog's PreTranslateMessage isn't asked, for the same reason
   (issue #4967, the line "PreTranslateMessage asked").
 - For IsDialogMessage with WM_USER+7, the button gets F7h (BM_SETIMAGE) on
