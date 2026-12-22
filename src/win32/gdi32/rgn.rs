@@ -71,17 +71,31 @@ pub fn create_rect_rgn_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The region of a rectangle with corners rounded to quarters of an
-/// ellipse `ew` by `eh`, as CreateRoundRectRgn makes it.
+/// ellipse `ew` by `eh`, as CreateRoundRectRgn makes it: the pixels that
+/// RoundRect fills without a pen (fixtures/probe-polygon-fill).
 pub fn round_rect_region(r: Rect, ew: i32, eh: i32) -> Region {
     let r = r.ordered();
     if r.is_empty() {
         return Region::new();
     }
-    let ew = ew.abs().min(r.width());
-    let eh = eh.abs().min(r.height());
-    if ew < 2 || eh < 2 {
+    if ew == 0 || eh == 0 {
         return Region::from_rect(r);
     }
+    let corner = |size: i32, side: i32| size.saturating_abs().saturating_add(1).min(side);
+    oval_region(r, corner(ew, r.width()), corner(eh, r.height()))
+}
+
+/// The region of `r` with its corners rounded to quarters of an ellipse
+/// `ew` by `eh`.
+fn oval_region(r: Rect, ew: i32, eh: i32) -> Region {
+    match draw::oval_points(&r, ew, eh) {
+        Some(points) => draw::polygon_region(&[points], false),
+        None => large_oval_region(r, ew, eh),
+    }
+}
+
+/// `oval_region` for an ellipse too large to list its pixels.
+fn large_oval_region(r: Rect, ew: i32, eh: i32) -> Region {
     let (a, b) = (ew as f64 / 2.0, eh as f64 / 2.0);
     let mut spans = Vec::with_capacity(r.height() as usize);
     for y in r.top..r.bottom {
@@ -102,6 +116,21 @@ pub fn round_rect_region(r: Rect, ew: i32, eh: i32) -> Region {
     Region::from_spans(&spans)
 }
 
+/// The region of the ellipse in `r`: the pixels that Ellipse fills
+/// without a pen. There is none of one a pixel wide or high.
+fn elliptic_rgn(cpu: &mut Cpu, r: Rect) -> Option<u32> {
+    let r = r.ordered();
+    if r.width() == 1 || r.height() == 1 {
+        return Some(0);
+    }
+    let region = if r.is_empty() {
+        Region::new()
+    } else {
+        oval_region(r, r.width(), r.height())
+    };
+    Some(new_region(cpu, region))
+}
+
 /// CreateEllipticRgn(left, top, right, bottom).
 pub fn create_elliptic_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::new(
@@ -109,10 +138,8 @@ pub fn create_elliptic_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         args[1] as i32,
         args[2] as i32,
         args[3] as i32,
-    )
-    .ordered();
-    let region = round_rect_region(r, r.width(), r.height());
-    Some(new_region(cpu, region))
+    );
+    elliptic_rgn(cpu, r)
 }
 
 /// CreateEllipticRgnIndirect(rect).
@@ -121,8 +148,7 @@ pub fn create_elliptic_rgn_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let r = r.ordered();
-    Some(new_region(cpu, round_rect_region(r, r.width(), r.height())))
+    elliptic_rgn(cpu, r)
 }
 
 /// CreateRoundRectRgn(left, top, right, bottom, width, height).
@@ -384,21 +410,6 @@ pub fn set_rect_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::gdi32::region::{COMPLEXREGION, NULLREGION, SIMPLEREGION};
-
-    #[test]
-    fn round_rect_region_is_symmetric() {
-        let r = round_rect_region(Rect::new(0, 0, 10, 10), 10, 10);
-        let b = r.bounds();
-        assert_eq!(b, Rect::new(0, 0, 10, 10));
-        for y in 0..10 {
-            for x in 0..10 {
-                assert_eq!(r.contains(x, y), r.contains(9 - x, y), "({x}, {y})");
-                assert_eq!(r.contains(x, y), r.contains(x, 9 - y), "({x}, {y})");
-            }
-        }
-        assert!(!r.contains(0, 0));
-        assert!(r.contains(5, 5));
-    }
 
     #[test]
     fn small_corners_make_a_rectangle() {

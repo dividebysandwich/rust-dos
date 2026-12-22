@@ -6,6 +6,10 @@ monochrome bitmap: filled with NULL_PEN in both fill modes, as a region
 of CreatePolygonRgn, as the outline alone, as LineTo's and LineDDA's lines
 of the same edges, and with both pen and brush. It logs the bitmap's rows.
 
+`curves.c` (`CURVES.EXE`) does so for 180 ellipses up to 30x30, 40 rounded
+rectangles, and 24 each of Pie, Chord and Arc, with the regions of
+CreateEllipticRgn and CreateRoundRectRgn.
+
     WATCOM=/path/to/openwatcom sh build.sh
 
     python tools/guest_probe.py --kind windows --image w98se.img \
@@ -13,9 +17,12 @@ of the same edges, and with both pen and brush. It logs the bitmap's rows.
         --run 'C:\POLYFILL.EXE' --log 'C:\POLYFILL.LOG' --done done \
         --timeout 240 --out results-win98se.txt
 
-`results-win98se.txt` is from Windows 98 SE (English) on 86Box 6.0. The
-unit test `lines_and_polygons_take_windows_98s_pixels` in
-`src/win32/gdi32/draw.rs` replays all of it.
+CURVES.EXE runs in the same way, with the log `C:\CURVES.LOG`.
+
+`results-win98se.txt` and `results-curves-win98se.txt` are from Windows
+98 SE (English) on 86Box 6.0. The unit tests
+`lines_and_polygons_take_windows_98s_pixels` and
+`curves_take_windows_98s_pixels` in `src/win32/gdi32/draw.rs` replay them.
 
 ## What it found
 
@@ -33,3 +40,21 @@ A pixel is at its whole coordinates, for fills as for lines.
   one that a line drawn from the top down reaches first, so it covers the
   same pixels drawn either way.
 - With a pen and a brush, a polygon has the fill's and the outline's pixels.
+
+Curves are such chains of pixels, filled and drawn by the same rules:
+
+- An ellipse `w` by `h` has the radii `(w - 1) / 2` and `(h - 1) / 2`,
+  rounded down, and the middle column or row twice where `w` or `h` is
+  even. From its top it has the nearest pixel in each column while the curve
+  is flatter than a diagonal, from its side the nearest in each row, and a
+  line between the two. This gives 178 of the 180. The other two, 11x16 and
+  16x11, differ by one pixel a quarter.
+- One a pixel wide or high draws nothing, and its region can't be made.
+- A rounded rectangle's corners are those of an ellipse one wider and one
+  higher than asked for, up to the rectangle's size.
+- The region has the pixels that the shape fills without a pen, so not its
+  last row, nor the last pixel of each row.
+- Pies, chords and arcs have pixels of the same ellipse. How Windows picks
+  the ends isn't worked out: the pixel nearest to the end's direction is
+  right in 7 of 24 arcs, 12 of 24 pies and 14 of 24 chords. In the others an
+  end is a pixel or two further along.
