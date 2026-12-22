@@ -74,21 +74,27 @@ at 5 s and the CD key dialog at 20 and 30 s.
         --setup toadforce --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=CUE
 
-- **Setup step, once:** the plan types no CD key, so `--arg game` is
-  an installed copy in which the key was entered before. Start the
-  game on that copy's folder as C: with no overlay, type the key in the
-  game's dialog, and quit from its menu. The game keeps the key in
-  `My Documents\Devastation\cd.key` and asks no more. This scene's own
-  list, `mission.files.json`, has the registry of the copy it was
-  checked with, which went through the same setup and then DirectX
-  9.0c's: its RunOnce entries differ from the title scene's copy, so
-  its hash does too. The key file isn't listed, as no hash of a key is
-  committed. Without it, the shots show the key dialog.
+- **The copy:** the game installed as for the title, and then DirectX
+  9.0c (the October 2006 redistributable), whose `DXSETUP.exe` runs on
+  the built-in Windows. Close the emulator at the restart that DirectX
+  asks for, before its RunOnce commands run, so that `REGISTRY.REG`
+  keeps all six (five for STREAMCI, one for DXDLLREG). This scene's
+  own list, `mission.files.json`, has the hash of that registry, which
+  differs from the title scene's copy.
+- **Setup step, once:** the plan types no CD key, so `--arg game` is a
+  copy in which the key was entered before. Start the game on the copy
+  with an overlay, type the key in the game's dialog, quit from its
+  menu, and copy `My Documents\Devastation\cd.key`, where the game
+  keeps the key, from the overlay into the copy. Don't start it on the
+  copy's folder itself: the built-in Windows runs the six RunOnce
+  commands, deletes their values and writes `REGISTRY.REG` back, and
+  the run then refuses the copy. The key file isn't listed, as no hash
+  of a key is committed. Without it, the shots show the key dialog.
 - **Setup:** `toadforce`, as for the title. There is no `voodoo3`
   setup, since on the Voodoo3 the game stops while loading the first
   level (above).
-- **What it does:** the six Enters for the RunOnce boxes, as the
-  title. The game's title, "Press any key", is up by 40 s: Enter there
+- **What it does:** as in the title, the RunOnce entries need no
+  input. The game's title, "Press any key", is up by 40 s: Enter there
   gives the menu, where Start Game is clicked with the mouse at 61 s.
   The first mission's intro plays from about 100 s to 350 s and the
   level loads. At 560 s a click answers "Press fire to start". Then W
