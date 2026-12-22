@@ -363,11 +363,13 @@ before. Each file's `[autoexec]` commands run after the saved ones and
 before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on C:,
 so a `keen.zip` with `keen1` in its `[autoexec]` starts the game with
 `?zip=games/keen.zip` alone. An archive's `[drives]` puts the disk and
-CD images in the archive in drives, which aren't copied to C:
-(`D=CD/POOL.CUE`, paths from the archive's top); folders and paths
-outside the archive are left out, and so is a `?conf=` file's
-`[drives]`. An archive with no `[drives]` gets its one disk or CD image
-put in a drive, as `D=game.zip` picks it in the program. See
+CD images and the folders in the archive in drives, which aren't copied
+to C: (`D=CD/POOL.CUE`, `E=DATA`, paths from the archive's top), and
+the browser keeps what programs write on a folder's drive with C:. A
+disk image mounted with `-boot` boots at the start. Paths outside the
+archive are left out, and so is a `?conf=` file's `[drives]`. An archive
+with no `[drives]` gets its one disk or CD image put in a drive, as
+`D=game.zip` picks it in the program. See
 [web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
