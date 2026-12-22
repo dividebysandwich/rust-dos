@@ -2582,6 +2582,7 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             display.flip_polls = Default::default();
         }
         crate::win32::pace::shown(cpu, at);
+        cpu.bus.vga.page_flips += 1;
     }
     shown(cpu, id);
     // The pixels go round: each surface takes the next one's, and the

@@ -110,6 +110,11 @@ pub struct VgaCard {
     /// writes through a lock or a device context of it
     /// (`Bus::frames_drawn`).
     pub presented: bool,
+    /// How many flips of the primary surface DirectDraw made since the
+    /// last retrace. One made between the retrace and the picture's
+    /// first line shows from that line on, and the next, which waits for
+    /// it, comes before the same retrace: both are frames.
+    pub page_flips: u32,
     /// Whether the built-in Windows' GDI changed the picture on the
     /// screen since the last retrace: drew pixels other than those there
     /// (`Bus::frames_drawn`).
@@ -227,6 +232,7 @@ impl VgaCard {
             drawn: false,
             flipped: false,
             presented: false,
+            page_flips: 0,
             gdi_changed: false,
             blink_on: true,
             cga_mode: 0x29,
@@ -1576,7 +1582,7 @@ crate::state_fields!(VgaCard {
     // The front end's.
     blink_on,
     // Counted at the next retrace, as the frame counter isn't saved.
-    presented, gdi_changed,
+    presented, page_flips, gdi_changed,
     // In a section of its own (`bus::state`), so states saved before it
     // load with the ROM's fonts.
     font_loaded,

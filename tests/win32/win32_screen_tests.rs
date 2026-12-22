@@ -523,6 +523,13 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
 /// chain, a pixel written to the back buffer through Lock and a flip
 /// that shows it (step 2); then the mode given back (step 3).
 fn fullscreen_program() -> (Vec<u8>, u32) {
+    flipping_program(0)
+}
+
+/// `fullscreen_program` that makes `more` flips one after the other
+/// after step 2, each waiting for the last to show, and stops at step 3
+/// after them.
+fn flipping_program(more: u32) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(
         &mut d,
@@ -585,6 +592,12 @@ fn fullscreen_program() -> (Vec<u8>, u32) {
         c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
         c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
         wait(a, l, 2)?;
+        for _ in 0..more {
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+        }
+        if more > 0 {
+            wait(a, l, 3)?;
+        }
         c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
         c.com(
             a,
@@ -676,6 +689,36 @@ fn a_flip_on_the_card_counts_as_a_frame() {
         next_retrace(&mut cpu);
     }
     assert_eq!(cpu.bus.frames_drawn - before, 1);
+}
+
+/// A flip made as the retrace has begun shows from the picture's first
+/// line, a millisecond later, and the next flip waits only for that: two
+/// frames in one refresh, which counted as one.
+#[test]
+fn two_flips_before_one_retrace_count_as_two_frames() {
+    let (program, data) = flipping_program(2);
+    let mut cpu = machine("two_flips", program);
+    run_until(&mut cpu, data, 1);
+    go_on(&mut cpu, data);
+    run_until(&mut cpu, data, 2);
+    frames_over_retraces(&mut cpu);
+    // On to the start of a retrace.
+    let next_retrace_ns = |cpu: &Cpu| {
+        let timing = cpu.bus.vga.peek_timing();
+        timing.next_retrace(cpu.bus.clock.now_ns())
+    };
+    let at = next_retrace_ns(&cpu);
+    while cpu.bus.clock.now_ns() < at {
+        cpu.bus.clock.icount += cpu.bus.clock.cycles_per_ms() as u64 / 20;
+        cpu.bus.sync_display();
+    }
+    let next = next_retrace_ns(&cpu);
+    let before = cpu.bus.frames_drawn;
+    go_on(&mut cpu, data);
+    run_until(&mut cpu, data, 3);
+    assert!(cpu.bus.clock.now_ns() < next, "both flips in one refresh");
+    frames_over_retraces(&mut cpu);
+    assert_eq!(cpu.bus.frames_drawn - before, 2);
 }
 
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same
