@@ -14,6 +14,10 @@
 //! sheet runs its own message loop, its owner disabled; a modeless one
 //! (PSH_MODELESS) is returned at once.
 //!
+//! How a sheet disables its owner, and how it closes, is Windows 98 SE's
+//! as fixtures/probe-propsheet-close shows it. The numbers of cases in
+//! the comments are that probe's.
+//!
 //! Everything here that calls into the program (the pages' procedures,
 //! the callbacks, SetWindowPos, SendMessage) is a script (script.rs),
 //! and the sheet's work is continuations, which find what they need in
@@ -38,7 +42,8 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::Rect;
 use crate::win32::nls;
 use crate::win32::user32::message::{
-    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_GETDLGCODE, WM_INITDIALOG, WM_KEYDOWN, WM_NOTIFY,
+    SC_CLOSE, WM_COMMAND, WM_DESTROY, WM_GETDLGCODE, WM_INITDIALOG, WM_KEYDOWN, WM_NOTIFY,
+    WM_SYSCOMMAND,
 };
 use crate::win32::user32::window::{
     HWND_TOP, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CAPTION,
@@ -972,26 +977,41 @@ pub fn property_sheet(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let template = heap_copy(cpu, &sheet_template(flags));
     sheet.template = template;
+    // A modal sheet disables its parent's top-level window (cases 12 and
+    // 27), before any callback, and even if it is disabled already (case
+    // 9). It enables it as it closes only if it wasn't (cases 9 and 15).
+    let mut disable = 0;
+    let mut owner = 0;
+    let mut focus = 0;
+    if !sheet.modeless {
+        focus = user32::input::focus(cpu);
+        let state = user32::user(cpu);
+        let top = state.top_level(parent);
+        if let Some(w) = state.window(top) {
+            disable = top;
+            owner = if w.style & WS_DISABLED == 0 { top } else { 0 };
+        }
+    }
     let ps = &mut state(cpu).propsheet;
     ps.next += 1;
     let id = ps.next;
-    let (modeless, sheet_callback) = (sheet.modeless, sheet.callback);
+    let sheet_callback = sheet.callback;
     put(cpu, id, sheet);
     let mut s = Script::new(0);
     s.alloc(P_SIZE);
     s.result = u32::MAX;
+    if disable != 0 {
+        s.ops.push(user(cpu, "EnableWindow", &[disable, 0]));
+    }
     if sheet_callback != 0 {
         s.ops
             .push(call(sheet_callback, &[0, PSCB_PRECREATE, template]));
-    }
-    if !modeless && parent != 0 {
-        s.ops.push(user(cpu, "EnableWindow", &[parent, 0]));
     }
     let proc = super::address_of("PropSheetDlgProc");
     let create = user32::address_of(cpu, "CreateDialogIndirectParamA");
     s.ops
         .push(call(create, &[instance, template, parent, proc, id]));
-    s.ops.push(then_op(T_CREATED, &[id]));
+    s.ops.push(then_op(T_CREATED, &[id, owner, focus]));
     script::run(cpu, PROPSHEET, s)
 }
 
@@ -1000,7 +1020,20 @@ pub fn fail_minus_one(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(u32::MAX)
 }
 
-// The modal loop (do_loop).
+// The modal loop (do_loop). Its continuations' data is the sheet's
+// number, the window to enable at its end (0 for none) and the window
+// that had the focus before the sheet.
+
+/// The window that the end of a modal sheet enables. A state saved by a
+/// build that kept only the sheet's number has the sheet's parent, which
+/// that build disabled.
+fn owner_of(c: &Ctx, sheet: &Sheet) -> u32 {
+    if c.data.len() > 1 {
+        c.word(1)
+    } else {
+        sheet.parent
+    }
+}
 
 /// After CreateDialogIndirectParamA: a modeless sheet returns its
 /// window; a modal one runs its loop.
@@ -1023,27 +1056,43 @@ fn created(cpu: &mut Cpu, c: &mut Ctx, id: u32) -> Vec<Op> {
     if hwnd == 0 {
         c.result = u32::MAX;
         state(cpu).propsheet.sheets.remove(&id);
-        if sheet.parent != 0 {
-            return vec![user(cpu, "EnableWindow", &[sheet.parent, 1])];
+        let owner = owner_of(c, &sheet);
+        if owner != 0 {
+            return vec![user(cpu, "EnableWindow", &[owner, 1])];
         }
         return Vec::new();
     }
     put(cpu, id, sheet);
-    vec![then_op(T_LOOP, &[id])]
+    vec![then_op(T_LOOP, &c.data)]
 }
 
-/// The end of the loop: the dialog destroyed and the owner enabled.
+/// The end of the loop. If the sheet is the active window, its parent is
+/// activated first, while it is still disabled. Then the owner is
+/// enabled, the window that had the focus gets it back, and only then is
+/// the sheet destroyed. So the program stays active throughout: Earthworm
+/// Jim - Special Edition leaves full screen on WM_ACTIVATEAPP TRUE, which
+/// it would get when its window is shown after a moment with no active
+/// window (#5036).
 fn end_loop(cpu: &mut Cpu, c: &mut Ctx, id: u32, result: u32) -> Vec<Op> {
     c.result = result;
     let Some(sheet) = get(cpu, id) else {
         return Vec::new();
     };
     let mut ops = Vec::new();
-    if !sheet.destroyed && user32::user(cpu).is_window(sheet.hwnd) {
-        ops.push(user(cpu, "DestroyWindow", &[sheet.hwnd]));
+    let alive = !sheet.destroyed && user32::user(cpu).is_window(sheet.hwnd);
+    if alive && sheet.parent != 0 && user32::input::active(cpu) == sheet.hwnd {
+        ops.push(user(cpu, "SetActiveWindow", &[sheet.parent]));
     }
-    if sheet.parent != 0 {
-        ops.push(user(cpu, "EnableWindow", &[sheet.parent, 1]));
+    let owner = owner_of(c, &sheet);
+    if owner != 0 {
+        ops.push(user(cpu, "EnableWindow", &[owner, 1]));
+    }
+    let focus = c.word(2);
+    if focus != 0 {
+        ops.push(user(cpu, "SetFocus", &[focus]));
+    }
+    if alive {
+        ops.push(user(cpu, "DestroyWindow", &[sheet.hwnd]));
     }
     ops.push(then_op(T_DONE, &[id]));
     ops
@@ -1062,18 +1111,27 @@ fn run_loop(cpu: &mut Cpu, c: &mut Ctx, id: u32) -> Vec<Op> {
             target: user32::address_of(cpu, "GetMessageA"),
             args: vec![Arg::S(P_MSG), Arg::V(0), Arg::V(0), Arg::V(0)],
         },
-        then_op(T_GOT, &[id]),
+        then_op(T_GOT, &c.data),
     ]
 }
 
 fn got_message(cpu: &mut Cpu, c: &mut Ctx, id: u32) -> Vec<Op> {
     match c.last {
-        // WM_QUIT goes back in the queue for the program's loop. Windows
-        // returns 0 then (Wine -1).
+        // WM_QUIT goes back in the queue for the program's loop. The pages
+        // get PSN_RESET, without PSN_QUERYCANCEL before it, and the sheet
+        // returns 0 (case 7; Wine -1).
         0 => {
             let code = cpu.bus.guest_read_32(c.scratch + P_MSG + 8);
             user32::message::post_quit_message(cpu, &[code]);
-            end_loop(cpu, c, id, 0)
+            let Some(mut sheet) = get(cpu, id) else {
+                return Vec::new();
+            };
+            let mut ops = reset_pages(cpu, &sheet, 0);
+            sheet.result = 0;
+            sheet.ended = true;
+            put(cpu, id, sheet);
+            ops.push(then_op(T_LOOP, &c.data));
+            ops
         }
         u32::MAX => end_loop(cpu, c, id, u32::MAX),
         _ => {
@@ -1083,13 +1141,13 @@ fn got_message(cpu: &mut Cpu, c: &mut Ctx, id: u32) -> Vec<Op> {
                     target: user32::address_of(cpu, "IsDialogMessageA"),
                     args: vec![Arg::V(hwnd), Arg::S(P_MSG)],
                 },
-                then_op(T_DISPATCHED, &[id]),
+                then_op(T_DISPATCHED, &c.data),
             ]
         }
     }
 }
 
-fn dispatched(cpu: &Cpu, c: &Ctx, id: u32) -> Vec<Op> {
+fn dispatched(cpu: &Cpu, c: &Ctx) -> Vec<Op> {
     let mut ops = Vec::new();
     if c.last == 0 {
         for name in ["TranslateMessage", "DispatchMessageA"] {
@@ -1099,7 +1157,7 @@ fn dispatched(cpu: &Cpu, c: &Ctx, id: u32) -> Vec<Op> {
             });
         }
     }
-    ops.push(then_op(T_LOOP, &[id]));
+    ops.push(then_op(T_LOOP, &c.data));
     ops
 }
 
@@ -1833,7 +1891,9 @@ fn wiz_step_go(cpu: &mut Cpu, id: u32, c: &Ctx, back: bool) -> Vec<Op> {
     ops
 }
 
-/// PROPSHEET_Finish: PSN_WIZFINISH, which the page may refuse.
+/// PROPSHEET_Finish: PSN_WIZFINISH, which the page may refuse. The sheet
+/// is disabled first, and enabled again only if the page refuses (cases
+/// 28 and 36).
 fn finish(cpu: &mut Cpu, id: u32) -> Vec<Op> {
     let Some(sheet) = get(cpu, id) else {
         return Vec::new();
@@ -1842,7 +1902,8 @@ fn finish(cpu: &mut Cpu, id: u32) -> Vec<Op> {
         return Vec::new();
     }
     let page = page_hwnd(&sheet, sheet.active);
-    let mut ops = psn(cpu, sheet.hwnd, page, PSN_WIZFINISH, 0);
+    let mut ops = vec![user(cpu, "EnableWindow", &[sheet.hwnd, 0])];
+    ops.extend(psn(cpu, sheet.hwnd, page, PSN_WIZFINISH, 0));
     ops.push(then_op(T_FINISH_R, &[id]));
     ops
 }
@@ -1867,8 +1928,9 @@ fn finish_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
         }
         close(&mut sheet);
         put(cpu, id, sheet);
+        return Vec::new();
     }
-    Vec::new()
+    vec![user(cpu, "EnableWindow", &[sheet.hwnd, 1])]
 }
 
 /// PROPSHEET_Apply(lparam), then `tail`: what PSM_APPLY (0), OK or
@@ -1966,6 +2028,16 @@ fn cancel(cpu: &mut Cpu, id: u32, lparam: u32) -> Vec<Op> {
     ops
 }
 
+/// PSN_RESET to the pages that have their dialogs.
+fn reset_pages(cpu: &Cpu, sheet: &Sheet, lparam: u32) -> Vec<Op> {
+    sheet
+        .pages
+        .iter()
+        .filter(|p| p.hwnd != 0)
+        .flat_map(|p| psn(cpu, sheet.hwnd, p.hwnd, PSN_RESET, lparam))
+        .collect()
+}
+
 fn cancel_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     let Some(mut sheet) = get(cpu, id) else {
         return Vec::new();
@@ -1973,10 +2045,7 @@ fn cancel_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     if c.last != 0 {
         return Vec::new();
     }
-    let mut ops = Vec::new();
-    for p in sheet.pages.iter().filter(|p| p.hwnd != 0) {
-        ops.extend(psn(cpu, sheet.hwnd, p.hwnd, PSN_RESET, c.word(1)));
-    }
+    let ops = reset_pages(cpu, &sheet, c.word(1));
     close(&mut sheet);
     put(cpu, id, sheet);
     ops
@@ -2136,7 +2205,7 @@ pub fn then(cpu: &mut Cpu, t: u16, c: &mut Ctx) -> Vec<Op> {
         T_CREATED => created(cpu, c, id),
         T_LOOP => run_loop(cpu, c, id),
         T_GOT => got_message(cpu, c, id),
-        T_DISPATCHED => dispatched(cpu, c, id),
+        T_DISPATCHED => dispatched(cpu, c),
         T_DONE => {
             state(cpu).propsheet.sheets.remove(&id);
             Vec::new()
@@ -2305,10 +2374,20 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     s.result = 1;
     match msg {
         WM_DESTROY => s.ops = clean_up(cpu, hwnd, id),
-        WM_CLOSE => {
-            s.ops = vec![then_op(T_CANCEL, &[id, 1])];
-            // DefDlgProc goes on to post IDCANCEL.
-            s.result = 0;
+        // The sheet's close box: PSN_RESET's lParam is 1, and WM_CLOSE isn't
+        // sent (case 30). After PSM_CANCELTOCLOSE, it is OK (case 39).
+        // WM_CLOSE itself is DefDlgProc's, which posts IDCANCEL (cases 4
+        // and 34).
+        WM_SYSCOMMAND if wp & 0xFFF0 == SC_CLOSE => {
+            let cancel = item(cpu, hwnd, IDCANCEL);
+            let disabled = user32::user(cpu)
+                .window(cancel)
+                .is_some_and(|w| w.style & WS_DISABLED != 0);
+            s.ops = if disabled {
+                apply(id, 1, IDOK)
+            } else {
+                vec![then_op(T_CANCEL, &[id, 1])]
+            };
         }
         WM_COMMAND => match do_command(id, wp & 0xFFFF) {
             Some(ops) => s.ops = ops,

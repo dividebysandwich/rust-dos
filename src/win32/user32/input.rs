@@ -2454,9 +2454,10 @@ fn start_activation(cpu: &mut Cpu, hwnd: u32, flags: u32, other: u32) -> Option<
 }
 
 /// The places of the activation's variables: whether WM_QUERYNEWPALETTE
-/// was sent, the place in the list of WM_ACTIVATEAPP messages to send,
-/// the flags, the thread the foreground came from, and the list, three
-/// words a message.
+/// was sent, the place in the list of WM_ACTIVATEAPP messages to send
+/// (after them, the window a disabled one takes the focus from), the
+/// flags, the thread the foreground came from, and the list, three words
+/// a message.
 const A_PALETTE: usize = 3;
 const A_AT: usize = 4;
 const A_FLAGS: usize = 5;
@@ -2736,7 +2737,31 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     && (focus == 0 || hwnd == 0 || state.top_level(focus) != hwnd)
                     && (hwnd != 0 || focus != 0)
                 {
-                    return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 8);
+                    let disabled = state
+                        .window(hwnd)
+                        .is_some_and(|w| w.style & (WS_DISABLED | WS_MINIMIZE) == WS_DISABLED);
+                    if !disabled {
+                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 8);
+                    }
+                    // SetFocus refuses a disabled window, but activating
+                    // one gives it the focus on Windows 98 SE, without
+                    // asking the CBT hook (fixtures/probe-propsheet-close,
+                    // S1 and S4).
+                    t.set(A_AT, focus);
+                    state.activation_mut(queue).focus = hwnd;
+                    if state.is_window(focus) {
+                        return activate_send(cpu, focus, WM_KILLFOCUS, hwnd, 0, 9);
+                    }
+                    t.step = 9;
+                } else {
+                    return Next::Done(previous);
+                }
+            }
+            9 => {
+                let state = user(cpu);
+                if state.activation(queue).focus == hwnd && state.is_window(hwnd) {
+                    let from = t.var(A_AT);
+                    return activate_send(cpu, hwnd, WM_SETFOCUS, from, 0, 10);
                 }
                 return Next::Done(previous);
             }

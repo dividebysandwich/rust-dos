@@ -219,6 +219,10 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "ImageList_SetIconSize",
         ],
     ),
+    (
+        "USER32.DLL",
+        &["SetActiveWindow", "PostQuitMessage", "PeekMessageA"],
+    ),
 ];
 
 /// The import slot of `name`.
@@ -3977,6 +3981,179 @@ fn a_modeless_property_sheet_shows_its_page() {
     assert_eq!(r[8], 1);
     assert_ne!(r[9], 0);
     assert_eq!(r[10], 1);
+}
+
+/// A PROPSHEETHEADERA at PSH_HEADER with `flags` and one empty page.
+fn sheet_data(calls: &[Call], flags: u32) -> Vec<u8> {
+    const PAGE: u32 = PSH_HEADER + 0x40;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSP_DLGINDIRECT: u32 = 0x0001;
+    const PSH_PROPSHEETPAGE: u32 = 0x0008;
+    let base = data_address(calls);
+    let mut d = data();
+    strings(&mut d);
+    put32(&mut d, TEMPLATE, WS_CHILD);
+    put(&mut d, TEMPLATE + 8, &[0, 0, 0, 0, 0, 0, 100, 0, 50, 0]);
+    put(&mut d, TEMPLATE + 22, &[b'P', 0, b'g', 0, 0, 0]);
+    let page = [40, PSP_DLGINDIRECT, 0, base + TEMPLATE, 0, 0, 0, 0, 0, 0];
+    let flags = flags | PSH_PROPSHEETPAGE;
+    let header = [40, flags, 0, 0, 0, 0, 1, 0, base + PAGE, 0];
+    for (at, words) in [(PAGE, page), (PSH_HEADER, header)] {
+        for (i, w) in words.iter().enumerate() {
+            put32(&mut d, at + 4 * i as u32, *w);
+        }
+    }
+    d
+}
+
+const PSH_HEADER: u32 = FREE;
+/// The header's hwndParent.
+const PSH_PARENT: u32 = PSH_HEADER + 8;
+
+/// As a modal property sheet closes, its owner is active again without a
+/// moment in which no window of the program is, and is enabled only if
+/// the sheet disabled it. A child window's top-level window is the one
+/// disabled. Earthworm Jim - Special Edition left full screen again when
+/// its Properties sheet closed with no window active (#5036). The values
+/// are Windows 98 SE's (fixtures/probe-propsheet-close, cases 1, 7, 9
+/// and 13).
+#[test]
+fn a_modal_property_sheet_gives_its_owner_the_activation() {
+    use Arg::*;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_STATIC, 0, 20, 20, 1, 1),
+        call("SetTimer", &[I(0), I(0), I(100), Press]),
+        // The owner, enabled.
+        call("InterlockedExchange", &[At(PSH_PARENT), Res(1)]),
+        call("SetFocus", &[Res(1)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        // The owner, disabled by the program.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+        // A disabled child window as hwndParent.
+        call("InterlockedExchange", &[At(PSH_PARENT), Res(2)]),
+        call("EnableWindow", &[Res(2), I(0)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+        call("EnableWindow", &[Res(2), I(1)]),
+        // WM_QUIT ends the sheet.
+        call("InterlockedExchange", &[At(PSH_PARENT), Res(1)]),
+        call("PostQuitMessage", &[I(0)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+    ];
+    let d = sheet_data(&calls, 0);
+    let (cpu, at) = run("propsheet_owner", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let owner = r[1];
+    assert_eq!(r[6], 1, "OK ends the sheet");
+    assert_eq!((r[7], r[8]), (owner, owner), "active window and focus");
+    assert_eq!(r[9], 0, "the owner was enabled");
+    assert_eq!(r[10], 1);
+    assert_eq!((r[11], r[12]), (owner, owner), "active window and focus");
+    assert_ne!(r[13], 0, "the owner stays disabled");
+    assert_eq!(r[16], 1);
+    assert_eq!(r[17], owner);
+    assert_eq!(r[18], 0, "the child's top-level window was enabled");
+    assert_ne!(r[19], 0, "the child stays disabled");
+    assert_eq!(r[22], 0, "WM_QUIT ends the sheet with 0");
+    assert_eq!(r[23], owner);
+    assert_eq!(r[24], 0, "the owner was enabled");
+}
+
+/// WM_CLOSE leaves a sheet's closing to the IDCANCEL that DefDlgProc
+/// posts, unless Cancel is disabled, where SC_CLOSE closes it at once.
+/// Finish disables the sheet (fixtures/probe-propsheet-close, cases 32,
+/// 34, 35 and 40, on Windows 98 SE).
+#[test]
+fn a_property_sheet_takes_the_ways_to_close_it_apart() {
+    use Arg::*;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_CANCELTOCLOSE: u32 = 0x046B;
+    const PSM_PRESSBUTTON: u32 = 0x0471;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const PSBTN_FINISH: u32 = 2;
+    const MSG: u32 = PSH_HEADER + 0xC0;
+    const WM_CLOSE: u32 = 0x0010;
+    const WM_SYSCOMMAND: u32 = 0x0112;
+    const SC_CLOSE: u32 = 0xF060;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, WM_CLOSE, I(0), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(1, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("DestroyWindow", &[Res(1)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(7, PSM_PRESSBUTTON, I(PSBTN_FINISH), I(0)),
+        call("EnableWindow", &[Res(7), I(1)]),
+        call("DestroyWindow", &[Res(7)]),
+        // After PSM_CANCELTOCLOSE, WM_CLOSE posts nothing.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(11, PSM_CANCELTOCLOSE, I(0), I(0)),
+        send(11, WM_CLOSE, I(0), I(0)),
+        call(
+            "PeekMessageA",
+            &[At(MSG), Res(11), I(WM_COMMAND), I(WM_COMMAND), I(1)],
+        ),
+        call("DestroyWindow", &[Res(11)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(16, WM_CLOSE, I(0), I(0)),
+        call(
+            "PeekMessageA",
+            &[At(MSG), Res(16), I(WM_COMMAND), I(WM_COMMAND), I(1)],
+        ),
+    ];
+    let d = sheet_data(&calls, PSH_MODELESS | PSH_WIZARD);
+    let (cpu, at) = run("propsheet_close", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert!(r[1] != 0 && r[1] != u32::MAX, "the sheet is made");
+    assert_ne!(r[3], 0, "WM_CLOSE only posts IDCANCEL");
+    assert_eq!(r[5], 0, "SC_CLOSE cancels the sheet");
+    assert_ne!(r[9], 0, "Finish disabled the sheet");
+    assert_eq!(r[14], 0, "no IDCANCEL with Cancel disabled");
+    assert_ne!(r[18], 0, "IDCANCEL with Cancel enabled");
+}
+
+/// Activating a disabled window gives it the focus, which SetFocus
+/// refuses it, and disabling it again takes the focus from it
+/// (fixtures/probe-propsheet-close, S1, S4 and S12, on Windows 98 SE).
+#[test]
+fn activating_a_disabled_window_gives_it_the_focus() {
+    use Arg::*;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        parent(),
+        call("SetFocus", &[Res(2)]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        call("SetFocus", &[Res(1)]),
+        call("GetFocus", &[]),
+        call("SetActiveWindow", &[Res(1)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        call("GetFocus", &[]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("activate_disabled", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[5], r[6]), (0, r[2]), "SetFocus refuses it");
+    assert_eq!((r[8], r[9]), (r[1], r[1]), "active window and focus");
+    assert_ne!(r[10], 0, "it was disabled");
+    assert_eq!(r[11], 0, "disabling it again takes the focus");
 }
 
 /// A wizard of no pages keeps its dialog template's size, with Cancel

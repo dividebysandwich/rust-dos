@@ -1954,7 +1954,16 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 WM_GETFONT => Next::Done(i.font),
                 WM_CLOSE => {
+                    // With its Cancel button disabled, a dialog doesn't
+                    // close on Windows 98 SE
+                    // (fixtures/probe-propsheet-close, S11).
                     let cancel = dlg_item(state, hwnd, IDCANCEL);
+                    if state
+                        .window(cancel)
+                        .is_some_and(|w| w.style & WS_DISABLED != 0)
+                    {
+                        return Next::Done(0);
+                    }
                     super::message::post_message(cpu, &[hwnd, WM_COMMAND, IDCANCEL, cancel]);
                     Next::Done(0)
                 }
