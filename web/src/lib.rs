@@ -1174,14 +1174,20 @@ impl Machine {
     }
 
     /// Start a disk or CD image of `size` bytes, zeros until `write_image`
-    /// fills them in, for `mount_image`.
-    pub fn begin_image(&mut self, size: f64) {
+    /// fills them in, for `mount_image`. `stored` is how many bytes the
+    /// page knows it will fill in one piece at a time (C: as the browser
+    /// keeps it), or 0: the module's memory grows for them at once.
+    pub fn begin_image(&mut self, size: f64, stored: f64) {
         self.staged = Some(MemoryImage::new(size as u64));
+        make_room(stored as u64);
     }
 
     /// Fill in bytes of the image `begin_image` started, from `offset` on.
     pub fn write_image(&mut self, offset: f64, data: &[u8]) -> Result<(), JsError> {
         let image = self.staged.as_mut().ok_or_else(|| JsError::new("No image started"))?;
+        if data.len() > diskimage::CHUNK {
+            make_room(data.len() as u64);
+        }
         match image.write_at(offset as u64, data) {
             true => Ok(()),
             false => Err(JsError::new("Past the end of the image")),
@@ -1456,6 +1462,13 @@ impl Machine {
         } else {
             parts.clone()
         };
+        if data.len() > diskimage::CHUNK
+            && let Some(image) = self.cpu.bus.disk.bios_image(DRIVE_C)
+        {
+            // The module never gives memory back, so make no more room
+            // than C: can still take up: the file may not fit on it.
+            make_room(unused_bytes(&image).min(data.len() as u64));
+        }
         volume
             .put_file_as(&parts, &longs, data, time, date)
             .map_err(|code| {
@@ -2585,6 +2598,34 @@ fn dos_stamp(text: &str) -> (u16, u16) {
     (time as u16, date as u16)
 }
 
+/// Grow the module's memory in one step by what `bytes` of an image
+/// need, which it holds in pieces: the allocator keeps memory freed here
+/// for the allocations that follow. Without this, each piece grows the
+/// memory by itself, and one `memory.grow` takes Chrome about a
+/// millisecond, whatever its size. Where there isn't that much memory,
+/// the pieces take what there is.
+fn make_room(bytes: u64) {
+    // Each piece with what the allocator adds to it.
+    let room = bytes.div_ceil(diskimage::CHUNK as u64) * (diskimage::CHUNK as u64 + 16);
+    let mut memory = Vec::<u8>::new();
+    if usize::try_from(room).is_ok_and(|room| memory.try_reserve_exact(room).is_ok()) {
+        // An allocation that nothing uses would be optimized away.
+        std::hint::black_box(memory.as_mut_ptr());
+    }
+}
+
+/// The bytes of `image`'s pieces that hold only zeros and so take no
+/// memory yet: the most that writing to it can add.
+fn unused_bytes(image: &DiskImage) -> u64 {
+    let Some(memory) = image.memory() else {
+        return 0;
+    };
+    let unused = (0..memory.chunk_count())
+        .filter(|&i| memory.chunk(i).is_none())
+        .count();
+    unused as u64 * diskimage::CHUNK as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3600,6 +3641,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
+    }
+
+    /// `put_file` makes room for no more than C:'s pieces that take no
+    /// memory yet. A deleted file's pieces stay in memory, so counting
+    /// them would grow the module, for good, by room nothing needs.
+    #[test]
+    fn unused_bytes_leaves_out_the_pieces_a_deleted_file_had() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let unused = |m: &Machine| unused_bytes(&m.cpu.bus.disk.bios_image(DRIVE_C).unwrap());
+        let empty = unused(&m);
+        assert!(empty > 7 << 20, "an empty C: takes next to no memory");
+        m.put_file("BIG.BIN", "", &vec![0x4d; 1 << 20], 0, 0x21)
+            .unwrap();
+        let copied = unused(&m);
+        assert!(copied <= empty - (1 << 20), "the file's pieces take memory");
+        m.remove_c("BIG.BIN", false).unwrap();
+        assert_eq!(unused(&m), copied, "and still do once it is deleted");
     }
 
     /// A file copied to C: keeps the DOS path the page chose for it, and
