@@ -177,11 +177,11 @@ pub struct Feed {
     /// The sound handed over in the middle of the frame (`pump_early`),
     /// for the frame's `pump_audio` to return.
     early: Vec<i16>,
-    /// The last pump left less than half the target queued, or less than
-    /// `blocksize` and `prebuffer` ask for. Not less than the whole target:
-    /// what the queue grew by is there for stalls to use, and takes long to
-    /// come back. GLQuake's batches were slowed for 10 seconds after a load
-    /// while 50 to 80 ms were queued.
+    /// The last pump left less than half the target queued. Not less than
+    /// the whole target: `steer` lets an ordinary frame find the queue up
+    /// to 5 ms under it, and what the queue grew by is there for stalls to
+    /// use, and takes long to come back. GLQuake's batches were slowed for
+    /// 10 seconds after a load while 50 to 80 ms were queued.
     pub low: bool,
     /// The frames of silence since the machine last made a sound.
     pub(crate) silent: usize,
@@ -488,7 +488,7 @@ fn pump(bus: &mut Bus, idle: bool, early: bool) -> Vec<i16> {
             emulated_ns: bus.clock.now_ns(),
             dropped: skipped,
         };
-        feed.low = !idle && pump.after < device.target_frames().max(target / 2);
+        feed.low = !idle && pump.after < target / 2;
         feed.silent = match peak {
             0 => feed.silent.saturating_add(samples.len() / 2),
             _ => 0,
