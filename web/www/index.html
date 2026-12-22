@@ -111,6 +111,8 @@
           <option value="250">250 MB</option>
           <option value="500">500 MB</option>
           <option value="1000">1 GB</option>
+          <!-- 2048 MB would take 64 KB clusters, which DOS can't read. -->
+          <option value="2000">2 GB</option>
         </select>
         <button type="button" id="erase-c" class="danger">Erase C: and restart</button>
       </div>

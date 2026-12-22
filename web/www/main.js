@@ -2701,7 +2701,7 @@ async function insertImage(file, drive) {
   if (drive === undefined) {
     throw new Error('no drive letter is free for it');
   }
-  machine.begin_image(file.size);
+  machine.begin_image(file.size, 0);
   for (let at = 0; at < file.size; at += READ_SLICE) {
     machine.write_image(at, new Uint8Array(await file.slice(at, at + READ_SLICE).arrayBuffer()));
   }

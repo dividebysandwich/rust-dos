@@ -1152,14 +1152,20 @@ impl Machine {
     }
 
     /// Start a disk or CD image of `size` bytes, zeros until `write_image`
-    /// fills them in, for `mount_image`.
-    pub fn begin_image(&mut self, size: f64) {
+    /// fills them in, for `mount_image`. `stored` is how many bytes the
+    /// page knows it will fill in one piece at a time (C: as the browser
+    /// keeps it), or 0: the module's memory grows for them at once.
+    pub fn begin_image(&mut self, size: f64, stored: f64) {
         self.staged = Some(MemoryImage::new(size as u64));
+        make_room(stored as u64);
     }
 
     /// Fill in bytes of the image `begin_image` started, from `offset` on.
     pub fn write_image(&mut self, offset: f64, data: &[u8]) -> Result<(), JsError> {
         let image = self.staged.as_mut().ok_or_else(|| JsError::new("No image started"))?;
+        if data.len() > diskimage::CHUNK {
+            make_room(data.len() as u64);
+        }
         match image.write_at(offset as u64, data) {
             true => Ok(()),
             false => Err(JsError::new("Past the end of the image")),
@@ -1376,6 +1382,9 @@ impl Machine {
         } else {
             parts.clone()
         };
+        if data.len() > diskimage::CHUNK {
+            make_room(data.len() as u64);
+        }
         volume
             .put_file_as(&parts, &longs, data, time, date)
             .map_err(|code| {
@@ -2513,6 +2522,22 @@ fn dos_stamp(text: &str) -> (u16, u16) {
     let date = ((year - 1980) << 9) | (month << 5) | day;
     let time = (hour << 11) | (minute << 5) | (second / 2);
     (time as u16, date as u16)
+}
+
+/// Grow the module's memory in one step by what `bytes` of an image
+/// need, which it holds in pieces: the allocator keeps memory freed here
+/// for the allocations that follow. Without this, each piece grows the
+/// memory by itself, and one `memory.grow` takes Chrome about a
+/// millisecond, whatever its size. Where there isn't that much memory,
+/// the pieces take what there is.
+fn make_room(bytes: u64) {
+    // Each piece with what the allocator adds to it.
+    let room = bytes.div_ceil(diskimage::CHUNK as u64) * (diskimage::CHUNK as u64 + 16);
+    let mut memory = Vec::<u8>::new();
+    if usize::try_from(room).is_ok_and(|room| memory.try_reserve_exact(room).is_ok()) {
+        // An allocation that nothing uses would be optimized away.
+        std::hint::black_box(memory.as_mut_ptr());
+    }
 }
 
 #[cfg(test)]

@@ -115,15 +115,15 @@ The settings can be kept by copying the text in *Config file* and
 pasting it back later. Game profiles can't be exported: they are lost
 with the site's data.
 
-*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
-1 GB, and restarts the machine. It erases only the C: in use, the one
-`?disk=` names or the page's own, and leaves the other disks alone. It
-keeps the settings and the save states, and forgets which files `?zip=`
-archives put on C:. It also erases the changes programs made to server
-directories' drives (`?dir=`), which are kept with that C:. If the page
-address has a `?zip=`, or an archive dropped on the page restarted the
-machine in this tab, the restart copies the whole archive to the new C:
-again.
+*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB,
+1 GB or 2 GB, and restarts the machine. It erases only the C: in use,
+the one `?disk=` names or the page's own, and leaves the other disks
+alone. It keeps the settings and the save states, and forgets which files
+`?zip=` archives put on C:. It also erases the changes programs made to
+server directories' drives (`?dir=`), which are kept with that C:. If
+the page address has a `?zip=`, or an archive dropped on the page
+restarted the machine in this tab, the restart copies the whole archive
+to the new C: again.
 
 ### Saves: export, import and restore
 
@@ -221,18 +221,19 @@ read a saved game that changes under it.
 
 ### Sizes
 
-The largest C: the page makes is 1 GB. The emulator holds C: in its
-memory, as it does each disk or CD image you insert, though the parts
-of an image that hold only zeros take no room. It also holds each file
-of a server directory (`?dir=`) that a program opened or the page
+The largest C: the page makes is 2 GB (2000 MB, as a larger FAT16 disk
+needs clusters of 64 KB, which DOS doesn't read). The emulator holds C:
+in its memory, as it does each disk or CD image you insert, though the
+parts of an image that hold only zeros take no room. It also holds each
+file of a server directory (`?dir=`) that a program opened or the page
 fetched ahead, and every file a program changed there. A WebAssembly
 module has 4 GB of memory at most, for all of these, the emulated PC's
 memory and everything else, and a browser may give it less. The
 browser's storage limit applies to C: and to the server directories'
 changes together; it depends on the browser and on the free space on
-your disk. The site has one limit for all its disks (`?disk=`). When
-the storage is full, the page says that changes can't be saved, and
-tries again every two seconds.
+your disk. The site has one limit for all its disks (`?disk=`). When the
+storage is full, the page says that changes can't be saved, and tries
+again every two seconds.
 
 ### Inserted images
 
