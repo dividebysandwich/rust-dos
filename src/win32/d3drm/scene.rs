@@ -203,7 +203,13 @@ pub(super) fn add_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let visual = match frame::argument(cpu, args[1]) {
         Ok(visual) => visual,
-        // Frame3 has the same answer for objects of any other type.
+        // Frame3 reads a null pointer, which raises an access violation
+        // in the program. A light gets the answer of one that isn't an
+        // object.
+        Err(_) if view == frame::FRAME3_VIEW && args[1] == 0 => {
+            cpu.bus.guest_read_32(0);
+            return Some(D3DRMERR_BADVALUE);
+        }
         Err(_) if view == frame::FRAME3_VIEW => return Some(D3DRMERR_BADVALUE),
         Err(error) => return Some(error),
     };
@@ -237,7 +243,8 @@ pub(super) fn delete_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Frame3's GetVisuals(count, visuals). Without a buffer it gives how
-/// many there are. With one, the program can't ask for more than that.
+/// many there are. With one, the program can't ask for more than that,
+/// and gets their IUnknown interfaces.
 pub(super) fn visuals3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = frame::object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -265,7 +272,8 @@ pub(super) fn visuals3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     for (i, &visual) in visuals[..wanted].iter().enumerate() {
         frame::increment(cpu, visual);
-        cpu.bus.guest_write_32(out + 4 * i as u32, visual);
+        let unknown = visual + frame::UNKNOWN_VIEW * com::HEADER;
+        cpu.bus.guest_write_32(out + 4 * i as u32, unknown);
     }
     Some(0)
 }

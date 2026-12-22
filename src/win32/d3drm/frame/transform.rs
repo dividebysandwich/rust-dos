@@ -153,6 +153,7 @@ pub(super) fn free(cpu: &mut Cpu, base: u32) {
 // out its local matrix from that and the parent's last place, so a
 // collapsed parent leaves the child flattened too.
 pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
+    refresh(cpu, child);
     let Some(block) = storage(cpu, child) else {
         return;
     };
@@ -186,30 +187,46 @@ pub(super) fn adopt(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
     true
 }
 
-/// Work out the places in the scene of a frame and the frames above it
-/// again, for the viewports that look through them (`place`).
+/// Bring the places in the scene of a frame and the frames above it up
+/// to date, for the viewports that look through them (`place`). The
+/// topmost one whose place isn't right any more takes everything under
+/// it along.
 pub(super) fn refresh(cpu: &mut Cpu, base: u32) {
-    let mut at = base;
+    let mut above = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut at = base;
     while at != 0 && seen.insert(at) {
-        let Some(matrix) = world(cpu, at) else {
+        above.push(at);
+        at = cpu.bus.guest_read_32(at + PARENT);
+    }
+    for &top in above.iter().rev() {
+        let Some(matrix) = world(cpu, top) else {
             return;
         };
-        scene::set_place(cpu, at, matrix);
-        at = cpu.bus.guest_read_32(at + PARENT);
+        if scene::place(cpu, top).unwrap_or(IDENTITY) == matrix {
+            continue;
+        }
+        let mut under = vec![top];
+        let mut done = std::collections::HashSet::new();
+        while let Some(node) = under.pop() {
+            if !done.insert(node) {
+                continue;
+            }
+            let Some(matrix) = world(cpu, node) else {
+                return;
+            };
+            scene::set_place(cpu, node, matrix);
+            under.extend(super::children(cpu, node));
+        }
+        return;
     }
 }
 
 /// The place in the scene that a viewport sees a camera at, and what
-/// undoes it. Windows doesn't work it out again when the frame changes:
-/// it does when a program reads a matrix of the frame or of one under
-/// it, before it changes the frame, and when it renders the scene.
+/// undoes it. Windows doesn't work it out again when the frame changes,
+/// nor when a frame is made under one that moved: until something needs
+/// the place (`refresh`), a new frame is at the scene's origin.
 pub(in crate::win32::d3drm) fn camera(cpu: &mut Cpu, base: u32) -> (Matrix, Matrix) {
-    if scene::place(cpu, base).is_none() {
-        // Nothing looked for it yet, in a program saved before places
-        // were kept too.
-        refresh(cpu, base);
-    }
     let place = scene::place(cpu, base).unwrap_or(IDENTITY);
     (place, inverse(place).unwrap_or(IDENTITY))
 }

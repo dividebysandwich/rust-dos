@@ -6696,7 +6696,8 @@ fn retained_frames_list_what_they_hold_like_windows() {
     assert_eq!(r[31..41], [0, 0, 0, 0, 0, 0, 0, 0, 0, NOT_FOUND], "{r:X?}");
     assert_eq!(r[41..], [BAD_TYPE, BAD_VALUE], "{r:X?}");
     let at = |offset| peek(&cpu, base + offset);
-    // Root2 gave their second interfaces, and the list the first.
+    // Root2 gave their second interfaces, and the list the first
+    // (more-win98se.txt).
     assert_eq!([at(ITEM) + 8, at(ITEM + 4) + 8, at(READ + 64)], [at(C), at(B), 0]);
     assert_eq!(at(READ + 68), at(LIGHT1));
     // B's matrix under A, and the same after it left A.
@@ -6710,6 +6711,90 @@ fn retained_frames_list_what_they_hold_like_windows() {
 // fixtures/probe-d3drm-scene. A viewport sees its camera where the frame
 // was before its last change, until something works the frame's place
 // out again.
+// Windows 98 SE, more-win98se.txt in fixtures/probe-d3drm-scene. The
+// depth of a point 10 ahead of the origin tells where the viewport sees
+// its camera.
+#[test]
+fn retained_viewport_sees_a_moved_camera_when_windows_does() {
+    const SCENE: u32 = 0x54;
+    const CAMERA: u32 = 0x58;
+    const CHILD: u32 = 0x5c;
+    const PORT: u32 = 0x60;
+    const POINT: u32 = 0x700;
+    const MATRIX: u32 = 0x710;
+    const SEEN: u32 = 0xa00;
+    const SKIP: u32 = 0xc00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        a.mov(dword_ptr(l.at(POINT + 8)), 10f32.to_bits())?;
+        for i in 0..4 {
+            a.mov(dword_ptr(l.at(MATRIX + 20 * i)), 1f32.to_bits())?;
+        }
+        let make = |a: &mut CodeAssembler, c: &mut Calls, parent: Arg, out: u32| {
+            c.com(a, l, ROOT2, 4, &[parent, Arg::At(out)])
+        };
+        let place = |a: &mut CodeAssembler, c: &mut Calls, frame: u32, z: f32| {
+            a.mov(dword_ptr(l.at(MATRIX + 56)), z.to_bits())?;
+            c.com(a, l, frame, 14, &[Arg::I(0), Arg::At(MATRIX)])
+        };
+        let port = |a: &mut CodeAssembler, c: &mut Calls| {
+            let mut args = vec![Arg::Val(WRAPPER), Arg::Val(CAMERA)];
+            args.extend([0, 0, 160, 80].map(Arg::I));
+            args.push(Arg::At(PORT));
+            c.com(a, l, ROOT2, 20, &args)
+        };
+        let mut seen = SEEN;
+        let mut look = |a: &mut CodeAssembler, c: &mut Calls| {
+            seen += 16;
+            c.com(a, l, PORT, 20, &[Arg::At(seen - 16), Arg::At(POINT)])
+        };
+        // Made under a moved frame, then its matrix read.
+        make(a, c, Arg::I(0), SCENE)?;
+        place(a, c, SCENE, -20.)?;
+        make(a, c, Arg::Val(SCENE), CAMERA)?;
+        port(a, c)?;
+        look(a, c)?;
+        c.com(a, l, CAMERA, 29, &[Arg::At(SKIP)])?;
+        look(a, c)?;
+        // Its parent moved twice.
+        make(a, c, Arg::I(0), SCENE)?;
+        make(a, c, Arg::Val(SCENE), CAMERA)?;
+        port(a, c)?;
+        for z in [-20., -30.] {
+            place(a, c, SCENE, z)?;
+            look(a, c)?;
+        }
+        // A move of its own is seen when it gets a child or leaves its
+        // parent, but not when the parent moves or it gets a visual.
+        for change in 0..4 {
+            make(a, c, Arg::I(0), SCENE)?;
+            make(a, c, Arg::Val(SCENE), CAMERA)?;
+            make(a, c, Arg::I(0), CHILD)?;
+            place(a, c, SCENE, 1.)?;
+            place(a, c, CAMERA, -5.)?;
+            c.com(a, l, CAMERA, 29, &[Arg::At(SKIP)])?;
+            port(a, c)?;
+            place(a, c, CAMERA, -9.)?;
+            match change {
+                0 => c.com(a, l, CAMERA, 11, &[Arg::Val(CHILD)])?,
+                1 => c.com(a, l, SCENE, 38, &[Arg::Val(CAMERA)])?,
+                2 => place(a, c, SCENE, 2.)?,
+                _ => c.com(a, l, CAMERA, 18, &[Arg::Val(CHILD)])?,
+            }
+            look(a, c)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_camera", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: [f32; 8] =
+        std::array::from_fn(|i| f32::from_bits(peek(&cpu, base + SEEN + 16 * i as u32 + 12)));
+    assert_eq!(seen, [10., 30., 10., 30., 18., 18., 14., 14.]);
+}
+
 #[test]
 fn retained_viewport_projects_points_like_windows() {
     const CAMERA: u32 = 0x54;
@@ -6752,11 +6837,14 @@ fn retained_viewport_projects_points_like_windows() {
         both(a, c)?;
         c.com(a, l, CAMERA, 29, &[Arg::At(READ + 0x200)])?;
         both(a, c)?;
-        c.com(a, l, PORT, 18, &[Arg::I(0)])
+        c.com(a, l, PORT, 18, &[Arg::I(0)])?;
+        // There is no type 4.
+        c.com(a, l, PORT, 19, &[Arg::I(4)])?;
+        both(a, c)
     });
     let mut cpu = machine("retained_projection", exe);
     run_until_done(&mut cpu, base);
-    let r = &results(&cpu, base, 33)[10..];
+    let r = &results(&cpu, base, 36)[10..];
     assert_eq!(r.iter().filter(|&&r| r != 0).collect::<Vec<_>>(), [&0x8876_030d], "{r:X?}");
     let read = |i: u32| -> [f32; 7] {
         std::array::from_fn(|k| f32::from_bits(peek(&cpu, base + READ + 32 * i + 4 * k as u32)))
@@ -6782,4 +6870,9 @@ fn retained_viewport_projects_points_like_windows() {
             assert!((got - want).abs() <= 1e-5 * want.abs().max(1.), "{i}: {:?}", read(i as u32));
         }
     }
+    // Without a projection, the way back only divides by w and adds the
+    // camera's place.
+    let odd = read(7);
+    assert!(odd[..3].iter().all(|v| v.is_nan()), "{odd:?}");
+    assert_eq!(odd[3..], [1., 50., 25., -4.75]);
 }

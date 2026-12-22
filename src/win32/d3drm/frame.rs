@@ -8,6 +8,8 @@ use crate::win32::stubs;
 
 const FIRST: usize = 3;
 const VIEWS: u32 = 5;
+/// The place of a frame's IUnknown among its interfaces.
+pub(super) const UNKNOWN_VIEW: u32 = 4;
 /// The vtable of the third interface.
 pub(super) const FRAME3_VIEW: usize = FIRST + 2;
 const REFS: u32 = VIEWS * com::HEADER;
@@ -94,12 +96,10 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(owner) = super::root(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let parent = if args[1] == 0 {
-        0
-    } else if let Some((_, p)) = object(cpu, args[1]) {
-        p
-    } else {
-        return Some(D3DRMERR_BADVALUE);
+    let parent = match argument(cpu, args[1]) {
+        Ok(parent) => parent,
+        Err(_) if args[1] == 0 => 0,
+        Err(error) => return Some(error),
     };
     if !com::write_out(cpu, args[2], 0) {
         return Some(D3DRMERR_BADVALUE);
@@ -153,7 +153,7 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         FRAME2 => 1,
         FRAME3 => 2,
         super::OBJECT2 => 3,
-        com::IID_IUNKNOWN => 4,
+        com::IID_IUNKNOWN => UNKNOWN_VIEW,
         // Unlike the root, a frame leaves the output untouched.
         _ => return Some(com::CLASS_E_CLASSNOTAVAILABLE),
     };
@@ -201,8 +201,8 @@ pub(super) fn add_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(child) => child,
         Err(error) => return Some(error),
     };
-    // Windows 98 SE faults or stops responding when a frame gets itself
-    // or a frame above it as a child.
+    // What Windows does when a frame gets itself or a frame above it as
+    // a child isn't known.
     let mut at = parent;
     let mut seen = std::collections::HashSet::new();
     while at != 0 {
@@ -211,6 +211,7 @@ pub(super) fn add_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         at = cpu.bus.guest_read_32(at + PARENT);
     }
+    transform::refresh(cpu, parent);
     transform::refresh(cpu, child);
     let old = cpu.bus.guest_read_32(child + PARENT);
     for list in [parent, old] {

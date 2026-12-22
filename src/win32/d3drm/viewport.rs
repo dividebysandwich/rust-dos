@@ -146,8 +146,9 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(device) = super::device::base(cpu, device) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let Some((_, camera)) = super::frame::object(cpu, camera) else {
-        return Some(D3DRMERR_BADVALUE);
+    let camera = match super::frame::argument(cpu, camera) {
+        Ok(camera) => camera,
+        Err(error) => return Some(error),
     };
     let w = super::device::width(cpu, &[device])?;
     let h = super::device::height(cpu, &[device])?;
@@ -394,6 +395,9 @@ fn relation(cpu: &mut Cpu, args: &[u32], field: u32) -> Option<u32> {
     let Some((vt, at)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
+    if args[1] == 0 {
+        return Some(BAD_VALUE);
+    }
     let base = cpu.bus.guest_read_32(at + field);
     let ptr = if vt == FIRST + 1 && base != 0 {
         base + 2 * com::HEADER
@@ -544,6 +548,8 @@ struct Lens {
     front: f64,
     back: f64,
     perspective: bool,
+    /// The type is one of D3DRMPROJECTIONTYPE's.
+    known: bool,
 }
 
 // D3DRMPROJECTIONTYPE. The right-handed ones mirror x.
@@ -583,6 +589,7 @@ fn lens(cpu: &mut Cpu, at: u32) -> Lens {
         front,
         back,
         perspective,
+        known: view.projection <= RIGHT_HAND_ORTHOGRAPHIC,
     }
 }
 
@@ -606,6 +613,12 @@ pub(super) fn transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         (1.0, depth)
     };
+    if !lens.known {
+        // Windows gives no numbers for type 4 and meaningless ones for
+        // -1, both with a w of 1.
+        super::write_floats(cpu, args[1], &[f32::NAN, f32::NAN, f32::NAN, 1.0]);
+        return Some(0);
+    }
     let to = [
         x * lens.scale[0] + w * lens.center[0],
         y * lens.scale[1] + w * lens.center[1],
@@ -626,7 +639,8 @@ pub(super) fn inverse_transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     }
     let [x, y, z, w]: [f32; 4] = super::read_floats(cpu, args[2])?;
-    let [x, y, z] = [x, y, z].map(|v| f64::from(v) / f64::from(w));
+    let point = [x, y, z].map(|v| f64::from(v) / f64::from(w));
+    let [x, y, z] = point;
     let lens = lens(cpu, at);
     let range = lens.back - lens.front;
     let (z, w) = if lens.perspective {
@@ -635,11 +649,15 @@ pub(super) fn inverse_transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         (lens.front + z * range, 1.0)
     };
-    let seen = [
-        (x - lens.center[0]) / lens.scale[0] * w,
-        (y - lens.center[1]) / lens.scale[1] * w,
-        z,
-    ];
+    let seen = if lens.known {
+        [
+            (x - lens.center[0]) / lens.scale[0] * w,
+            (y - lens.center[1]) / lens.scale[1] * w,
+            z,
+        ]
+    } else {
+        point
+    };
     let camera = cpu.bus.guest_read_32(at + CAMERA);
     let (place, _) = super::frame::transform::camera(cpu, camera);
     let to = super::frame::transform::moved(seen.map(|v| v as f32), &place);
