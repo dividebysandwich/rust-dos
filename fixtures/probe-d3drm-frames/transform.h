@@ -8,13 +8,20 @@ static void readback(char *tag,Object *frame,int version,Object *reference) {
   union { Matrix m; DWORD bits[16]; } result;
   HRESULT hr;
   int i;
+#ifdef FRAME_DETACH
+  for (i=0;i<16;i++) result.bits[i]=0x3f800000;
+#else
   for (i=0;i<16;i++) result.bits[i]=0;
+#endif
   if (version==3)
     hr=((Relative)((void **)frame->v)[29])(frame,reference,result.m);
   else
     hr=((GetMatrix)((void **)frame->v)[29])(frame,result.m);
   line("%s v=%d hr=%08x",tag,version,hr);
-  if (!hr) for (i=0;i<16;i+=4)
+#ifndef FRAME_DETACH
+  if (hr) return;
+#endif
+  for (i=0;i<16;i+=4)
     line("%08x %08x %08x %08x",result.bits[i],result.bits[i+1],
          result.bits[i+2],result.bits[i+3]);
 }
@@ -24,7 +31,64 @@ static void apply(Object *frame,DWORD mode,Matrix m) {
   line("add=%u hr=%08x",mode,hr);
 }
 
-#ifdef FRAME_CHAIN
+#ifdef FRAME_DETACH
+static void exercise(Object *first,Object *from,int version) {
+  Frame make=(Frame)((void **)from->v)[4];
+  Matrix move={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,1};
+  Matrix scale={2,0,0,0, 0,3,0,0, 0,0,4,0, 0,0,0,1};
+  Matrix turn={0,1,0,0, -1,0,0,0, 0,0,1,0, 1,2,-3,1};
+  Matrix flat={1,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,1};
+  Matrix collapsed={0,0,0,0, 0,3,0,0, 0,0,2,0, -2,5,9,1};
+  Create create=(Create)GetProcAddress(GetModuleHandleA("D3DRM.DLL"),
+                                       "Direct3DRMCreate");
+  Frame foreign;
+  Object *a=NULL,*b=NULL,*c=NULL,*local,*world,*ref,*owner=NULL;
+  int i;
+  line("version=%d",version);
+  for (i=1;i<=2;i++) {
+    if (make(from,NULL,&a) || !a || make(from,a,&b) || !b) ExitProcess(10);
+    apply(a,0,move);
+    apply(b,0,turn);
+    local=view(b,0);
+    world=view(b,2);
+    readback("self",world,3,world);
+    line("drop root=%u",a->v->drop(a));
+    readback("detached-world",world,3,NULL);
+    readback("detached-local",local,1,NULL);
+    apply(b,i,scale);
+    readback("combined-world",world,3,NULL);
+    readback("combined-local",local,1,NULL);
+    local->v->drop(local);
+    world->v->drop(world);
+    b->v->drop(b);
+  }
+  if (make(from,NULL,&a) || !a || make(from,NULL,&c) || !c) ExitProcess(11);
+  apply(a,0,move);
+  apply(c,0,flat);
+  world=view(a,2);
+  ref=view(c,2);
+  readback("flat",ref,3,NULL);
+  readback("flat-reference",world,3,ref);
+  apply(c,0,collapsed);
+  readback("collapsed-reference",world,3,ref);
+  apply(a,3,scale);
+  readback("after-bad-mode",world,3,NULL);
+  if (!create || create(&owner) || !owner) ExitProcess(12);
+  foreign=(Frame)((void **)owner->v)[4];
+  if (foreign(owner,NULL,&b) || !b) ExitProcess(13);
+  apply(b,0,turn);
+  local=view(b,2);
+  readback("cross-root",world,3,local);
+  readback("cross-root-reverse",local,3,world);
+  local->v->drop(local);
+  b->v->drop(b);
+  owner->v->drop(owner);
+  ref->v->drop(ref);
+  world->v->drop(world);
+  a->v->drop(a);
+  c->v->drop(c);
+}
+#elif defined(FRAME_CHAIN)
 static void exercise(Object *first,Object *from,int version) {
   Frame make=(Frame)((void **)from->v)[4];
   Matrix move={1,0,0,0, 0,1,0,0, 0,0,1,0, 3,-4,5,1};

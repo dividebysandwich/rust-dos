@@ -155,6 +155,19 @@ The detached grandchild has a Y translation of 0x33000000 (about
 detached local element changes from positive zero to negative zero.
 The observations do not establish an exact rounding rule.
 
+Add `/DFRAME_DETACH` to the basic transform build for
+`detach-win98se.txt`. This variant initializes every element of
+the result to 1.0 and prints it even on error. The self-reference
+error leaves the output untouched. AFTER and BEFORE on a surviving
+child combine with the local transform. Both its local and world
+reads then give the combined matrix. The first combine value beyond
+AFTER (3) succeeds without changing the translated frame.
+
+For two independent frames a reference with zero Z scale gives the
+target's world transform. So does one with zero X scale, translation
+and unequal Y and Z scales. References across two Direct3DRMCreate
+roots follow the same inverse order as the earlier separate trees.
+
 For a restore check, add `/DFRAME_RESTORE` to the basic transform
 build. The first run through the helper waits ten seconds before the
 default read, then ten more after replacing both frame matrices.

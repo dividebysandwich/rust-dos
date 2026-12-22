@@ -212,8 +212,10 @@ root for its descendants. GetScene walks the parent links. See
 `fixtures/probe-d3drm-frames`.
 
 The frame views share a local transform. Frame3 can read the world
-transform or specify a reference frame. A surviving child keeps both
-its local and its composed transform when its parent is released.
+transform or specify a reference frame. A surviving child keeps the
+composed transform and a local transform for subsequent updates.
+The built-in keeps the original local values. Native local readbacks
+can differ slightly in rounding, as shown by the frame probe.
 Before changing a frame, reserve guest heap storage for it and its
 descendants, starting at the leaves. New children of a frame with
 storage also get their blocks before attachment. Release can then

@@ -182,6 +182,8 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0 => matrix,
         1 => product(matrix, read(cpu, base, false)?),
         2 => product(read(cpu, base, false)?, matrix),
+        // The first value beyond AFTER is a successful no-op.
+        3 => return Some(0),
         _ => return Some(BAD_VALUE),
     };
     if !prepare(cpu, base) {
@@ -214,10 +216,15 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if other == cpu.bus.guest_read_32(base + PARENT) {
                 read(cpu, base, false)
             } else {
-                let Some(inv) = world(cpu, other).and_then(inverse) else {
+                let Some(reference) = world(cpu, other) else {
                     return Some(BAD_VALUE);
                 };
-                world(cpu, base).map(|m| product(inv, m))
+                // A reference with a collapsed axis gives the same
+                // result as a null reference on Windows 98 SE.
+                match inverse(reference) {
+                    Some(inv) => world(cpu, base).map(|m| product(inv, m)),
+                    None => world(cpu, base),
+                }
             }
         }
         _ => None,
