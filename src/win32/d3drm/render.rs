@@ -510,12 +510,13 @@ fn through(p: [f32; 4], m: &Matrix) -> [f32; 4] {
 
 /// Leave out the `count` vertices of a hidden group, which Direct3D still
 /// counts. False when the program asked for the clip status, which wants
-/// where each of them is.
+/// where each of them is, and when it turned clipping off, which draws
+/// what is nearer or farther than the view.
 fn skip(cpu: &mut Cpu, view: &View, count: usize) -> bool {
     let Some(d) = d3d::get(cpu, view.device) else {
         return false;
     };
-    if d.keeps_clip_status() {
+    if d.keeps_clip_status() || d.state(d3d::RS_CLIPPING) == 0 {
         return false;
     }
     d.stats[4] = d.stats[4].wrapping_add(count as u32);
