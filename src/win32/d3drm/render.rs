@@ -182,6 +182,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let saved = begin(cpu, &view);
+    let clip = leaves_out(cpu, &view).then(|| pipeline::multiply(&view.view, &view.projection));
     let mut unsent = None;
     for shown in &shown {
         if let Some(texture) = scene::state(cpu, |s| s.textures.get(&shown.mesh).cloned()) {
@@ -202,7 +203,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         let mut group = Group::default();
         swap(cpu, &mut group);
-        match draw_group(cpu, &view, &lamps, shown, &group) {
+        match draw_group(cpu, &view, clip.as_ref(), &lamps, shown, &group) {
             Sent::Drawn => unsent = None,
             Sent::Hidden(look) => unsent = Some(look),
             Sent::Empty => {}
@@ -390,7 +391,16 @@ enum Sent {
     Empty,
 }
 
-fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: &Group) -> Sent {
+/// Light a group and draw it, unless `clip`, the way from the scene to the
+/// clip space, is there and shows that none of it is in the view.
+fn draw_group(
+    cpu: &mut Cpu,
+    view: &View,
+    clip: Option<&Matrix>,
+    lamps: &[Lamp],
+    shown: &Shown,
+    group: &Group,
+) -> Sent {
     let Shown {
         place,
         color,
@@ -414,7 +424,11 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
         quality: group.quality,
         gloss: material.is_some(),
     };
-    if hidden(view, place, &group.vertices) && skip(cpu, view, group.vertices.len()) {
+    // The ToadForce draws the points and lines of a vertex half a pixel
+    // outside the view.
+    let solid = !matches!(group.quality & FILL, 0 | 0x40);
+    if solid && clip.is_some_and(|clip| hidden(clip, place, &group.vertices)) {
+        count(cpu, view, group.vertices.len(), order.len() / 3);
         if look.gloss {
             shines(cpu, view);
         }
@@ -425,6 +439,8 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
     let glow = material.map_or([0.0; 3], |m| m.emissive.map(glow));
     let origin = [place[12], place[13], place[14]];
     let to_eye = normal(sub(view.eye, origin));
+    // Without light nothing asks for them.
+    let lamps = if lit { lamps } else { &[] };
     let lamps: Vec<Beam> = lamps.iter().map(|l| Beam::of(l, origin, to_eye)).collect();
     let axes = axes(place);
     let vertices: Vec<Vertex> = group
@@ -469,9 +485,11 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
 
 /// Whether every one of a group's vertices is outside the same plane of the
 /// view, so that Direct3D would draw none of its triangles. The corners of
-/// the box around them decide. One that is close to a plane counts as
-/// inside, since the vertices take another way to the clip space.
-fn hidden(view: &View, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
+/// the box around them decide, taken through `clip` as the device takes the
+/// vertices. One counts as outside only by more than what rounding can
+/// move it, which grows with the terms that its coordinates are the sums
+/// of.
+fn hidden(clip: &Matrix, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
     let mut least = [f32::INFINITY; 3];
     let mut most = [f32::NEG_INFINITY; 3];
     for v in vertices {
@@ -484,18 +502,26 @@ fn hidden(view: &View, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
             most[i] = most[i].max(c);
         }
     }
+    let sizes = clip.map(f32::abs);
     let mut outside = [true; 6];
     for corner in 0..8 {
         let at = std::array::from_fn(|i| match corner >> i & 1 {
             0 => least[i],
             _ => most[i],
         });
-        let at = frame::transform::moved(at, place);
-        let seen = through([at[0], at[1], at[2], 1.0], &view.view);
-        let [x, y, z, w] = through(seen, &view.projection);
-        let slack = 1e-3 * (1.0 + x.abs().max(y.abs()).max(z.abs()).max(w.abs()));
-        let inside = [w + x, w - x, w + y, w - y, z, w - z];
-        for (outside, inside) in outside.iter_mut().zip(inside) {
+        let [px, py, pz] = frame::transform::moved(at, place);
+        let [x, y, z, w] = pipeline::transform([px, py, pz, 1.0], clip);
+        let terms = pipeline::transform([px.abs(), py.abs(), pz.abs(), 1.0], &sizes);
+        let slack = |c: usize| 1e-5 * (terms[c] + terms[3]);
+        let inside = [
+            (w + x, slack(0)),
+            (w - x, slack(0)),
+            (w + y, slack(1)),
+            (w - y, slack(1)),
+            (z, slack(2)),
+            (w - z, slack(2)),
+        ];
+        for (outside, (inside, slack)) in outside.iter_mut().zip(inside) {
             // False for a NaN too.
             *outside &= inside < -slack;
         }
@@ -503,24 +529,31 @@ fn hidden(view: &View, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
     outside.contains(&true)
 }
 
-/// A point times a matrix.
-fn through(p: [f32; 4], m: &Matrix) -> [f32; 4] {
-    std::array::from_fn(|c| (0..4).map(|r| p[r] * m[4 * r + c]).sum())
+/// Whether the groups out of the view can be left out. Not when the program
+/// asked for the clip status, which wants where each vertex is, nor when it
+/// turned clipping off, which draws what is nearer or farther than the
+/// view.
+fn leaves_out(cpu: &mut Cpu, view: &View) -> bool {
+    d3d::get(cpu, view.device)
+        .is_some_and(|d| !d.keeps_clip_status() && d.state(d3d::RS_CLIPPING) != 0)
 }
 
-/// Leave out the `count` vertices of a hidden group, which Direct3D still
-/// counts. False when the program asked for the clip status, which wants
-/// where each of them is, and when it turned clipping off, which draws
-/// what is nearer or farther than the view.
-fn skip(cpu: &mut Cpu, view: &View, count: usize) -> bool {
+/// Count a hidden group as the device does a draw that shows nothing: its
+/// vertices, on a card that transforms them itself the triangles too, and
+/// a change of the target.
+fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
+    let transforms = d3d::lend(cpu, view.device, |cpu, d| {
+        hal::transforms(hal::kind_of(cpu, d))
+    });
     let Some(d) = d3d::get(cpu, view.device) else {
-        return false;
+        return;
     };
-    if d.keeps_clip_status() || d.state(d3d::RS_CLIPPING) == 0 {
-        return false;
+    if transforms == Some(true) {
+        d.stats[0] = d.stats[0].wrapping_add(triangles as u32);
     }
-    d.stats[4] = d.stats[4].wrapping_add(count as u32);
-    true
+    d.stats[4] = d.stats[4].wrapping_add(vertices as u32);
+    let target = d.target;
+    surface::changed(cpu, target);
 }
 
 /// A group with a material is in the scene: the device adds highlights from
@@ -1231,7 +1264,7 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
 #[cfg(test)]
 mod tests {
     use super::super::light::step;
-    use super::{IDENTITY, Matrix, View, channel, cone, hidden};
+    use super::{IDENTITY, Matrix, channel, cone, hidden};
 
     /// The Voodoo3 cuts a color to 5, 6 and 5 bits, so its pixels leave
     /// four values at most for green. These are in more-win98se.txt
@@ -1264,24 +1297,17 @@ mod tests {
         }
     }
 
-    /// A camera at the origin that sees 90 degrees along z, from 1 to 100.
-    fn view() -> View {
-        let mut projection = [0.0; 16];
-        projection[0] = 1.0;
-        projection[5] = 1.0;
-        projection[10] = 100.0 / 99.0;
-        projection[11] = 1.0;
-        projection[14] = -100.0 / 99.0;
-        View {
-            device: 0,
-            wrapper: 0,
-            quality: 0,
-            mode: 0,
-            area: [0, 0, 160, 80],
-            eye: [0.0; 3],
-            view: IDENTITY,
-            projection,
-        }
+    /// The clip space of a camera at `x` that sees 90 degrees along z, from
+    /// 1 to 100.
+    fn camera(x: f32) -> Matrix {
+        let mut clip = [0.0; 16];
+        clip[0] = 1.0;
+        clip[5] = 1.0;
+        clip[10] = 100.0 / 99.0;
+        clip[11] = 1.0;
+        clip[12] = -x;
+        clip[14] = -100.0 / 99.0;
+        clip
     }
 
     fn at(x: f32, y: f32, z: f32) -> Matrix {
@@ -1298,8 +1324,8 @@ mod tests {
     // A group left out wrongly would be missing from the picture.
     #[test]
     fn only_a_group_outside_one_plane_is_hidden() {
-        let view = view();
-        let hides = |x, y, z| hidden(&view, &at(x, y, z), &pair());
+        let clip = camera(0.0);
+        let hides = |x, y, z| hidden(&clip, &at(x, y, z), &pair());
         assert!(!hides(0.0, 0.0, 10.0));
         // One end is in the view, or on its edge.
         assert!(!hides(10.5, 0.0, 10.0));
@@ -1316,13 +1342,27 @@ mod tests {
             v[0] = (50.0 * f32::from_bits(v[0])).to_bits();
             v
         });
-        assert!(!hidden(&view, &at(0.0, 0.0, 10.0), &wide));
+        assert!(!hidden(&clip, &at(0.0, 0.0, 10.0), &wide));
+        // From a camera at 40, the frame at the origin is out of the view
+        // and the one before it isn't.
+        assert!(hidden(&camera(40.0), &at(0.0, 0.0, 10.0), &pair()));
+        assert!(!hidden(&camera(40.0), &at(40.0, 0.0, 10.0), &pair()));
+    }
+
+    // Far from the scene's origin the sums lose more digits, and could put
+    // a vertex near the edge on its other side. There the group has to be
+    // drawn.
+    #[test]
+    fn a_group_that_rounding_could_bring_into_the_view_is_not_hidden() {
+        let far = 1e6;
+        assert!(!hidden(&camera(far), &at(far + 11.5, 0.0, 10.0), &pair()));
+        assert!(hidden(&camera(far), &at(far + 100.0, 0.0, 10.0), &pair()));
     }
 
     #[test]
     fn a_group_with_a_vertex_that_is_no_number_is_not_hidden() {
         let mut vertices = pair();
         vertices[0][1] = f32::NAN.to_bits();
-        assert!(!hidden(&view(), &at(50.0, 0.0, 10.0), &vertices));
+        assert!(!hidden(&camera(0.0), &at(50.0, 0.0, 10.0), &vertices));
     }
 }
