@@ -763,111 +763,119 @@ fn fpu_save_size(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// The control word __fpMath's start and reset give a program.
 const EM_CONTROL: u16 = 0x1332;
-/// The control word's bits that WIN87EM clears in the coprocessor's:
-/// invalid operations and denormal operands stay unmasked, for its own
-/// handler, whatever the program asks for. Function 5 still answers what
-/// the program set.
+/// The control word's bits that WIN87EM clears before it loads one: invalid
+/// operations and denormal operands stay unmasked, whatever the program
+/// asks for, and so do two reserved bits. Function 5 still answers what the
+/// program set.
 const EM_KEPT: u16 = 0x00C3;
+/// The control word's bits the coprocessor keeps, and the one that reads
+/// as 1 whatever was loaded.
+const CONTROL_BITS: u16 = 0x1F3F;
+const CONTROL_ONE: u16 = 0x0040;
 /// The control word's rounding control.
 const ROUNDING: u16 = 0x0C00;
 
-/// The W32 version whose saves have the control word each task gave
-/// WIN87EM (`Task16::em_control`).
+/// The W32 version whose saves have the control word given to WIN87EM
+/// (`State::em_control`).
 pub const EM_CONTROL_SAVED: u16 = 220;
 
-/// Give the coprocessor `control` as WIN87EM does, for the running task.
-fn em_control(cpu: &mut Cpu, control: u16) {
-    cpu.fpu_control = control & !EM_KEPT;
-    if let Some(t) = super::current_task(cpu) {
-        *cpu.bus.win32.win16.tasks[t].em_control = Some(control);
+/// Give the coprocessor `control` as WIN87EM does: what it loaded.
+fn em_control(cpu: &mut Cpu, control: u16) -> u16 {
+    let loaded = control & !EM_KEPT;
+    cpu.fpu_control = loaded & CONTROL_BITS | CONTROL_ONE;
+    *cpu.bus.win32.win16.em_control = Some(control);
+    loaded
+}
+
+/// FRNDINT under the control word `control`, with a stack fault for an
+/// empty register.
+fn round_top(cpu: &mut Cpu, control: u16) {
+    use crate::cpu::{FPU_TAG_VALID, FpuFlags};
+    let empty = cpu.fpu_is_empty(0);
+    let before = std::mem::replace(&mut cpu.fpu_control, control);
+    crate::instructions::fpu::arithmetic::frndint(cpu);
+    cpu.fpu_control = before;
+    if empty {
+        cpu.fpu_tags[cpu.fpu_top] = FPU_TAG_VALID;
+        cpu.set_fpu_flag(FpuFlags::IE | FpuFlags::SF, true);
     }
 }
 
 /// __fpMath: the function in BX, as Windows 98 SE's WIN87EM does it with
-/// a coprocessor (fixtures/probe-win16-win87em). BX comes back changed,
-/// CF is clear after all but the reset, and DX is the caller's where
-/// nothing is said of it. Visual Basic 3's `Int` and `Fix` are function
-/// 6.
+/// a coprocessor (fixtures/probe-win16-win87em). BX comes back changed, CF
+/// is set by the reset and the end alone, and the registers that nothing is
+/// said of are the caller's. (Windows leaves a selector of WIN87EM's in CX
+/// after most, and in DX after the start.) Visual Basic's `Int` is function
+/// 6 with AX=0400h.
 ///
 /// Function 3 sets the program's handler of floating-point errors, which
 /// isn't called: the x87 raises no unmasked exceptions (#914).
 fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    use crate::cpu::{CpuFlags, FPU_TAG_EMPTY};
-    use crate::instructions::fpu::{control::fninit, data::st0_int_bits};
+    use crate::cpu::{CpuFlags, FpuFlags};
+    use crate::instructions::fpu::control::fninit;
     let function = cpu.bx();
     let argument = cpu.ax();
-    // The x87's state for a conversion that leaves no exception flags.
-    let status = cpu.get_fpu_flags();
-    let control = cpu.fpu_control;
-    let empty = cpu.fpu_tags[cpu.fpu_top] == FPU_TAG_EMPTY;
-    cpu.set_cpu_flag(CpuFlags::CF, function == 1);
+    let nearest = cpu.fpu_control & !ROUNDING;
+    cpu.set_cpu_flag(CpuFlags::CF, matches!(function, 1 | 2));
     match function {
-        // Start and reset: an empty stack and the default control word.
-        0 | 1 => {
+        // Start, reset and end: an empty stack and the default control
+        // word.
+        0..=2 => {
             fninit(cpu);
             em_control(cpu, EM_CONTROL);
             cpu.set_ax(0);
         }
-        3 => {}
-        // Set the control word: AX comes back as the coprocessor has it.
+        // Set the error handler DX:AX. (Windows leaves the last one's
+        // segment in AX, and AX in DX.)
+        3 => cpu.set_dx(argument),
+        // Set the control word: AX comes back without the bits kept.
         4 => {
-            em_control(cpu, argument);
-            cpu.set_ax(cpu.fpu_control);
+            let loaded = em_control(cpu, argument);
+            cpu.set_ax(loaded);
         }
-        // The control word the program set.
+        // The control word that a program set last, whichever task it was.
         5 => {
-            let set = super::current_task(cpu)
-                .and_then(|t| *cpu.bus.win32.win16.tasks[t].em_control);
+            let set = *cpu.bus.win32.win16.em_control;
             cpu.set_ax(set.unwrap_or(EM_CONTROL));
         }
         // Round the top of the stack to an integer, by AX's rounding
-        // control, through a qword: -0 becomes 0, and what a qword
-        // doesn't hold -2^63.
+        // control.
         6 => {
-            let nearest = control & !ROUNDING;
             let rounding = nearest | (argument & ROUNDING);
-            if !empty {
-                cpu.fpu_control = rounding;
-                let n = st0_int_bits(cpu, 8) as i64;
-                cpu.fpu_control = control;
-                cpu.set_fpu_flags(status);
-                let mut value = crate::f80::F80::new();
-                value.st =
-                    crate::f80::F80::encode_from_u128(n.unsigned_abs() as u128, n < 0);
-                cpu.fpu_set_reg(cpu.fpu_top, value);
-            }
+            round_top(cpu, rounding);
             cpu.set_ax(rounding);
             cpu.set_cx(nearest);
         }
         // Pop the top of the stack to a long in DX:AX, rounded to the
-        // nearest whatever the control word says. 2^31 - 1 and what a
-        // long doesn't hold give 80000000h.
+        // nearest whatever AX and the control word say. 80000000h, with
+        // IE and no PE, is what a long doesn't hold.
         7 => {
-            let mut long = 0;
-            if !empty {
-                cpu.fpu_control = control & !ROUNDING;
-                let n = st0_int_bits(cpu, 8) as i64;
-                cpu.fpu_control = control;
-                cpu.set_fpu_flags(status);
-                long = i32::try_from(n)
-                    .ok()
-                    .filter(|&n| n != i32::MAX)
-                    .unwrap_or(i32::MIN);
-            }
+            let before = cpu.get_fpu_flags();
+            round_top(cpu, nearest);
+            let n = cpu.fpu_get_f64(0);
+            let long = if n >= i32::MIN as f64 && n <= i32::MAX as f64 {
+                n as i32
+            } else {
+                let fault = cpu.get_fpu_flags() & FpuFlags::SF;
+                cpu.set_fpu_flags(before | fault | FpuFlags::IE);
+                cpu.set_fpu_flag(FpuFlags::C1, false);
+                i32::MIN
+            };
             cpu.fpu_drop();
             cpu.set_ax(long as u16);
             cpu.set_dx((long >> 16) as u16);
-            cpu.set_cx(control & !ROUNDING);
+            cpu.set_cx(nearest);
         }
-        // The exceptions raised, none; and whether there is a
-        // coprocessor.
+        // How many values the coprocessor's stack holds.
         10 => {
-            cpu.set_ax(0);
+            let values = (0..8).filter(|&i| !cpu.fpu_is_empty(i)).count() as u16;
+            cpu.set_ax(values);
             cpu.set_cx(0);
-            cpu.set_dx(0);
+            cpu.set_dx(values);
         }
+        // Whether there is a coprocessor.
         11 => cpu.set_ax(1),
-        // 2 ends it; 8 and 9 save and restore its state.
+        // 8 and 9 (which the probe doesn't call), and none.
         _ => return Some(0),
     }
     // What the dispatch leaves in BX.
@@ -3036,130 +3044,92 @@ mod tests {
     use super::*;
     use crate::cpu::CpuFlags;
     use crate::f80::F80;
-    use crate::instructions::fpu::control::{fninit, status_word, tag_word};
+    use crate::instructions::fpu::control::{fninit, set_status_word, status_word, tag_word};
 
-    /// What Windows 98 SE's WIN87EM did, and the values of
-    /// fixtures/probe-win16-win87em/em.c: sign and exponent, mantissa.
+    /// What Windows 98 SE's WIN87EM did (fixtures/probe-win16-win87em).
     const WINDOWS_98: &str =
         include_str!("../../fixtures/probe-win16-win87em/results-win98se.txt");
-    const VALUES: &[(&str, u16, u64)] = &[
-        ("0", 0, 0),
-        ("-0", 0x8000, 0),
-        ("0.5", 0x3FFE, 0x8000 << 48),
-        ("-0.5", 0xBFFE, 0x8000 << 48),
-        ("1.5", 0x3FFF, 0xC000 << 48),
-        ("2.5", 0x4000, 0xA000 << 48),
-        ("-2.5", 0xC000, 0xA000 << 48),
-        ("15.75", 0x4002, 0xFC00 << 48),
-        ("-15.75", 0xC002, 0xFC00 << 48),
-        ("7", 0x4001, 0xE000 << 48),
-        ("32768", 0x400E, 0x8000 << 48),
-        ("2147483647", 0x401D, 0xFFFF_FFFE << 32),
-        ("2147483647.5", 0x401D, 0xFFFF_FFFF << 32),
-        ("-2147483648", 0xC01E, 0x8000 << 48),
-        ("-2147483649", 0xC01E, 0x8000_0001 << 32),
-        ("2^70", 0x4045, 0x8000 << 48),
-        ("tiny", 0x0001, 0x8000 << 48),
-        ("inf", 0x7FFF, 0x8000 << 48),
-        ("nan", 0x7FFF, 0xC000 << 48),
-        ("-inf", 0xFFFF, 0x8000 << 48),
-        ("huge", 0x7FFE, u64::MAX),
-        ("32767.5", 0x400D, 0xFFFF << 48),
-        ("1073741824", 0x401D, 0x8000 << 48),
-        ("2147483584", 0x401D, 0xFFFF_FF80 << 32),
-        ("2147483646", 0x401D, 0xFFFF_FFFC << 32),
-        ("-2147483647", 0xC01D, 0xFFFF_FFFE << 32),
-    ];
 
-    /// The number after `name=` in a line of the log, in hexadecimal.
-    fn field(line: &str, name: &str) -> Option<u128> {
-        let at = line.find(&format!(" {name}="))? + name.len() + 2;
-        let text = line[at..].split_whitespace().next()?;
-        Some(u128::from_str_radix(text, 16).unwrap())
+    /// The word after ` name=` in a part of a line of the log.
+    fn word(part: &str, name: &str) -> u16 {
+        let at = part.find(&format!(" {name}=")).expect(name) + name.len() + 2;
+        let text = part[at..].split_whitespace().next().unwrap();
+        u16::from_str_radix(text, 16).unwrap()
     }
 
-    /// __fpMath's functions give what Windows 98 SE's do, for every call
-    /// of the probe: Visual Basic 3's `Int` (6, AX=0400h) once left 15.78
-    /// as it was, and Space Empires II stopped at the colour 16. CX and
-    /// function 0's DX hold selectors of WIN87EM's there, and function
-    /// 3's AX and DX are the probe's own handler.
+    /// The values on the coprocessor's stack in a part of a line, from
+    /// the top: None for an empty register.
+    fn stack(part: &str) -> Vec<Option<u128>> {
+        let at = part.find(" st=").unwrap() + 4;
+        let text = part[at..].split(' ').next().unwrap();
+        let values = text.split(',').filter(|v| !v.is_empty());
+        values.map(|v| u128::from_str_radix(v, 16).ok()).collect()
+    }
+
+    /// __fpMath's functions give what Windows 98 SE's do for each call of
+    /// the probe, from the coprocessor's state that the log has before
+    /// it. Visual Basic 3's `Int` (6, AX=0400h) once left 15.78 as it
+    /// was, and Space Empires II stopped at the colour 16.
     #[test]
     fn fp_math_does_what_windows_98_s_win87em_does() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         crate::win32::user32::message::tests::win16_process(&mut cpu, &[1]);
-        // WIN87EM's start, before the first call.
-        fninit(&mut cpu);
-        em_control(&mut cpu, EM_CONTROL);
-        let mut control = None;
         let mut calls = 0;
-        for line in WINDOWS_98.lines() {
-            if let Some(word) = line.strip_prefix("control word ") {
-                control = Some(u16::from_str_radix(word, 16).unwrap());
+        for line in WINDOWS_98.lines().filter(|l| l.starts_with("call ")) {
+            let (before, after) = line.split_once(" -> ").unwrap();
+            let after = &format!(" {after}");
+            let function: u16 = before.split(' ').nth(1).unwrap().parse().unwrap();
+            fninit(&mut cpu);
+            cpu.fpu_control = word(before, "cw");
+            set_status_word(&mut cpu, word(before, "sw"));
+            for (i, value) in stack(before).into_iter().enumerate() {
+                if let Some(value) = value {
+                    let at = (cpu.fpu_top + i) & 7;
+                    let mut loaded = F80::new();
+                    loaded.st = value;
+                    cpu.fpu_set_reg(at, loaded);
+                    cpu.fpu_tags[at] = crate::cpu::FPU_TAG_VALID;
+                }
             }
-            let Some((call, _)) = line.split_once(": ax=") else {
-                continue;
-            };
-            if let Some(control) = control {
-                fninit(&mut cpu);
-                cpu.fpu_control = control;
-            }
-            let words: Vec<&str> = call.split(' ').collect();
-            let function: u16 = words[0].trim_end_matches(',').parse().unwrap();
-            let last = words[words.len() - 1];
-            let value = match (function, words[1]) {
-                (1, "reset,") => Some("7"),
-                (6 | 7, "round" | "long") => Some(words[2]),
-                _ => None,
-            };
-            if let Some(&(_, sign_exponent, mantissa)) =
-                value.and_then(|v| VALUES.iter().find(|x| x.0 == v))
-            {
-                let mut loaded = F80::new();
-                loaded.st = (sign_exponent as u128) << 64 | mantissa as u128;
-                cpu.fpu_push(loaded);
-            } else {
-                assert!(value.is_none() || call.ends_with("stack"), "no value for {line}");
-            }
-            cpu.set_ax(match function {
-                0 => 0,
-                4 => u16::from_str_radix(last, 16).unwrap(),
-                6 if words.contains(&"by") => u16::from_str_radix(last, 16).unwrap(),
-                6 => 0x0400,
-                _ => 0x1111,
-            });
+            cpu.set_ax(word(before, "ax"));
             cpu.set_bx(function);
-            cpu.set_dx(0x2222);
+            cpu.set_cx(0xCCCC);
+            cpu.set_dx(word(before, "dx"));
             if let Some(answer) = fp_math(&mut cpu, &[]) {
                 cpu.set_ax(answer as u16);
                 cpu.set_dx((answer >> 16) as u16);
             }
-            let mut expect = vec![
-                ("cf", cpu.get_cpu_flag(CpuFlags::CF) as u128),
-                ("cw", cpu.fpu_control as u128),
-                ("sw", status_word(&cpu) as u128),
-                ("tw", tag_word(&cpu) as u128),
+            let mut ours = vec![
+                ("cf", cpu.get_cpu_flag(CpuFlags::CF) as u16),
+                ("cw", cpu.fpu_control),
+                ("sw", status_word(&cpu)),
+                ("tw", tag_word(&cpu)),
             ];
+            // Selectors of WIN87EM's: function 3's AX, function 0's DX, and
+            // CX after most. Function 0's BX is 4 the first time.
             if function != 3 {
-                expect.push(("ax", cpu.ax() as u128));
-            }
-            if !matches!(function, 0 | 3) {
-                expect.push(("dx", cpu.dx() as u128));
-            }
-            if matches!(function, 6 | 7) {
-                expect.push(("cx", cpu.cx() as u128));
+                ours.push(("ax", cpu.ax()));
             }
             if function != 0 {
-                expect.push(("bx", cpu.bx() as u128));
+                ours.push(("dx", cpu.dx()));
+                ours.push(("bx", cpu.bx()));
             }
-            for (name, ours) in expect {
-                assert_eq!(field(line, name), Some(ours), "{name} (ours {ours:X}) of {line}");
+            if matches!(function, 6 | 7 | 10) {
+                ours.push(("cx", cpu.cx()));
             }
-            if let Some(top) = field(line, "st") {
-                let st = cpu.fpu_reg(cpu.fpu_top).st;
-                assert_eq!(top, st, "the top of the stack ({st:020X}) of {line}");
+            for (name, ours) in ours {
+                let theirs = word(after, name);
+                assert_eq!(theirs, ours, "{name} ({ours:X} here) of {line}");
+            }
+            for (i, theirs) in stack(after).into_iter().enumerate() {
+                let at = (cpu.fpu_top + i) & 7;
+                if let Some(theirs) = theirs {
+                    let here = cpu.fpu_reg(at).st;
+                    assert_eq!(theirs, here, "ST({i}) ({here:020X} here) of {line}");
+                }
             }
             calls += 1;
         }
-        assert!(calls > 250, "{calls} calls in the log");
+        assert!(calls > 200, "{calls} calls in the log");
     }
 }

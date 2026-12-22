@@ -172,6 +172,9 @@ pub struct State {
     /// debug registers every task gets when Windows 3.1's VMM comes and no
     /// task runs, the first live task's with 0 (`task::win31_vmm`).
     pub last_task: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, u32>,
+    /// The control word a program gave WIN87EM last, which the module has
+    /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
+    pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
     /// The linear address of THHOOK's selector table, once KERNEL has
     /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
     /// again after a load.
@@ -289,8 +292,6 @@ pub struct Task16 {
     /// a Win32 process's 16-bit calls.
     pub shims:
         crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, crate::win32::shims::Shims>,
-    /// The control word it gave WIN87EM's __fpMath, once it has.
-    pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
 }
 
 /// A switch between a task's 16-bit and 32-bit code (thunk.rs).
@@ -813,7 +814,8 @@ crate::state_fields!(State {
     exec32,
     win31_vmm,
     last_task,
-    icm
+    icm,
+    em_control
 } skip {
     thhook_table
 });
@@ -863,8 +865,7 @@ crate::state_fields!(Task16 {
     vectors,
     inits,
     directories,
-    shims,
-    em_control
+    shims
 });
 crate::win32::state_variants!(Frame {
     To32 { ctx, post, data },

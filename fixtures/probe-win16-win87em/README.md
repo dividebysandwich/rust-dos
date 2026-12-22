@@ -5,11 +5,17 @@
 `Fix` are its function 6. This probe logs what each function does on a
 machine with a coprocessor (#4987).
 
-`em.c` and `fp.asm` (`EM16.EXE`) call functions 0, 1, 3, 4, 5, 10 and 11
-in the order a program does. Then they call functions 6 and 7 for 26
-values, with each rounding control in AX and two control words. Each
-line has the registers and the carry flag after the call, the
-coprocessor's control, status and tag words, and the top of its stack.
+`em.c` and `fp.asm` (`EM16.EXE`) call the functions in a program's order,
+then functions 6 and 7 for 26 values, with each rounding control in AX
+and two control words, then functions with none, two and eight values on
+the stack and with exception flags set. Last, a second task asks for the
+control word while the first one runs. A line has the registers and the
+coprocessor's state (control, status and tag word, and the stack from its
+top) before the call and after it, with the carry flag.
+
+Functions 6 and 7 are left out where they are invalid operations and the control
+word leaves those unmasked, since Windows then ends the program with an
+error box.
 
 ## Building and running
 
@@ -21,29 +27,41 @@ coprocessor's control, status and tag words, and the top of its stack.
         --out results-win98se.txt
 
 `results-win98se.txt` is from Windows 98 SE (English) on 86Box 6.0, on
-that script's standard machine, a Pentium II.
+that script's standard machine, a Pentium II, with the exact FPU
+(`fpu_softfloat = 1` in the machine's `[Machine]` section). 86Box's other
+FPU keeps values as doubles and has other tag words.
 
 ## What it found
 
 | BX | What it does | Returns |
 |---|---|---|
-| 0, start | empties the stack, control word 1332h | AX 0 |
+| 0, start | empties the stack, loads control word 1332h | AX 0 |
 | 1, reset | the same | AX 0, CF set |
-| 3, set the error handler | takes DX:AX | both unchanged |
-| 4, set the control word | sets AX, less bits 0, 1, 6 and 7 | AX as set |
-| 5, get the control word | | the AX given to 4, or 1332h |
-| 6, round | rounds the top of the stack to an integer, by bits 10 and 11 of AX | AX the control word with those bits, CX without |
-| 7, to a long | pops the top of the stack, rounded to the nearest | DX:AX |
-| 10, status | | AX, CX and DX 0 |
+| 2, end | the same | AX 0, CF set |
+| 3, set the error handler | takes DX:AX | AX the last handler's segment, DX the AX given |
+| 4, set the control word | loads AX, less bits 0, 1, 6 and 7 | AX as loaded |
+| 5, get the control word | | the AX given to 4 last, or 1332h |
+| 6, round | FRNDINT by bits 10 and 11 of AX | AX the control word with those bits, CX without |
+| 7, to a long | FISTP of a long, rounded to the nearest | DX:AX, CX the control word without rounding control |
+| 10, count | | AX and DX the values on the stack, CX 0 |
 | 11, coprocessor | | AX 1 |
 
-- Function 6 goes through a 64-bit integer: -0 becomes 0, and 2^70, an
-  infinity and a NaN become -2^63. It leaves the control word as it was.
-- Function 7 gives 80000000h for what a long doesn't hold, and for
-  2147483647 too.
-- Neither leaves an exception flag set.
-- BX comes back changed. CX and function 0's DX hold selectors of
-  WIN87EM's own data.
+- Functions 6 and 7 leave the control word as it was, and the exception
+  flags their instruction sets. The start, the reset and the end clear
+  the flags.
+- WIN87EM has one control word for all tasks: function 5 answers what
+  another task set. The coprocessor's own is each task's.
+- Loading WIN87EM gives the task that loads it first the control word
+  1332h too. Before that, a task has 037Fh.
+- The control word reads back with bit 6 set and bits 13 to 15 clear.
+- BX comes back changed. CX after most functions, and function 0's DX,
+  hold selectors of WIN87EM's own data.
 
-Functions 2, 8 and 9 aren't called. Nor is the handler that function 3
-sets: rust-dos's x87 doesn't raise unmasked exceptions yet (#914).
+Functions 8 and 9 aren't called, nor is the handler that function 3 sets:
+rust-dos's x87 doesn't raise unmasked exceptions yet (#914).
+
+## On rust-dos
+
+The unit test `fp_math_does_what_windows_98_s_win87em_does` replays each
+call from the state before it. rust-dos leaves the selectors out: CX, and
+function 3's AX and function 0's DX, keep what the program had there.

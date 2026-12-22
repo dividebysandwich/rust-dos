@@ -131,8 +131,9 @@ const WIN32_VERSION: u16 = 220;
 /// Versions through 215 have no fibers, and those through 216 no scene
 /// state of Direct3D Retained Mode, `d3drm::scene::SAVED`. Its meshes and
 /// textures are missing through 217 (`VISUALS_SAVED` there), and textures
-/// made from surfaces through 218 (`SURFACES_SAVED`). 219 has no control words
-/// the Win16 tasks gave WIN87EM (`win16::misc::EM_CONTROL_SAVED`).
+/// made from surfaces through 218 (`SURFACES_SAVED`). The control word a
+/// Win16 program gave WIN87EM is missing through 219
+/// (`win16::misc::EM_CONTROL_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1624,7 +1625,7 @@ mod tests {
         (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
         (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
         (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
-        (220, 0x0440_02B4_0189_3541), // the control words Win16 tasks gave WIN87EM
+        (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -511,7 +511,6 @@ fn create_task(
         inits: inits.to_vec(),
         directories: crate::savestate::Since(Some(directories)),
         shims: crate::savestate::Since(shims),
-        em_control: crate::savestate::Since(None),
     });
     // A booting task logs where its program starts once its loader is
     // done (`enter_booted`).
