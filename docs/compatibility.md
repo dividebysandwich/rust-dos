@@ -1317,6 +1317,32 @@ America Rock, and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
+* **Impossible Creatures** (GOG release, 1.1 with the 2016 hotfix): copy
+  the installed game's folder onto C: ([copying an installed
+  game](../CONFIGURATION.md#copying-an-installed-game)). It needs no
+  registry keys. It draws with Direct3D 8, and its own driver settings
+  leave out 32-bit colour and hardware transform and lighting on a
+  Voodoo3, so give it a
+  [ToadForce](../CONFIGURATION.md#toadforce):
+
+  ```ini
+  [game]
+  name=Impossible Creatures
+  windows=builtin
+
+  [emulator]
+  machine=svga_toadforce
+  cpu=pentium_iii
+  memsize=256
+  windows_version=98se
+
+  [drives]
+  C=~/game-files/impossible-creatures/installed
+
+  [launch]
+  game=C:\Program Files\Microsoft Games\Impossible Creatures\IC.exe
+  ```
+
 * **Interstate '76** (Activision's two CDs): both images on D:, disc 1
   first, and an empty folder as C:. The first start runs disc 1's setup:
   Recommended, the folder it offers
