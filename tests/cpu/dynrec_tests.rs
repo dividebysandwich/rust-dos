@@ -7911,6 +7911,128 @@ fn fpu_nans_of_arithmetic_and_compares_are_the_handlers_on_both_cores() {
 }
 
 #[test]
+fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
+    // A block knows that a product or a loaded single is a double and no
+    // more, and leaves out what a register with 80 bits of its own needs.
+    // Here each way to give such a register 80 bits comes after a product
+    // in the same block, and then what rounds or compares it, under each
+    // rounding: both cores have to use the 80 bits.
+    const MAKERS: u32 = 16;
+    let (input, output) = (DATA, DATA + 0x10000);
+    let (mut a, mut b) = twins(|rig| {
+        // Just over 1.5 and its double, 2^53 + 1, 3.0 and 1e-3 as singles.
+        for (at, v) in [
+            (0, 1u32),
+            (4, 0xC000_0000),
+            (8, 0x3FFF),
+            (16, 0),
+            (20, 0x3FF8_0000),
+            (24, 1),
+            (28, 0x0020_0000),
+            (32, 0x4040_0000),
+            (36, 0x3A83_126F),
+        ] {
+            rig.write32(input + at, v);
+        }
+        for rc in 0..4 {
+            rig.write32(input + 64 + 4 * rc, 0x037F | rc << 10);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(edi, output)?;
+            a.xor(ecx, ecx)?;
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            for maker in 0..MAKERS {
+                a.fninit()?;
+                a.fldcw(word_ptr(ecx * 4 + (input + 64) as i32))?;
+                // Three products: ST(0) to ST(2) known.
+                for _ in 0..3 {
+                    a.fld(dword_ptr(input + 32))?;
+                    a.fmul(dword_ptr(input + 36))?;
+                }
+                match maker {
+                    0 => a.fld(tword_ptr(input))?,
+                    1 => a.fild(qword_ptr(input + 24))?,
+                    2 => a.fldpi()?,
+                    3 => a.fadd_2(st0, st1)?,
+                    4 => a.fadd(dword_ptr(input + 32))?,
+                    5 => {
+                        a.fldz()?;
+                        a.fdiv(dword_ptr(input + 16))?;
+                    }
+                    6 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st2)?;
+                        a.fstp(st0)?;
+                        a.fxch(st0, st1)?;
+                    }
+                    7 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fst(st2)?;
+                        a.fstp(st0)?;
+                        a.fstp(st0)?;
+                    }
+                    8 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fld(st0)?;
+                    }
+                    9 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fchs()?;
+                        a.fabs()?;
+                    }
+                    10 => {
+                        a.fld1()?;
+                        a.fscale()?;
+                    }
+                    11 => a.fsin()?,
+                    12 => a.fyl2x()?,
+                    13 => a.fptan()?,
+                    14 => a.fpatan()?,
+                    _ => {
+                        // An MMX register is the significand of one, and
+                        // the top is 0 after it.
+                        a.movq(mm0, qword_ptr(input))?;
+                        a.fld1()?;
+                        a.fxch(st0, st1)?;
+                    }
+                }
+                a.fst(dword_ptr(edi))?;
+                a.fst(qword_ptr(edi + 4))?;
+                a.fist(dword_ptr(edi + 12))?;
+                a.fcom(qword_ptr(input + 16))?;
+                a.fnstsw(ax)?;
+                a.mov(word_ptr(edi + 16), ax)?;
+                a.fcom_2(st0, st1)?;
+                a.fnstsw(ax)?;
+                a.mov(word_ptr(edi + 18), ax)?;
+                a.fmul_2(st0, st1)?;
+                a.fadd_2(st0, st1)?;
+                a.fstp(tword_ptr(edi + 20))?;
+                a.fstp(tword_ptr(edi + 32))?;
+                a.add(edi, 48)?;
+            }
+            a.inc(ecx)?;
+            a.cmp(ecx, 4)?;
+            a.jne(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let at = |maker: u32, rc: u32| output + 48 * (MAKERS * rc + maker);
+    // Just over 1.5, rounded up to a single and a double, and above 1.5.
+    assert_eq!(b.read32(at(0, 2)), 0x3FC0_0001);
+    assert_eq!(b.read32(at(0, 2) + 4), 1);
+    assert_eq!(b.read32(at(0, 0) + 16) & 0x4500, 0);
+    // The same through FXCH, FST ST(i) and FLD ST(i).
+    for maker in [6, 7, 8, 9] {
+        assert_eq!(b.read32(at(maker, 2)), 0x3FC0_0001, "maker {maker}");
+    }
+    // 2^53 + 1 rounded up to a double.
+    assert_eq!(b.read32(at(1, 2) + 4), 1);
+}
+
+#[test]
 fn fpu_doubles_in_memory_run_as_their_handlers() {
     // Every pair of `DOUBLES` through the m64 forms, then operands the
     // handlers take: one across a page, one in the video memory.

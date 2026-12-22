@@ -92,6 +92,38 @@ pub enum VSrc {
     Mem { m: T, size: u8 },
 }
 
+/// The FPU registers known to hold a double and no more after `uop` ran in
+/// translated code (`FpuRegs`: their 80 bits are stale), as ST(i) in bit i,
+/// where `known` were before it. The code generators leave out what a
+/// register that isn't stale needs. A register that an operation may leave
+/// with 80 bits of its own, on any of its paths, isn't known after it.
+pub fn known_doubles(known: u8, uop: &Uop) -> u8 {
+    match *uop {
+        Uop::FSet { i, .. } => known | 1 << i,
+        Uop::FPush { .. } => known << 1 | 1,
+        Uop::FPop { n } => known >> n,
+        Uop::FCopy { dst: None, src } => known << 1 | known >> src & 1,
+        Uop::FCopy { dst: Some(dst), src } => known & !(1 << dst) | (known >> src & 1) << dst,
+        Uop::FXch { i, fast: true } => known | 1 | 1 << i,
+        Uop::FXch { i, fast: false } => {
+            let differ = (known ^ known >> i) & 1;
+            known ^ (differ | differ << i)
+        }
+        // Pushes of 80 bits.
+        Uop::FPushInt64 { .. } | Uop::FLoad80 { .. } | Uop::FLoadConst { .. } => known << 1,
+        // (0 / 0 gives the 80 bits' real indefinite.)
+        Uop::FDiv { i, .. } => known & !(1 << i),
+        Uop::FAddSt { dst, .. } => known & !(1 << dst),
+        Uop::FAddValue { .. } | Uop::FChs | Uop::FAbs | Uop::FSqrt | Uop::FRndint => known & !1,
+        // (They push or pop, some only for some operands.)
+        Uop::FTrig { .. } | Uop::FYl2x | Uop::FHandler { .. } => 0,
+        // An MMX instruction makes the registers' 80 bits, and with
+        // `EnterMmx` moves the stack top.
+        Uop::EnterMmx | Uop::Emms | Uop::VSet { dst: Vr::Mm(_), .. } => 0,
+        _ => known,
+    }
+}
+
 /// Operations on two host registers' bits that leave the guest's MXCSR
 /// alone (`Uop::VOp`): a = a OP b, as the SSE2 instruction of the name
 /// does it on 128 bits, but where said. An MMX instruction's operands are
