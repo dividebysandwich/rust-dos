@@ -928,8 +928,10 @@ fn main() -> Result<ExitCode, String> {
                 None => WINDOW_TITLE.to_string(),
             });
         }
+        // The badge fades by the host's clock, and a 3dfx card draws in
+        // software under it: a deterministic run goes without it.
         if let Some(notice) = saved.known_good.take() {
-            osd.set_badge(notice);
+            osd.set_badge(notice.filter(|_| det.is_none()));
         }
         // What the VR headset's thread has to say.
         for note in display.poll_headset() {
@@ -2973,14 +2975,14 @@ fn main() -> Result<ExitCode, String> {
         // renderer draws it and nothing looks at it: screenshots,
         // recordings and overlays that mix with it. The debugger sees
         // what OpenGL drew, read back (`voodoo_picture` below).
-        let voodoo_picture = !voodoo_gl_shown
-            || screenshot
+        let voodoo_mixed = screenshot
             || recorder.is_active()
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
             || osd.badge_shown()
             || settings.monochrome.phosphor().is_some();
+        let voodoo_picture = !voodoo_gl_shown || voodoo_mixed;
         if let Some(v) = &mut cpu.bus.voodoo {
             v.set_software_picture(voodoo_picture);
         }
@@ -3016,6 +3018,17 @@ fn main() -> Result<ExitCode, String> {
         {
             v.set_software_picture(true);
             cpu.bus.sync_display();
+        }
+        // While the picture in memory is wanted, a Banshee draws its 3D
+        // in software. Left to the next frame, how long it goes on after
+        // OpenGL shows the card would follow the host's frames, which a
+        // paused machine has any number of at one emulated time.
+        if det.is_some()
+            && voodoo_gl
+            && !voodoo_mixed
+            && let Some(v) = &mut cpu.bus.voodoo
+        {
+            v.set_software_picture(false);
         }
         voodoo_gl_shown = voodoo_gl;
         let (width, height) = video::frame_size(&cpu.bus);
@@ -3058,6 +3071,17 @@ fn main() -> Result<ExitCode, String> {
         let worn = vfx1_worn.is_some();
         if let Some(eyes) = vfx1_host.eyes(&cpu.bus, &cached_frame, &settings.vfx1, worn) {
             display.show_vfx1_eyes(&eyes.left, &eyes.right, settings.vfx1.view_size as f32);
+        }
+
+        // In deterministic mode the debug server's pictures leave out the
+        // messages, which come and go with the host's time. The 3dfx
+        // card's picture is read back from OpenGL with whatever is drawn
+        // over it (`voodoo_picture` below), and stays the one composed
+        // last while the card holds it for a swap (`Scanout::held`), so
+        // with a debug server no frame of it is shown with them.
+        let messages = !(det.is_some() && voodoo_gl && args.debug_server.is_some());
+        if !messages {
+            osd.pass();
         }
 
         // The picture shown already, where nothing in it changed: neither
@@ -3132,11 +3156,12 @@ fn main() -> Result<ExitCode, String> {
                 || power_look.is_some()
                 || wheel_view.is_some()
                 || osk.is_open()
-                || !osd.is_empty()
-                || hotkey_help.is_some()
-                || recorder.is_active()
-                || sound_recording.is_some()
-                || video_recording.is_some()
+                || (messages
+                    && (!osd.is_empty()
+                        || hotkey_help.is_some()
+                        || recorder.is_active()
+                        || sound_recording.is_some()
+                        || video_recording.is_some()))
             {
                 0..height as usize
             } else {
@@ -3272,7 +3297,12 @@ fn main() -> Result<ExitCode, String> {
                 () => {
                     let paged = ui.with_layer(&screen, (1.0, 1.0));
                     let frame = paged.as_ref().unwrap_or(&screen);
-                    if dbg.wants_shader_frame() {
+                    if toadforce_gl {
+                        // Nothing wanted the frame when `toadforce_memory`
+                        // asked, so `screen` hasn't the card's picture: a
+                        // stream opened since gets the next frame.
+                        dbg.count_frame();
+                    } else if dbg.wants_shader_frame() {
                         let shaded = display.shaded(frame, &cached_frame, true);
                         dbg.capture_frame_with_shader(frame, shaded.as_ref());
                     } else {
@@ -3280,26 +3310,19 @@ fn main() -> Result<ExitCode, String> {
                     }
                 };
             }
-            // In deterministic mode the debug server's pictures leave out
-            // the messages, which come and go with the host's time. The
-            // 3dfx card's picture is read back from OpenGL with whatever
-            // is drawn over it (below), so the frame that is read back
-            // is shown without them.
+            // A deterministic run's, without the messages (`messages`).
             if det.is_some() && !voodoo_gl {
                 debug_frame!();
             }
-            let messages = !(det.is_some() && voodoo_gl && dbg.wants_frame());
             // The list of the hotkeys, under the messages.
             if messages && hotkey_help.is_some() && !ui.is_open() {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
                 ui.draw_hotkey_help(&mut screen, settings.rewind);
             }
-            if !osd.is_empty() {
+            if messages && !osd.is_empty() {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
-            }
-            if messages && !osd.is_empty() {
                 rust_dos::config_ui::zoomed(&mut screen, ui.zoom(), |screen| osd.draw(screen));
             }
             // While OpenGL shows the 3dfx card's picture, the debugger's
@@ -3309,7 +3332,9 @@ fn main() -> Result<ExitCode, String> {
             }
 
             // Draw Recording Indicator
-            if recorder.is_active() || sound_recording.is_some() || video_recording.is_some() {
+            if messages
+                && (recorder.is_active() || sound_recording.is_some() || video_recording.is_some())
+            {
                 draw_recording_indicator(&mut screen, frame_w);
             }
         }
@@ -3339,10 +3364,23 @@ fn main() -> Result<ExitCode, String> {
                 if !dbg.wants_frame() {
                     dbg.count_frame();
                 } else {
-                    match display.voodoo_picture() {
-                        Some(picture) => dbg.capture_frame(&picture),
-                        None => dbg.capture_frame(&screen),
-                    }
+                    // A manual's page covers the card's picture, which
+                    // the window doesn't show then.
+                    let card = display.voodoo_picture();
+                    let paged = match card {
+                        Some(_) => None,
+                        None => ui.with_layer(&screen, (1.0, 1.0)),
+                    };
+                    let (frame, base) = match (&card, &paged) {
+                        (Some(card), _) => (card, card),
+                        (None, Some(paged)) => (paged, &cached_frame),
+                        (None, None) => (&screen, &cached_frame),
+                    };
+                    let shaded = dbg
+                        .wants_shader_frame()
+                        .then(|| display.shaded(frame, base, true))
+                        .flatten();
+                    dbg.capture_frame_with_shader(frame, shaded.as_ref());
                 }
             }
         }

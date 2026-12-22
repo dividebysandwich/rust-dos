@@ -628,15 +628,18 @@ curl -s $H/api/frame/hash
 # {"hash":"3f0c9e1b2a77d0c45e61f0aa","width":640,"height":400,"mode":"Graphics320x200",...}
 ```
 
-The hash is SHA-256 over the picture `/api/screenshot` gives, at the
-mode's own size (640x400 for text modes and mode 13h), of which the
-first 12 bytes in hex: the width and height as little-endian 32-bit
-numbers, then the red, green and blue of each pixel, row by row. It
-leaves out what the window draws over the picture (the text and mouse
-cursors, on-screen messages), and blinking characters are in their
-visible phase, so it is the same on every host and at any window size or
-shader. The game suite's shots use the same hash. It has `mode`, the
-picture's size and the emulated time beside it.
+The hash is SHA-256 over the picture the machine shows, at the mode's
+own size (640x400 for text modes and mode 13h), of which the first 12
+bytes in hex: the width and height as little-endian 32-bit numbers, then
+the red, green and blue of each pixel, row by row. It leaves out what
+the window draws over the picture (the text and mouse cursors, on-screen
+messages), and blinking characters are in their visible phase, so it is
+the same on every host and at any window size or shader. While OpenGL
+draws a 3D card, it is of the picture in the card's memory, which has
+the pixels of the host's GPU: it repeats on that host, and
+`/api/screenshot` can differ from it. The game suite's shots use the
+same hash. It has `mode`, the picture's size and the emulated time
+beside it.
 
 ### Scripts from files, and recording the window's input
 
@@ -1859,10 +1862,11 @@ curl -s $J -XPOST -d '{"until_ms":8000}' $H/api/control/resume
   is never faster than real time, and a script that stops the machine
   often waits a frame or more for each stop, since requests are taken
   between frames. `--unpaced` runs each frame one input tick (10 ms) of
-  emulated time and doesn't wait for the next, so the run goes as fast
-  as the host can. It is the same run: the same instructions, memory
-  and pictures at the same emulated times. While the machine is paused,
-  a frame waits for the next request, or a frame's time at most, so a
+  emulated time, or a sixtieth of a second while OpenGL draws a 3D
+  card, and doesn't wait for the next, so the run goes as fast as the
+  host can. It is the same run: the same instructions, memory and
+  pictures at the same emulated times. While the machine is paused, a
+  frame waits for the next request, or a frame's time at most, so a
   request is taken at once and a paused run doesn't keep a processor
   busy. The sound is muted, as when fast forwarding.
 - **Clock:** the real-time clock, DOS's date and time, file times and the

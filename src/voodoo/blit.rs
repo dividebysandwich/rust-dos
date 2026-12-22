@@ -1840,6 +1840,19 @@ mod tests {
             v.gpu_tick(ms);
         }
         assert!(on_the_gpu(&mut v), "two emulated seconds without a read");
+
+        // A state loaded: what was read before it doesn't count, and the
+        // first tick after it, at any time, ends no period.
+        v.lfb_read(100 << 9 | 5);
+        assert!(!on_the_gpu(&mut v), "read again");
+        v.after_load();
+        assert!(on_the_gpu(&mut v), "loaded");
+        v.lfb_read(100 << 9 | 5);
+        v.gpu_tick(61_510);
+        assert!(!on_the_gpu(&mut v), "no period ended");
+        v.gpu_tick(62_000);
+        v.gpu_tick(63_000);
+        assert!(on_the_gpu(&mut v), "two did");
     }
 
     #[test]

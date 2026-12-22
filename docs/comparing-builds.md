@@ -138,9 +138,9 @@ renderers at the same frames too, which tells what the change added.
 
 With `renderer=opengl` in the configuration, a deterministic run draws
 the Voodoo cards and the ToadForce as a player's run does: on the host's
-GPU, with the cards' 2D operations there too, and with nothing drawn in
-software or read back that play wouldn't. Start it with `--hidden` or a
-window, since the dummy video driver has no OpenGL. A change to an
+GPU, with the cards' 2D operations there too. What play draws in
+software or reads back, this run does as well. Start it with `--hidden`
+or a window, since the dummy video driver has no OpenGL. A change to an
 OpenGL renderer, or to what a card hands to it, is compared this way,
 and so is the work of a scene that is profiled with OpenGL.
 
@@ -161,6 +161,30 @@ and so is the work of a scene that is profiled with OpenGL.
   picture in the card's memory, at the card's resolution, and a
   screenshot is of the picture shown. Leave them out of a window that
   is profiled.
+- **What both runs have to do alike:** the stops and the requests at
+  them. A 3dfx card's drawing into rows the program read lately goes to
+  the software rasterizer, whose pixels differ a little from OpenGL's,
+  and a stop, a picture, a frame hash or a saved state can change which
+  rows those are. So give both runs the same stops, with the same
+  requests at each, and leave `rewind` off, since it saves states by the
+  host's clock. On a host that draws a ToadForce's 16-bit targets in 8
+  bits a channel (`packed_565` is false), a picture read back can change
+  what is blended after it. The settings window, the performance overlay
+  and a recording have a Banshee's or Voodoo3's 3D drawn in software for
+  as long as they are there, as in play.
+- **Runs from a state:** a loaded state has the card's pixels at the
+  card's resolution, and no rows count as read. Such a run can differ
+  from the one that saved the state, so start both runs from a state, or
+  both from power-on.
+
+While OpenGL draws a 3D card, the window's frames come at fixed emulated
+times, 60 a second, on every host. A host that can't keep up runs the
+machine slower than real time, and fast forward draws each of those
+frames too. A paused machine still gets frames at the host's pace, so
+don't compare counters of the window's own work, such as a ToadForce's
+`presents` and `overlay_rows` (`video.toadforce.host.counts`). With a
+debug server, the window shows no messages over a 3dfx card's picture,
+since the server's pictures are read back from what the window shows.
 
 Run each build twice before trusting a difference between two builds.
 

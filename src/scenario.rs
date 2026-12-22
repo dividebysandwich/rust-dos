@@ -42,9 +42,9 @@ pub fn hash_frame(frame: &Frame) -> String {
 /// when the host drew. The text and mouse cursors aren't in it; they are
 /// drawn over the picture by the window. A 3dfx card's picture is the
 /// one it shows from its memory, as the window's screenshot's is, also
-/// when the OpenGL renderer draws it (`Voodoo::render_shown`). Outside
-/// deterministic mode `/api/screenshot` gives what OpenGL drew, read
-/// back, which can differ from it.
+/// when the OpenGL renderer draws it (`Voodoo::render_shown`):
+/// `/api/screenshot` then gives what OpenGL drew, read back, which can
+/// differ from it.
 pub fn frame(bus: &mut Bus) -> Frame {
     let (width, height) = video::frame_size(bus);
     let mut frame = Frame::new(width, height);
@@ -54,6 +54,9 @@ pub fn frame(bus: &mut Bus) -> Frame {
         v.render_shown(&mut frame.rgba, width as usize);
         return frame;
     }
+    // What a ToadForce's host renderer drew of the picture, back in the
+    // card memory it is drawn from.
+    bus.toadforce_show();
     let blink = bus.vga.blink_on();
     // A redraw for the hash is no frame of the program's.
     let drawn = bus.vga.drawn;

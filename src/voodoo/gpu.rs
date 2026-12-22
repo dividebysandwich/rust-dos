@@ -162,8 +162,9 @@ pub struct Gpu {
     pub(super) hot: u64,
     /// Frames since the hot pages last cooled.
     frames: u32,
-    /// The period of `HOT_MS` a deterministic run is in.
-    period: u64,
+    /// The period of `HOT_MS` a deterministic run is in, None until its
+    /// first tick, and again from a load to the tick after it.
+    period: Option<u64>,
     /// Pages only the GPU had were lost, which the log said.
     lost: bool,
 }
@@ -1035,9 +1036,8 @@ impl Voodoo {
     ///
     /// Not in a deterministic run, which `gpu_tick` cools: what is hot
     /// decides whether the GPU or the software rasterizer draws the
-    /// pixels a program reads, and how many frames the host draws
-    /// depends on its speed, and on how long a client keeps the machine
-    /// paused.
+    /// pixels a program reads, and the host draws more frames the longer
+    /// a client keeps the machine paused.
     pub(crate) fn gpu_frame(&mut self) {
         if crate::deterministic::active() {
             return;
@@ -1051,14 +1051,24 @@ impl Voodoo {
     }
 
     /// A deterministic run reached `ms` emulated milliseconds: the hot
-    /// pages cool with emulated time there.
+    /// pages cool with emulated time there, at each whole period.
     pub(crate) fn gpu_tick(&mut self, ms: u64) {
         let gpu = self.gpu.get_mut();
         let period = ms / HOT_MS;
-        if period != gpu.period {
-            gpu.period = period;
+        let before = gpu.period.replace(period);
+        if before.is_some_and(|before| before != period) {
             gpu.tracker.cool();
         }
+    }
+
+    /// A state was loaded in a deterministic run: nothing is hot, and the
+    /// next period ends where it does in the run that saved the state.
+    /// What the machine drew and read before the load would otherwise
+    /// choose what draws after it.
+    pub(crate) fn gpu_loaded(&mut self) {
+        let gpu = self.gpu.get_mut();
+        gpu.tracker.cool_all();
+        gpu.period = None;
     }
 
     /// 16-bit pixels written into buffers of the 3D engine's: each one's

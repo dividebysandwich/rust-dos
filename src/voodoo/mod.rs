@@ -2465,6 +2465,9 @@ impl Voodoo {
         // The memory loaded is newer than anything on the GPU.
         self.gpu.get_mut().tracker.mark_all();
         self.gpu_behind.set(false);
+        if crate::deterministic::active() {
+            self.gpu_loaded();
+        }
         if let Some(mirror) = self.mirror.get_mut() {
             mirror.invalidate();
             mirror.forget_textures();
@@ -2491,8 +2494,8 @@ impl Voodoo {
     }
 
     /// Whether the display wants the card's picture from its memory (the
-    /// OpenGL renderer draws it otherwise): screenshots and recordings,
-    /// the debugger, overlays that mix with it.
+    /// OpenGL renderer draws it otherwise): screenshots, recordings and
+    /// overlays that mix with it.
     pub fn set_software_picture(&mut self, on: bool) {
         if on && !self.software_picture {
             self.display_dirty = true;
