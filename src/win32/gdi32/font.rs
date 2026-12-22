@@ -28,7 +28,8 @@
 //! (GdiGetCharDimensions), so a dialog's size and the way its text wraps
 //! come out as on Windows. MS Sans Serif's 8-point size, too narrow for
 //! a squeezed ROM glyph to stay legible, has glyphs drawn for it in
-//! `sans8`. System's 16-pixel size, VGASYS.FON's, is drawn with the
+//! `sans8`, and its larger sizes are drawn from Liberation Sans's outlines
+//! (`sans`). System's 16-pixel size, VGASYS.FON's, is drawn with the
 //! glyphs of Wine's System font (`system16`), which has VGASYS.FON's
 //! widths: squeezed into them and made bold, the ROM's serifs and
 //! slashed zero ran together.
@@ -52,6 +53,7 @@ use super::cjk;
 use super::dc::{self, Dc, OPAQUE};
 use super::fnt::{AddedFile, Fnt};
 use super::outlines::{self, Outline};
+use super::sans;
 use super::ttf::{self, Ttf};
 use super::draw::{Canvas, Fill, value_for};
 use super::sans8;
@@ -1016,18 +1018,77 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
     )
 }
 
+/// The rows of each byte's glyph in the raster size `r`, unstretched, where
+/// the size is drawn from outlines (`sans`) and they have the byte's
+/// character; empty for the other sizes. A control character is the "?"
+/// that `byte_source` draws for it.
+fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
+    if r.face != SANS_FACE || is_sans8(r) {
+        return Vec::new();
+    }
+    // Always the bundled font: these sizes look the same on every machine.
+    let Some(o) = outlines::liberation(0) else {
+        return Vec::new();
+    };
+    let chars: Vec<(u16, i32)> = (0..=255u8)
+        .map(|b| {
+            let c = if b < 0x20 { b'?' as u16 } else { page.char(b) };
+            (c, raster_width(r, page, b, 1))
+        })
+        .collect();
+    sans::glyphs(&o.ttf, r.height, r.ascent, &chars)
+}
+
+/// `rows`, a word each, drawn `x_scale` times wider and `y_scale` times
+/// higher, and then with `bold` each pixel ORed with the one to its left:
+/// the rows of a glyph `width` columns wide, and the words in each.
+fn stretched(
+    rows: &[u64],
+    width: i32,
+    x_scale: i32,
+    y_scale: usize,
+    bold: bool,
+) -> (Vec<u64>, usize) {
+    let stride = (width.max(1) as usize + 1).div_ceil(64);
+    let mut out = Vec::with_capacity(rows.len() * y_scale * stride);
+    for &row in rows {
+        let mut wide = vec![0u64; stride];
+        for x in (0..64).filter(|x| row >> x & 1 != 0) {
+            for at in x * x_scale..(x + 1) * x_scale + bold as i32 {
+                if let Some(word) = wide.get_mut(at as usize / 64) {
+                    *word |= 1 << (at % 64);
+                }
+            }
+        }
+        (0..y_scale).for_each(|_| out.extend_from_slice(&wide));
+    }
+    (out, stride)
+}
+
 /// The glyphs of a raster size: each byte's ROM glyph, its lit columns
 /// squeezed or stretched to the character's width less the column
-/// between characters, or the glyph `drawn_rows` gives. A bold face's
+/// between characters, or the glyph `outline_rows` or `drawn_rows` gives. A bold face's
 /// widths have its extra column in them; a font made bold moves on a
 /// column more.
 fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
     let native_bold = FACES[r.face].weight >= 600;
     let made_bold = key.bold && !native_bold;
     let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
+    let mut outlined = outline_rows(r, page);
     let glyphs = (0..256usize)
         .map(|b| {
             let w = raster_width(r, page, b as u8, key.glyph_width);
+            if let Some(rows) = outlined.get_mut(b).and_then(Option::take) {
+                let y_scale = (key.cell / r.height).max(1) as usize;
+                let x_scale = key.glyph_width.max(1);
+                let (rows, stride) = stretched(&rows, w, x_scale, y_scale, made_bold);
+                return Glyph {
+                    rows,
+                    stride,
+                    advance: w + made_bold as i32,
+                    offset: 0,
+                };
+            }
             if let Some(rows) = drawn_rows(&key, r, page, b as u8, w) {
                 return Glyph {
                     rows,
@@ -4581,6 +4642,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// MS Sans Serif's sizes over 8 points, in every code page: each glyph
+    /// is in its cell and its width, and a bold one is the regular one and
+    /// the same a pixel to the right. They were ROM glyphs stretched to the
+    /// size, with serifs and a slashed zero (#1045).
+    #[test]
+    fn ms_sans_serif_sizes_are_drawn_from_outlines() {
+        for (height, stem) in [(16, 1), (20, 1), (24, 2), (29, 2), (37, 3)] {
+            let sizes = RASTERS.iter().filter(|r| r.face == SANS_FACE);
+            let r = sizes.clone().find(|r| r.height == height).unwrap();
+            for page in [1250, 1251, 1252, 1253, 1254, 1257] {
+                let key = |bold| Key {
+                    page,
+                    base: 16,
+                    cell: height,
+                    glyph_width: 1,
+                    bold,
+                    fixed: false,
+                    widths: Widths::Raster(0),
+                };
+                let (regular, bold) = (raster_glyphs(key(false), r), raster_glyphs(key(true), r));
+                let page = CodePage::by_number(page as u32).unwrap();
+                for b in 0x20..=0xFFu8 {
+                    let (g, h) = (&regular.glyphs[b as usize], &bold.glyphs[b as usize]);
+                    let c = page.char(b);
+                    let w = raster_width(r, page, b, 1);
+                    assert_eq!((g.advance, h.advance), (w, w + 1), "{height} U+{c:04X}");
+                    assert_eq!((g.rows.len(), g.stride), (height as usize, 1));
+                    let all = g.rows.iter().fold(0, |a, &r| a | r);
+                    assert!(64 - all.leading_zeros() as i32 <= w, "{height} U+{c:04X}");
+                    let smeared: Vec<u64> = g.rows.iter().map(|r| r | r << 1).collect();
+                    assert_eq!(h.rows, smeared, "{height} U+{c:04X}");
+                }
+                let rows = |b: u8| {
+                    let rows = regular.glyphs[b as usize].rows.iter();
+                    rows.copied().filter(|&r| r != 0).collect::<Vec<u64>>()
+                };
+                // One stem from top to bottom, without serifs.
+                for b in [b'I', b'l'] {
+                    let rows = rows(b);
+                    assert_eq!(rows[0].count_ones(), stem, "{height} {}", b as char);
+                    assert!(rows.iter().all(|&r| r == rows[0]), "{height} {}", b as char);
+                }
+                // Two stems as wide in "H", and nothing between the sides
+                // of the "0".
+                let top = rows(b'H')[0];
+                assert_eq!(top.count_ones(), 2 * stem, "{height} H");
+                let zero = rows(b'0');
+                let sides = zero[zero.len() / 2];
+                assert_eq!((sides & !(sides << 1)).count_ones(), 2, "{height} 0");
+            }
+        }
+    }
+
+    /// Stretched, each pixel is a block, and bold adds one column to it. A
+    /// row over 64 columns goes on in the next word.
+    #[test]
+    fn a_raster_size_is_stretched_by_blocks() {
+        assert_eq!(stretched(&[0b101], 6, 2, 2, false), (vec![0b11_0011; 2], 1));
+        assert_eq!(stretched(&[0b101], 6, 2, 1, true), (vec![0b111_0111], 1));
+        let (rows, stride) = stretched(&[1 << 20 | 1], 88, 4, 1, false);
+        assert_eq!((rows, stride), (vec![0xF, 0xF << 16], 2));
     }
 
     #[test]
