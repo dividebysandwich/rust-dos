@@ -46,7 +46,7 @@ give other results.
   `gpu_read_backs`, `gpu_partial_reads` and `gpu_read_rows` count.
 - **Limits:** the host's GPU draws, so the pictures and the read-back
   counters compare only between runs on one host. In builds before
-  #PRNUM the card's own rasteriser kept its memory and the pictures in
+  #4948 the card's own rasteriser kept its memory and the pictures in
   this run, and the counters stayed 0. The Esc at 15 s
   is at a fixed time, which the intro film takes whenever it plays: a
   build that starts or ends the film several seconds away from that

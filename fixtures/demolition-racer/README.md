@@ -102,7 +102,7 @@ Build: main at dbd336288. One run, from power-on.
 - **Limits:** the host's GPU draws, so the pictures and the read-back
   counters in the answers (`gpu_read_backs`, `gpu_partial_reads`,
   `gpu_read_rows`) compare only between runs on one host. Builds before
-  #PRNUM kept the card's memory and the pictures with its own rasteriser
+  #4948 kept the card's memory and the pictures with its own rasteriser
   in this run, with these counters 0. The films' Esc and
   the legal screen's Esc are at fixed times: a film takes Esc whenever
   it plays, and the legal screen shows right after the third film ends,

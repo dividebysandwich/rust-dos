@@ -76,7 +76,7 @@ blits of the game's start take about 12.5 ms on the branch),
 - **Setups:** `voodoo3`, as the menu scene's, drawn in software; and
   `voodoo3gl`, the same with `renderer=opengl`, drawn by the host's
   GPU (`video.voodoo.opengl` is true at every stop), whose pictures
-  compare only between runs on one host. In builds before #PRNUM the
+  compare only between runs on one host. In builds before #4948 the
   pictures of both came from the card's own rasterizer, and
   `video.voodoo.gpu_read_backs` stayed 0. 150000 cycles, from
   1999-06-01 12:00:00.

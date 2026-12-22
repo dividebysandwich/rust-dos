@@ -39,7 +39,7 @@ another install can give other results.
   station from 60 s on. The card counts 197,173 triangles by 60 s and
   900,052 by 120 s (`video.voodoo.triangles`).
 - **Limits:** with `opengl`, the host's GPU draws, so its pictures
-  compare only between runs on one host. Builds before #PRNUM drew the
+  compare only between runs on one host. Builds before #4948 drew the
   card in software beside it, with `gpu_only_jobs` and `gpu_read_backs`
   0, and the results below, pictures included, are of such builds.
 
