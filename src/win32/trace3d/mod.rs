@@ -1075,6 +1075,9 @@ pub(crate) fn draw(
         r(156),
         r(47)
     );
+    if version < 7 {
+        key += &format!(" perspective={}", r(4));
+    }
     for stage in 0..8 {
         let t = |k: usize| stages.get(stage * 32 + k).copied().unwrap_or(0);
         // D3DTOP_DISABLE ends the cascade.
