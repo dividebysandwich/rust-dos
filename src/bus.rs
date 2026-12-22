@@ -279,7 +279,8 @@ pub struct Bus {
     /// into its `windows_color_depth` setting.
     pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
-    /// had changed, or while it flips pages, the flips (see `sync_display`).
+    /// had changed, or while it flips pages, the flips that showed
+    /// (`count_frame`).
     pub frames_drawn: u64,
     /// Retraces counted, and the one of the last page flip.
     retraces: u64,
@@ -3940,7 +3941,11 @@ impl Bus {
     /// that flips pages draws the next frame out of sight, so while it
     /// flips (a flip within the last second or so) only the flips count.
     /// The 3dfx card only ever flips. A frame the built-in Windows'
-    /// DirectDraw showed counts once, however many blits made it.
+    /// DirectDraw showed counts once, however many blits made it. On a
+    /// Banshee, a Voodoo3 and a ToadForce, whose display goes over to
+    /// another surface at once, each of its flips counts. The other cards
+    /// go over at the retrace, so of two flips before it only the last
+    /// one shows.
     ///
     /// GDI's drawing that changed the picture counts as a frame too. On
     /// the VGA and the VESA modes it marks the rows it changed, as the
@@ -3954,6 +3959,7 @@ impl Bus {
         let flipped = std::mem::take(&mut self.vga.flipped);
         let drawn = std::mem::take(&mut self.vga.drawn);
         let presented = std::mem::take(&mut self.vga.presented);
+        let page_flips = u64::from(std::mem::take(&mut self.vga.page_flips));
         let gdi = std::mem::take(&mut self.vga.gdi_changed);
         // While the 3dfx card shows, its buffer swaps are the frames, or
         // on a Banshee or Voodoo3, what DirectDraw shows in its memory.
@@ -3966,8 +3972,8 @@ impl Bus {
                 let presenting = self
                     .last_present
                     .is_some_and(|at| self.retraces - at < 70);
-                let shown = presented || (gdi && !presenting);
-                self.frames_drawn += swapped.max(u64::from(shown));
+                let shown = u64::from(presented || (gdi && !presenting));
+                self.frames_drawn += swapped.max(shown).max(page_flips);
                 self.activity.swapped(swapped);
                 return;
             }
@@ -3977,7 +3983,9 @@ impl Bus {
         }
         let flipping = self.last_flip.is_some_and(|at| self.retraces - at < 70);
         if flipped || presented || (drawn && !flipping) {
-            self.frames_drawn += 1;
+            let toadforce = self.toadforce.as_deref();
+            let at_once = toadforce.is_some_and(|card| card.display.shown().is_some());
+            self.frames_drawn += if at_once { page_flips.max(1) } else { 1 };
         }
     }
 

@@ -8,7 +8,9 @@ mod archive;
 mod checks;
 mod disk;
 mod exceptions;
+mod exchange;
 mod fonts;
+mod lists;
 mod messages;
 mod strings;
 mod targets;
@@ -132,6 +134,16 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: 88,
         },
+        runtime_var("CImageList_class", 1846),
+        Var {
+            name: "CListCtrl_messageMap",
+            ordinal: 4243,
+            size: 8,
+        },
+        Var {
+            name: "ListTables",
+            ordinal: 0,
+            size: lists::TABLES_SIZE,
         // The map's entries, which outgrew the room after it.
         Var {
             name: "CWinApp_entries",
@@ -285,6 +297,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (47, "CScrollBar", 64, window_type, 0),
         (48, "CSpinButtonCtrl", 64, window_type, 0),
         (49, "CStatic", 64, window_type, 0),
+        (52, "CImageList", 8, object_type, resolve(bus, "CreateImageList")?),
     ];
     let library_methods = [
         (0, resolve(bus, "DynLinkClass")?),
@@ -307,7 +320,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
     let app = app_map();
-    let list = stubs::var_address(index(), 52);
+    let list = stubs::var_address(index(), 55);
     let update = resolve(bus, "CWinApp_OnUpdateRecentFileMenu")?;
     let open = resolve(bus, "CWinApp_OnOpenRecentFile")?;
     // The recent files have the IDs E110h to E11Fh.
@@ -322,8 +335,8 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         process.memory.write_32(bus, list + i as u32 * 4, word)?;
     }
     // CWnd's map comes next: CListBox's has no entries.
-    let map = stubs::var_address(index(), 53);
-    let list = stubs::var_address(index(), 54);
+    let map = stubs::var_address(index(), 56);
+    let list = stubs::var_address(index(), 57);
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, list)?;
     for (i, (msg, signature, name)) in checks::HANDLERS.into_iter().enumerate() {
@@ -362,7 +375,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
             process.memory.write_32(bus, class + i as u32 * 4, field)?;
         }
     }
-    Some(())
+    lists::init(bus, process)
 }
 
 const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
@@ -410,7 +423,7 @@ static APIS: &[Api] = &[
     api("CWinApp_ExitInstance", 2725, 0, exit_instance),
     api("CWnd_WindowProc", 6374, 3, window_proc),
     api("ControlProc", 0, 4, control_proc),
-    api("CDataExchange_Fail", 2737, 0, fail),
+    api("CDataExchange_Fail", 2737, 0, exchange::fail),
     api("CPtrList_ctor", 501, 1, ptr_list),
     api("CPtrList_dtor", 773, 0, drop_list),
     api("CSyncObject_ctor", 543, 1, sync_object),
@@ -788,6 +801,37 @@ static APIS: &[Api] = &[
     api("CDialog_PreTranslateMessage", 5280, 1, windows::pre_translate_dialog),
     api("CDialog_OnSetFont", 4998, 1, |_, _| Some(0)),
     api("CDialog_PreInitDialog", 5265, 0, |_, _| Some(0)),
+    class_method::<52>("ImageListClass", 3634),
+    api("TempImageListClass", 0, 0, lists::temporary_class),
+    api("CreateImageList", 0, 0, lists::create_image_list),
+    api("CreateTempImageList", 0, 0, lists::create_temporary),
+    api("DeleteImageList", 0, 1, lists::delete_image_list),
+    api("ListNcDestroy", 0, 0, lists::nc_destroy),
+    api("CImageList_ctor", 384, 0, lists::image_ctor),
+    api("CImageList_dtor", 686, 0, lists::image_dtor),
+    api("CImageList_Attach", 1642, 1, lists::image_attach),
+    api("CImageList_FromHandle", 2862, 1, lists::image_from_handle),
+    api("CListCtrl_dtor", 693, 0, lists::list_dtor),
+    api("CListCtrl_GetItemData", 3286, 1, lists::item_data),
+    api("CListCtrl_GetMessageMap", 3370, 0, lists::message_map),
+    api("CListCtrl_InsertColumn", 3996, 5, lists::insert_column),
+    api("CListCtrl_InsertItem", 3998, 7, lists::insert_item),
+    api("CListCtrl_SetItem", 6007, 8, lists::set_item),
+    // These four are global functions, though they take a CDataExchange.
+    api("DDV_MaxChars", 2289, 3, exchange::max_chars),
+    api("DDV_MinMaxInt", 2294, 4, exchange::min_max_int),
+    api("DDX_TextInt", 2362, 3, exchange::text_int),
+    api("DDX_TextString", 2370, 3, exchange::text_string),
+    api("CRichEditCtrl_dtor", 781, 0, exchange::rich_dtor),
+    api("CRichEditCtrl_Create", 2111, 4, exchange::rich_create),
+    api("CRichEditCtrl_SetParaFormat", 6070, 1, exchange::rich_para_format),
+    api("CRichEditCtrl_SetSel", 6134, 2, exchange::rich_select),
+    api(
+        "CRichEditCtrl_SetSelectionCharFormat",
+        6136,
+        1,
+        exchange::rich_char_format,
+    ),
     api("CWinThread_IsIdleMessage", 4079, 1, thread::is_idle_message),
     api("CWinThread_ProcessMessageFilter", 5300, 2, thread::process_message_filter),
     api("CWinThread_GetMainWnd", 3346, 0, thread::main_window),
@@ -1622,7 +1666,11 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, dlg);
     let item = user32::dialog::get_dlg_item(cpu, &[window, args[1]])?;
     let obj = args[2];
-    if item != 0 && hwnd(cpu, obj) == 0 {
+    if hwnd(cpu, obj) == 0 {
+        if item == 0 {
+            return exchange::no_control(cpu, args[0]);
+        }
+        exchange::prepare(cpu, args[0], item, false);
         if created_node(cpu, window).is_some()
             && let Some(vars) = windows::subclass(cpu, obj, item, 0)
         {
@@ -1726,29 +1774,6 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return task::start(cpu, task::MFC42, vars, 0);
     }
     user32::message::call_window_proc(cpu, &[old, window, args[0], args[1], args[2]])
-}
-
-// UpdateData catches a validation failure before OnOK can EndDialog.
-// The direct callback has no guest frame to unwind in this case.
-// Do not skip a guest exception handler or another system callback.
-fn fail(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    if let Some(t) = task::callback_task(cpu, task::MFC42)
-        && t.var(0) == EXCHANGE
-        && t.step == 1
-        && t.scratch == cpu.ecx()
-        && let Some(tib) = process(cpu).current_thread().map(|t| t.tib)
-        && get(cpu, tib) == t.var(7)
-    {
-        cpu.set_ebx(t.var(3));
-        cpu.set_esi(t.var(4));
-        cpu.set_edi(t.var(5));
-        cpu.set_ebp(t.var(6));
-        call::unwound_to(cpu, t.resume.1);
-        call::finish(cpu, t.resume, 0);
-    } else {
-        super::fatal(cpu, "MFC42 validation with a guest exception handler", None);
-    }
-    None
 }
 
 // Temporary menu objects have their own private descriptor, with
@@ -3544,6 +3569,7 @@ fn set_text_align(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::gdi32::dc::set_text_align(cpu, &[attr, args[0]])
 }
 fn clear_temporaries(cpu: &mut Cpu) {
+    lists::clear_temporaries(cpu);
     for map in [TEMP_WINDOWS, TEMP_DCS, TEMP_GDI] {
         let head = state() + map;
         let mut node = get(cpu, head);
@@ -4180,6 +4206,11 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (exceptions::REPORT, _) => exceptions::report_step(cpu, t, value),
         (targets::FINAL, _) => targets::final_step(cpu, t),
         (exceptions::BOX, _) => exceptions::box_step(cpu, t, value),
+        (lists::SEND | lists::TEARDOWN | lists::DROP, _) => lists::step(cpu, t, value),
+        (exchange::DDX, _) => exchange::text_step(cpu, t, value),
+        (exchange::REFUSE, _) => exchange::refuse_step(cpu, t),
+        (exchange::MESSAGE, _) => exchange::message_step(cpu, t, value),
+        (exchange::RICH, _) => exchange::rich_step(cpu, t, value),
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {
             let flags = t.var(4) | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOMOVE;
@@ -4526,6 +4557,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // CDialog sets the flag for a modeless dialog too.
             let flags = get(cpu, obj.wrapping_add(40));
             put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
+            put(cpu, obj.wrapping_add(48), u32::MAX);
             windows::watch_creation(cpu, t.scratch, obj);
             let proc = address(cpu, "ModelessProc");
             Next::call(
@@ -4535,13 +4567,19 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODELESS, 1) => {
-            let never_came = t.vars.len() == 6 && windows::end_creation(cpu, t.scratch);
+            // A task of an older state neither set the flag nor hooked.
+            let new = t.vars.len() == 6;
+            let never_came = new && windows::end_creation(cpu, t.scratch);
             super::set_last_error(cpu, 0);
             if value == 0 {
                 windows::drop_lost_window(cpu, obj);
                 if never_came && let Some(next) = windows::post_nc_destroy(cpu, obj, 2) {
                     return next;
                 }
+            } else if new && get(cpu, obj.wrapping_add(40)) & CONTINUE_MODAL == 0 {
+                // OnInitDialog has ended the dialog
+                // (fixtures/probe-mfc42-exchange).
+                return Next::call(user32::address_of(cpu, "DestroyWindow"), &[value], 2);
             }
             Next::Done(u32::from(value != 0))
         }
@@ -4721,6 +4759,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.set_ecx(obj);
             Next::call(target, &[1], 2)
         }
+        // A dialog whose first exchange fails closes with -1, and Create
+        // then returns FALSE (fixtures/probe-mfc42-exchange).
+        (EXCHANGE, exchange::FAILED) if t.var(2) == 0 && t.var(ONLY_EXCHANGE) == 0 => {
+            let target = address(cpu, "CDialog_EndDialog");
+            cpu.set_ecx(obj);
+            Next::call(target, &[u32::MAX], exchange::FAILED + 1)
+        }
+        (EXCHANGE, exchange::FAILED..) => Next::Done(0),
         (EXCHANGE, _) => Next::Done(1),
         (LIST | COMBO_TEXT, 0) => {
             let window = hwnd(cpu, obj);

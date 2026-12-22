@@ -22,6 +22,7 @@
 //! - EM_SETBKGNDCOLOR sets the background color. A rich edit control
 //!   paints its background itself and sends no WM_CTLCOLOR* message.
 //! - EM_EXLIMITTEXT sets the text limit, 32767 characters at first.
+//! - EM_EXSETSEL and EM_EXGETSEL take the selection in a CHARRANGE.
 //! - The text has one color, for all of it: the one most of an RTF
 //!   document that replaces all of it is written in, or the one
 //!   EM_SETCHARFORMAT gives all of it (SCF_ALL, or SCF_SELECTION with
@@ -103,9 +104,10 @@ const IBEAM: u32 = 32513;
 /// The window bytes the edit control keeps.
 const WND_EXTRA: u32 = 6;
 
+/// Both have a CHARRANGE: the first and the last position.
+const EM_EXGETSEL: u32 = 0x0434;
+const EM_EXSETSEL: u32 = 0x0437;
 const EM_EXLIMITTEXT: u32 = 0x0435;
-/// The limit EM_EXLIMITTEXT sets for 0: 64K characters.
-const DEFAULT_LIMIT: u32 = 0x1_0000;
 const EM_GETEVENTMASK: u32 = 0x043B;
 const EM_SETBKGNDCOLOR: u32 = 0x0443;
 const EM_SETCHARFORMAT: u32 = 0x0444;
@@ -212,8 +214,21 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
             Some(controls::edit::set_background(cpu, hwnd, color))
         }
         EM_EXLIMITTEXT => {
-            let limit = if lp == 0 { DEFAULT_LIMIT } else { lp };
-            controls::edit_proc(cpu, &[hwnd, controls::edit::EM_LIMITTEXT, limit, 0])
+            controls::edit_proc(cpu, &[hwnd, controls::edit::EM_LIMITTEXT, lp, 0])
+        }
+        EM_EXGETSEL => {
+            controls::edit_proc(cpu, &[hwnd, controls::edit::EM_GETSEL, lp, lp + 4])?;
+            Some(0)
+        }
+        EM_EXSETSEL => {
+            let (from, to) = (cpu.bus.guest_read_32(lp), cpu.bus.guest_read_32(lp + 4));
+            controls::edit_proc(cpu, &[hwnd, controls::edit::EM_SETSEL, from, to])?;
+            // RICHED20 answers 0 (fixtures/probe-mfc42-exchange).
+            Some(if rich_10 {
+                controls::edit::selection_end(cpu, hwnd)
+            } else {
+                0
+            })
         }
         EM_SETCHARFORMAT => Some(set_char_format(cpu, hwnd, wp, lp)),
         EM_SETPARAFORMAT => Some(1),
