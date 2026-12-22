@@ -75,7 +75,7 @@ processed vertices to the viewport.
     python fixtures/lego-racers-2/replay-gl.py \
         RUST-DOS fixtures/lego-racers-2 NEW_OUTPUT_DIR GAME_DIR DISC
 
-The deterministic run above draws the Voodoo3 in software. The live
+The run above draws the Voodoo3 in software. The live
 replay uses the same fixed cycle count and menu choices, spaced
 1.5 emulated seconds apart with 200 ms key holds. It captures the
 grid every 125 ms of emulated time, allowing for the delay before

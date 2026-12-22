@@ -14,7 +14,7 @@ as a read-only CD-ROM on D:. `files.json` checks `Alien.exe`,
 
 Both scenes use `toadforce.conf`: the built-in Windows 98 SE, a
 ToadForce, `pentium_ii`, 64 MB. The `toadforce` setup draws in
-software, as a deterministic run needs, and checks that at every stop.
+software, the same on every host, and checks that at every stop.
 112500 cycles, from 1998-10-01 12:00:00.
 
 The films (the logos, the intro and the one after New) wait for the

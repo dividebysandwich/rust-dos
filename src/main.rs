@@ -2991,7 +2991,7 @@ fn main() -> Result<ExitCode, String> {
         } else {
             Zone::FrameCompose
         });
-        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer(), det.is_some());
+        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer());
         // A ToadForce's picture from the OpenGL renderer's own copy of
         // the surface shown, with nothing read back, unless something
         // looks at the frame in memory: screenshots, recordings,
@@ -3006,12 +3006,8 @@ fn main() -> Result<ExitCode, String> {
             || settings.monochrome.phosphor().is_some();
         let toadforce_gl = display.show_toadforce(&mut cpu.bus, !toadforce_memory);
         cpu.bus.sync_display();
-        let voodoo_gl = display.run_voodoo(
-            &mut cpu.bus,
-            settings.voodoo_renderer(),
-            &settings.voodoo,
-            det.is_some(),
-        );
+        let voodoo_gl =
+            display.run_voodoo(&mut cpu.bus, settings.voodoo_renderer(), &settings.voodoo);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut cpu.bus.voodoo

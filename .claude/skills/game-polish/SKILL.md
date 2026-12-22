@@ -338,7 +338,9 @@ The moment you see one, before playing on:
    ```
 
    The hottest emulator zones and guest places are the bottleneck; see
-   `docs/profiling.md`.
+   `docs/profiling.md`. Profile a 3D game with OpenGL on the host's GPU
+   unless asked otherwise ("OpenGL first" there), in a session started
+   with `--hidden --mute` and without `SDL_VIDEO_DRIVER=dummy`.
 4. **Write it down** in `$W/findings.md`: a number, a short title, the
    kind, what you did, what happened, what should have happened, how often,
    the files you captured, and the suspected cause if you have one.
