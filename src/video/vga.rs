@@ -111,9 +111,10 @@ pub struct VgaCard {
     /// (`Bus::frames_drawn`).
     pub presented: bool,
     /// How many flips of the primary surface DirectDraw made since the
-    /// last retrace. One made between the retrace and the picture's
-    /// first line shows from that line on, and the next, which waits for
-    /// it, comes before the same retrace: both are frames.
+    /// last retrace. On a card that shows a flip at once, one made between
+    /// the retrace and the picture's first line shows from that line on,
+    /// and the next, which waits for it, comes before the same retrace:
+    /// both are frames (`Bus::count_frame`).
     pub page_flips: u32,
     /// Whether the built-in Windows' GDI changed the picture on the
     /// screen since the last retrace: drew pixels other than those there

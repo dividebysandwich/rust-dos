@@ -697,7 +697,24 @@ fn a_flip_on_the_card_counts_as_a_frame() {
 #[test]
 fn two_flips_before_one_retrace_count_as_two_frames() {
     let (program, data) = flipping_program(2);
-    let mut cpu = machine("two_flips", program);
+    assert_eq!(frames_of_two_flips(machine("two_flips", program), data), 2);
+    let (program, data) = flipping_program(2);
+    let cpu = vesa_machine("two_flips_toadforce", Adapter::ToadForce, program);
+    assert_eq!(frames_of_two_flips(cpu, data), 2);
+}
+
+/// An S3 goes over to a flip's surface at the retrace: the first of two
+/// before it never shows.
+#[test]
+fn two_flips_before_one_retrace_count_as_one_frame_on_an_s3() {
+    let (program, data) = flipping_program(2);
+    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program);
+    assert_eq!(frames_of_two_flips(cpu, data), 1);
+}
+
+/// The frames counted for the last two flips of `flipping_program(2)`,
+/// made between one retrace and the next.
+fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
     run_until(&mut cpu, data, 1);
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
@@ -718,7 +735,7 @@ fn two_flips_before_one_retrace_count_as_two_frames() {
     run_until(&mut cpu, data, 3);
     assert!(cpu.bus.clock.now_ns() < next, "both flips in one refresh");
     frames_over_retraces(&mut cpu);
-    assert_eq!(cpu.bus.frames_drawn - before, 2);
+    cpu.bus.frames_drawn - before
 }
 
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same
