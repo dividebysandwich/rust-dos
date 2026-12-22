@@ -338,8 +338,28 @@ pub(crate) fn one(
                 }
                 game.year = make.year.or(info.year).or(game.year);
                 game.publisher = info.publisher.clone();
-                over = recommendation
-                    .usable()
+                // Without a 640x480 beside Windows 95, the old default,
+                // which the profile would pin
+                // (`almanac::without_old_desktop`). Reports always send
+                // the version; without one, the profile's base settings
+                // give it, for Windows if the almanac's settings turn the
+                // built-in Windows on (the platform itself is settled
+                // later, from the installer picked).
+                let usable = recommendation.usable();
+                let windows = usable.iter().any(|s| {
+                    rust_dos::config::renamed(&s.section, &s.key)
+                        .eq_ignore_ascii_case("builtin_windows")
+                        && s.value.eq_ignore_ascii_case("true")
+                });
+                let version = make
+                    .profile
+                    .base_settings(if windows { "win32" } else { "dos" })
+                    .into_iter()
+                    .rev()
+                    .find(|s| s.key == "windows_version")
+                    .and_then(|s| rust_dos::config::WindowsVersion::parse(&s.value))
+                    .unwrap_or_default();
+                over = almanac::without_old_desktop(usable, version)
                     .into_iter()
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();
@@ -369,8 +389,10 @@ pub(crate) fn one(
             Err(e) => return Err(e),
         }
     }
+    // The almanac answers a rust-dos before 1.11.0 with the old names.
     let windows = over.iter().any(|s| {
-        s.key.eq_ignore_ascii_case("win32") && s.value.eq_ignore_ascii_case("true")
+        rust_dos::config::renamed(&s.section, &s.key).eq_ignore_ascii_case("builtin_windows")
+            && s.value.eq_ignore_ascii_case("true")
     });
     // The folder that is C:, which the installer writes into, and which
     // has to be there. A DOSBox game's drives are the ones its dosbox.conf

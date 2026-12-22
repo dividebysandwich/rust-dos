@@ -1,0 +1,284 @@
+version=1
+type=0 packed=0 before=1
+created=00000000 root=2
+type=0 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=0 packed=1 before=1
+created=00000000 root=2
+type=0 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=1 packed=0 before=1
+created=00000000 root=2
+type=1 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=1 packed=1 before=1
+created=00000000 root=2
+type=1 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=2 packed=0 before=1
+created=00000000 root=2
+type=2 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=2 packed=1 before=1
+created=00000000 root=2
+type=2 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=3 packed=0 before=1
+created=00000000 root=2
+type=3 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=3 packed=1 before=1
+created=00000000 root=2
+type=3 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=4 packed=0 before=1
+created=00000000 root=2
+type=4 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=4 packed=1 before=1
+created=00000000 root=2
+type=4 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+old size=0 a=0 b=0
+new size=1 a=1 b=0
+new drop=0
+after new=1
+old drop=0
+after old=1
+survive=0
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+duplicate size=2 a=1 b=1
+add=00000000 frame=2 light=2
+source size=1 a=0 b=1
+destination size=1 a=1 b=0
+child drop=1
+parent drop=0
+remaining a=1 b=1
+final a=1 b=1
+root=1
+survive=1
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+duplicate size=2 a=1 b=1
+add=00000000 frame=2 light=2
+source size=1 a=0 b=1
+destination size=1 a=1 b=0
+parent drop=0
+remaining a=2 b=1
+survivor size=1 a=1 b=0
+child drop=0
+final a=1 b=1
+root=1
+version=2
+type=0 packed=0 before=1
+created=00000000 root=2
+type=0 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=0 packed=1 before=1
+created=00000000 root=2
+type=0 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=1 packed=0 before=1
+created=00000000 root=2
+type=1 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=1 packed=1 before=1
+created=00000000 root=2
+type=1 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=2 packed=0 before=1
+created=00000000 root=2
+type=2 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=2 packed=1 before=1
+created=00000000 root=2
+type=2 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=3 packed=0 before=1
+created=00000000 root=2
+type=3 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=3 packed=1 before=1
+created=00000000 root=2
+type=3 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=4 packed=0 before=1
+created=00000000 root=2
+type=4 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=4 packed=1 before=1
+created=00000000 root=2
+type=4 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+old size=0 a=0 b=0
+new size=1 a=1 b=0
+new drop=0
+after new=1
+old drop=0
+after old=1
+survive=0
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+duplicate size=2 a=1 b=1
+add=00000000 frame=2 light=2
+source size=1 a=0 b=1
+destination size=1 a=1 b=0
+child drop=1
+parent drop=0
+remaining a=1 b=1
+final a=1 b=1
+root=1
+survive=1
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+duplicate size=2 a=1 b=1
+add=00000000 frame=2 light=2
+source size=1 a=0 b=1
+destination size=1 a=1 b=0
+parent drop=0
+remaining a=2 b=1
+survivor size=1 a=1 b=0
+child drop=0
+final a=1 b=1
+root=1
+version=3
+type=0 packed=0 before=1
+created=00000000 root=2
+type=0 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=0 packed=1 before=1
+created=00000000 root=2
+type=0 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=1 packed=0 before=1
+created=00000000 root=2
+type=1 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=1 packed=1 before=1
+created=00000000 root=2
+type=1 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=2 packed=0 before=1
+created=00000000 root=2
+type=2 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=2 packed=1 before=1
+created=00000000 root=2
+type=2 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=3 packed=0 before=1
+created=00000000 root=2
+type=3 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=3 packed=1 before=1
+created=00000000 root=2
+type=3 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+type=4 packed=0 before=1
+created=00000000 root=2
+type=4 color=ff00ff7f
+unrelated=80040111 kept=1
+end=1
+type=4 packed=1 before=1
+created=00000000 root=2
+type=4 color=ff00ff00
+unrelated=80040111 kept=1
+end=1
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+old size=0 a=0 b=0
+new size=1 a=1 b=0
+new drop=0
+after new=1
+old drop=0
+after old=1
+survive=0
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+duplicate size=2 a=1 b=1
+add=00000000 frame=2 light=2
+source size=1 a=0 b=1
+destination size=1 a=1 b=0
+child drop=1
+parent drop=0
+remaining a=1 b=1
+final a=1 b=1
+root=1
+survive=1
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+duplicate size=2 a=1 b=1
+add=00000000 frame=2 light=2
+source size=1 a=0 b=1
+destination size=1 a=1 b=0
+parent drop=0
+remaining a=2 b=1
+survivor size=1 a=1 b=0
+child drop=0
+final a=1 b=1
+root=1
+cross reverse=0 distinct=1
+before left=4 right=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+left size=0 a=0 b=0
+right size=1 a=1 b=0
+attached left=4 right=2
+first drop=0
+remaining=2 left=3 right=2
+last drop=0
+after=1 left=2 right=1
+end left=1 right=1
+cross reverse=1 distinct=1
+before left=4 right=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+left size=0 a=0 b=0
+right size=1 a=1 b=0
+attached left=4 right=2
+first drop=0
+remaining=1 left=4 right=1
+last drop=0
+after=1 left=2 right=1
+end left=1 right=1
+release=0
+done

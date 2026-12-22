@@ -358,6 +358,7 @@ const JOB_CONNECT: u32 = 1;
 const JOB_LIST: u32 = 2;
 const JOB_STREAM: u32 = 3;
 const JOB_SAMPLE: u32 = 4;
+pub(super) const JOB_AMSTREAM: u32 = 5;
 
 /// The DSHOW task's steps (task.rs).
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -366,6 +367,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         JOB_LIST => list_step(cpu, t, value),
         JOB_STREAM => stream_step(cpu, t, value),
         JOB_SAMPLE => sample_step(cpu, t, value),
+        JOB_AMSTREAM => super::stream::task_step(cpu, t, value),
         _ => Next::Done(E_FAIL),
     }
 }

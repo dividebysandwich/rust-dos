@@ -1,0 +1,32 @@
+name: Download guide
+
+# Tests docs/download-guide.md, the text that ends a release's notes: that
+# its paragraphs stay on one line each, and that rust.yml's `create
+# release` job, which runs only on a tag, gets it into the notes. A
+# workflow of its own, as rust.yml doesn't run for a pull request that
+# changes `docs/` alone, and a test that fails there stops a tag's
+# packages.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "docs/download-guide.md"
+      - "tools/test_release_notes.py"
+      - ".github/workflows/rust.yml"
+      - ".github/workflows/download-guide.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # With a stub of `gh`, so it changes nothing on GitHub.
+      - name: Test how a release gets its download guide
+        run: python3 tools/test_release_notes.py -v

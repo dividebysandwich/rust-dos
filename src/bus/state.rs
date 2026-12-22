@@ -35,8 +35,9 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 183;
-/// The W32 versions this rust-dos loads: 136 to 182 and its own (138's
+const WIN32_VERSION: u16 = 216;
+/// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
+/// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -82,18 +83,58 @@ const WIN32_VERSION: u16 = 183;
 /// `idle::UPTIME_SAVED`, so their clocks count from the machine's
 /// power-on, as they did when they were saved, 177's no Internet
 /// shortcuts, `shell32::SHORTCUT_SAVED`, 178's no date and time pickers
-/// or month calendars, `comctl32::DATETIME_SAVED`, 179's no Win16
-/// codecs registered at run time, `win16::icm::SAVED`, 180's no
-/// pending shortcut order, `comctl32::listview::LINKS_SAVED`, 181's
-/// no pipes or handles excluded from inheritance, `object::Handles`,
-/// and 182's no foreground permission for newly launched processes,
-/// `input::LAUNCHED_SAVED`).
+/// or month calendars, `comctl32::DATETIME_SAVED`, 179's no Win16 codecs
+/// registered at run time, `win16::icm::SAVED`, 180's no pending shortcut
+/// order, `comctl32::listview::LINKS_SAVED`, 181's no pipes or handles
+/// excluded from inheritance, `object::Handles`, 182's no foreground
+/// permission for newly launched processes, `input::LAUNCHED_SAVED`,
+/// 183's no Win32 console titles, `kernel32::console::TITLE_SAVED`, and
+/// 184's no retained input status, record of which timers or waits the
+/// thread has seen, or APC re-entry for alertable message waits,
+/// `user32::message::INPUT_STATUS_SAVED`). Versions 185 to 188 were used
+/// by drafts with different layouts. 189 has no DirectMusic directory
+/// scans, `dmusic::loader::SCANS_SAVED`, 190 has no record of
+/// scanned classes, `dmusic::loader::SCAN_CLASSES_SAVED`, and 191 has no
+/// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
+/// 194 lack the DrawDib replay rectangles, 195 lacks the filter graph's
+/// `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`),
+/// 196 has no time at which the desktop comes for a program without a
+/// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
+/// to start, `dosvm::DOSVM_WAITING`, 198 lacks the projection that a
+/// Direct3D device's table fog follows
+/// (`d3d::device::PROJECTION_SET_SAVED`), 199 keeps DirectDraw's
+/// attachments as pairs (`ddraw::links`), 200 has no turns of a DOS
+/// program and the Windows threads, `dosvm::DOSVM_TURNS`, and 201 has
+/// no WebBrowser controls, `shdocvw::SAVED`. DirectInput's keyboards
+/// from versions through 202 keep their 104 keys
+/// (`dinput::objects::OLD_KEYS`), which their shape says. 203 has no
+/// threads whose unowned windows open behind, `input::BOXED_SAVED`,
+/// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, 205 has
+/// no counts of loaded Win16 resources, `win16::resource::REFS_SAVED`,
+/// 206 no values that a WebBrowser control's PutProperty stored,
+/// `shdocvw::PROPERTIES_SAVED`, 207 has no sockets' WSAEventSelect,
+/// `udp::EVENT_SELECT_SAVED`, 208 has no SETUPAPI device information
+/// sets, `setupapi::DEVICES_SAVED`, and 209 has no image list
+/// `palette_adopted` flag, `comctl32::imagelist::PALETTE_ADOPTED_SAVED`.
+/// Versions through 210 lack DCs that make monochrome compatible
+/// bitmaps, `gdi32::dc::ONE_BIT_SAVED`, the colour table of the last
+/// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
+/// drawn into, `gdi32::FRESH_SAVED`. Versions through 211 lack the
+/// protected-mode CR4 saved across real-mode calls,
+/// `system::PM_CR4_SAVED`. Versions through 212 have no Winsock stream
+/// handles, and 213 has those handles without their keepalive flag.
+/// Versions through 214 lack enhanced metafiles
+/// (`gdi32::Kind::EnhMetaFile`), DCs that something stretched into, the
+/// memory DCs a DC was blitted from, GDI's list of deleted DCs, the
+/// LOGPEN each pen was made with (`gdi32::dc::STRETCHED_SAVED`) and
+/// DrawDib's palettes (`vfw::msvfw32::PALETTES_SAVED`).
+/// Versions through 215 have no fibers.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 48] = [
+const WIN32_LOADS: [u16; 77] = [
     136,
     137,
     138,
@@ -141,6 +182,35 @@ const WIN32_LOADS: [u16; 48] = [
     180,
     181,
     182,
+    183,
+    184,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    212,
+    213,
+    214,
+    215,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -172,6 +242,7 @@ const KEY_QUEUE_VERSION: u16 = 2;
 const RTC_ALARM_VERSION: u16 = 1;
 const TYPEMATIC_VERSION: u16 = 1;
 const FRAME_CAP_VERSION: u16 = 1;
+const GAME_FIXES_VERSION: u16 = 1;
 
 /// Save or load each of a list of fields.
 /// Each field is labelled with its name, for comparing states part by
@@ -267,7 +338,9 @@ impl Bus {
             opl,
             sb,
             game_fixes: _,
+            game_fixes_only: _,
             game_fixes_off: _,
+            game_fixes_applied,
             read_fixes: _,
             isapnp,
             mpu,
@@ -304,6 +377,7 @@ impl Bus {
             boot_cdrom: _,
             idle_hint: _,
             yielded: _,
+            charged: _,
             disk_notices: _,
             // Worked out again after a load.
             sb_irq: _,
@@ -429,10 +503,11 @@ impl Bus {
         w.section(b"VIDE", VIDEO_VERSION, |w| {
             save_all!(w; video_mode, vga);
             // A ToadForce's memory is saved with what its host renderer
-            // drew read back, into a copy: saving changes nothing.
+            // drew read back into the state's bytes: saving changes
+            // nothing.
             w.label("vbe");
-            match toadforce.as_deref().and_then(|card| card.settled(&vbe.vram)) {
-                Some(memory) => vbe.save_with(&memory, w),
+            match toadforce.as_deref() {
+                Some(card) => vbe.save_settled(w, |copy| card.settle_into(&vbe.vram, copy)),
                 None => State::save(vbe, w),
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
@@ -572,6 +647,14 @@ impl Bus {
         // section of its own, on every machine, so states saved before it
         // load (with the 3dfx card's, if they have one).
         w.section(b"PACE", FRAME_CAP_VERSION, |w| frame_cap.save(w));
+        // The game fixes that have applied (`Bus::game_fixes_applied`),
+        // whose patches the memory holds, by name: in a section of its
+        // own, on every machine, so states saved before it load, with
+        // none.
+        w.section(b"GFIX", GAME_FIXES_VERSION, |w| {
+            let names: Vec<String> = game_fixes_applied.iter().map(|n| n.to_string()).collect();
+            names.save(w);
+        });
         // A PowerVR card, likewise.
         if let Some(powervr) = powervr {
             w.section(b"PVR ", POWERVR_VERSION, |w| {
@@ -711,7 +794,9 @@ impl Bus {
             opl,
             sb,
             game_fixes: _,
+            game_fixes_only: _,
             game_fixes_off: _,
+            game_fixes_applied,
             read_fixes: _,
             isapnp,
             mpu,
@@ -746,6 +831,7 @@ impl Bus {
             boot_cdrom: _,
             idle_hint: _,
             yielded: _,
+            charged: _,
             disk_notices: _,
             sb_irq: _,
             irq_ready: _,
@@ -1084,6 +1170,21 @@ impl Bus {
         if r.next_is(b"PACE") {
             frame_cap.load(&mut r.section(b"PACE", FRAME_CAP_VERSION)?)?;
         }
+        // The state's game fixes, once each, without those this rust-dos
+        // doesn't have; none in a state saved before they were kept.
+        game_fixes_applied.clear();
+        if r.next_is(b"GFIX") {
+            let mut names: Vec<String> = Vec::new();
+            names.load(&mut r.section(b"GFIX", GAME_FIXES_VERSION)?)?;
+            for fix in names
+                .iter()
+                .filter_map(|name| crate::game_fixes::by_name(name))
+            {
+                if !game_fixes_applied.contains(&fix.name) {
+                    game_fixes_applied.push(fix.name);
+                }
+            }
+        }
         match (r.next_is(b"PVR "), powervr) {
             (true, Some(powervr)) => {
                 let mut section = r.section(b"PVR ", POWERVR_VERSION)?;
@@ -1178,7 +1279,11 @@ impl Bus {
         // The processes' stubs from older tables call what their programs
         // were bound to.
         crate::win32::stub_tables::mend(self, w32_version)?;
+        if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
+            crate::win16::resource::restore_legacy(&mut self.win32.win16);
+        }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
+        crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);
@@ -1277,10 +1382,10 @@ impl Bus {
         // The fonts' files, which a program of the state may have open.
         // A state with no program running has none, whatever programs ran
         // before the load, so the folder holds what the state alone says.
-        if self.win32.processes.is_empty() {
-            crate::win32::dll_files::hide_fonts(self);
-        } else {
+        if self.win32.active() {
             crate::win32::dll_files::show_fonts(self);
+        } else {
+            crate::win32::dll_files::hide_fonts(self);
         }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
@@ -1372,7 +1477,7 @@ mod tests {
         (69, 0x0328_CB26_D841_A2ED), // Win32's serial ports, merged with 63's and 67's
         (71, 0x0DD2_950E_C2FB_1628), // copy-on-write views paged, pages held for a fault
         (72, 0x0DD2_950E_C2FB_1628), // the fonts of files AddFontResource added
-        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `win32_desktop`
+        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `windows_resolution`
         (74, 0x6C70_EAD3_11EB_EDB6), // MMSYSTEM's headers keep lpData, callbacks
         (75, 0x9B62_A189_49CB_DB03), // DDEML's 16-bit copies, user handles and transactions
         (76, 0xF698_DBEB_B887_D533), // DirectPlay 8's objects
@@ -1479,6 +1584,35 @@ mod tests {
         (181, 0x14E8_449B_62B9_6313), // pending Program Manager shortcuts
         (182, 0x9B79_A658_E113_48F2), // anonymous pipes and handle inheritance
         (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
+        (184, 0x9FE8_2BB7_2E5F_2130), // shared Win32 console titles
+        (189, 0xAAED_22F2_D397_0C06), // retained input queue status
+        (190, 0x4973_E4A9_801A_64FE), // DirectMusic directory scans
+        (191, 0xD51C_9617_E54D_5388), // DirectMusic scan classes
+        (192, 0x3245_ABAA_6162_5990), // MCIWnd active/inactive timer intervals
+        (193, 0x9C20_FCAB_0538_5F78), // MCI invocation stack keys
+        (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
+        (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
+        (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
+        (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
+        (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
+        (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
+        (200, 0xBAF1_48B6_4944_4D76), // the links between DirectDraw surfaces
+        (201, 0xC26B_D330_4AAC_1E62), // DOS programs' turns
+        (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
+        (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
+        (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
+        (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
+        (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
+        (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
+        (208, 0x48CA_6C51_B9F8_E1BA), // sockets' WSAEventSelect
+        (209, 0x7CBB_5E19_7624_C4F1), // SETUPAPI's device information sets
+        (210, 0x9BC1_15EC_BA59_F796), // image lists' adopted-palette flag
+        (211, 0x3D4E_D180_2113_8B64), // 1-bit DCs, the last upload's colors, fresh bitmaps
+        (212, 0x9F73_3CB3_A8BD_9427), // protected-mode CR4 saved across real-mode calls
+        (213, 0x3C72_FDA5_4AB1_747F), // unconnected Winsock stream handles
+        (214, 0x9942_D608_0C74_EB55), // idle stream keepalive flag
+        (215, 0x3801_A88E_BEC6_9236), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
+        (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

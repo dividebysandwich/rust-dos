@@ -179,6 +179,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "UpdateWindow",
             "WindowFromPoint",
             "ChildWindowFromPointEx",
+            "RedrawWindow",
         ],
     ),
     ("GDI32.DLL", &["PatBlt", "GetPixel"]),
@@ -203,6 +204,21 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ),
     ("USER32.DLL", &["GetDlgItemTextA"]),
     ("GDI32.DLL", &["GetObjectA"]),
+    ("COMCTL32.DLL", &["ImageList_Add", "ImageList_Draw"]),
+    (
+        "GDI32.DLL",
+        &["CreateDIBSection", "SetPixel", "DeleteDC", "GetDIBits"],
+    ),
+    (
+        "COMCTL32.DLL",
+        &[
+            "ImageList_GetImageInfo",
+            "ImageList_AddMasked",
+            "ImageList_SetImageCount",
+            "ImageList_Duplicate",
+            "ImageList_SetIconSize",
+        ],
+    ),
 ];
 
 /// The import slot of `name`.
@@ -1235,6 +1251,679 @@ fn image_lists_grow_and_shrink() {
     assert_eq!((peek(&cpu, at + FREE), peek(&cpu, at + FREE + 4)), (16, 16));
     assert_eq!(r[7], 0, "there is no image 5 to remove");
     assert_eq!((r[8], r[9]), (1, 0), "a list is destroyed once");
+}
+
+/// Windows 98 SE's ImageList_Create(ILC_COLOR*) returns NULL for invalid
+/// color flags, initializes ILC_COLOR4 to the 16 VGA colors (7=C0C0C0,
+/// 8=808080), and initializes ILC_COLOR8 to the 256-color halftone palette.
+/// Verified against Windows 98 SE in 86Box
+/// (fixtures/probe-imagelist-color8/results-win98se.txt; #4645).
+#[test]
+fn ilc_color8_image_list_keeps_halftone_colors() {
+    use Arg::*;
+    const ILC_COLOR4: u32 = 0x04;
+    const ILC_COLOR8: u32 = 0x08;
+    const ILD_NORMAL: u32 = 0x00;
+    const DIB_RGB_COLORS: u32 = 0;
+    // RGB(0x66, 0x99, 0x33) is in Windows 98 SE's halftone cube and is not
+    // one of the 20 static system colors.
+    const HALFTONE_SAMPLE: u32 = 0x0033_9966;
+    // Nearby off-cube color that quantizes to HALFTONE_SAMPLE.
+    const OFF_CUBE_SAMPLE: u32 = 0x0034_9A67;
+    const BMI24: u32 = FREE;
+    const BMI_OUT4: u32 = FREE + 0x40;
+    const BMI_OUT8: u32 = FREE + 0x100;
+    const II_BUF: u32 = FREE + 0x540;
+    const DS_BUF: u32 = FREE + 0x560;
+    let mut d = data();
+    let mut bmi = [0u8; 40];
+    bmi[0..4].copy_from_slice(&40u32.to_le_bytes());
+    bmi[4..8].copy_from_slice(&2i32.to_le_bytes());
+    bmi[8..12].copy_from_slice(&2i32.to_le_bytes());
+    bmi[12..14].copy_from_slice(&1u16.to_le_bytes());
+    bmi[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &bmi);
+
+    // Output headers for GetDIBits (hbmImage has width 16, height 2).
+    let mut h4 = [0u8; 40];
+    h4[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h4[4..8].copy_from_slice(&16i32.to_le_bytes());
+    h4[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h4[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h4[14..16].copy_from_slice(&4u16.to_le_bytes());
+    put(&mut d, BMI_OUT4, &h4);
+
+    let mut h8 = h4;
+    h8[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT8, &h8);
+
+    let calls = [
+        // 0..5: Invalid flags & 0xFE return NULL on Windows 98 SE.
+        call("ImageList_Create", &[I(2), I(2), I(0x02), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x06), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x0A), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x0E), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x12), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x16), I(1), I(4)]),
+        // 6..15: 24-bit src/dst DIB sections.
+        call("CreateCompatibleDC", &[I(0)]),
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(6), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(7), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("SelectObject", &[Res(6), Res(8)]),
+        call("SelectObject", &[Res(7), Res(9)]),
+        call("SetPixel", &[Res(6), I(0), I(0), I(HALFTONE_SAMPLE)]),
+        call("SetPixel", &[Res(6), I(1), I(0), I(OFF_CUBE_SAMPLE)]),
+        // Unselect source bitmap so ImageList_Add can select it into a DC.
+        call("SelectObject", &[Res(6), Res(10)]),
+        // 15..19: ILC_COLOR4 initial 16-entry VGA color table.
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(15), Res(8), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(15), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(6),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(15)]),
+        // 20..28: ILC_COLOR8 initial 256-entry halftone color table and round-trip.
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(20), Res(8), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(20), I(0), At(II_BUF)]),
+        call("GetObjectA", &[Mem(II_BUF), I(84), At(DS_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(6),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call(
+            "ImageList_Draw",
+            &[Res(20), I(0), Res(7), I(0), I(0), I(ILD_NORMAL)],
+        ),
+        call("GetPixel", &[Res(7), I(0), I(0)]),
+        call("GetPixel", &[Res(7), I(1), I(0)]),
+        call("ImageList_Destroy", &[Res(20)]),
+        // 29..33: Cleanup.
+        call("SelectObject", &[Res(7), Res(11)]),
+        call("DeleteObject", &[Res(8)]),
+        call("DeleteObject", &[Res(9)]),
+        call("DeleteDC", &[Res(6)]),
+        call("DeleteDC", &[Res(7)]),
+    ];
+    let (cpu, at) = run("imagelist_color8_halftone", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    for (idx, flag) in [0x02u32, 0x06, 0x0A, 0x0E, 0x12, 0x16]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(r[idx], 0, "ImageList_Create(0x{flag:02X}) must return NULL");
+    }
+    assert_eq!(r[14], r[8], "SelectObject did not release source bitmap");
+    // ILC_COLOR4: indices 7 = C0C0C0, 8 = 808080 (RGBQUADs).
+    assert_ne!(r[18], 0, "GetDIBits on ILC_COLOR4 hbmImage failed");
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 7 * 4), 0x00C0_C0C0);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 8 * 4), 0x0080_8080);
+
+    // ILC_COLOR8: 8bpp DIB section with exact Windows 98 SE halftone palette.
+    assert_eq!(r[23], 84, "GetObjectA did not return a DIBSECTION");
+    let bm_bits_pixel = (peek(&cpu, at + DS_BUF + 16) >> 16) as u16;
+    let bi_bit_count = (peek(&cpu, at + DS_BUF + 36) >> 16) as u16;
+    assert_eq!(bm_bits_pixel, 8, "ILC_COLOR8 bmBitsPixel must be 8");
+    assert_eq!(bi_bit_count, 8, "ILC_COLOR8 biBitCount must be 8");
+    assert_ne!(r[24], 0, "GetDIBits on ILC_COLOR8 hbmImage failed");
+    for (i, &c) in rust_dos::win32::gdi32::palette::HALFTONE.iter().enumerate() {
+        let quad = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
+        assert_eq!(
+            peek(&cpu, at + BMI_OUT8 + 40 + (i as u32) * 4),
+            quad,
+            "ILC_COLOR8 halftone entry {i} mismatch"
+        );
+    }
+    assert_eq!(
+        r[26], HALFTONE_SAMPLE,
+        "ILC_COLOR8 image list did not preserve halftone color {HALFTONE_SAMPLE:#08X}, got {:#08X}",
+        r[26]
+    );
+    assert_eq!(
+        r[27], HALFTONE_SAMPLE,
+        "non-halftone color {OFF_CUBE_SAMPLE:#08X} should quantize to {HALFTONE_SAMPLE:#08X}, got {:#08X}",
+        r[27]
+    );
+}
+
+/// On Windows 98 SE, adding an 8-bit DIB section as the first image of an
+/// empty ILC_COLOR8 list (ImageList_Add or ImageList_AddMasked) adopts its
+/// 256-entry color table; later adds keep it, and it survives expand,
+/// Remove, SetImageCount, Duplicate, and Remove(-1)
+/// (fixtures/probe-imagelist-color8/results-win98se.txt).
+#[test]
+fn ilc_color8_adopts_and_preserves_custom_dib_palette() {
+    use Arg::*;
+    const ILC_MASK: u32 = 0x01;
+    const ILC_COLOR8: u32 = 0x08;
+    const ILD_NORMAL: u32 = 0x00;
+    const DIB_RGB_COLORS: u32 = 0;
+    const BMI8_A: u32 = FREE;
+    const BMI8_B: u32 = FREE + 0x440;
+    const BMI24: u32 = FREE + 0x880;
+    const II_BUF: u32 = FREE + 0x8C0;
+    const BMI_OUT: u32 = FREE + 0x900;
+
+    let mut d = data();
+    let make_bmi8 = |seed: u32| {
+        let mut buf = [0u8; 40 + 1024];
+        buf[0..4].copy_from_slice(&40u32.to_le_bytes());
+        buf[4..8].copy_from_slice(&2i32.to_le_bytes());
+        buf[8..12].copy_from_slice(&2i32.to_le_bytes());
+        buf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        buf[14..16].copy_from_slice(&8u16.to_le_bytes());
+        for i in 0..256usize {
+            let r = (i as u32 * 7 + seed * 31 + 13) & 0xFF;
+            let g = (i as u32 * 11 + seed * 17 + 41) & 0xFF;
+            let b = (i as u32 * 13 + seed * 53 + 73) & 0xFF;
+            let q = (r << 16) | (g << 8) | b;
+            buf[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+        }
+        if seed == 1 {
+            buf[40..44].copy_from_slice(&0x0001_0203u32.to_le_bytes());
+            buf[40 + 17 * 4..44 + 17 * 4].copy_from_slice(&0x00AB_CDEFu32.to_le_bytes());
+        } else {
+            buf[40..44].copy_from_slice(&0x00F1_E2D3u32.to_le_bytes());
+            buf[40 + 17 * 4..44 + 17 * 4].copy_from_slice(&0x0055_2288u32.to_le_bytes());
+        }
+        buf
+    };
+    put(&mut d, BMI8_A, &make_bmi8(1));
+    put(&mut d, BMI8_B, &make_bmi8(2));
+
+    let mut h24 = [0u8; 40];
+    h24[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h24[4..8].copy_from_slice(&2i32.to_le_bytes());
+    h24[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h24[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h24[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &h24);
+
+    let mut hout = [0u8; 40];
+    hout[0..4].copy_from_slice(&40u32.to_le_bytes());
+    hout[4..8].copy_from_slice(&16i32.to_le_bytes());
+    hout[8..12].copy_from_slice(&2i32.to_le_bytes());
+    hout[12..14].copy_from_slice(&1u16.to_le_bytes());
+    hout[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT, &hout);
+
+    // Unique non-halftone RGB(0xAB, 0xCD, 0xEF) -> COLORREF 0x00EFCDAB.
+    const CUSTOM_COLOR: u32 = 0x00EF_CDAB;
+    let calls = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_B), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(1), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("SelectObject", &[Res(0), Res(2)]),
+        call("SetPixel", &[Res(0), I(0), I(0), I(CUSTOM_COLOR)]),
+        call("SelectObject", &[Res(0), Res(5)]),
+        call("SelectObject", &[Res(1), Res(4)]),
+        // 9..13: Create list (initial=1, grow=4), Add(src8_a) adopts palette, draw back exact color.
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(9), Res(2), I(0)]),
+        call(
+            "ImageList_Draw",
+            &[Res(9), I(0), Res(1), I(0), I(0), I(ILD_NORMAL)],
+        ),
+        call("GetPixel", &[Res(1), I(0), I(0)]),
+        // Unselect Res(4) so ImageList_Add(Res(9), Res(4), 0) can select it.
+        call("SelectObject", &[Res(1), Res(8)]),
+        // 14..20: Add(src8_b) keeps palette; expand, Remove(1), SetImageCount(12), Duplicate, Remove(-1), Add24.
+        call("ImageList_Add", &[Res(9), Res(3), I(0)]),
+        call("ImageList_Add", &[Res(9), Res(3), I(0)]),
+        call("ImageList_Remove", &[Res(9), I(1)]),
+        call("ImageList_SetImageCount", &[Res(9), I(12)]),
+        call("ImageList_Duplicate", &[Res(9)]),
+        call("ImageList_Remove", &[Res(9), I(u32::MAX)]),
+        call("ImageList_Add", &[Res(9), Res(4), I(0)]),
+        // 21..22: Color table of main list after expand/Remove/SetImageCount/Remove(-1)/Add24.
+        call("ImageList_GetImageInfo", &[Res(9), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        // 23..28: Cleanup.
+        call("ImageList_Destroy", &[Res(9)]),
+        call("ImageList_Destroy", &[Res(18)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteObject", &[Res(3)]),
+        call("DeleteObject", &[Res(4)]),
+        call("DeleteDC", &[Res(0)]),
+        call("DeleteDC", &[Res(1)]),
+    ];
+    let (cpu, at) = run("imagelist_color8_custom_palette", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(
+        r[12], CUSTOM_COLOR,
+        "adopted color table lost exact non-halftone RGB"
+    );
+    assert_ne!(r[22], 0, "GetDIBits after Remove(-1) + Add24 failed");
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT + 40),
+        0x0001_0203,
+        "entry 0 was not preserved across expand/Remove/SetImageCount/Remove(-1)"
+    );
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT + 40 + 17 * 4),
+        0x00AB_CDEF,
+        "entry 17 was not preserved across expand/Remove/SetImageCount/Remove(-1)"
+    );
+
+    // Check Duplicate and AddMasked separately so each keeps its own GetDIBits buffer.
+    let calls2 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(2), Res(1), I(0)]),
+        call("ImageList_Duplicate", &[Res(2)]),
+        call("ImageList_GetImageInfo", &[Res(4), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("ImageList_Destroy", &[Res(4)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu2, at2) = run("imagelist_color8_duplicate_palette", &d, &calls2);
+    let r2 = results(&cpu2, at2, calls2.len());
+    assert_ne!(r2[6], 0, "GetDIBits on duplicated list failed");
+    assert_eq!(
+        peek(&cpu2, at2 + BMI_OUT + 40 + 17 * 4),
+        0x00AB_CDEF,
+        "ImageList_Duplicate did not preserve custom color table"
+    );
+
+    let calls3 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "ImageList_Create",
+            &[I(2), I(2), I(ILC_COLOR8 | ILC_MASK), I(1), I(4)],
+        ),
+        call("ImageList_AddMasked", &[Res(2), Res(1), I(0x0003_0201)]),
+        call("ImageList_GetImageInfo", &[Res(2), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu3, at3) = run("imagelist_color8_addmasked_palette", &d, &calls3);
+    let r3 = results(&cpu3, at3, calls3.len());
+    assert_ne!(r3[5], 0, "GetDIBits on AddMasked list failed");
+    assert_eq!(
+        peek(&cpu3, at3 + BMI_OUT + 40 + 17 * 4),
+        0x00AB_CDEF,
+        "ImageList_AddMasked did not adopt source 8-bit DIB color table"
+    );
+}
+
+/// On Windows 98 SE, an adopted color table is kept across Remove(0),
+/// SetImageCount(0), and SetIconSize, while a list that has not adopted one
+/// (e.g. Add of a 24-bit DIB) still adopts when emptied; partial color tables
+/// (biClrUsed < 256, 4-bit DIBs) overwrite only the leading entries and
+/// ILC_COLOR4 adopts and preserves 16-entry tables across expand
+/// (fixtures/probe-imagelist-color8/results-win98se.txt, Tests H/I/J).
+#[test]
+fn ilc_color_partial_and_oneshot_palette_adoption() {
+    use Arg::*;
+    const ILC_COLOR4: u32 = 0x04;
+    const ILC_COLOR8: u32 = 0x08;
+    const DIB_RGB_COLORS: u32 = 0;
+    const BMI8_A: u32 = FREE;
+    const BMI8_B: u32 = FREE + 0x440;
+    const BMI8_16: u32 = FREE + 0x880;
+    const BMI4_A: u32 = FREE + 0x900;
+    const BMI24: u32 = FREE + 0x980;
+    const II_BUF: u32 = FREE + 0x9C0;
+    const BMI_OUT8: u32 = FREE + 0xA00;
+    const BMI_OUT4: u32 = FREE + 0xE40;
+
+    let mut d = data();
+    let make_bmi8 = |seed: u32, clr_used: u32| {
+        let mut buf = [0u8; 40 + 1024];
+        buf[0..4].copy_from_slice(&40u32.to_le_bytes());
+        buf[4..8].copy_from_slice(&2i32.to_le_bytes());
+        buf[8..12].copy_from_slice(&2i32.to_le_bytes());
+        buf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        buf[14..16].copy_from_slice(&8u16.to_le_bytes());
+        buf[32..36].copy_from_slice(&clr_used.to_le_bytes());
+        let n = if clr_used == 0 { 256 } else { clr_used as usize };
+        for i in 0..n {
+            let q = (((i as u32 * 7 + seed * 31 + 13) & 0xFF) << 16)
+                | (((i as u32 * 11 + seed * 17 + 41) & 0xFF) << 8)
+                | ((i as u32 * 13 + seed * 53 + 73) & 0xFF);
+            buf[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+        }
+        buf[40..44].copy_from_slice(
+            &(if seed == 1 {
+                0x0001_0203u32
+            } else {
+                0x00F1_E2D3u32
+            })
+            .to_le_bytes(),
+        );
+        buf
+    };
+    put(&mut d, BMI8_A, &make_bmi8(1, 0));
+    put(&mut d, BMI8_B, &make_bmi8(2, 0));
+    put(&mut d, BMI8_16, &make_bmi8(1, 16)[..40 + 64]);
+
+    let mut b4 = [0u8; 40 + 64];
+    b4[0..4].copy_from_slice(&40u32.to_le_bytes());
+    b4[4..8].copy_from_slice(&2i32.to_le_bytes());
+    b4[8..12].copy_from_slice(&2i32.to_le_bytes());
+    b4[12..14].copy_from_slice(&1u16.to_le_bytes());
+    b4[14..16].copy_from_slice(&4u16.to_le_bytes());
+    b4[40..44].copy_from_slice(&0x000A_1B2Cu32.to_le_bytes());
+    b4[44..48].copy_from_slice(&0x00DE_ADBEu32.to_le_bytes());
+    put(&mut d, BMI4_A, &b4);
+
+    let mut h24 = [0u8; 40];
+    h24[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h24[4..8].copy_from_slice(&2i32.to_le_bytes());
+    h24[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h24[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h24[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &h24);
+
+    let mut hout = [0u8; 40];
+    hout[0..4].copy_from_slice(&40u32.to_le_bytes());
+    hout[4..8].copy_from_slice(&16i32.to_le_bytes());
+    hout[8..12].copy_from_slice(&2i32.to_le_bytes());
+    hout[12..14].copy_from_slice(&1u16.to_le_bytes());
+    hout[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT8, &hout);
+    hout[14..16].copy_from_slice(&4u16.to_le_bytes());
+    put(&mut d, BMI_OUT4, &hout);
+
+    // Test I2 + H2: Add(src8_a) -> Remove(0) -> SetIconSize -> Add(src8_b) keeps src8_a.
+    let c1 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_B), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_SetIconSize", &[Res(3), I(2), I(2)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc8_oneshot_keep", &d, &c1);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+
+    // Test I4: Add(src24) -> Remove(0) -> Add(src8_a) adopts src8_a.
+    let c2 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc8_adopt_after_24_rm0", &d, &c2);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+
+    // Test J1 + J4: biClrUsed=16 leaves entry 16 as halftone; ILC_COLOR4 adopts and survives expand.
+    let c3 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_16), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(8), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(8)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc_partial_and_4bpp", &d, &c3);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+    let h16 = rust_dos::win32::gdi32::palette::HALFTONE[16];
+    let q16 = (h16 & 0xFF) << 16 | (h16 & 0xFF00) | (h16 >> 16) & 0xFF;
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT8 + 40 + 16 * 4),
+        q16,
+        "biClrUsed=16 must leave halftone entry 16 unchanged"
+    );
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x000A_1B2C);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x00DE_ADBE);
+
+    // Test L1: ILC_COLOR4 + 8-bit DIB copies the leading 16 entries.
+    let c4 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(2), Res(1), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(2), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc4_adopts_dib8_leading_16", &d, &c4);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x0001_0203);
+
+    // Test M1: adding a default-palette 4-bit DIB sets the one-shot flag,
+    // so emptying the list and adding a custom 4-bit DIB keeps the default.
+    const BMI4_DEF: u32 = FREE + 0xE90;
+    let mut bd = [0u8; 40 + 64];
+    bd[0..4].copy_from_slice(&40u32.to_le_bytes());
+    bd[4..8].copy_from_slice(&2i32.to_le_bytes());
+    bd[8..12].copy_from_slice(&2i32.to_le_bytes());
+    bd[12..14].copy_from_slice(&1u16.to_le_bytes());
+    bd[14..16].copy_from_slice(&4u16.to_le_bytes());
+    let s = rust_dos::win32::gdi32::static_colors();
+    for i in 0..16 {
+        let c = s[if i < 8 { i } else { i + 4 }];
+        let q = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
+        bd[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+    }
+    put(&mut d, BMI4_DEF, &bd);
+    let c5 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_DEF), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc4_def_then_custom_oneshot", &d, &c5);
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT4 + 40),
+        0x0000_0000,
+        "default-palette DIB must still consume the one-shot adoption flag"
+    );
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x0080_0000);
 }
 
 #[test]
@@ -4131,6 +4820,259 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
             assert_eq!(r[hide + 1], 0, "the window under it has nothing to paint");
         }
     }
+}
+
+/// Windows 98 SE leaves a transparent child pending when it reaches
+/// the child before a sibling that needs painting beneath it. See
+/// `data/win98-updatewindow-transparent.c`.
+#[test]
+fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
+    use Arg::*;
+    const WS_EX_TRANSPARENT: u32 = 0x20;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_INTERNALPAINT: u32 = 0x0002;
+    const RDW_NOCHILDREN: u32 = 0x0040;
+    let window = |ex, x| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(ex),
+                At(S_STATIC),
+                I(0),
+                I(WS_CHILD | WS_VISIBLE),
+                I(x),
+                I(10),
+                I(80),
+                I(60),
+                Res(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("update_transparent_child", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[6..8], &[1, 1], "both children start dirty");
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "a direct update defers the transparent child"
+    );
+    assert_eq!(&r[12..14], &[1, 0], "only the opaque child paints");
+    assert_eq!(r[17], 0, "a later update paints the transparent child");
+
+    // The sibling's own pending paint counts even if it is
+    // transparent. A pending paint deeper in its subtree does not.
+    // See data/win98-updatewindow-transparent-siblings.c.
+    for (ex, dirty, pending) in [(WS_EX_TRANSPARENT, 2, 1), (0, 3, 0)] {
+        let calls = [
+            parent(),
+            window(WS_EX_TRANSPARENT, 10),
+            window(ex, 90),
+            child(S_STATIC, 0, 20, 20, 2, 3),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("ValidateRect", &[Res(2), I(0)]),
+            call("ValidateRect", &[Res(3), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call(
+                "RedrawWindow",
+                &[Res(dirty), I(0), I(0), I(RDW_INVALIDATE | RDW_NOCHILDREN)],
+            ),
+            call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+            call("UpdateWindow", &[Res(0)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_sibling", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(&r[9..11], &[(dirty == 2) as u32, (dirty == 3) as u32]);
+        assert_eq!(r[12], pending, "foreground paint with window {dirty} dirty");
+    }
+
+    // A lower sibling with only RDW_INTERNALPAINT (no update region)
+    // still defers the transparent child.
+    let internal_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("ValidateRect", &[Res(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("RedrawWindow", &[Res(2), I(0), I(0), I(RDW_INTERNALPAINT)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_internal_sibling", &d, &internal_calls);
+    let r = results(&cpu, at, internal_calls.len());
+    assert_eq!(r[8], 0, "lower sibling has no update region");
+    assert_eq!(r[10], 1, "RDW_INTERNALPAINT on lower sibling still defers");
+
+    // Top-level transparent windows (WS_OVERLAPPEDWINDOW, WS_POPUP,
+    // and WS_POPUP | WS_CHILD) are also deferred behind a visible
+    // dirty top-level sibling on Windows 98 SE. See
+    // data/win98-updatewindow-transparent-edges.c.
+    for style in [
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_POPUP | WS_VISIBLE,
+        WS_POPUP | WS_CHILD | WS_VISIBLE,
+    ] {
+        // Create the lower sibling first so the transparent top-level
+        // window (created second) sits above it in Z-order.
+        let top_calls = [
+            call(
+                "CreateWindowExA",
+                &[
+                    I(0),
+                    At(S_STATIC),
+                    I(0),
+                    I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                    I(90),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call(
+                "CreateWindowExA",
+                &[
+                    I(WS_EX_TRANSPARENT),
+                    At(S_STATIC),
+                    I(0),
+                    I(style),
+                    I(10),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call("UpdateWindow", &[Res(1)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(0), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_toplevel", &d, &top_calls);
+        let r = results(&cpu, at, top_calls.len());
+        assert_eq!(
+            &r[5..7],
+            &[1, 1],
+            "top-level style {style:#x} is deferred behind a dirty sibling"
+        );
+    }
+
+    // A dirty child inside a deferred transparent child is also
+    // skipped during UpdateWindow(parent) and UpdateWindow(foreground),
+    // while the lower sibling still paints.
+    let subtree_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_subtree", &d, &subtree_calls);
+    let r = results(&cpu, at, subtree_calls.len());
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "direct UpdateWindow skips the deferred transparent child's child"
+    );
+    assert_eq!(
+        &r[12..15],
+        &[1, 1, 0],
+        "UpdateWindow(parent) skips the deferred subtree and paints the sibling"
+    );
+
+    // When the transparent child itself is clean, UpdateWindow(foreground)
+    // still defers its dirty child, while UpdateWindow(parent) descends
+    // to paint its dirty child.
+    let clean_fg_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_clean_transparent_subtree", &d, &clean_fg_calls);
+    let r = results(&cpu, at, clean_fg_calls.len());
+    assert_eq!(
+        r[9], 1,
+        "direct UpdateWindow on clean transparent root still defers its dirty child"
+    );
+    assert_eq!(
+        &r[11..14],
+        &[0, 0, 0],
+        "clean transparent child does not block its dirty child during UpdateWindow(parent)"
+    );
+
+    // Hiding a lower sibling via ShowWindow(SW_HIDE) clears its
+    // pending paint, so it no longer defers the transparent child.
+    let hidden_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("ShowWindow", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_hidden_sibling", &d, &hidden_calls);
+    let r = results(&cpu, at, hidden_calls.len());
+    assert_eq!(r[7], 0, "ShowWindow(SW_HIDE) on lower sibling clears its paint");
 }
 
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the

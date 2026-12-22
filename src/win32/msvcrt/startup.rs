@@ -1153,6 +1153,35 @@ pub const EH_PROLOG: &[u8] = &[
     0xC3, //                                     ret
 ];
 
+/// In the tested Windows 98 SE cases, MSVCRT.DLL's `_chkesp`
+/// (6.00.8397.0, ordinal 176) returned with registers, ESP and arithmetic
+/// flags unchanged when ZF was set. With ZF clear it raised
+/// EXCEPTION_BREAKPOINT with EIP at the breakpoint, ESP 24 bytes below
+/// the return address, and EBP 4 bytes below it. The recorded arithmetic
+/// flags had PF from the parity of that EBP's low byte and the other
+/// arithmetic flags clear.
+///
+/// The probe found the caller's EDI, ESI, EBX, EDX, EAX and EBP in the
+/// frame. With the tested handler and filter continuing, only edits to
+/// ECX and arithmetic flags reached the caller. EBP retained its original
+/// value in these cases. See fixtures/probe-msvcrt-chkesp.
+///
+/// This implementation pops the six saved registers, including EBP,
+/// from the frame and raises the breakpoint in the program's own x86
+/// context (`Conv::Code`).
+pub const CHKESP: &[u8] = &[
+    0x75, 0x01, //                   jnz the frame
+    0xC3, //                         ret
+    0x55, //                         push ebp
+    0x8B, 0xEC, //                   mov ebp, esp
+    0x85, 0xED, //                   test ebp, ebp
+    0x50, 0x52, 0x53, 0x56, 0x57, // push eax, edx, ebx, esi, edi
+    0xCC, //                         int3
+    0x5F, 0x5E, 0x5B, 0x5A, 0x58, // pop edi, esi, ebx, edx, eax
+    0x5D, //                         pop ebp
+    0xC3, //                         ret
+];
+
 pub(super) const CXX_EXCEPTION: u32 = 0xE06D_7363;
 pub(super) const CXX_MAGIC: u32 = 0x1993_0520;
 /// FuncInfo's magic numbers: MSVC 6's and the two later ones, which add
@@ -1593,10 +1622,14 @@ pub fn cxx_unhandled_filter_address() -> u32 {
     own_handler("__CxxUnhandledExceptionFilter")
 }
 
-/// The filter MSVCRT.DLL sets when it loads: terminate() for a C++
-/// exception nothing took. For another it returns 0, and the process ends
-/// as it does with no filter. (MSVCRT.DLL calls a filter set before it
-/// loaded; here one set before stays in place of this one.)
+/// The filter MSVCRT.DLL sets when it loads, in place of the one there
+/// was: terminate() for a C++ exception nothing took. For any other
+/// exception, a record with the C++ code but not its three parameters
+/// and magic number among them, it calls the filter that was there
+/// before it loaded, if there was one, and returns what that returns,
+/// as Windows 98 SE's does (fixtures/probe-msvcrt-filter, `crtuef2.c`'s
+/// step 4). With none it returns 0, and the process ends as it does with
+/// no filter.
 pub fn cxx_unhandled_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let record = read32(cpu, args[0])?;
     if read32(cpu, record)? == CXX_EXCEPTION
@@ -1605,7 +1638,20 @@ pub fn cxx_unhandled_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return terminate(cpu, &[]);
     }
+    let previous = read32(cpu, state_at(S_PREV_FILTER))?;
+    if previous != 0 {
+        let resume = call::here(cpu);
+        if call_program(cpu, previous, &[args[0]], C_PREV_FILTER, resume, &[]) {
+            return None;
+        }
+    }
     Some(0)
+}
+
+/// The filter there was before MSVCRT.DLL loaded returned `value`, which
+/// MSVCRT's filter returns.
+pub fn previous_filter_returned(cpu: &mut Cpu, value: u32, call: Call) {
+    call::finish(cpu, call.resume, value);
 }
 
 /// Whether the record at `record` is a `throw;`: a C++ exception with no
@@ -2479,11 +2525,13 @@ pub fn setlocale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // and setlocale(LC_NUMERIC, "C").
         if args[0] == LC_ALL || args[0] == LC_CTYPE {
             set_state(cpu, S_CTYPE, locale);
-            let page = match locale {
-                0 => 0,
-                _ => crate::win32::nls::ansi(cpu).number(),
+            let cp = match locale {
+                0 => None,
+                _ => Some(crate::win32::nls::ansi(cpu)),
             };
+            let page = cp.map_or(0, crate::win32::nls::CodePage::number);
             write32(cpu, var_at(V_LC_CODEPAGE), page)?;
+            super::update_ctype_for_locale(cpu, cp)?;
         }
     }
     Some(if state(cpu, S_LOCALE) == 0 {

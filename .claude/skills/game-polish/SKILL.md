@@ -24,13 +24,13 @@ regression fixtures. Use built-in DOS for DOS games.
 
 Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
 before setup. For the headless `--config` launch below and for fixture
-replay, set `win32=true` explicitly under `[emulator]`. If you launch a
-game profile, use `windows=builtin` under `[game]` and check for a
-`win32=false` override. The profile setting takes effect only when the
-profile is launched. Use the hardware settings in "Windows games"
-and the game's documented `win32_version`, or start with `98se` if
-none is documented. The version controls the available Windows APIs
-and requires no Windows installation or boot disk image.
+replay, set `builtin_windows=true` explicitly under `[emulator]`. If you
+launch a game profile, use `windows=builtin` under `[game]` and check for a
+`builtin_windows=false` override. The profile setting takes effect only when
+the profile is launched. Use the hardware settings in "Windows games" and
+the game's documented `windows_version`, or start with `98se` if none is
+documented. The version controls the available Windows APIs and requires no
+Windows installation or boot disk image.
 
 Never boot a separate Windows installation to install the game, recover
 files or registry entries, play, or validate a fix. If the installer,
@@ -66,13 +66,21 @@ installs, runs or validates the game.
 ## Several games at once
 
 Given several games, polish each in a session of its own (a subagent per
-game), at most about three at once, and start the next game when one
-finishes. Every session plays the same commit, so build it once before
-the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2 and starts agents of its own, so give it
-the rules in "Links and attachments need approval" and "Outside code
-needs approval once per session" in `AGENTS.md` too.
+game). Use the requested concurrency, or up to three games at once by
+default.
+
+When a slot opens, finish the batch's open pull requests before starting
+another game. Take each draft through review, evidence and validation,
+and mark it ready when it meets the project's pull request lifecycle.
+If that lifecycle requires a pull request to stay in draft, record the
+blocker on the pull request before using the free slot for the next game.
+
+Every session plays the same commit, so build it once before the first
+session starts, as step 3 of Phase 0 describes, and give each session
+the build's folder instead of letting it build its own. Each session
+reads issues in Phase 2 and starts agents of its own, so give it the
+rules in "Links and attachments need approval" and "Outside code needs
+approval once per session" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -243,7 +251,9 @@ Windows behavior, use real Windows or 86Box as specified in
 "Real systems booted in rust-dos" allows that: the same glitch there
 doesn't show that a real PC has it. If the real system does the same,
 it isn't a finding, unless the game needs an emulator workaround for a
-known game bug under `AGENTS.md`'s "Game fixes" rules.
+known game bug under `AGENTS.md`'s "Game fixes" rules. For a game made
+for Windows 3.1 or Win32s, look first for a shim that already gives the
+behaviour it needs (`docs/compatibility-shims.md`).
 
 | Kind | What to look for |
 |---|---|
@@ -374,11 +384,12 @@ paragraphs after this list say. For each one:
    approval once per session" in `AGENTS.md`. Start builds, and give each
    fix its target directory, as "Several agents on one machine" in
    `AGENTS.md` says: one outside the repository, with several GB free for
-   the release build and clippy's. Each agent that builds holds one target
-   slot for all the fixes it builds, never one that another agent builds
-   in at the same time, and releases it when it hands back or won't build
-   for an hour ("Target slots" in `docs/cargo-targets.md`, which also says
-   how a slot is passed to a subagent, such as the reviewer in step 6).
+   the program's builds and clippy's. Each agent that builds holds one
+   target slot for all the fixes it builds, never one that another agent
+   builds in at the same time, and releases it when it hands back or won't
+   build for an hour ("Target slots" in `docs/cargo-targets.md`, which
+   also says how a slot is passed to a subagent, such as the reviewer in
+   step 6).
    The default branch's side of every comparison is the shared build from
    Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
@@ -461,11 +472,13 @@ paragraphs after this list say. For each one:
    given the same things as the reviewer. Settle its findings as that
    section says, and push, before step 7.
 7. **Validate against the game.** Build the worktree's release binary
-   from the pushed head, then run the game as in Phase 0 with that
-   binary, and with the shared build of the commit the branch starts
-   from for the default branch's side (if the branch starts from a newer
-   commit than the shared builds, build that commit once into a folder of
-   its own, as in Phase 0):
+   from the pushed head. A quick build will do only with
+   `--deterministic`, or at fixed `--cycles` where it keeps up ("Choosing
+   a build profile" in `docs/llm-debugging.md`). Then run the game as in
+   Phase 0 with that binary, and with the shared build of the commit the
+   branch starts from for the default branch's side (if the branch starts
+   from a newer commit than the shared builds, build that commit once
+   into a folder of its own, as in Phase 0):
    - Load the finding's save state and repeat the steps. A state may not
      load into a build whose machine changed; then replay from the
      prompt with the steps in the issue.

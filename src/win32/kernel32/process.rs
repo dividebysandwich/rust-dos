@@ -8,7 +8,7 @@ use crate::win32::directories::{self, Directories};
 use crate::win32::memory::{Memory, PAGE, PRIVATE, SYSTEM};
 use crate::win32::object;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::{create_process_from, dosvm, launcher, process};
+use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
@@ -16,6 +16,8 @@ const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
 
 const CREATE_SUSPENDED: u32 = 4;
+const DETACHED_PROCESS: u32 = 8;
+const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
 const SW_SHOWNORMAL: u16 = 1;
@@ -160,6 +162,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     else {
         unreachable!()
     };
+    if flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) == DETACHED_PROCESS | CREATE_NEW_CONSOLE {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
     let app = match app_at {
         0 => None,
         at => Some(string_at(cpu, at)?),
@@ -227,9 +233,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// process's, all its handles if `inherit`, and `startup`: a STARTUPINFOA
 /// and after it the C runtime's block that lpReserved2 points to, if
 /// there is one. The handles of the process and its main thread, and
-/// their ids; or the error. A DOS program starts once the service that
-/// called this has returned, and the caller goes on when it has ended
-/// (dosvm.rs).
+/// their ids; or the error. A Win32 program that starts a DOS program
+/// goes on, and the DOS program starts later. A Win16 task's starts once
+/// the service that called this has returned, and the task goes on when
+/// it has ended (dosvm.rs).
 pub(crate) fn spawn(
     cpu: &mut Cpu,
     app: Option<&str>,
@@ -265,18 +272,18 @@ fn spawn_in(
         return Err(ERROR_DIRECTORY);
     }
     // The program, its command line and the arguments in that.
-    let (path, line, arguments) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (app, line) {
         // Given the program, Windows passes the line on as it is.
         (Some(app), line) => {
             let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
             let arguments = line.map_or("", arguments_in);
             let line = line.map_or_else(|| path.clone(), str::to_string);
-            (path, line, arguments)
+            (path, line, arguments, app)
         }
         (None, Some(line)) => {
             let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
             let command_line = found.command_line(line);
-            (found.path, command_line, found.args)
+            (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
     };
@@ -291,8 +298,8 @@ fn spawn_in(
     };
     cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
-        // A DOS program runs in a DOS machine (dosvm.rs), once the
-        // caller's call has returned.
+        // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
+        // once the caller's call has returned, a Win32 program's later.
         let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
@@ -305,6 +312,7 @@ fn spawn_in(
             &path,
             &line,
             arguments,
+            launch_name,
             &file,
             environment,
             inherit,
@@ -320,6 +328,7 @@ fn spawn_in(
         &path,
         &line,
         arguments,
+        launch_name,
         &file,
         environment,
         inherit,
@@ -338,6 +347,7 @@ fn spawn_windows(
     path: &str,
     line: &str,
     arguments: &str,
+    launch_name: &str,
     file: &[u8],
     environment: Vec<String>,
     inherit: bool,
@@ -385,7 +395,7 @@ fn spawn_windows(
     startup[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     let block = (startup.len() - STARTUPINFO_SIZE as usize) as u16;
     startup[SI_CB_RESERVED2 as usize..][..2].copy_from_slice(&block.to_le_bytes());
-    let inherited: Vec<(u32, u32)> = if inherit {
+    let mut inherited: Vec<(u32, u32)> = if inherit {
         process(cpu).handles.inheritable().collect()
     } else {
         Vec::new()
@@ -402,14 +412,36 @@ fn spawn_windows(
     // so it can't stand for none. The Win16 process passes none, though it
     // has DOS's handles: a Win32 GUI program that a Windows 3.1 task
     // starts has none on Windows 98 SE (the probe's `win16` run).
-    let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        [0, 1, 2].map(|i: u32| object::resolve(cpu, field(SI_STD_INPUT + 4 * i)))
+    let separate_console = flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) != 0
+        && rust_dos_pe::Headers::parse(file)
+            .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    if separate_console {
+        inherited.retain(|&(handle, _)| super::console::console_of(cpu, handle).is_none());
+    }
+    let standards = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
+        [0, 1, 2].map(|i: u32| field(SI_STD_INPUT + 4 * i))
     } else if crate::win16::in_win16(cpu) {
-        [None; 3]
+        [0; 3]
     } else {
-        process(cpu).std.map(|handle| object::resolve(cpu, handle))
+        process(cpu).std
     };
+    // A separate or detached child keeps redirected streams. Only an
+    // inherited console passes down its console standard handles.
+    let std = standards.map(|handle| {
+        if separate_console && super::console::console_of(cpu, handle).is_some() {
+            None
+        } else {
+            object::resolve(cpu, handle)
+        }
+    });
     let suspended = flags & CREATE_SUSPENDED != 0;
+    let console = if flags & DETACHED_PROCESS != 0 {
+        ConsoleLaunch::Detached(field(SI_TITLE))
+    } else if flags & CREATE_NEW_CONSOLE != 0 {
+        ConsoleLaunch::Allocate(field(SI_TITLE), launch_name)
+    } else {
+        ConsoleLaunch::Inherit(field(SI_TITLE), Some(launch_name))
+    };
     let created = create_process_from(
         cpu,
         &path,
@@ -421,6 +453,7 @@ fn spawn_windows(
         startup,
         suspended,
         false,
+        console,
     )
     .map_err(|message| {
         cpu.bus.log_string(&format!("[W32] {}", message));
@@ -437,6 +470,20 @@ fn spawn_windows(
     }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
+    let pid = created.process.1;
+    let mut processes = cpu.bus.win32.processes.iter();
+    let child = processes.find(|p| p.id == pid);
+    let (shows, gui) = child.map_or((false, false), |p| {
+        (
+            crate::win32::shows_console(&cpu.bus.win32, p),
+            p.console.0.is_none(),
+        )
+    });
+    if shows {
+        crate::win32::console_attached(cpu);
+    } else if gui {
+        crate::win32::show_desktop_for(cpu, pid);
+    }
     cpu.bus.win32.user.input.launched.push(created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
@@ -512,6 +559,7 @@ fn spawn_win16(
     // program may then bring to the foreground, as it started the task.
     let win16 = cpu.bus.win32.win16.pid;
     set_parent(cpu, win16, parent);
+    crate::win32::show_desktop_for(cpu, win16);
     Ok(handles(cpu, spawned.process, spawned.thread))
 }
 

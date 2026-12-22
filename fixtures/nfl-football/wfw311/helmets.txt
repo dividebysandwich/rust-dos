@@ -1,0 +1,24 @@
+# The pictures that span.py places the helmet animation by: XXH3-128
+# of the emulated screen's BGRA pixels as capture.py grabs them from
+# 86Box's window (640x480, the game's window maximized, the hourglass
+# in the middle). Each was looked at in capture.py's shots/.
+#
+# The game's window, black, before the first helmet frame.
+before bddf28b46a740f71e086c2b9122ef0a8
+# The 13 complete frames of the helmet animation, in the order shown.
+helmet 942e0d2b237edfe522b04684308facba
+helmet ca8d41b8fcdf77168c79d8f6aac80d93
+helmet b9fcd9de3f30b97ca21c1a7aef1a95a1
+helmet dbcfd0e4721273bdc6a80c9561b416ab
+helmet c45bdda96f48b3c9819fd7e585ccbe43
+helmet 3ca7a58284823618fa28e28d454521f0
+helmet e1fe631e7e309513d49c6ca2515e9e3c
+helmet 5654ffe156573b7e1c72f7e1fe1f2499
+helmet 8802eca703a43a80d9a7b63e0fcf3d25
+helmet 998d31dacfcb433e6a394cb461205263
+helmet 40b4ac0f3875d57c6978d22113d04cf0
+helmet 82b6e916430b7570de5f9adf228da2be
+helmet 6ec6903964cdf143f5b7b1c5463f6793
+# The game's window all white, which follows the last frame at once
+# or after one picture caught while the white was painted.
+after 7461bba82e7bac1dfbe218419f270153

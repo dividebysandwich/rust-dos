@@ -92,6 +92,9 @@ impl Base {
     pub fn load(dirs: &Dirs) -> Self {
         let candidates = [dirs.sys.join("rust-dos.conf"), dirs.system.join("rust-dos.conf")];
         for file in &candidates {
+            // A setting under an old name gets the current one in the
+            // file, where it can be written.
+            config::rename_in_file(file);
             if let Ok(text) = fs::read_to_string(file) {
                 return Self { file: file.clone(), text };
             }
@@ -115,6 +118,8 @@ impl Base {
 pub struct Overlay {
     pub text: String,
     pub dir: PathBuf,
+    /// Its file, whose metadata (rust_dos::metadata) is beside it.
+    pub file: PathBuf,
 }
 
 /// A game profile (games.rs) the content is, or comes with: launched at
@@ -192,7 +197,7 @@ pub fn settings(
         );
         let layered = format!("{}{}", below, overlay.text);
         let parsed = config::parse(&layered, &overlay.dir, home.as_deref());
-        let file = overlay.dir.join("rust-dos.conf");
+        let file = &overlay.file;
         let own = config::parse(&overlay.text, &overlay.dir, home.as_deref());
         if !own.errors.is_empty() {
             let errors: Vec<String> =
@@ -205,8 +210,11 @@ pub fn settings(
         let own_warnings = own.warnings_over(&parsed, &below_config);
         warnings.extend(own_warnings.iter().map(|w| format!("{}: {}", file.display(), w)));
         let renderer = own.renderer_over(settings.renderer);
+        let phonebook = std::mem::take(&mut settings.serial.phonebook);
         settings = Settings::from_config(&parsed);
         settings.renderer = renderer;
+        // `below` has no `[phonebook]`, which `update_text` doesn't write.
+        settings.serial.phonebook.extend(phonebook);
     }
     Ok((frontend_settings(settings), warnings))
 }
@@ -233,12 +241,13 @@ fn has_autoexec(text: &str) -> bool {
 /// an overlay.
 fn folder_conf(dir: &Path, plan: &mut Plan) -> Result<bool, String> {
     let file = dir.join("rust-dos.conf");
+    config::rename_in_file(&file);
     let Ok(text) = fs::read_to_string(&file) else { return Ok(false) };
     let name = dir.file_name().map_or("game".to_string(), |n| n.to_string_lossy().into_owned());
     if has_autoexec(&text) {
         plan.profile = Some(Profile { id: games::slug(&name, &[]), text, dir: dir.to_path_buf(), file: file.clone() });
     } else {
-        plan.overlay = Some(Overlay { text, dir: dir.to_path_buf() });
+        plan.overlay = Some(Overlay { text, dir: dir.to_path_buf(), file: file.clone() });
     }
     plan.notes.push(format!("Using {}", file.display()));
     Ok(true)
@@ -322,6 +331,7 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
         return Ok(plan);
     }
     if ext == "conf" {
+        config::rename_in_file(&path);
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
         if rust_dos::import::dosbox::is_dosbox_conf(&text) {
             plan.profile = Some(imported(dirs, &path)?);
@@ -332,7 +342,7 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
             let stem = path.file_stem().map_or("game".into(), |n| n.to_string_lossy().into_owned());
             plan.profile = Some(Profile { id: games::slug(&stem, &[]), text, dir, file: path.clone() });
         } else {
-            plan.overlay = Some(Overlay { text, dir });
+            plan.overlay = Some(Overlay { text, dir, file: path.clone() });
         }
         return Ok(plan);
     }
@@ -354,7 +364,11 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
             if folder_conf(&dir, &mut plan)?
                 && let Some(profile) = plan.profile.take()
             {
-                plan.overlay = Some(Overlay { text: without_autoexec(&profile.text), dir: profile.dir });
+                plan.overlay = Some(Overlay {
+                    text: without_autoexec(&profile.text),
+                    dir: profile.dir,
+                    file: profile.file,
+                });
             }
             let name = program.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
             plan.commands.extend(["C:".to_string(), "CD \\".to_string(), name]);
@@ -386,6 +400,7 @@ fn packaged(dirs: &Dirs, package: &Path, os: Option<&str>, plan: &mut Plan) -> R
         id
     };
     let file = games_dir.join(format!("{}.conf", id));
+    config::rename_in_file(&file);
     if let Ok(text) = fs::read_to_string(&file) {
         plan.profile = Some(Profile { id, text, dir: games_dir, file });
     }
@@ -430,6 +445,7 @@ mod tests {
         assert!(plan.profile.is_none());
         let overlay = plan.overlay.unwrap();
         assert!(!has_autoexec(&overlay.text));
+        assert_eq!(overlay.file, dir.join("game/rust-dos.conf"));
         let (settings, warnings) =
             settings(&Base::load(&dirs), &Values::default(), Some(&overlay)).unwrap();
         assert!(warnings.is_empty(), "{:?}", warnings);
@@ -551,6 +567,53 @@ mod tests {
         assert!(!settings.rewind, "the frontend rewinds");
     }
 
+    /// The core options of the built-in Windows, the ToadForce and the
+    /// sound cards' ports reach the machine's settings, over
+    /// rust-dos.conf's, and `default` leaves each to rust-dos.conf.
+    #[test]
+    fn the_windows_toadforce_and_port_options_set_the_machine() {
+        use rust_dos::config::{DesktopDepth, DesktopSize, Win32Locale, Win32Mode, WindowsVersion};
+        use rust_dos::win32::identity::ToadForceIdentity;
+        let dir = scratch("windows_options");
+        let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
+        fs::create_dir_all(&dirs.sys).unwrap();
+        let conf = "[emulator]\nwindows_locale=pl-PL\nwindows_version=98\n[sound]\nirq=5\n";
+        fs::write(dirs.sys.join("rust-dos.conf"), conf).unwrap();
+        let mut options = Values::default();
+        for (key, value) in [
+            ("builtin_windows", "false"),
+            ("windows_locale", "ru-RU"),
+            ("windows_resolution", "1024x768"),
+            ("windows_color_depth", "16"),
+            ("toadforce_memory", "128"),
+            ("toadforce_gamma", "1.5"),
+            ("toadforce_identity", "toadforce"),
+            ("sbbase", "240"),
+            ("sbirq", "7"),
+            ("sbdma", "3"),
+            ("sbhdma", "6"),
+            ("gusbase", "260"),
+            ("gusirq", "11"),
+            ("gusdma", "5"),
+        ] {
+            options.set(key, value);
+        }
+        options.set("windows_version", "default");
+        let (s, _) = settings(&Base::load(&dirs), &options, None).unwrap();
+        assert_eq!(s.win32, Win32Mode::Off);
+        assert_eq!(s.win32_locale, Win32Locale::RuRu);
+        assert_eq!(s.win32_version, WindowsVersion::Win98, "rust-dos.conf's");
+        assert_eq!(s.win32_desktop, Some(DesktopSize::Xga));
+        assert_eq!(s.win32_depth, DesktopDepth::HighColor);
+        assert_eq!(s.toadforce_memory, 128);
+        assert_eq!(s.toadforce_gamma, Some(1.5));
+        assert_eq!(s.toadforce_identity, ToadForceIdentity::Own);
+        let sb = &s.sound.sb;
+        assert_eq!((sb.base, sb.irq, sb.dma8, sb.dma16), (0x240, 7, 3, 6));
+        let gus = &s.sound.gus;
+        assert_eq!((gus.base, gus.irq, gus.dma), (0x260, 11, 5));
+    }
+
     #[test]
     fn a_rust_dos_conf_that_asks_for_two_renderers_is_an_error() {
         let dir = scratch("two_renderers");
@@ -567,7 +630,11 @@ mod tests {
         // rust-dos.conf's `renderer`, and the warning names its own line
         // and that value.
         fs::write(&file, "[emulator]\nrenderer=opengl\n").unwrap();
-        let overlay = |text: &str| Overlay { text: text.to_string(), dir: dir.join("game") };
+        let overlay = |text: &str| Overlay {
+            text: text.to_string(),
+            dir: dir.join("game"),
+            file: dir.join("game/rust-dos.conf"),
+        };
         let over = |text: &str| {
             settings(&Base::load(&dirs), &Values::default(), Some(&overlay(text))).unwrap()
         };
@@ -601,6 +668,25 @@ mod tests {
         assert!(deprecated[0].ends_with("one line renderer=opengl"), "{warnings:?}");
     }
 
+    /// A game with a rust-dos.conf of its own would otherwise leave the
+    /// modem without the numbers of the core's.
+    #[test]
+    fn an_overlay_keeps_the_phonebook_of_rust_dos_conf_after_its_own() {
+        let dir = scratch("overlay_phonebook");
+        let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
+        fs::create_dir_all(&dirs.sys).unwrap();
+        let file = dirs.sys.join("rust-dos.conf");
+        fs::write(file, "[phonebook]\n555-0199 = base.example\n").unwrap();
+        let text = "[phonebook]\n555-0199 = own.example\n".to_string();
+        let file = dir.join("game/rust-dos.conf");
+        let overlay = Overlay { text, dir: dir.join("game"), file };
+        let (got, _) =
+            settings(&Base::load(&dirs), &Values::default(), Some(&overlay)).unwrap();
+        let addresses: Vec<_> =
+            got.serial.phonebook.iter().map(|e| e.address.as_str()).collect();
+        assert_eq!(addresses, ["own.example:23", "base.example:23"]);
+    }
+
     #[test]
     fn an_overlay_warns_of_settings_together_as_they_are_over_rust_dos_conf() {
         let dir = scratch("overlay_memsize");
@@ -610,7 +696,8 @@ mod tests {
         // memsize alone, with the default processor, would warn of.
         fs::write(dirs.sys.join("rust-dos.conf"), "[emulator]\ncpu=pentium_ii\n").unwrap();
         let text = "[emulator]\nmemsize=256\n".to_string();
-        let overlay = Overlay { text, dir: dir.join("game") };
+        let file = dir.join("game/rust-dos.conf");
+        let overlay = Overlay { text, dir: dir.join("game"), file };
         let alone = rust_dos::config::parse(&overlay.text, &overlay.dir, None);
         assert!(alone.warnings.iter().any(|w| w.starts_with("memsize")), "{:?}", alone.warnings);
         let (got, warnings) =

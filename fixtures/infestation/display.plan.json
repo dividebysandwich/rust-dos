@@ -1,0 +1,90 @@
+{
+ "cycles": 30000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "portable",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "process_depth",
+     "video.voodoo.gpu_2d.direct_grants"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_frame",
+     "label": "opened",
+     "hash": "e0c6bc8b4ecf79bab19adc0f",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "shot": "selector",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 311,
+     "y": 270
+    },
+    {
+     "type": "wait_frame",
+     "label": "chosen",
+     "hash": "bcba6f3292cb1e1fd3cf0868",
+     "timeout_ms": 20000
+    }
+   ],
+   "after": {
+    "wait": "opened",
+    "ms": 300,
+    "limit_ms": 22000
+   }
+  },
+  {
+   "shot": "selected",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 506,
+     "y": 368
+    }
+   ],
+   "after": {
+    "wait": "chosen",
+    "ms": 300,
+    "limit_ms": 43000
+   }
+  },
+  {
+   "shot": "closed",
+   "after": {
+    "wait": "chosen",
+    "ms": 1300,
+    "limit_ms": 46000
+   }
+  }
+ ],
+ "click_settle_ms": 50
+}

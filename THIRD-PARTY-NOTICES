@@ -330,9 +330,10 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 mimalloc
 ------------------------------------------------------------------------
 
-The rust-dos program on Windows allocates its memory with Microsoft's
-mimalloc (https://github.com/microsoft/mimalloc), whose C source the
-crate libmimalloc-sys carries and compiles into the program:
+The rust-dos program on Windows and on Linux with musl, and the libretro
+core on Linux with musl, allocate their memory with Microsoft's mimalloc
+(https://github.com/microsoft/mimalloc), whose C source the crate
+libmimalloc-sys carries and compiles into them:
 
 MIT License
 

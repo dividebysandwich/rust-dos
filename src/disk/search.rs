@@ -991,6 +991,7 @@ impl DiskController {
                 }
                 let (dos_time, dos_date) = match (node, dir_record) {
                     (Some(Node::Extent(extent)), _) => (extent.time, extent.date),
+                    (Some(Node::Fetched(file)), _) => (file.time, file.date),
                     (None, Some(record)) => (record.time, record.date),
                     _ => (MEMORY_TIME, MEMORY_DATE),
                 };
@@ -1113,7 +1114,11 @@ impl DiskController {
                 .map(|&(_, at)| at)
                 .max()
                 .or(metadata.modified);
-            let (dos_time, dos_date) = system_time_to_dos(modified.unwrap_or(std::time::SystemTime::now()));
+            // The time now, as `hosttime` has it, where the host gives no
+            // time: `SystemTime::now` panics in the browser, where the
+            // server directories' drives are listed here too.
+            let modified = modified.unwrap_or_else(|| crate::hosttime::now().into());
+            let (dos_time, dos_date) = system_time_to_dos(modified);
 
             valid_entries.push(DosDirEntry {
                 filename: final_name.clone(),

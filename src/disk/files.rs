@@ -739,7 +739,17 @@ impl DiskController {
         let open = self.open_files.get(&handle).ok_or(0x06)?;
         let modified = match &open.data {
             OpenData::Host(f, _) => f.modified(),
-            OpenData::Memory(..) => return Ok((MEMORY_TIME, MEMORY_DATE)),
+            OpenData::Memory(..) => {
+                // A fetched file has its own date; the others, made in
+                // memory, the drive's.
+                return Ok(match &open.id {
+                    FileId::Named(name) => match self.virtual_file(name) {
+                        Some(Node::Fetched(file)) => (file.time, file.date),
+                        _ => (MEMORY_TIME, MEMORY_DATE),
+                    },
+                    _ => (MEMORY_TIME, MEMORY_DATE),
+                });
+            }
             OpenData::Image(_, extent, _) => return Ok((extent.time, extent.date)),
             OpenData::Fat { volume, at, .. } => {
                 let entry = volume.reload(*at)?;
@@ -867,6 +877,12 @@ impl DiskController {
         open.refs = open.refs.saturating_add(1);
         self.mark_dirty(sft);
         true
+    }
+
+    /// How many files programs have open on `drive`. Mounting the drive
+    /// again closes them (`close_drive_files`).
+    pub fn files_open_on(&self, drive: u8) -> usize {
+        self.open_files.iter().filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive).count()
     }
 
     /// A handle (or FCB) that referred to the open file `sft` is closed

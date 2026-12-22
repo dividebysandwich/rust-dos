@@ -20,6 +20,13 @@ use rust_dos::games::GameEntry;
 pub(crate) struct Saved {
     pub(crate) file: Option<PathBuf>,
     pub(crate) launcher: Option<PathBuf>,
+    /// The title the configuration file's metadata gives (metadata.rs),
+    /// and the one for the window now: a launched game's while it plays.
+    pub(crate) own_title: Option<String>,
+    pub(crate) title: Option<String>,
+    /// As a game starts, the notice of its known-good configuration for
+    /// the picture, or Some(None) to take the last game's away.
+    pub(crate) known_good: Option<Option<(String, String)>>,
     /// The `[autoexec]` lines, whose MOUNTs aren't copied to `[drives]`.
     pub(crate) autoexec: Vec<String>,
     pub(crate) settings: Settings,
@@ -27,6 +34,17 @@ pub(crate) struct Saved {
 }
 
 impl Saved {
+    /// Show the metadata of the game that starts (metadata.rs), with the
+    /// notice of a known-good configuration if `notice`.
+    pub(crate) fn show_metadata(
+        &mut self,
+        meta: Option<rust_dos::metadata::Metadata>,
+        notice: bool,
+    ) {
+        self.known_good = Some(meta.as_ref().filter(|_| notice).and_then(|m| m.notice()));
+        self.title = meta.and_then(|m| m.title);
+    }
+
     /// Use the sources actually loaded, even if a file has since changed.
     pub(crate) fn sources(&self, game: Option<&str>) -> String {
         let Some(file) = self.file.as_deref() else {

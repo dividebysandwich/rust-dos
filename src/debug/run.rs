@@ -65,6 +65,10 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
         "dry_checks": cpu.bus.audio_underruns,
+        // The pumps that dropped sound that came too late for the queue,
+        // after a slow frame, and how much they dropped.
+        "drops": host.drops().0,
+        "dropped_ms": queue_ms(host.drops().1 as usize),
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),
@@ -587,16 +591,20 @@ impl DebugHub {
             },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
-            // their interpreter handlers), blocks translated now, their
-            // host code and the links between them, flushes of all of it,
-            // blocks entered from the execution loop and the instructions
-            // the translated code ran, and blocks that stopped at once for
+            // their interpreter handlers), the instructions decoded for
+            // them and the block starts looked at for where they stop
+            // (`Engine::stop_for`), blocks translated now, their host code
+            // and the links between them, flushes of all of it, blocks
+            // entered from the execution loop and the instructions the
+            // translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,
                 "native": d.native,
+                "decoded": d.decoded,
+                "scanned": d.scanned,
                 "live_blocks": d.live_blocks,
                 "code_bytes": d.code_bytes,
                 "links": d.links,

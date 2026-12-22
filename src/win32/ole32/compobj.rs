@@ -854,8 +854,11 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     // InprocHandler32, so CLSCTX_INPROC_HANDLER alone doesn't find it.
     // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
     // (fixtures/probe-std-objects).
+    // DirectPlay 8's NAT helpers are their files' classes, which the
+    // registry names (dpnet/nathelp.rs).
     if context & CLSCTX_INPROC_SERVER != 0
         && let Some((index, class)) = com::find_class(clsid)
+        && !crate::win32::dpnet::nathelp::is_nat_class(clsid)
         && !served_elsewhere(cpu, clsid, class)
     {
         return Some(Source::Builtin(index));

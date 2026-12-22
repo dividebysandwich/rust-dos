@@ -4,9 +4,10 @@ use std::fs;
 /// PSP that owns the files the tests open.
 const PSP: u16 = 0x1000;
 
-/// A fresh scratch directory under target/ for one test.
+/// A fresh scratch directory for one test, deleted with the test
+/// process's folder.
 fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from("target/test_disk_unit").join(name);
+    let dir = crate::test_dir::path("disk").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -1610,6 +1611,40 @@ fn a_file_on_an_image_is_found_by_its_long_name() {
 }
 
 #[test]
+fn loading_an_empty_c_hides_the_current_host_folder() {
+    let base = scratch("empty_c");
+    fs::write(base.join("MARK.TXT"), b"original").unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.empty_drive_c();
+    disk.set_current_drive(DRIVE_Z);
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+
+    let mut loaded = DiskController::new(base.clone());
+    assert!(loaded.is_file("C:\\MARK.TXT"));
+    loaded.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert_eq!(loaded.get_current_drive(), DRIVE_Z);
+    assert_eq!(loaded.drive_kind(DRIVE_C), Some(DriveKind::Virtual));
+    assert!(!loaded.is_file("C:\\MARK.TXT"));
+    assert!(loaded.create_file("C:\\NEW.TXT", PSP).is_err());
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b"original");
+}
+
+#[test]
+fn loading_c_without_a_host_path_keeps_an_image_in_memory() {
+    let mut disk = DiskController::new(scratch("memory_c"));
+    let image = DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+    disk.mount_disk_image(DRIVE_C, image, MountOptions::default()).unwrap();
+    let handle = disk.create_file("C:\\MARK.TXT", PSP).unwrap();
+    disk.close_file(handle);
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert!(disk.is_file("C:\\MARK.TXT"));
+}
+
+#[test]
 fn images_held_in_memory() {
     let mut disk = DiskController::new(scratch("memimage"));
     // A hard disk made for C:, and files put on it.
@@ -2959,6 +2994,73 @@ fn system_files_show_in_a_directory_the_drive_lacks() {
     // None shown, none there.
     disk.set_system_files("C:\\WINDOWS\\SYSTEM", Vec::new());
     assert!(!disk.is_file("C:\\WINDOWS\\SYSTEM\\OTHER.DLL"));
+}
+
+/// A directory with a long name shows its system files by its long and
+/// its DOS names, lists once, and has none where the drive lacks it.
+#[test]
+fn system_files_show_in_a_directory_with_a_long_name() {
+    let base = scratch("system-files-long");
+    let dir = "C:\\Program Files\\Accessories";
+    let mut disk = DiskController::new(base.clone());
+    let files = || vec![("WORDPAD.EXE".to_string(), Bytes::from(&b"MZwordpad"[..]))];
+    disk.set_long_system_files(dir, files());
+    assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+    fs::create_dir_all(base.join("Program Files/Accessories")).unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.set_long_system_files(dir, files());
+    for path in [
+        "C:\\Program Files\\Accessories\\WordPad.exe",
+        "C:\\Progra~1\\Access~1\\WORDPAD.EXE",
+        "C:\\PROGRA~1\\Accessories\\WORDPAD.EXE",
+    ] {
+        assert!(disk.is_file(path), "{path}");
+        assert_eq!(disk.get_file_attribute(path), Ok(0x20), "{path}");
+    }
+    assert!(!disk.is_file("C:\\Accessories\\WORDPAD.EXE"));
+    assert!(!disk.is_file("C:\\Program Files\\WORDPAD.EXE"));
+    let names = |spec: &str| -> Vec<String> {
+        let listed = disk.list_directory(spec, 0x10).unwrap();
+        listed.into_iter().map(|e| e.filename).collect()
+    };
+    assert_eq!(names("C:\\*.*"), ["PROGRA~1"]);
+    for spec in [
+        "C:\\PROGRA~1\\ACCESS~1\\*.EXE",
+        "C:\\Program Files\\Accessories\\*.EXE",
+    ] {
+        assert_eq!(names(spec), ["WORDPAD.EXE"], "{spec}");
+    }
+    // A file of the drive's wins.
+    let own = base.join("Program Files/Accessories/WORDPAD.EXE");
+    fs::write(&own, b"own").unwrap();
+    let h = disk
+        .open_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE", 0, PSP)
+        .unwrap();
+    assert_eq!(disk.read_file(h, 16).unwrap(), b"own");
+    disk.close_file(h);
+    fs::remove_file(&own).unwrap();
+    // A second such directory shows its own files beside the first's,
+    // and taking one's away leaves the other's. The folder is made on the
+    // host, past the listing of Program Files the disk keeps.
+    let ie = "C:\\Program Files\\Internet Explorer";
+    fs::create_dir_all(base.join("Program Files/Internet Explorer")).unwrap();
+    disk.host_dirs.forget();
+    let ie_files = vec![("IEXPLORE.EXE".to_string(), Bytes::from(&b"MZie"[..]))];
+    disk.set_long_system_files(ie, ie_files);
+    for path in [
+        "C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE",
+        "C:\\PROGRA~1\\INTERN~1\\iexplore.exe",
+        "C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE",
+    ] {
+        assert!(disk.is_file(path), "{path}");
+    }
+    assert!(!disk.is_file("C:\\PROGRA~1\\INTERN~1\\WORDPAD.EXE"));
+    // None shown, none there.
+    disk.set_long_system_files(dir, Vec::new());
+    assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+    assert!(disk.is_file("C:\\PROGRA~1\\INTERN~1\\IEXPLORE.EXE"));
+    disk.set_long_system_files(ie, Vec::new());
+    assert!(!disk.is_file("C:\\PROGRA~1\\INTERN~1\\IEXPLORE.EXE"));
 }
 
 /// Written to, a system file becomes a file of the drive's, as Windows'
@@ -4516,4 +4618,63 @@ fn remove_directory_for_win32_works_on_fat_image_long_names() {
     assert!(!disk.long_name_call(|d| d.exists(r"D:\My Folder")));
     assert_eq!(disk.get_current_directory_of(DRIVE_D).as_deref(), Some(""));
     assert_eq!(disk.remove_directory_for_win32(r"D:\"), Err(0x05));
+}
+
+/// A drive of fetched files (the browser version's server directories)
+/// lists each file with the size and date it was given, without fetching
+/// it, fetches it once when it is first opened, and gives the handle its
+/// date. A fetch that fails leaves the file unopened, and is tried again.
+#[test]
+fn fetched_files_are_fetched_when_first_opened() {
+    use crate::memfs::{Fetch, Fetched, MemFs, Node};
+    let fetches = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let fail = Rc::new(Cell::new(true));
+    let fetch: Fetch = {
+        let (fetches, fail) = (fetches.clone(), fail.clone());
+        Rc::new(move |key: &str| {
+            fetches.borrow_mut().push(key.to_string());
+            (!fail.get()).then(|| format!("contents of {key}").into_bytes())
+        })
+    };
+    let mut files = MemFs::new();
+    let (time, date) = (0x7000, 0x1AAC);
+    let key = "Saves/Game One.sav";
+    files.insert_node(
+        r"SAVES\GAMEON~1.SAV",
+        Node::Fetched(Rc::new(Fetched::new(key, 23, time, date, fetch))),
+    );
+    files.set_long_name(r"SAVES\GAMEON~1.SAV", "Game One.sav");
+    let mut disk = DiskController::new(scratch("fetched_files"));
+    disk.mount_memory(3, files, "PQ3").unwrap();
+
+    let listed = disk.list_directory(r"D:\SAVES\*.*", 0x16).unwrap();
+    let file = listed
+        .iter()
+        .find(|e| e.filename == "GAMEON~1.SAV")
+        .unwrap();
+    assert_eq!((file.size, file.dos_time, file.dos_date), (23, time, date));
+    assert!(
+        fetches.borrow().is_empty(),
+        "listing fetched {:?}",
+        fetches.borrow()
+    );
+
+    assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 0, PSP), Err(0x02));
+    fail.set(false);
+    let h = disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 0, PSP).unwrap();
+    assert_eq!(
+        disk.read_file(h, 64).unwrap(),
+        b"contents of Saves/Game One.sav"
+    );
+    assert_eq!(disk.file_time(h), Ok((time, date)));
+    assert!(disk.close_file(h));
+    let h = disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), b"contents");
+    assert_eq!(
+        *fetches.borrow(),
+        [key, key],
+        "fetched again after it was fetched"
+    );
+    // Read-only, as the other drives held in memory are.
+    assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 1, PSP), Err(0x05));
 }

@@ -118,6 +118,11 @@ select {
 
 #stage:fullscreen { padding: 0; background: #000; }
 
+/* ?embed=1: the screen alone, filling the frame. */
+body.embed { grid-template-rows: minmax(0, 1fr); }
+body.embed > .bar, body.embed > .status { display: none; }
+body.embed #stage { padding: 0; background: #000; }
+
 /* Touch controls: a D-pad and four buttons over the bottom of the
    picture, see-through, out of the way of the rest of it. */
 .touch {
@@ -378,6 +383,8 @@ textarea {
 
 .warnings { margin: 0; padding-left: 18px; color: var(--danger); }
 .warnings:empty { display: none; }
+#ask-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+#ask-list:empty { display: none; }
 
 @media (max-width: 560px) {
   .bar { gap: 6px 12px; }

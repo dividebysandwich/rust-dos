@@ -45,9 +45,9 @@ rust-dos ends it.
   (Win16) and `results-win32-win98se-enter-86box.txt` (Win32);
   EndDialog: `results-win98se-enddialog-86box.txt` and
   `results-win32-win98se-enddialog-86box.txt`.
-- **rust-dos** main (build of 6b5e1d704), built-in Windows (`win32=true`,
-  `win32_version=98se`), the program dropped on the window:
-  `results-rust-dos-main.txt`.
+- **rust-dos** main (build of 6b5e1d704), built-in Windows
+  (`builtin_windows=true`, `windows_version=98se`), the program dropped on
+  the window: `results-rust-dos-main.txt`.
 - **rust-dos** with this change, the same way:
   `results-rust-dos-branch.txt`.
 

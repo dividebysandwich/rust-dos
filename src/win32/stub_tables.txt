@@ -663,6 +663,13 @@ TlsAllocInternal
 TlsFreeInternal
 ThunkInitLS
 CreatePipe
+GetConsoleTitleA
+EnumCalendarInfoA
+ConvertThreadToFiber
+CreateFiber
+DeleteFiber
+SwitchToFiber
+FiberEndHandler
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -1344,6 +1351,10 @@ iostream: underflow
 iostream: pbackfail
 iostream: doallocate
 _getdiskfree
+_chkesp
+isleadbyte
+??_Eistream_withassign@@UAEPAXI@Z
+??_Eostream_withassign@@UAEPAXI@Z
 
 DLL USER32.DLL
 RegisterClassA
@@ -1913,6 +1924,7 @@ Rundll32Main
 DisplayDibWndProc
 WriteMain
 AttachThreadInput
+MessageBoxDlgProc
 
 DLL GDI32.DLL
 GetStockObject
@@ -2162,6 +2174,12 @@ GetFontLanguageInfo
 GetCharABCWidthsFloatA
 GetCharABCWidthsFloatW
 GetCharABCWidthsW
+GetEnhMetaFileA
+SetEnhMetaFileBits
+GetEnhMetaFileBits
+GetEnhMetaFileHeader
+PlayEnhMetaFile
+DeleteEnhMetaFile
 
 DLL OLE32.DLL
 CoInitialize
@@ -2746,6 +2764,8 @@ DIW_EnumDevices
 DIDW_EnumObjects
 DIDW_GetObjectInfo
 DIDW_GetDeviceInfo
+DllRegisterServer
+DllUnregisterServer
 
 DLL WINMM.DLL
 timeGetTime
@@ -3155,6 +3175,8 @@ IDirectPlayLobbyX_ConnectEx
 IDirectPlayLobbyX_RegisterApplication
 IDirectPlayLobbyX_UnregisterApplication
 IDirectPlayLobbyX_WaitForConnectionSettings
+DllRegisterServer
+DllUnregisterServer
 
 DLL SHELL32.DLL
 ShellExecuteA
@@ -4093,6 +4115,7 @@ DocumentPropertiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
+WNetGetUserA
 
 DLL D3D8.DLL
 D3D8GetSWInfo
@@ -4259,6 +4282,7 @@ SymUnloadModule
 UnDecorateSymbolName
 ImageNtHeader
 ReBaseImage
+EnumerateLoadedModules
 
 DLL WS2_32.DLL
 accept
@@ -4302,6 +4326,8 @@ __WSAFDIsSet
 WSAAsyncGetHostByName
 WSAAsyncGetServByName
 WSACancelAsyncRequest
+WSAEventSelect
+WSAEnumNetworkEvents
 
 DLL MSIMG32.DLL
 vSetDdrawflag
@@ -4831,6 +4857,7 @@ AVISaveVA
 AVISave
 AVISaveA
 CreateEditableStream
+AVIFileOpenW
 
 DLL DINPUT8.DLL
 DirectInput8Create
@@ -5762,6 +5789,22 @@ Server_SetSPCaps
 Server_GetSPCaps
 Server_GetConnectionInfo
 Server_RegisterLobby
+NatHelp_QueryInterface
+NatHelp_Initialize
+NatHelp_Close
+NatHelp_GetCaps
+NatHelp_RegisterPorts
+NatHelp_GetRegisteredAddresses
+NatHelp_DeregisterPorts
+NatHelp_QueryAddress
+NatHelp_SetAlertEvent
+NatHelp_SetAlertIOCompletionPort
+NatHelp_ExtendRegisteredPortsLease
+NatHelpCreate
+NatHelpRegisterServer
+NatHelpCanUnloadNow
+NatHelpGetClassObject
+NatHelpUnregisterServer
 
 DLL RPCRT4.DLL
 NdrDllGetClassObject
@@ -5871,6 +5914,237 @@ D3DRM_GetNamedObject
 D3DRM_EnumerateObjects
 D3DRM_Load
 D3DRM_Tick
+D3DRM2_LoadTextureFromResource
+D3DRM2_CreateProgressiveMesh
+D3DRM3_RegisterClient
+D3DRM3_UnregisterClient
+D3DRM3_CreateClippedVisual
+D3DRM3_SetOptions
+D3DRM3_GetOptions
+D3DRM3_CreateDeviceFromSurface
+Frame_QueryInterface
+Frame_AddRef
+Frame_Release
+Frame_Clone
+Frame_AddDestroyCallback
+Frame_DeleteDestroyCallback
+Frame_SetAppData
+Frame_GetAppData
+Frame_SetName
+Frame_GetName
+Frame_GetClassName
+Frame_AddChild
+Frame_AddLight
+Frame_AddMoveCallback
+Frame_AddTransform
+Frame_AddTranslation
+Frame_AddScale
+Frame_AddRotation
+Frame_AddVisual
+Frame_GetChildren
+Frame_GetColor
+Frame_GetLights
+Frame_GetMaterialMode
+Frame_GetParent
+Frame_GetPosition
+Frame_GetRotation
+Frame_GetScene
+Frame_GetSortMode
+Frame_GetTexture
+Frame_GetTransform
+Frame_GetVelocity
+Frame_GetOrientation
+Frame_GetVisuals
+Frame_GetTextureTopology
+Frame_InverseTransform
+Frame_Load
+Frame_LookAt
+Frame_Move
+Frame_DeleteChild
+Frame_DeleteLight
+Frame_DeleteMoveCallback
+Frame_DeleteVisual
+Frame_GetSceneBackground
+Frame_GetSceneBackgroundDepth
+Frame_GetSceneFogColor
+Frame_GetSceneFogEnable
+Frame_GetSceneFogMode
+Frame_GetSceneFogParams
+Frame_SetSceneBackground
+Frame_SetSceneBackgroundRGB
+Frame_SetSceneBackgroundDepth
+Frame_SetSceneBackgroundImage
+Frame_SetSceneFogEnable
+Frame_SetSceneFogColor
+Frame_SetSceneFogMode
+Frame_SetSceneFogParams
+Frame_SetColor
+Frame_SetColorRGB
+Frame_GetZbufferMode
+Frame_SetMaterialMode
+Frame_SetOrientation
+Frame_SetPosition
+Frame_SetRotation
+Frame_SetSortMode
+Frame_SetTexture
+Frame_SetTextureTopology
+Frame_SetVelocity
+Frame_SetZbufferMode
+Frame_Transform
+Frame_AddMoveCallback2
+Frame_GetBox
+Frame_GetBoxEnable
+Frame_GetAxes
+Frame_GetMaterial
+Frame_GetInheritAxes
+Frame_GetHierarchyBox
+Frame_SetBox
+Frame_SetBoxEnable
+Frame_SetAxes
+Frame_SetInheritAxes
+Frame_SetMaterial
+Frame_SetQuaternion
+Frame_RayPick
+Frame_Save
+Frame3_AddMoveCallback
+Frame3_GetTransform
+Frame3_GetVisuals
+Frame3_TransformVectors
+Frame3_InverseTransformVectors
+Frame3_SetTraversalOptions
+Frame3_GetTraversalOptions
+Frame3_SetSceneFogMethod
+Frame3_GetSceneFogMethod
+Frame3_SetMaterialOverride
+Frame3_GetMaterialOverride
+Object2_AddDestroyCallback
+Object2_Clone
+Object2_DeleteDestroyCallback
+Object2_GetClientData
+Object2_GetDirect3DRM
+Object2_GetName
+Object2_SetClientData
+Object2_SetName
+Object2_GetAge
+Device_QueryInterface
+Device_AddRef
+Device_Release
+Device_Clone
+Device_AddDestroyCallback
+Device_DeleteDestroyCallback
+Device_SetAppData
+Device_GetAppData
+Device_SetName
+Device_GetName
+Device_GetClassName
+Device_Init
+Device_InitFromD3D
+Device_InitFromClipper
+Device_Update
+Device_AddUpdateCallback
+Device_DeleteUpdateCallback
+Device_SetBufferCount
+Device_GetBufferCount
+Device_SetDither
+Device_SetShades
+Device_SetQuality
+Device_SetTextureQuality
+Device_GetViewports
+Device_GetDither
+Device_GetShades
+Device_GetHeight
+Device_GetWidth
+Device_GetTrianglesDrawn
+Device_GetWireframeOptions
+Device_GetQuality
+Device_GetColorModel
+Device_GetTextureQuality
+Device_GetDirect3DDevice
+Device_InitFromD3D2
+Device_InitFromSurface
+Device_SetRenderMode
+Device_GetRenderMode
+Device_GetDirect3DDevice2
+Device_FindPreferredTextureFormat
+Device_RenderStateChange
+Device_LightStateChange
+Device_GetStateChangeOptions
+Device_SetStateChangeOptions
+Device_HandlePaint
+Device_HandleActivate
+Device3_InitFromSurface
+Viewport_QueryInterface
+Viewport_AddRef
+Viewport_Release
+Viewport_Clone
+Viewport_AddDestroyCallback
+Viewport_DeleteDestroyCallback
+Viewport_SetAppData
+Viewport_GetAppData
+Viewport_SetName
+Viewport_GetName
+Viewport_GetClassName
+Viewport_Init
+Viewport_Clear
+Viewport_Render
+Viewport_SetFront
+Viewport_SetBack
+Viewport_SetField
+Viewport_SetUniformScaling
+Viewport_SetCamera
+Viewport_SetProjection
+Viewport_Transform
+Viewport_InverseTransform
+Viewport_Configure
+Viewport_ForceUpdate
+Viewport_SetPlane
+Viewport_GetCamera
+Viewport_GetDevice
+Viewport_GetPlane
+Viewport_Pick
+Viewport_GetUniformScaling
+Viewport_GetX
+Viewport_GetY
+Viewport_GetWidth
+Viewport_GetHeight
+Viewport_GetField
+Viewport_GetBack
+Viewport_GetFront
+Viewport_GetProjection
+Viewport_GetDirect3DViewport
+Viewport_TransformVectors
+Viewport_InverseTransformVectors
+Viewport2_Clear
+Light_QueryInterface
+Light_AddRef
+Light_Release
+Light_Clone
+Light_AddDestroyCallback
+Light_DeleteDestroyCallback
+Light_SetAppData
+Light_GetAppData
+Light_SetName
+Light_GetName
+Light_GetClassName
+Light_SetType
+Light_SetColor
+Light_SetColorRGB
+Light_SetRange
+Light_SetUmbra
+Light_SetPenumbra
+Light_SetConstantAttenuation
+Light_SetLinearAttenuation
+Light_SetQuadraticAttenuation
+Light_GetRange
+Light_GetUmbra
+Light_GetPenumbra
+Light_GetConstantAttenuation
+Light_GetLinearAttenuation
+Light_GetQuadraticAttenuation
+Light_GetColor
+Light_GetType
+Light_SetEnableFrame
+Light_GetEnableFrame
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -5920,6 +6194,7 @@ StrCmpIW
 StrCmpNIW
 StrCmpNA
 StrCmpNIA
+SHGetValueA
 
 DLL D3D9.DLL
 Direct3DShaderValidatorCreate9
@@ -6319,6 +6594,448 @@ Error_get_line
 Error_get_linepos
 Error_get_filepos
 Implementation_hasFeature
+
+DLL SHDOCVW.DLL
+DllGetClassObject
+DllCanUnloadNow
+DllGetVersion
+WebBrowserWndProc
+Unknown_QueryInterface
+Unknown_AddRef
+Unknown_Release
+Dispatch_GetTypeInfoCount
+Dispatch_GetTypeInfo
+Dispatch_GetIDsOfNames
+Dispatch_Invoke
+WB_GoBack
+WB_GoForward
+WB_GoHome
+WB_GoSearch
+WB_Navigate
+WB_Refresh
+WB_Refresh2
+WB_Stop
+WB_get_Application
+WB_get_Parent
+WB_get_Container
+WB_get_Document
+WB_get_TopLevelContainer
+WB_get_Type
+WB_get_Left
+WB_put_Left
+WB_get_Top
+WB_put_Top
+WB_get_Width
+WB_put_Width
+WB_get_Height
+WB_put_Height
+WB_get_LocationName
+WB_get_LocationURL
+WB_get_Busy
+WB_Quit
+WB_ClientToWindow
+WB_PutProperty
+WB_GetProperty
+WB_get_Name
+WB_get_HWND
+WB_get_FullName
+WB_get_Path
+WB_get_Visible
+WB_put_Visible
+WB_get_StatusBar
+WB_put_StatusBar
+WB_get_StatusText
+WB_put_StatusText
+WB_get_ToolBar
+WB_put_ToolBar
+WB_get_MenuBar
+WB_put_MenuBar
+WB_get_FullScreen
+WB_put_FullScreen
+WB_Navigate2
+WB_QueryStatusWB
+WB_ExecWB
+WB_ShowBrowserBar
+WB_get_ReadyState
+WB_get_Offline
+WB_put_Offline
+WB_get_Silent
+WB_put_Silent
+WB_get_RegisterAsBrowser
+WB_put_RegisterAsBrowser
+WB_get_RegisterAsDropTarget
+WB_put_RegisterAsDropTarget
+WB_get_TheaterMode
+WB_put_TheaterMode
+WB_get_AddressBar
+WB_put_AddressBar
+WB_get_Resizable
+WB_put_Resizable
+OleObj_SetClientSite
+OleObj_GetClientSite
+OleObj_SetHostNames
+OleObj_Close
+OleObj_SetMoniker
+OleObj_GetMoniker
+OleObj_InitFromData
+OleObj_GetClipboardData
+OleObj_DoVerb
+OleObj_EnumVerbs
+OleObj_Update
+OleObj_IsUpToDate
+OleObj_GetUserClassID
+OleObj_GetUserType
+OleObj_SetExtent
+OleObj_GetExtent
+OleObj_Advise
+OleObj_Unadvise
+OleObj_EnumAdvise
+OleObj_GetMiscStatus
+OleObj_SetColorScheme
+InPlace_GetWindow
+InPlace_ContextSensitiveHelp
+InPlace_InPlaceDeactivate
+InPlace_UIDeactivate
+InPlace_SetObjectRects
+InPlace_ReactivateAndUndo
+InPlaceActive_TranslateAccelerator
+InPlaceActive_OnFrameWindowActivate
+InPlaceActive_OnDocWindowActivate
+InPlaceActive_ResizeBorder
+InPlaceActive_EnableModeless
+OleCtrl_GetControlInfo
+OleCtrl_OnMnemonic
+OleCtrl_OnAmbientPropertyChange
+OleCtrl_FreezeEvents
+Persist_GetClassID
+Persist_IsDirty
+Persist_Load
+Persist_Save
+Persist_GetSizeMax
+Persist_InitNew
+PersistStg_InitNew
+PersistStg_SaveCompleted
+PersistStg_HandsOffStorage
+PersistBag_Load
+PersistBag_Save
+ViewObj_Draw
+ViewObj_GetColorSet
+ViewObj_Freeze
+ViewObj_Unfreeze
+ViewObj_SetAdvise
+ViewObj_GetAdvise
+ViewObj_GetExtent
+ProvideCI_GetClassInfo
+ProvideCI_GetGUID
+CPC_EnumConnectionPoints
+CPC_FindConnectionPoint
+CP_QueryInterface
+CP_AddRef
+CP_Release
+CP_GetConnectionInterface
+CP_GetConnectionPointContainer
+CP_Advise
+CP_Unadvise
+CP_EnumConnections
+DllRegisterServer
+DllUnregisterServer
+DllInstall
+Frame_QueryInterface
+Frame_AddRef
+Frame_Release
+Frame_GetTypeInfoCount
+Frame_GetTypeInfo
+Frame_GetIDsOfNames
+Frame_Invoke
+EnumCP_QueryInterface
+EnumCP_AddRef
+EnumCP_Release
+EnumCP_Next
+EnumCP_Skip
+EnumCP_Reset
+EnumCP_Clone
+Frame_get_LocationName
+Frame_get_LocationURL
+Frame_get_Document
+Frame_NotImpl1
+Frame_NotImpl2
+Frame_NotImpl3
+Frame_NotImpl4
+Frame_NotImpl5
+Frame_NotImpl6
+
+DLL SETUPAPI.DLL
+SetupOpenInfFileA
+SetupOpenAppendInfFileA
+SetupCloseInfFile
+SetupFindFirstLineA
+SetupFindNextLine
+SetupFindNextMatchLineA
+SetupGetLineByIndexA
+SetupGetFieldCount
+SetupGetStringFieldA
+SetupGetLineTextA
+SetupSetDirectoryIdA
+SetupOpenFileQueue
+SetupCloseFileQueue
+SetupQueueCopyA
+SetupCommitFileQueueA
+SetupInitDefaultQueueCallback
+SetupInitDefaultQueueCallbackEx
+SetupTermDefaultQueueCallback
+SetupDefaultQueueCallbackA
+SetupInstallFromInfSectionA
+SetupIterateCabinetA
+SetupGetInfInformationA
+SetupCopyOEMInfA
+SetupDiGetClassDevsA
+SetupDiEnumDeviceInfo
+SetupDiGetDeviceRegistryPropertyA
+SetupDiSetDeviceRegistryPropertyA
+SetupDiDestroyDeviceInfoList
+SetupDiGetDeviceInstanceIdA
+
+DLL WINTRUST.DLL
+WinVerifyTrust
+
+DLL IPHLPAPI.DLL
+GetAdaptersInfo
+
+DLL MFC42.DLL
+AfxGetModuleState
+AfxFindResourceHandle
+CWinApp_ctor
+CWinApp_dtor
+AfxWinMain
+CDialog_ctor
+CDialog_dtor
+CWnd_ctor
+CWnd_dtor
+CDialog_DoModal
+CDialog_OnInitDialog
+CDialog_OnOK
+CDialog_OnCancel
+DDX_Control
+CMenu_FromHandle
+CListBox_GetText
+CString_ctor
+CString_dtor
+CString_assign
+CString_LoadString
+operator_new
+operator_delete
+CWinApp_Enable3dControls
+DialogProc
+CWinApp_InitApplication
+CWinApp_ExitInstance
+CWnd_WindowProc
+ControlProc
+CDataExchange_Fail
+CPtrList_ctor
+CPtrList_dtor
+CSyncObject_ctor
+CSyncObject_dtor
+CString_from_text
+CString_copy
+CString_share
+CString_MakeLower
+CString_Find
+CString_Left
+CString_Mid
+CString_concat
+CTime_GetCurrentTime
+CTime_Format
+CWinApp_SetRegistryKey
+CWinApp_GetProfileInt
+AfxRegisterWndClass
+CWnd_CreateRect
+CWnd_CreateEx
+CWnd_Default
+CreationHook
+AttachedProc
+CDC_FromHandle
+CWnd_FromHandle
+CWnd_CenterWindow
+CRuntimeClass_CreateObject
+CWnd_SubclassWindow
+CWnd_ShowWindow
+CClientDC_ctor
+CClientDC_dtor
+CPaintDC_ctor
+CPaintDC_dtor
+CWinApp_Run
+CWinThread_PumpMessage
+CWinThread_PreTranslateMessage
+CWnd_PreTranslateMessage
+CWnd_SetWindowPos
+CWnd_MoveWindow
+CWinApp_OnIdle
+CWnd_base_dtor
+CWnd_UnsubclassWindow
+CWnd_DestroyWindow
+CWnd_Create
+CWnd_ModifyStyleEx
+CObList_ctor
+CPtrList_AddHead
+CPlex_Create
+CPlex_FreeDataChain
+CDC_ctor
+CDC_Attach
+CDC_Detach
+CDC_SetBkMode
+CGdiObject_FromHandle
+CGdiObject_Attach
+CGdiObject_DeleteObject
+CString_GetBuffer
+CString_ReleaseBuffer
+CString_append_char
+CString_prefix
+GraphicsRuntimeClass
+CreateCDC
+CreateTempDC
+CreateTempGDI
+CCommandLineInfo_ctor
+CCommandLineInfo_dtor
+CWinApp_ParseCommandLine
+CWnd_GetDlgItem
+CWnd_EnableWindow
+CWnd_SetWindowText
+CWnd_CheckDlgButton
+CWnd_CheckRadioButton
+CWnd_IsDlgButtonChecked
+DialogMap
+DialogExchange
+CCommandLineInfo_ParseParam
+DialogParentMap
+DialogOkCommand
+DialogCancelCommand
+DialogTargetMap
+DialogEndMap
+CWinApp_GetProfileString
+CSingleLock_ctor
+CSingleLock_Lock
+CSingleLock_Unlock
+CEvent_ctor
+CEvent_dtor
+EventWait
+EventRelease
+AfxBeginThread
+ThreadEntry
+DeleteCDC
+CDC_SelectFont
+CDC_SetBkColor
+CDC_SetTextColor
+AfxEnableControlContainer
+CWnd_Attach
+CWnd_Detach
+CWnd_SetFocus
+CWnd_GetStyle
+CWnd_GetWindowText
+CWnd_OnDestroy
+CCmdTarget_OnCmdMsg
+CButton_dtor
+CObject_IsKindOf
+CDC_TextOut
+CDC_SelectPen
+CDC_MoveTo
+CDC_LineTo
+CDC_SetTextAlign
+CWnd_GetRuntimeClass
+TargetClass
+ObjectClass
+CreateCWnd
+CObList_AddHead
+CObList_dtor
+CString_repeat
+CString_join
+CString_join_char
+CString_char_join
+CString_append
+CDC_DrawText
+CObList_RemoveAll
+CMemFile_ctor
+CMemFile_Detach
+CMemFile_dtor
+CFile_GetLength
+CArchive_ctor
+CArchive_Flush
+CArchive_Close
+CArchive_dtor
+CArchive_WriteString
+CString_Format
+CString_append_text
+CreateMenuObject
+TempMenuClass
+CreateTempMenu
+CreateGDI
+CreateObList
+AppClass
+ThreadClass
+DialogClass
+DCClass
+ClientDCClass
+PaintDCClass
+GdiClass
+PtrListClass
+ObListClass
+FileClass
+MemFileClass
+SyncObjectClass
+EventClass
+MenuClass
+CObArray_ctor
+CObArray_dtor
+CObArrayClass
+CreateCObArray
+DeleteCObArray
+AFX_CLASSINIT_ctor
+AfxInitExtensionModule
+CFile_ctor
+CFile_dtor
+CFile_Close
+CFile_Write
+CArchive_FillBuffer
+CArchive_ReadString
+DeleteFileException
+CRect_DeflateRect
+CObList_RemoveHead
+CWnd_GetCurrentMessage
+CObList_Find
+CObList_RemoveAt
+CDynLinkLibrary_ctor
+DynLinkClass
+CObArray_SetSize
+CObArray_SetAtGrow
+CDialog_EndDialog
+AfxTermExtensionModule
+CUIntArray_ctor
+CUIntArray_dtor
+CUIntArray_SetSize
+CUIntArrayClass
+DeleteCUIntArray
+CDialog_Create
+ModelessProc
+DialogOnCmdMsg
+CDC_dtor
+CWnd_GetDlgCtrlID
+CString_FindChar
+CDC_SelectObject
+CRect_NormalizeRect
+CDC_SaveDC
+CDC_RestoreDC
+CBrush_ctor
+BrushClass
+DeleteBrush
+CGdiObject_Detach
+CDC_SelectPalette
+CButton_OnChildNotify
+CWnd_OnChildNotify
+
+DLL STREAMCI.DLL
+StreamingDeviceClassInstaller
+StreamingDeviceSetup
+StreamingDeviceSetupA
+StreamingDeviceSetupW
 
 MODULE KERNEL
 CallReturn16
@@ -6855,6 +7572,7 @@ EscapeCommFunction
 FlushComm
 ExitWindowsExec
 InSendMessage
+GetSystemDebugState
 
 MODULE GDI
 SetBkColor
@@ -8038,6 +8756,14 @@ __non_rtti_object locator 8
 __badioinfo 36
 lc_time_c 512
 iostream 176
+ctype_locale 514
+?cin@@3Vistream_withassign@@A 92
+?cout@@3Vostream_withassign@@A 88
+?cerr@@3Vostream_withassign@@A 88
+?clog@@3Vostream_withassign@@A 88
+??_7istream_withassign@@6B@ 4
+??_7ostream_withassign@@6B@ 4
+standard_filebufs 352
 
 VARS DDRAW.DLL
 IsLostCache 4096
@@ -8055,3 +8781,43 @@ wide 7168
 
 VARS D3DRM.DLL
 seed 4
+frame_owner 8
+device_owner 8
+texture_defaults 8
+viewports 4
+viewport_callbacks 4
+attached_lights 4
+
+VARS MFC42.DLL
+state 8192
+CWnd_wndBottom 64
+CWnd_wndNoTopMost 64
+CWnd_wndTop 64
+CWnd_wndTopMost 64
+CDialog_messageMap 8
+CWnd_messageMap 8
+CButton_class 40
+CCmdTarget_class 40
+CObject_class 40
+CWnd_class 40
+CWinApp_class 40
+CWinThread_class 40
+CDialog_class 40
+CDC_class 40
+CClientDC_class 40
+CPaintDC_class 40
+CGdiObject_class 40
+CPtrList_class 40
+CObList_class 40
+CFile_class 40
+CMemFile_class 40
+CSyncObject_class 40
+CEvent_class 40
+CMenu_class 40
+CObArray_class 40
+DiskFileTables 336
+ArchiveExceptionTable 304
+CDynLinkLibrary_class 40
+DynLinkData 128
+CUIntArray_class 40
+CBrush_class 40

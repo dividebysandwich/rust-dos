@@ -27,8 +27,10 @@ pub enum Action {
     SettingsWindow,
     SaveStatesPage,
     PerformanceOverlay,
+    SoundOverlay,
     SoundVisualizer,
     Manuals,
+    HotkeyHelp,
     SaveState,
     LoadState,
     NextSlot,
@@ -58,12 +60,14 @@ pub enum Action {
 impl Action {
     /// Every action, in the order the configuration and the documentation
     /// list them.
-    pub const ALL: [Action; 29] = [
+    pub const ALL: [Action; 31] = [
         Action::SettingsWindow,
         Action::SaveStatesPage,
         Action::PerformanceOverlay,
+        Action::SoundOverlay,
         Action::SoundVisualizer,
         Action::Manuals,
+        Action::HotkeyHelp,
         Action::SaveState,
         Action::LoadState,
         Action::NextSlot,
@@ -96,8 +100,10 @@ impl Action {
             Action::SettingsWindow => "settings_window",
             Action::SaveStatesPage => "save_states_page",
             Action::PerformanceOverlay => "performance_overlay",
+            Action::SoundOverlay => "sound_overlay",
             Action::SoundVisualizer => "sound_visualizer",
             Action::Manuals => "manuals",
+            Action::HotkeyHelp => "hotkey_help",
             Action::SaveState => "save_state",
             Action::LoadState => "load_state",
             Action::NextSlot => "next_slot",
@@ -142,8 +148,10 @@ impl Action {
             Action::SettingsWindow => "Settings window",
             Action::SaveStatesPage => "Save states page",
             Action::PerformanceOverlay => "Performance overlay",
+            Action::SoundOverlay => "Sound overlay",
             Action::SoundVisualizer => "Sound visualizer",
             Action::Manuals => "Manuals",
+            Action::HotkeyHelp => "Hotkey list",
             Action::SaveState => "Save state",
             Action::LoadState => "Load state",
             Action::NextSlot => "Next slot",
@@ -190,6 +198,7 @@ impl Action {
                 | Action::CopyText
                 | Action::RecordAnimation
                 | Action::RecenterView
+                | Action::HotkeyHelp
         )
     }
 }
@@ -321,6 +330,16 @@ impl Key {
 
     pub fn name(self) -> &'static str {
         KEYS[self.0 as usize][0]
+    }
+
+    /// The shortest of the key's names, for where room is short:
+    /// `PrtSc` for PrintScreen, `PgUp` for PageUp.
+    pub fn short_name(self) -> &'static str {
+        KEYS[self.0 as usize]
+            .iter()
+            .copied()
+            .min_by_key(|n| n.len())
+            .unwrap_or("?")
     }
 
     /// Whether the key types a character or edits a line: bound without
@@ -527,8 +546,10 @@ const RUST_DOS: &[(Action, &str)] = &[
     (Action::SettingsWindow, "Ctrl+F12"),
     (Action::SaveStatesPage, "Ctrl+F9"),
     (Action::PerformanceOverlay, "Ctrl+Shift+F12"),
+    (Action::SoundOverlay, "Ctrl+Shift+A"),
     (Action::SoundVisualizer, "Ctrl+Shift+S"),
     (Action::Manuals, "Ctrl+Shift+M"),
+    (Action::HotkeyHelp, "Ctrl+Shift+H"),
     (Action::SaveState, "Ctrl+F1"),
     (Action::LoadState, "Ctrl+F2"),
     (Action::NextSlot, "Ctrl+F3"),
@@ -1138,9 +1159,13 @@ mod tests {
             "Home" if ctrl && shift => RecenterView,
             "D" if c && shift => Degauss,
             "S" if c && shift => SoundVisualizer,
+            // (Added with the key, after the checks were gone.)
+            "A" if c && shift => SoundOverlay,
             "F12" if c && shift => PerformanceOverlay,
             "F12" if c => SettingsWindow,
             "M" if c && shift => Manuals,
+            // (Added with the key, after the checks were gone.)
+            "H" if c && shift => HotkeyHelp,
             "C" if c && shift => CopyText,
             "V" if c && shift => PasteText,
             "F1" if c => SaveState,
@@ -1220,6 +1245,47 @@ mod tests {
                 profile.name()
             );
             assert_eq!(Profile::parse(profile.name()), Some(profile));
+        }
+    }
+
+    /// The hotkey list opens with Ctrl+Shift+H in every profile, a key
+    /// no other action of any profile has, so it can be named alike in
+    /// all of them. Ctrl+H stays without an action: Shift's fallback
+    /// (`Hotkeys::action`) would otherwise give Ctrl+Shift+H its action
+    /// in a profile that left hotkey_help without a key.
+    #[test]
+    fn every_profile_opens_the_hotkey_list_with_ctrl_shift_h() {
+        let h = Key::named("H").unwrap();
+        for profile in Profile::ALL {
+            let table = HotkeySettings {
+                profile,
+                ..Default::default()
+            }
+            .table();
+            let keys: Vec<Combo> = table.keys(Action::HotkeyHelp).collect();
+            assert_eq!(keys, [combo("Ctrl+Shift+H")], "{}", profile.name());
+            assert_eq!(
+                table.action(true, false, true, h),
+                Some(Action::HotkeyHelp),
+                "{}",
+                profile.name()
+            );
+            let others = [
+                (true, false, false),
+                (true, true, true),
+                (false, true, true),
+            ];
+            for (ctrl, alt, shift) in others {
+                assert_eq!(
+                    table.action(ctrl, alt, shift, h),
+                    None,
+                    "{} ctrl {} alt {} shift {}",
+                    profile.name(),
+                    ctrl,
+                    alt,
+                    shift
+                );
+            }
         }
     }
 

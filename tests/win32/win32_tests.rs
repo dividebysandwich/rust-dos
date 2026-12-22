@@ -552,7 +552,7 @@ fn without_the_built_in_windows_the_dos_stub_runs() {
     // A notice says why, and how to turn it on.
     let (title, detail) = cpu.bus.notices.last().expect("a notice");
     assert_eq!(title, "T.EXE is a Windows program");
-    assert_eq!(detail, "The built-in Windows is off: set win32=auto");
+    assert_eq!(detail, "The built-in Windows is off: set builtin_windows=auto");
 }
 
 /// The built-in Windows' system files are in `C:\WINDOWS\SYSTEM`.
@@ -560,10 +560,10 @@ fn windows_files_shown(cpu: &Cpu) -> bool {
     cpu.bus.disk.is_system_entry("C:\\WINDOWS\\SYSTEM\\KERNEL32.DLL")
 }
 
-/// On demand (`win32=auto`), the machine is plain DOS, with nothing of the
-/// built-in Windows in `C:\WINDOWS`, until DOS loads a Windows program;
-/// the built-in Windows then starts for it with a notice, and goes again
-/// once it has ended.
+/// On demand (`builtin_windows=auto`), the machine is plain DOS, with
+/// nothing of the built-in Windows in `C:\WINDOWS`, until DOS loads a
+/// Windows program; the built-in Windows then starts for it with a notice,
+/// and goes again once it has ended.
 #[test]
 fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it() {
     let mut cpu = Cpu::new(scratch("auto", &[("T.EXE", hello(BASE, false))]));
@@ -576,7 +576,7 @@ fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
     let starts = "The built-in Windows starts for T.EXE";
-    assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: win32=auto".to_string())]);
+    assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: builtin_windows=auto".to_string())]);
     // Its files are there while the program runs. The program is short,
     // so the check is made before each of its instructions.
     struct Seen(bool);
@@ -688,7 +688,7 @@ fn are_file_apis_ansi_follows_set_file_apis_to_oem_and_ansi() {
 /// for view 11, and ends with the camera's distance / 4096.
 fn td4_intro_camera(fixes: bool, track: u32, frames: u32) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32 {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -918,7 +918,7 @@ impl Default for Carma2Run {
 fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     let v = run.version;
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32Decrypted {
+    let Kind::Win32ProgramAfterDecrypt {
         program,
         size,
         code,
@@ -1244,7 +1244,7 @@ impl Default for Fa18Hat {
 /// with the test's result.
 fn fa18_hat_pressed(hat: Fa18Hat) -> bool {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32Decrypted {
+    let Kind::Win32ProgramAfterDecrypt {
         program,
         size,
         code,
@@ -1402,7 +1402,7 @@ struct StratFrame {
 /// (004E4780) found B pressed, for a frame's steps by any of them.
 fn stratosphere_presses(test: &str, fixes: bool, frames: &[StratFrame]) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32 {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -1699,7 +1699,7 @@ enum Descriptor {
 /// as the game's does when nothing is free.
 fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32 {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -1847,6 +1847,178 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// Run Fur Fighters' pool reset (53EF49) once, in a program made of the
+/// `fur-fighters-level-effects` fix's pieces at their RVAs in a file of
+/// the size the fix wants, with `game_fixes` at `fixes`. The effect list
+/// holds one node, whose clean-up function marks that it ran, or, without
+/// `node`, nothing. The reset's own work (56279F) marks that it ran, and
+/// the node's removal (564595) is ours: it runs the node's clean-up, takes
+/// the node off the list's head and counts it off. The program ends with
+/// bits for what happened: 1 the list's head is 0, 2 the clean-up ran,
+/// 4 the reset ran, 8 the clean-up ran before the reset (or not at all),
+/// 16 the list's count is 0.
+fn fur_fighters_pool_reset(fixes: bool, node: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("fur-fighters-level-effects").unwrap().kind
+    else {
+        panic!("fur-fighters-level-effects patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    // The node's clean-up, the reset's work, the call it makes after it,
+    // and the node's removal, as the fix's code calls them.
+    const CLEAN_UP: u32 = 0x2000;
+    const RESET: u32 = 0x16279F;
+    const AFTER: u32 = 0x162836;
+    const REMOVE: u32 = 0x164595;
+    const POOL_RESET: u32 = 0x13EF49;
+    // The list's count, head and free list, where the game keeps them,
+    // and our node and marks after them, all in the section's zeros.
+    const COUNT: u32 = 0x222960;
+    const FREE: u32 = 0x222968;
+    const HEAD: u32 = 0x22296C;
+    const NODE: u32 = 0x223000;
+    const CLEANED: u32 = 0x223100;
+    const WAS_RESET: u32 = 0x223104;
+    const LATE: u32 = 0x223108;
+    let va = |rva: u32| BASE + rva;
+    let at = |rva: u32| u64::from(va(rva));
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    if node {
+        a.mov(word_ptr(at(COUNT)), 1u32).unwrap();
+        a.mov(dword_ptr(at(NODE + 0x68)), va(CLEAN_UP)).unwrap();
+        a.mov(dword_ptr(at(HEAD)), va(NODE)).unwrap();
+    }
+    a.call(at(POOL_RESET)).unwrap();
+    let mut b = a.create_label();
+    let mut c = a.create_label();
+    let mut d = a.create_label();
+    let mut e = a.create_label();
+    let mut f = a.create_label();
+    a.xor(eax, eax).unwrap();
+    a.cmp(dword_ptr(at(HEAD)), 0).unwrap();
+    a.jne(b).unwrap();
+    a.or(eax, 1).unwrap();
+    a.set_label(&mut b).unwrap();
+    a.cmp(dword_ptr(at(CLEANED)), 0).unwrap();
+    a.je(c).unwrap();
+    a.or(eax, 2).unwrap();
+    a.set_label(&mut c).unwrap();
+    a.cmp(dword_ptr(at(WAS_RESET)), 0).unwrap();
+    a.je(d).unwrap();
+    a.or(eax, 4).unwrap();
+    a.set_label(&mut d).unwrap();
+    a.cmp(dword_ptr(at(LATE)), 0).unwrap();
+    a.jne(e).unwrap();
+    a.or(eax, 8).unwrap();
+    a.set_label(&mut e).unwrap();
+    a.cmp(word_ptr(at(COUNT)), 0).unwrap();
+    a.jne(f).unwrap();
+    a.or(eax, 16).unwrap();
+    a.set_label(&mut f).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble(u64::from(va(TEXT))).unwrap();
+
+    // The clean-up: mark that it ran, and whether the reset came first.
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut early = s.create_label();
+    s.mov(dword_ptr(at(CLEANED)), 1).unwrap();
+    s.cmp(dword_ptr(at(WAS_RESET)), 0).unwrap();
+    s.je(early).unwrap();
+    s.mov(dword_ptr(at(LATE)), 1).unwrap();
+    s.set_label(&mut early).unwrap();
+    s.ret().unwrap();
+    let clean_up = s.assemble(u64::from(va(CLEAN_UP))).unwrap();
+
+    let mut r = CodeAssembler::new(32).unwrap();
+    r.mov(dword_ptr(at(WAS_RESET)), 1).unwrap();
+    r.ret().unwrap();
+    let reset = r.assemble(u64::from(va(RESET))).unwrap();
+
+    // The removal of the node at [esp+4]: its clean-up with the node,
+    // then the head takes its next (+7Ch) and the count goes down.
+    let mut m = CodeAssembler::new(32).unwrap();
+    let mut none = m.create_label();
+    m.mov(ecx, dword_ptr(esp + 4)).unwrap();
+    m.mov(eax, dword_ptr(ecx + 0x68)).unwrap();
+    m.test(eax, eax).unwrap();
+    m.je(none).unwrap();
+    m.push(ecx).unwrap();
+    m.call(eax).unwrap();
+    m.pop(ecx).unwrap();
+    m.set_label(&mut none).unwrap();
+    m.mov(eax, dword_ptr(ecx + 0x7C)).unwrap();
+    m.mov(dword_ptr(at(HEAD)), eax).unwrap();
+    m.dec(word_ptr(at(COUNT))).unwrap();
+    m.mov(dword_ptr(at(FREE)), ecx).unwrap();
+    m.ret().unwrap();
+    let remove = m.assemble(u64::from(va(REMOVE))).unwrap();
+
+    let end = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+        .map(|b| b.at + b.bytes.len())
+        .max()
+        .unwrap() as u32;
+    let mut text = vec![0u8; (end - TEXT) as usize];
+    let put = |text: &mut Vec<u8>, rva: u32, bytes: &[u8]| {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(bytes);
+    };
+    put(&mut text, TEXT, &entry);
+    put(&mut text, CLEAN_UP, &clean_up);
+    put(&mut text, RESET, &reset);
+    put(&mut text, AFTER, &[0xC3]);
+    put(&mut text, REMOVE, &remove);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for p in pieces {
+        put(&mut text, p.at as u32, p.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        LATE + 0x100 - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("fur_fighters_pool_reset_{fixes}_{node}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn fur_fighters_pool_reset_empties_the_effect_list_first() {
+    // The game's reset leaves the front end's node on the list, over
+    // memory it has just freed; the fix removes it, with its clean-up,
+    // before the reset.
+    assert_eq!(fur_fighters_pool_reset(false, true), 4 | 8);
+    assert_eq!(fur_fighters_pool_reset(true, true), 1 | 2 | 4 | 8 | 16);
+    // An empty list, as after a level the game quit itself, stays so.
+    assert_eq!(fur_fighters_pool_reset(false, false), 1 | 4 | 8 | 16);
+    assert_eq!(fur_fighters_pool_reset(true, false), 1 | 4 | 8 | 16);
+}
+
 /// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
 /// length times 4) and 200 time units left, in a program made of the
 /// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
@@ -1855,7 +2027,7 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
 /// what the program printed.
 fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32 {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -3342,6 +3514,42 @@ fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
     assert!(stats.skipped > 40 * ms, "{stats:?}");
 }
 
+/// Maximum Pool waits for its next menu frame by peeking at messages,
+/// reading the active window and its minimized state, and reading the
+/// multimedia clock. These reads allow the idle proof to skip passes.
+/// Compare with the same loop run without skips.
+#[test]
+fn a_peek_message_loop_that_checks_the_active_window_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "GetActiveWindow", "IsIconic"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        let mut spin = a.create_label();
+        let mut fail = a.create_label();
+        let time = l.import(3);
+        a.call(time)?;
+        a.mov(ebx, eax)?;
+        a.set_label(&mut spin)?;
+        push_args(a, &[l.data as i32, 0, 0, 0, 1])?;
+        a.call(l.import(0))?;
+        a.call(l.import(1))?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.call(time)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.xor(eax, eax)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_active_window", image);
+    assert!(stats.skipped > 40 * ms, "{stats:?}");
+}
+
 /// The window Monster Truck Madness's setup waits for comes (#3197): a
 /// thread looks for a STATIC window with FindWindowA and PeekMessageA in
 /// every pass, as in the loop above, while the main thread sleeps 30 ms
@@ -3627,6 +3835,263 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
     });
     let (code, _) = run("attach_thread_input", image);
     assert_eq!(code, 0xFF);
+}
+
+/// A second thread of the program in front activates a window that the
+/// main thread's window owns, and it comes to the foreground. Its own
+/// unowned window, made visible after that, comes to the foreground too.
+/// Windows 98 SE does both in fixtures/probe-thread-msgbox (`msgbox.c`
+/// and `created.c`). F1 Championship Season 2000's setup opens its last
+/// message boxes so, and they waited for a click instead of Enter.
+#[test]
+fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "SetActiveWindow",
+        "DestroyWindow",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..6]), ("KERNEL32.DLL", &names[6..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const RESULT: u32 = 0x24;
+    const DONE: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const WS_VISIBLE: u32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, style, x, 0, 10, 10, owner,
+        // ...), into eax; `owner` is the main window or none.
+        let create =
+            |a: &mut CodeAssembler, style: u32, x: i32, owned: bool| -> Result<(), IcedError> {
+                a.push(0)?;
+                a.push(0)?;
+                a.push(0)?;
+                if owned {
+                    a.push(dword_ptr(l.at(MAIN)))?;
+                } else {
+                    a.push(0)?;
+                }
+                for value in [10, 10, 0, x] {
+                    a.push(value)?;
+                }
+                a.push(style as i32)?;
+                a.push(0)?;
+                a.push(l.at(CLASS) as i32)?;
+                a.push(0)?;
+                a.call(f("CreateWindowExA"))
+            };
+        // Sets `bit` in ebx when `f` returns what esi or `at` holds.
+        let check = |a: &mut CodeAssembler,
+                     name: &str,
+                     at: Option<u32>,
+                     bit: i32|
+         -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.call(f(name))?;
+            match at {
+                Some(at) => a.cmp(eax, dword_ptr(l.at(at)))?,
+                None => a.cmp(eax, esi)?,
+            }
+            a.jne(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        create(a, WS_POPUP | WS_VISIBLE, 0, false)?;
+        a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.xor(ebx, ebx)?;
+        // A hidden window the main window owns, activated.
+        create(a, WS_POPUP, 20, true)?;
+        a.mov(esi, eax)?;
+        a.push(esi)?;
+        a.call(f("SetActiveWindow"))?;
+        check(a, "GetForegroundWindow", None, 0x01)?;
+        check(a, "GetActiveWindow", None, 0x02)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        check(a, "GetForegroundWindow", Some(MAIN), 0x04)?;
+        // An unowned window of its own, made visible.
+        create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
+        a.mov(esi, eax)?;
+        check(a, "GetForegroundWindow", None, 0x08)?;
+        check(a, "GetActiveWindow", None, 0x10)?;
+        a.mov(dword_ptr(l.at(RESULT)), ebx)?;
+        a.mov(dword_ptr(l.at(DONE)), 1)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(idle)?;
+        // The main thread looks for messages until the thread is done.
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(DONE)), 0)?;
+        a.je(pump)?;
+        a.push(dword_ptr(l.at(RESULT)))?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("second_thread_foreground", image);
+    assert_eq!(
+        code, 0x1F,
+        "bits: owned in front and active, main back, unowned in front and active"
+    );
+}
+
+/// A second thread of the program in front ends a message box owned by
+/// the main thread's window, and then makes an unowned window visible:
+/// it stays behind the main window, active in the thread's queue. Windows
+/// 98 SE does so after such a box, and brings the window in front before
+/// it (fixtures/probe-thread-msgbox, `first.c`).
+#[test]
+fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "MessageBoxA",
+        "SetTimer",
+        "KillTimer",
+        "EndDialog",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..8]), ("KERNEL32.DLL", &names[8..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const RESULT: u32 = 0x24;
+    const DONE: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, x, 0,
+        // 10, 10, NULL, ...), into eax.
+        let create = |a: &mut CodeAssembler, x: i32| -> Result<(), IcedError> {
+            for value in [0, 0, 0, 0, 10, 10, 0, x, WS_POPUP | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(CLASS) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        create(a, 0)?;
+        a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        // The timer, after the box's own messages have run, ends the box.
+        let mut tick = a.create_label();
+        let mut boxed = a.create_label();
+        a.call(boxed)?;
+        a.set_label(&mut tick)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        a.push(1)?;
+        a.push(eax)?;
+        a.call(f("EndDialog"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut boxed)?;
+        // SetTimer(NULL, 0, 100, tick): the callback's address is on the
+        // stack, where the call above left it.
+        a.pop(eax)?;
+        a.push(eax)?;
+        a.push(100)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("SetTimer"))?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("MessageBoxA"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        a.xor(ebx, ebx)?;
+        create(a, 20)?;
+        a.mov(esi, eax)?;
+        let mut behind = a.create_label();
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, dword_ptr(l.at(MAIN)))?;
+        a.jne(behind)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut behind)?;
+        let mut active = a.create_label();
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        a.jne(active)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut active)?;
+        a.mov(dword_ptr(l.at(RESULT)), ebx)?;
+        a.mov(dword_ptr(l.at(DONE)), 1)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(idle)?;
+        // The main thread looks for messages until the thread is done.
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(DONE)), 0)?;
+        a.je(pump)?;
+        a.push(dword_ptr(l.at(RESULT)))?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("second_thread_behind_after_box", image);
+    assert_eq!(code, 3, "bits: main still in front, the unowned window active");
 }
 
 /// A thread sets a timer on a window of the main thread, which waits in
@@ -6578,6 +7043,946 @@ fn a_dos_program_windows_started_finds_share() {
     assert_eq!(code, 0x71);
 }
 
+/// A parent that starts the DOS program `line` with CreateProcessA and
+/// the creation flags `flags`, in the folder `directory` if given, and
+/// then, if `wait`, logs what Windows 98 SE gives before the program has
+/// run, waits for it and ends with a code that holds what it found;
+/// else ends at once, with 1 for CreateProcessA's TRUE.
+fn dos_child_parent(line: &str, flags: u32, directory: Option<&str>, wait: bool) -> Vec<u8> {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ResumeThread",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit codes at 0xA0 and 0xA4, the directory at 0xB0.
+    let mut data = line.as_bytes().to_vec();
+    assert!(data.len() < 0x40);
+    data.resize(0xF0, 0);
+    data[0x40] = 68;
+    if let Some(directory) = directory {
+        assert!(directory.len() < 0x40);
+        data[0xB0..0xB0 + directory.len()].copy_from_slice(directory.as_bytes());
+    }
+    program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.push(l.at(0x90) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(directory.map_or(0, |_| l.at(0xB0) as i32))?;
+        a.push(0)?;
+        a.push(flags as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateProcessA"))?;
+        if !wait {
+            a.push(eax)?;
+            a.call(f("ExitProcess"))?;
+            return a.int3();
+        }
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        a.mov(ebx, eax)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA4) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        // 1 for STILL_ACTIVE before the wait, 2 for ResumeThread's -1,
+        // the program's exit code in the high nibble.
+        a.xor(edx, edx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+        a.sete(dl)?;
+        a.cmp(ebx, -1)?;
+        a.sete(cl)?;
+        a.shl(cl, 1)?;
+        a.or(dl, cl)?;
+        a.mov(eax, dword_ptr(l.at(0xA4)))?;
+        a.shl(eax, 4)?;
+        a.or(eax, edx)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A Win32 program's DOS program runs beside it on Windows 98 SE: it
+/// hasn't run when CreateProcessA returns (its exit code is
+/// STILL_ACTIVE), CREATE_SUSPENDED doesn't hold it, and ResumeThread of
+/// its thread gives -1 (fixtures/probe-dos-child-suspended). The parent
+/// asks before it waits, as the program starts once the wait blocks;
+/// then it gets the program's exit code, 5. With and without
+/// CREATE_SUSPENDED | DETACHED_PROCESS, so 53h.
+#[test]
+fn a_dos_program_starts_after_its_caller_goes_on() {
+    for (test, flags) in [("dos_child_later", 0x20), ("dos_child_suspended", 0x2C)] {
+        let parent = dos_child_parent("C:\\MARK.COM X", flags, None, true);
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0x53, "flags {flags:X}");
+        assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+    }
+}
+
+/// The same for a DOS program on a CD whose drive has a speed
+/// (`cd_speed`): CreateProcessA takes the drive's time to read the file,
+/// and the program still hasn't run when it returns. The thread held for
+/// the drive left none that could run, so the DOS program ran to its end
+/// inside CreateProcessA.
+#[test]
+fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
+    let parent = dos_child_parent("D:\\MARK.COM X", 0x20, None, true);
+    let base = scratch("dos_child_slow_cd", &[("T.EXE", parent)]);
+    let dir = cdimage::scratch("dos_child_slow_cd");
+    let marker = win16::dos_folder_marker();
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("MARK.COM", &marker)]);
+    fs::write(dir.join("DISC.ISO"), image).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_disk_settings(rust_dos::diskio::DiskSettings {
+        cd_speed: rust_dos::diskio::CdSpeed::Rated(2),
+        ..Default::default()
+    });
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus
+        .mount_drive(3, &dir.join("DISC.ISO"), options, false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 3000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x53);
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+}
+
+/// What a Win32 program gets from the handles of its DOS program on
+/// Windows 98 SE (fixtures/probe-dos-child-suspended, `dosmore.c`). Before
+/// the program has run: ResumeThread gives -1 and leaves the last error,
+/// SuspendThread then gives 0 and ResumeThread 1 (cases N to P), and
+/// WaitForInputIdle with a timeout of 0 gives WAIT_TIMEOUT (W). After its
+/// end the thread's exit code is FFFFFFFFh (N to Z). TerminateProcess
+/// succeeds, and the process ends with the code it gives (X). Each check
+/// sets a bit of the exit code, so FFh. On main the program had ended
+/// inside CreateProcessA, so ResumeThread and SuspendThread failed with
+/// ERROR_INVALID_HANDLE, WaitForInputIdle and TerminateProcess failed,
+/// and the thread had the program's exit code.
+#[test]
+fn a_dos_programs_handles_before_it_runs() {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetExitCodeThread",
+        "ResumeThread",
+        "SuspendThread",
+        "TerminateProcess",
+        "SetLastError",
+        "GetLastError",
+        "ExitProcess",
+    ];
+    let user: &[&str] = &["WaitForInputIdle"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", user)];
+    // The command lines at 0 and 0x20, STARTUPINFO at 0x40,
+    // PROCESS_INFORMATION at 0x90 and 0xA0, an exit code at 0xB0.
+    let mut data = b"C:\\MARK.COM X".to_vec();
+    data.resize(0x20, 0);
+    data.extend_from_slice(b"C:\\MARK.COM Y");
+    data.resize(0xC0, 0);
+    data[0x40] = 68;
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let start = |a: &mut CodeAssembler, line: u32, info: u32| {
+            let (line, info) = (l.at(line) as i32, l.at(info) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, l.at(0x40) as i32, info])?;
+            a.call(f("CreateProcessA"))
+        };
+        // Sets bit `bit` of ebx if eax is `value`.
+        let check = |a: &mut CodeAssembler, value: i32, bit: u32| {
+            a.cmp(eax, value)?;
+            a.sete(cl)?;
+            a.movzx(ecx, cl)?;
+            a.shl(ecx, bit)?;
+            a.or(ebx, ecx)
+        };
+        a.xor(ebx, ebx)?;
+        start(a, 0, 0x90)?;
+        a.push(0x5EED)?;
+        a.call(f("SetLastError"))?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        check(a, -1, 0)?;
+        a.call(f("GetLastError"))?;
+        check(a, 0x5EED, 1)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("SuspendThread"))?;
+        check(a, 0, 2)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        check(a, 1, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(l.import(names.len()))?;
+        check(a, 0x102, 4)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xB0) as i32)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("GetExitCodeThread"))?;
+        a.mov(eax, dword_ptr(l.at(0xB0)))?;
+        check(a, -1, 5)?;
+        start(a, 0x20, 0xA0)?;
+        a.push(7)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("TerminateProcess"))?;
+        check(a, 1, 6)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xB0) as i32)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.mov(eax, dword_ptr(l.at(0xB0)))?;
+        check(a, 7, 7)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_handles", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xFF, "{:08b}", cpu.errorlevel);
+    // The program that was terminated never ran.
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+}
+
+/// How `dos_child_poller` looks for its DOS program's end.
+#[derive(Clone, Copy, Debug)]
+enum Poll {
+    /// GetExitCodeProcess and Sleep(0).
+    ExitCode,
+    /// WaitForSingleObject with a timeout of 0.
+    ZeroWaits,
+    /// PeekMessage, until the program's file is there.
+    Messages,
+    /// Nothing but whether the program's file is there.
+    File,
+    /// The same, while a second thread never blocks.
+    FileBesideThread,
+}
+
+/// A parent that starts the DOS program `line` with CreateProcessA,
+/// looks for its end without ever blocking (`how`), and ends with the
+/// program's exit code.
+fn dos_child_poller(line: &str, how: Poll) -> Vec<u8> {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "Sleep",
+        "ExitProcess",
+        "GetFileAttributesA",
+        "CreateThread",
+    ];
+    let user: &[&str] = &["PeekMessageA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", user)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit code at 0xA0, a MSG at 0xB0, the marker's name at 0xD0.
+    let mut data = line.as_bytes().to_vec();
+    assert!(data.len() < 0x40);
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\MARK.TXT\0");
+    program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        let mut busy = a.create_label();
+        let mut start = a.create_label();
+        // The call leaves the address of the loop behind it on the stack.
+        a.call(start)?;
+        a.set_label(&mut busy)?;
+        a.jmp(busy)?;
+        a.set_label(&mut start)?;
+        a.pop(ecx)?;
+        if matches!(how, Poll::FileBesideThread) {
+            a.push(l.at(0xA0) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(ecx)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("CreateThread"))?;
+        }
+        push_args(a, &[0, line, 0, 0, 0, 0, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut again = a.create_label();
+        let mut ended = a.create_label();
+        a.set_label(&mut again)?;
+        match how {
+            Poll::ZeroWaits => {
+                a.push(0)?;
+                a.push(dword_ptr(l.at(0x90)))?;
+                a.call(f("WaitForSingleObject"))?;
+                a.test(eax, eax)?;
+                a.je(ended)?;
+            }
+            Poll::ExitCode => {
+                a.push(l.at(0xA0) as i32)?;
+                a.push(dword_ptr(l.at(0x90)))?;
+                a.call(f("GetExitCodeProcess"))?;
+                a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+                a.jne(ended)?;
+                a.push(0)?;
+                a.call(f("Sleep"))?;
+            }
+            Poll::Messages | Poll::File | Poll::FileBesideThread => {
+                if matches!(how, Poll::Messages) {
+                    push_args(a, &[l.at(0xB0) as i32, 0, 0, 0, 1])?;
+                    a.call(l.import(names.len()))?;
+                }
+                a.push(l.at(0xD0) as i32)?;
+                a.call(f("GetFileAttributesA"))?;
+                a.cmp(eax, -1)?;
+                a.jne(ended)?;
+            }
+        }
+        a.jmp(again)?;
+        a.set_label(&mut ended)?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A parent that never blocks sees its DOS program run and end, as on
+/// Windows 98 SE, where the program runs beside it
+/// (fixtures/probe-dos-child-suspended, `dospoll.c`, cases I to M). Here
+/// the program starts a second after CreateProcessA whatever the parent's
+/// threads do. Where it started only once they all waited, the parent
+/// looked for it for ever.
+#[test]
+fn a_dos_program_whose_caller_never_blocks_runs_and_ends() {
+    for (test, how) in [
+        ("dos_child_polled", Poll::ExitCode),
+        ("dos_child_zero_waits", Poll::ZeroWaits),
+        ("dos_child_peeked", Poll::Messages),
+        ("dos_child_file", Poll::File),
+        ("dos_child_busy_thread", Poll::FileBesideThread),
+    ] {
+        let parent = dos_child_poller("C:\\MARK.COM Z", how);
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        // A slow machine has fewer of the looks to run in the second.
+        cpu.bus.set_cycles_per_ms(2_000);
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        let start = cpu.bus.clock.now_micros();
+        assert!(run_to_exit(&mut cpu, 3000), "{test}: {}", printed(&cpu));
+        let took = cpu.bus.clock.now_micros() - start;
+        assert!((1_000_000..2_000_000).contains(&took), "{test}: {took} us");
+        assert_eq!(cpu.errorlevel, 5, "{test}");
+        assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" Z", "{test}");
+    }
+}
+
+/// Right after CreateProcessA a DOS program runs for GetExitCodeProcess
+/// and for a wait of 0 ms after it, and hasn't made its file, as on
+/// Windows 98 SE (fixtures/probe-dos-child-suspended, `dospoll.c`, cases
+/// G and H): looking at it doesn't run it to its end.
+#[test]
+fn a_dos_program_still_runs_at_the_first_looks() {
+    for (test, flags) in [("dos_child_looks", 0x20), ("dos_child_looks_2c", 0x2C)] {
+        let names: &[&str] = &[
+            "CreateProcessA",
+            "WaitForSingleObject",
+            "GetExitCodeProcess",
+            "ExitProcess",
+            "GetFileAttributesA",
+        ];
+        let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+        let mut data = b"C:\\MARK.COM X\0".to_vec();
+        data.resize(0xD0, 0);
+        data[0x40] = 68;
+        data.extend_from_slice(b"C:\\MARK.TXT\0");
+        let parent = program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+            push_args(a, &[0, line, 0, 0, 0, flags, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.push(0)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.mov(ebx, eax)?;
+            a.push(l.at(0xD0) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            // 1 for STILL_ACTIVE, 2 for the wait's time out, 4 for no file.
+            a.xor(edx, edx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+            a.sete(dl)?;
+            a.xor(ecx, ecx)?;
+            a.cmp(ebx, 0x102)?;
+            a.sete(cl)?;
+            a.lea(edx, dword_ptr(edx + ecx * 2))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.sete(cl)?;
+            a.lea(edx, dword_ptr(edx + ecx * 4))?;
+            a.push(edx)?;
+            a.call(f("ExitProcess"))?;
+            a.int3()
+        });
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 7, "{test}");
+    }
+}
+
+/// A DOS program and the Win32 program that started it take turns, as on
+/// Windows 98 SE, where each ran beside the other
+/// (fixtures/probe-dos-child-suspended, `dosturn.c`, cases T and S). The
+/// DOS program makes A.TXT, waits 18 timer ticks and makes B.TXT. The
+/// parent never blocks: it looks for A.TXT, then finds B.TXT not there
+/// yet (bit 0), waits for the program and finds B.TXT (bit 1), and adds
+/// the program's exit code, 5, in the high nibble: 53h. Where the DOS
+/// program ran to its end once it started, the parent found both files
+/// at its first look that found A.TXT.
+#[test]
+fn a_dos_program_takes_turns_with_its_caller() {
+    let child = vec![
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x36, 0x01, 0xCD, 0x21, // create A.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0xA1, 0x6C, 0x00, 0x83, 0xC0, 0x12, // ax = ticks + 18
+        0x26, 0x3B, 0x06, 0x6C, 0x00, 0x77, 0xF9, // wait: until the ticks reach it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x3F, 0x01, 0xCD, 0x21, // create B.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x05, 0x4C, 0xCD, 0x21, // mov ax,4C05h; int 21h
+        b'C', b':', b'\\', b'A', b'.', b'T', b'X', b'T', 0, // at 136h
+        b'C', b':', b'\\', b'B', b'.', b'T', b'X', b'T', 0, // at 13Fh
+    ];
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetFileAttributesA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit code at 0xA0, the files' names at 0xD0 and 0xE0.
+    let mut data = b"C:\\TURN.COM\0".to_vec();
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\A.TXT\0");
+    data.resize(0xE0, 0);
+    data.extend_from_slice(b"C:\\B.TXT\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut look = a.create_label();
+        a.set_label(&mut look)?;
+        a.push(l.at(0xD0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.cmp(eax, -1)?;
+        a.je(look)?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(eax, -1)?;
+        a.sete(bl)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.xor(ecx, ecx)?;
+        a.cmp(eax, -1)?;
+        a.setne(cl)?;
+        a.lea(ebx, dword_ptr(ebx + ecx * 2))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.mov(eax, dword_ptr(l.at(0xA0)))?;
+        a.shl(eax, 4)?;
+        a.or(eax, ebx)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_turns", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("TURN.COM"), child).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_cycles_per_ms(2_000);
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 5000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x53, "{:X}", cpu.errorlevel);
+}
+
+/// A DOS program that waits for the Win32 program that started it: it
+/// looks for GO.TXT with INT 21h AH=4Eh until it is there and ends with
+/// 2Ah, or after 5 s with 1. The parent makes GO.TXT 1.5 s after
+/// CreateProcessA, half a second after the program started, in a loop of
+/// GetTickCount that never blocks, and waits for the program. On Windows
+/// 98 SE the program ends soon after the file is made (`dosturn.c`, case
+/// W). Where the DOS program ran to its end once it started, it gave up.
+#[test]
+fn a_dos_program_waits_for_the_program_that_started_it() {
+    let child = vec![
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0x8B, 0x3E, 0x6C, 0x00, 0x83, 0xC7, 0x5B, // di = ticks + 91
+        0xB4, 0x4E, 0x31, 0xC9, 0xBA, 0x29, 0x01, 0xCD, 0x21, // again: find GO.TXT
+        0x73, 0x0C, // jnc found
+        0x26, 0x3B, 0x3E, 0x6C, 0x00, 0x77, 0xEE, // until 5 s have passed
+        0xB8, 0x01, 0x4C, 0xCD, 0x21, // mov ax,4C01h; int 21h
+        0xB8, 0x2A, 0x4C, 0xCD, 0x21, // found: mov ax,4C2Ah; int 21h
+        b'C', b':', b'\\', b'G', b'O', b'.', b'T', b'X', b'T', 0, // at 129h
+    ];
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetTickCount",
+        "CreateFileA",
+        "CloseHandle",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"C:\\WAIT.COM\0".to_vec();
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\GO.TXT\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.call(f("GetTickCount"))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 1500)?;
+        a.jb(spin)?;
+        push_args(a, &[l.at(0xD0) as i32, 0x4000_0000, 0, 0, 2, 0x80, 0])?;
+        a.call(f("CreateFileA"))?;
+        a.push(eax)?;
+        a.call(f("CloseHandle"))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_waits", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("WAIT.COM"), child).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_cycles_per_ms(2_000);
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 5000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x2A, "{:X}", cpu.errorlevel);
+}
+
+/// A batch file that deletes the program that started it, in a loop that
+/// ends once the file is gone, ends soon after the program on Windows 98
+/// SE (fixtures/probe-dos-child-suspended, `dosself.c`). The setups of
+/// Metal Gear Solid and Crimson Skies end so. The program is busy for
+/// half a second here before it ends. Where the batch file ran inside
+/// CreateProcessA, DEL failed for ever, as the program still ran.
+#[test]
+fn a_batch_file_deletes_the_program_that_started_it() {
+    for (test, busy) in [("dos_child_deletes", 0), ("dos_child_deletes_busy", 500)] {
+        let names: &[&str] = &["CreateProcessA", "GetTickCount", "ExitProcess"];
+        let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+        let mut data = b"C:\\D.BAT\0".to_vec();
+        data.resize(0xD0, 0);
+        data[0x40] = 68;
+        let parent = program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x2C, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.call(f("GetTickCount"))?;
+            a.mov(ebx, eax)?;
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.call(f("GetTickCount"))?;
+            a.sub(eax, ebx)?;
+            a.cmp(eax, busy)?;
+            a.jb(again)?;
+            a.push(0)?;
+            a.call(f("ExitProcess"))?;
+            a.int3()
+        });
+        let batch = b"@echo off\r\n:again\r\n@del \"C:\\T.EXE\"\r\n\
+            @if exist \"C:\\T.EXE\" goto again\r\n@echo gone>C:\\DONE.TXT\r\n";
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("D.BAT"), batch).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 3000), "{test}: {}", printed(&cpu));
+        assert!(base.join("DONE.TXT").exists(), "{test}");
+        assert!(!base.join("T.EXE").exists(), "{test}");
+    }
+}
+
+/// TerminateProcess of a DOS program that runs: on Windows 98 SE it gives
+/// TRUE, the process's exit code is the code given, whole, at once, the
+/// program stops, and its file opens with no sharing afterwards; a second
+/// call gives TRUE and keeps the code (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB, AE to AG). Here the process is signaled at once.
+/// TO.COM makes A.TXT, opens C.TXT and keeps it open, waits 18 timer
+/// ticks and makes B.TXT. The parent waits for A.TXT without blocking,
+/// calls TerminateProcess with 12345h and ends with a bit for each of: a
+/// wait of 0 ms signaled (bit 0), the exit code 12345h (bit 1), no B.TXT
+/// 2 s later (bit 2), C.TXT opened with no sharing (bit 3), TRUE from
+/// TerminateProcess (bit 4), D.TXT from a second batch file, TWO.BAT,
+/// started after (bit 5), and TRUE from a second TerminateProcess, with
+/// 777h, which leaves the code (bit 6). TO.BAT runs TO.COM in COMMAND.COM,
+/// which stops with it here, and TWO.BAT's COMMAND.COM, at the same place,
+/// starts afresh; what 98 SE does with a batch file's process isn't
+/// probed (#4527). Where TerminateProcess found only programs that wait to
+/// start, it failed and TO.COM ran to its end.
+#[test]
+fn terminateprocess_stops_a_dos_program_that_runs() {
+    let child = vec![
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x3F, 0x01, 0xCD, 0x21, // create A.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x51, 0x01, 0xCD, 0x21, // create C.TXT
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0xA1, 0x6C, 0x00, 0x83, 0xC0, 0x12, // ax = ticks + 18
+        0x26, 0x3B, 0x06, 0x6C, 0x00, 0x77, 0xF9, // wait: until the ticks reach it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x48, 0x01, 0xCD, 0x21, // create B.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x03, 0x4C, 0xCD, 0x21, // mov ax,4C03h; int 21h
+        b'C', b':', b'\\', b'A', b'.', b'T', b'X', b'T', 0, // at 13Fh
+        b'C', b':', b'\\', b'B', b'.', b'T', b'X', b'T', 0, // at 148h
+        b'C', b':', b'\\', b'C', b'.', b'T', b'X', b'T', 0, // at 151h
+    ];
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "GetFileAttributesA",
+        "TerminateProcess",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "Sleep",
+        "CreateFileA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    for (test, line) in [
+        ("dos_child_terminated", "C:\\TO.COM"),
+        ("dos_child_terminated_bat", "C:\\TO.BAT"),
+    ] {
+        // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at
+        // 0x90, the exit code at 0xA0, the files' names at 0xD0, 0xE0 and
+        // 0xF0.
+        let mut data = line.as_bytes().to_vec();
+        data.resize(0xD0, 0);
+        data[0x40] = 68;
+        for name in [
+            "C:\\A.TXT",
+            "C:\\B.TXT",
+            "C:\\C.TXT",
+            "C:\\TWO.BAT",
+            "C:\\D.TXT",
+        ] {
+            data.extend_from_slice(name.as_bytes());
+            data.resize(data.len().next_multiple_of(0x10), 0);
+        }
+        let parent = program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            let mut look = a.create_label();
+            a.set_label(&mut look)?;
+            a.push(l.at(0xD0) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.cmp(eax, -1)?;
+            a.je(look)?;
+            a.push(0x12345)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("TerminateProcess"))?;
+            a.mov(esi, eax)?;
+            a.xor(edi, edi)?;
+            a.push(0)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.xor(ecx, ecx)?;
+            a.test(eax, eax)?;
+            a.sete(cl)?;
+            a.or(edi, ecx)?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x12345)?;
+            a.sete(cl)?;
+            a.shl(ecx, 1)?;
+            a.or(edi, ecx)?;
+            a.push(2000)?;
+            a.call(f("Sleep"))?;
+            a.push(l.at(0xE0) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.sete(cl)?;
+            a.shl(ecx, 2)?;
+            a.or(edi, ecx)?;
+            // GENERIC_READ | GENERIC_WRITE, no sharing, OPEN_EXISTING.
+            push_args(
+                a,
+                &[l.at(0xF0) as i32, 0xC000_0000u32 as i32, 0, 0, 3, 0x80, 0],
+            )?;
+            a.call(f("CreateFileA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.setne(cl)?;
+            a.shl(ecx, 3)?;
+            a.or(edi, ecx)?;
+            a.xor(ecx, ecx)?;
+            a.cmp(esi, 1)?;
+            a.sete(cl)?;
+            a.shl(ecx, 4)?;
+            a.or(edi, ecx)?;
+            // A second TerminateProcess gives TRUE and keeps the exit code
+            // (bit 6).
+            a.push(0x777)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("TerminateProcess"))?;
+            a.mov(ebx, eax)?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x12345)?;
+            a.sete(cl)?;
+            a.and(ecx, ebx)?;
+            a.shl(ecx, 6)?;
+            a.or(edi, ecx)?;
+            // A batch file started next runs from its start (bit 5).
+            let two = l.at(0x100) as i32;
+            push_args(a, &[0, two, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.push(-1)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.push(l.at(0x110) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.setne(cl)?;
+            a.shl(ecx, 5)?;
+            a.or(edi, ecx)?;
+            a.push(edi)?;
+            a.call(f("ExitProcess"))?;
+            a.int3()
+        });
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("TO.COM"), &child).unwrap();
+        fs::write(base.join("TO.BAT"), b"@C:\\TO.COM\r\n").unwrap();
+        fs::write(base.join("TWO.BAT"), b"@echo two>C:\\D.TXT\r\n").unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.bus.set_cycles_per_ms(2_000);
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 5000), "{test}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0x7F, "{test}: {:X}", cpu.errorlevel);
+        assert!(!base.join("B.TXT").exists(), "{test}");
+    }
+}
+
+/// A DOS program that runs when the session's last Windows program ends,
+/// its creator, goes on to its end, as it does on Windows 98 SE when its
+/// creator ends (`dosend.c`, case AD), and still runs under Windows there:
+/// INT 2Fh AX=1600h gives 98 SE's 0A04h, which OUT.COM writes into A.TXT. It then
+/// waits 18 timer ticks and makes B.TXT. The parent ends with 4 once
+/// A.TXT is there, and the session ends after OUT.COM with that code
+/// (#4169).
+#[test]
+fn a_dos_program_outlives_the_last_windows_program() {
+    let child = vec![
+        0xB8, 0x00, 0x16, 0xCD, 0x2F, // mov ax,1600h; int 2Fh
+        0xA3, 0x5A, 0x01, // mov [15Ah],ax
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x48, 0x01, 0xCD, 0x21, // create A.TXT
+        0x89, 0xC3, 0xB4, 0x40, 0xB9, 0x02, 0x00, // mov bx,ax; ah=40h; cx=2
+        0xBA, 0x5A, 0x01, 0xCD, 0x21, // dx=15Ah: write AX
+        0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0xA1, 0x6C, 0x00, 0x83, 0xC0, 0x12, // ax = ticks + 18
+        0x26, 0x3B, 0x06, 0x6C, 0x00, 0x77, 0xF9, // wait: until the ticks reach it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x51, 0x01, 0xCD, 0x21, // create B.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x00, 0x4C, 0xCD, 0x21, // mov ax,4C00h; int 21h
+        b'C', b':', b'\\', b'A', b'.', b'T', b'X', b'T', 0, // at 148h
+        b'C', b':', b'\\', b'B', b'.', b'T', b'X', b'T', 0, // at 151h
+        0, 0, // AX, at 15Ah
+    ];
+    let names: &[&str] = &["CreateProcessA", "GetFileAttributesA", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"C:\\OUT.COM\0".to_vec();
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\A.TXT\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut look = a.create_label();
+        a.set_label(&mut look)?;
+        a.push(l.at(0xD0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.cmp(eax, -1)?;
+        a.je(look)?;
+        a.push(4)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_outlives", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("OUT.COM"), child).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_cycles_per_ms(2_000);
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 5000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 4);
+    assert_eq!(fs::read(base.join("A.TXT")).unwrap(), [0x04, 0x0A]);
+    assert!(base.join("B.TXT").exists());
+}
+
+/// DOS programs the session's last process started and didn't wait for
+/// run once it has ended, in the order and the folders they were given,
+/// and then the session ends with the process's exit code. Crimson
+/// Skies' setup ends so. The second one adds the environment it was given
+/// to the file the first one wrote. DOS's own folder is the same
+/// afterwards.
+#[test]
+fn dos_programs_run_after_the_last_process_ends() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["CreateProcessA", "ExitProcess"])];
+    // The command lines, the folder, STARTUPINFO at 0x40,
+    // PROCESS_INFORMATION at 0x90 and the environment at 0xA0.
+    let mut data = b"C:\\MARK.COM Y\0".to_vec();
+    data.resize(0x18, 0);
+    data.extend_from_slice(b"C:\\ENV.COM\0");
+    data.resize(0x30, 0);
+    data.extend_from_slice(b"C:\\SUB\0");
+    data.resize(0xA0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"MARK=given\0\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let at = |offset: u32| l.at(offset) as i32;
+        for line in [0, 0x18] {
+            let (folder, startup, info) = (at(0x30), at(0x40), at(0x90));
+            push_args(a, &[0, at(line), 0, 0, 0, 0x2C, at(0xA0), folder, startup, info])?;
+            a.call(l.import(0))?;
+        }
+        a.push(3)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_after_last", &[("T.EXE", parent)]);
+    fs::create_dir_all(base.join("SUB")).unwrap();
+    fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+    let mut env = vec![
+        0xB8, 0x02, 0x3D, // mov ax,3D02h
+        0xBA, 0x29, 0x01, // mov dx,name
+        0xCD, 0x21, // int 21h
+        0x72, 0x1D, // jc end
+        0x89, 0xC3, // mov bx,ax
+        0xB8, 0x02, 0x42, // mov ax,4202h
+        0x31, 0xC9, // xor cx,cx
+        0x31, 0xD2, // xor dx,dx
+        0xCD, 0x21, // int 21h
+        0x8E, 0x1E, 0x2C, 0x00, // mov ds,[2Ch]
+        0xB4, 0x40, // mov ah,40h
+        0xB9, 0x0A, 0x00, // mov cx,10
+        0x31, 0xD2, // xor dx,dx
+        0xCD, 0x21, // int 21h
+        0xB8, 0x00, 0x4C, // mov ax,4C00h
+        0xCD, 0x21, // int 21h
+        0xCD, 0x20, // end: int 20h
+    ];
+    env.extend(b"MARK.TXT\0");
+    fs::write(base.join("ENV.COM"), env).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 3);
+    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YMARK=given");
+    let (drive, dirs) = cpu.bus.disk.current_directories();
+    assert_eq!(drive, 2);
+    assert!(dirs.iter().any(|(d, dir)| *d == 2 && dir.is_empty()), "{dirs:?}");
+}
+
 /// CreateProcessA of a batch file: Windows 98 runs it with COMMAND.COM
 /// /C in a DOS box, and the programs it starts see its arguments. The
 /// batch file starts the DOS program D.COM with its first argument,
@@ -7259,6 +8664,48 @@ fn a_dos_program_gets_the_dpmi_memory_its_pif_allows_past_the_machines() {
     let mut expected = ((SIZE - 0x3000) ^ 0x5A5A_5A5A).to_le_bytes().to_vec();
     expected.extend_from_slice(&[0; 4]);
     assert_eq!(written.unwrap(), expected);
+}
+
+/// The same for a DOS program whose creator ends at once and was the last
+/// Windows program, as Redguard's launcher is: the DOS program still runs
+/// in the DOS machine its PIF describes, also from a save state made
+/// while only it is left. Run after the session, from the DOS prompt, it
+/// got no virtual memory.
+#[test]
+fn a_dos_program_keeps_its_pifs_dpmi_memory_once_its_creator_ended() {
+    const SIZE: u32 = 0x180_0000;
+    let mut pif = win16::pif("VM.COM", "C:\\GAME", "", "");
+    // The Windows 95 record's DPMI memory, at 1A8h in its data.
+    pif[0x21B + 0x1A8..0x21B + 0x1AA].copy_from_slice(&0x8000u16.to_le_bytes());
+    let parent = dos_child_parent("C:\\GAME\\VM.PIF", 0x20, None, false);
+    let base = scratch("dos_dpmi_creator_ended", &[("T.EXE", parent)]);
+    fs::create_dir_all(base.join("GAME")).unwrap();
+    fs::write(base.join("GAME/VM.PIF"), pif).unwrap();
+    fs::write(base.join("GAME/VM.COM"), dpmi_block_filler(SIZE)).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let alone = |cpu: &Cpu| {
+        let now = rust_dos::win32::snapshot::snapshot(cpu);
+        now.active && now.processes.is_empty()
+    };
+    for _ in 0..400 {
+        if alone(&cpu) {
+            break;
+        }
+        cpu.bus.start_batch(cpu.bus.clock.icount + 10_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert!(alone(&cpu), "{}", printed(&cpu));
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1);
+    let mut expected = ((SIZE - 0x3000) ^ 0x5A5A_5A5A).to_le_bytes().to_vec();
+    expected.extend_from_slice(&[0; 4]);
+    assert_eq!(fs::read(base.join("GAME/VM.BIN")).unwrap(), expected);
 }
 
 /// With its PIF's DPMI memory on Auto, a DOS program gets the memory
@@ -8513,6 +9960,119 @@ fn a_timer_interrupt_in_level_0_code_returns_to_it() {
     }
 }
 
+/// Windows 98 SE accepts the current process ID and ignores a false
+/// callback result. See tests/win32/data/enumerate-loaded-modules.
+#[test]
+fn enumerate_loaded_modules_visits_the_program_even_after_a_false_return() {
+    let imports: &[(&str, &[&str])] = &[
+        ("IMAGEHLP.DLL", &["EnumerateLoadedModules"]),
+        (
+            "KERNEL32.DLL",
+            &[
+                "ExitProcess",
+                "GetLastError",
+                "GetCurrentProcessId",
+                "GetCurrentProcess",
+                "SetLastError",
+                "GetModuleHandleA",
+                "GetProcAddress",
+            ],
+        ),
+    ];
+    let mut data = vec![0; 8];
+    data.extend_from_slice(b"IMAGEHLP.DLL\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut after = a.create_label();
+        let mut wrong = a.create_label();
+        a.call(after)?;
+        // The callback checks its context and records the executable.
+        a.cmp(dword_ptr(esp + 16), 42)?;
+        a.jne(wrong)?;
+        // Match every reported base and PE SizeOfImage.
+        a.push(dword_ptr(esp + 4))?;
+        a.call(l.import(6))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.cmp(eax, dword_ptr(esp + 8))?;
+        a.jne(wrong)?;
+        a.mov(ecx, dword_ptr(eax + 0x3c))?;
+        a.mov(edx, dword_ptr(eax + ecx + 0x50))?;
+        a.cmp(edx, dword_ptr(esp + 12))?;
+        a.jne(wrong)?;
+        a.inc(dword_ptr(l.at(0)))?;
+        a.cmp(dword_ptr(esp + 8), BASE as i32)?;
+        let mut done = a.create_label();
+        a.jne(done)?;
+        // No dynamic modules here. The executable precedes imports.
+        a.cmp(dword_ptr(l.at(0)), 1)?;
+        a.jne(wrong)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.cmp(dword_ptr(eax), i32::from_le_bytes(*b"T.EX"))?;
+        a.jne(wrong)?;
+        a.cmp(word_ptr(eax + 4), b'E' as i32)?;
+        a.jne(wrong)?;
+        a.inc(dword_ptr(l.at(4)))?;
+        a.set_label(&mut done)?;
+        a.push(54321)?;
+        a.call(l.import(5))?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut after)?;
+        a.pop(esi)?;
+        // The name and ordinal 4 must resolve to the same entry.
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(6))?;
+        a.push(4)?;
+        a.push(eax)?;
+        a.call(l.import(7))?;
+        a.cmp(eax, l.import(0))?;
+        a.jne(wrong)?;
+        for source in [Some(4), None, Some(3)] {
+            let pseudo = source == Some(4);
+            a.push(12345)?;
+            a.call(l.import(5))?;
+            a.mov(dword_ptr(l.at(0)), 0)?;
+            a.mov(dword_ptr(l.at(4)), 0)?;
+            a.push(42)?;
+            a.push(esi)?;
+            if let Some(index) = source {
+                a.call(l.import(index))?;
+                a.push(eax)?;
+            } else {
+                a.push(0)?;
+            }
+            a.call(l.import(0))?;
+            a.cmp(eax, 1)?;
+            a.jne(wrong)?;
+            a.call(l.import(2))?;
+            a.cmp(eax, if pseudo { 87 } else { 0 })?;
+            a.jne(wrong)?;
+            a.cmp(dword_ptr(l.at(4)), if pseudo { 0 } else { 1 })?;
+            a.jne(wrong)?;
+            a.cmp(dword_ptr(l.at(0)), 0)?;
+            if pseudo {
+                a.jne(wrong)?;
+            } else {
+                a.cmp(dword_ptr(l.at(0)), 3)?;
+                a.jb(wrong)?;
+            }
+        }
+        a.push(42)?;
+        a.call(l.import(1))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(1))
+    });
+    let mut cpu = Cpu::new(scratch("enumloaded", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 42, "{}", printed(&cpu));
+}
+
 /// What a debugger sees of a program whose main thread spins while a
 /// second thread waits for an event and a third was made suspended.
 #[test]
@@ -8753,6 +10313,69 @@ fn a_program_reads_and_writes_the_registry() {
     assert!(saved.contains(test), "{}", saved);
     let pre = "[HKEY_USERS\\.Default\\Software\\Pre]\r\n\"P\"=dword:00000007\r\n";
     assert!(saved.contains(pre), "{}", saved);
+}
+
+/// On a fresh drive with no `REGISTRY.REG`, a guest can open
+/// `HKLM\Software\Microsoft\Windows\CurrentVersion\Fonts` with
+/// `RegOpenKeyExA(..., KEY_SET_VALUE)` (not `RegCreateKeyExA`), write a
+/// `REG_SZ` font value, and have it persist to `REGISTRY.REG`.
+#[test]
+fn a_program_opens_and_writes_the_seeded_fonts_key() {
+    const HKEY_LOCAL_MACHINE: i32 = 0x8000_0002u32 as i32;
+    const KEY_SET_VALUE: i32 = 0x0002;
+    const REG_SZ: i32 = 1;
+    let names: &[&str] = &["RegOpenKeyExA", "RegSetValueExA", "RegCloseKey"];
+    let imports: &[(&str, &[&str])] = &[("ADVAPI32.DLL", names)];
+    let mut data = b"Software\\Microsoft\\Windows\\CurrentVersion\\Fonts\0".to_vec();
+    data.resize(0x40, 0);
+    data.extend(b"Test Font (TrueType)\0");
+    data.resize(0x60, 0);
+    data.extend(b"TESTFONT.TTF\0");
+    data.resize(0x80, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let bit = |a: &mut CodeAssembler, n: u32| -> Result<(), IcedError> {
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, n)?;
+            a.or(ebx, eax)
+        };
+        a.xor(ebx, ebx)?;
+        a.push(l.at(0x78) as i32)?;
+        a.push(KEY_SET_VALUE)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.push(HKEY_LOCAL_MACHINE)?;
+        a.call(f("RegOpenKeyExA"))?;
+        a.test(eax, eax)?;
+        bit(a, 0)?;
+        a.push(13)?; // "TESTFONT.TTF\0"
+        a.push(l.at(0x60) as i32)?;
+        a.push(REG_SZ)?;
+        a.push(0)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(dword_ptr(l.at(0x78)))?;
+        a.call(f("RegSetValueExA"))?;
+        a.test(eax, eax)?;
+        bit(a, 1)?;
+        a.push(dword_ptr(l.at(0x78)))?;
+        a.call(f("RegCloseKey"))?;
+        a.test(eax, eax)?;
+        bit(a, 2)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = scratch("registry_fonts_key", &[("T.EXE", exe)]);
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x07, "failed bits: {:03b}", !cpu.errorlevel);
+    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let expected = "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Fonts]\r\n\"Test Font (TrueType)\"=\"TESTFONT.TTF\"\r\n";
+    assert!(saved.contains(expected), "{}", saved);
 }
 
 /// Push the arguments `args` of a stdcall function, the last first.
@@ -9297,6 +10920,131 @@ fn a_program_uses_heaps_global_memory_and_mappings() {
             a.call(f("UnmapViewOfFile"))?;
             a.cmp(dword_ptr(edi + 0x1000), 7)?;
             bit_if_equal(a, 5)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(
+        code,
+        0x3F,
+        "the checks that failed: {:06b} {}",
+        !code & 0x3F,
+        text
+    );
+}
+
+/// Windows Installer 1.2 adds lines to WININIT.INI through a view of a
+/// mapping of the file, made with CreateFileMappingA for the file's size
+/// plus the new text, and first compares the two bytes before the end of
+/// the old text with "\r\n": with no WININIT.INI yet, the two bytes before
+/// the view. On Windows 98 SE they are there, committed and zero, and a
+/// second small mapping goes on the next page
+/// (`fixtures/probe-map-view`). A view at the bottom of an empty arena
+/// had nothing before it, so the read faulted and the installer of Fur
+/// Fighters stopped. FlushViewOfFile on the page before fails with
+/// ERROR_INVALID_ADDRESS, as on any address outside a view (`mapv3.c`).
+/// A bit each in the exit code.
+#[test]
+fn the_bytes_before_a_new_small_view_can_be_read() {
+    const GENERIC_READ_WRITE: i32 = 0xC000_0000u32 as i32;
+    const OPEN_ALWAYS: i32 = 4;
+    const FILE_FLAG_SEQUENTIAL_SCAN: i32 = 0x0800_0000;
+    const PAGE_READWRITE: i32 = 4;
+    const FILE_MAP_WRITE: i32 = 2;
+    const MEM_COMMIT: i32 = 0x1000;
+    let names: &[&str] = &[
+        "CreateFileA",
+        "CreateFileMappingA",
+        "MapViewOfFile",
+        "IsBadReadPtr",
+        "VirtualQuery",
+        "FlushViewOfFile",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The file's name at 0, VirtualQuery's answer at 0x20.
+    let mut data = b"WININIT.INI\0".to_vec();
+    data.resize(0x40, 0);
+    let (code, text) = run(
+        "map_view_before",
+        program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let file = l.at(0) as i32;
+            let info = l.at(0x20) as i32;
+            a.xor(ebx, ebx)?;
+            push_args(
+                a,
+                &[
+                    file,
+                    GENERIC_READ_WRITE,
+                    0,
+                    0,
+                    OPEN_ALWAYS,
+                    0x80 | FILE_FLAG_SEQUENTIAL_SCAN,
+                    0,
+                ],
+            )?;
+            a.call(f("CreateFileA"))?;
+            // Mapped for 0x4A bytes, the file growing to that size.
+            a.push(0)?;
+            a.push(0x4A)?;
+            a.push(0)?;
+            a.push(PAGE_READWRITE)?;
+            a.push(0)?;
+            a.push(eax)?;
+            a.call(f("CreateFileMappingA"))?;
+            push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
+            a.push(eax)?;
+            a.call(f("MapViewOfFile"))?;
+            a.mov(esi, eax)?;
+            // The two bytes before the view can be read, and are 0.
+            a.lea(eax, dword_ptr(esi - 2))?;
+            a.push(2)?;
+            a.push(eax)?;
+            a.call(f("IsBadReadPtr"))?;
+            a.cmp(eax, 0)?;
+            bit_if_equal(a, 0)?;
+            let mut skip = a.create_label();
+            a.test(ebx, 1)?;
+            a.jz(skip)?;
+            a.movzx(eax, word_ptr(esi - 2))?;
+            a.cmp(eax, 0)?;
+            bit_if_equal(a, 1)?;
+            a.set_label(&mut skip)?;
+            // VirtualQuery says the page before is committed and
+            // writable.
+            a.push(0x1C)?;
+            a.push(info)?;
+            a.lea(eax, dword_ptr(esi - 1))?;
+            a.push(eax)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(edx, info)?;
+            a.cmp(dword_ptr(edx + 0x10), MEM_COMMIT)?;
+            bit_if_equal(a, 2)?;
+            a.mov(edx, info)?;
+            a.cmp(dword_ptr(edx + 0x14), PAGE_READWRITE)?;
+            bit_if_equal(a, 3)?;
+            // A second small mapping goes on the next page.
+            push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x4A, 0])?;
+            a.call(f("CreateFileMappingA"))?;
+            push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
+            a.push(eax)?;
+            a.call(f("MapViewOfFile"))?;
+            a.sub(eax, esi)?;
+            a.cmp(eax, 0x1000)?;
+            bit_if_equal(a, 4)?;
+            // FlushViewOfFile on the page before the view.
+            a.push(0)?;
+            a.lea(eax, dword_ptr(esi - 0x1000))?;
+            a.push(eax)?;
+            a.call(f("FlushViewOfFile"))?;
+            a.cmp(eax, 0)?;
+            let mut flushed = a.create_label();
+            a.jne(flushed)?;
+            a.call(f("GetLastError"))?;
+            a.cmp(eax, 487)?;
+            bit_if_equal(a, 5)?;
+            a.set_label(&mut flushed)?;
             a.mov(eax, ebx)?;
             a.ret()
         }),
@@ -11159,7 +12907,7 @@ fn the_temporary_folder_is_there_when_windows_starts() {
 /// in Program Files with CreateDirectoryA, which fails without the
 /// parent, and warns "CF_GetFullPath() error." (#3556). The built-in
 /// Windows makes both folders, with their names in that case, when its
-/// session starts.
+/// session starts, and Accessories, which WordPad is in (#4048).
 #[test]
 fn program_files_is_there_when_windows_starts() {
     let program_files = r"C:\Program Files";
@@ -11169,11 +12917,12 @@ fn program_files_is_there_when_windows_starts() {
     // In the case Windows 98 SE's disk has them, as CreateDirectoryA
     // would make them.
     let drive = PathBuf::from("target/test_win32/common_files_at_start");
-    let names: Vec<String> = fs::read_dir(drive.join("Program Files"))
+    let mut names: Vec<String> = fs::read_dir(drive.join("Program Files"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(names, ["Common Files"]);
+    names.sort();
+    assert_eq!(names, ["Accessories", "Common Files"]);
     let at_root = fs::read_dir(&drive).unwrap();
     assert!(at_root.map(|e| e.unwrap().file_name()).any(|n| n == "Program Files"));
 }
@@ -16112,18 +17861,15 @@ fn the_wide_resource_functions_find_and_enumerate_resources() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
 }
 
-/// MsgWaitForMultipleObjects returns the index of a signaled object
-/// before the input: the input is the last of the things waited for, and
-/// as in WaitForMultipleObjects the first one ready is the answer. Rage
-/// Rally's setup waits this way for INSTMSIA.EXE to end, peeking at its
-/// messages without taking them, and waited for ever when the message
-/// it left in the queue came first.
+/// MsgWaitForMultipleObjects returns ready input before a signaled object
+/// when both are ready on entry, leaving the event signaled. Rage Rally's
+/// setup waits this way for INSTMSIA.EXE to end while peeking at messages.
 #[test]
-fn msg_wait_gives_a_signaled_object_before_the_input() {
+fn msg_wait_keeps_a_signaled_object_when_input_is_ready() {
     use Arg::I;
     let names: &[&str] = &[
         "CreateEventA",
-        "ResetEvent",
+        "WaitForSingleObject",
         "GetCurrentThreadId",
         "PeekMessageA",
         "PostThreadMessageA",
@@ -16152,19 +17898,116 @@ fn msg_wait_gives_a_signaled_object_before_the_input() {
         check(a, true, 0)?;
         let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
-        a.test(eax, eax)?;
+        a.cmp(eax, 1)?;
         check(a, false, 1)?;
-        // With the event reset, the message ends the wait.
+        // The wait leaves its event signaled and the message queued.
+        a.push(0)?;
         a.push(dword_ptr(at(0) as u64))?;
-        a.call(f("ResetEvent"))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
         a.cmp(eax, 1)?;
-        check(a, false, 2)?;
+        check(a, false, 3)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    let (code, text) = run_files("msg_wait_object_first", &[("T.EXE", program)]);
-    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+    let (code, text) = run_files(
+        "msg_wait_ready_input",
+        &[("T.EXE", program)],
+    );
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
+}
+
+/// A peek that finds a message makes the input its filter covers old for
+/// MsgWaitForMultipleObjects, even when the message it returns is a posted
+/// one with a key behind it, so the wait then answers with its signaled
+/// object. A peek filtered to the posted message alone leaves the key
+/// new. Windows 98 SE does both (fixtures/probe-input-state/peekwait.c).
+/// Rage Rally's setup waits for INSTMSIA.EXE in such a loop, peeking
+/// with PM_NOREMOVE, and waited for ever when the key stayed new.
+#[test]
+fn a_peek_makes_the_input_it_covers_old_for_msg_wait() {
+    use Arg::I;
+    let names: &[&str] = &[
+        "CreateEventA",
+        "GetCurrentThreadId",
+        "CreateWindowExA",
+        "SetForegroundWindow",
+        "keybd_event",
+        "PeekMessageA",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjects",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &names[..2]), ("USER32.DLL", &names[2..])];
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0xFF;
+    const PM_REMOVE: u32 = 1;
+    const VK_A: u32 = 0x41;
+    // The event's handle at 0, the class name at 20h, a MSG at 30h.
+    let mut data = [0; 0x60];
+    put(&mut data, 0x20, b"Static\0");
+    let program = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as u32;
+        let style = (WS_POPUP | WS_VISIBLE) as u32;
+        a.xor(ebx, ebx)?;
+        // A manual-reset event, signaled.
+        call_with(a, f("CreateEventA"), &[I(0), I(1), I(1), I(0)])?;
+        a.mov(dword_ptr(at(0) as u64), eax)?;
+        let window = [
+            I(0),
+            I(at(0x20)),
+            I(0),
+            I(style),
+            I(0),
+            I(0),
+            I(100),
+            I(100),
+            I(0),
+            I(0),
+            I(0),
+            I(0),
+        ];
+        call_with(a, f("CreateWindowExA"), &window)?;
+        a.push(eax)?;
+        a.call(f("SetForegroundWindow"))?;
+        let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
+        // A key, then a posted message ahead of it in what a peek takes.
+        for (bit, filter) in [(0, 0), (2, WM_USER)] {
+            call_with(a, f("keybd_event"), &[I(VK_A), I(0), I(0), I(0)])?;
+            call_with(a, f("GetCurrentThreadId"), &[])?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_USER as i32)?;
+            a.push(eax)?;
+            a.call(f("PostThreadMessageA"))?;
+            let peek = [I(at(0x30)), I(0), I(filter), I(filter), I(0)];
+            call_with(a, f("PeekMessageA"), &peek)?;
+            a.cmp(dword_ptr(at(0x34) as u64), WM_USER as i32)?;
+            check(a, false, bit)?;
+            call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
+            // Unfiltered: the object. Filtered to WM_USER: the new key.
+            a.cmp(eax, if filter == 0 { 0 } else { 1 })?;
+            check(a, false, bit + 1)?;
+            // Empty the queue for the next case. The window's WM_PAINT goes
+            // only once it is dispatched.
+            let mut more = a.create_label();
+            let mut empty = a.create_label();
+            a.set_label(&mut more)?;
+            call_with(a, f("PeekMessageA"), &[I(at(0x30)), I(0), I(0), I(0), I(PM_REMOVE)])?;
+            a.test(eax, eax)?;
+            a.je(empty)?;
+            call_with(a, f("DispatchMessageA"), &[I(at(0x30))])?;
+            a.jmp(more)?;
+            a.set_label(&mut empty)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run_files("peek_makes_input_old", &[("T.EXE", program)]);
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
 }
 
 /// LoadImageA with LR_CREATEDIBSECTION of an RLE8 bitmap gives a DIB
@@ -16797,7 +18640,7 @@ fn a_program_formats_text_and_enumerates_locales() {
             a.cmp(dword_ptr(l.at(0x60)), 0x0078_2D35)?;
             a.sete(al)?;
             a.and(bl, al)?;
-            // Every locale of win32_locale, then TRUE. The call over
+            // Every locale of windows_locale, then TRUE. The call over
             // the callback pushes its address, the first argument.
             let mut enumerate = a.create_label();
             a.push(1)?;
@@ -16983,8 +18826,12 @@ fn format_message_reads_the_modules_message_table() {
         a.or(ebx, eax)?;
         // The system's message 87, which the program's tables lack.
         call(a, FROM_HMODULE_ARRAY | 0x1000, 87, 0)?;
-        a.cmp(eax, 29)?;
-        check(a, false, 3)?;
+        a.test(eax, eax)?;
+        check(a, true, 3)?;
+        // Its HRESULT, which isn't looked for in the system then.
+        call(a, FROM_HMODULE_ARRAY | 0x1000, 0x8007_0057_u32 as i32, 0)?;
+        a.test(eax, eax)?;
+        check(a, false, 7)?;
         // 100 is only in the English table.
         call(a, FROM_HMODULE_ARRAY, 100, 0x40C)?;
         a.test(eax, eax)?;
@@ -17022,7 +18869,7 @@ fn format_message_reads_the_modules_message_table() {
         ],
     );
     let (code, _) = run_files("format_module", &[("T.EXE", exe), ("M.DLL", dll)]);
-    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// Data for a test program: strings and buffers, each at its offset.
@@ -17137,6 +18984,62 @@ fn a_huge_printf_width_fills_only_the_buffer() {
     });
     let (code, text) = run("msvcrt_width", exe);
     assert_eq!(code, 0xFF, "{}", text);
+}
+
+/// A scanset whose `]` comes after a 0 in sscanf's format, as Heavy Gear
+/// II's "%[^\r\n" "\0" "]%n" has: MSVCRT reads on to the `]`, and the
+/// format goes on after it, so %n and %d after it are stored. Stopping
+/// at the 0 leaves them as they were, and the game's list of terrains
+/// steps through its first name two characters at a time. The results
+/// are Windows 98 SE's (fixtures/probe-msvcrt-scanset-nul).
+#[test]
+fn a_scanset_reads_its_format_past_a_zero() {
+    let names: &[&str] = &["sscanf", "printf", "exit"];
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.dll", names)];
+    let mut d = Data::default();
+    let lines = d.text("Old Carlsbad\r\nKaraq Wastes");
+    let line_format = d.add(b"%[^\r\n\0]%n\0");
+    let number = d.text("ab x7");
+    let number_format = d.add(b"%[^x\0]x%d%n\0");
+    let print = d.text("%d %s %d %d\n");
+    let text = d.add(&[0; 64]);
+    // n and d start as -1, which shows one not stored.
+    let n = d.add(&[0xFF; 4]);
+    let value = d.add(&[0xFF; 4]);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let show = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(dword_ptr(l.at(value)))?;
+            a.push(dword_ptr(l.at(n)))?;
+            a.push(l.at(text) as i32)?;
+            a.push(eax)?;
+            a.push(l.at(print) as i32)?;
+            a.call(f("printf"))?;
+            a.add(esp, 20)
+        };
+        a.push(l.at(n) as i32)?;
+        a.push(l.at(text) as i32)?;
+        a.push(l.at(line_format) as i32)?;
+        a.push(l.at(lines) as i32)?;
+        a.call(f("sscanf"))?;
+        a.add(esp, 16)?;
+        show(a)?;
+        a.mov(dword_ptr(l.at(n)), -1)?;
+        a.push(l.at(n) as i32)?;
+        a.push(l.at(value) as i32)?;
+        a.push(l.at(text) as i32)?;
+        a.push(l.at(number_format) as i32)?;
+        a.push(l.at(number) as i32)?;
+        a.call(f("sscanf"))?;
+        a.add(esp, 20)?;
+        show(a)?;
+        a.push(0)?;
+        a.call(f("exit"))?;
+        a.int3()
+    });
+    let (code, text) = run("msvcrt_scanset_zero", exe);
+    assert_eq!(text, "1 Old Carlsbad 12 -1\r\n2 ab  5 7\r\n");
+    assert_eq!(code, 0);
 }
 
 #[test]
@@ -17766,6 +19669,181 @@ fn a_program_catches_its_cxx_exceptions() {
     let (code, text) = run("msvcrt_cxx", exe);
     assert_eq!(text, "f\r\n");
     assert_eq!(code, 0);
+}
+
+/// MSVCRT's `_chkesp`, as code built with Visual C++'s /GZ calls it,
+/// with the flags of a comparison of ESP. A bit each in the exit code,
+/// as Windows 98 SE does (fixtures/probe-msvcrt-chkesp):
+/// 1   with ZF set, EAX, EBX, ECX, EDX, ESI, EDI, EBP and ESP kept
+/// 2   with ZF set, ZF still set after it
+/// 4   with ZF clear, EXCEPTION_BREAKPOINT, which the unhandled exception
+///     filter takes before the code after the call runs
+/// 8   the context's ESP 24 bytes below the return address
+/// 16  the context's EBP 4 bytes below it
+/// 32  after the filter continues, only its edit to ECX reaches the
+///     caller, and ESP stays the same on both calls
+/// 64  the call returns the context's arithmetic flags, including any
+///     edits by the filter
+/// 128 on entry to the filter the context has PF from its EBP's low
+///     byte and the other arithmetic flags are clear
+#[test]
+fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetUnhandledExceptionFilter", "ExitProcess"]),
+        ("MSVCRT.dll", &["_chkesp"]),
+    ];
+    const KEPT: [(AsmRegister32, u32); 7] = [
+        (eax, 0xA0A0_A0A0),
+        (ebx, 0xB0B0_B0B0),
+        (ecx, 0xC0C0_C0C0),
+        (edx, 0xD0D0_D0D0),
+        (esi, 0x5151_5151),
+        (edi, 0xD1D1_D1D1),
+        (ebp, 0xE0E0_E0E0),
+    ];
+    // The filter changes these six x86 CONTEXT registers on its second call.
+    const CONTEXT_REGS: [u32; 6] = [0x9C, 0xA0, 0xA4, 0xA8, 0xAC, 0xB0];
+    const EDITED_REG: u32 = 0x1234_5678;
+    const EDITED_FLAGS: i32 = 0x891;
+    const CONTEXT_EBP: u32 = 0xB4;
+    const CONTEXT_EFLAGS: u32 = 0xC0;
+    const CONTEXT_ESP: u32 = 0xC4;
+    const ARITHMETIC: i32 = 0x8D5;
+    let program = program(BASE, false, imports, &[0; 12], |a, l| {
+        let (bits, saved_esp, edit_context) = (l.at(0), l.at(4), l.at(8));
+        // The arithmetic flags of `test` on the context's EBP, 8 bytes
+        // below the saved ESP, in `register`.
+        let expected_flags = |a: &mut CodeAssembler, register: AsmRegister32| {
+            a.mov(register, dword_ptr(saved_esp))?;
+            a.sub(register, 8)?;
+            a.test(register, register)?;
+            a.pushfd()?;
+            a.pop(register)?;
+            a.and(register, ARITHMETIC)
+        };
+        let mut over_filter = a.create_label();
+        // The filter, whose address the CALL over it pushes as
+        // SetUnhandledExceptionFilter's argument. It checks the
+        // exception and the context and lets the program go on.
+        a.call(over_filter)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        for (check, bit) in [(0, 4), (1, 8), (2, 16), (3, 128)] {
+            let mut skip = a.create_label();
+            match check {
+                0 => a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?,
+                1 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 28)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_ESP), eax)?
+                }
+                2 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 8)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_EBP), eax)?
+                }
+                _ => {
+                    expected_flags(a, ecx)?;
+                    a.mov(eax, dword_ptr(edx + CONTEXT_EFLAGS))?;
+                    a.and(eax, ARITHMETIC)?;
+                    a.cmp(eax, ecx)?
+                }
+            }
+            a.jne(skip)?;
+            a.or(dword_ptr(bits), bit)?;
+            a.set_label(&mut skip)?;
+        }
+        let mut continue_execution = a.create_label();
+        a.cmp(dword_ptr(edit_context), 0)?;
+        a.je(continue_execution)?;
+        for offset in CONTEXT_REGS {
+            a.mov(dword_ptr(edx + offset), EDITED_REG)?;
+        }
+        a.and(dword_ptr(edx + CONTEXT_EFLAGS), !ARITHMETIC)?;
+        a.or(dword_ptr(edx + CONTEXT_EFLAGS), EDITED_FLAGS)?;
+        a.set_label(&mut continue_execution)?;
+        a.mov(eax, -1)?; // EXCEPTION_CONTINUE_EXECUTION
+        a.ret_1(4)?;
+        a.set_label(&mut over_filter)?;
+        a.call(l.import(0))?;
+        // Save flags immediately, then check ESP and every register the
+        // caller sees, including the filter's edit to ECX when enabled.
+        let call = |a: &mut CodeAssembler, zero: bool, edited: bool, kept: i32| {
+            a.push(ebp)?;
+            a.mov(dword_ptr(saved_esp), esp)?;
+            for (register, value) in KEPT {
+                a.mov(register, value)?;
+            }
+            if zero {
+                a.cmp(esi, esi)?;
+            } else {
+                a.test(esp, esp)?;
+                a.stc()?;
+            }
+            a.call(l.import(2))?;
+            a.pushfd()?;
+            let mut changed = a.create_label();
+            for (register, value) in KEPT {
+                let expected = if edited && register == ecx {
+                    EDITED_REG
+                } else {
+                    value
+                };
+                a.cmp(register, expected as i32)?;
+                a.jne(changed)?;
+            }
+            a.lea(eax, dword_ptr(esp + 4))?;
+            a.cmp(eax, dword_ptr(saved_esp))?;
+            a.jne(changed)?;
+            a.or(dword_ptr(bits), kept)?;
+            a.set_label(&mut changed)
+        };
+        // ZF set: it returns with the registers and flags as they were.
+        call(a, true, false, 1)?;
+        let mut not_zero = a.create_label();
+        a.popfd()?;
+        a.jne(not_zero)?;
+        a.or(dword_ptr(bits), 2)?;
+        a.set_label(&mut not_zero)?;
+        a.pop(ebp)?;
+        // ZF clear: the breakpoint, the filter, then the return.
+        call(a, false, false, 32)?;
+        let mut flags_wrong = a.create_label();
+        expected_flags(a, ecx)?;
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, ecx)?;
+        a.jne(flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+
+        let mut exit = a.create_label();
+        a.cmp(dword_ptr(bits), 255)?;
+        a.jne(exit)?;
+        // Rerun the two return checks with context edits, after all
+        // checks from the first two calls have passed.
+        a.and(dword_ptr(bits), !(32 | 64))?;
+        a.mov(dword_ptr(edit_context), 1)?;
+        call(a, false, true, 32)?;
+        let mut edited_flags_wrong = a.create_label();
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, EDITED_FLAGS)?;
+        a.jne(edited_flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut edited_flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+        a.set_label(&mut exit)?;
+        a.push(dword_ptr(bits))?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("chkesp", program);
+    assert_eq!(code, 255, "the checks that failed: {:08b} {}", !code, text);
 }
 
 /// A program whose functions make their frames with MSVCRT's
@@ -20711,7 +22789,9 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
         a.call(f("AVIStreamOpenFromFileA"))?;
         a.cmp(eax, 0x8004_406F_u32 as i32)?;
         bit_if_equal(a, 3)?;
-        a.cmp(dword_ptr(missing), 0)?;
+        // Windows 98 SE leaves the pointer alone when the file isn't
+        // there (data/avi-open-win98.md).
+        a.cmp(dword_ptr(missing), -1)?;
         bit_if_equal(a, 4)?;
         push_args(a, &[no_audio as i32, l.at(0) as i32, AUDS, 0, 0x20, 0])?;
         a.call(f("AVIStreamOpenFromFileA"))?;
@@ -23528,6 +25608,7 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
     const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
     const HTCLIENT: i32 = 1;
     const PM_NOREMOVE: i32 = 0;
+    const SS_NOTIFY: i32 = 0x0100;
     let kernel32 = ["GetCurrentThreadId", "ExitProcess"];
     let user32 = [
         "CreateWindowExA",
@@ -23590,7 +25671,9 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
         a.set_label(&mut start)?;
         a.xor(ebx, ebx)?;
         let class = l.at(0x10) as i32;
-        let style = WS_POPUP | WS_VISIBLE;
+        // An ordinary Static is transparent to mouse input. Give
+        // this window SS_NOTIFY so the test has a click target.
+        let style = WS_POPUP | WS_VISIBLE | SS_NOTIFY;
         push_args(a, &[0, class, class, style, 0, 0, 200, 100, 0, 0, 0, 0])?;
         a.call(f("CreateWindowExA"))?;
         a.mov(esi, eax)?;
@@ -28842,7 +30925,7 @@ fn guest_opengl32() -> Vec<u8> {
 
 /// GDI32's pixel format functions and SwapBuffers go to the wgl
 /// functions of an OPENGL32.DLL that replaces the built-in one
-/// (`win32_dlls_replace`), as Windows' GDI32 calls the loaded
+/// (`windows_replaced_dlls`), as Windows' GDI32 calls the loaded
 /// OpenGL32's, with the caller's arguments and stack. A call from that
 /// DLL itself gets GDI32's own answer (no format on a DC of no window),
 /// not its own function again.
@@ -28895,16 +30978,16 @@ fn gdi32s_pixel_formats_go_to_a_guest_opengl32() {
     assert_eq!(code, 0x7F, "the checks that failed: {:07b} {out}", !code & 0x7F);
 }
 
-/// Run `exe` with `guest_opengl32` as the `win32_dlls` folder's
+/// Run `exe` with `guest_opengl32` as the `windows_dll_folder` folder's
 /// OPENGL32.DLL, which replaces the built-in one: its exit code and what
 /// it printed.
 fn run_with_guest_opengl32(name: &str, exe: Vec<u8>) -> (u8, String) {
     run_with_guest_dll(name, exe, "OPENGL32.DLL", guest_opengl32(), true)
 }
 
-/// Run `exe` with `dll` as the `win32_dlls` folder's DLL `file`, which
-/// with `replace` replaces the built-in one of its name: its exit code
-/// and what it printed.
+/// Run `exe` with `dll` as the `windows_dll_folder` folder's DLL `file`,
+/// which with `replace` replaces the built-in one of its name: its exit
+/// code and what it printed.
 fn run_with_guest_dll(
     name: &str,
     exe: Vec<u8>,
@@ -31094,7 +33177,7 @@ fn an_oledlg_function_not_written_ends_the_program_naming_it() {
 
 /// A function of OLEPRO32.DLL that isn't written yet and returns an
 /// HRESULT fails with E_NOTIMPL when guest code (a DLL of the
-/// `win32_dlls` folder) calls it, popping its arguments: 0 would be
+/// `windows_dll_folder` folder) calls it, popping its arguments: 0 would be
 /// S_OK, and the caller would use the class object it didn't get.
 #[test]
 fn an_olepro32_function_not_written_fails_guest_code_with_e_notimpl() {
@@ -31418,6 +33501,105 @@ fn a_font_file_a_program_adds_is_listed_and_drawn() {
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
     // Two fonts added, both sizes listed, and "!\"" 2 + 9 pixels wide.
     assert_eq!(cpu.errorlevel, 2 << 6 | 2 << 4 | 11);
+}
+
+/// A program adds Q.TTF, whose "A" is a square half the em wide
+/// (`gdi32::sample_truetype`), and draws it with TextOutA in black on
+/// white at 192 pixels to the em, where the square is 96 pixels a side:
+/// wider than the 64 columns a glyph's row held, which drew only its
+/// left 64 columns and gave 64 as its width, as Earthworm Jim 3D's
+/// letters, drawn at that size, lost their right parts. Its exit code:
+/// GetCharABCWidthsA's B for "A" in the low 7 bits, and in bit 7 whether
+/// the pixel 90 columns into the square, half way down, is black.
+#[test]
+fn an_added_truetype_glyph_wider_than_64_pixels_is_drawn_whole() {
+    let names: &[&str] = &[
+        "AddFontResourceA",
+        "CreateCompatibleDC",
+        "CreateBitmap",
+        "SelectObject",
+        "CreateFontIndirectA",
+        "PatBlt",
+        "TextOutA",
+        "GetCharABCWidthsA",
+        "GetPixel",
+    ];
+    let imports: &[(&str, &[&str])] = &[("GDI32.DLL", names)];
+    // The file's name at 0, a LOGFONTA at 0x10, the text at 0x50 and an
+    // ABC at 0x58.
+    let mut data = b"Q.TTF\0".to_vec();
+    data.resize(0x10, 0);
+    data.extend((-192i32).to_le_bytes());
+    data.resize(0x10 + 28, 0);
+    data.extend(b"Quick Face");
+    data.resize(0x50, 0);
+    data.extend(b"A");
+    data.resize(0x64, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut white = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(f("AddFontResourceA"))?;
+        a.push(0)?;
+        a.call(f("CreateCompatibleDC"))?;
+        a.mov(esi, eax)?;
+        // A 256 by 256 monochrome bitmap to draw on.
+        for arg in [0, 1, 1, 256, 256] {
+            a.push(arg)?;
+        }
+        a.call(f("CreateBitmap"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        a.push(l.at(0x10) as i32)?;
+        a.call(f("CreateFontIndirectA"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        // WHITENESS over the bitmap, then "A" at the top left.
+        for arg in [0x00FF_0062, 256, 256, 0, 0] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(f("PatBlt"))?;
+        a.push(1)?;
+        a.push(l.at(0x50) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("TextOutA"))?;
+        a.push(l.at(0x58) as i32)?;
+        a.push(0x41)?;
+        a.push(0x41)?;
+        a.push(esi)?;
+        a.call(f("GetCharABCWidthsA"))?;
+        a.mov(ebx, dword_ptr(l.at(0x5C)))?;
+        a.and(ebx, 0x7F)?;
+        // The square's left edge is A pixels from the pen, and its rows
+        // end at the baseline, 154 rows down: 90 columns in and 48 up.
+        a.mov(eax, 154 - 48)?;
+        a.push(eax)?;
+        a.mov(eax, dword_ptr(l.at(0x58)))?;
+        a.add(eax, 90)?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("GetPixel"))?;
+        a.test(eax, eax)?;
+        a.jne(white)?;
+        a.or(ebx, 0x80)?;
+        a.set_label(&mut white)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let ttf = rust_dos::win32::gdi32::sample_truetype("Quick Face");
+    let mut cpu = machine_with("wide_truetype_glyph", &[("T.EXE", exe), ("Q.TTF", ttf)]);
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    // The square is 96 columns wide, and the old code gave 64. No
+    // Windows run drew Q.TTF; in probe-wide-truetype-glyphs Windows
+    // 98 SE's B was the ink's width or one or two columns more.
+    let b = cpu.errorlevel & 0x7F;
+    assert!(cpu.errorlevel & 0x80 != 0, "column 90 left white: {b}");
+    assert!((96..=98).contains(&b), "B {b}");
 }
 
 /// Windows 95 and 98 load the installed fonts as they start: the files
@@ -31773,7 +33955,11 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         ];
         call_pushing(a, f("WinGStretchBlt"), &stretch)?;
         keep(a)?;
-        expect(a, 0x130, 1)?;
+        // StretchBlt's answer, which WING32.DLL gives back: between two
+        // DIB sections a stretch one row taller gives the source's width,
+        // as "rule34 8-bit section to 8-bit section from 4x5: 4x6 4" shows
+        // (fixtures/probe-enh-metafile, results-new-win98se-86box.txt).
+        expect(a, 0x130, 4)?;
         for (row, value) in [(0, 0x0101_0101), (1, 0x0101_0101), (2, 0x0101_0101), (3, 0)] {
             a.mov(eax, dword_ptr(l.at(bits2)))?;
             a.mov(eax, dword_ptr(eax + 4 * row))?;
@@ -34312,4 +36498,153 @@ fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
     let (code, text) = run("gui_alloc_console", image);
     assert_eq!(code, 0xFF, "{text}");
     assert!(text.contains('x'), "{text}");
+}
+
+/// See the Windows 98 SE run in tests/win32/data/getadaptersinfo/prb.txt.
+#[test]
+fn get_adapters_info_sizes_then_fills_the_disconnected_adapter() {
+    let imports: &[(&str, &[&str])] = &[
+        ("IPHLPAPI.DLL", &["GetAdaptersInfo"]),
+        ("KERNEL32.DLL", &["ExitProcess", "SetLastError", "GetLastError"]),
+    ];
+    let exe = program(BASE, false, imports, &[0xcc; 1024], |a, l| {
+        let mut wrong = a.create_label();
+        let size = l.at(0);
+        let buf = l.at(4);
+        for (i, room) in [0, 639, 640, 800].into_iter().enumerate() {
+            a.mov(edi, buf as u32)?;
+            a.mov(ecx, 201)?;
+            a.mov(eax, 0xcccc_ccccu32)?;
+            a.rep().stosd()?;
+            a.mov(dword_ptr(size), room)?;
+            a.push(12345)?;
+            a.call(l.import(2))?;
+            a.push(size as i32)?;
+            a.push(if i == 0 { 0 } else { buf as i32 })?;
+            a.call(l.import(0))?;
+            a.cmp(eax, if room < 640 { 111 } else { 0 })?;
+            a.jne(wrong)?;
+            a.call(l.import(3))?;
+            a.test(eax, eax)?;
+            a.jne(wrong)?;
+            a.cmp(dword_ptr(size), room.max(640))?;
+            a.jne(wrong)?;
+            if room < 640 {
+                a.cmp(dword_ptr(buf), 0xcccc_ccccu32 as i32)?;
+                a.jne(wrong)?;
+            } else {
+                for (offset, value) in [
+                    (0, 0),
+                    (268, i32::from_le_bytes(*b"PPP ")),
+                    (412, 0x0100_0002),
+                    (512, i32::from_le_bytes(*b"255.")),
+                    (636, 0x12ce_a600),
+                    (796, if room == 800 { 0 } else { 0xcccc_ccccu32 as i32 }),
+                    (room as u64, 0xcccc_ccccu32 as i32),
+                ] {
+                    a.cmp(dword_ptr(buf + offset), value)?;
+                    a.jne(wrong)?;
+                }
+            }
+        }
+        a.push(12345)?;
+        a.call(l.import(2))?;
+        a.push(0)?;
+        a.push(buf as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 87)?;
+        a.jne(wrong)?;
+        a.call(l.import(3))?;
+        a.cmp(eax, 12345)?;
+        a.jne(wrong)?;
+        a.push(42)?;
+        a.call(l.import(1))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(1))
+    });
+    let mut cpu = Cpu::new(scratch("adapters", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 42, "{}", printed(&cpu));
+}
+
+/// A caller that used a supplied DLL on main must still reach exports
+/// that the built-in IPHLPAPI does not have.
+#[test]
+fn iphlpapi_defers_to_the_programs_dll_and_the_configured_dll_folder() {
+    let imports: &[(&str, &[&str])] = &[
+        ("IPHLPAPI.DLL", &["Seven"]),
+        ("KERNEL32.DLL", &["ExitProcess"]),
+    ];
+    let exe = program(BASE, false, imports, &[0; 4], |a, l| {
+        a.call(l.import(0))?;
+        a.push(eax)?;
+        a.call(l.import(1))
+    });
+    for folder in ["", "WINDOWS/SYSTEM", "WINDOWS", "DLLS"] {
+        let dir = scratch("iphlpapi_copy", &[("T.EXE", exe.clone())]);
+        let dlls = dir.join(folder);
+        fs::create_dir_all(&dlls).unwrap();
+        fs::write(dlls.join("IPHLPAPI.DLL"), seven_dll()).unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+        if folder == "DLLS" {
+            cpu.bus.win32.guest_dlls = Some(dlls);
+        }
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{folder}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 7, "{folder}: {}", printed(&cpu));
+    }
+}
+
+/// A bare name must reuse a supplied IPHLPAPI even when its folder
+/// isn't on the DLL search path. Both loads hold a reference.
+#[test]
+fn iphlpapi_loaded_by_path_stays_the_one_loaded_by_name() {
+    let names = &["LoadLibraryA", "FreeLibrary", "GetProcAddress", "ExitProcess"];
+    let data = b"C:\\OTHER\\IPHLPAPI.DLL\0Seven\0";
+    let exe = program(BASE, false, &[("KERNEL32.DLL", names)], data, |a, l| {
+        let mut wrong = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.mov(ebx, eax)?;
+        a.push(l.at(b"C:\\OTHER\\".len() as u32) as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, ebx)?;
+        a.jne(wrong)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.push(l.at((data.len() - 6) as u32) as i32)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import(3))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(3))
+    });
+    let dir = scratch("iphlpapi_path", &[("T.EXE", exe)]);
+    fs::create_dir(dir.join("OTHER")).unwrap();
+    fs::write(dir.join("OTHER/IPHLPAPI.DLL"), seven_dll()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 7, "{}", printed(&cpu));
 }

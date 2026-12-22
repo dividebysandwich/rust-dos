@@ -1134,6 +1134,7 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
         new = bitmap::create_compatible_bitmap(cpu, &args).unwrap_or(0);
         if new != 0 {
             gdi32::dc::select_object(cpu, &[dst, new]);
+            stretched_dc(cpu, dst);
             let (w, ht, bw, bh) = (w as u32, ht as u32, bw as u32, bh as u32);
             let a = [dst, 0, 0, w, ht, src, 0, 0, bw, bh, 0x00CC_0020];
             gdi32::draw::stretch_blt(cpu, &a);
@@ -1146,6 +1147,16 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
     }
     gdi32::delete_object(cpu, &[h]);
     new
+}
+
+/// Set the memory DC `dc` that a copy of another size is drawn into to
+/// drop rows and columns (COLORONCOLOR): in a new DC's BLACKONWHITE a
+/// shrink merges pixels, and a smaller copy would come out darker.
+/// Windows 98 SE's CopyImage of an icon averages them instead
+/// (fixtures/probe-enh-metafile, "CopyImage 32 to 16"), a stretch GDI
+/// here doesn't have yet (#4574).
+fn stretched_dc(cpu: &mut Cpu, dc: u32) {
+    gdi32::dc::set_stretch_blt_mode(cpu, &[dc, gdi32::dc::COLORONCOLOR]);
 }
 
 /// A bitmap from the DIB header and color table at `at`, which `info`
@@ -1180,8 +1191,24 @@ fn bitmap_from_parts(
         }
         return Some(h);
     }
+    // The desktop window, whose DC it is, as GetDC(NULL) makes it: with
+    // no DC CreateDIBitmap makes nothing.
+    super::init(cpu);
     let screen = super::paint::window_dc(cpu, super::DESKTOP, 0, None);
+    // USER makes it on a DC of its own: LoadBitmap's bitmap has the
+    // display's depth after SetDIBits of RLE codes into a 1-bit section
+    // left the screen's DC making 1-bit bitmaps (`Dc::one_bit`), though
+    // CreateDIBitmap on that DC makes a 1-bit one
+    // (fixtures/probe-gdi-upload/edge.c).
+    let marked = gdi32::gdi(cpu)
+        .dc_mut(screen)
+        .map(|dc| std::mem::replace(&mut *dc.one_bit, false));
     let h = bitmap::create_di_bitmap(cpu, &[screen, at, 4, bits, at, 0]);
+    if let Some(marked) = marked
+        && let Some(dc) = gdi32::gdi(cpu).dc_mut(screen)
+    {
+        *dc.one_bit = marked;
+    }
     super::paint::release_dc(cpu, &[0, screen]);
     h
 }
@@ -1492,6 +1519,7 @@ pub fn copy_bitmap(cpu: &mut Cpu, handle: u32) -> u32 {
             return 0;
         };
         copy.dc = 0;
+        *copy.fresh = Vec::new();
         if let Some(rows) = rows {
             copy.bits = rows.data;
         }
@@ -1699,6 +1727,7 @@ pub fn copy_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let dst = gdi32::dc::create_compatible_dc(cpu, &[0])?;
                 gdi32::dc::select_object(cpu, &[src, image]);
                 gdi32::dc::select_object(cpu, &[dst, new]);
+                stretched_dc(cpu, dst);
                 let a = [
                     dst,
                     0,
@@ -2016,6 +2045,60 @@ crate::state_fields!(Accel { virt, key, cmd });
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LoadBitmap's bitmap has the display's depth though SetDIBits of
+    /// RLE codes into a 1-bit section left the screen's DC making 1-bit
+    /// bitmaps, and the DC keeps doing so, as on Windows 98 SE
+    /// (fixtures/probe-gdi-upload/edge.c).
+    #[test]
+    fn load_bitmap_keeps_the_displays_depth_on_a_marked_dc() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor32;
+        super::super::paint::ensure_desktop(&mut cpu);
+        let screen = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
+        *gdi32::gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = true;
+        super::super::paint::release_dc(&mut cpu, &[0, screen]);
+        // A packed 8x8 DIB of 8 bits a pixel, two colors.
+        let at = 0x1_0000;
+        let header = [40u32, 8, 8, 1 | 8 << 16, 0, 64, 0, 0, 2, 0];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, w);
+        }
+        cpu.bus.guest_write_32(at + 40, 0);
+        cpu.bus.guest_write_32(at + 44, 0xFF_FFFF);
+        cpu.bus.guest_write_bytes(at + 48, &[1; 64]);
+        let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
+        assert_eq!(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp, 32);
+        let again = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
+        assert_eq!(again, screen);
+        assert!(
+            *gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit,
+            "the DC stays marked"
+        );
+    }
+
+    /// LoadBitmap as a program's first call to USER still has the
+    /// screen's DC to make its bitmap on: CreateDIBitmap makes nothing
+    /// without a DC.
+    #[test]
+    fn load_bitmap_before_any_other_user_call() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let at = 0x1_0000;
+        let header = [40u32, 8, 8, 1 | 8 << 16, 0, 64, 0, 0, 2, 0];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, w);
+        }
+        cpu.bus.guest_write_32(at + 40, 0);
+        cpu.bus.guest_write_32(at + 44, 0xFF_FFFF);
+        cpu.bus.guest_write_bytes(at + 48, &[1; 64]);
+        let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
+        assert_ne!(made, 0);
+        let depth = gdi32::dc::device_depth(&cpu);
+        assert_eq!(
+            u32::from(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp),
+            depth
+        );
+    }
 
     /// The count of a directory's entries is its third word: entries
     /// after it aren't looked at, though they'd fit better.

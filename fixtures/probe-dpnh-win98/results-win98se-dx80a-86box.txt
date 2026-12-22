@@ -1,0 +1,67 @@
+Windows 4.10 build 2222 " A ", GetVersion C0000A04
+DirectX 4.08.00.0400
+system directory C:\WINDOWS\SYSTEM
+[files]
+C:\WINDOWS\SYSTEM\dpnhpast.dll: GetFileAttributesA FFFFFFFF err 2
+  GetFileVersionInfoSizeA 0 err 2
+C:\WINDOWS\SYSTEM\dpnhupnp.dll: GetFileAttributesA FFFFFFFF err 2
+  GetFileVersionInfoSizeA 0 err 2
+C:\WINDOWS\SYSTEM\d3dim700.dll: GetFileAttributesA 00000020 err 4660
+  size 872960 bytes
+  GetFileVersionInfoSizeA 860 err 0
+  file version 4.8.0.400 (MS 00040008 LS 00000190)
+  product version 4.8.0.400 (MS 00040008 LS 00000190)
+  flags mask 0030003F flags 00000000 OS 00010004 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.08.00.0400"
+  ProductVersion "4.08.00.0400"
+  FileDescription "Microsoft Direct3D"
+  OriginalFilename "D3DIM700.dll"
+  InternalName "D3DIM700.dll"
+[registry before]
+  19 lines
+    HKLM\Software\Microsoft\DirectPlay8 (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [Friendly Name] = "DirectPlay8 IPX Service Provider" (type 1, 33 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [GUID] = "{53934290-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [Friendly Name] = "DirectPlay8 TCP/IP Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [GUID] = "{EBFE7BA0-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [Friendly Name] = "DirectPlay8 Modem Service Provider" (type 1, 35 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [GUID] = "{6D4A3650-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [Friendly Name] = "DirectPlay8 Serial Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [GUID] = "{743B5D60-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Applications (key)
+[dpnhpast.dll]
+  LoadLibraryA("dpnhpast.dll"): NULL, err 1157
+[dpnhupnp.dll]
+  LoadLibraryA("dpnhupnp.dll"): NULL, err 1157
+[registry after]
+  19 lines
+    HKLM\Software\Microsoft\DirectPlay8 (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [Friendly Name] = "DirectPlay8 IPX Service Provider" (type 1, 33 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [GUID] = "{53934290-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [Friendly Name] = "DirectPlay8 TCP/IP Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [GUID] = "{EBFE7BA0-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [Friendly Name] = "DirectPlay8 Modem Service Provider" (type 1, 35 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [GUID] = "{6D4A3650-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [All Applications] = "Y" (type 1, 2 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [Friendly Name] = "DirectPlay8 Serial Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [GUID] = "{743B5D60-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Applications (key)
+done

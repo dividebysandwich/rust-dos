@@ -270,6 +270,9 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// for writing (fixtures/probe-delete-running-program). The built-in
 /// DLLs aren't loaded from their files.
 ///
+/// The same goes for the file of a metafile GetEnhMetaFileA opened, until
+/// its handle is deleted (fixtures/probe-enh-metafile).
+///
 /// `name` is found as the call running now finds it, and a module's path,
 /// which has long names as GetModuleFileNameA gives it, as a long-name
 /// call finds it: a DOS call's "C:\PROGRA~1\GAME\GAME.EXE" is the file
@@ -280,20 +283,39 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// runs alone, the name isn't looked up on the disk at all.
 pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
     let bus = &mut cpu.bus;
-    let mut paths = bus
+    let paths = bus
         .win32
         .processes
         .iter()
         .flat_map(|p| &p.modules)
         .filter(|m| m.flags & crate::win32::loader::BUILTIN == 0)
         .map(|m| &m.path)
-        .peekable();
+        .chain(crate::win32::gdi32::emf::files(&bus.win32.gdi));
+    one_of(&mut bus.disk, name, paths)
+}
+
+/// Whether `name` is the file of a metafile GetEnhMetaFileA has open
+/// (`loaded_module`).
+fn metafiles_file(cpu: &mut Cpu, name: &str) -> bool {
+    let bus = &mut cpu.bus;
+    let paths = crate::win32::gdi32::emf::files(&bus.win32.gdi);
+    one_of(&mut bus.disk, name, paths)
+}
+
+/// Whether `name`, found as the call running now finds it, is one of the
+/// files `paths`, found as a long-name call finds them
+/// (`loaded_module`): not looked up at all without any.
+fn one_of<'a>(
+    disk: &mut crate::disk::DiskController,
+    name: &str,
+    paths: impl Iterator<Item = &'a String>,
+) -> bool {
+    let mut paths = paths.peekable();
     if paths.peek().is_none() {
         return false;
     }
-    let key = bus.disk.file_key(name);
-    bus.disk
-        .long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
+    let key = disk.file_key(name);
+    disk.long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
 }
 
 /// CreateFileA(name, access, share, security, disposition, flags,
@@ -1170,13 +1192,29 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut bytes = crate::dosstr::to_bytes(&full);
     bytes.push(0);
     cpu.bus.guest_write_bytes(of + 8, &bytes);
+    let mut open_metafile = false;
     let result = if style & OF_PARSE != 0 {
         Ok(0)
     } else if style & OF_DELETE != 0 {
         let path = path::dos_path(&full);
+        // The file of a metafile GetEnhMetaFileA has open stays, and
+        // Windows 98 SE returns neither 1 nor HFILE_ERROR for it, but 16
+        // in one probe and 52 in another, with error 5, and fills the
+        // OFSTRUCT as for a deleted file but for nErrCode, 5
+        // (fixtures/probe-enh-metafile, "OpenFile OF_DELETE while a
+        // handle has it: 16 err 5" in results-win98se-86box.txt; "52 err
+        // 00000005 cBytes 136 ... nErrCode 5 ... path "C:\PASS\B.EMF"" in
+        // results-pass-win98se-86box.txt). What decides the value
+        // wasn't found. Its fFixedDisk (223) and reserved words aren't
+        // those of a deleted file, and the emulator puts what it does for
+        // a deleted file there.
+        if metafiles_file(cpu, &path) {
+            set_error(cpu, ERROR_ACCESS_DENIED);
+            open_metafile = true;
+            Ok(16)
         // A running program's or loaded DLL's file stays, as it does for
         // DeleteFileA and DOS (`loaded_module`).
-        if loaded_module(cpu, &path) {
+        } else if loaded_module(cpu, &path) {
             Err(ERROR_ACCESS_DENIED)
         } else {
             cpu.bus
@@ -1212,7 +1250,8 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(handle) => {
             cpu.bus.guest_write_8(of, OFSTRUCT as u8);
             cpu.bus.guest_write_8(of + 1, fixed as u8);
-            cpu.bus.guest_write_16(of + 2, 0);
+            let code = if open_metafile { ERROR_ACCESS_DENIED } else { 0 };
+            cpu.bus.guest_write_16(of + 2, code as u16);
             Some(handle)
         }
         Err(code) => {

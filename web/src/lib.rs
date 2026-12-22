@@ -6,12 +6,17 @@
 //! window (Ctrl+F12, DOSCONFIG) is the rust-dos program's, drawn over the
 //! screen.
 
+mod archive_drives;
+mod dir_drives;
+mod sevenz;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rust_dos::audio::{self, AudioOutput};
+use rust_dos::autoinput::{self, AutoInput};
 use rust_dos::boot::{Startup, StartupItem};
 use rust_dos::config::{self, Filter, Settings};
 use rust_dos::config_ui::osd::Osd;
@@ -30,8 +35,11 @@ use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::mount::MountSpec;
 use rust_dos::timer::{CpuSpeed, Pacer};
 use rust_dos::video::mono::Monochrome;
-use rust_dos::video::shader::{self, Glsl, Shader};
+use rust_dos::video::shader::{self, Glsl, Shader, Upscaler};
 use rust_dos::video::{self, Frame};
+use archive_drives::{ArchiveDrives, is_drive_warning};
+use dir_drives::{Change, DirDrive, Fetch, Kept, Server, Upper};
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_time::{Duration, Instant};
 
@@ -62,19 +70,32 @@ pub fn start() {
     console_error_panic_hook::set_once();
 }
 
-/// The WebGL 2 shaders of the look `name` (`Machine::shader`): vertex, then
-/// fragment. Nothing for a name that isn't one. The CRT looks read the
-/// texture's mipmap.
+/// The WebGL 2 shaders of the look (`Machine::shader`), the upscaler
+/// (`Machine::upscaler`), the upscaler's pass or the look over an
+/// upscaler's picture (`crt-upscaled`) `name`: vertex, then fragment.
+/// Nothing for a name that isn't one. The CRT looks read the texture's
+/// mipmap.
 #[wasm_bindgen]
 pub fn shader_program(name: &str) -> Vec<String> {
-    let pass = match name {
-        "xbrz-corners" => Some(shader::XbrzPass::Corners),
-        "xbrz-resolve" => Some(shader::XbrzPass::Resolve),
-        "xbrz-display" => Some(shader::XbrzPass::Display),
-        _ => None,
-    };
-    if let Some(pass) = pass {
-        let (vertex, fragment) = shader::xbrz_sources(pass, Glsl::Es300);
+    if let Some(look) = name.strip_suffix("-upscaled") {
+        let sources = Shader::parse(look)
+            .and_then(|look| shader::upscaled_look_sources(look, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
+    }
+    if let Some((upscaler, pass)) = name.split_once('-') {
+        let pass = match pass {
+            "corners" => shader::UpscalerPass::Corners,
+            "resolve" => shader::UpscalerPass::Resolve,
+            "display" => shader::UpscalerPass::Display,
+            _ => return Vec::new(),
+        };
+        let sources = Upscaler::parse(upscaler)
+            .and_then(|upscaler| shader::upscaler_pass_sources(upscaler, pass, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
+    }
+    if let Some((vertex, fragment)) =
+        Upscaler::parse(name).and_then(|upscaler| shader::upscaler_sources(upscaler, Glsl::Es300))
+    {
         return vec![vertex, fragment];
     }
     match Shader::parse(name) {
@@ -148,6 +169,45 @@ fn describe_state(header: &slots::Header) -> String {
     }
 }
 
+/// `text` from its first `[section]` header on, as `config::parse` takes
+/// a header: a whole line in brackets. An override laid over the
+/// configuration starts there, so lines before it can't fall into the
+/// last section of the text below, such as `[autoexec]`.
+fn from_first_section(text: &str) -> &str {
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            return &text[at..];
+        }
+        at += line.len();
+    }
+    ""
+}
+
+/// The problems of a configuration text's own lines, and its `[drives]`,
+/// which the browser has no host directories for, unless `archive` says
+/// that an archive's images are mounted (`ArchiveDrives`), which tells of
+/// its drives' problems itself. The problems of the settings together
+/// (memsize for the CPU, the sound cards' ports) have no line, and are
+/// found once the texts are laid over each other.
+fn own_warnings(config: &config::Config, archive: bool) -> Vec<String> {
+    let mut warnings: Vec<String> = config
+        .warnings
+        .iter()
+        .filter(|w| w.starts_with("line ") && !(archive && is_drive_warning(w)))
+        .cloned()
+        .collect();
+    if !archive && !config.drives.is_empty() {
+        warnings.push(
+            "[drives]: there are no host directories in the browser; add files to C: instead"
+                .into(),
+        );
+    }
+    warnings
+}
+
 /// The emulated PC, as the page sees it.
 #[wasm_bindgen]
 pub struct Machine {
@@ -160,7 +220,8 @@ pub struct Machine {
     /// page.
     ui: ConfigUi,
     requests: Requests,
-    autoexec: Vec<String>,
+    /// The `[autoexec]` lines of the configuration and of each override.
+    autoexec: Vec<Vec<String>>,
     warnings: Vec<String>,
     pacer: Pacer,
     sound: Rc<RefCell<Sound>>,
@@ -171,8 +232,8 @@ pub struct Machine {
     /// RGBA snapshot last published to the page.
     next: Frame,
     composition: video::compose::Composition,
-    xbrz_frame: shader::XbrzFrame,
-    xbrz_overlay: bool,
+    upscaler_input: shader::UpscalerInput,
+    upscaler_overlay: bool,
     /// Whether `screen` has been composed once, so the page has a
     /// picture to keep.
     composed: bool,
@@ -180,6 +241,12 @@ pub struct Machine {
     /// paused (Alt+Pause).
     osd: Osd,
     paused: bool,
+    /// The text `type_text` types, a key at a time as the program reads
+    /// them.
+    typing: Option<AutoInput>,
+    /// The emulated time `type_next` last saw: a save state loaded since
+    /// takes the clock back.
+    typed_at: u64,
     /// Whether the page draws with WebGL 2, which the CRT shaders need.
     shaders: bool,
     cursor_visible: bool,
@@ -189,6 +256,14 @@ pub struct Machine {
     held: HashMap<String, PcKey>,
     /// The disk image `begin_image` started, for `mount_image`.
     staged: Option<MemoryImage>,
+    /// The `?zip=` archives whose `[drives]` are mounted, the last one
+    /// the one being set up (`plan_archive_drives`).
+    archives: Vec<ArchiveDrives>,
+    /// The drives that directories on the server are (`mount_dir`).
+    dir_drives: BTreeMap<u8, DirDrive>,
+    /// The changes of server directories' drives taken out since the
+    /// page last took them (`take_dir_changes`), by the drives' scopes.
+    dir_changes: Vec<(String, Change)>,
     /// The game profiles the page keeps, by id, and the game launched and
     /// not ended yet.
     games: BTreeMap<String, String>,
@@ -208,17 +283,40 @@ impl Machine {
     /// A machine set up as the configuration file text `text` (in
     /// rust-dos.conf's format) has it. There are no host directories for
     /// `[drives]` to mount: the page mounts C: (`format_c`, `mount_image`)
-    /// before `boot`. `overrides`, in the same format, is laid over it for
-    /// this visit only (the page address's settings): saving from the
-    /// settings window keeps them out of the text it saves.
+    /// before `boot`. Each of `overrides`, in the same format, is laid over
+    /// it in turn for this visit only (a `?zip=` archive's rust-dos.conf,
+    /// the page address's settings): saving from the settings window keeps
+    /// them out of the text it saves. Each one's `[autoexec]` lines run
+    /// after the ones before, as a list of their own, so that a batch file
+    /// started without `CALL` in one doesn't end the next. When `folders`
+    /// has a DOS path for an override (`C:\PQ3`, the archive's directory),
+    /// its lines start there, as a game package's start in the package's
+    /// root (GAME-PACKAGES.md). `warnings` has
+    /// the problems of the text's own lines and of the settings together:
+    /// the page asks `config_warnings` for each override's lines, to name
+    /// where they came from.
     #[wasm_bindgen(constructor)]
-    pub fn new(text: &str, overrides: &str) -> Machine {
-        let config = config::parse(&format!("{}\n{}", text, overrides), Path::new("/"), None);
-        let settings = Settings::from_config(&config);
-        let mut warnings = config.warnings.clone();
-        if !config.drives.is_empty() {
-            warnings.push("[drives]: there are no host directories in the browser; add files to C: instead".into());
+    pub fn new(text: &str, overrides: Vec<String>, folders: Vec<String>) -> Machine {
+        let own = config::parse(text, Path::new("/"), None);
+        let mut autoexec = vec![own.autoexec.clone()];
+        let mut combined = text.to_string();
+        for (i, layer) in overrides.iter().enumerate() {
+            let layer = from_first_section(layer);
+            let lines = config::parse(layer, Path::new("/"), None).autoexec;
+            autoexec.push(match folders.get(i).and_then(|f| f.split_at_checked(2)) {
+                Some((drive, path)) if !lines.is_empty() && drive.ends_with(':') => {
+                    let start = [format!("@{drive}"), format!("@CD {}", path.trim())];
+                    start.into_iter().chain(lines).collect()
+                }
+                _ => lines,
+            });
+            combined.push('\n');
+            combined.push_str(layer);
         }
+        let config = config::parse(&combined, Path::new("/"), None);
+        let settings = Settings::from_config(&config);
+        let mut warnings = own_warnings(&own, false);
+        warnings.extend(config.warnings.iter().filter(|w| !w.starts_with("line ")).cloned());
         let memory = settings.memory();
         let mut cpu = Cpu::with_memory(PathBuf::from("/"), memory.mb);
         memory.tell(&mut cpu.bus);
@@ -232,6 +330,9 @@ impl Machine {
         }
         let sound = Rc::new(RefCell::new(Sound::default()));
         cpu.bus.audio_device = Some(Box::new(PageAudio(sound.clone())));
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the program waits.
+        cpu.bus.mixer.keep_history(true);
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         Machine {
@@ -242,23 +343,28 @@ impl Machine {
             settings,
             ui: ConfigUi::for_frontend(BROWSER),
             requests: Requests::default(),
-            autoexec: config.autoexec,
+            autoexec,
             warnings,
             sound,
             picture: blank.clone(),
             screen: blank.clone(),
             next: blank,
             composition: video::compose::Composition::default(),
-            xbrz_frame: shader::XbrzFrame::default(),
-            xbrz_overlay: false,
+            upscaler_input: shader::UpscalerInput::default(),
+            upscaler_overlay: false,
             composed: false,
             osd: Osd::new(),
             paused: false,
+            typing: None,
+            typed_at: 0,
             shaders: false,
             cursor_visible: true,
             last_blink: Instant::now(),
             held: HashMap::new(),
             staged: None,
+            archives: Vec::new(),
+            dir_drives: BTreeMap::new(),
+            dir_changes: Vec::new(),
             games: BTreeMap::new(),
             game: None,
             states: BTreeMap::new(),
@@ -271,6 +377,15 @@ impl Machine {
     /// Problems with the configuration.
     pub fn warnings(&self) -> Vec<String> {
         self.warnings.clone()
+    }
+
+    /// The problems of the lines of the configuration text `text`, with
+    /// line numbers in it. Settings before its first `[section]` are among
+    /// them: as an override, `new` leaves them out. With `archive`, the
+    /// text is a `?zip=` archive's, whose `[drives]` lines
+    /// `mount_archive_drives` tells of instead.
+    pub fn config_warnings(text: &str, archive: bool) -> Vec<String> {
+        own_warnings(&config::parse(text, Path::new("/"), None), archive)
     }
 
     /// The selected fixed display ratio, or `none` for native pixels.
@@ -295,6 +410,12 @@ impl Machine {
         self.shown_shader().name().to_string()
     }
 
+    /// What scales the native picture 2x first (`upscaler`, see
+    /// `shader_program`): its name, or "none" where the page can't.
+    pub fn upscaler(&self) -> String {
+        self.shown_upscaler().name().to_string()
+    }
+
     /// How far the tube of the CRT look shown bends, across and down
     /// (`u_curvature`, see `Shader::curvature`).
     pub fn shader_curvature(&self) -> Vec<f32> {
@@ -314,13 +435,17 @@ impl Machine {
         self.settings.monochrome != Monochrome::Off
     }
 
-    /// Whether the page draws with WebGL 2, which the CRT shaders need.
-    /// Without it, a shader in the configuration is a warning.
+    /// Whether the page draws with WebGL 2, which the CRT shaders and the
+    /// upscalers need. Without it, one in the configuration is a warning.
     pub fn set_shaders_available(&mut self, available: bool) {
         self.shaders = available;
-        if !available && self.settings.shader != Shader::None {
-            let warning =
-                format!("shader={} needs WebGL 2, which this browser doesn't have", self.settings.shader.name());
+        let Settings { shader, upscaler, .. } = &self.settings;
+        let wanted = [
+            (*shader != Shader::None).then(|| format!("shader={}", shader.name())),
+            (*upscaler != Upscaler::None).then(|| format!("upscaler={}", upscaler.name())),
+        ];
+        for wanted in wanted.into_iter().flatten().filter(|_| !available) {
+            let warning = format!("{wanted} needs WebGL 2, which this browser doesn't have");
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", warning));
             self.warnings.push(warning);
         }
@@ -340,19 +465,19 @@ impl Machine {
     }
 
     /// Start DOS: the shell, with a box above its first prompt that has
-    /// `notes` under the emulator's name, then the configuration's
-    /// `[autoexec]` lines, C:\AUTOEXEC.BAT and the command lines
-    /// `commands`.
+    /// `notes` under the emulator's name, then the `[autoexec]` lines of
+    /// the configuration and of its overrides, C:\AUTOEXEC.BAT and the
+    /// command lines `commands`.
     pub fn boot(&mut self, notes: Vec<String>, commands: Vec<String>) {
         let notes = notes.into_iter().map(|note| (note, String::new())).collect();
+        let mut items: Vec<StartupItem> =
+            self.autoexec.iter().cloned().map(StartupItem::Lines).collect();
+        items.push(StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()));
+        items.push(StartupItem::Lines(commands));
         self.cpu.startup = Startup {
             notes,
             update: None,
-            commands: vec![
-                StartupItem::Lines(self.autoexec.clone()),
-                StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
-                StartupItem::Lines(commands),
-            ],
+            commands: items,
             ..Default::default()
         };
         self.cpu.start_dos();
@@ -399,6 +524,9 @@ impl Machine {
         let clock = &cpu.bus.clock;
         let halted = clock.idle - idle;
         let executed = clock.icount - icount - halted - (clock.stalled - stalled);
+        if !waiting {
+            self.type_next();
+        }
 
         // DOSCONFIG asks for the settings window.
         if std::mem::take(&mut self.cpu.bus.config_ui_requested) && !self.ui.is_open() {
@@ -444,6 +572,7 @@ impl Machine {
             }
         }
 
+        self.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         audio::pump_audio(&mut self.cpu.bus, waiting);
         self.cpu.bus.flush_log();
         let render_start = Instant::now();
@@ -498,61 +627,61 @@ impl Machine {
         self.render();
     }
 
-    /// Native input for xBRZ; the canvas keeps the composed screen's size.
+    /// Native input for the upscaler; the canvas keeps the composed screen's size.
     pub fn shader_width(&self) -> u32 {
-        self.xbrz_frame.source.width
+        self.upscaler_input.source.width
     }
 
     /// Height of the native input; the composed screen uses `screen_height`.
     pub fn shader_height(&self) -> u32 {
-        self.xbrz_frame.source.height
+        self.upscaler_input.source.height
     }
 
     /// RGBA pixels for `shader_width() * shader_height()`. Read them from
     /// the current WASM memory buffer.
     pub fn shader_pixels(&self) -> *const u8 {
-        self.xbrz_frame.source.rgba.as_ptr()
+        self.upscaler_input.source.rgba.as_ptr()
     }
 
     /// Revision of the native shader input, independent of overlays.
     pub fn shader_revision(&self) -> u32 {
-        self.xbrz_frame.source_revision()
+        self.upscaler_input.source_revision()
     }
 
     /// Pointer to x/y/width/height source rectangles at `shader_revision`.
     pub fn shader_damage(&self) -> *const u32 {
-        self.xbrz_frame.source_damage().rects().as_ptr().cast()
+        self.upscaler_input.source_damage().rects().as_ptr().cast()
     }
 
     /// Number of source rectangles, with four u32 values each.
     pub fn shader_damage_count(&self) -> u32 {
-        self.xbrz_frame.source_damage().rects().len() as u32
+        self.upscaler_input.source_damage().rects().len() as u32
     }
 
     /// Revision of the composed overlay texture.
     pub fn shader_overlay_revision(&self) -> u32 {
-        self.xbrz_frame.overlay_revision()
+        self.upscaler_input.overlay_revision()
     }
 
     /// First changed row at the current overlay revision.
     pub fn shader_overlay_top(&self) -> u32 {
-        self.xbrz_frame.overlay_rows().start as u32
+        self.upscaler_input.overlay_rows().start as u32
     }
 
     /// End of the changed band at the current overlay revision.
     pub fn shader_overlay_bottom(&self) -> u32 {
-        self.xbrz_frame.overlay_rows().end as u32
+        self.upscaler_input.overlay_rows().end as u32
     }
 
     /// RGBA overlay pixels for `screen_width() * screen_height()`. Read
     /// them from the current WASM memory buffer when the overlay is visible.
     pub fn shader_overlay_pixels(&self) -> *const u8 {
-        self.xbrz_frame.overlay.rgba.as_ptr()
+        self.upscaler_input.overlay.rgba.as_ptr()
     }
 
     /// Whether `shader_overlay_pixels()` contains visible overlay pixels.
     pub fn shader_overlay_visible(&self) -> bool {
-        self.xbrz_overlay
+        self.upscaler_overlay
     }
 
     /// Emulated instructions per millisecond, as the speed setting or the
@@ -578,14 +707,50 @@ impl Machine {
     /// Pause the machine or resume it (Alt+Pause). Returns whether it is
     /// paused.
     pub fn toggle_pause(&mut self) -> bool {
-        self.paused = !self.paused;
-        if self.paused {
+        self.set_paused(!self.paused);
+        self.paused
+    }
+
+    /// Pause the machine or resume it, if it isn't already.
+    pub fn set_paused(&mut self, paused: bool) {
+        if paused == self.paused {
+            return;
+        }
+        self.paused = paused;
+        if paused {
             self.release_input();
             self.osd.show_lasting("Paused (Alt+Pause resumes)");
         } else {
             self.osd.clear_lasting();
         }
+    }
+
+    pub fn paused(&self) -> bool {
         self.paused
+    }
+
+    /// The program DOS runs, as it was started (`KEEN4E.EXE`), or "" at
+    /// the prompt.
+    pub fn program(&self) -> String {
+        self.cpu.program.clone()
+    }
+
+    /// Type `text` on the machine's keyboard after what it is typing
+    /// already, a key at a time as the program reads them, with the keys
+    /// the keyboard layout has its characters on. A line break is Enter.
+    /// Characters no key types are left out.
+    pub fn type_text(&mut self, text: &str) {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let steps = text.chars().map(autoinput::Step::Type);
+        match &mut self.typing {
+            Some(typing) => typing.push(steps),
+            None => self.typing = Some(AutoInput::new(steps.collect())),
+        }
+    }
+
+    /// Whether `type_text` has keys still to type.
+    pub fn typing(&self) -> bool {
+        self.typing.is_some()
     }
 
     /// Slow the CPU down by a tenth or speed it up (Ctrl+F11 and
@@ -658,6 +823,13 @@ impl Machine {
     /// for the page to keep (`state_data`) or forget.
     pub fn take_state_changes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.requests.states).into_iter().collect()
+    }
+
+    /// The keys of the save states there are, for an export (saves.js).
+    pub fn state_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.states.keys().cloned().collect();
+        keys.sort();
+        keys
     }
 
     /// The save state of a key, if there is one.
@@ -816,6 +988,8 @@ impl Machine {
         if self.paused {
             return true;
         }
+        // The player takes over from `type_text`.
+        self.stop_typing();
         let bus = &mut self.cpu.bus;
         if code == "CapsLock" {
             if !self.held.contains_key(code) {
@@ -1009,9 +1183,58 @@ impl Machine {
         Ok(())
     }
 
+    /// Read the `[drives]` of the rust-dos.conf `text` of the `?zip=`
+    /// archive `name`, whose files are `paths` (`/`-separated, from the
+    /// archive's top, where the configuration file is). Returns the
+    /// indices in `paths` of the files the drives need, which the page
+    /// hands over with `add_archive_file` before `mount_archive_drives`:
+    /// the images the lines name, and the files beside a CUE sheet.
+    pub fn plan_archive_drives(&mut self, name: &str, text: &str, paths: Vec<String>) -> Vec<u32> {
+        let (drives, wanted) = ArchiveDrives::plan(name, text, &paths);
+        self.archives.push(drives);
+        wanted.into_iter().map(|i| i as u32).collect()
+    }
+
+    /// The drive letters that the automount folder of a `?zip=` archive
+    /// with the files `paths` (from its top) takes, which a `?dir=`
+    /// directory is then not given.
+    pub fn automount_drives(paths: Vec<String>) -> Vec<u8> {
+        archive_drives::automount_drives(&paths).into_iter().collect()
+    }
+
+    /// The contents of the archive's file `path`, one that
+    /// `plan_archive_drives` asked for.
+    pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>) {
+        if let Some(drives) = self.archives.last() {
+            drives.add(path, data);
+        }
+    }
+
+    /// Mount the drives that `plan_archive_drives` read, in place of what
+    /// is in them. Returns JSON: `mounted`, a message for each drive;
+    /// `taken`, the paths of the archive's files that the drives took,
+    /// which aren't copied to C:; and `warnings`, for the lines that
+    /// can't be used, the drives that couldn't be mounted among them.
+    pub fn mount_archive_drives(&mut self) -> String {
+        // The drives that an earlier archive's images are in.
+        let held: std::collections::BTreeSet<u8> = match self.archives.split_last() {
+            Some((_, earlier)) => earlier.iter().flat_map(|a| a.drives.iter().copied()).collect(),
+            None => return "{}".to_string(),
+        };
+        let Some(drives) = self.archives.last_mut() else { return "{}".to_string() };
+        let (mounted, taken) = drives.mount(&mut self.cpu, &held, &self.dir_drives.keys().copied().collect());
+        let warnings = drives.warnings.clone();
+        if let Some(last) = mounted.last() {
+            let last = last.clone();
+            self.drives_changed(&last);
+        }
+        serde_json::json!({ "mounted": mounted, "taken": taken, "warnings": warnings }).to_string()
+    }
+
     /// Take the disk out of `drive`.
     pub fn unmount(&mut self, drive: u8) -> Result<(), JsError> {
         self.cpu.bus.unmount_drive(drive).map_err(|e| JsError::new(&e))?;
+        self.drop_dir(drive);
         self.drives_changed(&format!("Drive {}: is empty", drive_letter(drive)));
         Ok(())
     }
@@ -1031,13 +1254,26 @@ impl Machine {
                     "letter": info.letter().to_string(),
                     "kind": info.kind.name(),
                     "label": info.label,
-                    "image": info.image.map(|path| path.display().to_string()),
+                    // A server directory's is the page's to show.
+                    "image": info
+                        .image
+                        .filter(|_| !self.dir_drives.contains_key(&info.drive))
+                        .map(|path| self.image_name(&path)),
                     "size": size,
                     "read_only": info.read_only,
                 })
             })
             .collect();
         serde_json::Value::from(drives).to_string()
+    }
+
+    /// An image's name as the drives show it: an archive's by its file
+    /// name, as a picked image's.
+    fn image_name(&self, path: &Path) -> String {
+        match self.archives.iter().find_map(|drives| drives.shown(path)) {
+            Some(shown) => shown.rsplit('/').next().unwrap_or_default().to_string(),
+            None => path.display().to_string(),
+        }
     }
 
     /// Whether an image of `bytes` bytes has the size of a floppy disk's,
@@ -1114,21 +1350,399 @@ impl Machine {
 
     /// Put a file on C: at the DOS path `path` (see `dos_paths`), dated
     /// `time` and `date` as DOS dates files, making the directories on its
-    /// way and replacing a file that is there.
-    pub fn put_file(&mut self, path: &str, data: &[u8], time: u16, date: u16) -> Result<(), JsError> {
+    /// way and replacing a file that is there. `long` is the relative path
+    /// that `path` was made from ("Keen 4/KEEN4E.EXE"): the file and the
+    /// directories keep the DOS names `path` gives them, and Windows
+    /// programs see the names `long` gives them where these differ, case
+    /// included. A `long` with another number of names than `path` gives
+    /// none.
+    pub fn put_file(
+        &mut self,
+        path: &str,
+        long: &str,
+        data: &[u8],
+        time: u16,
+        date: u16,
+    ) -> Result<(), JsError> {
         let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
         let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
-        volume.put_file(&parts, data, time, date).map_err(|code| {
-            JsError::new(&match code {
-                0x27 => format!("C: is full: no room for {}", path),
-                0x03 => format!("C:\\{}: not a name DOS takes", path),
-                _ => format!("C:\\{}: can't be written (DOS error {:02X}h)", path, code),
+        // The names as `dos_paths` takes them apart.
+        let longs: Vec<&str> = long
+            .split(['/', '\\'])
+            .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+            .collect();
+        let longs = if longs.len() == parts.len() {
+            longs
+        } else {
+            parts.clone()
+        };
+        volume
+            .put_file_as(&parts, &longs, data, time, date)
+            .map_err(|code| {
+                JsError::new(&match code {
+                    0x27 => format!("C: is full: no room for {}", path),
+                    0x03 => format!("C:\\{}: not a name DOS takes", path),
+                    _ => format!("C:\\{}: can't be written (DOS error {:02X}h)", path, code),
+                })
             })
-        })
+    }
+
+    /// The size, time and date of the file at the DOS path `path` on C:
+    /// (as `put_file` takes it), or nothing if there is no file there.
+    pub fn file_stamp(&self, path: &str) -> Option<Vec<u32>> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C)?;
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        if parts.is_empty() {
+            return None;
+        }
+        match volume.find(&parts) {
+            Ok(entry) if !entry.is_dir() => {
+                Some(vec![entry.size, u32::from(entry.time), u32::from(entry.date)])
+            }
+            _ => None,
+        }
+    }
+
+    /// Every file and directory on C:, as JSON (saves.js):
+    /// `[{path, long, dir, size, time, date}]`, each path a DOS path as
+    /// `put_file` takes it and `long` the same path with the long names
+    /// where there are, as `put_file`'s `long`, a directory before what
+    /// it holds. A directory that can't be read has an `error` and none of
+    /// what it holds.
+    pub fn c_files(&self) -> Result<String, JsError> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
+        let mut out = Vec::new();
+        let mut dirs = vec![(Vec::<String>::new(), Vec::<String>::new())];
+        while let Some((dir, long_dir)) = dirs.pop() {
+            let parts: Vec<&str> = dir.iter().map(String::as_str).collect();
+            let entries = match volume.list(&parts) {
+                Ok(entries) => entries,
+                Err(code) => {
+                    out.push(serde_json::json!({
+                        "path": dir.join("\\"),
+                        "long": long_dir.join("/"),
+                        "dir": true,
+                        "error": format!("C:\\{} can't be read (DOS error {:02X}h)", dir.join("\\"), code),
+                    }));
+                    continue;
+                }
+            };
+            for entry in entries {
+                if entry.name == "." || entry.name == ".." {
+                    continue;
+                }
+                let mut path = dir.clone();
+                path.push(entry.name.clone());
+                let mut long = long_dir.clone();
+                long.push(entry.long_name.clone().unwrap_or_else(|| entry.name.clone()));
+                out.push(serde_json::json!({
+                    "path": path.join("\\"),
+                    "long": long.join("/"),
+                    "dir": entry.is_dir(),
+                    "size": entry.size,
+                    "time": entry.time,
+                    "date": entry.date,
+                }));
+                if entry.is_dir() {
+                    dirs.push((path, long));
+                }
+            }
+        }
+        Ok(serde_json::Value::from(out).to_string())
+    }
+
+    /// The contents of the file at the DOS path `path` on C:, or nothing
+    /// if there is no file there.
+    pub fn read_c_file(&self, path: &str) -> Option<Vec<u8>> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C)?;
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        let entry = volume.find(&parts).ok().filter(|entry| !entry.is_dir() && !parts.is_empty())?;
+        let mut data = vec![0; entry.size as usize];
+        let read = volume.read(&entry, 0, &mut data).ok()?;
+        (read == data.len()).then_some(data)
+    }
+
+    /// Delete the file at the DOS path `path` on C:, or with `dir` the
+    /// empty directory there.
+    pub fn remove_c(&mut self, path: &str, dir: bool) -> Result<(), JsError> {
+        self.remove_on_c(path, dir).map_err(|message| JsError::new(&message))
+    }
+
+    /// `remove_c`, with the reason it failed as text.
+    fn remove_on_c(&mut self, path: &str, dir: bool) -> Result<(), String> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or("C: is not a disk image")?;
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        let result = if dir { volume.rmdir(&parts) } else { volume.remove(&parts) };
+        result.map_err(|code| format!("C:\\{} can't be deleted (DOS error {:02X}h)", path, code))
+    }
+
+    /// Mount the directory on a web server that `index` lists (the text of
+    /// its rust-dos-index.json, see `mount_listing`) as the drive `drive`,
+    /// named `label` (`dir_drives`). Its files are downloaded as programs
+    /// open them: `fetch` is called with a file's path in the index and
+    /// gives its contents as a Uint8Array, or null if they couldn't be
+    /// downloaded, before it returns. The drive's changes are those the
+    /// page kept by `scope` (the directory's address): `saved` lists them,
+    /// each as [path, contents or null for a folder, date in milliseconds
+    /// since 1970]. Returns the number of files.
+    pub fn mount_dir(
+        &mut self,
+        drive: u8,
+        label: &str,
+        index: &str,
+        fetch: js_sys::Function,
+        scope: &str,
+        saved: js_sys::Array,
+    ) -> Result<u32, JsError> {
+        let fetch: Fetch = Rc::new(move |path: &str| {
+            let data = fetch.call1(&JsValue::NULL, &JsValue::from_str(path)).ok()?;
+            data.dyn_ref::<js_sys::Uint8Array>()
+                .map(js_sys::Uint8Array::to_vec)
+        });
+        let saved = kept_of(&saved);
+        let count = self
+            .mount_listing(drive, label, index, fetch, scope, saved)
+            .map_err(|e| JsError::new(&e))?;
+        self.drives_changed(&format!("{} is drive {}:", label, drive_letter(drive)));
+        Ok(count as u32)
+    }
+
+    /// The changes to the server directories' drives since the last call,
+    /// for the page to keep: each [scope, key, path, contents, date], the
+    /// key the path in lower case, which the page keeps it by, contents
+    /// and date null for a folder, and path null where the entry is gone.
+    pub fn take_dir_changes(&mut self) -> js_sys::Array {
+        let mut changes = std::mem::take(&mut self.dir_changes);
+        for dir in self.dir_drives.values() {
+            changes.extend(dir.upper.changes().into_iter().map(|c| (dir.scope.clone(), c)));
+        }
+        changes
+            .into_iter()
+            .map(|(scope, change)| {
+                let (name, data, time) = match change.now {
+                    None => (JsValue::NULL, JsValue::NULL, JsValue::NULL),
+                    Some(Kept { name, file: None }) => (name.into(), JsValue::NULL, JsValue::NULL),
+                    Some(Kept { name, file: Some((data, time)) }) => (
+                        name.into(),
+                        js_sys::Uint8Array::from(&data[..]).into(),
+                        time.into(),
+                    ),
+                };
+                js_sys::Array::of5(&scope.into(), &change.key.into(), &name, &data, &time)
+            })
+            .collect()
+    }
+
+    /// What the server directory's drive `drive` has changed now, files
+    /// and folders: each [path, contents, date], contents and date null
+    /// for a folder, as `mount_dir` takes them. Empty for a drive that
+    /// isn't a server directory's.
+    pub fn dir_entries(&self, drive: u8) -> js_sys::Array {
+        let Some(dir) = self.dir_drives.get(&drive) else {
+            return js_sys::Array::new();
+        };
+        dir.upper
+            .entries()
+            .into_iter()
+            .map(|entry| {
+                let (data, time) = match entry.file {
+                    None => (JsValue::NULL, JsValue::NULL),
+                    Some((data, time)) => (js_sys::Uint8Array::from(&data[..]).into(), time.into()),
+                };
+                js_sys::Array::of3(&entry.name.into(), &data, &time)
+            })
+            .collect()
+    }
+
+    /// Put `entries` ([path, contents or null for a folder, date in
+    /// milliseconds since 1970], as `mount_dir` takes them) in place of
+    /// what programs changed on the server directory's drive `drive`, and
+    /// mount it again over the same files of the server. The next
+    /// `take_dir_changes` gives the differences for the page to keep.
+    /// Mounting the drive again closes the files programs have open on it
+    /// (`dir_files_open`).
+    pub fn dir_replace(&mut self, drive: u8, entries: js_sys::Array) -> Result<(), JsError> {
+        let entries = kept_of(&entries);
+        self.replace_dir(drive, entries)
+            .map_err(|e| JsError::new(&e))?;
+        self.drives_changed(&format!(
+            "{}: has the imported changes",
+            drive_letter(drive)
+        ));
+        Ok(())
+    }
+
+    /// How many files programs have open on the drive `drive`, which
+    /// `dir_replace` would close.
+    pub fn dir_files_open(&self, drive: u8) -> u32 {
+        self.cpu.bus.disk.files_open_on(drive) as u32
+    }
+
+    /// Whether the contents of the file at `path` in the index of the
+    /// directory in `drive` are here already: true for no such file or
+    /// drive, which has nothing to fetch.
+    pub fn dir_has(&self, drive: u8, path: &str) -> bool {
+        self.dir_drives.get(&drive).is_none_or(|dir| dir.server.has(path))
+    }
+
+    /// The contents of the file at `path` in the index of the directory
+    /// in `drive`, which the page fetched before a program opened it.
+    /// Returns whether they were taken.
+    pub fn dir_put(&mut self, drive: u8, path: &str, data: Vec<u8>) -> bool {
+        self.dir_drives.get(&drive).is_some_and(|dir| dir.server.put(path, data))
+    }
+
+    /// How many files of the directory in `drive` had to be downloaded
+    /// when a program opened them.
+    pub fn dir_fetched(&self, drive: u8) -> u32 {
+        self.dir_drives.get(&drive).map_or(0, |dir| dir.server.fetched())
     }
 }
 
 impl Machine {
+    /// Press or let go of the next key of `type_text`'s, once the program
+    /// has read the one before. A save state loaded since the last key
+    /// ends the typing, as the player pressing a key does: its waits
+    /// belong to the clock from before.
+    fn type_next(&mut self) {
+        let now = self.cpu.bus.clock.now_ns();
+        let back = now < self.typed_at;
+        self.typed_at = now;
+        if back {
+            self.stop_typing();
+        } else if let Some(typing) = &mut self.typing
+            && typing.step(&mut self.cpu) == autoinput::Status::Done
+        {
+            self.typing = None;
+        }
+    }
+
+    /// Stop typing `type_text`'s text, letting go of the keys it holds.
+    fn stop_typing(&mut self) {
+        if let Some(mut typing) = self.typing.take() {
+            typing.stop(&mut self.cpu);
+        }
+    }
+
+    /// Mount the files that `index` lists as `drive` (see `mount_dir`),
+    /// each fetched with `fetch` when it is first read, with the changes
+    /// `saved` over them. The index is JSON:
+    ///
+    /// ```json
+    /// {"files": [{"path": "Saves/Game One.sav", "size": 1234,
+    ///             "time": "1993-05-12T14:30:00"}],
+    ///  "dirs": ["Empty Dir"]}
+    /// ```
+    ///
+    /// Paths are relative, with `/` between names; long names get DOS
+    /// names as a folder's do on the host, and stay the long names Windows
+    /// programs see. `time` is the local time the file was last changed,
+    /// which DOS shows. `dirs` lists the directories with no files in
+    /// them, which the files' paths don't make. Returns the number of
+    /// files.
+    fn mount_listing(
+        &mut self,
+        drive: u8,
+        label: &str,
+        index: &str,
+        fetch: Fetch,
+        scope: &str,
+        saved: Vec<Kept>,
+    ) -> Result<usize, String> {
+        let index: serde_json::Value =
+            serde_json::from_str(index).map_err(|e| format!("The index isn't JSON: {e}"))?;
+        let files = index
+            .get("files")
+            .and_then(|f| f.as_array())
+            .ok_or("The index has no \"files\" list")?;
+        let mut listed = Vec::new();
+        for (i, file) in files.iter().enumerate() {
+            let path = file.get("path").and_then(|p| p.as_str());
+            let size = file.get("size").and_then(|s| s.as_u64());
+            let (Some(path), Some(size)) = (path, size) else {
+                return Err(format!("File {} of the index has no path or size", i + 1));
+            };
+            let stamp = file
+                .get("time")
+                .and_then(|t| t.as_str())
+                .map_or((0, DOS_EPOCH), dos_stamp);
+            listed.push((path.to_string(), size, stamp));
+        }
+        let dirs: Vec<String> = match index.get("dirs") {
+            Some(dirs) => dirs
+                .as_array()
+                .ok_or("The index's \"dirs\" isn't a list")?
+                .iter()
+                .map(|d| {
+                    d.as_str()
+                        .map(str::to_string)
+                        .ok_or("The index's \"dirs\" has an entry that isn't a path")
+                })
+                .collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let server = Server::new(listed, dirs, fetch);
+        let count = server.len();
+        let mut dir = DirDrive::new(scope, server, Upper::restored(saved));
+        dir.label = label.to_string();
+        self.mount_dir_drive(drive, &dir)?;
+        self.drop_dir(drive);
+        self.dir_drives.insert(drive, dir);
+        Ok(count)
+    }
+
+    /// Mount the layers of `dir` as the drive `drive`.
+    fn mount_dir_drive(&mut self, drive: u8, dir: &DirDrive) -> Result<(), String> {
+        let opts = MountOptions {
+            label: Some(dir.label.clone()),
+            overlay: Some(dir.upper_layer.root().to_path_buf()),
+            share: Some(false),
+            ..MountOptions::default()
+        };
+        self.cpu
+            .bus
+            .mount_drive(drive, dir.lower_layer.root(), opts, true)?;
+        self.cpu.bus.sync_drive_bda();
+        Ok(())
+    }
+
+    /// Put `entries` in place of the changes the server directory's drive
+    /// `drive` has, over the same server files, and mount it again. The
+    /// changes it had that the page hasn't taken wait for the next
+    /// `take_dir_changes`, and the differences come after them, so the
+    /// page keeps what `entries` are. The current directories stay.
+    fn replace_dir(&mut self, drive: u8, entries: Vec<Kept>) -> Result<(), String> {
+        let old = self
+            .dir_drives
+            .get(&drive)
+            .ok_or_else(|| format!("{}: isn't a server directory's drive", drive_letter(drive)))?;
+        let pending = old.upper.changes();
+        let scope = old.scope.clone();
+        self.dir_changes
+            .extend(pending.into_iter().map(|c| (scope.clone(), c)));
+        let mut dir = DirDrive::over(
+            &scope,
+            old.server.clone(),
+            Upper::replacing(&old.upper, entries),
+        );
+        dir.label = old.label.clone();
+        let current = self.cpu.bus.disk.current_directories();
+        self.mount_dir_drive(drive, &dir)?;
+        self.cpu.bus.disk.set_current_directories(&current);
+        self.dir_drives.insert(drive, dir);
+        Ok(())
+    }
+
+    /// `drive` is no longer a server directory's: its changes not taken
+    /// yet wait for the page's next `take_dir_changes`.
+    fn drop_dir(&mut self, drive: u8) {
+        if let Some(dir) = self.dir_drives.remove(&drive) {
+            let changes = dir.upper.changes();
+            self.dir_changes
+                .extend(changes.into_iter().map(|c| (dir.scope.clone(), c)));
+        }
+    }
+
     /// Hand `action` the settings window, and the machine as its host.
     fn with_ui<T>(&mut self, action: impl FnOnce(&mut ConfigUi, &mut PageHost) -> T) -> T {
         let mut host = PageHost {
@@ -1154,6 +1768,11 @@ impl Machine {
         if self.shaders { self.settings.shader } else { Shader::None }
     }
 
+    /// The upscaler the picture is drawn with.
+    fn shown_upscaler(&self) -> Upscaler {
+        if self.shaders { self.settings.upscaler } else { Upscaler::None }
+    }
+
     /// Show the settings window, if it is open, the drives as they are now,
     /// and what happened to them.
     fn drives_changed(&mut self, message: &str) {
@@ -1172,7 +1791,7 @@ impl Machine {
             // Blinking characters keep the cursor's time.
             self.cpu.bus.vga.set_blink(self.cursor_visible);
         }
-        let xbrz = self.shown_shader() == Shader::Xbrz;
+        let upscales = self.shown_upscaler() != Upscaler::None;
         let bus = &mut self.cpu.bus;
         // The CRTC picks up the Start Address the program flipped to at the
         // vertical retraces that passed.
@@ -1188,7 +1807,7 @@ impl Machine {
         } else {
             0..0
         };
-        self.screen.track_overlays(xbrz);
+        self.screen.track_overlays(upscales);
         let overlay_rows = if self.ui.is_open() || self.ui.overlay_shown() || !self.osd.is_empty() {
             0..height as usize
         } else {
@@ -1236,19 +1855,19 @@ impl Machine {
             )
             .unwrap_or(0..0)
         };
-        let shader_changed = if xbrz {
-            let (visible, shader_changed, _) = self.xbrz_frame.prepare_rows(
+        let shader_changed = if upscales {
+            let (visible, shader_changed, _) = self.upscaler_input.prepare_rows(
                 &self.screen,
                 Some(&self.picture),
                 self.settings.monochrome,
                 base_rows,
                 candidates,
             );
-            self.xbrz_overlay = visible;
+            self.upscaler_overlay = visible;
             shader_changed
         } else {
-            self.xbrz_frame.invalidate();
-            self.xbrz_overlay = false;
+            self.upscaler_input.invalidate();
+            self.upscaler_overlay = false;
             false
         };
         if same_size && screen_rows.is_empty() && self.composed {
@@ -1392,6 +2011,7 @@ impl PageHost<'_> {
             id: id.to_string(),
             name: prepared.name,
             base,
+            below: prepared.base,
             saved,
             replaced: Vec::new(),
             programs_before,
@@ -1423,8 +2043,12 @@ impl Host for PageHost<'_> {
     /// `monochrome` say (see `Machine::aspect`).
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let old = std::mem::replace(self.settings, new.clone());
-        if new.shader != old.shader && new.shader != Shader::None && !self.shaders {
-            return Err("CRT shaders need WebGL 2, which this browser doesn't have".to_string());
+        // Turning one of the two off needs no WebGL 2, whatever the other is.
+        let wanted = new.upscaler != old.upscaler && new.upscaler != Upscaler::None
+            || new.shader != old.shader && new.shader != Shader::None;
+        if wanted && !self.shaders {
+            return Err("CRT shaders and upscalers need WebGL 2, which this browser doesn't have"
+                .to_string());
         }
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
@@ -1445,6 +2069,13 @@ impl Host for PageHost<'_> {
             self.cpu.core = new.core;
         }
         rust_dos::hardware::apply_win32_depth(self.cpu, new, &old);
+        // The version, language and desktop size the settings window's
+        // rows pick, which the built-in Windows takes when the next
+        // program starts and none runs (`win32::version::start`,
+        // `nls::start`), as `apply_running` sets them for the other hosts.
+        self.cpu.bus.win32.version = new.win32_version;
+        self.cpu.bus.win32.locale = new.win32_locale;
+        self.cpu.bus.win32.desktop = new.win32_desktop();
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.
@@ -1504,10 +2135,11 @@ impl Host for PageHost<'_> {
     /// to keep (`take_saved_config`), or while a game plays, what changed
     /// into its profile's (`take_saved_games`). Its drives are in the
     /// page's hands.
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         if let Some(game) = self.game.as_mut() {
             let text = self.games.get(&game.id).cloned().unwrap_or_default();
-            self.games.insert(game.id.clone(), config::update_text(&text, &game.saved, settings, &[], None));
+            let text = config::update_profile(&text, &game.saved, settings, inherit, None);
+            self.games.insert(game.id.clone(), text);
             game.saved = settings.clone();
             self.requests.games = true;
             return Ok(());
@@ -1557,6 +2189,11 @@ impl Host for PageHost<'_> {
 
     fn active_game(&self) -> Option<String> {
         self.game.as_ref().map(|g| g.id.clone())
+    }
+
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        Some(game.layer(self.games.get(&game.id)?))
     }
 
     fn program_running(&self) -> bool {
@@ -1712,6 +2349,8 @@ impl Host for PageHost<'_> {
 /// layout.
 fn ui_key(key: &str, ctrl: bool, shift: bool) -> Option<UiKey> {
     Some(match key {
+        "ArrowLeft" | "PageUp" if ctrl => UiKey::PrevPage,
+        "ArrowRight" | "PageDown" if ctrl => UiKey::NextPage,
         "ArrowUp" => UiKey::Up,
         "ArrowDown" => UiKey::Down,
         "ArrowLeft" => UiKey::Left,
@@ -1824,6 +2463,58 @@ fn cp437(c: char) -> Option<u8> {
     video::CP437[0x80..].iter().position(|&x| x == c).map(|i| (0x80 + i) as u8)
 }
 
+/// The changes of a server directory's drive that the page gives
+/// (`mount_dir`, `dir_replace`): [path, contents or null for a folder,
+/// date in milliseconds since 1970] each. Entries that aren't are left
+/// out.
+fn kept_of(entries: &js_sys::Array) -> Vec<Kept> {
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let entry = entry.dyn_into::<js_sys::Array>().ok()?;
+            let name = entry.get(0).as_string()?;
+            let file = entry
+                .get(1)
+                .dyn_ref::<js_sys::Uint8Array>()
+                .map(|data| (data.to_vec(), entry.get(2).as_f64().unwrap_or(0.0)));
+            Some(Kept { name, file })
+        })
+        .collect()
+}
+
+/// DOS's date for 1 January 1980, the first day it has.
+const DOS_EPOCH: u16 = 0x0021;
+
+/// The DOS time and date of a local time written "1993-05-12T14:30:00" (a
+/// space for the T, and leaving out the seconds, will do too): midnight
+/// on 1 January 1980 for one that can't be read, and the nearest time DOS
+/// has for one out of its range.
+fn dos_stamp(text: &str) -> (u16, u16) {
+    let numbers: Vec<u32> = text
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+        .map_while(|n| n.parse().ok())
+        .collect();
+    let (year, month, day) = match numbers[..] {
+        [year, month, day, ..] if (1..=12).contains(&month) && (1..=31).contains(&day) => {
+            (year, month, day)
+        }
+        _ => return (0, DOS_EPOCH),
+    };
+    match year {
+        ..1980 => return (0, DOS_EPOCH),
+        // 31 December 2107, 23:59:58.
+        2108.. => return (0xBF7D, 0xFF9F),
+        _ => {}
+    }
+    let hour = numbers.get(3).copied().unwrap_or(0).min(23);
+    let minute = numbers.get(4).copied().unwrap_or(0).min(59);
+    let second = numbers.get(5).copied().unwrap_or(0).min(59);
+    let date = ((year - 1980) << 9) | (month << 5) | day;
+    let time = (hour << 11) | (minute << 5) | (second / 2);
+    (time as u16, date as u16)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1845,7 +2536,7 @@ mod tests {
 
     #[test]
     fn persistent_composition_matches_full_after_dirty_rows_and_mode_changes() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", vec![], vec![]);
         m.set_shaders_available(true);
         for step in 0..40 {
             if step % 10 == 0 {
@@ -1861,11 +2552,13 @@ mod tests {
             m.cursor_visible = step % 2 == 0;
             m.last_blink = Instant::now();
             m.settings.monochrome = Monochrome::ALL[step / 4 % 4];
-            m.settings.shader = if step % 7 == 0 {
-                Shader::None
+            m.settings.upscaler = if step % 7 == 0 {
+                Upscaler::None
             } else {
-                Shader::Xbrz
+                Upscaler::Xbrz
             };
+            // A CRT look over the upscaler takes the same input.
+            m.settings.shader = if step % 5 == 0 { Shader::Crt } else { Shader::None };
             if step % 3 == 0 {
                 m.osd.show("Composition test");
             } else {
@@ -1879,8 +2572,8 @@ mod tests {
             m.ui.draw_overlay(&mut expected);
             m.osd.draw(&mut expected);
             assert_picture(&m.screen, &expected, &format!("step {step} screen"));
-            if m.shown_shader() == Shader::Xbrz {
-                let mut reference = shader::XbrzFrame::default();
+            if m.shown_upscaler() == Upscaler::Xbrz {
+                let mut reference = shader::UpscalerInput::default();
                 reference.prepare(
                     &m.screen,
                     Some(&m.picture),
@@ -1888,23 +2581,23 @@ mod tests {
                     0..m.screen.height as usize,
                 );
                 assert_picture(
-                    &m.xbrz_frame.source,
+                    &m.upscaler_input.source,
                     &reference.source,
                     &format!("step {step} source"),
                 );
                 assert_picture(
-                    &m.xbrz_frame.overlay,
+                    &m.upscaler_input.overlay,
                     &reference.overlay,
                     &format!("step {step} overlay"),
                 );
                 assert_eq!(
                     m.shader_damage_count() as usize,
-                    m.xbrz_frame.source_damage().rects().len(),
+                    m.upscaler_input.source_damage().rects().len(),
                     "step {step}"
                 );
                 assert_eq!(
                     m.shader_damage(),
-                    m.xbrz_frame.source_damage().rects().as_ptr().cast(),
+                    m.upscaler_input.source_damage().rects().as_ptr().cast(),
                     "step {step}"
                 );
             }
@@ -1912,36 +2605,47 @@ mod tests {
     }
 
     #[test]
+    fn the_page_gets_the_shaders_of_each_upscaler_and_its_passes() {
+        for name in ["xbrz", "2xsai", "xbrz-corners", "xbrz-resolve", "xbrz-display",
+            "2xsai-resolve", "2xsai-display", "none", "crt", "crt-upscaled"] {
+            assert_eq!(shader_program(name).len(), 2, "{name}");
+        }
+        for name in ["2xsai-corners", "none-resolve", "xbrz-other", "hq2x", "none-upscaled"] {
+            assert!(shader_program(name).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
     fn immediate_shader_refresh_prepares_a_new_video_mode() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", vec![], vec![]);
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
-        m.settings.shader = Shader::None;
+        m.settings.upscaler = Upscaler::None;
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x12);
         m.refresh_picture();
-        m.settings.shader = Shader::Xbrz;
+        m.settings.upscaler = Upscaler::Xbrz;
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (640, 480));
-        assert!(m.xbrz_frame.source.rgba == m.picture.rgba);
+        assert!(m.upscaler_input.source.rgba == m.picture.rgba);
     }
 
     #[test]
     fn xbrz_resumes_with_changed_overlay_at_identical_coverage() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", vec![], vec![]);
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.osd.show("OLD");
         m.render();
         let revision = m.shader_revision();
-        let previous = m.xbrz_frame.overlay.rgba.clone();
-        m.settings.shader = Shader::None;
+        let previous = m.upscaler_input.overlay.rgba.clone();
+        m.settings.upscaler = Upscaler::None;
         m.osd.show("NEW");
         m.render();
-        m.settings.shader = Shader::Xbrz;
+        m.settings.upscaler = Upscaler::Xbrz;
         m.render();
-        let mut expected = shader::XbrzFrame::default();
+        let mut expected = shader::UpscalerInput::default();
         // Resuming must recover coverage even when RGBA is unchanged.
         assert!(m.screen.rgba == m.next.rgba);
         expected.prepare(
@@ -1951,19 +2655,37 @@ mod tests {
             0..m.screen.height as usize,
         );
         assert_ne!(expected.overlay.rgba, previous);
-        assert_picture(&m.xbrz_frame.overlay, &expected.overlay, "resumed overlay");
+        assert_picture(&m.upscaler_input.overlay, &expected.overlay, "resumed overlay");
         assert_eq!(m.shader_revision(), revision);
+    }
+
+    /// An error for the CRT look that stays would end `apply` before the
+    /// speed of a game whose profile turns the upscaler off.
+    #[test]
+    fn turning_the_upscaler_off_without_webgl_applies_the_rest() {
+        let text = "[emulator]\nupscaler=xbrz\nshader=crt\ncycles=3000\n";
+        let mut m = Machine::new(text, vec![], vec![]);
+        m.set_shaders_available(false);
+        let off = Settings {
+            upscaler: Upscaler::None,
+            cycles: CpuSpeed::Fixed(9000),
+            ..m.settings.clone()
+        };
+        m.with_ui(|_, host| host.apply(&off)).unwrap();
+        assert_eq!(m.cpu.bus.clock.cycles_per_ms(), 9000);
+        let on = Settings { upscaler: Upscaler::Xbrz, ..off };
+        assert!(m.with_ui(|_, host| host.apply(&on)).is_err());
     }
 
     #[test]
     fn xbrz_exposes_native_monochrome_input_and_separate_overlays() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\nmonochrome=amber\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\nmonochrome=amber\n", vec![], vec![]);
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.render();
         assert_eq!((m.screen_width(), m.screen_height()), (640, 400));
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
-        let mut expected = shader::XbrzFrame::default();
+        let mut expected = shader::UpscalerInput::default();
         let overlay = expected
             .prepare(
                 &m.screen,
@@ -1972,8 +2694,8 @@ mod tests {
                 0..m.screen.height as usize,
             )
             .0;
-        assert_eq!(m.xbrz_frame.source, expected.source);
-        assert_eq!(m.shader_pixels(), m.xbrz_frame.source.rgba.as_ptr());
+        assert_eq!(m.upscaler_input.source, expected.source);
+        assert_eq!(m.shader_pixels(), m.upscaler_input.source.rgba.as_ptr());
         assert_eq!(m.shader_overlay_visible(), overlay);
         let source_revision = m.shader_revision();
         let overlay_revision = m.shader_overlay_revision();
@@ -1982,15 +2704,19 @@ mod tests {
         assert!(m.shader_overlay_visible());
         assert_eq!(m.shader_revision(), source_revision);
         assert_ne!(m.shader_overlay_revision(), overlay_revision);
-        assert_eq!(m.shader_overlay_pixels(), m.xbrz_frame.overlay.rgba.as_ptr());
+        assert_eq!(m.shader_overlay_pixels(), m.upscaler_input.overlay.rgba.as_ptr());
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
         m.osd = Osd::new();
         m.render();
-        assert_eq!(m.xbrz_frame.source, expected.source);
+        assert_eq!(m.upscaler_input.source, expected.source);
         assert_eq!(m.shader_overlay_visible(), overlay);
         assert_eq!(m.shader_revision(), source_revision);
+        assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("xbrz", "none"));
+        m.settings.shader = Shader::Crt;
         m.set_shaders_available(false);
-        assert_eq!(m.shader(), "none");
+        assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("none", "none"));
+        assert!(m.warnings.iter().any(|w| w.starts_with("shader=crt needs WebGL 2")));
+        assert!(m.warnings.iter().any(|w| w.starts_with("upscaler=xbrz needs WebGL 2")));
         assert_eq!(m.screen_pixels(), m.screen.rgba.as_ptr());
     }
 
@@ -2037,7 +2763,8 @@ mod tests {
 
     #[test]
     fn the_page_addresss_settings_apply_but_are_not_saved() {
-        let m = Machine::new("[emulator]\nmemsize=8\n", "[emulator]\nmemsize=32\n");
+        let overrides = vec!["[emulator]\nmemsize=32\n".to_string()];
+        let m = Machine::new("[emulator]\nmemsize=8\n", overrides, vec![]);
         assert_eq!(m.settings.memsize, Some(32));
         // The settings window saves as `save_settings` does, after a change
         // to something else.
@@ -2050,9 +2777,432 @@ mod tests {
     }
 
     #[test]
+    fn overrides_apply_in_order_and_each_autoexec_is_a_list_of_its_own() {
+        let saved = "[emulator]\nmemsize=8\n[autoexec]\nsetenv\n";
+        let archive = "[emulator]\nmemsize=16\n[autoexec]\npq3\n";
+        let page = "[emulator]\nmemsize=32\n";
+        let overrides = vec![archive.to_string(), page.to_string()];
+        let mut m = Machine::new(saved, overrides, vec!["C:\\PQ3".into(), String::new()]);
+        assert_eq!(m.settings.memsize, Some(32));
+        // A batch file started without CALL ends only its own list, and
+        // the archive's commands start in its directory.
+        let lists: [&[&str]; 3] = [&["setenv"], &["@C:", "@CD \\PQ3", "pq3"], &[]];
+        assert_eq!(m.autoexec, lists);
+        // The settings window's [autoexec] page edits the saved text's.
+        assert_eq!(m.with_ui(|_, host| host.autoexec()).unwrap(), ["setenv"]);
+        assert!(m.warnings().is_empty());
+    }
+
+    #[test]
+    fn an_override_with_no_autoexec_leaves_the_directory_alone() {
+        let archive = "[emulator]\nmemsize=16\n";
+        let m = Machine::new("", vec![archive.to_string()], vec!["C:\\PQ3".into()]);
+        assert!(m.autoexec.iter().all(Vec::is_empty), "{:?}", m.autoexec);
+    }
+
+    #[test]
+    fn an_overrides_lines_before_its_first_section_are_left_out() {
+        // Joined as they are, the lines before the first header would be
+        // lines of the text's [autoexec]. A header with a comment after
+        // it isn't one, for config::parse either.
+        for archive in [
+            "memsize=16\ndeltree c:\n[emulator]\nmemsize=32\n",
+            "[emulator] # PQ3\nmemsize=16\n[emulator]\nmemsize=32\n",
+            "\u{FEFF}[emulator]\r\nmemsize=32\r\n",
+        ] {
+            let m = Machine::new("[autoexec]\necho saved\n", vec![archive.to_string()], vec![]);
+            assert_eq!(m.autoexec, [vec!["echo saved".to_string()], vec![]], "{archive:?}");
+            assert_eq!(m.settings.memsize, Some(32), "{archive:?}");
+        }
+        let warnings = Machine::config_warnings("memsize=16\ndeltree c:\n[emulator]\n", false);
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(warnings[0].starts_with("line 1: "), "{warnings:?}");
+    }
+
+    #[test]
+    fn an_overrides_line_problems_are_its_own() {
+        let archive = "[emulator]\nmemsize=lots\n[drives]\nd=games\n";
+        let m = Machine::new("[emulator]\nmemsize=8\n", vec![archive.to_string()], vec![]);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        let warnings = Machine::config_warnings(archive, false);
+        assert!(warnings.iter().any(|w| w.starts_with("line 2: ")), "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.starts_with("[drives]")), "{warnings:?}");
+    }
+
+    /// An empty 1.44 MB floppy, formatted as DOS formats one.
+    fn blank_floppy() -> Vec<u8> {
+        let mut disk = vec![0u8; 1_474_560];
+        let boot: &[(usize, &[u8])] = &[
+            (0, &[0xEB, 0x3C, 0x90]),
+            (3, b"MSDOS5.0"),
+            // 512 bytes a sector, 1 a cluster, 1 reserved, 2 FATs, 224
+            // root entries, 2880 sectors, media F0, 9 sectors a FAT, 18 a
+            // track, 2 heads.
+            (11, &[0x00, 0x02, 1, 1, 0, 2, 224, 0, 0x40, 0x0B, 0xF0, 9, 0, 18, 0, 2, 0]),
+            (510, &[0x55, 0xAA]),
+        ];
+        for (at, bytes) in boot {
+            disk[*at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        for fat in [512, 512 * 10] {
+            disk[fat..fat + 3].copy_from_slice(&[0xF0, 0xFF, 0xFF]);
+        }
+        disk
+    }
+
+    #[test]
+    fn an_archives_drives_are_mounted_from_its_images() {
+        let conf = "[drives]\nA=disks/disk1.img\nD=CD/GAME.CUE\nE=CD\nF=../OUT.IMG\n\
+                    C=DISKS/DISK1.IMG\nG=DISKS/NONE.IMG\n";
+        // An archive's [drives] lines tell of themselves when mounted.
+        let warnings = Machine::config_warnings(conf, true);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(Machine::config_warnings(conf, false).iter().any(|w| w.starts_with("[drives]")));
+
+        let paths: Vec<String> = [
+            "GAME.EXE",
+            "DISKS/DISK1.IMG",
+            "DISKS/DISK2.IMG",
+            "CD/GAME.CUE",
+            "CD/GAME.BIN",
+            "CD/README.TXT",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut m = Machine::new("", vec![], vec![]);
+        let wanted = m.plan_archive_drives("GAME.zip", conf, paths.clone());
+        let wanted: Vec<&str> = wanted.iter().map(|&i| paths[i as usize].as_str()).collect();
+        // The image, and what is beside the CUE sheet; not the other disk.
+        assert_eq!(wanted, ["DISKS/DISK1.IMG", "CD/GAME.CUE", "CD/GAME.BIN", "CD/README.TXT"]);
+
+        // An audio CD needs no file system, and finds its BIN beside it.
+        let sheet = "FILE \"game.bin\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n";
+        m.add_archive_file("DISKS/DISK1.IMG", blank_floppy());
+        m.add_archive_file("CD/GAME.CUE", sheet.as_bytes().to_vec());
+        m.add_archive_file("CD/GAME.BIN", vec![0; 2352 * 300]);
+        m.add_archive_file("CD/README.TXT", b"text".to_vec());
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        let strings = |key: &str| -> Vec<String> {
+            let values = result[key].as_array().unwrap();
+            values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        };
+        assert_eq!(strings("mounted").len(), 2, "{result}");
+        // README.TXT goes to C: with the other files.
+        assert_eq!(strings("taken"), ["CD/GAME.BIN", "CD/GAME.CUE", "DISKS/DISK1.IMG"], "{result}");
+        let warnings = strings("warnings");
+        // Each names its line.
+        for line in ["E=CD", "F=../OUT.IMG", "C=DISKS/DISK1.IMG", "G=DISKS/NONE.IMG"] {
+            let start = format!("[drives] {line}: ");
+            assert!(warnings.iter().any(|w| w.starts_with(&start)), "{line}: {warnings:?}");
+        }
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let drives = drives.as_array().unwrap();
+        let drive = |letter: &str| drives.iter().find(|d| d["letter"] == letter).cloned();
+        let a = drive("A").expect("A: is mounted");
+        assert_eq!((a["kind"].as_str(), a["image"].as_str()), (Some("floppy"), Some("DISK1.IMG")));
+        let d = drive("D").expect("D: is mounted");
+        assert_eq!((d["kind"].as_str(), d["image"].as_str()), (Some("cdrom"), Some("GAME.CUE")));
+        assert!(drive("E").is_none() && drive("G").is_none());
+    }
+
+    /// Plan, add and mount an archive's drives as the page does. Returns
+    /// the result's `mounted`, `taken` and `warnings`.
+    fn mount_archive(
+        m: &mut Machine,
+        name: &str,
+        conf: &str,
+        files: &[(&str, Vec<u8>)],
+    ) -> [Vec<String>; 3] {
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        for i in m.plan_archive_drives(name, conf, paths) {
+            let (path, data) = &files[i as usize];
+            m.add_archive_file(path, data.clone());
+        }
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        ["mounted", "taken", "warnings"].map(|key| {
+            let values = result[key].as_array().cloned().unwrap_or_default();
+            values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        })
+    }
+
+    /// Without `[drives]`, an archive's one image goes in the drive for
+    /// its kind, as `D=game.zip` mounts it in the program; a game's data
+    /// files with image extensions stay files on C:.
+    #[test]
+    fn an_archive_without_drives_mounts_its_image() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+                .into_bytes()
+        };
+        let game: Vec<(&str, Vec<u8>)> = vec![
+            ("GAME/GAME.EXE", b"MZ".to_vec()),
+            ("GAME/DATA.BIN", vec![1; 4096]),
+            ("GAME/MAPS.IMG", vec![2; 4096]),
+            ("GAME/CD/GAME.CUE", audio("GAME.BIN")),
+            ("GAME/CD/GAME.BIN", vec![0; 2352 * 300]),
+        ];
+        let mut m = Machine::new("", vec![], vec![]);
+        // No rust-dos.conf.
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GAME.zip", "", &game);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(mounted, ["GAME/CD/GAME.CUE from GAME.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME/CD/GAME.BIN", "GAME/CD/GAME.CUE"]);
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let d = drives.as_array().unwrap().iter().find(|d| d["letter"] == "D").cloned();
+        assert_eq!(d.map(|d| d["kind"].clone()), Some("cdrom".into()), "{drives}");
+
+        // A floppy image alone goes in A:; with a rust-dos.conf that has
+        // no [drives] too. D: has the first archive's disc, so a second
+        // disc goes in E:.
+        let floppy = [("DISK1.IMG", blank_floppy()), ("rust-dos.conf", b"[emulator]\n".to_vec())];
+        let [mounted, taken, _] = mount_archive(&mut m, "BOOTER.zip", "[emulator]\n", &floppy);
+        assert_eq!(mounted, ["DISK1.IMG from BOOTER.zip is in drive A:, as the archive's floppy image"]);
+        assert_eq!(taken, ["DISK1.IMG"]);
+        let disc = [("ADD.CUE", audio("ADD.BIN")), ("ADD.BIN", vec![0; 2352 * 300])];
+        let [mounted, _, _] = mount_archive(&mut m, "ADDON.zip", "", &disc);
+        assert_eq!(mounted, ["ADD.CUE from ADDON.zip is in drive E:, as the archive's CD image"]);
+
+        // A [drives] section, even an empty one, picks the drives itself.
+        let mut m = Machine::new("", vec![], vec![]);
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GAME.zip", "[drives]\n", &game);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Several discs: none, and a warning that names them.
+        let two = [
+            ("GAME.EXE", b"MZ".to_vec()),
+            ("DISC1.CUE", audio("DISC1.BIN")),
+            ("DISC1.BIN", vec![0; 2352 * 300]),
+            ("DISC2.CUE", audio("DISC2.BIN")),
+            ("DISC2.BIN", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "TWO.zip", "", &two);
+        assert!(mounted.is_empty() && taken.is_empty(), "{mounted:?} {taken:?}");
+        assert!(warnings.len() == 1 && warnings[0].contains("(DISC1.CUE, DISC2.CUE)"), "{warnings:?}");
+        // A game's .img data file isn't taken for a floppy.
+        let data = [("GAME.EXE", b"MZ".to_vec()), ("TILES.IMG", blank_floppy())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "DATA.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Nor is a data file in an archive of data, which a game on C:
+        // reads.
+        let data = [("DATA/WORLD.BIN", vec![0; 2048 * 100]), ("README.TXT", b"hi".to_vec())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "MORE.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // InstallShield's SETUP.INS is no CD; GOG's GAME.INS beside its
+        // GAME.GOG is.
+        let gog = [
+            ("SETUP.EXE", b"MZ".to_vec()),
+            ("SETUP.INS", b"script".to_vec()),
+            ("GAME.INS", audio("GAME.GOG")),
+            ("GAME.GOG", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GOG.zip", "", &gog);
+        assert_eq!(mounted, ["GAME.INS from GOG.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME.GOG", "GAME.INS"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// A package's automount folder is read as the program reads it: its
+    /// discs in order with their label, its floppies, and its C: in the
+    /// first free drive from D:. It beats the automatic pick, and a
+    /// [drives] line keeps its letter.
+    #[test]
+    fn an_archives_automount_folder_mounts_its_drives() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+                .into_bytes()
+        };
+        let package: Vec<(&str, Vec<u8>)> = vec![
+            ("GAME.EXE", b"MZ".to_vec()),
+            // The automatic pick would mount this one.
+            ("LOOSE.CUE", audio("LOOSE.BIN")),
+            ("LOOSE.BIN", vec![0; 2352 * 300]),
+            // The tracks' names are discs' names too.
+            ("automount/d1[GAME CD].cue", audio("d1.bin")),
+            ("automount/d1.bin", vec![0; 2352 * 300]),
+            ("automount/d2.cue", audio("d2.bin")),
+            ("automount/d2.bin", vec![0; 2352 * 300]),
+            ("automount/a.img", blank_floppy()),
+            ("automount/c.img", blank_floppy()),
+            ("automount/win98se.vhd", vec![0; 4096]),
+            ("automount/win98se.img", vec![0; 4096]),
+            ("automount/e/SETUP.EXE", b"MZ".to_vec()),
+        ];
+        let mut m = Machine::new("", vec![], vec![]);
+        let paths: Vec<String> = package.iter().map(|(path, _)| path.to_string()).collect();
+        let wanted = m.plan_archive_drives("PKG.zip", "", paths.clone());
+        let wanted: Vec<&str> = wanted.iter().map(|&i| paths[i as usize].as_str()).collect();
+        // Neither the loose disc nor the system nor the folder.
+        assert_eq!(
+            wanted,
+            [
+                "automount/d1[GAME CD].cue",
+                "automount/d1.bin",
+                "automount/d2.cue",
+                "automount/d2.bin",
+                "automount/a.img",
+                "automount/c.img",
+            ]
+        );
+        m.archives.pop();
+        // A ?dir= directory leaves A: and D: to the folder.
+        assert_eq!(Machine::automount_drives(paths.clone()), [0, 3]);
+        let [mounted, taken, warnings] = mount_archive(&mut m, "PKG.zip", "", &package);
+        assert_eq!(
+            mounted,
+            [
+                "automount/a.img from PKG.zip is in drive A:",
+                "automount/d1[GAME CD].cue and 1 more from PKG.zip are in drive D:; Ctrl+F4 \
+                 changes the disk",
+                "automount/c.img from PKG.zip is in drive E:",
+            ],
+            "{warnings:?}"
+        );
+        assert_eq!(
+            taken,
+            [
+                "automount/a.img",
+                "automount/c.img",
+                "automount/d1.bin",
+                "automount/d1[GAME CD].cue",
+                "automount/d2.bin",
+                "automount/d2.cue",
+            ]
+        );
+        assert_eq!(
+            warnings,
+            [
+                "automount/e is a folder; only disk and CD images in the archive can be \
+                 mounted, so its files are copied to C:",
+                "automount/c.img is in drive E: because C: is the page's own disk, which the \
+                 archive's other files are copied to",
+            ]
+        );
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let drive = |letter: &str| {
+            drives.as_array().unwrap().iter().find(|d| d["letter"] == letter).cloned()
+        };
+        let d = drive("D").expect("D: is mounted");
+        assert_eq!(d["kind"], "cdrom");
+        assert_eq!(d["label"], "GAME CD");
+        assert_eq!(drive("A").map(|a| a["kind"].clone()), Some("floppy".into()));
+        assert!(drive("E").is_some(), "{drives}");
+        // Ctrl+F4 puts the second disc in.
+        let swapped = m.cpu.bus.swap_images_in(Some(3));
+        assert!(swapped.iter().any(|s| s.contains("d2.cue")), "{swapped:?}");
+
+        // A [drives] line keeps its letter, and the folder fills the
+        // others.
+        let mut m = Machine::new("", vec![], vec![]);
+        let conf = "[drives]\nD=LOOSE.CUE\n";
+        let [mounted, _, warnings] = mount_archive(&mut m, "PKG.zip", conf, &package);
+        assert_eq!(mounted.len(), 3, "{mounted:?}");
+        assert!(mounted[0].starts_with("LOOSE.CUE from PKG.zip is in drive D:"), "{mounted:?}");
+        assert!(
+            warnings.iter().any(|w| w.starts_with(
+                "automount/d1[GAME CD].cue is left out: rust-dos.conf's [drives] mounts D: itself"
+            )),
+            "{warnings:?}"
+        );
+    }
+
+    /// An archive's [drives] line for a drive that a directory on the
+    /// server is (`?dir=`) is left out, and the directory stays.
+    #[test]
+    fn an_archives_drives_leave_a_server_directory_alone() {
+        let mut m = Machine::new("", vec![], vec![]);
+        let index = r#"{"files": [{"path": "GO.BAT", "size": 2}]}"#;
+        assert_eq!(
+            m.mount_listing(3, "GAMES", index, Rc::new(|_: &str| None), "s", vec![]),
+            Ok(1)
+        );
+        let paths = vec!["DISK1.IMG".to_string()];
+        assert_eq!(
+            m.plan_archive_drives("GAME.zip", "[drives]\nD=DISK1.IMG\n", paths),
+            [0]
+        );
+        m.add_archive_file("DISK1.IMG", blank_floppy());
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        assert_eq!(result["mounted"], serde_json::json!([]), "{result}");
+        let warning = result["warnings"][0].as_str().unwrap_or_default();
+        assert!(
+            warning.starts_with("[drives] D=DISK1.IMG: a directory on the server"),
+            "{result}"
+        );
+        assert!(
+            m.cpu.bus.disk.is_file(r"D:\GO.BAT"),
+            "the directory is still D:"
+        );
+    }
+
+    #[test]
+    fn an_archives_drives_keep_each_discs_tracks_and_leave_failures_to_c() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+        };
+        let conf = "[drives]\nD=CD/DISC1.CUE CD/DISC2.CUE\nE=CD/BAD.CUE\n\
+                    A=DISKS/DISK1.IMG -boot\nB=disks/disk1.img\n";
+        let files: Vec<(&str, Vec<u8>)> = vec![
+            ("CD/DISC1.CUE", audio("DISC1.BIN").into_bytes()),
+            ("CD/DISC1.BIN", vec![0; 2352 * 300]),
+            ("CD/DISC2.CUE", audio("DISC2.BIN").into_bytes()),
+            ("CD/DISC2.BIN", vec![0; 2352 * 300]),
+            ("CD/BAD.CUE", audio("GONE.BIN").into_bytes()),
+            ("DISKS/DISK1.IMG", blank_floppy()),
+        ];
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        let mut m = Machine::new("", vec![], vec![]);
+        let mount = |m: &mut Machine, name: &str, conf: &str, files: &[(&str, Vec<u8>)]| {
+            let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+            for i in m.plan_archive_drives(name, conf, paths) {
+                let (path, data) = &files[i as usize];
+                m.add_archive_file(path, data.clone());
+            }
+            let result: serde_json::Value =
+                serde_json::from_str(&m.mount_archive_drives()).unwrap();
+            let strings = |key: &str| -> Vec<String> {
+                let values = result[key].as_array().unwrap();
+                values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+            };
+            (strings("taken"), strings("warnings"))
+        };
+        let (taken, warnings) = mount(&mut m, "GAME.zip", conf, &files);
+        // The second disc's BIN stays for Ctrl+F4; BAD.CUE, which didn't
+        // mount, goes to C:.
+        let expected =
+            ["CD/DISC1.BIN", "CD/DISC1.CUE", "CD/DISC2.BIN", "CD/DISC2.CUE", "DISKS/DISK1.IMG"];
+        assert_eq!(taken, expected, "{paths:?}");
+        let has = |start: &str| warnings.iter().any(|w| w.starts_with(start));
+        assert!(has("[drives] E=CD/BAD.CUE: "), "{warnings:?}");
+        assert!(has("[drives] A=DISKS/DISK1.IMG -boot: -boot is left out"), "{warnings:?}");
+        // The same file in another case is the same image.
+        assert!(has("[drives] B=disks/disk1.img: "), "{warnings:?}");
+
+        // A later archive doesn't take a drive an earlier one's image is in.
+        let addon = [("ADD.CUE", audio("ADD.BIN").into_bytes()), ("ADD.BIN", vec![0; 2352 * 300])];
+        let (taken, warnings) = mount(&mut m, "ADDON.zip", "[drives]\nD=ADD.CUE\n", &addon);
+        assert!(taken.is_empty(), "{taken:?}");
+        assert!(warnings.iter().any(|w| w.starts_with("[drives] D=ADD.CUE: ")), "{warnings:?}");
+        let drives = m.drives();
+        assert!(drives.contains("DISC1.CUE") && !drives.contains("ADD.CUE"), "{drives}");
+    }
+
+    #[test]
+    fn the_settings_together_are_checked_once_laid_over_each_other() {
+        let page = vec!["[emulator]\nmemsize=128\n".to_string()];
+        let m = Machine::new("[emulator]\ncpu=386\n", page, vec![]);
+        assert!(m.warnings().iter().any(|w| w.starts_with("memsize 128 MB")), "{:?}", m.warnings());
+        // On its own, memsize=256 would be too much for the default CPU.
+        let archive = "[emulator]\nmemsize=256\n";
+        let m = Machine::new("[emulator]\ncpu=pentium\n", vec![archive.to_string()], vec![]);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        assert!(Machine::config_warnings(archive, false).is_empty());
+    }
+
+    #[test]
     fn a_slot_that_fails_to_load_leaves_the_hardware_as_it_was() {
         use rust_dos::video::adapter::Adapter;
-        let mut m = Machine::new("", "");
+        let mut m = Machine::new("", vec![], vec![]);
         let (settings, hardware) = (m.settings.clone(), m.hardware.clone());
         // A state of a CGA machine without an Ultrasound, cut short, so
         // the load fails after the state's hardware is in place.
@@ -2082,5 +3232,467 @@ mod tests {
             Machine::dos_paths(paths),
             ["KEEN4~1\\KEEN4E.EXE", "KEEN4~1\\README~1.TXT", "KEEN4~1\\README~2.TXT", "AUTOEXEC.BAT"]
         );
+    }
+
+    /// Text the page types (the bridge's `type`, bridge.js) goes to the
+    /// program reading the keyboard as its keys, and `program` names the
+    /// program that starts: the shell runs LOOP.COM, which never ends. A
+    /// CR LF is one Enter.
+    #[test]
+    fn typed_text_starts_a_program_that_program_names() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        // JMP $
+        m.put_file("LOOP.COM", "LOOP.COM", &[0xEB, 0xFE], 0, 0x21)
+            .unwrap();
+        m.boot(vec![], vec![]);
+        assert_eq!(m.program(), "", "at the prompt");
+        m.type_text("loop\r\n");
+        let mut batches = 0;
+        while m.program().is_empty() || m.typing() {
+            let end = m.cpu.bus.clock.icount + 10_000;
+            m.cpu.bus.start_batch(end);
+            exec::run_batch(&mut m.cpu, &mut NoHook, false);
+            m.type_next();
+            batches += 1;
+            assert!(batches < 200_000, "the line is typed and runs");
+        }
+        assert_eq!(m.program(), "LOOP.COM");
+    }
+
+    /// A key the player presses takes over from text the page is typing,
+    /// so what is left of it doesn't reach the next program or the prompt.
+    #[test]
+    fn a_key_pressed_stops_typed_text() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        m.boot(vec![], vec![]);
+        m.type_text("echo left over\n");
+        m.type_next();
+        assert!(m.typing());
+        m.key_down("KeyA", "a", false);
+        assert!(!m.typing(), "the typing stopped");
+    }
+
+    /// The bridge's pause and resume (bridge.js) say what they want, and
+    /// asking twice is no toggle.
+    #[test]
+    fn set_paused_pauses_once() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.set_paused(true);
+        m.set_paused(true);
+        assert!(m.paused());
+        m.set_paused(false);
+        assert!(!m.paused());
+        assert!(m.toggle_pause(), "Alt+Pause still toggles");
+    }
+
+    /// Exporting saves lists C:, reads its files back as they were
+    /// written, and restoring an archive's files deletes files and empty
+    /// directories (saves.js).
+    #[test]
+    fn c_files_lists_reads_and_removes_what_put_file_wrote() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        m.put_file("GAME\\SAVES\\SLOT1.SAV", "Game/Saves/Slot 1.sav", b"level 3", 0x5a21, 0x5b34).unwrap();
+        m.put_file("GAME\\GAME.EXE", "", &[0x4d; 3000], 0x1000, 0x5b00).unwrap();
+        m.put_file("TOP.TXT", "", b"", 0, 0x21).unwrap();
+        let files: serde_json::Value = serde_json::from_str(&m.c_files().unwrap()).unwrap();
+        // Directories as "path/", files with their size, time and date.
+        let mut listed: Vec<String> = files
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| match f["dir"].as_bool().unwrap() {
+                true => format!("{}/ {}", f["path"].as_str().unwrap(), f["long"].as_str().unwrap()),
+                false => format!(
+                    "{} {} {} {} {}",
+                    f["path"].as_str().unwrap(),
+                    f["long"].as_str().unwrap(),
+                    f["size"],
+                    f["time"],
+                    f["date"]
+                ),
+            })
+            .collect();
+        listed.sort();
+        assert_eq!(
+            listed,
+            [
+                "GAME/ Game",
+                "GAME\\GAME.EXE Game/GAME.EXE 3000 4096 23296",
+                "GAME\\SAVES/ Game/Saves",
+                "GAME\\SAVES\\SLOT1.SAV Game/Saves/Slot 1.sav 7 23073 23348",
+                "TOP.TXT TOP.TXT 0 0 33",
+            ]
+        );
+        assert_eq!(m.read_c_file("GAME\\SAVES\\SLOT1.SAV").as_deref(), Some(&b"level 3"[..]));
+        assert_eq!(m.read_c_file("GAME\\GAME.EXE"), Some(vec![0x4d; 3000]), "more than a cluster");
+        assert_eq!(m.read_c_file("TOP.TXT"), Some(vec![]));
+        assert_eq!(m.read_c_file("GAME"), None, "a directory isn't a file");
+        assert_eq!(m.read_c_file("GAME\\MISSING"), None);
+        assert!(m.remove_on_c("GAME\\SAVES", true).is_err(), "not empty");
+        m.remove_c("GAME\\SAVES\\SLOT1.SAV", false).unwrap();
+        m.remove_c("GAME\\SAVES", true).unwrap();
+        assert_eq!(m.file_stamp("GAME\\SAVES\\SLOT1.SAV"), None);
+        assert!(!m.c_files().unwrap().contains("SAVES"));
+        assert!(m.c_files().unwrap().contains("GAME.EXE"));
+    }
+
+    /// The page tells a file a game changed from the one an archive put
+    /// there by its size, time and date (`?zip=`), so `file_stamp` reads
+    /// back what `put_file` wrote, and what a later write left.
+    #[test]
+    fn file_stamp_reads_what_put_file_wrote() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), None, "nothing there yet");
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=sb",
+            0x5a21,
+            0x5b34,
+        )
+        .unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("\\GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("GAME"), None, "a directory isn't a file");
+        assert_eq!(m.file_stamp(""), None);
+        assert_eq!(m.file_stamp("GAME\\MISSING.CFG"), None);
+        assert_eq!(m.file_stamp("NODIR\\SETUP.CFG"), None);
+
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=sb",
+            0x5a21,
+            0x5b34,
+        )
+        .unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("\\GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("GAME"), None, "a directory isn't a file");
+        assert_eq!(m.file_stamp("GAME\\MISSING.CFG"), None);
+        assert_eq!(m.file_stamp("NODIR\\SETUP.CFG"), None);
+
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=gus,irq=5",
+            0x6000,
+            0x5b35,
+        )
+        .unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
+    }
+
+    /// A file copied to C: keeps the DOS path the page chose for it, and
+    /// Windows programs find it and its directories by their long names.
+    /// A long path that doesn't match the DOS path name for name gives no
+    /// long names.
+    #[test]
+    fn put_file_keeps_the_long_names() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let long = "Police Quest 3/Saved Games/Read me first.txt";
+        let dos = &Machine::dos_paths(vec![long.to_string()])[0];
+        assert_eq!(dos, "POLICE~1\\SAVEDG~1\\README~1.TXT");
+        m.put_file(dos, long, b"hello", 0, 0x5b34).unwrap();
+        m.put_file("POLICE~1\\GO.BAT", "Police Quest 3/go.bat", b"x", 0, 0)
+            .unwrap();
+        m.put_file("ODD.TXT", "Police Quest 3/odd.txt", b"x", 0, 0)
+            .unwrap();
+        assert_eq!(m.file_stamp(dos), Some(vec![5, 0, 0x5b34]));
+        let volume = m.cpu.bus.disk.fat_volume(DRIVE_C).unwrap();
+        let found = volume.find_long(&["Police Quest 3", "Saved Games", "Read me first.txt"]);
+        assert_eq!(found.unwrap().name, "README~1.TXT");
+        let go = volume.find_long(&["Police Quest 3", "go.bat"]).unwrap();
+        assert_eq!(
+            (go.name.as_str(), go.long_name.as_deref()),
+            ("GO.BAT", Some("go.bat"))
+        );
+        let root = volume.list(&[]).unwrap();
+        let odd = root.iter().find(|e| e.name == "ODD.TXT").unwrap();
+        assert_eq!(odd.long_name, None);
+    }
+
+
+    /// The fetch of a test's server directory: each file's contents are
+    /// `<path>`, and the paths asked for are counted.
+    fn test_fetch() -> (Fetch, Rc<RefCell<Vec<String>>>) {
+        let fetched = Rc::new(RefCell::new(Vec::<String>::new()));
+        let fetch: Fetch = {
+            let fetched = fetched.clone();
+            Rc::new(move |path: &str| {
+                fetched.borrow_mut().push(path.to_string());
+                Some(format!("<{path}>").into_bytes())
+            })
+        };
+        (fetch, fetched)
+    }
+
+    const TEST_INDEX: &str = r#"{"files": [
+        {"path": "PQ3/SIERRA.EXE", "size": 16, "time": "1993-05-12T14:30:08"},
+        {"path": "PQ3/Read me first.txt", "size": 25, "time": "2001-02-03 04:05"},
+        {"path": "GO.BAT", "size": 8}],
+        "dirs": ["PQ3/Saved Games"]}"#;
+
+    /// A server directory's index (`?dir=`) becomes a drive whose DOS
+    /// names are those a host folder's long names get, with each file's
+    /// size and date from the index, and its contents fetched by their
+    /// index path when a program opens it, or not at all when the page
+    /// fetched them before.
+    #[test]
+    fn a_server_directory_is_a_drive() {
+        let (fetch, fetched) = test_fetch();
+        let mut m = Machine::new("", vec![], vec![]);
+        assert_eq!(
+            m.mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", vec![]),
+            Ok(3)
+        );
+        assert!(
+            m.mount_listing(4, "X", r#"{"dirs": []}"#, Rc::new(|_: &str| None), "s", vec![])
+                .is_err()
+        );
+        assert!(!m.dir_has(3, "PQ3/SIERRA.EXE"));
+        assert!(m.dir_put(3, "PQ3/SIERRA.EXE", b"prefetched".to_vec()));
+        assert!(m.dir_has(3, "PQ3/SIERRA.EXE"));
+        assert!(
+            !m.dir_put(3, "PQ3/SIERRA.EXE", b"again".to_vec()),
+            "the first contents stay"
+        );
+        let disk = &mut m.cpu.bus.disk;
+        let listed: Vec<_> = disk
+            .list_directory(r"D:\PQ3\*.*", 0x16)
+            .unwrap()
+            .into_iter()
+            .filter(|e| !e.filename.starts_with('.'))
+            .map(|e| (e.filename, e.size, e.dos_time, e.dos_date))
+            .collect();
+        let entry = |name: &str, size, time, date| (name.to_string(), size, time, date);
+        assert_eq!(
+            listed,
+            [
+                entry(
+                    "README~1.TXT",
+                    25,
+                    (4 << 11) | (5 << 5),
+                    (21 << 9) | (2 << 5) | 3
+                ),
+                entry("SAVEDG~1", 0, 0, 0x5021),
+                // The contents fetched already, with their size.
+                entry(
+                    "SIERRA.EXE",
+                    10,
+                    (14 << 11) | (30 << 5) | 4,
+                    (13 << 9) | (5 << 5) | 12
+                ),
+            ]
+        );
+        assert!(
+            fetched.borrow().is_empty(),
+            "listing fetched {:?}",
+            fetched.borrow()
+        );
+        let h = disk.open_file(r"D:\PQ3\README~1.TXT", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"<PQ3/Read me first.txt>");
+        let h = disk.open_file(r"D:\PQ3\SIERRA.EXE", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"prefetched");
+        assert_eq!(*fetched.borrow(), ["PQ3/Read me first.txt"]);
+        assert!(disk.is_directory(r"D:\PQ3\SAVEDG~1"));
+        assert_eq!(m.dir_fetched(3), 1);
+    }
+
+    /// What a program writes on a server directory's drive goes over the
+    /// server's files, and the page gets it to keep: a file made, one
+    /// changed (copied up first), a folder made, a file deleted below
+    /// (by the list of deleted names) and one renamed. A new visit that
+    /// mounts the drive with what the page kept sees the same files, and
+    /// has nothing new to keep.
+    #[test]
+    fn a_server_directorys_changes_are_kept() {
+        let (fetch, _) = test_fetch();
+        let mut m = Machine::new("", vec![], vec![]);
+        m.mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", vec![])
+            .unwrap();
+        let disk = &mut m.cpu.bus.disk;
+        let h = disk.create_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0x1000).unwrap();
+        disk.write_file(h, b"level 3").unwrap();
+        disk.close_file(h);
+        let h = disk.open_file(r"D:\GO.BAT", 2, 0x1000).unwrap();
+        disk.write_file(h, b"!").unwrap();
+        disk.close_file(h);
+        disk.create_directory(r"D:\NEW").unwrap();
+        disk.delete_file(r"D:\PQ3\README~1.TXT").unwrap();
+        disk.rename_file(r"D:\PQ3\SIERRA.EXE", r"D:\PQ3\GAME.EXE").unwrap();
+
+        let mut kept = BTreeMap::new();
+        let take = |m: &mut Machine, kept: &mut BTreeMap<String, Kept>| {
+            let changes: Vec<_> = std::mem::take(&mut m.dir_changes)
+                .into_iter()
+                .chain(m.dir_drives.values().flat_map(|d| {
+                    d.upper.changes().into_iter().map(|c| (d.scope.clone(), c))
+                }))
+                .collect();
+            for (scope, change) in &changes {
+                assert_eq!(scope, "http://x/pq3/");
+                match &change.now {
+                    Some(saved) => kept.insert(change.key.clone(), saved.clone()),
+                    None => kept.remove(&change.key),
+                };
+            }
+            changes.len()
+        };
+        assert!(take(&mut m, &mut kept) > 0);
+        assert_eq!(take(&mut m, &mut kept), 0, "nothing changed since");
+        let file = |kept: &BTreeMap<String, Kept>, key: &str| {
+            kept.get(key)
+                .and_then(|saved| saved.file.as_ref())
+                .map(|(data, _)| data.clone())
+        };
+        assert_eq!(file(&kept, "pq3/saved games/save1.sav").as_deref(), Some(&b"level 3"[..]));
+        assert_eq!(file(&kept, "go.bat").as_deref(), Some(&b"!GO.BAT>"[..]));
+        assert_eq!(file(&kept, "pq3/game.exe").as_deref(), Some(&b"<PQ3/SIERRA.EXE>"[..]));
+        assert!(kept.get("new").is_some_and(|saved| saved.file.is_none()));
+        let deleted = String::from_utf8(file(&kept, ".rust-dos-deleted").unwrap()).unwrap();
+        let mut deleted: Vec<&str> = deleted.lines().collect();
+        deleted.sort();
+        assert_eq!(deleted, ["PQ3/Read me first.txt", "PQ3/SIERRA.EXE"]);
+
+        // Ejecting the drive leaves its last changes for the page.
+        let disk = &mut m.cpu.bus.disk;
+        let h = disk.create_file(r"D:\LAST.TXT", 0x1000).unwrap();
+        disk.close_file(h);
+        m.unmount(3).unwrap();
+        assert_eq!(take(&mut m, &mut kept), 1);
+        assert!(kept.contains_key("last.txt"));
+
+        let (fetch, _) = test_fetch();
+        let mut again = Machine::new("", vec![], vec![]);
+        let saved = kept.values().cloned().collect();
+        again
+            .mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", saved)
+            .unwrap();
+        assert_eq!(take(&mut again, &mut kept), 0, "what was kept is kept already");
+        let disk = &mut again.cpu.bus.disk;
+        let names = |disk: &mut rust_dos::disk::DiskController, pattern: &str| -> Vec<String> {
+            disk.list_directory(pattern, 0x16)
+                .unwrap()
+                .into_iter()
+                .map(|e| e.filename)
+                .filter(|name| !name.starts_with('.'))
+                .collect()
+        };
+        assert_eq!(names(disk, r"D:\*.*"), ["GO.BAT", "LAST.TXT", "NEW", "PQ3"]);
+        assert_eq!(names(disk, r"D:\PQ3\*.*"), ["GAME.EXE", "SAVEDG~1"]);
+        let h = disk.open_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"level 3");
+        let h = disk.open_file(r"D:\GO.BAT", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"!GO.BAT>");
+    }
+
+    /// Imported changes (`replace_dir`) take the place of a running
+    /// drive's: the drive shows them at once, a file deleted below by the
+    /// imported list of deleted names is gone, the current directory
+    /// stays, and the page then gets the differences to keep, after the
+    /// program's changes it hadn't taken yet. Without the page's baseline
+    /// carried over, it would keep nothing and lose the import at the
+    /// next visit.
+    #[test]
+    fn imported_changes_replace_a_drives() {
+        let (fetch, _) = test_fetch();
+        let mut m = Machine::new("", vec![], vec![]);
+        let saved = vec![Kept {
+            name: "PQ3/OLD.SAV".to_string(),
+            file: Some((b"old".to_vec(), 0.0)),
+        }];
+        m.mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", saved)
+            .unwrap();
+        let disk = &mut m.cpu.bus.disk;
+        assert!(disk.set_current_directory(r"D:\PQ3"));
+        let h = disk.create_file(r"D:\MINE.TXT", 0x1000).unwrap();
+        assert_eq!(m.dir_files_open(3), 1);
+        m.cpu.bus.disk.close_file(h);
+        assert_eq!(m.dir_files_open(3), 0);
+        let entries = vec![
+            Kept {
+                name: "PQ3/OLD.SAV".to_string(),
+                file: Some((b"old".to_vec(), 0.0)),
+            },
+            Kept {
+                name: "PQ3/Saved Games/SAVE1.SAV".to_string(),
+                file: Some((b"imported".to_vec(), 1.0e12)),
+            },
+            Kept {
+                name: ".rust-dos-deleted".to_string(),
+                file: Some((b"GO.BAT\n".to_vec(), 1.0e12)),
+            },
+        ];
+        m.replace_dir(3, entries).unwrap();
+
+        let disk = &mut m.cpu.bus.disk;
+        assert_eq!(disk.get_current_directory_of(3).as_deref(), Some("PQ3"));
+        let h = disk
+            .open_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0, 0x1000)
+            .unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"imported");
+        assert!(disk.open_file(r"D:\GO.BAT", 0, 0x1000).is_err());
+        assert!(disk.open_file(r"D:\MINE.TXT", 0, 0x1000).is_err());
+
+        let changes: Vec<_> = std::mem::take(&mut m.dir_changes)
+            .into_iter()
+            .chain(
+                m.dir_drives
+                    .values()
+                    .flat_map(|d| d.upper.changes().into_iter().map(|c| (d.scope.clone(), c))),
+            )
+            .map(|(_, c)| (c.key, c.now.map(|k| k.name)))
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                ("mine.txt".to_string(), Some("MINE.TXT".to_string())),
+                ("mine.txt".to_string(), None),
+                (
+                    ".rust-dos-deleted".to_string(),
+                    Some(".rust-dos-deleted".to_string())
+                ),
+                ("pq3/old.sav".to_string(), Some("PQ3/OLD.SAV".to_string())),
+                (
+                    "pq3/saved games/save1.sav".to_string(),
+                    Some("PQ3/Saved Games/SAVE1.SAV".to_string())
+                ),
+            ]
+        );
+        assert_eq!(
+            m.dir_drives[&3]
+                .upper
+                .entries()
+                .into_iter()
+                .map(|k| k.name)
+                .collect::<Vec<_>>(),
+            [
+                ".rust-dos-deleted",
+                "PQ3/OLD.SAV",
+                "PQ3/Saved Games/SAVE1.SAV"
+            ]
+        );
+    }
+
+    #[test]
+    fn index_times_become_dos_times() {
+        assert_eq!(
+            dos_stamp("1993-05-12T14:30:09"),
+            ((14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12)
+        );
+        assert_eq!(
+            dos_stamp("2001-02-03 04:05"),
+            ((4 << 11) | (5 << 5), (21 << 9) | (2 << 5) | 3)
+        );
+        assert_eq!(dos_stamp("1970-01-01T00:00:00"), (0, DOS_EPOCH));
+        assert_eq!(dos_stamp("2200-01-01T00:00:00"), (0xBF7D, 0xFF9F));
+        assert_eq!(dos_stamp("yesterday"), (0, DOS_EPOCH));
+        assert_eq!(dos_stamp("1993-13-01"), (0, DOS_EPOCH));
     }
 }

@@ -60,6 +60,45 @@ impl AspectRatio {
     }
 }
 
+/// Where the settings window pauses the running program
+/// (`pause_in_settings`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PauseInSettings {
+    /// On every page (`all`, the default, or `true`).
+    #[default]
+    All,
+    /// On every page but Mixer and Stats, where the program plays on to
+    /// be heard and measured (`not_mixer_stats`), as `true` did before
+    /// `all`.
+    NotMixerOrStats,
+    /// Never (`false`).
+    Never,
+}
+
+impl PauseInSettings {
+    pub const ALL: [Self; 3] = [Self::All, Self::NotMixerOrStats, Self::Never];
+
+    /// `all`, `not_mixer_stats`, or `true` (every page, as `all`: the
+    /// files saved before `all` say `true`) or `false` and the other ways
+    /// of writing them.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "all" => Some(Self::All),
+            "not_mixer_stats" => Some(Self::NotMixerOrStats),
+            other => parse_bool(other).map(|on| if on { Self::All } else { Self::Never }),
+        }
+    }
+
+    /// The value written in the configuration file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::NotMixerOrStats => "not_mixer_stats",
+            Self::Never => "false",
+        }
+    }
+}
+
 /// How the picture is scaled up to the window (`filter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Filter {
@@ -174,7 +213,7 @@ impl DosVersion {
     }
 }
 
-/// The version of Windows the built-in Windows is (`win32_version`):
+/// The version of Windows the built-in Windows is (`windows_version`):
 /// what GetVersion says, the registry's version values, and which
 /// functions the built-in DLLs export.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -210,7 +249,7 @@ impl WindowsVersion {
     }
 }
 
-/// The depth of the built-in Windows' desktop (`win32_depth`): the
+/// The depth of the built-in Windows' desktop (`windows_color_depth`): the
 /// display adapter's own (32 bits a pixel, 24 on an S3 ViRGE, 16 on a
 /// Banshee or Voodoo3), 8 bits a pixel, 256 colours from a palette, 16
 /// bits a pixel, High Color, or True Color of 24 (packed) or 32 bits a
@@ -251,8 +290,8 @@ impl DesktopDepth {
 }
 
 /// When the built-in Windows runs Win32 and Windows 3.1 programs (the
-/// `win32` setting): on demand, the first time DOS loads one (`auto`),
-/// always (`true`), or never, so their DOS stubs run (`false`).
+/// `builtin_windows` setting): on demand, the first time DOS loads one
+/// (`auto`), always (`true`), or never, so their DOS stubs run (`false`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Win32Mode {
     #[default]
@@ -287,7 +326,7 @@ impl Win32Mode {
 }
 
 /// How the built-in Windows' Indeo 3 codec puts its pictures in 8 bits
-/// (`win32_indeo3_dither`): by the ordered dither of Windows 98's
+/// (`windows_indeo3_dither`): by the ordered dither of Windows 98's
 /// ir32_32.dll, or by error diffusion to the same palette, which is
 /// smoother (`win32::vfw::indeo3`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -316,7 +355,7 @@ impl Indeo3Dither {
 }
 
 /// Where the built-in Windows reads the outlines of Arial, Times New
-/// Roman and Courier New from (`win32_fonts`). A file that isn't found
+/// Roman and Courier New from (`windows_fonts`). A file that isn't found
 /// there, or can't be read, is drawn from the bundled Liberation font
 /// of its style.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -363,7 +402,7 @@ impl Win32Fonts {
     }
 }
 
-/// The size of the built-in Windows' desktop (`win32_desktop`), as the
+/// The size of the built-in Windows' desktop (`windows_resolution`), as the
 /// Display Properties of Windows set it: 640x480, 800x600 or 1024x768.
 /// Without the setting it is the version's (`for_version`). `Default`
 /// is 640x480, the desktop of a save state from before the size was
@@ -379,13 +418,24 @@ pub enum DesktopSize {
 impl DesktopSize {
     pub const ALL: [Self; 3] = [Self::Vga, Self::Svga, Self::Xga];
 
-    /// The desktop of `version` when `win32_desktop` isn't set: 640x480
-    /// for Windows 95, 800x600 for Windows 98 and 98 SE, whose games
-    /// more often ask for 800x600.
+    /// The desktop of `version` when `windows_resolution` isn't set:
+    /// 800x600 under every version. It holds a 640x480 window with its
+    /// frame, and a window of 800x600 such as Das Geheimnis der Ringe's
+    /// launcher, which doesn't change the screen's size. A game that fills
+    /// the screen only in a 640x480 window sets
+    /// `windows_resolution=640x480`.
+    ///
+    /// This departs from a fresh install on purpose, a maintainer's
+    /// choice (#4363 for Windows 95, #4081 for 98 and 98 SE): Windows 95
+    /// OSR2.5 and 98 SE start at 640x480 (fixtures/probe-desktop-size,
+    /// fixtures/probe-display-dpi-registry). Set to 800x600, Windows 95
+    /// gives a program that size where the built-in Windows does: in the
+    /// screen's metrics, GetDeviceCaps' HORZRES and VERTRES, the desktop
+    /// window and DirectDraw's mode. It takes its taskbar off the work
+    /// area, which the built-in Windows, with no taskbar, doesn't.
     pub const fn for_version(version: WindowsVersion) -> Self {
         match version {
-            WindowsVersion::Win95 => Self::Vga,
-            WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
+            WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
         }
     }
 
@@ -426,10 +476,16 @@ impl Win32Locale {
             .into_iter()
             .find(|l| l.name().eq_ignore_ascii_case(&s))
     }
+
+    /// The locale as the settings window and the libretro core options
+    /// show it: its name and its language, "ru-RU Russian".
+    pub fn describe(self) -> String {
+        format!("{} {}", self.name(), crate::win32::nls::of(self).info.full_language)
+    }
 }
 
 /// Which calls of the built-in Windows' functions the log gets a line
-/// for (`win32_trace`): every call; the first few of each call site's
+/// for (`windows_call_log`): every call; the first few of each call site's
 /// calls a second and a count of the rest (src/win32/trace.rs); or none.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Win32Trace {

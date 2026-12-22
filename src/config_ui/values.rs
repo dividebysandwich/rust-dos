@@ -16,8 +16,8 @@ use crate::timer::CpuSpeed;
 use crate::video::shader::{CrtSettings, MAX_AMOUNT, parse_amount};
 use std::path::Path;
 
-/// The display card's True Color depth as a `win32_depth` value: 24 bits
-/// on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
+/// The display card's True Color depth as a `windows_color_depth` value: 24
+/// bits on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
 fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
     use crate::config::DesktopDepth;
     match s.machine.true_color_bits() {
@@ -26,8 +26,8 @@ fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
     }
 }
 
-/// The `win32_depth` the Windows color depth row shows: a True Color
-/// depth the card lacks is the card's own, as the built-in Windows
+/// The `windows_color_depth` the Windows color depth row shows: a True
+/// Color depth the card lacks is the card's own, as the built-in Windows
 /// gives it.
 pub(super) fn win32_depth_shown(s: &Settings) -> crate::config::DesktopDepth {
     use crate::config::DesktopDepth;
@@ -114,6 +114,8 @@ const CYCLES_AUTO: u32 = u32::MAX;
 const AUTO_FPS: [u32; 13] = [AUTO_FPS_AUTO, 20, 24, 25, 30, 35, 40, 50, 60, 70, 75, 120, 144];
 const AUTO_FPS_AUTO: u32 = 0;
 const REWIND_MEMORY: [usize; 7] = [64, 128, 256, 512, 1024, 2048, 4096];
+/// The emulated time between rewind's states, in ms.
+const REWIND_INTERVAL: [u32; 4] = [500, 1000, 2000, 5000];
 
 /// The memory sizes the slider steps through, as far as the CPU takes
 /// (`CpuModel::max_memsize`).
@@ -293,6 +295,7 @@ impl Item {
                 use crate::config::Filter;
                 each(s, [Filter::Sharp, Filter::Hard, Filter::Linear], |s, f| s.filter = f)
             }
+            Upscaler => each(s, crate::video::shader::Upscaler::ALL, |s, u| s.upscaler = u),
             Shader => each(s, crate::video::shader::Shader::ALL, |s, shader| s.shader = shader),
             Monochrome => each(s, crate::video::mono::Monochrome::ALL, |s, mono| s.monochrome = mono),
             MonitorEffects => each(s, crate::video::power::MonitorEffects::ALL, |s, e| s.monitor_effects = e),
@@ -377,6 +380,22 @@ impl Item {
                 use crate::config::Win32Mode;
                 each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
             }
+            Win32Version => {
+                use crate::config::WindowsVersion;
+                let versions =
+                    [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
+                each(s, versions, |s, version| s.win32_version = version)
+            }
+            Win32Locale => {
+                use crate::config::Win32Locale;
+                each(s, Win32Locale::ALL, |s, locale| s.win32_locale = locale)
+            }
+            Win32Desktop => {
+                use crate::config::DesktopSize;
+                let sizes =
+                    [None, Some(DesktopSize::Vga), Some(DesktopSize::Svga), Some(DesktopSize::Xga)];
+                each(s, sizes, |s, size| s.win32_desktop = size)
+            }
             Win32Depth => {
                 // The depths Display Properties lists: the card has one
                 // True Color depth, which picking writes, also over the
@@ -412,7 +431,9 @@ impl Item {
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
             PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
             PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
-            PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
+            PauseInSettings => {
+                each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
+            }
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),
@@ -421,12 +442,25 @@ impl Item {
                 s.version_check = if on { Setting::On } else { Setting::Off };
             }),
             AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
-            GameFixes => on_off(|s, on| s.game_fixes = on),
+            // On or off replaces a `game_fixes` list, which stays among the
+            // values while the settings have it.
+            GameFixes => {
+                let mut choices = on_off(|s, on| {
+                    s.game_fixes = on;
+                    s.game_fixes_only = None;
+                });
+                if s.game_fixes && s.game_fixes_only.is_some() {
+                    choices.push(s.clone());
+                }
+                choices
+            }
+            KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),
             RecordShader => on_off(|s, on| s.record_shader = on),
             AutoBusyOs => on_off(|s, on| s.auto_busy_os = on),
             RewindMemory => each(s, REWIND_MEMORY, |s, mb| s.rewind_memory = mb),
+            RewindInterval => each(s, REWIND_INTERVAL, |s, ms| s.rewind_interval_ms = ms),
             SbType => {
                 // A model, or none: the Game Blaster (true) or no card.
                 let models = [
@@ -558,12 +592,12 @@ impl Item {
             // Slid, typed, picked from the host's files or edited, and a
             // row of several, whose fields have their own.
             Cycles | AutoFps | CrtCurvature | CrtGlow | Memsize | Volume(_) | ReverbMix | ChorusMix | Deadzone | MouseSensitivity | UltraDir
-            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | SbPorts | GusPorts | MacAddr
+            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | PadButtons | SbPorts | GusPorts | MacAddr
             | VeriteRom
             | Rooms | Relay | Player | VrScene | VrScreenGlow | VrCenter | VrMarkKeyboard | VrSceneScale | VrSeat(_) | VrSeatTurn | VrResolution
             | VrLatitude | VrWeatherSound | Vfx1ViewSize
             | Lan | LanHost | Room | Password | ModemListen | Phonebook => Vec::new(),
-            PortableMode | AlmanacFetch | AlmanacReport => Vec::new(),
+            PortableMode | AlmanacFetch | AlmanacReport | MoreSettings => Vec::new(),
         }
     }
 
@@ -595,6 +629,9 @@ impl Item {
                 s.auto_fps = (next != AUTO_FPS_AUTO).then_some(next);
             }
             RewindMemory => s.rewind_memory = step_number(&REWIND_MEMORY, s.rewind_memory, dir),
+            RewindInterval => {
+                s.rewind_interval_ms = step_number(&REWIND_INTERVAL, s.rewind_interval_ms, dir)
+            }
             CrtCurvature => s.crt.curvature = step_units(s.crt.curvature, dir, 10, MAX_AMOUNT),
             CrtGlow => s.crt.glow = step_units(s.crt.glow, dir, 10, MAX_AMOUNT),
             VrScreenGlow => {

@@ -37,7 +37,7 @@ pub enum PadEvent {
 }
 
 /// The inputs that press each key, by `padmap::INPUTS` name.
-const KEYS: [(&[&str], UiKey); 12] = [
+const KEYS: [(&[&str], UiKey); 13] = [
     (&["up", "lstick_up"], UiKey::Up),
     (&["down", "lstick_down"], UiKey::Down),
     (&["left", "lstick_left"], UiKey::Left),
@@ -53,6 +53,9 @@ const KEYS: [(&[&str], UiKey); 12] = [
     // libretro core's window.
     (&["y"], UiKey::Help),
     (&["x"], UiKey::Save),
+    // Start alone is Space on the Mixer and Stats pages: it runs the
+    // program behind them. (Select and Start held close the window.)
+    (&["start"], UiKey::RunGame),
 ];
 
 fn bits(names: &[&str]) -> u32 {
@@ -184,6 +187,17 @@ mod tests {
         );
         assert!(nav.update(0, true, true, t + HOLD * 4).is_empty());
         assert!(!nav.keeps_pad(false));
+    }
+
+    /// Start alone is the window's Space on the Mixer and Stats pages,
+    /// which runs the program behind them: no other button was.
+    #[test]
+    fn start_alone_runs_the_game_in_the_window() {
+        let t = Instant::now();
+        let mut nav = PadNav::default();
+        let events = nav.update(bit("start"), true, true, t);
+        assert_eq!(events, vec![PadEvent::Key(UiKey::RunGame)]);
+        assert!(nav.update(combo(), true, true, t).is_empty(), "Select held");
     }
 
     #[test]

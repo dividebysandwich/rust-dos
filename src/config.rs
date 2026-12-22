@@ -21,7 +21,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -35,21 +35,37 @@ mod edit;
 mod parse;
 mod portable;
 pub use portable::{install_key, output_text};
+mod rename;
+pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
 pub use edit::{
-    DriveChange, Saving, autoexec_lines, complete_text, load_autoexec, replace_file, save,
-    save_autoexec, update_text, with_autoexec, with_entries,
+    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
+    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
+    with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
+
+/// A setting's section, key and value (None for one without a line).
+pub type SettingEntry = (&'static str, &'static str, Option<String>);
+
+/// Every setting a configuration file can write, as `settings` has it:
+/// the list saving goes through, which known_good.rs takes its settings
+/// from too.
+pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingEntry> {
+    settings::entries(settings, home)
+        .into_iter()
+        .map(|(section, key, value)| (section.name(), key, value))
+        .collect()
+}
 pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
-    Mt32Model, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace,
-    WindowsVersion,
+    Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
+    Win32Trace, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -61,7 +77,7 @@ pub(crate) fn windows_profile_settings(
         ("cpu", "pentium_ii"),
         ("memsize", "128"),
         ("cycles", "auto"),
-        ("win32_version", "98se"),
+        ("windows_version", "98se"),
     ]
 }
 
@@ -167,6 +183,10 @@ pub struct Config {
     /// The CRT look (`shader`), how far its tube bends (`crt_curvature`)
     /// and how much it glows (`crt_glow`).
     pub shader: Option<Shader>,
+    /// What scales the native picture 2x first (`upscaler`), and what a
+    /// later `shader=xbrz`, its old spelling, says it is (`upscaler()`).
+    pub upscaler: Option<Upscaler>,
+    pub shader_upscaler: Option<Upscaler>,
     pub crt_curvature: Option<u16>,
     pub crt_glow: Option<u16>,
     /// A monochrome monitor's phosphor (`monochrome`).
@@ -269,28 +289,30 @@ pub struct Config {
     pub umb: Option<bool>,
     /// The DPMI host (`dpmi`).
     pub dpmi: Option<bool>,
-    /// The built-in Windows (`win32`).
+    /// The built-in Windows (`builtin_windows`).
     pub win32: Option<Win32Mode>,
     /// A host folder of Win32 DLLs programs may load as guest code
-    /// (`win32_dlls`), and the built-in DLLs they replace
-    /// (`win32_dlls_replace`).
+    /// (`windows_dll_folder`), and the built-in DLLs they replace
+    /// (`windows_replaced_dlls`).
     pub win32_dlls: Option<PathBuf>,
     pub win32_dlls_replace: Option<Vec<String>>,
-    /// The version of Windows it is (`win32_version`).
+    /// The version of Windows it is (`windows_version`).
     pub win32_version: Option<WindowsVersion>,
-    /// The depth of its desktop (`win32_depth`).
+    /// The depth of its desktop (`windows_color_depth`).
     pub win32_depth: Option<DesktopDepth>,
-    /// The size of its desktop (`win32_desktop`).
-    pub win32_desktop: Option<DesktopSize>,
-    /// Its system locale (`win32_locale`).
+    /// The size of its desktop (`windows_resolution`): `Some(None)` for
+    /// `auto`, the version's, which a game profile sets over a size the
+    /// configuration file has.
+    pub win32_desktop: Option<Option<DesktopSize>>,
+    /// Its system locale (`windows_locale`).
     pub win32_locale: Option<Win32Locale>,
-    /// Where it reads the outlines of its TrueType faces (`win32_fonts`).
+    /// Where it reads the outlines of its TrueType faces (`windows_fonts`).
     pub win32_fonts: Option<Win32Fonts>,
-    /// How its Indeo 3 codec dithers to 8 bits (`win32_indeo3_dither`).
+    /// How its Indeo 3 codec dithers to 8 bits (`windows_indeo3_dither`).
     pub win32_indeo3_dither: Option<Indeo3Dither>,
-    /// Which of its functions' calls the log gets (`win32_trace`).
+    /// Which of its functions' calls the log gets (`windows_call_log`).
     pub win32_trace: Option<Win32Trace>,
-    /// The compatibility shims every program gets (`win32_shims`).
+    /// The compatibility shims every program gets (`windows_shims`).
     pub win32_shims: Option<crate::win32::shims::Shims>,
     /// DOS's tables packed low, as DOS=HIGH has them (`dos_high`).
     pub dos_high: Option<bool>,
@@ -324,9 +346,9 @@ pub struct Config {
     pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
-    pub pause_in_settings: Option<bool>,
+    pub pause_in_settings: Option<PauseInSettings>,
     /// Whether the settings window opens at what a setup typed at the
-    /// prompt installed in the built-in Windows (`win32_setup_list`).
+    /// prompt installed in the built-in Windows (`open_games_after_setup`).
     pub win32_setup_list: Option<bool>,
     /// The check for a newer rust-dos at startup (`version_check`).
     pub version_check: Option<crate::version_check::Setting>,
@@ -335,18 +357,26 @@ pub struct Config {
     /// Programs started from the prompt with the almanac's settings
     /// (`almanac_auto`, almanac.rs).
     pub almanac_auto: Option<bool>,
-    /// Rewind (`rewind`), and the memory its states may take in MB
-    /// (`rewind_memory`).
+    /// Rewind (`rewind`), the memory its states may take in MB
+    /// (`rewind_memory`), and the emulated time between its states in
+    /// ms (`rewind_interval`, given in seconds).
     pub rewind: Option<bool>,
     pub rewind_memory: Option<usize>,
+    pub rewind_interval: Option<u32>,
     /// Busy-wait loops skipped (`idle_skip`), and Windows' idle calls
     /// waiting for the next event (`idle_hint`).
     pub idle_skip: Option<bool>,
     pub idle_hint: Option<bool>,
-    /// Fixes for particular games (`game_fixes`), and the ones left out
-    /// by name (`game_fixes_off`).
+    /// Fixes for particular games (`game_fixes`), the only ones allowed
+    /// when its value is a list of names (`none`: an empty one), and the
+    /// ones left out by name (`game_fixes_off`). A `game_fixes` line sets
+    /// both of the first two, so the last one wins whole.
     pub game_fixes: Option<bool>,
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Option<Vec<String>>,
+    /// The notice of a known-good configuration as a game starts
+    /// (`known_good_notice`, metadata.rs).
+    pub known_good_notice: Option<bool>,
     /// `[sound]`: the Sound Blaster (None: `sbtype=none`), the FM chip,
     /// the Gravis Ultrasound, and the MPU-401's synthesizer.
     pub sound: SoundConfig,
@@ -544,6 +574,17 @@ impl Config {
     }
 }
 
+impl Config {
+    /// The upscaler of the last line that sets it. `shader=xbrz`, from
+    /// when xBRZ was a look, sets it too, for as long as no later `shader`
+    /// line names another look. That is within one text: what a game's
+    /// profile is read over has the upscaler in a line of its own
+    /// (`settings::entries`), which a look in the profile leaves alone.
+    pub fn upscaler(&self) -> Option<Upscaler> {
+        self.shader_upscaler.or(self.upscaler)
+    }
+}
+
 /// The old settings `renderer` of `[emulator]` took the place of, one
 /// for each card. Their lines are still read; the settings window writes
 /// a `renderer` line in their place (`edit::set_key`).
@@ -551,8 +592,28 @@ pub const RENDERER_OLD_NAMES: [&str; 2] = ["voodoo_renderer", "toadforce_rendere
 
 /// Settings that were renamed: section, old name and current name. A
 /// file's line under the old name still sets the setting, and the line
-/// takes the current name when the settings window writes it.
-pub const OLD_NAMES: [(&str, &str, &str); 1] = [("emulator", "voodoo_fps_cap", "fps_cap")];
+/// takes the current name when the settings window writes it. With lines
+/// under both names, the last line sets it, as with two lines of one
+/// name.
+///
+/// The `win32` names went in 1.11.0: they read as if the settings were
+/// only for 32-bit programs, while they set up the built-in Windows for
+/// its 16-bit programs too.
+pub const OLD_NAMES: [(&str, &str, &str); 13] = [
+    ("emulator", "voodoo_fps_cap", "fps_cap"),
+    ("emulator", "win32", "builtin_windows"),
+    ("emulator", "win32_version", "windows_version"),
+    ("emulator", "win32_depth", "windows_color_depth"),
+    ("emulator", "win32_desktop", "windows_resolution"),
+    ("emulator", "win32_locale", "windows_locale"),
+    ("emulator", "win32_shims", "windows_shims"),
+    ("emulator", "win32_dlls", "windows_dll_folder"),
+    ("emulator", "win32_dlls_replace", "windows_replaced_dlls"),
+    ("emulator", "win32_fonts", "windows_fonts"),
+    ("emulator", "win32_indeo3_dither", "windows_indeo3_dither"),
+    ("emulator", "win32_setup_list", "open_games_after_setup"),
+    ("emulator", "win32_trace", "windows_call_log"),
+];
 
 /// The current name of the setting `key` (in lower case) of `section`.
 fn current_name(section: Section, key: &str) -> &str {
@@ -712,6 +773,9 @@ pub fn load(
         }
     };
 
+    // A line under a setting's old name gets the current one in the file,
+    // where it can be written.
+    rename_in_file(&path);
     // A DOSBox configuration is often in code page 437 (`decode_cp437`).
     let text = match fs::read(&path) {
         Ok(bytes) => crate::dosstr::decode_cp437(&bytes),

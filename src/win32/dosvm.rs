@@ -15,20 +15,59 @@
 //! window, as its PIF (or _DEFAULT.PIF) says, and when it ends its
 //! machine goes, with whatever it left in memory.
 //!
+//! On Windows 98 SE the DOS program runs beside the program that started
+//! it, which goes on at once: CreateProcessA returns before the DOS
+//! program has run, its exit code is STILL_ACTIVE until it ends, and
+//! the caller can watch for what it writes as it runs. CREATE_SUSPENDED
+//! holds no DOS program: it starts at once all the same, and
+//! ResumeThread of its thread fails, giving FFFFFFFFh
+//! (fixtures/probe-dos-child-suspended).
+//!
 //! The built-in Windows runs in one DOS process of the built-in DOS (the
 //! one DOS started the first Windows program in), whose real mode it
 //! still has: the real-mode code it calls for its programs (realmode.rs)
 //! runs there. A DOS program starts there too, as that process's child:
-//! when the service that started it returns, the system calls DOS's
-//! EXEC in real mode, with the caller's context kept in a real-mode frame
-//! (`Kind::Exec`), and the Windows programs wait while the DOS program
-//! runs, full screen. When it ends, DOS goes back to the code that called
-//! EXEC, which returns to the system (`ended`): the process and thread
-//! objects get its exit code, the screen gets the desktop back, and the
-//! caller goes on after its call, having been told that the program
-//! started. So a program that waits for the one it started
-//! (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage, a loop
-//! looking for a file the program writes) finds it ended.
+//! the system calls DOS's EXEC in real mode, with the context it goes
+//! on in kept in a real-mode frame (`Kind::Exec`), and the Windows
+//! programs wait while the DOS program runs, full screen. When it ends,
+//! DOS goes back to the code that called EXEC, which returns to the
+//! system (`ended`): the process and thread objects get its exit code,
+//! the screen gets the desktop back, and the Windows programs go on.
+//!
+//! A Win32 program's DOS program waits (`State::waiting`), and the program
+//! that started it goes on, until no Windows thread can run (`start_idle`,
+//! from the idle loop): a wait, a Sleep of 1 ms or more, an empty message
+//! queue or the end of the program's last thread lets it start, once the
+//! other Windows threads wait too. A thread held while a CD drive reads for
+//! it (`cd_speed`) is still in its call, and the DOS program waits for that
+//! too. `START_DELAY` after CreateProcessA it starts all the same
+//! (`start_due`), between two instructions of the thread that runs, so a
+//! program that polls for it and never blocks sees it run and end. Once it
+//! starts, it and the Windows threads take turns of `DOS_TURN` and
+//! `WINDOWS_TURN`, 100 ms and 20 ms, which give each about the share of the
+//! processor that Windows 98 SE's scheduler gave them (`turn_over`), and a
+//! Windows thread whose timed wait ends gets it soon after (`wait_ended`):
+//! a program that watches it as it runs sees its work come a part at a
+//! time, and a DOS program can wait for a Windows program. The Windows
+//! threads' turn ends early when none of them can run (`resume_idle`), so
+//! an idle launcher costs the DOS program nothing. If the session's last
+//! process ends first, the program starts then, and the session ends once
+//! it has (`start_after_last_process`); one that runs goes on alone
+//! (`resume_after_last_process`). Redguard's launcher ends so, with the
+//! game started from a PIF. Crimson Skies' and Metal Gear Solid's setups
+//! start a batch file that deletes the setup's own program, in a loop that
+//! ends once the setup has ended and its file isn't in use.
+//!
+//! TerminateProcess of a Win32 program's DOS program stops it, whether it
+//! waits to start (`terminate_waiting`) or runs (`terminate_running`):
+//! its process is signaled with the code given, and DOS ends the
+//! processes in its machine as at their own end.
+//!
+//! A Win16 task's DOS program starts when the service that started it
+//! returns, and the task goes on after it has ended, having been told
+//! that the program started. So a task that waits for the one it
+//! started (GetModuleUsage, a loop looking for a file the program
+//! writes) finds it ended.
 //!
 //! That is what a full-screen DOS box does on Windows 98, but for the
 //! Windows programs, which go on running there behind it. It shares
@@ -36,18 +75,30 @@
 //! writes is there for them, and starts in the current directories of
 //! the program that started it (directories.rs).
 //!
-//! The rest of a virtual machine waits for later: the Windows programs
-//! running beside the DOS program, a window for it, and a first megabyte
-//! of its own. They need a second copy of the first megabyte and of
-//! DOS's state, switched with the processor's context, as the VMM does.
-//! The parts the DOS program can leave behind are put back here, as
-//! they were before it started (on Windows 98 the DOS machine has its
-//! own): the vector table, DOS's current drive and directories, its
-//! memory strategy and upper memory link, the PICs' masks, the timer's
-//! rate, the mouse driver's event handler, and the FPU and SSE
-//! registers of the thread that started it (`Machine`). Its memory and
-//! files are freed by DOS when it ends, and the screen is the desktop
-//! again, in its mode, with the mouse's range over it.
+//! The first megabyte stays shared, as do DOS's files and its memory
+//! blocks: the DOS program is a child of the session's DOS process. What
+//! Windows 98 keeps for each virtual machine as instance data is switched
+//! at each turn (`Instance`): the vector table, DOS's current PSP, drive
+//! and directories, its memory strategy and upper memory link, the PICs'
+//! masks, the timer's rate, the mouse driver's event handler, and the
+//! FPU and SSE registers (`Machine`); with the processor's registers and
+//! mode, and the disk transfer address, for the DOS program
+//! (`Processor`). The rest of a virtual machine waits for later: a window
+//! for the program and a first megabyte of its own. The parts the DOS
+//! program can leave behind are put back when it ends, as they were
+//! before it started (on Windows 98 the DOS machine has its own).
+//! Its memory and files are freed by DOS when it ends, and the screen
+//! is the desktop again, in its mode, with the mouse's range over it
+//! (`ddraw::after_dos_program`). In the Windows threads' turns the DOS
+//! program keeps the screen: the desktop and the cursor wait for its end,
+//! and DirectDraw's and Glide's mode sets fail (`windows_turn`), while
+//! ChangeDisplaySettings changes only the desktop's settings, as it does
+//! whenever the desktop isn't shown. GDI draws into the
+//! desktop's video memory, which the text and VGA modes leave alone, or
+//! into a copy of it while the program shows a VESA mode of its own
+//! (`screen_copy`). A Win32 program's DOS program
+//! takes the foreground as it starts, as its window does on Windows 98
+//! SE, and gives it back as it ends (`user32::input::dos_program_starts`).
 
 use super::directories::{self, Directories};
 use super::realmode::{self, Frame, Kind};
@@ -102,7 +153,9 @@ pub struct Session {
     desktop: bool,
     /// DOS's current PSP before it started.
     psp: u16,
-    /// DOS's current drive and directories before it started.
+    /// Until it starts, those of the program that started it, which it
+    /// starts with (`spawn`); then DOS's current drive and directories
+    /// before it started, which DOS gets back when it ends.
     directories: Directories,
     /// The rest of the machine before it started.
     machine: Machine,
@@ -117,6 +170,35 @@ pub struct Session {
     /// The DPMI memory its PIF gives its DOS machine, in KB: 0 for Auto,
     /// and for a program started without a PIF (`dpmi_limit`).
     dpmi_kb: crate::savestate::Since<DOSVM_DPMI, u32>,
+    /// When it starts if a Windows thread can still run then, by the
+    /// clock's microseconds (`START_DELAY`).
+    due: crate::savestate::Since<DOSVM_WAITING, u64>,
+    /// Whether a Win16 task started it, so that it starts as the service
+    /// that did returns (`start_pending`).
+    from_task: crate::savestate::Since<DOSVM_WAITING, bool>,
+    /// Its thread's suspend count, which SuspendThread and ResumeThread
+    /// keep as on Windows 98 SE, where ResumeThread at 0 gives -1 and
+    /// SuspendThread then ResumeThread give 0 and 1. What a count above
+    /// 0 does to the program isn't known (#4218): it runs all the same.
+    suspended: crate::savestate::Since<DOSVM_WAITING, u32>,
+    /// The input queue that had the foreground when it was started, and
+    /// that queue's active window, which have it again when it ends
+    /// (`user32::input::dos_program_starts`); zeros for none.
+    foreground: crate::savestate::Since<DOSVM_WAITING, u32>,
+    foreground_window: crate::savestate::Since<DOSVM_WAITING, u32>,
+    /// The Windows programs' disk transfer address while the DOS program
+    /// has its turn, which they get back in theirs (`to_windows`): a
+    /// VWIN32 FindFirst of theirs writes there, not into the DOS
+    /// program's.
+    dta: crate::savestate::Since<DOSVM_TURNS, (u16, u16)>,
+    /// The stack pointer its EXEC was called with, on the host's stack
+    /// (`realmode::host_stack`): the frame of that INT 21h, which DOS
+    /// returns through when the program ends, is just below it.
+    exec_sp: crate::savestate::Since<DOSVM_TURNS, u16>,
+    /// Whether `exec_sp` was moved below the registers DOS's EXEC saved,
+    /// which happens once, at the first of the Windows threads' turns:
+    /// their own calls' saves come after.
+    exec_saved: crate::savestate::Since<DOSVM_TURNS, bool>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -157,8 +239,22 @@ impl Machine {
         }
     }
 
-    /// Put the machine back as it was.
+    /// Put the machine back as it was, as the DOS program ends: the mouse
+    /// events that wait for the program's handler are dropped, and a call
+    /// of it that never returned is forgotten.
     fn put_back(self, cpu: &mut Cpu) {
+        self.put(cpu);
+        cpu.bus.mouse.pending_callback_events = 0;
+        crate::mouse::clear_callback_busy(&mut cpu.bus);
+    }
+
+    /// Give a side the machine it had at the end of its last turn. The
+    /// mouse events that wait for a handler, and a call of the handler
+    /// that runs, stay as they are: a click in the Windows threads' turn
+    /// reaches the DOS program's handler in its next turn, and a turn
+    /// that ended inside the handler goes on there, with no second call
+    /// of it begun in the meantime.
+    fn put(self, cpu: &mut Cpu) {
         if let Ok(image) = <[u8; 108]>::try_from(self.fpu.as_slice()) {
             control::load_image(cpu, &image);
         }
@@ -180,20 +276,623 @@ impl Machine {
         }
         let mouse = &mut bus.mouse;
         (mouse.callback_mask, mouse.callback_cs, mouse.callback_ip) = self.mouse;
-        mouse.pending_callback_events = 0;
-        crate::mouse::clear_callback_busy(bus);
         let (strategy, linked) = self.memory;
         cpu.alloc_strategy = strategy;
         super::dos(cpu, |cpu| crate::mcb::link_upper(&mut cpu.bus, linked));
     }
 }
 
+/// What a DOS program's machine and the Windows programs' keep apart, as
+/// Windows 98 keeps "instance data" for each virtual machine: the
+/// real-mode vector table, DOS's current PSP and directories, the rest
+/// of the machine (`Machine`), and the memory of the Windows programs'
+/// pool lent to the DOS program. `park` takes the Windows programs' as a
+/// DOS program starts, in two parts: the vector table and the lent
+/// memory first, before the screen's text mode changes INT 43h, and the
+/// rest (`park_rest`) once the screen and the foreground are handed
+/// over. `resume` gives it back as it ends. A session keeps it in its
+/// own fields (`Session::park`), which its saved states hold as before.
+#[derive(Debug, Default)]
+struct Instance {
+    vectors: Vec<u8>,
+    psp: u16,
+    directories: Directories,
+    machine: Machine,
+    /// The bytes of the Windows programs' memory pool lent to the XMS
+    /// pool (`memory::Pool::lend`).
+    lent: u32,
+}
+
+impl Instance {
+    /// The first part of the Windows programs' instance data, kept as a
+    /// DOS program is about to start: the vector table, and the memory
+    /// they can do without, which is lent to its DPMI and XMS memory.
+    fn park(cpu: &mut Cpu) -> Instance {
+        let mut vectors = vec![0u8; VECTORS];
+        super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
+        // Pages of theirs moved for the lent memory, so the translations
+        // the TLB has of them are stale.
+        let lent = super::memory::Pool::lend(&mut cpu.bus);
+        if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
+            cpu.tlb.flush();
+        }
+        Instance {
+            vectors,
+            lent,
+            ..Instance::default()
+        }
+    }
+
+    /// The rest of the Windows programs' instance data (`park`).
+    fn park_rest(&mut self, cpu: &Cpu) {
+        self.psp = cpu.current_psp;
+        self.directories = Directories::now(cpu);
+        self.machine = Machine::now(cpu);
+    }
+
+    /// The Windows programs' instance data back, as the DOS program
+    /// ended: whether the lent memory came back whole.
+    fn resume(self, cpu: &mut Cpu) -> bool {
+        super::dos(cpu, |cpu| cpu.bus.guest_write_bytes(0, &self.vectors));
+        cpu.current_psp = self.psp;
+        directories::put_back(cpu, self.directories);
+        self.machine.put_back(cpu);
+        super::memory::Pool::take_back(&mut cpu.bus, self.lent)
+    }
+}
+
+impl Instance {
+    /// The instance data the machine has now, but the lent memory, which
+    /// stays lent until the DOS program ends: what a side has at the end
+    /// of its turn.
+    fn now(cpu: &mut Cpu) -> Instance {
+        let mut vectors = vec![0u8; VECTORS];
+        super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
+        let mut instance = Instance {
+            vectors,
+            ..Instance::default()
+        };
+        instance.park_rest(cpu);
+        instance
+    }
+
+    /// Give a side the instance data it had at the end of its last turn.
+    fn put(self, cpu: &mut Cpu) {
+        super::dos(cpu, |cpu| cpu.bus.guest_write_bytes(0, &self.vectors));
+        cpu.current_psp = self.psp;
+        directories::put_back(cpu, self.directories);
+        self.machine.put(cpu);
+    }
+}
+
+impl Session {
+    /// Keep the Windows programs' instance data in the session.
+    fn park(&mut self, instance: Instance) {
+        self.vectors = instance.vectors;
+        self.psp = instance.psp;
+        self.directories = instance.directories;
+        self.machine = instance.machine;
+        *self.lent = instance.lent;
+    }
+
+    /// The Windows programs' instance data the session kept.
+    fn parked(&mut self) -> Instance {
+        Instance {
+            vectors: std::mem::take(&mut self.vectors),
+            psp: self.psp,
+            directories: std::mem::take(&mut self.directories),
+            machine: std::mem::take(&mut self.machine),
+            lent: *self.lent,
+        }
+    }
+
+    /// Keep the Windows programs' instance data at the end of their turn,
+    /// the lent memory as it is.
+    fn park_turn(&mut self, instance: Instance) {
+        self.vectors = instance.vectors;
+        self.psp = instance.psp;
+        self.directories = instance.directories;
+        self.machine = instance.machine;
+    }
+}
+
+/// The W32 section's version that added the turns of the DOS program and
+/// the Windows threads (`State::parked`).
+pub const DOSVM_TURNS: u16 = 201;
+
+/// How long the DOS program runs before the Windows threads get the
+/// processor, and how long they then have it, in microseconds. On
+/// Windows 98 SE a thread that never blocks, beside a DOS program that
+/// never does either, ran a median 20 ms between stops and lost 81% and
+/// 88% of its time, and the DOS program made 84% and 93% of the loop
+/// passes in the fastest tick it made while the thread only waited
+/// (fixtures/probe-dos-child-suspended, `dosturn.c`, cases T and S
+/// against B). The stops themselves varied from 5 to 495 ms, by a rule we
+/// don't know; 100 ms gives the DOS program 83%, inside that range.
+const DOS_TURN: u64 = 100_000;
+/// How soon the DOS program's turn ends after a Windows thread's timed
+/// wait ends in it (`wait_ended`), and how long the turn lasts at the
+/// least. Our choice: a Sleep(10) beside a DOS program that never blocks
+/// took 11 to 145 ms on Windows 98 SE, a median 19.9 ms (case U), which
+/// these give, but not 98 SE's shortest: a turn shorter than 20 ms would
+/// restart a DOS program's own timer before it ticks (#4491). Nothing
+/// yet shows how other waits fare (#4503).
+const WAKE_DELAY: u64 = 10_000;
+const MIN_DOS_TURN: u64 = 20_000;
+const WINDOWS_TURN: u64 = 20_000;
+
+/// How long after a moment at which a turn couldn't end (the DOS program
+/// in the BIOS's code, in an interrupt's handler, a Windows thread in the
+/// system's code) it tries again.
+const TURN_RETRY: u64 = 1_000;
+
+/// The processor as the DOS program had it at the end of its turn: its
+/// registers and the mode it ran in, real, virtual-8086 or a DPMI
+/// client's protected mode, with the tables of that mode, and what the
+/// BIOS's and DOS's services in Rust keep of a call that waits. The FPU
+/// and SSE registers are in the instance data (`Machine`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Processor {
+    gpr: [u32; 8],
+    eip: u32,
+    flags: u32,
+    seg: [crate::cpu::SegCache; 6],
+    cr: [u32; 4],
+    gdtr: crate::cpu::DescTable,
+    idtr: crate::cpu::DescTable,
+    ldtr: crate::cpu::SegCache,
+    tr: crate::cpu::SegCache,
+    cpl: u8,
+    halted: bool,
+    idle: bool,
+    hle_retry: bool,
+    bios_wait_until: Option<u64>,
+    a20: bool,
+    /// DOS's disk transfer address.
+    dta: (u16, u16),
+}
+
+impl Default for Processor {
+    fn default() -> Processor {
+        let table = crate::cpu::DescTable { base: 0, limit: 0 };
+        let seg = crate::cpu::SegCache::real(0);
+        Processor {
+            gpr: [0; 8],
+            eip: 0,
+            flags: 0,
+            seg: [seg; 6],
+            cr: [0; 4],
+            gdtr: table,
+            idtr: table,
+            ldtr: seg,
+            tr: seg,
+            cpl: 0,
+            halted: false,
+            idle: false,
+            hle_retry: false,
+            bios_wait_until: None,
+            a20: false,
+            dta: (0, 0),
+        }
+    }
+}
+
+impl Processor {
+    fn now(cpu: &mut Cpu) -> Processor {
+        let regs = cpu.snapshot();
+        Processor {
+            gpr: regs.gpr,
+            eip: regs.eip,
+            flags: regs.flags.bits(),
+            seg: regs.seg,
+            cr: [cpu.cr0, cpu.cr2, cpu.cr3, cpu.cr4],
+            gdtr: cpu.gdtr,
+            idtr: cpu.idtr,
+            ldtr: cpu.ldtr,
+            tr: cpu.tr,
+            cpl: cpu.cpl,
+            halted: cpu.state == crate::cpu::CpuState::Halted,
+            idle: std::mem::take(&mut cpu.idle),
+            hle_retry: std::mem::take(&mut cpu.hle_retry),
+            bios_wait_until: cpu.bios_wait_until.take(),
+            a20: cpu.bus.a20(),
+            dta: (cpu.bus.dta_segment, cpu.bus.dta_offset),
+        }
+    }
+
+    /// Give the DOS program the processor as it left it.
+    fn put(self, cpu: &mut Cpu) {
+        let pe = self.cr[0] & crate::cpu::CR0_PE != 0;
+        if pe != cpu.pe() {
+            cpu.note_mode_switch(pe);
+        }
+        [cpu.cr0, cpu.cr2, cpu.cr3, cpu.cr4] = self.cr;
+        cpu.tlb.flush();
+        (cpu.gdtr, cpu.idtr, cpu.ldtr, cpu.tr) = (self.gdtr, self.idtr, self.ldtr, self.tr);
+        cpu.cpl = self.cpl;
+        cpu.restore(&crate::cpu::CpuSnapshot {
+            gpr: self.gpr,
+            eip: self.eip,
+            flags: CpuFlags::from_bits_retain(self.flags),
+            seg: self.seg,
+        });
+        if self.halted {
+            cpu.state = crate::cpu::CpuState::Halted;
+        }
+        cpu.idle = self.idle;
+        cpu.hle_retry = self.hle_retry;
+        cpu.bios_wait_until = self.bios_wait_until;
+        cpu.bus.set_a20(self.a20);
+        (cpu.bus.dta_segment, cpu.bus.dta_offset) = self.dta;
+        cpu.bus.refresh_irq();
+    }
+}
+
+/// The DOS program while the Windows threads have their turn: its
+/// processor, the real-mode frames of the system (its EXEC's, under which
+/// it runs) and its instance data.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Turn {
+    processor: Processor,
+    frames: Vec<Frame>,
+    vectors: Vec<u8>,
+    psp: u16,
+    directories: Directories,
+    machine: Machine,
+}
+
+/// The W32 section's version that added the DOS programs that wait for
+/// the Windows programs to block (`State::waiting`).
+pub const DOSVM_WAITING: u16 = 198;
+
+/// How long after CreateProcessA a DOS program starts while the Windows
+/// threads go on without a pause, in microseconds. It is our choice. On
+/// Windows 98 SE the program runs beside them at once, and its first file
+/// was there after 64 to 425 ms (fixtures/probe-dos-child-suspended).
+/// Here the Windows programs stand still once it runs, so a setup that
+/// starts a batch file to delete the setup's own program has to have
+/// ended by then, and a longer delay only has a program that polls wait
+/// longer.
+const START_DELAY: u64 = 1_000_000;
+
+/// How long after a moment at which it couldn't start, with the system's
+/// or real-mode code running, a DOS program that is due tries again.
+const START_RETRY: u64 = 5_000;
+
 /// The DOS program waiting for the service that started it to return,
-/// and the one running.
+/// those that wait for no Windows thread to be able to run or for their
+/// time, in the order they were started, and the one running.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pending: Option<Session>,
+    waiting: crate::savestate::Since<DOSVM_WAITING, Vec<Session>>,
     running: Option<Session>,
+    /// The input queue that a DOS program took the foreground from and
+    /// whose window hasn't been restored since (`deactivated_by_dos`).
+    took: crate::savestate::Since<DOSVM_WAITING, u32>,
+    /// The DOS program running, while the Windows threads have their turn
+    /// (`to_windows`).
+    parked: crate::savestate::Since<DOSVM_TURNS, Option<Turn>>,
+    /// When the turn of the side that has the processor ends, by the
+    /// clock's microseconds; 0 for no turns.
+    turn_due: crate::savestate::Since<DOSVM_TURNS, u64>,
+    /// When the DOS program's turn began, by the clock's microseconds
+    /// (`MIN_DOS_TURN`).
+    turn_began: crate::savestate::Since<DOSVM_TURNS, u64>,
+    /// The desktop's video memory, which GDI draws into in the Windows
+    /// threads' turns while the DOS program shows a VESA mode of its own
+    /// in the real one (`screen_copy`).
+    screen: crate::savestate::Since<DOSVM_TURNS, Vec<u8>>,
+    /// A Windows program asked for the desktop in its turn: it comes
+    /// when the DOS program ends.
+    desktop_wanted: crate::savestate::Since<DOSVM_TURNS, bool>,
+}
+
+/// Whether the Windows threads have their turn while a DOS program runs,
+/// which has the screen: the desktop waits for its end
+/// (`paint::ensure_desktop`), and the adapter's mode sets fail
+/// (`screen::set_mode_at`).
+#[inline]
+pub fn windows_turn(win32: &super::Win32) -> bool {
+    win32.dosvm.parked.is_some()
+}
+
+/// Whether the DOS program running has the processor.
+pub fn dos_turn(win32: &super::Win32) -> bool {
+    running(win32) && !windows_turn(win32)
+}
+
+/// A Windows program asked for the desktop in the Windows threads' turn
+/// (`windows_turn`): it comes when the DOS program ends.
+pub fn want_desktop(win32: &mut super::Win32) {
+    *win32.dosvm.desktop_wanted = true;
+}
+
+/// The copy of the desktop's video memory that GDI draws into in the
+/// Windows threads' turn, while the DOS program shows a VESA mode of its
+/// own, which has the same memory. None otherwise: the text and VGA
+/// modes have memory of their own.
+#[inline]
+pub fn screen_copy(win32: &mut super::Win32) -> Option<&mut Vec<u8>> {
+    let dosvm = &mut *win32.dosvm;
+    (dosvm.parked.is_some() && !dosvm.screen.is_empty()).then_some(&mut *dosvm.screen)
+}
+
+/// Read the bytes at `offset` of the copy `screen_copy` gives into
+/// `data`, what is past its end as 0. False with no copy in use.
+pub fn read_screen(win32: &super::Win32, offset: u32, data: &mut [u8]) -> bool {
+    let copy = &*win32.dosvm.screen;
+    if win32.dosvm.parked.is_none() || copy.is_empty() {
+        return false;
+    }
+    let start = (offset as usize).min(copy.len());
+    let end = (start + data.len()).min(copy.len());
+    data[..end - start].copy_from_slice(&copy[start..end]);
+    data[end - start..].fill(0);
+    true
+}
+
+/// When the turn of the DOS program or of the Windows threads ends, for
+/// the timer event that ends it (`Win32::next_event`).
+#[inline]
+pub fn turn_time(win32: &super::Win32) -> Option<u64> {
+    let due = *win32.dosvm.turn_due;
+    (due != 0).then_some(due)
+}
+
+/// The turn that `turn_time` gave ended, between two instructions: the
+/// Windows threads get the processor, or the DOS program gets it back. A
+/// Windows thread has to be running the program's code (`in_program`),
+/// or the DOS program its own (`can_pause`); else the turn ends a little
+/// later. Whether the processor changed hands.
+pub fn turn_over(cpu: &mut Cpu, in_program: bool) -> bool {
+    let now = cpu.bus.clock.now_micros();
+    let dosvm = &cpu.bus.win32.dosvm;
+    // With no Windows process left, the DOS program has no threads to
+    // take turns with (`resume_after_last_process`).
+    let alone = dosvm.parked.is_none() && cpu.bus.win32.processes.is_empty();
+    if dosvm.running.is_none() || alone {
+        *cpu.bus.win32.dosvm.turn_due = 0;
+        return false;
+    }
+    if dosvm.parked.is_some() {
+        if in_program {
+            to_dos(cpu);
+            return true;
+        }
+    } else if can_pause(cpu) {
+        to_windows(cpu);
+        return true;
+    }
+    *cpu.bus.win32.dosvm.turn_due = now + TURN_RETRY;
+    cpu.bus.reschedule_timers();
+    false
+}
+
+/// Where real-mode code the system calls in the Windows threads' turn
+/// starts its stack at the highest (`realmode::host_stack`): below the
+/// frame of the parked DOS program's EXEC, which DOS returns through when
+/// the program ends. None outside their turn.
+pub fn stack_below_exec(win32: &super::Win32) -> Option<u16> {
+    let session = win32.dosvm.running.as_ref()?;
+    // INT 21h's FLAGS, CS and IP, with a word to spare.
+    win32.dosvm.parked.as_ref().map(|_| session.exec_sp.wrapping_sub(8))
+}
+
+/// A Windows thread's timed wait ended in the DOS program's turn: the
+/// turn ends `WAKE_DELAY` later, or `MIN_DOS_TURN` after it began, if not
+/// before.
+pub fn wait_ended(cpu: &mut Cpu, now: u64) {
+    if !dos_turn(&cpu.bus.win32) {
+        return;
+    }
+    let dosvm = &mut *cpu.bus.win32.dosvm;
+    let end = (now + WAKE_DELAY).max(*dosvm.turn_began + MIN_DOS_TURN);
+    if *dosvm.turn_due != 0 && end < *dosvm.turn_due {
+        *dosvm.turn_due = end;
+        cpu.bus.reschedule_timers();
+    }
+}
+
+/// INT 2Fh AX=1680h, release the time slice, from the DOS program that
+/// runs: when a Windows thread can run, its turn ends at the next
+/// instruction it can end at (`turn_over`), but not before
+/// `MIN_DOS_TURN`. Whether a DOS program a Windows program started made
+/// the call, for which the call is supported (AL=00h).
+pub fn release_turn(cpu: &mut Cpu) -> bool {
+    if !dos_turn(&cpu.bus.win32) {
+        return false;
+    }
+    // With no Windows thread that can run, or whose timed wait has ended,
+    // the turn would come straight back (`resume_idle`): the program goes
+    // on. Our choice; how 98 SE treats the call isn't probed (#4218).
+    let now = cpu.bus.clock.now_micros();
+    let ready = super::thread::any_ready(&cpu.bus.win32)
+        || super::thread::wait_due(&cpu.bus.win32, 0).is_some_and(|d| d <= now);
+    let dosvm = &mut *cpu.bus.win32.dosvm;
+    let end = now.max(*dosvm.turn_began + MIN_DOS_TURN);
+    if *dosvm.turn_due != 0 && ready && end < *dosvm.turn_due {
+        *dosvm.turn_due = end;
+        cpu.bus.reschedule_timers();
+    }
+    true
+}
+
+/// No Windows thread can run in their turn (the idle loop's trap): the
+/// DOS program gets the rest of it. Whether it did.
+pub fn resume_idle(cpu: &mut Cpu) -> bool {
+    if !windows_turn(&cpu.bus.win32)
+        || !cpu.pm()
+        || realmode::waiting(cpu)
+        || cpu.bus.guest_faulted()
+    {
+        return false;
+    }
+    to_dos(cpu);
+    true
+}
+
+/// The session's last process ended in the Windows threads' turn: the DOS
+/// program goes on alone, and the session ends after it (`ended`).
+/// Whether one did.
+pub fn resume_after_last_process(cpu: &mut Cpu) -> bool {
+    if !windows_turn(&cpu.bus.win32) {
+        return false;
+    }
+    to_dos(cpu);
+    // No thread is left to take turns with: no turn of the DOS program
+    // ends, as for one that starts after the last process (`start`).
+    *cpu.bus.win32.dosvm.turn_due = 0;
+    cpu.bus.reschedule_timers();
+    true
+}
+
+/// Whether the DOS program's turn can end now: it runs its own code, at
+/// no point the system's code waits for. Not in the system's real-mode
+/// code above its EXEC, while a CD drive holds a call (`Bus::hold`), in
+/// the handler of a hardware interrupt (the PICs have one in service,
+/// which the Windows threads' interrupts would wait behind), in the
+/// BIOS's code, or in a DPMI client's code at a level other than 3. A
+/// BIOS or DOS service that waits for a key runs its trap again until one
+/// comes (`Cpu::hle_retry`, `Cpu::idle`), which goes on in the program's
+/// next turn: a program that waits for input gives the Windows threads
+/// their turns too.
+fn can_pause(cpu: &Cpu) -> bool {
+    let frames = &cpu.bus.win32.real_mode;
+    let pic = &cpu.bus.pic;
+    let own_code = cpu.hle_retry || cpu.idle || if cpu.pm() {
+        cpu.cpl == 3
+    } else {
+        cpu.snapshot().seg[crate::cpu::Seg::CS as usize].selector != ROM_SEG
+    };
+    frames.len() == 1
+        && frames[0].kind == Kind::Exec
+        && cpu.bus.hold.is_none()
+        && pic.master.isr == 0
+        && pic.slave.isr == 0
+        && !cpu.bus.guest_faulted()
+        && own_code
+}
+
+/// The DOS program's turn ended: its processor, the system's real-mode
+/// frames and its instance data are kept, and the Windows threads go on
+/// with theirs, from where its EXEC frame says, as after an interrupt.
+fn to_windows(cpu: &mut Cpu) {
+    let processor = Processor::now(cpu);
+    let frames = std::mem::take(&mut cpu.bus.win32.real_mode);
+    let ctx = frames[0].ctx;
+    let dos = Instance::now(cpu);
+    let (windows, dta) = match cpu.bus.win32.dosvm.running.as_mut() {
+        Some(session) => (session.parked(), *session.dta),
+        None => return,
+    };
+    windows.put(cpu);
+    (cpu.bus.dta_segment, cpu.bus.dta_offset) = dta;
+    // DOS's EXEC kept its caller's registers below the SS:SP it wrote in
+    // the caller's PSP (2Eh), under any handler that hooked INT 21h
+    // first: the system's real-mode calls start below that.
+    let base = cpu.current_psp as u32 * 16;
+    let saved = cpu.bus.guest_read_16(base + 0x2E);
+    let saved_ss = cpu.bus.guest_read_16(base + 0x30);
+    let (ss, _) = realmode::host_stack(cpu);
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        // Only a value a little below the EXEC's own stack, on the same
+        // stack, is that one.
+        let below = (*session.exec_sp).wrapping_sub(saved.wrapping_add(8));
+        if !*session.exec_saved
+            && cpu.current_psp != 0
+            && saved_ss == ss
+            && (1..0x200).contains(&below)
+        {
+            *session.exec_sp = saved.wrapping_add(8);
+        }
+        *session.exec_saved = true;
+    }
+    cpu.bus.set_a20(true);
+    if cpu.state == crate::cpu::CpuState::Halted {
+        cpu.state = crate::cpu::CpuState::Running;
+    }
+    // A VESA mode the DOS program set has the desktop's memory: GDI draws
+    // into a copy of it, which the desktop's repaint at the end replaces.
+    if super::screen::mode(cpu).is_some() && cpu.bus.win32.dosvm.screen.is_empty() {
+        let d = super::screen::desktop(cpu);
+        *cpu.bus.win32.dosvm.screen = vec![0; (d.pitch * d.height) as usize];
+        cpu.bus.log_string(
+            "[W32] The DOS program shows a VESA mode: GDI draws into a copy of the desktop",
+        );
+    }
+    let now = cpu.bus.clock.now_micros();
+    let dosvm = &mut *cpu.bus.win32.dosvm;
+    *dosvm.parked = Some(Turn {
+        processor,
+        frames,
+        vectors: dos.vectors,
+        psp: dos.psp,
+        directories: dos.directories,
+        machine: dos.machine,
+    });
+    *dosvm.turn_due = now + WINDOWS_TURN;
+    cpu.bus.reschedule_timers();
+    super::thread::after_interrupt(cpu, ctx);
+}
+
+/// The Windows threads' turn ended, or none of them can run: the running
+/// thread's context, or the idle loop's, goes in the DOS program's EXEC
+/// frame, their instance data in the session, and the DOS program goes on
+/// as it was.
+fn to_dos(cpu: &mut Cpu) {
+    let ctx = Context::of(cpu);
+    let Some(turn) = cpu.bus.win32.dosvm.parked.take() else {
+        return;
+    };
+    let windows = Instance::now(cpu);
+    let dta = (cpu.bus.dta_segment, cpu.bus.dta_offset);
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        session.park_turn(windows);
+        *session.dta = dta;
+    }
+    let dos = Instance {
+        vectors: turn.vectors,
+        psp: turn.psp,
+        directories: turn.directories,
+        machine: turn.machine,
+        lent: 0,
+    };
+    dos.put(cpu);
+    let mut frames = turn.frames;
+    frames[0].ctx = ctx;
+    cpu.bus.win32.real_mode = frames;
+    turn.processor.put(cpu);
+    // Nothing of the programs' memory is reached through their page
+    // tables in the DOS program's turn.
+    cpu.bus.guest_paging = None;
+    let now = cpu.bus.clock.now_micros();
+    *cpu.bus.win32.dosvm.turn_due = now + DOS_TURN;
+    *cpu.bus.win32.dosvm.turn_began = now;
+    cpu.bus.reschedule_timers();
+}
+
+/// Whether the foreground that the queue `queue` lost went to a DOS
+/// program, whose end hasn't given its window back yet.
+pub fn deactivated_by_dos(win32: &super::Win32, queue: u32) -> bool {
+    queue != 0 && *win32.dosvm.took == queue
+}
+
+/// The queue `queue` has its window back after a DOS program.
+pub fn window_back(win32: &mut super::Win32, queue: u32) {
+    if *win32.dosvm.took == queue {
+        *win32.dosvm.took = 0;
+    }
+}
+
+/// A DOS program takes the foreground (`user32::input::dos_program_starts`):
+/// the queue that had it and its active window, or zeros.
+fn take_foreground(cpu: &mut Cpu) -> (u32, u32) {
+    let taken = super::user32::input::dos_program_starts(cpu);
+    if taken.0 != 0 {
+        *cpu.bus.win32.dosvm.took = taken.0;
+    }
+    taken
 }
 
 #[cfg(test)]
@@ -201,9 +900,225 @@ impl State {
     /// A state in which a DOS program runs, with nothing to go back to.
     pub fn test_running() -> State {
         State {
-            pending: None,
             running: Some(Session::default()),
+            ..State::default()
         }
+    }
+}
+
+/// The id of the process or thread `object` is.
+fn id_of(win32: &super::Win32, object: u32) -> Option<u32> {
+    match win32.objects.get(object)?.kind {
+        object::Kind::Process { id, .. } | object::Kind::Thread { id, .. } => Some(id),
+        _ => None,
+    }
+}
+
+/// The DOS programs that Windows programs started and that haven't
+/// ended.
+fn sessions(win32: &mut super::Win32) -> impl Iterator<Item = &mut Session> {
+    let dosvm = &mut *win32.dosvm;
+    dosvm.pending.iter_mut().chain(dosvm.waiting.iter_mut()).chain(dosvm.running.iter_mut())
+}
+
+/// Whether `pid` is the process of a DOS program that hasn't ended.
+pub fn is_process(win32: &mut super::Win32, pid: u32) -> bool {
+    let objects: Vec<u32> = sessions(win32).map(|s| s.process).collect();
+    objects.into_iter().any(|o| id_of(win32, o) == Some(pid))
+}
+
+/// SuspendThread (`by` 1) or ResumeThread (`by` -1) of the thread `tid`
+/// of a DOS program that hasn't ended: the count before, or -1 for a
+/// ResumeThread at 0, which leaves the last error as it was (Windows 98
+/// SE, fixtures/probe-dos-child-suspended, cases N to P). None for
+/// another thread.
+pub fn suspend(win32: &mut super::Win32, tid: u32, by: i32) -> Option<u32> {
+    let objects: Vec<u32> = sessions(win32).map(|s| s.thread).collect();
+    let at = objects.into_iter().position(|o| id_of(win32, o) == Some(tid))?;
+    let session = sessions(win32).nth(at)?;
+    let before = *session.suspended;
+    if by < 0 && before == 0 {
+        return Some(0xFFFF_FFFF);
+    }
+    *session.suspended = before.saturating_add_signed(by);
+    Some(before)
+}
+
+/// TerminateProcess of the DOS program `pid` before it has started: it
+/// never runs, and its process ends with `code`, which TerminateProcess
+/// gives on Windows 98 SE (case X of `dosmore.c`). There the program had
+/// already started and was stopped part of the way; here it starts later
+/// (`START_DELAY`), so none of it runs. False if it isn't one that waits
+/// to start.
+pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
+    let win32 = &mut cpu.bus.win32;
+    let at = win32.dosvm.waiting.iter().position(|s| id_of(win32, s.process) == Some(pid));
+    let session = match at {
+        Some(at) => win32.dosvm.waiting.remove(at),
+        None => {
+            let pending = win32.dosvm.pending.as_ref().map(|s| s.process);
+            if pending.is_none_or(|o| id_of(win32, o) != Some(pid)) {
+                return false;
+            }
+            win32.dosvm.pending.take().unwrap()
+        }
+    };
+    cpu.bus.log_string(&format!(
+        "[W32] {} ends before it has started: TerminateProcess with exit code {code:X}",
+        session.path
+    ));
+    let _ = super::dos(cpu, |cpu| crate::mcb::free(&mut cpu.bus, session.block));
+    set_exit_codes(cpu, (session.process, session.thread), code);
+    give_foreground_back(cpu, &session);
+    let _ = super::thread::wake(cpu);
+    true
+}
+
+/// TerminateProcess of the DOS program `pid` that runs, from a Windows
+/// thread in its turn: the program stops where its turn ended, and its
+/// process ends with `code`, whole, which GetExitCodeProcess gives at
+/// once, as on Windows 98 SE (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB and AE to AG). There the process was signaled at
+/// once or up to some seconds later, here at once. In case AA, the first
+/// DOS program after the boot, 98 SE let the program go on, which isn't
+/// understood: the program stops here all the same (#4218). The DOS
+/// machine goes with it, as at the program's end (`ended`): DOS ends its
+/// processes, the program's and those it started (`end_processes`), as at
+/// their own end, with their files closed and their memory and DPMI
+/// clients freed; the probes ran only real-mode COM programs, so for a
+/// DPMI client, an EXE, a child it started itself and a batch file this
+/// is our choice (#4527). The Windows programs get the screen and the
+/// foreground back. The calling thread goes on. False if it isn't a DOS
+/// program that runs.
+pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
+    let win32 = &mut cpu.bus.win32;
+    let Some(object) = win32.dosvm.running.as_ref().map(|s| s.process) else {
+        return false;
+    };
+    if win32.dosvm.parked.is_none() || id_of(win32, object) != Some(pid) {
+        return false;
+    }
+    let turn = win32.dosvm.parked.take().unwrap();
+    let session = win32.dosvm.running.take().unwrap();
+    let dosvm = &mut *win32.dosvm;
+    *dosvm.turn_due = 0;
+    *dosvm.screen = Vec::new();
+    let desktop_wanted = std::mem::take(&mut *dosvm.desktop_wanted);
+    cpu.bus.log_string(&format!(
+        "[W32] {} ends: TerminateProcess with exit code {code:X}",
+        session.path
+    ));
+    // DOS ends the processes in the DOS machine's vector table, with its
+    // current PSP, and the Windows programs get theirs back after. What
+    // the DPMI host puts back of the processor's mode is theirs too.
+    let (cr0, psp) = (cpu.cr0, cpu.current_psp);
+    let _ = super::dos(cpu, |cpu| {
+        let mut vectors = vec![0u8; VECTORS];
+        cpu.bus.guest_read_bytes(0, &mut vectors);
+        cpu.bus.guest_write_bytes(0, &turn.vectors);
+        end_processes(cpu, turn.psp, code as u8);
+        cpu.bus.guest_write_bytes(0, &vectors);
+        crate::mcb::free(&mut cpu.bus, session.block)
+    });
+    cpu.current_psp = psp;
+    if cpu.cr0 != cr0 {
+        cpu.cr0 = cr0;
+        cpu.tlb.flush();
+    }
+    cpu.bus.set_a20(true);
+    // The mouse events that wait for the program's handler go, as at its
+    // end (`Machine::put_back`); the Windows programs' machine is the one
+    // they had in their turn.
+    cpu.bus.mouse.pending_callback_events = 0;
+    crate::mouse::clear_callback_busy(&mut cpu.bus);
+    if !super::memory::Pool::take_back(&mut cpu.bus, *session.lent) {
+        cpu.bus.log_string(&format!(
+            "[W32] {} left extended memory taken: the Windows programs have {} KB less",
+            session.path,
+            *session.lent / 1024
+        ));
+    }
+    set_exit_codes(cpu, (session.process, session.thread), code);
+    let taken = (*session.foreground, *session.foreground_window);
+    screen_back(cpu, session.desktop || desktop_wanted, taken);
+    let _ = super::thread::wake(cpu);
+    true
+}
+
+/// End the DOS processes of the DOS machine, the latest first, as INT 21h
+/// AH=4Ch ends each with `code` (`end_process`). They are the PSPs a
+/// program made itself (INT 21h AH=26h or 55h) on the way from `current`,
+/// DOS's current PSP, by their 16h to a process EXEC started, and then
+/// the processes EXEC started from the session's EXEC of the program on,
+/// whose contexts go with them. A current PSP that leads elsewhere, one a
+/// program made current with AH=50h, isn't the machine's and stays: the
+/// processes EXEC started end all the same.
+fn end_processes(cpu: &mut Cpu, current: u16, code: u8) {
+    let session = cpu.bus.win32.psp;
+    let stack = &cpu.process_stack;
+    let first = stack
+        .iter()
+        .rposition(|c| c.psp == session)
+        .unwrap_or(stack.len());
+    let started: Vec<u16> = stack[first..].iter().map(|c| c.child).collect();
+    let mut made = Vec::new();
+    let mut psp = current;
+    while psp != 0 && psp != session && !started.contains(&psp) && made.len() < 64 {
+        made.push(psp);
+        let parent = cpu.bus.guest_read_16(psp as u32 * 16 + 0x16);
+        if parent == psp {
+            break;
+        }
+        psp = parent;
+    }
+    if psp == session || started.contains(&psp) {
+        for psp in made {
+            end_process(cpu, psp, code);
+        }
+    }
+    let ended = cpu.process_stack.split_off(first);
+    for context in ended.into_iter().rev() {
+        if context.child != 0 {
+            end_process(cpu, context.child, code);
+        }
+        // What the parent's return puts back that isn't the Windows
+        // programs' own, as their registers, PSP and DTA are.
+        cpu.program = context.program;
+        cpu.code386 = context.code386;
+        cpu.heap_pointer = context.heap_pointer;
+    }
+}
+
+/// End the DOS process `psp` as INT 21h AH=4Ch does: its DPMI clients
+/// and IPX sockets go, its files are closed and its memory freed, and the
+/// COMMAND.COM it ran goes with its batch files.
+fn end_process(cpu: &mut Cpu, psp: u16, code: u8) {
+    cpu.current_psp = psp;
+    cpu.note_exit(code, false);
+    crate::dpmi::process_ended(cpu, psp);
+    if let Some(ipx) = &mut cpu.bus.net.ipx {
+        ipx.program_ended(psp);
+    }
+    crate::command_com::process_ended(cpu, psp);
+    crate::dos_files::close_all(&mut cpu.bus, psp);
+    crate::mcb::free_owned_by(&mut cpu.bus, psp);
+}
+
+/// The DOS program's process ends with `code`. Its thread's exit code is
+/// FFFFFFFFh, as Windows 98 SE gives for a DOS program's thread whatever
+/// the program's own code (fixtures/probe-dos-child-suspended, cases N to
+/// Z). The session lets go of both objects.
+fn set_exit_codes(cpu: &mut Cpu, (process, thread): (u32, u32), code: u32) {
+    let objects = &mut cpu.bus.win32.objects;
+    for (id, code) in [(process, code), (thread, 0xFFFF_FFFF)] {
+        if let Some(object) = objects.get_mut(id) {
+            match &mut object.kind {
+                object::Kind::Process { exit_code, .. }
+                | object::Kind::Thread { exit_code, .. } => *exit_code = Some(code),
+                _ => {}
+            }
+        }
+        objects.release(id);
     }
 }
 
@@ -375,9 +1290,10 @@ pub struct Spawned {
 
 /// Start the DOS program at `path` with the command line's `arguments`
 /// (what follows the program's name, from the blank before them) and
-/// `environment`, in the folder `directory` or else the current one: it
-/// runs when the service that started it returns (`start_pending`). A
-/// PIF starts the program it names, with its settings (`open_pif`). Its
+/// `environment`, in the folder `directory` or else the current one: a
+/// Win16 task's runs when the service that started it returns, a Win32
+/// program's once no Windows thread can run (`start_pending`). A PIF
+/// starts the program it names, with its settings (`open_pif`). Its
 /// process's and thread's objects, which the session holds; or the
 /// error: ERROR_NOT_ENOUGH_MEMORY when there is no conventional memory
 /// for what EXEC is given.
@@ -489,6 +1405,10 @@ pub fn spawn(
         bus.guest_write_bytes(base + PATH as u32, &name);
         bus.guest_write_bytes(base + ENVIRONMENT as u32, &env);
     });
+    // The caller's directories are DOS's now, but may not be when the
+    // program starts (`start_idle`).
+    let creator = Directories::now(cpu);
+    let from_task = crate::win16::current_task(cpu).is_some();
     let win32 = &mut cpu.bus.win32;
     let (pid, tid) = (win32.new_id(), win32.new_id());
     let objects = &mut win32.objects;
@@ -506,13 +1426,25 @@ pub fn spawn(
         },
         None,
     );
+    // A Win32 program's DOS program takes the foreground as it starts;
+    // a Win16 task's runs before the task goes on, as on main.
+    let (queue, window) = if from_task {
+        (0, 0)
+    } else {
+        take_foreground(cpu)
+    };
+    let win32 = &mut cpu.bus.win32;
     win32.dosvm.pending = Some(Session {
         path: path.to_string(),
         process,
         thread,
         block,
+        directories: creator,
         directory: crate::savestate::Since(start.directory.clone()),
         dpmi_kb: crate::savestate::Since(start.dpmi_kb as u32),
+        from_task: crate::savestate::Since(from_task),
+        foreground: crate::savestate::Since(queue),
+        foreground_window: crate::savestate::Since(window),
         ..Session::default()
     });
     cpu.bus.log_string(&format!(
@@ -537,16 +1469,21 @@ pub(crate) fn shrink_dos_process(cpu: &mut Cpu) {
     let _ = crate::mcb::resize(&mut cpu.bus, psp, keep);
 }
 
-/// Whether a DOS program the service started waits to run
-/// (`start_pending`).
-pub fn is_pending(cpu: &Cpu) -> bool {
-    cpu.bus.win32.dosvm.pending.is_some()
+/// Whether a DOS program the service started is to run as the service
+/// returns (`start_pending`): one a Win16 task started.
+pub fn starts_now(cpu: &Cpu) -> bool {
+    let pending = &cpu.bus.win32.dosvm.pending;
+    pending.as_ref().is_some_and(|session| *session.from_task)
 }
 
 /// The service that started a DOS program returned (or the program's
-/// code it called is about to go on): the program starts, and the
-/// caller goes on after it ends. Called once the service is done, when
-/// nothing of it can be undone for a page fault.
+/// code it called is about to go on). Called once the service is done,
+/// when nothing of it can be undone for a page fault.
+///
+/// A Win32 program's DOS program waits until no Windows thread can run
+/// (`start_idle`), its time comes (`start_due`) or the last process ends
+/// (`start_after_last_process`), and the caller goes on at once. A Win16
+/// task's starts now, and the task goes on after it ends.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
         return;
@@ -559,23 +1496,161 @@ pub fn start_pending(cpu: &mut Cpu) {
     let Some(mut session) = cpu.bus.win32.dosvm.pending.take() else {
         return;
     };
+    // A Win16 task's DOS program started in the Windows threads' turn
+    // waits for the one running to end (`start_waiting`), and the task
+    // goes on meanwhile, as WinExec returns before its program runs on
+    // Windows 98 SE (`dosmore.c`). The machine has room for one DOS
+    // program at a time.
+    if !*session.from_task || running(&cpu.bus.win32) {
+        cpu.bus.log_string(&format!(
+            "[W32] {} waits until no Windows thread can run, or for {} ms",
+            session.path,
+            START_DELAY / 1000
+        ));
+        *session.due = cpu.bus.clock.now_micros() + START_DELAY;
+        cpu.bus.win32.dosvm.waiting.push(session);
+        cpu.bus.reschedule_timers();
+        return;
+    }
+    start(cpu, session);
+}
+
+/// When the first DOS program that waits starts whatever the Windows
+/// threads do (`START_DELAY`), for the timer event that starts it
+/// (`Win32::next_event`). None while a DOS program runs, after which the
+/// event comes at once if the time has passed.
+#[inline]
+pub fn start_time(win32: &super::Win32) -> Option<u64> {
+    let first = win32.dosvm.waiting.first()?;
+    (!running(win32)).then_some(*first.due)
+}
+
+/// The time of the first DOS program that waits has come (`start_time`),
+/// between two instructions: it starts if a program's code was running
+/// (`in_program`), in the context of the running thread, which goes on
+/// once it ends. In the system's or real-mode code it can't, and tries
+/// again a little later. Whether it started.
+pub fn start_due(cpu: &mut Cpu, in_program: bool) -> bool {
+    if in_program && start_waiting(cpu) {
+        return true;
+    }
+    // No service runs that a page fault could have run again: the next
+    // try is.
+    cpu.bus.guest_fault = None;
+    let due = cpu.bus.clock.now_micros() + START_RETRY;
+    if let Some(first) = cpu.bus.win32.dosvm.waiting.first_mut() {
+        *first.due = due;
+    }
+    cpu.bus.reschedule_timers();
+    false
+}
+
+/// No Windows thread can run: the first DOS program that waits starts
+/// (`start_waiting`). With `cd_speed`, a thread held while a CD drive
+/// reads for it is in the middle of a call (`thread::hold_for_cd`), maybe
+/// of the CreateProcessA that started the DOS program, and goes on once
+/// the drive is done: nothing starts before that. Whether one did.
+pub fn start_idle(cpu: &mut Cpu) -> bool {
+    if cpu.bus.win32.dosvm.waiting.is_empty() {
+        return false;
+    }
+    let now = cpu.bus.clock.now_ticks() as f64 / crate::timer::PIT_HZ as f64;
+    if cpu.bus.mscdex.timing.iter().any(|head| head.since > now) {
+        return false;
+    }
+    start_waiting(cpu)
+}
+
+/// No Windows thread can run (`start_idle`), or the time of the first DOS
+/// program that waits has come (`start_due`): it starts, in the context
+/// of the idle loop or the running thread, which goes on once it ends.
+/// Whether one did.
+fn start_waiting(cpu: &mut Cpu) -> bool {
+    let dosvm = &mut cpu.bus.win32.dosvm;
+    if dosvm.waiting.is_empty() || dosvm.running.is_some() || dosvm.pending.is_some() {
+        return false;
+    }
+    // The idle loop's trap runs again after a page fault that the
+    // threads' work took in it (`wake`), and the registers go back to
+    // the trap's: a program started now would be lost with them.
+    if !cpu.pm() || realmode::waiting(cpu) || cpu.bus.guest_faulted() {
+        return false;
+    }
+    // A program may have set a DirectDraw mode since it started this one.
+    // Its textures move out of video memory, through its page tables. A
+    // page the memory pool has no room for stops the start: the idle
+    // loop's trap runs again once the system has made room, and
+    // `start_due` tries again.
+    if super::ddraw::owns_display(cpu) {
+        let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
+        super::ddraw::video_memory_to_change(cpu);
+        cpu.bus.guest_paging = paging;
+        if cpu.bus.guest_faulted() {
+            return false;
+        }
+    }
+    let session = cpu.bus.win32.dosvm.waiting.remove(0);
+    // DOS's memory is reached by its physical address, as when the
+    // program starts after the service that started it.
+    super::dos(cpu, |cpu| start(cpu, session));
+    true
+}
+
+/// The session's last process ended, in real mode with its DOS process's
+/// stack (`end_process`): the first DOS program still waiting to start
+/// does now, before the session ends. Its creator is gone, with its
+/// files closed, so a batch file can delete the creator's program. When
+/// it ends, the next one starts or the session does end (`ended`).
+/// Whether there was one.
+pub fn start_after_last_process(cpu: &mut Cpu) -> bool {
+    let dosvm = &mut cpu.bus.win32.dosvm;
+    let session = if dosvm.waiting.is_empty() {
+        dosvm.pending.take()
+    } else {
+        Some(dosvm.waiting.remove(0))
+    };
+    let Some(session) = session else {
+        return false;
+    };
+    super::dos(cpu, |cpu| start(cpu, session));
+    true
+}
+
+/// Start the DOS program `session` from the system's service, idle loop
+/// or program's code now running: the caller's context is kept, and it
+/// goes on when the program ends (`ended`). With no process left, only
+/// the session's end follows (`start_after_last_process`).
+fn start(cpu: &mut Cpu, mut session: Session) {
     let ctx = Context::of(cpu);
-    let mut vectors = vec![0u8; VECTORS];
-    super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
-    session.vectors = vectors;
-    // The memory the Windows programs can do without goes to the DOS
-    // program's DPMI and XMS memory while it runs. Pages of theirs moved
-    // for it, so the translations the TLB has of them are stale.
-    *session.lent = super::memory::Pool::lend(&mut cpu.bus);
-    if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
+    let mut parked = Instance::park(cpu);
+    // A program that took the foreground since `spawn`, as a game that a
+    // disc menu starts beside a batch file, loses it now, and has it back
+    // at the end.
+    if !*session.from_task {
+        let (queue, window) = take_foreground(cpu);
+        if queue != 0 {
+            (*session.foreground, *session.foreground_window) = (queue, window);
+        }
     }
     session.desktop = super::user32::user(cpu).desktop;
     if session.desktop {
         super::user32::paint::leave_desktop(cpu);
+    } else if super::ddraw::owns_display(cpu) && !cpu.bus.win32.raw_vga_shown() {
+        // A program that showed no window has the screen in a mode that
+        // DirectDraw or Glide set, which it hasn't given up yet
+        // (`ddraw::after_dos_program`).
+        super::screen::set_text_mode(cpu);
     }
-    session.psp = cpu.current_psp;
-    session.directories = Directories::now(cpu);
+    // The program starts with the directories of the program that
+    // started it (`spawn`). From the idle loop, DOS may have those of
+    // another program, whose thread ran last. A session from a state
+    // saved before they were kept has none.
+    let creator = std::mem::take(&mut session.directories);
+    parked.park_rest(cpu);
+    session.park(parked);
+    if creator != Directories::default() {
+        directories::put_back(cpu, creator);
+    }
     // The program starts in its folder, and the one before is put back
     // when it ends (`ended`), as on Windows 98 the DOS machine has
     // current folders of its own.
@@ -587,9 +1662,10 @@ pub fn start_pending(cpu: &mut Cpu) {
             session.path, *session.directory
         ));
     }
-    session.machine = Machine::now(cpu);
     cpu.current_psp = cpu.bus.win32.psp;
     let (ss, sp) = realmode::host_stack(cpu);
+    *session.exec_sp = sp;
+    *session.dta = (cpu.bus.dta_segment, cpu.bus.dta_offset);
     let block = session.block;
     let mut rm = Context {
         eip: super::DOS_EXEC as u32,
@@ -609,7 +1685,20 @@ pub fn start_pending(cpu: &mut Cpu) {
         session.path,
         *session.lent / 1024
     ));
-    cpu.bus.win32.dosvm.running = Some(session);
+    // A Win32 program's DOS program takes turns with the Windows threads
+    // (`turn_over`). A Win16 task's waits for its end, as it did before,
+    // and one that outlived the Windows programs has none to take turns
+    // with.
+    let turns = !*session.from_task && !cpu.bus.win32.processes.is_empty();
+    let dosvm = &mut *cpu.bus.win32.dosvm;
+    *dosvm.turn_began = cpu.bus.clock.now_micros();
+    *dosvm.turn_due = if turns {
+        cpu.bus.clock.now_micros() + DOS_TURN
+    } else {
+        0
+    };
+    dosvm.running = Some(session);
+    cpu.bus.reschedule_timers();
     realmode::call(cpu, Frame::new(Kind::Exec, ctx), &rm, &[]);
 }
 
@@ -625,6 +1714,19 @@ pub fn discard_pending(cpu: &mut Cpu) {
     for id in [session.process, session.thread] {
         objects.release(id);
     }
+    // The service runs again, and takes the foreground again.
+    let taken = (*session.foreground, *session.foreground_window);
+    super::user32::input::dos_program_undone(cpu, taken);
+}
+
+/// The foreground that the DOS program took goes back
+/// (`user32::input::dos_program_ended`).
+fn give_foreground_back(cpu: &mut Cpu, session: &Session) {
+    give_back(cpu, (*session.foreground, *session.foreground_window));
+}
+
+fn give_back(cpu: &mut Cpu, taken: (u32, u32)) {
+    super::user32::input::dos_program_ended(cpu, taken);
 }
 
 /// DOS's EXEC of the DOS program returned, with the real-mode context
@@ -635,6 +1737,11 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     let Some(session) = cpu.bus.win32.dosvm.running.take() else {
         return;
     };
+    let dosvm = &mut *cpu.bus.win32.dosvm;
+    *dosvm.turn_due = 0;
+    *dosvm.screen = Vec::new();
+    let desktop_wanted = std::mem::take(&mut *dosvm.desktop_wanted);
+    let taken = (*session.foreground, *session.foreground_window);
     let code = if rm.eflags & CpuFlags::CF.bits() != 0 {
         cpu.bus.log_string(&format!(
             "[W32] {} can't start: DOS error {:X}",
@@ -651,14 +1758,9 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         ));
         code
     };
-    super::dos(cpu, |cpu| {
-        cpu.bus.guest_write_bytes(0, &session.vectors);
-        let _ = crate::mcb::free(&mut cpu.bus, session.block);
-    });
-    cpu.current_psp = session.psp;
-    directories::put_back(cpu, session.directories);
-    session.machine.put_back(cpu);
-    if !super::memory::Pool::take_back(&mut cpu.bus, *session.lent) {
+    let mut session = session;
+    let _ = super::dos(cpu, |cpu| crate::mcb::free(&mut cpu.bus, session.block));
+    if !session.parked().resume(cpu) {
         cpu.bus.log_string(&format!(
             "[W32] {} left extended memory taken: the Windows programs have {} KB less",
             session.path,
@@ -666,24 +1768,39 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         ));
     }
     cpu.bus.set_a20(true);
-    let objects = &mut cpu.bus.win32.objects;
-    for id in [session.process, session.thread] {
-        if let Some(object) = objects.get_mut(id)
-            && let object::Kind::Process { exit_code, .. } | object::Kind::Thread { exit_code, .. } =
-                &mut object.kind
-        {
-            *exit_code = Some(code);
+    set_exit_codes(cpu, (session.process, session.thread), code);
+    // The program outlived the Windows programs: there is nothing to go
+    // back to.
+    if cpu.bus.win32.processes.is_empty() {
+        if !start_after_last_process(cpu) {
+            super::end_session(cpu);
         }
-        objects.release(id);
+        return;
     }
     super::system::enter_user(cpu, &frame.ctx);
-    if session.desktop {
-        // The desktop's painting reaches the programs' memory through
-        // their page tables.
-        cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    cpu.bus.guest_paging = None;
+    screen_back(cpu, session.desktop || desktop_wanted, taken);
+}
+
+/// The Windows programs get the screen and the foreground back from the
+/// DOS program that ended: the modes DirectDraw and Glide set, the
+/// desktop if it was shown or asked for, and the queue that had the
+/// foreground (`taken`).
+fn screen_back(cpu: &mut Cpu, desktop: bool, taken: (u32, u32)) {
+    // The screen's painting reaches the programs' memory through their
+    // page tables.
+    let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
+    super::ddraw::after_dos_program(cpu);
+    if desktop {
         super::user32::paint::ensure_desktop(cpu);
-        cpu.bus.guest_paging = None;
     }
+    cpu.bus.guest_paging = paging;
+    give_back(cpu, taken);
+    // The next program that waits may be due (`start_time`).
+    if !cpu.bus.win32.dosvm.waiting.is_empty() {
+        cpu.bus.reschedule_timers();
+    }
+    super::text_screen_free(cpu);
 }
 
 crate::state_fields!(Session {
@@ -699,6 +1816,14 @@ crate::state_fields!(Session {
     directory,
     lent,
     dpmi_kb,
+    due,
+    from_task,
+    suspended,
+    foreground,
+    foreground_window,
+    dta,
+    exec_sp,
+    exec_saved,
 });
 crate::state_fields!(Machine {
     fpu,
@@ -708,4 +1833,40 @@ crate::state_fields!(Machine {
     mouse,
     memory,
 });
-crate::state_fields!(State { pending, running });
+crate::state_fields!(Processor {
+    gpr,
+    eip,
+    flags,
+    seg,
+    cr,
+    gdtr,
+    idtr,
+    ldtr,
+    tr,
+    cpl,
+    halted,
+    idle,
+    hle_retry,
+    bios_wait_until,
+    a20,
+    dta,
+});
+crate::state_fields!(Turn {
+    processor,
+    frames,
+    vectors,
+    psp,
+    directories,
+    machine,
+});
+crate::state_fields!(State {
+    pending,
+    waiting,
+    running,
+    took,
+    parked,
+    turn_due,
+    turn_began,
+    screen,
+    desktop_wanted,
+});

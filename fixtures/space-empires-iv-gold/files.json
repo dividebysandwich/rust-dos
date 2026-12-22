@@ -1,0 +1,14 @@
+{
+  "args": {
+    "installed": {
+      "SEIV_Gold/Se4.exe": "2ae98624bd4cfe945f525f2ccbf0869d",
+      "SEIV_Gold/Path.txt": "eaa6098a1168b90daefdbdab38548328",
+      "SEIV_Gold/Data/Settings.txt": "b3821b76ce696b363f78f05bb68fa651"
+    },
+    "disc": {
+      ".": "0ec8d116bd193133c002f811c96fe1c7",
+      "Space Empires 4 Gold.bin": "673faadbf5d966f9f2a9316cce1644f0"
+    }
+  },
+  "glide": {}
+}

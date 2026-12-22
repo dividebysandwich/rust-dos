@@ -291,6 +291,13 @@ impl CpuModel {
     pub fn is_p6(self) -> bool {
         self >= CpuModel::PentiumPro
     }
+
+    /// Whether it has CR4.PCE and RDPMC: a Pentium MMX or a P6 (Intel SDM
+    /// Vol. 2B `RDPMC`, Vol. 3A §2.5). Original Pentium and AMD K6-2 leave
+    /// CR4 bit 8 reserved (AMD-K6-2 Processor Data Sheet, pub. 21850).
+    pub fn has_rdpmc(self) -> bool {
+        self.is_p6() || self == CpuModel::PentiumMmx
+    }
 }
 
 /// Which core runs the instructions (the `core` setting).
@@ -419,6 +426,8 @@ pub const CR0_PG: u32 = 0x8000_0000;
 /// CR4 bits (Pentium): RDTSC only at level 0 (TSD), and 4 MB pages (PSE).
 pub const CR4_TSD: u32 = 0x0000_0004;
 pub const CR4_PSE: u32 = 0x0000_0010;
+/// CR4 bit (Pentium MMX, P6): RDPMC allowed at any privilege level (PCE).
+pub const CR4_PCE: u32 = 0x0000_0100;
 /// CR4 bits (Pentium III): the system saves the SSE state with FXSAVE, so
 /// SSE instructions run (OSFXSR), and handles #XM, so unmasked SSE
 /// exceptions raise it rather than #UD (OSXMMEXCPT).
@@ -1848,6 +1857,9 @@ impl Cpu {
     /// (7 on a monochrome adapter), 80 columns by 25 rows, page 0.
     fn prompt_text_mode(&self) -> bool {
         let bus = &self.bus;
+        if bus.voodoo_output() || bus.toadforce_shows() {
+            return false;
+        }
         let mode = if bus.vga.setup().mono() { 0x07 } else { 0x03 };
         let rows_ok = !bus.vga.adapter.ega_bios() || bus.read_8(0x0484) == 24;
         (bus.read_8(0x0449) & 0x7F) == mode
@@ -2066,9 +2078,9 @@ impl Cpu {
         // The loops of a program that ends here get their summaries.
         crate::win32::trace::flush(self);
         self.bus.win32.reset();
-        // Under win32=auto the built-in Windows' files go with its last
-        // program, also when the frontend closed it or it aborted, which
-        // don't pass through win32::process_ended.
+        // Under builtin_windows=auto the built-in Windows' files go with
+        // its last program, also when the frontend closed it or it aborted,
+        // which don't pass through win32::process_ended.
         crate::win32::dll_files::sync(&mut self.bus);
         // The addresses of its values mean nothing to the next program.
         self.bus.freezes.clear();
@@ -2344,7 +2356,7 @@ impl Cpu {
         // brings its own host. In a DOS machine of the built-in Windows the
         // host is Windows', which no DOS extender gets past.
         let own = loaded
-            && !crate::win32::dosvm::running(&self.bus.win32)
+            && !crate::win32::dosvm::dos_turn(&self.bus.win32)
             && crate::dpmi::passes_over(bytes);
         if loaded && (own || !matches!(placement, Placement::Child(_))) {
             if own && self.bus.dpmi.enabled {
@@ -2358,6 +2370,7 @@ impl Cpu {
     /// The program file `bytes`, read from `filename`, as a game fix
     /// patches it before it loads, or None when no fix applies.
     fn patch_at_load(&mut self, filename: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+        self.bus.log_listed_misses(crate::game_fixes::Start::Dos, filename, bytes);
         if !self.bus.game_fixes {
             return None;
         }
@@ -2372,6 +2385,7 @@ impl Cpu {
             "[game fix] {}: {} ({}): {} patched as it loads",
             fix.name, fix.game, fix.reason, filename
         ));
+        self.bus.game_fix_applied(fix.name);
         Some(patched)
     }
 
@@ -2882,6 +2896,24 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    #[test]
+    fn load_shell_exits_banshee_extended_mode() {
+        use crate::voodoo::banshee::{VGA_INIT0, VID_PROC_CFG};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.configure_voodoo(Some(Board::Voodoo3));
+        cpu.load_shell();
+        assert!(cpu.prompt_text_mode());
+        cpu.bus.voodoo_write_32(VGA_INIT0, 0x0000_1140);
+        cpu.bus.voodoo_write_32(VID_PROC_CFG, 0x0904_0081);
+        assert!(cpu.bus.banshee().unwrap().extended());
+        assert!(!cpu.prompt_text_mode());
+
+        cpu.load_shell();
+
+        assert!(!cpu.bus.banshee().unwrap().extended());
+        assert!(cpu.prompt_text_mode());
     }
 
     /// An MZ file of `len` bytes whose header counts `pages` pages, 24

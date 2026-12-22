@@ -605,34 +605,6 @@ fn accelerator_order(state: &State, start: u32, dlg: u32) -> Vec<u32> {
     out
 }
 
-/// Whether the text's mnemonic (the character after a single &) is the
-/// character `key`.
-fn has_accelerator(text: &[u8], key: u32) -> bool {
-    let mut i = 0;
-    while i < text.len() {
-        if text[i] == b'&' {
-            match text.get(i + 1) {
-                Some(b'&') => {
-                    i += 2;
-                    continue;
-                }
-                Some(&c) => return c.to_ascii_uppercase() as u32 == upper(key),
-                None => return false,
-            }
-        }
-        i += 1;
-    }
-    false
-}
-
-fn upper(c: u32) -> u32 {
-    if c < 0x80 {
-        (c as u8).to_ascii_uppercase() as u32
-    } else {
-        c
-    }
-}
-
 /// MulDiv: a * b / c, rounded half away from zero.
 fn mul_div(a: i32, b: i32, c: i32) -> i32 {
     if c == 0 {
@@ -1007,6 +979,7 @@ const K_SETINT: u32 = 4;
 const K_GETINT: u32 = 5;
 const K_SEND: u32 = 6;
 const K_RADIO: u32 = 7;
+const K_BOXPROC: u32 = 8;
 
 /// The dialog the task works on.
 const V_HWND: usize = 1;
@@ -1165,7 +1138,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step {
         0 => match t.var(0) {
             K_CREATE => goto(80),
-            K_DEFDLG => goto(300),
+            K_DEFDLG | K_BOXPROC => goto(300),
             K_END => goto(400),
             K_ISDLG => goto(500),
             K_SETINT => goto(700),
@@ -1447,7 +1420,15 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 w.help_id = help;
             }
-            set_dlg_long(state, hwnd, DWL_DLGPROC, proc);
+            // CTL3D calls the message box's procedure directly to ask for
+            // a button colour (fixtures/probe-msgbox-proc). Older saved
+            // USER32 images lack the stub and use the inline path below.
+            let callback = if msgbox {
+                address_of(cpu, "MessageBoxDlgProc")
+            } else {
+                proc
+            };
+            set_dlg_long(user(cpu), hwnd, DWL_DLGPROC, callback);
             let h = header(cpu, t.var(C_TEMPLATE));
             t.set(C_ITEM, 0);
             t.set(C_PTR, h.map_or(0, |h| h.items));
@@ -1627,6 +1608,19 @@ fn style_of_root_enabled(state: &State, root: u32) -> bool {
     state.is_window(root) && style(state, root) & WS_DISABLED == 0
 }
 
+/// The queued message behind a command handled in MFC's modal loop.
+/// Dispatch can synchronously send a different message to the dialog.
+pub(crate) fn pumped_wparam(cpu: &Cpu, hwnd: u32) -> Option<u32> {
+    let ptr = task::current_scratch(cpu, TASK_DIALOG, |step, v| {
+        // Only IsDialogMessage, TranslateMessage and DispatchMessage
+        // have a current MSG. Initialization can send commands too.
+        matches!(step, 207..=209)
+            && v.first() == Some(&K_CREATE)
+            && v.get(V_HWND) == Some(&hwnd)
+    })?;
+    crate::win32::peek_32(cpu, ptr.wrapping_add(MSG_AT + 8))
+}
+
 /// DIALOG_DoDialogBox: the modal loop, and the task's end.
 fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(V_HWND);
@@ -1703,6 +1697,9 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(201)
         }
         220 => {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
+                super::input::message_box_ended(cpu, t.var(C_OWNER));
+            }
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
             if i.flags & DF_TASK_ENABLED != 0 {
@@ -1839,7 +1836,7 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         300 => {
             let state = user(cpu);
             let proc = dlg_long(state, hwnd, DWL_DLGPROC);
-            if proc != 0 {
+            if t.var(0) == K_DEFDLG && proc != 0 {
                 return Next::call(proc, &[hwnd, msg, wp, lp], 301);
             }
             if let Some(i) = info(state, hwnd)
@@ -1849,8 +1846,12 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 return call_api(cpu, "EndDialog", &[hwnd, code], BUTTON_END);
             }
+            if t.var(0) == K_BOXPROC {
+                return Next::Done(FALSE);
+            }
             goto(301)
         }
+        BUTTON_END if t.var(0) == K_BOXPROC => Next::Done(value),
         BUTTON_END => goto(301),
         301 => {
             t.set(D_RESULT, value);
@@ -2428,7 +2429,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some(w) => (w.text.clone(), w.style),
                 None => return goto(541),
             };
-            if value & (DLGC_BUTTON | DLGC_STATIC) == 0 || !has_accelerator(&text, wp) {
+            let page = crate::win32::nls::ansi(cpu);
+            if value & (DLGC_BUTTON | DLGC_STATIC) == 0
+                || !super::text::matches_mnemonic(page, &text, wp)
+            {
                 return goto(541);
             }
             if value & DLGC_STATIC != 0 || s & 0x0F == BS_GROUPBOX {
@@ -2654,7 +2658,7 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut list = Vec::new();
     let button = i.flags & DF_MSGBOX != 0
         && task::any_running_at(cpu, TASK_DIALOG, BUTTON_END, |v| {
-            v.first() == Some(&K_DEFDLG)
+            matches!(v.first().copied(), Some(K_DEFDLG | K_BOXPROC))
                 && v.get(V_HWND) == Some(&hwnd)
                 && v.get(D_MSG) == Some(&WM_COMMAND)
         });
@@ -2686,6 +2690,16 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, TASK_DIALOG, vars, 0)
 }
 
+/// The procedure a message box exposes at DWL_DLGPROC. DefDlgProc
+/// handles the messages it leaves to the dialog's default processing.
+pub fn message_box_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] != WM_COMMAND {
+        return Some(FALSE);
+    }
+    let vars = vec![K_BOXPROC, args[0], args[1], args[2], args[3]];
+    task::start(cpu, TASK_DIALOG, vars, 0)
+}
+
 /// DefDlgProcA(hwnd, msg, wParam, lParam).
 pub fn def_dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, msg) = (args[0], args[1]);
@@ -2698,8 +2712,13 @@ pub fn def_dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // No room for a dialog's state.
         return super::defwnd::def_window_proc(cpu, args);
     };
-    set_dlg_long(state, hwnd, DWL_MSGRESULT, 0);
     let proc = dlg_long(state, hwnd, DWL_DLGPROC);
+    if msg == super::message::WM_DRAWITEM
+        && let Some(result) = super::super::mfc42::modal_draw(cpu, proc, args)
+    {
+        return result;
+    }
+    set_dlg_long(user(cpu), hwnd, DWL_MSGRESULT, 0);
     let message_box = i.flags & DF_MSGBOX != 0 && msg == WM_COMMAND;
     if proc == 0 && !message_box && !handled(msg) && !returns_result(msg) {
         return super::defwnd::def_window_proc(cpu, args);

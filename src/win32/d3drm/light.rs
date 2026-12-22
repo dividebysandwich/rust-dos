@@ -1,0 +1,171 @@
+//! Retained Mode frame lights on Windows 98 SE.
+//! See fixtures/probe-d3drm-frames for the ownership observations.
+
+use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
+use crate::win32::stubs;
+
+const LIGHT: Guid = Guid::new(
+    0xeb16cb08,
+    0xd271,
+    0x11ce,
+    [0xac, 0x48, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+);
+const FIRST: usize = 18;
+const VIEWS: u32 = 3;
+const REFS: u32 = VIEWS * com::HEADER;
+const ROOT: u32 = REFS + 4;
+const TYPE: u32 = ROOT + 4;
+const COLOR: u32 = TYPE + 4;
+const FRAME: u32 = COLOR + 4;
+const NEXT: u32 = FRAME + 4;
+const SIZE: u32 = NEXT + 4;
+
+fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
+    let index = vt.checked_sub(FIRST)?;
+    (index < VIEWS as usize && id.checked_add(index as u32 * com::HEADER) == Some(this))
+        .then_some(id)
+}
+
+pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(root) = super::root(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let (color, out) = match args {
+        [_, _, packed, out] => (packed | 0xff00_0000, *out),
+        [_, _, r, g, b, out] => (
+            super::color(super::float(*r), super::float(*g), super::float(*b), 1.0),
+            *out,
+        ),
+        _ => return Some(D3DRMERR_BADVALUE),
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let Some(base) = com::new_interface(cpu, dll_index(), FIRST, 0, SIZE - com::HEADER) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    for i in 0..VIEWS {
+        let at = base + i * com::HEADER;
+        let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
+        cpu.bus.guest_write_32(at, table);
+        cpu.bus.guest_write_32(at + 4, base);
+    }
+    super::add_ref(cpu, &[root])?;
+    cpu.bus.guest_write_32(base + REFS, 1);
+    cpu.bus.guest_write_32(base + ROOT, root);
+    cpu.bus.guest_write_32(base + TYPE, args[1]);
+    cpu.bus.guest_write_32(base + COLOR, color);
+    com::write_out(cpu, out, base);
+    Some(0)
+}
+
+pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(iid) = Guid::read(cpu, args[1]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let index = match iid {
+        LIGHT | super::OBJECT => 0,
+        super::OBJECT2 => 1,
+        com::IID_IUNKNOWN => 2,
+        _ => return Some(com::CLASS_E_CLASSNOTAVAILABLE),
+    };
+    if !com::write_out(cpu, args[2], base + index * com::HEADER) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    increment(cpu, base);
+    Some(0)
+}
+
+fn increment(cpu: &mut Cpu, base: u32) -> u32 {
+    let count = cpu.bus.guest_read_32(base + REFS).wrapping_add(1);
+    cpu.bus.guest_write_32(base + REFS, count);
+    count
+}
+
+fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
+    let remaining = cpu.bus.guest_read_32(base + REFS).saturating_sub(1);
+    cpu.bus.guest_write_32(base + REFS, remaining);
+    if remaining == 0 {
+        let root = cpu.bus.guest_read_32(base + ROOT);
+        super::release(cpu, &[root]);
+        for i in 1..VIEWS {
+            cpu.bus.guest_write_32(base + i * com::HEADER, 0);
+        }
+        com::free_interface(cpu, base);
+    }
+    remaining
+}
+
+pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(object(cpu, args[0]).map_or(0, |base| increment(cpu, base)))
+}
+
+pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(object(cpu, args[0]).map_or(0, |base| decrement(cpu, base)))
+}
+
+pub(super) fn color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(object(cpu, args[0]).map_or(0, |base| cpu.bus.guest_read_32(base + COLOR)))
+}
+
+pub(super) fn kind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(object(cpu, args[0]).map_or(0, |base| cpu.bus.guest_read_32(base + TYPE)))
+}
+
+// Old frames have no space for a light list. Each attached light
+// belongs to just one frame, so keep the link in the light itself.
+// The list head is in the DLL's per-process guest data.
+fn attached() -> u32 {
+    stubs::var_address(dll_index(), super::VAR_LIGHTS)
+}
+
+pub(super) fn attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, frame)) = super::frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(light) = object(cpu, args[1]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let list = attached();
+    if !cpu.bus.guest_probe(light, SIZE as usize, true) || !cpu.bus.guest_probe(list, 4, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    // A repeat keeps a single reference. A transfer changes which
+    // frame will release that reference.
+    if cpu.bus.guest_read_32(light + FRAME) == 0 {
+        let next = cpu.bus.guest_read_32(list);
+        increment(cpu, light);
+        cpu.bus.guest_write_32(light + NEXT, next);
+        cpu.bus.guest_write_32(list, light);
+    }
+    cpu.bus.guest_write_32(light + FRAME, frame);
+    Some(0)
+}
+
+pub(super) fn drop_frame(cpu: &mut Cpu, frame: u32) {
+    let mut link = attached();
+    let mut seen = std::collections::HashSet::new();
+    while cpu.bus.guest_probe(link, 4, true) {
+        let light = cpu.bus.guest_read_32(link);
+        if light == 0
+            || !seen.insert(light)
+            || object(cpu, light) != Some(light)
+            || !cpu.bus.guest_probe(light, SIZE as usize, true)
+        {
+            break;
+        }
+        if cpu.bus.guest_read_32(light + FRAME) == frame {
+            let next = cpu.bus.guest_read_32(light + NEXT);
+            cpu.bus.guest_write_32(link, next);
+            cpu.bus.guest_write_32(light + NEXT, 0);
+            cpu.bus.guest_write_32(light + FRAME, 0);
+            decrement(cpu, light);
+        } else {
+            link = light + NEXT;
+        }
+    }
+}

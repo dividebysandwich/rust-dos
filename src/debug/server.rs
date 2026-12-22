@@ -103,6 +103,7 @@ fn router(state: AppState) -> Router {
         .route("/api/input", axum::routing::delete(input_clear))
         .route("/api/input/{kind}", post(input_post))
         .route("/api/host/pad", post(host_pad_post).delete(host_pad_delete))
+        .route("/api/host/keys", post(host_keys_post))
         .route("/api/drive", get(drives))
         .route("/api/drive/swap", post(swap_images))
         .route("/api/drive/sync", post(sync_shared))
@@ -1285,6 +1286,22 @@ async fn host_pad_delete(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::HostPad { held: None }, DEFAULT_TIMEOUT).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostKeysBody {
+    /// The keys held, by SDL's scan code names; the others are let go.
+    held: Vec<String>,
+}
+
+/// Hold these keys of the host's keyboard, and let go of the others held
+/// through here: the window takes them as a player's, the emulator's
+/// hotkeys (Alt+F11's rewind) included.
+async fn host_keys_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostKeysBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    s.call_json(Cmd::HostKeys { held: body.held }, DEFAULT_TIMEOUT).await
+}
+
 async fn input_clear(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::InputClear, DEFAULT_TIMEOUT).await
 }
@@ -2091,7 +2108,7 @@ async fn win32(State(s): State<AppState>) -> ApiResult {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Win32Body {
-    /// The `win32_trace` level: `all`, `collapsed` or `off`.
+    /// The `windows_call_log` level: `all`, `collapsed` or `off`.
     trace: String,
 }
 
@@ -2914,6 +2931,8 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
                          the host and hold these inputs ([gamepad] names), the rest let go
   DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
+  POST /api/host/keys    {"held":["Left Alt","F11"]}  the host's keyboard holds these keys
+                         (SDL scan code names), the rest let go; hotkeys too
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation
@@ -3074,13 +3093,13 @@ BUILT-IN WINDOWS
                              threads (state, wait objects and timeout, CS:EIP, ESP,
                              TIB, last error, priority, suspend count) and its handles
                              (object kind, state, name, reference count); "trace",
-                             the win32_trace level; "page_file", its size and counts
+                             the windows_call_log level; "page_file", its size and counts
   GET  /api/win32/page_file[?limit=1000]
                              the pages of the running address space that are in the
                              page file, as ranges {"addr","pages","zeros"}; "zeros":
                              pages of zeros with no contents kept there
                              (features has "page_file" when this is there)
-  POST /api/win32 {"trace":"all"}   set the win32_trace level (all, collapsed or off)
+  POST /api/win32 {"trace":"all"}   set the windows_call_log level (all, collapsed or off)
                              until the emulator stops; the reply is GET's
   GET  /api/win32/ddraw      DirectDraw's display mode and surfaces: interfaces (the
                              addresses the log shows), size, pixel format, caps,

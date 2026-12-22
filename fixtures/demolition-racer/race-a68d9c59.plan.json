@@ -31,6 +31,22 @@
      "activity.flips"
     ]
    }
+  },
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips",
+     "program"
+    ]
+   }
   }
  },
  "stops": [

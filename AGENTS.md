@@ -113,11 +113,9 @@ the maintainers or Cebion, a trusted contributor, or their agents.
 
 ## Routine steps don't need approval
 
-This doesn't replace approvals, locks or limits in this file, the docs
-and skills, or the agent's own instructions. If its permission system
-blocks a step, the agent doesn't look for another way around it. It
-reports the block and goes on with work that doesn't depend on that
-step.
+Keep all approvals, locks and limits. For probe approval requests and
+denials, see [Probe approval](docs/run-lock.md#probe-approval).
+Report other denials and continue work that can proceed within them.
 
 - **Input in an emulated machine:** never ask before pressing a key,
   clicking or typing there. Dismiss notices and dialogs, accept license
@@ -156,13 +154,13 @@ step.
 
 ## Several agents on one machine
 
-**Target directories.** Build each worktree in a target directory outside
-the repository (`CARGO_TARGET_DIR`), on a drive with room. Concurrent
-builds need separate ones. Reuse a finished task's directory, which keeps
-the compiled dependencies, but never for outside code
-(`docs/outside-code.md`). An agent builds all its worktrees in the one
-target slot it holds, and releases it when its work ends or it won't build
-for an hour ("Target slots" in `docs/cargo-targets.md`).
+**Target directories.** Build outside the repository (`CARGO_TARGET_DIR`).
+On Windows, try reclaiming C: space before using D: ("Target slots" in
+`docs/cargo-targets.md`). Concurrent builds need separate directories.
+Reuse a finished task's directory to keep its compiled dependencies.
+Outside code uses its own target directory (`docs/outside-code.md`).
+An agent builds all its worktrees in the slot it holds and releases it
+when work ends or it won't build for an hour.
 
 - In a target directory that another checkout used last, cargo can use
   that checkout's crates and exit with 0, for `check`, `clippy` and
@@ -287,9 +285,9 @@ coordinate the agents that do.**
   --body` and `--body-file` leave the template out. Keep every heading
   and box, and tick a box only while what it says is true of the
   branch's head.
-- Under "AI models", give the exact ID of each model that wrote any part
-  of the pull request or reviewed it, such as `claude-opus-5-5`. If you
-  can't find out your own, say so and don't guess.
+- Under "AI models", name each model that wrote or reviewed any part of
+  the pull request, with its version: `claude-opus-5-5` or Gemini 4
+  Neon, not `opus`. If you can't find out your own, say so; don't guess.
 - The description opens with what a user notices, in plain words: what
   happens on main, in which program with which settings, and what
   happens with the change. A change that no user notices, such as a
@@ -516,15 +514,16 @@ which tests.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
-- A change to a built-in DLL's or 16-bit module's functions or variables
-  runs `cargo test --lib stub_tables` before the push. New ones go at
-  their table's end, and the test's bless records them in
-  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
-- Build locally only what CI can't give: the `--release` program that a
-  game check, a comparison or a timing runs, and a test build only for a
-  test that has to run before the push (a probe, a test CI doesn't run,
-  a failure to debug). A repro before the game check can take another
-  profile ("Choosing a build profile" in `docs/llm-debugging.md`).
+- CI runs `stub_tables` for built-in DLLs and 16-bit modules. Append
+  new entries and update `src/win32/stub_tables.txt`. Use a local run
+  to bless or debug when needed. Fix failures reported after merge
+  in a follow-up on main. See
+  [table rules](docs/builtin-windows-architecture.md).
+- Build locally only what CI can't give: the program that a repro, game
+  check or comparison runs (`--profile quick` or `--release`) or a timing
+  (`--release`), and a test build only for a test that has to run before
+  the push (a probe, a test CI doesn't run, a failure to debug). See
+  "Choosing a build profile" in `docs/llm-debugging.md`.
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - **Read `docs/writing-tests.md` before you add, change or run a
@@ -572,6 +571,6 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
-- Don't wrap what GitHub shows in a pull request, an issue or a comment:
-  it shows each line break. So the visible text of
-  `.github/pull_request_template.md` isn't wrapped either.
+- Don't wrap what GitHub shows in a pull request, issue, comment or
+  release: it shows line breaks. `docs/download-guide.md` and
+  `.github/pull_request_template.md`'s visible text aren't wrapped.

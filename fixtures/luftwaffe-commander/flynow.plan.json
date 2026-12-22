@@ -1,0 +1,143 @@
+{
+  "cycles": 50000,
+  "start_time": "1998-12-05 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "activity.flips",
+          "activity.presents",
+          "video.voodoo.triangles"
+        ],
+        "/api/stats": [
+          "win32_calls.calls"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 15000,
+      "shot": "film",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 240,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "84b70135b1601a721a56af93",
+          "label": "menu",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "menu",
+        "ms": 500,
+        "limit_ms": 60000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 338,
+          "y": 423,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "d13ee280fa3df18eaf3dbe19",
+          "label": "loaded",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "loaded",
+        "ms": 8000,
+        "limit_ms": 100000
+      },
+      "shot": "cockpit",
+      "input": [
+        {
+          "type": "key",
+          "key": "f3",
+          "hold_ms": 180
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "loaded",
+        "ms": 18000,
+        "limit_ms": 110000
+      },
+      "shot": "outside",
+      "input": [
+        {
+          "type": "key",
+          "key": "m",
+          "hold_ms": 180
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "loaded",
+        "ms": 28000,
+        "limit_ms": 120000
+      },
+      "shot": "map",
+      "input": [
+        {
+          "type": "key",
+          "key": "m",
+          "hold_ms": 180
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "key",
+          "key": "f1",
+          "hold_ms": 180
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "loaded",
+        "ms": 43000,
+        "limit_ms": 135000
+      },
+      "shot": "flight"
+    }
+  ]
+}

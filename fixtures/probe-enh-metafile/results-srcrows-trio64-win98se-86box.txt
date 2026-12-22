@@ -1,0 +1,24 @@
+GetVersion C0000A04, bits 16, printer "Probe printer"
+srcrows a window to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a window to screen-format: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a window to 8-bit section: 4x6 1 4x4 1 5x5 1 3x5 1 5x6 1 3x4 1 5x4 1 3x6 1 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a window to a window: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a window to the screen: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows the screen to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows the screen to screen-format: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows the screen to 8-bit section: 4x6 1 4x4 1 5x5 1 3x5 1 5x6 1 3x4 1 5x4 1 3x6 1 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows the screen to a window: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows the screen to the screen: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a display DC to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a display DC to screen-format: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a display DC to 8-bit section: 4x6 1 4x4 1 5x5 1 3x5 1 5x6 1 3x4 1 5x4 1 3x6 1 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a display DC to a window: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows a display DC to the screen: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows mono to the printer: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 0 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 0 8x9 1; mirrored 4x6 1; BitBlt 4x5 0, 7x9 0
+srcrows screen-format to the printer: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 0 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 0 8x9 1; mirrored 4x6 1; BitBlt 4x5 0, 7x9 0
+srcrows 8-bit section to the printer: 4x6 1 4x4 1 5x5 1 3x5 1 5x6 1 3x4 1 5x4 1 3x6 1 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+srcrows StartDoc 1
+srcrows 0 to the printer in a job: 4x6 4 5x5 5 8x9 1; BitBlt 4x5 0
+srcrows 1 to the printer in a job: 4x6 4 5x5 5 8x9 1; BitBlt 4x5 0
+srcrows 2 to the printer in a job: 4x6 5 5x5 5 8x9 5; BitBlt 4x5 5
+done

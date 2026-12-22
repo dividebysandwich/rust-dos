@@ -309,11 +309,34 @@ pub(crate) enum Command {
     /// has for the game, where a way of keeping games wants it
     /// (exo-layout, rust-dos or package)
     MakeConfig(MakeConfigArgs),
+    /// Record a configuration's settings as the ones a game was validated
+    /// with, in the metadata file beside it (`config_hash` and
+    /// `[known_good]`); with --check, compare the configuration with
+    /// them, and with --restore, put them back
+    KnownGood(KnownGoodArgs),
     /// Hold the machine-wide run lock around a command, or list who holds
     /// it: `lock shared|exclusive -- CMD`, `lock status`, as rust-dos-lock
     /// does (`lock --help`)
     #[command(disable_help_flag = true)]
     Lock(LockArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub(crate) struct KnownGoodArgs {
+    /// The configuration file, such as a game's rust-dos.conf or its
+    /// profile; the metadata is the .meta file beside it
+    pub(crate) config: std::path::PathBuf,
+
+    /// Compare the configuration with its known-good settings and list
+    /// the differences, writing nothing. Exits with 0 when it has them,
+    /// 1 when it doesn't, and 2 when there are none to compare with or
+    /// they were edited
+    #[arg(long, conflicts_with = "restore")]
+    pub(crate) check: bool,
+
+    /// Put the known-good settings back into the configuration file
+    #[arg(long)]
+    pub(crate) restore: bool,
 }
 
 #[derive(clap::Args, Debug)]
@@ -549,9 +572,10 @@ pub(crate) struct RunArgs {
     pub(crate) screen: bool,
 
     /// Have the built-in Windows on from the start (the config file's
-    /// win32=true); without it, it starts for the first Windows program
-    /// (win32=auto)
-    #[arg(long)]
+    /// builtin_windows=true); without it, it starts for the first Windows
+    /// program (builtin_windows=auto)
+    // `--win32` is its name from before 1.11.0, kept hidden.
+    #[arg(long = "builtin-windows", alias = "win32")]
     pub(crate) win32: bool,
 
     /// The command line, as typed at the DOS prompt

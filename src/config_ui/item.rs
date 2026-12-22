@@ -113,6 +113,8 @@ pub(super) enum Item {
     Vfx1Steer,
     Vfx1StereoBios,
     Filter,
+    /// What scales the native picture 2x first.
+    Upscaler,
     Shader,
     /// How far the CRT look's tube bends and how much it glows, shown
     /// with that look.
@@ -177,7 +179,13 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
-    /// The built-in Windows' desktop depth (`win32_depth`).
+    /// The built-in Windows' version (`windows_version`).
+    Win32Version,
+    /// The built-in Windows' system locale (`windows_locale`).
+    Win32Locale,
+    /// The built-in Windows' desktop size (`windows_resolution`).
+    Win32Desktop,
+    /// The built-in Windows' desktop depth (`windows_color_depth`).
     Win32Depth,
     Win32SetupList,
     /// The DOS version programs are told.
@@ -215,13 +223,18 @@ pub(super) enum Item {
     AlmanacAuto,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
     GameFixes,
+    /// The notice of a known-good configuration (`known_good_notice`,
+    /// metadata.rs).
+    KnownGoodNotice,
     /// The almanac's settings for the game, to pick from, and a report of
     /// the settings it plays with (almanac.rs).
     AlmanacFetch,
     AlmanacReport,
-    /// Rewind (held Alt+F11) and the memory it takes.
+    /// Rewind (held Alt+F11), the memory it takes and the time between
+    /// its states.
     Rewind,
     RewindMemory,
+    RewindInterval,
     SbType,
     /// The Sound Blaster's port, IRQ and DMA channels on one row, each a
     /// field of it (`fields`): the settings after it.
@@ -274,6 +287,8 @@ pub(super) enum Item {
     /// its right stick is the mouse while it is keys.
     PadMode,
     PadMouse,
+    /// The game playing's gamepad mapping (pad_editor.rs).
+    PadButtons,
     /// The mixer's filters and effects.
     SpeakerFilter,
     SbFilter,
@@ -338,9 +353,78 @@ pub(super) enum Item {
     PrinterDpi,
     PrinterMultipage,
     PrinterTimeout,
+    /// The last row of a page with rare rows: it shows them under it, or
+    /// folds them away (`ConfigUi::items`).
+    MoreSettings,
 }
 
 impl Item {
+    /// A row few players change, which a page folds under its "More
+    /// settings" row: ports, IRQs and DMA channels, a card's identity,
+    /// memory, gamma and anisotropy, the floppy controller, the PIT gate,
+    /// the VFX1's stereo BIOS, the IDE disks, the built-in Windows'
+    /// depth and setup list, and the network's details.
+    pub(super) fn rare(self) -> bool {
+        use Item::*;
+        matches!(
+            self,
+            SbPorts
+                | GusPorts
+                | Awe32Ram
+                | Pit2GateAtStart
+                | VoodooAnisotropy
+                | VoodooGamma
+                | VeriteMhz
+                | VeriteRom
+                | VeriteIrq
+                | ToadForceMemory
+                | ToadForceGamma
+                | ToadForceIdentity
+                | Win32Depth
+                | Win32SetupList
+                | IdeHardDisks
+                | FloppyController
+                | Vfx1Port
+                | Vfx1StereoBios
+                | IpxIrq
+                | IpxFrame
+                | NicBase
+                | NicIrq
+                | MacAddr
+                | SerialIrq(_)
+                | Uart
+        )
+    }
+
+    /// The label of a row under "More settings", away from the row its
+    /// own label is indented under.
+    pub(super) fn folded_label(self) -> &'static str {
+        use Item::*;
+        match self {
+            SbPorts => "Sound Blaster ports",
+            GusPorts => "Ultrasound ports",
+            Awe32Ram => "AWE32 RAM",
+            VeriteMhz => "Vérité RISC speed",
+            VeriteRom => "Vérité board ROM",
+            VeriteIrq => "Vérité IRQ",
+            ToadForceMemory => "ToadForce memory",
+            ToadForceGamma => "ToadForce gamma",
+            ToadForceIdentity => "ToadForce identity",
+            Vfx1Port => "VFX1 card port",
+            Vfx1StereoBios => "VFX1 glasses' 3D BIOS",
+            IpxIrq => "IPX IRQ",
+            IpxFrame => "IPX frame type",
+            NicBase => "Network card port",
+            NicIrq => "Network card IRQ",
+            MacAddr => "Ethernet address",
+            SerialIrq(0) => "COM1 IRQ",
+            SerialIrq(1) => "COM2 IRQ",
+            SerialIrq(2) => "COM3 IRQ",
+            SerialIrq(_) => "COM4 IRQ",
+            _ => self.label().trim_start(),
+        }
+    }
+
     pub(super) fn label(self) -> &'static str {
         use Item::*;
         match self {
@@ -385,6 +469,7 @@ impl Item {
             Vfx1Steer => "  Head turns steer",
             Vfx1StereoBios => "  Shutter glasses' 3D BIOS",
             Filter => "Scaling filter",
+            Upscaler => "Pixel art upscaler",
             Shader => "CRT shader",
             CrtCurvature => "  Curvature",
             CrtGlow => "  Glow",
@@ -426,8 +511,11 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32Version => "Windows version",
+            Win32Locale => "Windows language",
+            Win32Desktop => "Windows resolution",
             Win32Depth => "Windows color depth",
-            Win32SetupList => "Show what a setup installed",
+            Win32SetupList => "Open games after setup",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",
@@ -449,10 +537,12 @@ impl Item {
             VersionCheck => "Check for updates",
             AlmanacAuto => "Auto-apply Almanac settings",
             GameFixes => "Game fixes",
+            KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
             AlmanacReport => "Report settings to Almanac...",
             Rewind => "Rewind",
             RewindMemory => "  Rewind memory",
+            RewindInterval => "  Rewind interval",
             SbType => "Sound Blaster",
             // The fields of a row of several go by their names, after
             // the port the row's label names.
@@ -489,6 +579,7 @@ impl Item {
             Deadzone => "  Deadzone",
             PadMode => "Gamepad",
             PadMouse => "  Right stick as mouse",
+            PadButtons => "Map the gamepad's buttons...",
             SpeakerFilter => "PC speaker filter",
             SbFilter => "Sound Blaster filter",
             SbCoupling => "Sound Blaster coupling",
@@ -528,6 +619,7 @@ impl Item {
             ModemTelnet => "Modem speaks telnet",
             Phonebook => "Modem phonebook...",
             PrinterOutput => "Printer (LPT1)",
+            MoreSettings => "More settings",
             PrinterPaper => "  Paper",
             PrinterDpi => "  Resolution",
             PrinterMultipage => "  Pages of a job",
@@ -595,12 +687,16 @@ impl Item {
             // Only the window plays the monitor's effects.
             Item::MonitorEffects | Item::Post => frontend.window,
             // A thread of its own packs rewind's states.
-            Item::Rewind | Item::RewindMemory => frontend.window,
+            Item::Rewind | Item::RewindMemory | Item::RewindInterval => frontend.window,
             // Only the program reads Select and Start held: the libretro
             // core and the browser would show a switch that does nothing.
             Item::PadMenuHold => frontend.window,
             Item::PortableMode => frontend.window && frontend.host_files,
             Item::PadKeyboardHold => frontend.osk,
+            // A mapping is written into a profile's file; the browser's
+            // profiles aren't files, and its page maps no gamepad. There
+            // the row would make a profile and then fail to open it.
+            Item::PadButtons => frontend.host_files,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
             // The browser has no sockets for a LAN.
@@ -611,6 +707,8 @@ impl Item {
             Item::AlmanacAuto | Item::AlmanacFetch | Item::AlmanacReport => {
                 frontend.window && super::almanac::ASKS
             }
+            // The browser's profiles have no files beside them.
+            Item::KnownGoodNotice => frontend.host_files,
             // The browser has nowhere for printouts to go.
             Item::PrinterOutput
             | Item::PrinterPaper
@@ -664,9 +762,11 @@ impl Item {
             | Item::Vfx1StereoBios => s.vr.mode == crate::vr::VrMode::Headset && s.vfx1.enabled,
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
-            Item::RewindMemory => s.rewind,
-            // The desktop is the built-in Windows'.
-            Item::Win32Depth => s.win32.runs_programs(),
+            Item::RewindMemory | Item::RewindInterval => s.rewind,
+            // The version, language and desktop are the built-in Windows'.
+            Item::Win32Version | Item::Win32Locale | Item::Win32Desktop | Item::Win32Depth => {
+                s.win32.runs_programs()
+            }
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -717,9 +817,9 @@ impl Item {
     pub(super) fn applies(self) -> Applies {
         use Item::*;
         match self {
-            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature
-            | CrtGlow | Composite | CompositeEra => Applies::Now,
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
+            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
+            | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory | RewindInterval
             | Renderer
             | Win32SetupList
             | ToadForceGamma
@@ -733,6 +833,10 @@ impl Item {
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
+            // Read as a game starts.
+            KnownGoodNotice => Applies::Now,
+            MoreSettings => Applies::Now,
+            PadButtons => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
@@ -763,7 +867,8 @@ impl Item {
             Item::SoundFont | Item::Mt32Roms | Item::Awe32Rom | Item::Sc55Roms | Item::VrScene => Input::File,
             Item::VeriteRom => Input::File,
             Item::PortableMode | Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
-            Item::Autoexec | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
+            Item::MoreSettings => Input::Link,
+            Item::Autoexec | Item::PadButtons | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
             | Item::VrMarkKeyboard => {
                 Input::Link
             }
@@ -857,6 +962,7 @@ impl Item {
                 crate::config::Filter::Linear => "linear (smooth)",
             }
             .to_string(),
+            Upscaler => s.upscaler.describe().to_string(),
             Shader => s.shader.describe().to_string(),
             CrtCurvature => percent_bar(s.crt.curvature, MAX_AMOUNT),
             CrtGlow => percent_bar(s.crt.glow, MAX_AMOUNT),
@@ -958,6 +1064,18 @@ impl Item {
                 crate::config::Win32Mode::Off => "off",
             }
             .to_string(),
+            Win32Version => match s.win32_version {
+                crate::config::WindowsVersion::Win95 => "95",
+                crate::config::WindowsVersion::Win98 => "98",
+                crate::config::WindowsVersion::Win98Se => "98 SE",
+            }
+            .to_string(),
+            Win32Locale => s.win32_locale.describe(),
+            // Unset, it follows the version (`DesktopSize::for_version`).
+            Win32Desktop => match s.win32_desktop {
+                Some(size) => size.name().to_string(),
+                None => format!("auto ({})", s.win32_desktop().name()),
+            },
             Win32Depth => {
                 use crate::config::DesktopDepth;
                 match s.win32_depth {
@@ -984,16 +1102,28 @@ impl Item {
             MouseMenuHold => on_off(s.mouse_menu_hold),
             PadMenuHold => on_off(s.pad_menu_hold),
             PadKeyboardHold => on_off(s.pad_keyboard_hold),
-            PauseInSettings => on_off(s.pause_in_settings),
+            PauseInSettings => match s.pause_in_settings {
+                crate::config::PauseInSettings::All => "on every page",
+                crate::config::PauseInSettings::NotMixerOrStats => "not on Mixer and Stats",
+                crate::config::PauseInSettings::Never => "off",
+            }
+            .to_string(),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),
             SaveShellHistory => on_off(s.shell.save_history),
             VersionCheck => on_off(s.version_check.is_on()),
             AlmanacAuto => on_off(s.almanac_auto),
-            GameFixes => on_off(s.game_fixes),
+            // A `game_fixes` list of the only fixes allowed, or `none`.
+            GameFixes => match &s.game_fixes_only {
+                Some(only) if s.game_fixes && only.is_empty() => "none".to_string(),
+                Some(_) if s.game_fixes => "only listed".to_string(),
+                _ => on_off(s.game_fixes),
+            },
+            KnownGoodNotice => on_off(s.known_good_notice),
             PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),
             RewindMemory => format!("{} MB", s.rewind_memory),
+            RewindInterval => format!("{} s", f64::from(s.rewind_interval_ms) / 1000.0),
             SbType if s.sound.game_blaster => "Game Blaster".to_string(),
             SbType if !s.sound.sb_installed => "none".to_string(),
             SbType => match sb.model {
@@ -1107,7 +1237,7 @@ impl Item {
             TandySound => s.sound.tandy.describe().to_string(),
             Pit2GateAtStart => on_off(s.sound.pit2_gate_at_start),
             Cms => on_off(s.sound.cms),
-            Autoexec | Rooms | Phonebook => String::new(),
+            Autoexec | PadButtons | Rooms | Phonebook => String::new(),
             Ipx => match s.network.ipx {
                 crate::net::IpxMode::Auto => "auto (with LAN HOST or JOIN)",
                 crate::net::IpxMode::On => "on",
@@ -1157,6 +1287,8 @@ impl Item {
             },
             PrinterDpi => format!("{} dpi", s.printer.dpi),
             PrinterMultipage => if s.printer.multipage { "one document" } else { "a document each" }.to_string(),
+            // Drawn by `draw_settings`, with the count of its rows.
+            MoreSettings => String::new(),
             PrinterTimeout => match s.printer.timeout {
                 0 => "only when ejected".to_string(),
                 ms => format!("{} s without printing", ms as f64 / 1000.0),

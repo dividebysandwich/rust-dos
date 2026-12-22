@@ -2,16 +2,15 @@
 //! with its standard color scheme, and the display's mode, which the
 //! screen's size follows.
 //!
-//! The screen is as large as the display mode: the desktop's, its own
-//! size (`win32_desktop`, by default 640x480 under Windows 95 and 800x600
-//! under 98 and 98 SE) unless ChangeDisplaySettings set another, or the
-//! one DirectDraw set while it has the display. GetSystemMetrics, the
-//! desktop window, the monitor, the cursor's range and the rest take
-//! their size from `screen_size`. A change of the mode
-//! (`set_display_mode`, DirectDraw's SetDisplayMode and
-//! RestoreDisplayMode, the end of the process that set it) resizes the
-//! desktop window, keeps the cursor on the screen and tells the top-level
-//! windows with WM_DISPLAYCHANGE (`display_changed`).
+//! The screen is as large as the display mode: the desktop's, its own size
+//! (`windows_resolution`, by default 800x600 under Windows 95, 98 and 98
+//! SE) unless ChangeDisplaySettings set another, or the one DirectDraw set
+//! while it has the display. GetSystemMetrics, the desktop window, the
+//! monitor, the cursor's range and the rest take their size from
+//! `screen_size`. A change of the mode (`set_display_mode`, DirectDraw's
+//! SetDisplayMode and RestoreDisplayMode, the end of the process that set
+//! it) resizes the desktop window, keeps the cursor on the screen and tells
+//! the top-level windows with WM_DISPLAYCHANGE (`display_changed`).
 
 use super::{FALSE, TRUE, read_words, user, write_words};
 use crate::cpu::Cpu;
@@ -108,10 +107,10 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
 
 /// Make `depth` the desktop's depth, as Display Properties does when the
 /// user picks other colors: for the programs that run now, and as the
-/// `win32_depth` setting for those that start later in this run, which
-/// the frontend takes over (`Bus::win32_depth_changed`): the settings
-/// window shows it, and saves it if asked to. The windows are told and
-/// the desktop is set and painted again, as by `set_display_mode`.
+/// `windows_color_depth` setting for those that start later in this run,
+/// which the frontend takes over (`Bus::win32_depth_changed`): the settings
+/// window shows it, and saves it if asked to. The windows are told and the
+/// desktop is set and painted again, as by `set_display_mode`.
 pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
@@ -1081,9 +1080,9 @@ mod tests {
         assert_eq!(display_mode(&cpu), (640, 480, 16));
     }
 
-    /// Display Properties' depth goes to the frontend's `win32_depth`
-    /// setting; a program's ChangeDisplaySettings, its own while it
-    /// runs, doesn't.
+    /// Display Properties' depth goes to the frontend's
+    /// `windows_color_depth` setting; a program's ChangeDisplaySettings,
+    /// its own while it runs, doesn't.
     #[test]
     fn display_properties_depth_is_the_setting() {
         use crate::config::DesktopDepth;

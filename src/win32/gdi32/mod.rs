@@ -18,8 +18,15 @@ pub mod dither;
 pub mod draw;
 #[cfg(test)]
 mod draw_tests;
+pub mod emf;
+#[cfg(test)]
+mod emf_tests;
+#[cfg(test)]
+mod get_bits_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod set_bits_tests;
 pub mod fnt;
 pub mod font;
 mod fot;
@@ -36,6 +43,8 @@ mod truetype;
 mod ttf;
 mod unhinted;
 pub mod surface;
+pub(crate) mod upload;
+mod upload_costs;
 
 pub use region::{Rect, Region};
 
@@ -47,6 +56,10 @@ use crate::win32::task::{Next, Task};
 
 /// The W32 version whose sections have a bitmap's `masks` and `display`.
 pub const DDB_FORMAT_SAVED: u16 = 104;
+/// The W32 version that added `State::upload_colors`.
+pub const UPLOAD_COLORS_SAVED: u16 = 211;
+/// The W32 version whose sections have a bitmap's `fresh`.
+pub const FRESH_SAVED: u16 = 211;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",
@@ -98,6 +111,7 @@ pub const OBJ_REGION: u32 = 8;
 pub const OBJ_METAFILE: u32 = 9;
 pub const OBJ_MEMDC: u32 = 10;
 pub const OBJ_EXTPEN: u32 = 11;
+pub const OBJ_ENHMETAFILE: u32 = 13;
 pub const OBJ_COLORSPACE: u32 = 14;
 
 /// Pen styles.
@@ -134,6 +148,46 @@ pub struct Pen {
     pub hatch: u32,
     /// PS_USERSTYLE's dashes.
     pub dashes: Vec<u32>,
+    /// The LOGPEN GetObject gives: lopnStyle, lopnWidth's x and y and
+    /// lopnColor as made, which may differ from the pen drawn (`log`).
+    /// Empty for a stock pen, and for a pen of a state saved before
+    /// version 215, which had no LOGPEN.
+    pub log: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
+}
+
+/// The stock NULL_PEN's LOGPEN on Windows 98 SE: 0 wide and white
+/// ("stock NULL_PEN" in
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
+const NULL_PEN_LOG: [u32; 4] = [PS_NULL, 0, 0, 0xFF_FFFF];
+
+impl Pen {
+    /// The LOGPEN GetObject gives. Windows 98 SE gives one for every pen,
+    /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
+    /// A pen of a state saved before 215 has none kept, and gets what
+    /// its drawn values give: an ExtCreatePen pen's line style without
+    /// its type, end cap and join, and its width both ways, which is 0
+    /// for a cosmetic one ("ExtCreatePen cosmetic solid: ... width 0,0").
+    pub fn log(&self) -> [u32; 4] {
+        match self.log.0[..] {
+            [style, x, y, color] => [style, x, y, color],
+            _ if self.ext => {
+                let geometric = self.style & PS_TYPE_MASK == PS_GEOMETRIC;
+                let w = if geometric { self.width as u32 } else { 0 };
+                [self.style & PS_STYLE_MASK, w, w, self.color]
+            }
+            _ => [self.style, self.width as u32, 0, self.color],
+        }
+    }
+
+    /// `log`, for the stock object `stock` if the pen is one: the stock
+    /// NULL_PEN of a state saved before 215 has no LOGPEN kept.
+    pub fn log_of(&self, stock: Option<usize>) -> [u32; 4] {
+        if self.log.0.is_empty() && stock == Some(NULL_PEN as usize) {
+            NULL_PEN_LOG
+        } else {
+            self.log()
+        }
+    }
 }
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
@@ -202,9 +256,10 @@ pub struct Bitmap {
     /// in one from a state saved before bitmaps kept them
     /// (`Bitmap::pixel_masks`).
     pub masks: Since<{ DDB_FORMAT_SAVED }, [u32; 3]>,
-    /// A bitmap of GDI's made at the display's depth: memory DCs take it
-    /// in any mode, as one made before a mode DirectDraw set, or in it,
-    /// is the program's drawing on either side of the change.
+    /// A bitmap of GDI's made at the display's depth, or used while the
+    /// display had its depth (`bitmap::in_display_format`): memory DCs
+    /// take it in any mode, as one made before a mode DirectDraw set, or
+    /// in it, is the program's drawing on either side of the change.
     pub display: Since<{ DDB_FORMAT_SAVED }, bool>,
     pub dib: Option<Dib>,
     /// The DC it is selected into, or 0. Always 0 for the stock 1x1
@@ -212,6 +267,13 @@ pub struct Bitmap {
     pub dc: u32,
     /// SetBitmapDimensionEx's size.
     pub dimension: (i32, i32),
+    /// Which rows, top first, nothing has drawn into yet of a bitmap of
+    /// GDI's made without pixels: Windows 98's first SetDIBits into those
+    /// of one of the display's format takes longer, and a second into
+    /// the same rows doesn't (`upload::first_write_instructions`).
+    /// SetDIBits clears the rows it sets, any other drawing all. Empty
+    /// once none is left, and in a state saved before W32 211.
+    pub fresh: Since<{ FRESH_SAVED }, Vec<bool>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -248,10 +310,14 @@ pub enum Kind {
     Bitmap { bitmap: Bitmap },
     Palette { palette: Palette },
     Region { region: Region },
-    Dc { dc: dc::Dc },
+    /// Boxed, as a DC is much larger than the other objects.
+    Dc { dc: Box<dc::Dc> },
     ColorSpace { data: Vec<u8> },
     /// A Windows metafile's records, header first (metafile.rs).
     MetaFile { data: Vec<u8> },
+    /// An enhanced metafile's records, header first, and the full path of
+    /// the file it was opened from, if it was (emf.rs).
+    EnhMetaFile { data: Vec<u8>, file: String },
 }
 
 impl Default for Kind {
@@ -288,6 +354,7 @@ impl Object {
             Kind::Dc { .. } => OBJ_DC,
             Kind::ColorSpace { .. } => OBJ_COLORSPACE,
             Kind::MetaFile { .. } => OBJ_METAFILE,
+            Kind::EnhMetaFile { .. } => OBJ_ENHMETAFILE,
         }
     }
 }
@@ -318,6 +385,12 @@ pub struct State {
     /// and the one realized last.
     pub primary_palette: u32,
     pub last_realized: u32,
+    /// The handles of the memory DCs DeleteDC deleted, until their place
+    /// holds an object again: a blit from one fails and counts as its
+    /// memory DC's first stretch, where one from a deleted printer or
+    /// display DC, or a handle that never was a DC, doesn't
+    /// (`draw::blit_marked`).
+    pub deleted_dcs: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
     /// The installed font files GDI loaded as it started, then those
     /// AddFontResourceA added, and their fonts.
     pub font_files: Vec<fnt::AddedFile>,
@@ -325,6 +398,11 @@ pub struct State {
     /// palette device (`draw::Translate::kept`). Not saved: a blit
     /// uses it only when it is of the same colors through the same map.
     pub kept_table: Option<Box<draw::KeptTable>>,
+    /// The color table of the last DIB SetDIBits or CreateDIBitmap
+    /// converted (`upload::new_table`). Saved, as it decides the time of
+    /// the next upload: a load, as libretro's run-ahead makes each frame,
+    /// would otherwise charge that a new table's.
+    pub upload_colors: Since<{ UPLOAD_COLORS_SAVED }, Option<Vec<u32>>>,
 }
 
 /// The stock objects, by GetStockObject's index; the default bitmap
@@ -375,6 +453,7 @@ impl State {
         };
         self.next = i + 1;
         self.objects[i] = Some(object);
+        self.deleted_dcs.retain(|&h| h != handle(i));
         Some(handle(i))
     }
 
@@ -388,6 +467,12 @@ impl State {
 
     pub fn stock(&self, index: u32) -> u32 {
         handle(index as usize)
+    }
+
+    /// The index GetStockObject gives `handle` for, if it is one of the
+    /// stock objects.
+    pub fn stock_index(&self, handle: u32) -> Option<usize> {
+        slot(handle).filter(|&i| i < STOCK_COUNT && self.objects[i].is_some())
     }
 
     pub fn pen(&self, handle: u32) -> Option<&Pen> {
@@ -593,11 +678,14 @@ pub fn init(cpu: &mut Cpu) {
         }),
         Some(pen(PS_SOLID, 0xFFFFFF)),
         Some(pen(PS_SOLID, 0x000000)),
-        // Windows's null pen is 1 wide.
+        // Windows's null pen is 1 wide. GetObject gives it as 0 wide
+        // and white on Windows 98 SE ("stock NULL_PEN" in
+        // fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
         Some(Kind::Pen {
             pen: Pen {
                 style: PS_NULL,
                 width: 1,
+                log: Since(NULL_PEN_LOG.to_vec()),
                 ..Pen::default()
             },
         }),
@@ -730,10 +818,12 @@ pub fn get_stock_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GetObjectType(handle).
+/// GetObjectType(handle). An extended pen is OBJ_PEN, as on Windows 98
+/// SE (fixtures/probe-enh-metafile, "its type").
 pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
     match gdi(cpu).get(args[0]) {
+        Some(o) if o.type_of() == OBJ_EXTPEN => Some(OBJ_PEN),
         Some(o) => Some(o.type_of()),
         None => {
             set_error(cpu, ERROR_INVALID_HANDLE);
@@ -762,6 +852,11 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Kind::Dc { .. } = &object.kind {
         return Some(dc::delete(cpu, handle, "DeleteObject"));
+    }
+    // Only DeleteEnhMetaFile deletes an enhanced metafile: Windows 98 SE
+    // fails without an error (fixtures/probe-enh-metafile).
+    if let Kind::EnhMetaFile { .. } = &object.kind {
+        return Some(FALSE);
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
         if let Some(o) = gdi(cpu).get_mut(handle) {
@@ -890,32 +985,20 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         return Some(0);
     };
     let bytes: Vec<u8> = match &object.kind {
-        Kind::Pen { pen } if pen.ext => {
-            let mut b = le(&[
-                pen.style,
-                pen.width as u32,
-                pen.brush_style,
-                pen.color,
-                pen.hatch,
-            ]);
-            b.extend(le(&[pen.dashes.len() as u32]));
-            b.extend(le(&pen.dashes));
-            // An extended pen comes whole or not at all.
-            if at != 0 && (size as usize) < b.len() {
-                return Some(0);
-            }
-            b
-        }
+        // Every pen, an ExtCreatePen one too, is a LOGPEN of 16 bytes on
+        // Windows 98 SE: GetObjectA writes as much of it as the buffer
+        // takes and gives back that many bytes (4 to 16 were probed), and
+        // an EXTLOGPEN's buffer gets the LOGPEN; GetObjectW of a pen fails
+        // with error 120, without a buffer too ("GetObjectA 12: 12 err 0
+        // wrote 12", "GetObjectA 28: 16 err 0 wrote 16", "GetObjectW 16: 0
+        // err 120" for each pen in
+        // fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
         Kind::Pen { pen } => {
-            if at != 0 && size < 16 {
+            if wide {
+                set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
                 return Some(0);
             }
-            if pen.style & PS_STYLE_MASK == PS_NULL && size == 28 {
-                // An EXTLOGPEN, asked for with its size, comes as one.
-                le(&[pen.style, 0, BS_SOLID, pen.color, 0, 0, 0])
-            } else {
-                le(&[pen.style, pen.width as u32, 0, pen.color])
-            }
+            le(&pen.log_of(gdi(cpu).stock_index(handle)))
         }
         Kind::Brush { brush } => le(&[brush.style, brush.color, brush.hatch]),
         Kind::Font { font } => {
@@ -952,6 +1035,10 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         Kind::ColorSpace { data } => data.clone(),
         Kind::Region { .. } | Kind::Dc { .. } | Kind::MetaFile { .. } => {
             set_error(cpu, ERROR_INVALID_HANDLE);
+            return Some(0);
+        }
+        Kind::EnhMetaFile { .. } => {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
             return Some(0);
         }
     };
@@ -997,94 +1084,96 @@ pub fn unrealize_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// CreatePen(style, width, color).
+/// CreatePen(style, width, color). Windows 98 SE makes a new pen of
+/// every style, PS_NULL's too, and GetObject gives the style's low 16
+/// bits, the width and the color as they were passed and a lopnWidth.y of
+/// 0 ("CreatePen null: ... stock-null 0", "CreatePen geometric flat dash:
+/// ... LOGPEN style 00000201 width 3,0", "CreatePen width -3 solid: ...
+/// width -3,0", "CreatePen style 9: ... style 00000009" in
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). A pen
+/// of PS_USERSTYLE, PS_ALTERNATE or a style past them draws nothing 3
+/// wide, as PS_NULL ("CreatePen style 7 width 3: pen 1 rows 3 to 5
+/// ...", the same for styles 8, 9, 10 and 15 in
+/// results-pass-win98se-86box.txt). At width 1 the probe drew on white
+/// with a white background, where a pen that draws only its gaps looks
+/// the same, so it settles nothing there. `make_pen` maps these styles
+/// to PS_NULL for every width and target and for each of its callers
+/// (CreatePenIndirect, Win16's CreatePen and CreatePenIndirect, EMF
+/// CREATEPEN and META_CREATEPENINDIRECT records), which only this
+/// CreatePen case at width 3 on a memory DC has shown (#4792).
 pub fn create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let style = args[0];
-    let style = if style & PS_STYLE_MASK >= PS_USERSTYLE {
-        PS_SOLID
-    } else {
-        style & PS_STYLE_MASK
-    };
-    if style == PS_NULL {
-        init(cpu);
-        return Some(gdi(cpu).stock(NULL_PEN));
-    }
-    let width = args[1] as i32;
+    make_pen(cpu, args[0], args[1], 0, args[2])
+}
+
+/// A pen of CreatePen or CreatePenIndirect, its LOGPEN's lopnWidth.y
+/// `y`.
+fn make_pen(cpu: &mut Cpu, style: u32, width: u32, y: u32, color: u32) -> Option<u32> {
+    let line = style & PS_STYLE_MASK;
     Some(add(
         cpu,
         Kind::Pen {
             pen: Pen {
-                style,
-                width: width.abs(),
-                color: args[2] & 0x03FF_FFFF,
+                style: if line >= PS_USERSTYLE { PS_NULL } else { line },
+                width: (width as i32).abs(),
+                color: color & 0x03FF_FFFF,
+                log: Since(vec![style & 0xFFFF, width, y, color]),
                 ..Pen::default()
             },
         },
     ))
 }
 
-/// CreatePenIndirect(logpen).
+/// CreatePenIndirect(logpen): CreatePen's pen, with the lopnWidth.y it
+/// was given ("CreatePenIndirect 2,7 solid: ... LOGPEN style 00000000
+/// width 2,7").
 pub fn create_pen_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let w = super::user32::read_words(cpu, args[0], 4);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    create_pen(cpu, &[w[0], w[1], w[3]])
+    make_pen(cpu, w[0], w[1], w[2], w[3])
 }
 
-/// ExtCreatePen(style, width, logbrush, count, styles).
+/// ExtCreatePen(style, width, logbrush, count, styles). Windows 98 SE
+/// makes a LOGPEN of it: the line style alone, without its type, end cap
+/// or join, as wide as `width` both ways for a geometric pen and 0 wide
+/// for a cosmetic one, which every type but PS_GEOMETRIC makes, in the
+/// brush's color; dashes passed for another style than PS_USERSTYLE are
+/// ignored. It fails without an error for PS_USERSTYLE, PS_ALTERNATE and
+/// the styles past them, for a brush that isn't BS_SOLID, PS_NULL's pen
+/// too, and for a geometric width below 0 (fixtures/probe-enh-metafile,
+/// results-extpen-win98se-86box.txt: "ExtCreatePen cosmetic userstyle:
+/// no pen, err 0", "geometric alternate", "style 9", "geometric hatched
+/// solid", "hollow brush", "geometric null hatched", "geometric width
+/// -3"; "ExtCreatePen geometric square miter dash: ... LOGPEN style
+/// 00000001 width 4,4", "cosmetic width 2: ... width 0,0", "type 2: ...
+/// width 0,0", "geometric dashes without userstyle: type 1"). A PS_NULL
+/// pen is a new one ("ExtCreatePen geometric null: ... stock-null 0").
+/// The pen keeps its type, end cap and join, which WidenPath uses.
 pub fn ext_create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (style, width, brush, count, styles) = (args[0], args[1], args[2], args[3], args[4]);
+    let (style, width, brush) = (args[0], args[1], args[2]);
     let b = super::user32::read_words(cpu, brush, 3);
-    let kind = style & PS_TYPE_MASK;
-    let line = style & PS_STYLE_MASK;
-    if line == PS_USERSTYLE && count as i32 <= 0 {
-        // No dashes fails without an error.
-        return Some(0);
-    }
-    let dashes = if line == PS_USERSTYLE && styles != 0 {
-        super::user32::read_words(cpu, styles, count.min(16) as usize)
-    } else {
-        Vec::new()
-    };
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let dashes_wrong = if line == PS_USERSTYLE {
-        // A geometric pen's dashes can't be all 0 or have one below 0.
-        let odd = kind == PS_GEOMETRIC
-            && (dashes.iter().all(|&d| d == 0) || dashes.iter().any(|&d| (d as i32) < 0));
-        count > 16 || styles == 0 || odd
-    } else {
-        count != 0 || styles != 0
-    };
-    if dashes_wrong || kind > PS_GEOMETRIC || line > PS_ALTERNATE {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+    let line = style & PS_STYLE_MASK;
+    let geometric = style & PS_TYPE_MASK == PS_GEOMETRIC;
+    if line >= PS_USERSTYLE || b[0] != BS_SOLID || geometric && (width as i32) < 0 {
         return Some(0);
     }
-    if line == PS_NULL {
-        return create_pen(cpu, &[PS_NULL, 0, b[1]]);
-    }
-    let bad = if kind == PS_GEOMETRIC {
-        line == PS_ALTERNATE
-    } else {
-        width != 1 || b[0] != BS_SOLID || line == PS_INSIDEFRAME
-    };
-    if bad {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
-    }
+    let width = if geometric { width } else { 0 };
     Some(add(
         cpu,
         Kind::Pen {
             pen: Pen {
                 style,
-                width: (width as i32).abs(),
+                width: width as i32,
                 color: b[1],
                 ext: true,
                 brush_style: b[0],
                 hatch: b[2],
-                dashes,
+                dashes: Vec::new(),
+                log: Since(vec![line, width, width, b[1]]),
             },
         },
     ))
@@ -1373,7 +1462,7 @@ pub fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The address of `name` in the process's OPENGL32.DLL when that is a
-/// DLL of its own rather than the built-in one (`win32_dlls_replace`,
+/// DLL of its own rather than the built-in one (`windows_replaced_dlls`,
 /// such as 3dfx's Voodoo2 OpenGL driver), unless the call comes from
 /// that DLL itself.
 ///
@@ -1506,18 +1595,18 @@ static APIS: &[Api] = &[
     stdcall("GetTextAlign", 301, 1, dc::get_text_align),
     stdcall("SetMapMode", 395, 2, dc::set_map_mode),
     stdcall("GetMapMode", 274, 1, dc::get_map_mode),
-    stdcall("SetWindowOrgEx", 418, 4, dc::set_window_org_ex),
+    stdcall("SetWindowOrgEx", 418, 4, dc::set_window_org_16),
     stdcall("GetWindowOrgEx", 320, 2, dc::get_window_org_ex),
-    stdcall("SetWindowExtEx", 417, 4, dc::set_window_ext_ex),
+    stdcall("SetWindowExtEx", 417, 4, dc::set_window_ext_16),
     stdcall("GetWindowExtEx", 319, 2, dc::get_window_ext_ex),
-    stdcall("SetViewportOrgEx", 415, 4, dc::set_viewport_org_ex),
+    stdcall("SetViewportOrgEx", 415, 4, dc::set_viewport_org_16),
     stdcall("GetViewportOrgEx", 317, 2, dc::get_viewport_org_ex),
-    stdcall("SetViewportExtEx", 414, 4, dc::set_viewport_ext_ex),
+    stdcall("SetViewportExtEx", 414, 4, dc::set_viewport_ext_16),
     stdcall("GetViewportExtEx", 316, 2, dc::get_viewport_ext_ex),
-    stdcall("OffsetWindowOrgEx", 333, 4, dc::offset_window_org_ex),
-    stdcall("OffsetViewportOrgEx", 332, 4, dc::offset_viewport_org_ex),
-    stdcall("ScaleWindowExtEx", 368, 6, dc::scale_window_ext_ex),
-    stdcall("ScaleViewportExtEx", 367, 6, dc::scale_viewport_ext_ex),
+    stdcall("OffsetWindowOrgEx", 333, 4, dc::offset_window_org_16),
+    stdcall("OffsetViewportOrgEx", 332, 4, dc::offset_viewport_org_16),
+    stdcall("ScaleWindowExtEx", 368, 6, dc::scale_window_ext_16),
+    stdcall("ScaleViewportExtEx", 367, 6, dc::scale_viewport_ext_16),
     stdcall("LPtoDP", 324, 3, dc::lp_to_dp),
     stdcall("DPtoLP", 171, 3, dc::dp_to_lp),
     stdcall("SetGraphicsMode", 389, 2, dc::set_graphics_mode),
@@ -1547,7 +1636,7 @@ static APIS: &[Api] = &[
     stdcall("GetMetaRgn", 278, 2, dc::get_meta_rgn),
     stdcall("SelectClipPath", 369, 2, draw::select_clip_path),
     // Regions.
-    stdcall("CreateRectRgn", 165, 4, rgn::create_rect_rgn),
+    stdcall("CreateRectRgn", 165, 4, rgn::create_rect_rgn_16),
     stdcall(
         "CreateRectRgnIndirect",
         166,
@@ -1591,9 +1680,9 @@ static APIS: &[Api] = &[
     stdcall("Arc", 111, 9, draw::arc),
     stdcall("Pie", 337, 9, draw::pie),
     stdcall("Chord", 119, 9, draw::chord),
-    stdcall("PatBlt", 335, 6, draw::pat_blt),
-    stdcall("BitBlt", 114, 9, draw::bit_blt),
-    stdcall("StretchBlt", 423, 11, draw::stretch_blt),
+    stdcall("PatBlt", 335, 6, draw::pat_blt_api),
+    stdcall("BitBlt", 114, 9, draw::bit_blt_api),
+    stdcall("StretchBlt", 423, 11, draw::stretch_blt_api),
     stdcall("MaskBlt", 327, 12, not_implemented),
     stdcall("PlgBlt", 342, 10, not_implemented),
     stdcall("SetPixel", 402, 4, draw::set_pixel),
@@ -1804,7 +1893,7 @@ static APIS: &[Api] = &[
     stdcall("StrokePath", 426, 1, draw::stroke_path),
     stdcall("StrokeAndFillPath", 425, 1, draw::stroke_and_fill_path),
     stdcall("FlattenPath", 211, 1, draw::flatten_path),
-    stdcall("WidenPath", 435, 1, draw::flatten_path),
+    stdcall("WidenPath", 435, 1, draw::widen_path),
     stdcall("PathToRegion", 336, 1, draw::path_to_region),
     stdcall("GetPath", 288, 4, draw::get_path),
     stdcall("SetMetaFileBitsEx", 397, 2, metafile::set_meta_file_bits_ex),
@@ -1823,6 +1912,12 @@ static APIS: &[Api] = &[
     // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
     // Studio calls it as it lays out text.
     stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
+    stdcall("GetEnhMetaFileA", 252, 1, emf::get_enh_meta_file),
+    stdcall("SetEnhMetaFileBits", 387, 2, emf::set_enh_meta_file_bits),
+    stdcall("GetEnhMetaFileBits", 253, 3, emf::get_enh_meta_file_bits),
+    stdcall("GetEnhMetaFileHeader", 256, 3, emf::get_enh_meta_file_header),
+    stdcall("PlayEnhMetaFile", 338, 3, emf::play_enh_meta_file),
+    stdcall("DeleteEnhMetaFile", 174, 1, emf::delete_enh_meta_file),
 ];
 
 crate::state_fields!(Pen {
@@ -1832,7 +1927,8 @@ crate::state_fields!(Pen {
     ext,
     brush_style,
     hatch,
-    dashes
+    dashes,
+    log
 });
 crate::state_fields!(Pattern {
     width,
@@ -1869,7 +1965,8 @@ crate::state_fields!(Bitmap {
     display,
     dib,
     dc,
-    dimension
+    dimension,
+    fresh
 });
 crate::state_fields!(Palette {
     entries,
@@ -1891,7 +1988,9 @@ crate::state_fields!(State {
     system_owner,
     static_use,
     primary_palette,
-    last_realized
+    last_realized,
+    upload_colors,
+    deleted_dcs
 } skip {
     kept_table
 });
@@ -1905,4 +2004,80 @@ super::state_variants!(Kind {
     Dc { dc },
     ColorSpace { data },
     MetaFile { data },
+    EnhMetaFile { data, file },
 });
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+    use crate::savestate::{Reader, State, Writer};
+
+    /// A pen in a W32 section of a version before 215, which had no
+    /// LOGPEN: its fields without `log`.
+    fn pen_before_215(w: &mut Writer, style: u32, width: i32, color: u32) {
+        style.save(w);
+        width.save(w);
+        color.save(w);
+        false.save(w);
+        0u32.save(w);
+        0u32.save(w);
+        Vec::<u32>::new().save(w);
+    }
+
+    /// Pens of a state saved before 215 (at 212, before the Winsock
+    /// stream handles, or at 214, the last version before 215) load
+    /// without a LOGPEN, and the bytes after one are the next pen's: read
+    /// as a LOGPEN, the second pen's style would be the first's LOGPEN
+    /// length.
+    #[test]
+    fn pens_of_a_state_before_215_load_without_a_logpen() {
+        for version in [212, 214] {
+            let mut w = Writer::new();
+            w.section(b"TEST", version, |w| {
+                pen_before_215(w, PS_SOLID, 3, 0x12_3456);
+                pen_before_215(w, PS_DOT, 1, 0xFF);
+            });
+            let mut r = Reader::new(&w.buf);
+            let mut r = r.section_of(b"TEST", &[version, 215]).unwrap();
+            let (mut a, mut b) = (Pen::default(), Pen::default());
+            a.load(&mut r).unwrap();
+            b.load(&mut r).unwrap();
+            assert!(r.is_empty(), "version {version}");
+            assert_eq!(a.log(), [PS_SOLID, 3, 0, 0x12_3456]);
+            assert_eq!(b.log(), [PS_DOT, 1, 0, 0xFF]);
+        }
+    }
+
+    /// The pens of a state before 215 whose LOGPEN differs from their
+    /// drawn values get 98 SE's: the stock NULL_PEN 0 wide and white,
+    /// not the 1 wide and black it draws with, and an ExtCreatePen pen
+    /// its line style alone, as wide both ways ("stock NULL_PEN",
+    /// "ExtCreatePen geometric square miter dash: ... LOGPEN style
+    /// 00000001 width 4,4" in results-extpen-win98se-86box.txt).
+    #[test]
+    fn stock_and_ext_pens_of_a_state_before_215_give_98_ses_logpen() {
+        let null = Pen {
+            style: PS_NULL,
+            width: 1,
+            ..Pen::default()
+        };
+        assert_eq!(null.log_of(Some(NULL_PEN as usize)), [PS_NULL, 0, 0, 0xFF_FFFF]);
+        assert_eq!(null.log_of(None), [PS_NULL, 1, 0, 0]);
+        let ext = Pen {
+            style: PS_GEOMETRIC | PS_DASH | 0x200 | 0x2000,
+            width: 4,
+            color: 0x12_3456,
+            ext: true,
+            ..Pen::default()
+        };
+        assert_eq!(ext.log_of(None), [PS_DASH, 4, 4, 0x12_3456]);
+        let cosmetic = Pen {
+            style: PS_SOLID,
+            width: 1,
+            color: 0x56_3412,
+            ext: true,
+            ..Pen::default()
+        };
+        assert_eq!(cosmetic.log_of(None), [PS_SOLID, 0, 0, 0x56_3412]);
+    }
+}

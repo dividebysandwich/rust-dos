@@ -233,6 +233,14 @@ pub struct Bus {
     /// more speed runs through (`Pacer::end_cpu_frame`). Only differences
     /// between two points count, so a save state leaves it out.
     pub yielded: u64,
+    /// Of `Clock::stalled`, the counts charged for time a period PC's own
+    /// code took that the emulator stands in for (`stall_charged`). The
+    /// host's speed counts them neither as instructions it ran nor as
+    /// waits, and the halted share counts them as run
+    /// (`Pacer::end_cpu_frame`). Only differences between two points
+    /// count, so a save state leaves it out. On the bus, as the clock
+    /// keeps to two cache lines (`cpu::layout`).
+    pub charged: u64,
     /// What the user should hear of the host folders shared with a booted
     /// system (`shared_disk`): copies back and failures, for the screen.
     pub disk_notices: Vec<String>,
@@ -268,7 +276,7 @@ pub struct Bus {
     pub mixer_changed: bool,
     /// Display Properties picked the built-in Windows' desktop depth
     /// (`sysparams::set_desktop_depth`), which the frontend takes over
-    /// into its `win32_depth` setting.
+    /// into its `windows_color_depth` setting.
     pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
     /// had changed, or while it flips pages, the flips (see `sync_display`).
@@ -427,8 +435,18 @@ pub struct Bus {
     /// The `game_fixes` setting: apply the fixes `game_fixes` knows to the
     /// games they recognise, but for those `game_fixes_off` names.
     pub game_fixes: bool,
+    /// The only fixes a `game_fixes` list allows, or None for all.
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
-    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// The names of the game fixes that have applied since the prompt last
+    /// started a program (`exec::load_program`), the one a report to the
+    /// almanac is about, in the order they first did
+    /// (`Bus::game_fix_applied`), which the report names
+    /// (`almanac::report`). A save state keeps them, as its memory holds
+    /// their patches: a load puts back the state's, and a state saved
+    /// before states kept them has none.
+    pub game_fixes_applied: Vec<&'static str>,
+    /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
     /// key (`DiskController::handle_key`) and size: None when its bytes
     /// aren't the game's. A cache of what the file holds, so save states
@@ -2224,6 +2242,7 @@ impl Bus {
                 sb.out.clear();
             }
             self.audio_out.extend(std::iter::repeat_n(0, 2 * frames));
+            self.mixer.skip_history(frames);
             self.trim_audio();
             // The speaker held its level through the frames.
             self.speaker_high = 0.0;
@@ -2640,7 +2659,7 @@ impl Bus {
                 // ends.
                 if offset == 0x6 && value & 1 != 0 {
                     if self.game_fixes {
-                        self.apply_code_fixes();
+                        self.apply_memory_fixes();
                     }
                     self.end_work_boost();
                 }
@@ -2697,17 +2716,17 @@ impl Bus {
     fn opl_data(&mut self, bank: Option<usize>, value: u8) {
         // An FM driver looks for the chip before it plays: it masks and
         // stops both timers (60h to register 4), then resets their flags
-        // (80h). The code fixes look for such drivers then, as the DSP's
-        // reset does for the Sound Blaster's (`game_fixes`). A program
-        // that runs a timer resets the flags with it running, which
-        // doesn't search again.
+        // (80h). The memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+        // look for such drivers then, as the DSP's reset does for the Sound
+        // Blaster's. A program that runs a timer resets the flags with it
+        // running, which doesn't search again.
         if self.game_fixes
             && bank.unwrap_or(0) == 0
             && self.opl.address() == 4
             && value == 0x80
             && self.opl.timers_idle()
         {
-            self.apply_code_fixes();
+            self.apply_memory_fixes();
         }
         self.audio_catch_up();
         let now = self.clock.now_micros();
@@ -2886,6 +2905,24 @@ impl Bus {
         let before = self.clock.stalled;
         self.clock.stall_to(ticks);
         self.yielded += self.clock.stalled - before;
+    }
+
+    /// `Clock::stall` for `ns` nanoseconds that a period PC's own code
+    /// took and the emulator stands in for at almost no cost, such as
+    /// Windows 98's conversion of a DIB into a bitmap (`gdi32::upload`).
+    /// Auto's estimate of the host's speed leaves these counts out
+    /// (`charged`). Counted as `Clock::stall_offloaded` counts, they would
+    /// be instructions the host ran in no time, and a program that loads
+    /// its pictures as it starts would make the host look two or three
+    /// times as fast as it is: Deadlock II's loads as it starts took
+    /// `Auto` from about 180,000 to 545,000 to 611,000 cycles/ms. As plain
+    /// `Clock::stall` counts, they would be a device holding the
+    /// processor (`waited`), which made `Auto` start at its top speed and
+    /// then scatter.
+    pub fn stall_charged(&mut self, ns: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall(ns);
+        self.charged += self.clock.stalled - before;
     }
 
     /// Start or stop the clock's periodic interrupt and the look for its

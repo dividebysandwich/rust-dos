@@ -69,8 +69,12 @@ static APIS: &[Api16] = &[
     win32("SetPixel", 31, "wssl", G, "SetPixel", b'w'),
     win32("OffsetClipRgn", 32, "wss", G, "OffsetClipRgn", b'w'),
     win32("TextOut", 33, "wsspw", G, "TextOutA", b'b'),
-    win32("BitBlt", 34, "wsssswssl", G, "BitBlt", b'b'),
-    win32("StretchBlt", 35, "wsssswssssl", G, "StretchBlt", b'b'),
+    // BitBlt and StretchBlt give back GDI32's answer, rows included, as
+    // 16-bit GDI does: the probe's ROWS16.EXE gives the same values as
+    // emfprb.c's "rule32" and "rule34" lines (fixtures/probe-enh-metafile,
+    // README, "DELE16.EXE").
+    win32("BitBlt", 34, "wsssswssl", G, "BitBlt", b'w'),
+    win32("StretchBlt", 35, "wsssswssssl", G, "StretchBlt", b'w'),
     rust("Polygon", 36, "wpw", polygon),
     rust("Polyline", 37, "wpw", polyline),
     rust("Escape", 38, "wwwll", escape),

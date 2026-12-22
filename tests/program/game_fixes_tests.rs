@@ -1,4 +1,4 @@
-//! `game_fixes`: the code fixes are applied when a program resets the
+//! `game_fixes`: the memory fixes are applied when a program resets the
 //! DSP, the patched Sound Blaster drivers mix around the centre line, and
 //! Jukebox Adventure's music player gets past effect Bxx, and Lands of
 //! Lore 2's launchers, patched as they load, start the game with 32 MB
@@ -12,6 +12,7 @@
 
 use crate::pmrig;
 use rust_dos::cpu::Cpu;
+use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::game_fixes::{CodePatch, Kind, by_name};
 use std::path::PathBuf;
 
@@ -70,14 +71,15 @@ const LAYOUTS: [Layout; 2] = [
 /// The code of the fix called `name`.
 fn code(name: &str) -> &'static CodePatch {
     match by_name(name).unwrap().kind {
-        Kind::Code(code) => code,
+        Kind::MemoryAtSoundReset(code) => code,
         Kind::SkipAtExec { .. }
-        | Kind::AtLoad { .. }
-        | Kind::Read { .. }
-        | Kind::Win32 { .. }
-        | Kind::Win32Decrypted { .. }
-        | Kind::Win32Shims { .. } => {
-            panic!("{name} isn't a code fix")
+        | Kind::DosProgramAtLoad { .. }
+        | Kind::FileAtRead { .. }
+        | Kind::Win32ProgramAtLoad { .. }
+        | Kind::Win32ProgramAfterDecrypt { .. }
+        | Kind::Shims { .. }
+        | Kind::Win16ProgramAtLoad { .. } => {
+            panic!("{name} isn't a memory fix")
         }
     }
 }
@@ -128,6 +130,57 @@ fn reset_dsp(cpu: &mut Cpu) {
 
 fn read(cpu: &mut Cpu, addr: usize, len: usize) -> Vec<u8> {
     (0..len).map(|i| cpu.bus.read_8(addr + i)).collect()
+}
+
+/// A fix that applies is named once in `game_fixes_applied`, which an
+/// almanac report sends: a second DSP reset patches nothing new, and a
+/// fix turned off with `game_fixes_off` is never named.
+#[test]
+fn applied_fixes_are_named_once_for_the_almanac() {
+    let mut cpu = machine(&LAYOUTS[0]);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    reset_dsp(&mut cpu);
+    reset_dsp(&mut cpu);
+    assert_eq!(cpu.bus.game_fixes_applied, ["prehistorik2-sb-mix"]);
+
+    let mut cpu = machine(&LAYOUTS[0]);
+    cpu.bus.game_fixes_off = vec!["prehistorik2-sb-mix".to_string()];
+    reset_dsp(&mut cpu);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+}
+
+/// The fixes a report names go with a save state, whose memory holds
+/// their patches, which the fixes don't find again: a load puts back the
+/// state's, in this machine or another, and a state of a build that
+/// didn't keep them (no `GFIX` section) has none.
+#[test]
+fn applied_fixes_go_with_a_save_state() {
+    use rust_dos::savestate::machine::{load, save};
+    let name = ["prehistorik2-sb-mix"];
+    let mut cpu = machine(&LAYOUTS[0]);
+    let unpatched = save(&cpu);
+    reset_dsp(&mut cpu);
+    let patched = save(&cpu);
+    load(&mut cpu, &unpatched).unwrap();
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    load(&mut cpu, &patched).unwrap();
+    assert_eq!(cpu.bus.game_fixes_applied, name);
+    reset_dsp(&mut cpu);
+    assert_eq!(
+        cpu.bus.game_fixes_applied, name,
+        "the code is patched already"
+    );
+    let mut other = Cpu::new(PathBuf::from("."));
+    load(&mut other, &patched).unwrap();
+    assert_eq!(other.bus.game_fixes_applied, name);
+
+    // The section: its tag, version, length and the names.
+    let at = patched.windows(4).rposition(|w| w == b"GFIX").unwrap();
+    let len = u32::from_le_bytes(patched[at + 6..at + 10].try_into().unwrap());
+    let mut older = patched.clone();
+    older.drain(at..at + 10 + len as usize);
+    load(&mut cpu, &older).unwrap();
+    assert!(cpu.bus.game_fixes_applied.is_empty());
 }
 
 #[test]
@@ -340,7 +393,7 @@ const LAUNCHERS: [Launcher; 2] = [
 
 /// The code `lol2-virtual-size` patches the launcher with.
 fn lol2_code(launcher: &Launcher) -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
         panic!("lol2-virtual-size patches the launchers as they load");
     };
     programs
@@ -502,7 +555,8 @@ fn a_launcher_without_lolg_dat_beside_it_isnt_patched() {
 
 /// The code `whales-voyage-vesa-intro` patches INTRO.EXE with.
 fn whales_voyage_code() -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind
+    else {
         panic!("whales-voyage-vesa-intro patches INTRO.EXE as it loads");
     };
     programs[0].1
@@ -692,7 +746,7 @@ fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes
 
 /// The code `rebel2-gus-port` patches RA2.EXE with as DOS reads it.
 fn rebel2_code() -> (&'static str, usize, &'static CodePatch) {
-    let Kind::Read {
+    let Kind::FileAtRead {
         program,
         size,
         code,
@@ -733,11 +787,12 @@ fn rebel2_launcher() -> Vec<u8> {
 }
 
 /// Where the reading program puts what it reads, in its segment.
-const RA2_BUFFER: u16 = 0x1000;
+const READ_BUFFER: u16 = 0x1000;
 
 /// A program that opens LAUNCH\RA2.EXE, reads `RA2_PART` of it in two
-/// reads, the first ending inside the first call's patch, and halts.
-fn rebel2_reader() -> Vec<u8> {
+/// reads, the first ending inside the first call's patch, and halts, or
+/// with `exit` ends.
+fn rebel2_reader(exit: bool) -> Vec<u8> {
     use iced_x86::code_asm::*;
     let name = 0x0F00u16;
     let first = (RA2_CALLS.0 + 3 - RA2_PART.0) as u32;
@@ -753,13 +808,18 @@ fn rebel2_reader() -> Vec<u8> {
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, first)?;
-        a.mov(dx, RA2_BUFFER as u32)?;
+        a.mov(dx, READ_BUFFER as u32)?;
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, rest)?;
-        a.mov(dx, RA2_BUFFER as u32 + first)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
         a.int(0x21)?;
-        a.hlt()
+        if exit {
+            a.mov(ax, 0x4C00)?;
+            a.int(0x21)
+        } else {
+            a.hlt()
+        }
     });
     code.resize((name - 0x100) as usize, 0);
     code.extend(b"LAUNCH\\RA2.EXE\0");
@@ -773,7 +833,7 @@ fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Ve
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
     std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), file).unwrap();
-    std::fs::write(dir.join("READ.COM"), rebel2_reader()).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader(false)).unwrap();
     let mut cpu = Cpu::new(dir);
     setup(&mut cpu);
     assert!(cpu.load_executable("READ.COM", None));
@@ -783,7 +843,7 @@ fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Ve
         steps += 1;
         assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
     }
-    let at = ((cpu.cs() as usize) << 4) + RA2_BUFFER as usize;
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
     read(&mut cpu, at, RA2_PART.1 - RA2_PART.0)
 }
 
@@ -832,6 +892,35 @@ fn rebel_assault_2s_launcher_sets_its_gus_mixer_without_touching_the_timer() {
     assert_eq!(run_rebel2_calls(&part), 0x0F89);
 }
 
+/// A report names the fixes that applied since the prompt started the
+/// program it is about (`almanac::Shell::last_program`): those of a game
+/// played before go. A file that DOS has read before, which
+/// `Bus::read_fixes` knows to be the game's, reads patched without the
+/// check, and its fix is named again.
+#[test]
+fn applied_fixes_start_afresh_with_each_program_the_prompt_starts() {
+    let dir = PathBuf::from("target/test_game_fixes/rebel2_prompt");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
+    std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), rebel2_launcher()).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader(true)).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.load_shell();
+    cpu.bus.game_fix_applied("prehistorik2-sb-mix");
+    for run in 0..2 {
+        rust_dos::exec::run_command_line(&mut cpu, "READ");
+        let mut batches = 0;
+        while !cpu.shell_idle() {
+            let end = cpu.bus.clock.icount + 10_000;
+            cpu.bus.start_batch(end);
+            run_batch(&mut cpu, &mut NoHook, false);
+            batches += 1;
+            assert!(batches < 1000, "run {run}: READ doesn't end");
+        }
+        assert_eq!(cpu.bus.game_fixes_applied, ["rebel2-gus-port"], "run {run}");
+    }
+}
+
 #[test]
 fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     let file = rebel2_launcher();
@@ -861,4 +950,190 @@ fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     // The helpers read the timer's count and write it back with bits
     // changed: channel 0 gets a count made of what it held.
     assert_ne!(run_rebel2_calls(unpatched), 0x0F89);
+}
+
+/// The code `ishar3-disk-speed-div-zero` patches START.EXE with as DOS
+/// reads it.
+fn ishar3_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("ishar3-disk-speed-div-zero").unwrap().kind
+    else {
+        panic!("ishar3-disk-speed-div-zero patches START.EXE as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The part of START.EXE read and executed by the Ishar 3 tests.
+const ISHAR3_PART: (usize, usize) = (0x7980, 0x79D0);
+/// Offset of the benchmark tail (`mov ecx,ds:[0FF62h]`..`jmp short +0Ah`)
+/// executed by the Ishar 3 tests inside START.EXE.
+const ISHAR3_PATCH_AT: usize = 0x798E;
+
+/// Synthetic START.EXE of Ishar 3's exact size with the fix's checks and
+/// original patch bytes at their offsets.
+fn ishar3_exe() -> Vec<u8> {
+    let (_, size, code) = ishar3_code();
+    let mut file = vec![0u8; size];
+    for b in code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+    {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    file
+}
+
+/// A program that opens START.EXE, reads `ISHAR3_PART` in two reads that
+/// split inside the modified bytes (`0x799A..0x79BC`), and halts.
+fn ishar3_reader() -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let name = 0x0F00u16;
+    let first = (0x79A2 - ISHAR3_PART.0) as u32;
+    let rest = (ISHAR3_PART.1 - ISHAR3_PART.0) as u32 - first;
+    let mut code = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, name as u32)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (ISHAR3_PART.0 >> 16) as u32)?;
+        a.mov(dx, (ISHAR3_PART.0 & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, READ_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    code.resize((name - 0x100) as usize, 0);
+    code.extend(b"START.EXE\0");
+    code
+}
+
+/// Run `ishar3_reader` beside a synthetic `START.EXE` (`file`) and return
+/// the bytes read from `ISHAR3_PART`.
+fn read_ishar3_exe(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("START.EXE"), file).unwrap();
+    std::fs::write(dir.join("READ.COM"), ishar3_reader()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
+    read(&mut cpu, at, ISHAR3_PART.1 - ISHAR3_PART.0)
+}
+
+/// Execute the Ishar 3 benchmark tail (`part`, starting at `ISHAR3_PATCH_AT`)
+/// in protected mode with `start_tick`, `end_tick`, `hz` and open file
+/// handle `bx = 5`. Returns `(fault_vector, speed, close_ax, close_bx)`.
+fn run_ishar3_bench(part: &[u8], start_tick: u32, end_tick: u32, hz: u16) -> (u32, u32, u16, u16) {
+    use iced_x86::code_asm::*;
+    const LOADED: u32 = 0x30000;
+    const DS_BASE: u32 = 0x100000;
+    let ds_sel = pmrig::FREE;
+    let mut rig = pmrig::Rig::new();
+    rig.set_gdt(
+        ds_sel,
+        pmrig::seg_desc(DS_BASE, 0xFFFFF, pmrig::DATA_R0, pmrig::G32),
+    );
+    let routine = &part[ISHAR3_PATCH_AT - ISHAR3_PART.0..];
+    rig.load(LOADED, routine);
+    // Landing at 002B:0000319Fh (0x79C6) halts after the close call.
+    rig.load(LOADED + (0x79C6 - ISHAR3_PATCH_AT) as u32, &[0xF4]);
+    rig.record(0x00);
+    // Record AX and BX on INT 21h close call, then return to the jmp.
+    rig.handler(0x21, 0, |a| {
+        a.push(eax)?;
+        a.push(ds)?;
+        a.mov(cx, ax)?;
+        a.mov(ax, pmrig::DATA32 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(dword_ptr(pmrig::RESULT), 0x21u32)?;
+        a.mov(word_ptr(pmrig::RESULT + 4), cx)?;
+        a.mov(word_ptr(pmrig::RESULT + 6), bx)?;
+        a.pop(ds)?;
+        a.pop(eax)?;
+        a.iretd()
+    });
+    rig.write32(DS_BASE + 0x0FF62, end_tick);
+    rig.write32(DS_BASE + 0x12D68, start_tick);
+    rig.write16(DS_BASE + 0x15C16, hz);
+    rig.write16(DS_BASE + 0x0FE5E, 5);
+    rig.write32(DS_BASE + 0x129BC, 0);
+    rig.write32(pmrig::RESULT, 0xFFFF);
+    rig.run(|a| {
+        a.mov(ax, ds_sel as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(bx, 5u32)?;
+        a.mov(eax, LOADED)?;
+        a.jmp(eax)
+    });
+    let vec = rig.read32(pmrig::RESULT);
+    let speed = rig.read32(DS_BASE + 0x129BC);
+    let close_ax = rig.cpu.bus.read_16((pmrig::RESULT + 4) as usize);
+    let close_bx = rig.cpu.bus.read_16((pmrig::RESULT + 6) as usize);
+    (vec, speed, close_ax, close_bx)
+}
+
+#[test]
+fn ishar3_disk_speed_benchmark_clamps_zero_ticks_and_closes_handle() {
+    let (_, _, code) = ishar3_code();
+    let file = ishar3_exe();
+    let part = read_ishar3_exe("ishar3", &file, |_| {});
+    for (old, new) in code.patches {
+        let at = old.at - ISHAR3_PART.0;
+        assert_eq!(&part[at..at + new.len()], *new);
+    }
+    // Zero elapsed ticks: no #DE, reports 150,000 * 60 = 9,000,000 bytes/s,
+    // and closes handle 5 via INT 21h/3Eh.
+    let (vec, speed, close_ax, close_bx) = run_ishar3_bench(&part, 3, 3, 60);
+    assert_eq!(vec, 0x21);
+    assert_eq!(speed, 9_000_000);
+    assert_eq!(close_ax >> 8, 0x3E);
+    assert_eq!(close_bx, 5);
+    // Non-zero elapsed ticks keep the original division result.
+    let (vec, speed, close_ax, close_bx) = run_ishar3_bench(&part, 3, 6, 60);
+    assert_eq!(vec, 0x21);
+    assert_eq!(speed, 3_000_000);
+    assert_eq!(close_ax >> 8, 0x3E);
+    assert_eq!(close_bx, 5);
+}
+
+#[test]
+fn ishar3_disk_speed_benchmark_divides_by_zero_without_the_fix() {
+    let file = ishar3_exe();
+    let unpatched = &file[ISHAR3_PART.0..ISHAR3_PART.1];
+    for (name, setup) in [
+        (
+            "ishar3_fixes_off",
+            (|cpu: &mut Cpu| cpu.bus.game_fixes = false) as fn(&mut Cpu),
+        ),
+        ("ishar3_fix_left_out", |cpu: &mut Cpu| {
+            cpu.bus.game_fixes_off = vec!["ishar3-disk-speed-div-zero".to_string()];
+        }),
+    ] {
+        assert_eq!(read_ishar3_exe(name, &file, setup), unpatched, "{name}");
+    }
+    let mut longer = file.clone();
+    longer.push(0);
+    assert_eq!(read_ishar3_exe("ishar3_other", &longer, |_| {}), unpatched);
+    // Unpatched code faults with #DE (vector 0) when elapsed ticks is 0.
+    let (vec, _, _, _) = run_ishar3_bench(unpatched, 3, 3, 60);
+    assert_eq!(vec, 0x00);
 }

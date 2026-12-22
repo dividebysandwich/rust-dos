@@ -1,7 +1,7 @@
 //! Windows 3.1's version (`Shim::Win31Version`, src/win32/shims/win31.rs):
 //! a Win16 task with the shim gets 3.10 from GetVersion and INT 2Fh
 //! AX=1600h, the others Windows 95's 3.95 and 4.0. The
-//! `win32_shims=win31` setting gives it to every program, the game fix
+//! `windows_shims=win31` setting gives it to every program, the game fix
 //! `chip-esd-win31` to the CHIP CD-ROM's shop (ESD.EXE, by name
 //! and size) alone, so a program running beside the shop keeps 3.95. The
 //! programs are made byte by byte (tests/common/win16) and end with the

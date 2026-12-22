@@ -4,11 +4,12 @@
 pub(super) mod atom;
 pub(super) mod change;
 pub(crate) mod comm;
-mod console;
+pub(super) mod console;
 mod device;
 mod disk;
 pub(crate) use disk::{drives, free_space};
 mod env;
+pub(crate) mod fibers;
 mod file;
 pub(crate) use file::{loaded_module, retry_at};
 mod global;
@@ -27,6 +28,8 @@ pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number,
 pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
+pub(crate) use sync::{past_trap, run_apcs};
+mod system_messages;
 mod text;
 mod threads;
 pub(crate) mod time;
@@ -1056,6 +1059,20 @@ static APIS: &[Api] = &[
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
     stdcall("CreatePipe", 197, 4, pipe::create),
+    stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
+    stdcall("EnumCalendarInfoA", 226, 4, locale::enum_calendar_info_a),
+    stdcall("ConvertThreadToFiber", 171, 1, fibers::convert),
+    stdcall("CreateFiber", 184, 3, fibers::create),
+    stdcall("DeleteFiber", 215, 1, fibers::delete),
+    stdcall("SwitchToFiber", 761, 1, fibers::switch),
+    // A terminal frame passes control to the existing unhandled path.
+    Api {
+        name: "FiberEndHandler",
+        ordinal: 0,
+        args: 4,
+        conv: Conv::Cdecl,
+        handler: |_, _| Some(1), // ExceptionContinueSearch
+    },
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1087,6 +1104,11 @@ pub fn call_return_address() -> u32 {
 /// Whether the running process's environment has the variable `name`.
 pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
+}
+
+/// Whether a program has a file mapping, apart from the system's own page.
+pub fn programs_have_mappings(cpu: &Cpu) -> bool {
+    mapping::programs_have(&cpu.bus.win32.sections)
 }
 
 /// Let go of the file mappings no handle or view holds any more, when a
@@ -1268,6 +1290,16 @@ pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     path::open_sharing(cpu, &full).is_some()
 }
 
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
+}
+
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)
 /// gives it.
 pub fn program_path(cpu: &mut Cpu) -> Option<String> {
@@ -1317,6 +1349,12 @@ pub mod files {
     use super::path;
     use crate::cpu::Cpu;
     pub use crate::win32::object::FindEntry;
+
+    /// OpenFile(name, ofstruct, style), for tests elsewhere.
+    #[cfg(test)]
+    pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+        super::file::open_file_16(cpu, args)
+    }
 
     /// The full path of `name` as DOS takes it.
     pub fn full_path(cpu: &Cpu, name: &str) -> String {
@@ -1388,6 +1426,17 @@ pub mod files {
         path::read_whole(cpu, &full).map(|(data, _, _)| data)
     }
 
+    /// `read_whole`, stopping where `keep` is no longer true of the bytes
+    /// read so far (`path::read_while`).
+    pub fn read_while(
+        cpu: &mut Cpu,
+        name: &str,
+        keep: impl Fn(&[u8]) -> bool,
+    ) -> Result<Vec<u8>, u32> {
+        let full = full_path(cpu, name);
+        path::read_while(cpu, &full, keep).map(|(data, _, _)| data)
+    }
+
     /// Whether `name` is a file.
     pub fn is_file(cpu: &mut Cpu, name: &str) -> bool {
         let full = full_path(cpu, name);
@@ -1425,11 +1474,34 @@ pub mod files {
         crate::win32::object::close(cpu, handle);
     }
 
+    /// Whether the file `handle` was opened with GENERIC_WRITE.
+    pub fn writable(cpu: &mut Cpu, handle: u32) -> bool {
+        super::file::open_of(cpu, handle)
+            .is_some_and(|open| open.access & super::GENERIC_WRITE != 0)
+    }
+
+    /// SetEndOfFile at `size`, for a file opened to write. False if the
+    /// size can't be set.
+    pub fn set_size(cpu: &mut Cpu, handle: u32, size: u32) -> bool {
+        let Some(open) = super::file::open_of(cpu, handle) else {
+            return false;
+        };
+        open.access & super::GENERIC_WRITE != 0
+            && !super::file::resize_locked(cpu, open.sft, size)
+            && cpu.bus.disk.set_file_size(open.sft, size as u64).is_ok()
+    }
+
     /// SearchPathA without an extension: the full path of the file
     /// `name` in `dirs` (separated by semicolons), or where SearchPathA
     /// looks without them.
     pub fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
         path::search(cpu, dirs, name)
+    }
+
+    /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
+    /// it writes there, and the size the whole expansion needs.
+    pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {
+        super::env::expand_into(cpu, text, room)
     }
 
     /// ExpandEnvironmentStringsA.

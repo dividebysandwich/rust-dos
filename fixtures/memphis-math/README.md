@@ -40,10 +40,10 @@ The game's scenes take the same disc, and in place of the empty folder:
   at 4 s, and presses nothing in the dialog. The dialog is there at
   10 s. The last stop is at 25 s.
 - **Setup:** `svga.conf`, the built-in Windows 98 SE on `svga` (checked
-  at every stop) with `win32_depth=8`, a Pentium II and the default
+  at every stop) with `windows_color_depth=8`, a Pentium II and the default
   memory (64 MB). 20000 cycles, from 1995-04-11 12:34:56.
 - **What it reaches:** USER32's SetDlgItemTextA, called through the
-  16-bit SetDlgItemText. With the default `win32_trace`, the emulator's
+  16-bit SetDlgItemText. With the default `windows_call_log`, the emulator's
   log has three `[W32]` lines for `USER32.SetDlgItemTextA`, then a line
   with `USER32.SetDlgItemTextA x7 more`: 10 calls. `[W16]` lines show
   `USER.SetDlgItemText` six times, and a line with `x4 more` makes that
@@ -149,9 +149,9 @@ Build: main at dbd336288. One run, from power-on.
   107 s, OK in Objective Selection at 127 s. The map is on screen from
   137 s, and the last stop is at 167 s. A click moves the pointer, then
   clicks there.
-- **Setup:** `game.conf`, the built-in Windows 98 SE on the default
-  `svga` (checked at every stop) with `win32_depth=8`, a Pentium II and
-  the default memory. 100000 cycles, from 1995-04-11 12:34:56.
+- **Setup:** `game.conf`, the built-in Windows 98 SE on the default `svga`
+  (checked at every stop) with `windows_color_depth=8`, a Pentium II and the
+  default memory. 100000 cycles, from 1995-04-11 12:34:56.
 - **What it reaches:** the game's log-in dialogs and the question that
   adds a player to its Btrieve database (`WBTRCALL.DLL`), the Objective
   Selection dialog with its read-only edits and its sample (#1882,

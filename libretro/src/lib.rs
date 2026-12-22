@@ -20,6 +20,11 @@ mod options;
 mod state;
 mod vfs;
 
+// As the rust-dos program has it on musl (rust-dos's src/main.rs).
+#[cfg(all(target_env = "musl", feature = "mimalloc"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -187,7 +192,8 @@ pub(crate) fn take_keys() -> Vec<KeyEvent> {
 
 /// The built-in Windows' version, desktop depth and desktop size the
 /// machine gives the programs that start next, for the tests: what a game
-/// profile's `win32_version`, `win32_depth` and `win32_desktop` set.
+/// profile's `windows_version`, `windows_color_depth` and
+/// `windows_resolution` set.
 #[doc(hidden)]
 pub fn win32_setup() -> Option<String> {
     with_core(|core| {

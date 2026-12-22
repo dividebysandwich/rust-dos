@@ -860,7 +860,16 @@ const CREATE_SCRATCH: u32 = 148;
 const C_HWND: usize = 0;
 const C_STYLE: usize = 1;
 const C_PARENT: usize = 2;
+// Steps 0..2 keep the signed-coordinate decision from the original
+// call, before a CBT hook can change the CREATESTRUCT. Step 9 reuses
+// the slot for the parent to notify.
+const C_POSITION: usize = 3;
+const SIGNED_POS: u32 = 1;
+const CASCADED: u32 = 2;
 const C_NOTIFY: usize = 3;
+// Step 0 discards the original arguments from slot 4 onwards.
+const C_CALC_DX: usize = 4;
+const C_CALC_DY: usize = 5;
 
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
@@ -987,9 +996,35 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (sw, sh) = super::sysparams::screen_size(cpu);
     let (mut x, mut y, mut cx, mut cy) = (x as i32, y as i32, cx as i32, cy as i32);
     let default = CW_USEDEFAULT as i32;
+    // Windows 98 takes signed words here. Silent Thunder centers
+    // its window at 65531 (-5) on a 640-pixel desktop. At creation
+    // the low word 8000 denotes the default too. Keep the sentinel
+    // in the CREATESTRUCT for a default y with an explicit x.
+    // See fixtures/probe-window-position.
+    let signed = !legacy && ex & WS_EX_MDICHILD == 0;
+    if signed {
+        x = if x == default || x as i16 == i16::MIN {
+            default
+        } else {
+            x as i16 as i32
+        };
+        y = if y == default {
+            i16::MIN as i32
+        } else {
+            y as i16 as i32
+        };
+    }
+    // HCBT_CREATEWND sees the arguments before resolving defaults.
+    let requested = [cy, cx, if y == i16::MIN as i32 { default } else { y }, x];
     if style & (WS_CHILD | WS_POPUP) == 0 {
         if x == default {
-            (x, y) = next_default_place(cpu);
+            // Only a default position *after* HCBT_CREATEWND takes
+            // a cascade slot on the signed Win32 path.
+            (x, y) = if signed {
+                (0, 0)
+            } else {
+                next_default_place(cpu)
+            };
             if cx == default {
                 let (area_w, area_h) = tiled_area(cpu);
                 cx = area_w * 3 / 4;
@@ -1052,9 +1087,9 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     super::controls::init(cpu, hwnd);
     super::paint::tree_changed(cpu);
-    let vars = vec![hwnd, style, parent, 0];
+    let vars = vec![hwnd, style, parent, if signed { SIGNED_POS } else { 0 }];
     // The CREATESTRUCT the messages point at, in the scratch space.
-    let words = [
+    let mut words = [
         param,
         instance,
         menu,
@@ -1072,6 +1107,9 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         class,
         given.1,
     ];
+    if signed {
+        words[4..8].copy_from_slice(&requested.map(|v| v as u32));
+    }
     let vars = [vars, words.to_vec(), asked.to_vec()].concat();
     task::start(cpu, TASK_CREATE, vars, CREATE_SCRATCH)
 }
@@ -1093,12 +1131,69 @@ pub const HCBT_ACTIVATE: u32 = 5;
 pub const HCBT_SETFOCUS: u32 = 9;
 pub const WH_CBT: u32 = 5;
 
-/// Read the CREATESTRUCT back from the scratch space into the window:
-/// a CBT hook may change it.
-fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32) {
+/// Resolve default positions after HCBT_CREATEWND. The creation
+/// messages retain the sentinel for a child or popup, or for an
+/// overlapped window that also requested its default width.
+fn resolve_create_position(cpu: &mut Cpu, t: &mut Task, cs: u32) {
+    if t.var(C_POSITION) & SIGNED_POS == 0 {
+        return;
+    }
+    let overlapped = t.var(C_STYLE) & (WS_CHILD | WS_POPUP) == 0;
+    let width_default = cpu.bus.guest_read_32(cs + CS_CX) == CW_USEDEFAULT;
+    // The hook can supply a default, cancel it or write unsigned
+    // low words. Resolve the edited coordinates before WM_NCCREATE.
+    let x = cpu.bus.guest_read_32(cs + 28);
+    let y = cpu.bus.guest_read_32(cs + 24);
+    if x == CW_USEDEFAULT || x as i16 == i16::MIN {
+        let (left, top) = if overlapped {
+            t.set(C_POSITION, SIGNED_POS | CASCADED);
+            next_default_place(cpu)
+        } else {
+            (0, 0)
+        };
+        let message_x = if overlapped && !width_default {
+            left as u32
+        } else {
+            let win = user(cpu).window_mut(t.var(C_HWND)).unwrap();
+            let normal = win.normal;
+            win.normal = Rect::sized(left, top, normal.width(), normal.height());
+            CW_USEDEFAULT
+        };
+        cpu.bus.guest_write_32(cs + 28, message_x);
+        cpu.bus.guest_write_32(cs + 24, top as u32);
+    } else {
+        cpu.bus.guest_write_32(cs + 28, x as i16 as u32);
+        if y != CW_USEDEFAULT {
+            cpu.bus.guest_write_32(cs + 24, y as i16 as u32);
+        }
+    }
+    if !overlapped && width_default {
+        cpu.bus.guest_write_32(cs + CS_CY, 0);
+    }
+}
+
+/// Read the CREATESTRUCT back into the window. A CBT hook may
+/// change it. The live rectangle uses the defaults saved in normal
+/// where the creation messages still carry CW_USEDEFAULT.
+fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32, signed: bool) {
     let w = read_words(cpu, cs, 12);
-    let rect = Rect::sized(w[7] as i32, w[6] as i32, w[5] as i32, w[4] as i32);
     if let Some(win) = user(cpu).window_mut(hwnd) {
+        let x = if signed && w[7] == CW_USEDEFAULT {
+            win.normal.left
+        } else {
+            w[7] as i32
+        };
+        let y = if signed && w[6] == CW_USEDEFAULT {
+            i16::MIN as i32
+        } else {
+            w[6] as i32
+        };
+        let (cx, cy) = if signed && w[5] == CW_USEDEFAULT {
+            (win.normal.width(), win.normal.height())
+        } else {
+            (w[5] as i32, w[4] as i32)
+        };
+        let rect = Rect::sized(x, y, cx, cy);
         win.rect = rect;
         win.client = rect;
         win.normal = rect;
@@ -1140,10 +1235,18 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if !user(cpu).is_window(hwnd) {
                     return Next::Done(0);
                 }
-                read_create_struct(cpu, hwnd, cs);
+                resolve_create_position(cpu, t, cs);
+                read_create_struct(cpu, hwnd, cs, t.var(C_POSITION) & SIGNED_POS != 0);
                 let style = t.var(C_STYLE);
+                // HCBT_CREATEWND can clear control styles and an
+                // EDIT's horizontal scroll bar with SetWindowLong
+                // (fixtures/probe-edit-create-style).
+                let mut add = style & 0xFFFF_0000 & !WS_VISIBLE;
+                if add & WS_HSCROLL != 0 && super::class::is_class(user(cpu), hwnd, "Edit") {
+                    add &= !WS_HSCROLL;
+                }
                 if let Some(w) = user(cpu).window_mut(hwnd) {
-                    w.style |= style & !WS_VISIBLE;
+                    w.style |= add;
                 }
                 if style & WS_THICKFRAME != 0 || style & (WS_POPUP | WS_CHILD) == 0 {
                     let mm = t.scratch + CREATE_MINMAX;
@@ -1156,15 +1259,24 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The window's size is kept within what WM_GETMINMAXINFO
                 // says; the CREATESTRUCT keeps the size asked for.
                 let mm = read_words(cpu, t.scratch + CREATE_MINMAX, 10);
-                let cx = cpu.bus.guest_read_32(cs + CS_CX) as i32;
-                let cy = cpu.bus.guest_read_32(cs + CS_CY) as i32;
-                let (cx, cy) = tracked_size(&mm, cx, cy, false);
+                read_create_struct(cpu, hwnd, cs, t.var(C_POSITION) & SIGNED_POS != 0);
+                let Some(rect) = user(cpu).window(hwnd).map(|w| w.rect) else {
+                    return Next::Done(0);
+                };
+                let (cx, cy) = tracked_size(&mm, rect.width(), rect.height(), false);
                 let (cx, cy) = (cx.max(0), cy.max(0));
-                read_create_struct(cpu, hwnd, cs);
+                let (mut x, mut y) = (rect.left, rect.top);
+                // Fit each axis of a cascaded window independently.
+                // The CREATESTRUCT still gives the cascade position.
+                if t.var(C_POSITION) & CASCADED != 0 {
+                    let (sw, sh) = super::sysparams::screen_size(cpu);
+                    x = x.min((sw - cx).max(0));
+                    y = y.min((sh - cy).max(0));
+                }
                 if (cx != 0 || cy != 0)
                     && let Some(w) = user(cpu).window_mut(hwnd)
                 {
-                    let r = Rect::sized(w.rect.left, w.rect.top, cx, cy);
+                    let r = Rect::sized(x, y, cx, cy);
                     w.rect = r;
                     w.client = r;
                     w.normal = r;
@@ -1195,14 +1307,28 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let state = user(cpu);
                 let rect = state.window(hwnd).map(|w| w.rect).unwrap_or_default();
                 let origin = state.screen_client(t.var(C_PARENT));
-                rect.offset(origin.left, origin.top)
-                    .write(cpu, t.scratch + CREATE_RECT);
+                let screen = rect.offset(origin.left, origin.top);
+                let reported = reported_window_rect(cpu, screen);
+                if signed_screen_coordinates(cpu) {
+                    // Anchor the reply to the translation used here. The
+                    // callback can move the window or its parent before
+                    // it returns, even across a signed screen edge.
+                    t.set(C_CALC_DX, rect.left.wrapping_sub(reported.left) as u32);
+                    t.set(C_CALC_DY, rect.top.wrapping_sub(reported.top) as u32);
+                }
+                reported.write(cpu, t.scratch + CREATE_RECT);
                 return send(cpu, hwnd, WM_NCCALCSIZE, 0, t.scratch + CREATE_RECT, 5);
             }
             5 => {
-                let origin = user(cpu).screen_client(t.var(C_PARENT));
                 let client = Rect::read(cpu, t.scratch + CREATE_RECT);
-                let client = client.offset(-origin.left, -origin.top);
+                let client = if t.vars.len() > C_CALC_DY {
+                    client.offset(t.var(C_CALC_DX) as i32, t.var(C_CALC_DY) as i32)
+                } else {
+                    // Other profiles and tasks saved before the two
+                    // offsets were recorded use the parent origin.
+                    let origin = user(cpu).screen_client(t.var(C_PARENT));
+                    client.offset(-origin.left, -origin.top)
+                };
                 if let Some(w) = user(cpu).window_mut(hwnd) {
                     w.client = client;
                 }
@@ -1732,6 +1858,17 @@ fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     }
     if list.contains(&state.input.capture) {
         state.input.capture = 0;
+    }
+}
+
+/// The windows below `hwnd` in its parent's Z order, from top to bottom.
+pub(super) fn siblings_below(state: &State, hwnd: u32) -> &[u32] {
+    let Some(parent) = state.window(hwnd).and_then(|w| state.window(w.parent)) else {
+        return &[];
+    };
+    match parent.children.iter().position(|&h| h == hwnd) {
+        Some(at) => &parent.children[at + 1..],
+        None => &[],
     }
 }
 
@@ -2353,6 +2490,7 @@ const P_HWND: usize = 0;
 const P_OLD: usize = 1;
 const P_OLD_CLIENT: usize = 5;
 const P_WAS_VISIBLE: usize = 9;
+const P_RESTACK_ERASE: usize = P_WAS_VISIBLE + 9;
 
 /// SetWindowPos(hwnd, after, x, y, cx, cy, flags).
 pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2377,9 +2515,6 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if visible {
         flags &= !SWP_SHOWWINDOW;
     } else {
-        if flags & SWP_SHOWWINDOW == 0 {
-            flags |= SWP_NOREDRAW;
-        }
         flags &= !SWP_HIDEWINDOW;
     }
     let (cx, cy) = (cx as i32, cy as i32);
@@ -2394,12 +2529,6 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // minimizes or restores the window, carry SWP_STATECHANGED. A window
     // with WS_CHILD and WS_POPUP is a top-level one (`is_child_style`).
     if style & WS_MINIMIZE != 0 && !is_child_style(style) && state_changed == 0 {
-        flags |= SWP_NOMOVE;
-    }
-    if rect.width() == cx && rect.height() == cy {
-        flags |= SWP_NOSIZE;
-    }
-    if rect.left == x as i32 && rect.top == y as i32 {
         flags |= SWP_NOMOVE;
     }
     // Windows adds no SWP_NOACTIVATE for a child: WM_WINDOWPOSCHANGING
@@ -2432,6 +2561,14 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             flags |= SWP_NOZORDER;
         }
     }
+    // WM_WINDOWPOSCHANGING sees the signed words even for NOMOVE.
+    // Here 8000 is a position, not a request for the default.
+    let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+    let (x, y) = if !win16 && crate::win32::version::is_98(cpu) {
+        (x as i16 as u32, y as i16 as u32)
+    } else {
+        (x, y)
+    };
     let words = [
         hwnd,
         after,
@@ -2524,13 +2661,34 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::Done(FALSE);
                 }
                 let mut p = read_words(cpu, winpos, 7);
-                if zorder_unchanged(user(cpu), hwnd, p[1], p[6]) {
-                    p[6] |= SWP_NOZORDER;
-                    cpu.bus.guest_write_32(winpos + 24, p[6]);
+                // The callback may have supplied new unsigned low
+                // words. The move and WM_WINDOWPOSCHANGED both use
+                // the signed values (fixtures/probe-window-position).
+                let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+                if !win16 && crate::win32::version::is_98(cpu) {
+                    p[2] = p[2] as i16 as u32;
+                    p[3] = p[3] as i16 as u32;
                 }
-                let flags = p[6];
+                // WM_WINDOWPOSCHANGING sees the requested move and
+                // size even if they are unchanged. Windows 98 also
+                // adds NOREDRAW for a hidden window only afterwards
+                // (fixtures/probe-windowpos-flags).
                 let old = rect_var(t, P_OLD);
                 let (x, y, cx, cy) = (p[2] as i32, p[3] as i32, p[4] as i32, p[5] as i32);
+                if old.width() == cx && old.height() == cy {
+                    p[6] |= SWP_NOSIZE;
+                }
+                if old.left == x && old.top == y {
+                    p[6] |= SWP_NOMOVE;
+                }
+                if t.var(P_WAS_VISIBLE) == 0 && p[6] & SWP_SHOWWINDOW == 0 {
+                    p[6] |= SWP_NOREDRAW;
+                }
+                if zorder_unchanged(user(cpu), hwnd, p[1], p[6]) {
+                    p[6] |= SWP_NOZORDER;
+                }
+                let flags = p[6];
+                cpu.bus.guest_write_32(winpos + 24, flags);
                 let mut new = old;
                 if flags & SWP_NOMOVE == 0 {
                     new = new.offset(x - old.left, y - old.top);
@@ -2544,6 +2702,10 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 if flags & SWP_NOSIZE == 0 || flags & SWP_FRAMECHANGED != 0 {
                     // WM_NCCALCSIZE with the new rectangle, the old one,
                     // the old client area and the WINDOWPOS.
+                    // Both client flags are provisional until the
+                    // procedure supplies the new client rectangle.
+                    cpu.bus
+                        .guest_write_32(winpos + 24, flags | SWP_NOCLIENTMOVE | SWP_NOCLIENTSIZE);
                     let calc = t.scratch + P_CALC;
                     let old_client = rect_var(t, P_OLD_CLIENT);
                     let mut bytes = Vec::new();
@@ -2674,8 +2836,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 super::paint::tree_changed(cpu);
                 // What it uncovered and what it shows now need painting.
                 let now_visible = user(cpu).is_visible(hwnd);
+                let mut restack_erase = Vec::new();
                 if flags & SWP_NOREDRAW == 0 || flags & (SWP_SHOWWINDOW | SWP_HIDEWINDOW) != 0 {
-                    super::paint::moved(
+                    restack_erase.extend(super::paint::moved(
                         cpu,
                         hwnd,
                         old_screen,
@@ -2683,7 +2846,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         was_visible,
                         now_visible,
                         flags,
-                    );
+                    ));
                 }
                 // Moved or shown, it is painted whole; raised in place,
                 // where the windows above it were.
@@ -2692,7 +2855,26 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && !was_covered.is_empty()
                     && user(cpu).screen_rect(hwnd) == old_screen
                 {
-                    super::paint::raised(cpu, hwnd, &was_covered);
+                    for h in super::paint::raised(cpu, hwnd, &was_covered) {
+                        if !restack_erase.contains(&h) {
+                            restack_erase.push(h);
+                        }
+                    }
+                }
+                if !restack_erase.is_empty()
+                    && was_visible
+                    && now_visible
+                    && user(cpu).screen_rect(hwnd) == old_screen
+                    && flags
+                        & (SWP_NOZORDER
+                            | SWP_NOREDRAW
+                            | SWP_DEFERERASE
+                            | SWP_HIDEWINDOW
+                            | SWP_SHOWWINDOW
+                            | SWP_FRAMECHANGED)
+                        == 0
+                {
+                    t.vars.extend(restack_erase);
                 }
                 // Restacked in place, the transparent windows it went
                 // under paint over it; `paint::moved` saw to a move or a
@@ -2753,7 +2935,19 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // parent of fixtures/probe-ddraw-launcher).
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
-                    return Next::call(address_of(cpu, "SetForegroundWindow"), &[hwnd], 4);
+                    // A second thread of the program in front activates an
+                    // unowned window it shows behind it once it has ended
+                    // a message box for another thread's window
+                    // (`shown_behind`). Its other activations here, a move
+                    // or a raise of a window already shown, which the probe
+                    // didn't cover, go through SetForegroundWindow.
+                    let shown = !was_visible && now_visible;
+                    let call = if shown && super::input::shown_behind(cpu, hwnd) {
+                        "SetActiveWindow"
+                    } else {
+                        "SetForegroundWindow"
+                    };
+                    return Next::call(address_of(cpu, call), &[hwnd], 4);
                 }
                 // A child gets WM_CHILDACTIVATE instead, whether this
                 // shows it or only moves it or brings it to the top, as
@@ -2893,6 +3087,38 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // ignores the erases that come while it changes screens,
                 // and from the first one on all later ones too; one left
                 // for its WM_PAINT went to its back buffer (#3321).
+                // A child window restacked in place erases synchronously
+                // only the windows this restack invalidated (step 3): the
+                // parent alone when it lacks WS_CLIPCHILDREN, or only the
+                // invalidated child subtrees when the parent has
+                // WS_CLIPCHILDREN (fixtures/probe-child-zorder,
+                // C3/C3b/C5/C5b/C3p/C3bp/C10-C14). No-op restacks,
+                // SWP_FRAMECHANGED, and pre-existing dirty windows are
+                // left alone.
+                let parent = user(cpu).parent(hwnd);
+                let has_parent = !matches!(parent, 0 | DESKTOP);
+                if t.vars.len() > P_RESTACK_ERASE && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0 {
+                    let clips = user(cpu)
+                        .window(parent)
+                        .is_some_and(|p| p.style & WS_CLIPCHILDREN != 0);
+                    if !clips {
+                        t.vars.truncate(P_RESTACK_ERASE);
+                        if user(cpu)
+                            .window(parent)
+                            .is_some_and(|p| p.paint & super::paint::PAINT_ERASE != 0)
+                        {
+                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            return Next::call(
+                                address_of(cpu, "RedrawWindow"),
+                                &[parent, 0, 0, erase],
+                                5,
+                            );
+                        }
+                    } else {
+                        t.step = 9;
+                        continue;
+                    }
+                }
                 let erase_pending = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
@@ -2900,10 +3126,36 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && changes_something(flags)
                     && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0
                     && !child
+                    && !has_parent
                     && user(cpu).is_visible(hwnd)
                 {
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
+                t.step = 5;
+            }
+            9 => {
+                // Erase each child subtree invalidated by an in-place
+                // child restack under a WS_CLIPCHILDREN parent, leaving
+                // the parent and unrelated siblings untouched.
+                while t.vars.len() > P_RESTACK_ERASE {
+                    let target = t.vars.remove(P_RESTACK_ERASE);
+                    let state = user(cpu);
+                    if state.is_window(target)
+                        && pre_order(state, target).into_iter().any(|h| {
+                            state.window(h).is_some_and(|w| {
+                                w.paint & (super::paint::PAINT_ERASE | super::paint::PAINT_FRAME)
+                                    != 0
+                            })
+                        })
+                    {
+                        let erase = super::paint::RDW_ERASENOW | super::paint::RDW_ALLCHILDREN;
+                        return Next::call(
+                            address_of(cpu, "RedrawWindow"),
+                            &[target, 0, 0, erase],
+                            9,
+                        );
+                    }
                 }
                 t.step = 5;
             }
@@ -3031,8 +3283,18 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let was_disabled = w.style & WS_DISABLED != 0;
-    if enable == !was_disabled {
-        return Some(was_disabled as u32);
+    // Windows 98 SE returns 8 for an already disabled window,
+    // even on a repeated disable (fixtures/probe-mfc42-controls).
+    // Keep the existing TRUE on editions we did not measure.
+    let previous = if !was_disabled {
+        0
+    } else if super::super::version::current(cpu) == crate::config::WindowsVersion::Win98Se {
+        8
+    } else {
+        1
+    };
+    if enable != was_disabled {
+        return Some(previous);
     }
     let focus = super::input::focus(cpu);
     let state = user(cpu);
@@ -3048,14 +3310,14 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         task::start(
             cpu,
             TASK_MISC,
-            vec![MISC_ENABLE, hwnd, enable as u32, was_disabled as u32, 1],
+            vec![MISC_ENABLE, hwnd, enable as u32, previous, 1],
             0,
         )
     } else {
         task::start(
             cpu,
             TASK_MISC,
-            vec![MISC_ENABLE, hwnd, enable as u32, was_disabled as u32, 0],
+            vec![MISC_ENABLE, hwnd, enable as u32, previous, 0],
             0,
         )
     }
@@ -3540,6 +3802,23 @@ pub fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+fn signed_screen_coordinates(cpu: &Cpu) -> bool {
+    current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu)
+}
+
+/// Win98 passes the same signed screen edges to WM_NCCALCSIZE(FALSE)
+/// as GetWindowRect returns during creation. Apply this after adding
+/// the parent's origin, before DefWindowProc calculates the client
+/// area (fixtures/probe-window-position/calc.c).
+fn reported_window_rect(cpu: &Cpu, r: Rect) -> Rect {
+    if signed_screen_coordinates(cpu) {
+        let edge = |v: i32| v as i16 as i32;
+        Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom))
+    } else {
+        r
+    }
+}
+
 /// GetWindowRect(hwnd, rect): its rectangle on the screen. It reads the
 /// window, which only a call or a message moves, and writes the rectangle
 /// (noted as it writes it), so an idle proof goes through it: Warhammer:
@@ -3551,7 +3830,8 @@ pub fn get_window_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let r = user(cpu).screen_rect(args[0]);
+    let screen = user(cpu).screen_rect(args[0]);
+    let r = reported_window_rect(cpu, screen);
     r.write(cpu, args[1]);
     Some(TRUE)
 }
@@ -3566,6 +3846,10 @@ pub fn get_client_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+// On Win98 these two calls use a signed screen origin but keep
+// the full point offset. MapWindowPoints instead narrows each result
+// (fixtures/probe-window-position/calc.c). Wrapping protects the
+// Win98 conversion from i32 overflow, outside the measured cases.
 pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
@@ -3573,7 +3857,15 @@ pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (x, y) = user(cpu).client_origin(args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(cpu, args[1], &[(px + x) as u32, (py + y) as u32]);
+    let (x, y) = if signed_screen_coordinates(cpu) {
+        (
+            px.wrapping_add(x as i16 as i32),
+            py.wrapping_add(y as i16 as i32),
+        )
+    } else {
+        (px + x, py + y)
+    };
+    write_words(cpu, args[1], &[x as u32, y as u32]);
     Some(TRUE)
 }
 
@@ -3584,7 +3876,15 @@ pub fn screen_to_client(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (x, y) = user(cpu).client_origin(args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(cpu, args[1], &[(px - x) as u32, (py - y) as u32]);
+    let (x, y) = if signed_screen_coordinates(cpu) {
+        (
+            px.wrapping_sub(x as i16 as i32),
+            py.wrapping_sub(y as i16 as i32),
+        )
+    } else {
+        (px - x, py - y)
+    };
+    write_words(cpu, args[1], &[x as u32, y as u32]);
     Some(TRUE)
 }
 
@@ -3609,11 +3909,19 @@ pub fn map_window_points(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (fx, fy) = origin(from);
     let (tx, ty) = origin(to);
     let (dx, dy) = (fx - tx, fy - ty);
+    let signed = signed_screen_coordinates(cpu);
+    let map = |p: i32, delta: i32| {
+        if signed {
+            p.wrapping_add(delta) as i16 as u32
+        } else {
+            (p + delta) as u32
+        }
+    };
     for i in 0..count {
         let at = points + 8 * i;
         let px = cpu.bus.guest_read_32(at) as i32;
         let py = cpu.bus.guest_read_32(at + 4) as i32;
-        write_words(cpu, at, &[(px + dx) as u32, (py + dy) as u32]);
+        write_words(cpu, at, &[map(px, dx), map(py, dy)]);
     }
     Some(super::make_long(dx, dy))
 }
@@ -3949,14 +4257,24 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// with ChildWindowFromPoint. A disabled top-level window is the window
 /// there, and gets nothing.
 pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
-    child_at(state, DESKTOP, x, y).unwrap_or(DESKTOP)
+    child_at(state, DESKTOP, x, y, false).unwrap_or(DESKTOP)
+}
+
+/// A queued button event can ask the subclass for WM_NCHITTEST
+/// before delivery. A direct point lookup cannot do that here.
+pub(super) fn button_target(state: &State, x: i32, y: i32) -> u32 {
+    child_at(state, DESKTOP, x, y, true).unwrap_or(DESKTOP)
 }
 
 /// The deepest window at the screen point among `parent`'s children and
 /// theirs, as `window_at` finds it, or None if none of them is there.
-fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
+fn child_at(state: &State, parent: u32, x: i32, y: i32, queued: bool) -> Option<u32> {
     let w = state.window(parent)?;
-    for &child in &w.children {
+    child_at_in(state, &w.children, x, y, queued)
+}
+
+fn child_at_in(state: &State, children: &[u32], x: i32, y: i32, queued: bool) -> Option<u32> {
+    for &child in children {
         let Some(c) = state.window(child) else {
             continue;
         };
@@ -3974,16 +4292,64 @@ fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
         let searched = c.style & (WS_DISABLED | WS_MINIMIZE) == 0;
         if searched
             && state.screen_client(child).contains(x, y)
-            && let Some(found) = child_at(state, child, x, y)
+            && let Some(found) = child_at(state, child, x, y, queued)
         {
             return Some(found);
         }
-        if is_child && super::controls::hit_transparent(state, child) {
+        // A subclass can claim a hit its class would pass on (Flight
+        // Simulator 2002, fixtures/probe-subclass-hit).
+        let transparent = if queued {
+            super::controls::builtin_hit_transparent
+        } else {
+            super::controls::hit_transparent
+        };
+        if is_child && transparent(state, child) {
             continue;
         }
         return Some(child);
     }
     None
+}
+
+/// Find the mouse target behind a transparent window: a top-level
+/// control, or a window that answered WM_NCHITTEST with HTTRANSPARENT.
+/// The search goes on among the window's siblings below it, and for a
+/// child ends at its parent, which holds the point, as Windows 98 SE
+/// asks the windows at a point in z-order, children before their parent
+/// (probe-input-state/routes3.c, "transparent child over sibling":
+/// order=TU; "transparent child, no sibling": order=TP). A window of
+/// another thread ends the search in this thread's queue. A disabled
+/// window blocks the search and is returned to the caller.
+pub(super) fn behind_transparent(
+    state: &State,
+    mut hwnd: u32,
+    tid: u32,
+    x: i32,
+    y: i32,
+    button: bool,
+) -> Option<u32> {
+    loop {
+        let w = state.window(hwnd)?;
+        let parent = if is_child_style(w.style) {
+            w.parent
+        } else {
+            DESKTOP
+        };
+        let siblings = &state.window(parent)?.children;
+        let at = siblings.iter().position(|&w| w == hwnd)?;
+        hwnd = match child_at_in(state, &siblings[at + 1..], x, y, button) {
+            Some(below) => below,
+            None if parent != DESKTOP => parent,
+            None => return None,
+        };
+        let w = state.window(hwnd)?;
+        if w.tid != tid {
+            return None;
+        }
+        if w.style & WS_DISABLED != 0 || !super::controls::builtin_hit_transparent(state, hwnd) {
+            return Some(hwnd);
+        }
+    }
 }
 
 /// WindowFromPoint(x, y).
@@ -4268,7 +4634,7 @@ pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Whether `owner` is `hwnd`'s owner, or its owner's, and so on.
-fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
+pub(super) fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
     let mut h = hwnd;
     // A chain of owners has no loop, but each step is a window more.
     for _ in 0..state.windows.len() {
@@ -4469,6 +4835,47 @@ crate::state_fields!(Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
+    /// click on to its parent when no sibling below it is at the point,
+    /// as Windows 98 SE does (probe-input-state/routes3.c, "transparent
+    /// child, no sibling": order=TP target=P). The search used to look for
+    /// the child among the desktop's children, found nothing, and the
+    /// click was thrown away. A top-level window with nothing below it
+    /// has nothing behind it.
+    #[test]
+    fn the_window_behind_a_transparent_child_is_its_parent() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let state = user(&mut cpu);
+        let tid = 7;
+        let desktop = Window {
+            style: WS_VISIBLE,
+            ..Window::default()
+        };
+        assert_eq!(state.new_window(desktop), Some(DESKTOP));
+        let top = Window {
+            style: WS_VISIBLE,
+            tid,
+            parent: DESKTOP,
+            ..Window::default()
+        };
+        let back = state.new_window(top).expect("a window");
+        let child = Window {
+            style: WS_CHILD | WS_VISIBLE,
+            tid,
+            parent: back,
+            ..Window::default()
+        };
+        let first = state.new_window(child.clone()).expect("a window");
+        // A sibling below it that isn't at the point.
+        let second = state.new_window(child).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![back];
+        state.window_mut(back).unwrap().children = vec![first, second];
+        assert_eq!(behind_transparent(state, first, tid, 5, 5, true), Some(back));
+        assert_eq!(behind_transparent(state, back, tid, 5, 5, true), None);
+        // A parent of another thread ends the search in this queue.
+        assert_eq!(behind_transparent(state, first, tid + 1, 5, 5, true), None);
+    }
 
     /// WS_POPUP with WS_CHILD makes a top-level popup, which clips its
     /// siblings and gets WS_EX_WINDOWEDGE with a caption, as Windows 98

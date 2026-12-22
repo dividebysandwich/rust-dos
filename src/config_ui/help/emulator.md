@@ -374,7 +374,7 @@ as Jazz Jackrabbit) get their memory the modern way. Leave it **on**.
 If a protected-mode game crashes at start, turning it **off** is worth a
 try: those games then run as on plain DOS.
 
-# Built-in Windows {#win32}
+# Built-in Windows {#builtin-windows}
 
 Runs Windows 3.1, 95 and 98 programs without a Windows to install: type
 a Windows program's name at the DOS prompt, as for a DOS program, and it
@@ -391,7 +391,37 @@ from a disk image instead.
 
 A change takes effect at the DOS prompt.
 
-# Windows color depth {#win32-depth}
+# Windows version {#windows-version}
+
+The version of Windows the built-in Windows says it is: **95** (the
+default), **98** or **98 SE**. Most games and setups were tested under
+**98 SE**. Under 95 a program that needs a function Windows 98 added
+doesn't start, and its message names this setting. Set it in the
+game's profile to keep it for that game. A change takes effect for the
+next Windows program that starts when none runs.
+
+# Windows language {#windows-locale}
+
+The language edition of Windows 98 the built-in Windows is, by its
+locale: **en-US English (United States)** is the default. A program
+made for another language's Windows, such as a Russian or a Japanese
+game, needs that language here to show its text: its letters are read
+in that language's code page, and the dates, numbers and sorting
+follow it. The keyboard still types the US layout's characters. Set it
+in the game's profile to keep it for that game. A change takes effect
+for the next Windows program that starts when none runs.
+
+# Windows resolution {#windows-resolution}
+
+The size of the built-in Windows' desktop, as Display Properties sets
+it on Windows. **auto** is 800x600. A game whose window is bigger
+than the desktop shows only its top left part: pick a bigger size. A
+game that fills the screen only in a 640x480 window shows inside a
+black border at 800x600: pick **640x480**. Set it in the game's profile
+to keep it for that game. A change takes effect for the next Windows
+program that starts when none runs.
+
+# Windows color depth {#windows-color-depth}
 
 The depth of the built-in Windows' desktop. **auto** is the display
 card's own, True Color on most. A game that says it needs 256 colors,
@@ -408,7 +438,7 @@ picked there shows here and lasts for the run, until you change it
 here or a game's profile sets a depth of its own. Save to keep it,
 for the game that runs if one does.
 
-# Show what a setup installed {#win32-setup-list}
+# Open games after setup {#open-games-after-setup}
 
 After a Windows setup typed at the DOS prompt makes shortcuts, the
 settings window opens at them on the Games page, under *Installed in
@@ -515,6 +545,33 @@ Switch while the game runs: keys in its menus, the joystick in play.
 While the gamepad is keys, the right stick moves the mouse, and **L2**
 and **R2** are its right and left buttons in place of Tab and Backspace.
 
+# Map the gamepad's buttons {#pad-buttons}
+
+What each of the pad's buttons, sticks and triggers presses in a game:
+its profile's `[gamepad]` lines. This opens on the game playing; **P** on
+the Games page opens on any game. With no game profile playing, it makes
+one first, as *+ New game* does.
+
+The face buttons go by where they are: **B** the bottom one, **A** the
+right, **X** the top and **Y** the left, whatever letters your pad has
+there. Below the inputs are the action wheel's items, which show around
+the picture while a button bound to the wheel is held.
+
+- **Enter**, then up to four keys on the keyboard, binds the row to them
+  (pressed together). **Enter** ends, **Esc** cancels.
+- **L** lists the rest: mouse moves and buttons, the joystick, the action
+  wheel and every key by name. **Enter** binds the row to one, **Right**
+  adds one. With the pad, **A** opens this list.
+- **W** types what the button does, **Del** clears the row and **R** takes
+  the mapping back to what the profile has.
+- Opened from the keyboard, pressing a button on the pad finds its row;
+  **F** turns that off, so the pad moves through the list.
+- **F2** saves it into the profile, keeping the file's other lines. The
+  game playing uses it at once.
+
+In the libretro core, RetroArch's Controls menu decides which of your
+pad's buttons is which RetroPad button; this maps those to the PC.
+
 # Keyboard layout {#keyboard-layout}
 
 The keyboard layout DOS types in. **auto** takes your computer's layout.
@@ -605,23 +662,56 @@ programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
 
+A configuration can also list the only fixes it allows, as
+`game_fixes=name,name`, or allow none with `game_fixes=none`. This then
+shows **only listed** or **none**, until you pick **on** or **off**,
+which replaces the list.
+
+# Known-good notice {#known-good-notice}
+
+A game can come with a metadata file that says someone validated that
+it runs well with the configuration it comes with. When this is **on**
+(the default), a notice says so for a moment as such a game starts,
+with the configuration's revision and author. If the configuration
+was changed since, a warning names the first setting that differs
+instead, and the Games page can restore them. Turn it **off** to start
+games without the notice or the warning.
+
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 
 When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**
 (rewind's key, if the hotkeys changed it) to go back in time, for
-instance right before you fell into that pit.
+instance right before you fell into that pit. It goes back slowly at
+first and faster the longer you hold it. Let go and the game waits
+there: press Alt+F11 or **Left** (the arrow key, or Left on a gamepad)
+to step back one state, **Right** to step forward one, up to where you
+started, or any other key, mouse button or gamepad button to play on.
+Hold Alt+F11 again to go further back quickly.
 
 # Rewind memory {#rewind-memory}
 
 How much memory rewind may take. More memory rewinds further back. The
-default **256 MB** is plenty for most games.
+default **256 MB** is plenty for most games. A Windows game with a 3D
+card can need more than one state takes: rewind then says so when it is
+turned on, and keeps no states until this is raised.
+
+# Rewind interval {#rewind-interval}
+
+How much of the game passes between the states rewind keeps (**2 s** by
+default). Taking a state is a short pause for the emulator, longer the
+more memory the machine has. If a large game stutters every moment with
+rewind on, a longer interval makes the pauses rarer, and rewind goes
+back in longer steps.
 
 # Capture folder {#capture-dir}
 

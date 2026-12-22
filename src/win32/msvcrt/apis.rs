@@ -545,7 +545,7 @@ pub static APIS: &[Api] = &[
     cdecl("_kbhit", 314, 0, io::kbhit),
     cdecl("_getch", 248, 0, stdio::getchar),
     cdecl("?terminate@@YAXXZ", 46, 0, startup::terminate),
-    // UCRT's, for ucrtbase.dll's imports (the win32_dlls setting).
+    // UCRT's, for ucrtbase.dll's imports (the windows_dll_folder setting).
     cdecl("__acrt_iob_func", 767, 1, stdio::acrt_iob_func),
     cdecl("__stdio_common_vsprintf", 768, 7, stdio::stdio_common_vsprintf),
     cdecl("__stdio_common_vswprintf", 769, 7, stdio::stdio_common_vswprintf),
@@ -750,4 +750,27 @@ pub static APIS: &[Api] = &[
     thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
     // Drives: _getdiskfree (io.rs).
     cdecl("_getdiskfree", 252, 2, io::getdiskfree),
+    // The stack check of code built with /GZ (startup.rs).
+    Api {
+        name: "_chkesp",
+        ordinal: 176,
+        args: 0,
+        conv: Conv::Code(startup::CHKESP),
+        handler: stubs::never_a_trap,
+    },
+    cdecl("isleadbyte", 630, 1, string::isleadbyte),
+    // The deleting destructors of the standard streams' classes, which
+    // their vtables hold (iostream.rs), for MSVCIRT.DLL's forwarders.
+    thiscall(
+        "??_Eistream_withassign@@UAEPAXI@Z",
+        816,
+        1,
+        iostream::istream_withassign_delete,
+    ),
+    thiscall(
+        "??_Eostream_withassign@@UAEPAXI@Z",
+        817,
+        1,
+        iostream::ostream_withassign_delete,
+    ),
 ];

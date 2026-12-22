@@ -4,8 +4,8 @@
 //! PALETTEINDEX colors and DIB_PAL_COLORS tables are: realizing one
 //! changes nothing on the screen.
 //!
-//! On a desktop of 256 colours (`win32_depth=8`), and in an 8-bit mode
-//! DirectDraw set, the screen's pixels are indices into the system
+//! On a desktop of 256 colours (`windows_color_depth=8`), and in an 8-bit
+//! mode DirectDraw set, the screen's pixels are indices into the system
 //! palette, which the DAC holds, as with a palette display driver of
 //! Windows 3.1 and 95. Its 20 static colors are at its ends (2 with
 //! SYSPAL_NOSTATIC), and realizing a logical palette maps each of its
@@ -378,6 +378,29 @@ impl DeviceMap {
         }
     }
 
+    /// PALETTEINDEX(`i`) as drawn: on the screen with the palette in the
+    /// background (`on_screen`), where its entry shows another color, the
+    /// nearest of the colors shown. Windows 95 OSR2.5 and 98 SE draw so
+    /// in a window with PALETTEINDEX and PALETTERGB brushes and pens when
+    /// a palette in front has taken every free entry, and SetPixel there
+    /// puts the entry (fixtures/probe-enh-metafile, EMF16.EXE, "four
+    /// colours in the background"). A PC_EXPLICIT entry draws the
+    /// system palette's entry it names: its `logical` color is that
+    /// index, not a color to look for. That is main's behaviour, which
+    /// no probe or document here shows for 98 SE (#4792).
+    pub fn index_drawn(&self, i: usize) -> u32 {
+        match self.map.len() {
+            0 => 0,
+            n => {
+                let k = i % n;
+                if self.explicit.get(k) == Some(&true) {
+                    return self.map[k] as u32;
+                }
+                self.through_screen(self.logical[k], self.map[k], self.logical[k])
+            }
+        }
+    }
+
     /// An RGB color, as pens, brushes and text draw it: the nearest
     /// static color.
     pub fn solid(&self, color: u32) -> u32 {
@@ -398,12 +421,13 @@ impl DeviceMap {
         Some(dither_levels(color).iter().map(|&l| self.solid(rgb(l))).collect())
     }
 
-    /// PALETTERGB: the logical palette's nearest entry.
+    /// PALETTERGB: the logical palette's nearest entry, as drawn
+    /// (`index_drawn`; "PALETTERGB brushes").
     pub fn palette_rgb(&self, color: u32) -> u32 {
         if self.logical.is_empty() {
             return self.solid(color);
         }
-        self.index(super::surface::nearest(&self.logical, color) as usize)
+        self.index_drawn(super::surface::nearest(&self.logical, color) as usize)
     }
 
     /// A DIB's or bitmap's color `color` in a blit: the nearest of the
@@ -1242,12 +1266,14 @@ pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// RealizePalette for the system's own drawing, which runs outside any
 /// call of the program's (as MCIAVI's drawing runs in a thread of its
-/// own): the top-level windows get WM_PALETTECHANGED in their queues.
+/// own) or can't call into it (an enhanced metafile's REALIZEPALETTE
+/// record, emf.rs): the top-level windows get WM_PALETTECHANGED in their
+/// queues. The printer leaves the system palette as it is.
 pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
         return;
     };
-    if !palette_device(cpu) {
+    if !palette_device(cpu) || super::print::is_printer_dc(cpu, hdc) {
         return;
     }
     let (changed, primary) = realize(cpu, hdc);
@@ -1514,6 +1540,51 @@ mod tests {
         let front = realize_colors(cpu, hdc, &b, true);
         assert_eq!(front, back);
         assert_eq!(system_colors(cpu)[10], b_color(0));
+    }
+
+    /// On the screen, PALETTEINDEX of a palette in the background whose
+    /// entry shows another palette's color draws the nearest color
+    /// shown, and one that shows its own color that entry: with A
+    /// holding every free entry, B's F0F0F0 draws the static FFFBF0 at
+    /// 246, and its red, a static color, entry 249 (EMF16.EXE, "four
+    /// colours in the background").
+    #[test]
+    fn palette_index_in_the_background_draws_the_nearest_color_shown() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let hpal = add(cpu, palette_of(&[0xF0_F0F0, 0x00_00FF]));
+        select(cpu, hdc, hpal);
+        realize(cpu, hdc);
+        let map = DeviceMap::new(cpu, hpal);
+        assert_eq!(map.index_drawn(0), map.index(0), "before on_screen");
+        let map = map.on_screen(cpu);
+        assert_eq!(system_colors(cpu)[246], 0xF0_FBFF);
+        assert_eq!(map.index_drawn(0), 246);
+        assert_eq!(system_colors(cpu)[249], 0x00_00FF);
+        assert_eq!(map.index_drawn(1), 249);
+    }
+
+    /// PALETTEINDEX of a PC_EXPLICIT entry of a palette in the
+    /// background draws the system palette's entry it names, as it does
+    /// in the foreground, not the color nearest RGB(index, 0, 0).
+    #[test]
+    fn palette_index_of_an_explicit_entry_in_the_background_draws_its_entry() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let explicit = entry_of(100 | (PC_EXPLICIT as u32) << 24);
+        let palette = Palette {
+            entries: vec![entry_of(0xF0_F0F0), explicit],
+            mapping: Vec::new(),
+            ..Palette::default()
+        };
+        let hpal = add(cpu, Kind::Palette { palette });
+        select(cpu, hdc, hpal);
+        realize(cpu, hdc);
+        let map = DeviceMap::new(cpu, hpal).on_screen(cpu);
+        assert_eq!(system_colors(cpu)[100], a_color(90));
+        assert_eq!(map.index_drawn(1), 100);
     }
 
     /// An entry of a color the system palette has takes that entry, in

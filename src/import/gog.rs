@@ -530,7 +530,7 @@ mod tests {
     use std::fs;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = PathBuf::from("target/test_import_gog").join(name);
+        let dir = crate::test_dir::path("import_gog").join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         // As `games::import` gives the folder.

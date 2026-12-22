@@ -11,6 +11,7 @@ mod extract;
 pub mod installed;
 mod fileop;
 mod folder;
+pub(in crate::win32) use folder::pretty;
 mod folders;
 mod il;
 mod info;
@@ -387,6 +388,12 @@ fn as_shell<R>(cpu: &mut Cpu, work: impl FnOnce(&mut Cpu) -> R) -> R {
 /// folder that isn't on disk or isn't known (folders.rs).
 pub fn special_folder_path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     folders::path(cpu, csidl)
+}
+
+/// The path of the special folder `csidl` as `special_folder_path` gives
+/// it, without making anything (folders.rs).
+pub fn found_folder_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    folders::found_path(cpu, csidl)
 }
 
 /// Make the directory `path` and those it is in, where they aren't

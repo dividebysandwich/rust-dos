@@ -551,6 +551,68 @@ fn start_in(
     c.com(a, l, DD, DD_SET_DISPLAY_MODE, args)
 }
 
+// The Trio64 run in fixtures/probe-d3d-surface-device shows
+// E_NOINTERFACE rather than E_OUTOFMEMORY on the primary adapter.
+#[test]
+fn a_surface_on_an_adapter_without_a_hal_clears_the_failed_query() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    put32(&mut d, DEVICE1, 1);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        finish(a, l)
+    });
+    // The Voodoo2 is an add-on. DirectDrawCreate here asks for
+    // the primary display, which has no HAL.
+    let mut cpu = machine_with("surface_no_hal", Some(Board::Voodoo2), exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 6)[4..], &[0, 0x8000_4002]);
+    assert_eq!(peek(&cpu, data + DEVICE1), 0);
+}
+
+// On Windows 98 SE the HAL device queried on Surface1 shares its
+// count and cannot be upgraded to Device2 (#4465). See
+// fixtures/probe-d3d-surface-device.
+#[test]
+fn a_surface_device_counts_on_the_surface_and_refuses_device2() {
+    const IID_DEVICE2: u32 = 0x190;
+    let mut d = data();
+    put32(&mut d, DEVICE, 1);
+    guid(
+        &mut d,
+        IID_DEVICE2,
+        0x9328_1501,
+        0x8CF8,
+        0x11D0,
+        [0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05, 0x41, 0x29],
+    );
+    target_desc(&mut d, DESC, 108, 64, 64);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_DEVICE2), Arg::At(DEVICE)];
+        c.com(a, l, DEVICE1, QUERY_INTERFACE, &args)?;
+        c.com(a, l, DEVICE1, 1, &[])?;
+        c.com(a, l, TARGET, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("surface_device", exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 11)[4..], &[0, 0, 0x8007_0057, 3, 2, 1, 0]);
+    assert_eq!(peek(&cpu, data + DEVICE), 0);
+}
+
 /// Direct3D 7: a device on a 64x64 surface, three vertices with normals
 /// put through the transform and a directional light by
 /// ProcessVertices into a buffer of screen vertices, which DrawPrimitiveVB
@@ -1232,6 +1294,8 @@ const DEV3_BEGIN_SCENE: u32 = 9;
 const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
+const DEV3_SET_TRANSFORM: u32 = 25;
+const DEV3_MULTIPLY_TRANSFORM: u32 = 27;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
 const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
@@ -1336,9 +1400,10 @@ enum Step {
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
     Prims(u32, Vec<Tl>),
-    /// A method of the device (Direct3D 7) with numbers for arguments
-    /// and, after them, a pointer to words if there are any:
-    /// SetTransform, SetLight, SetMaterial, LightEnable.
+    /// A method of the device, by its place in the interface that the
+    /// scene draws through, with numbers for arguments and, after them,
+    /// a pointer to words if there are any: SetTransform, SetLight,
+    /// SetMaterial, LightEnable.
     Call(u32, Vec<u32>, Vec<u32>),
     /// DrawPrimitive of a triangle list of vertices that aren't
     /// transformed, laid out as the FVF: the words of all of them, and
@@ -4417,6 +4482,111 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
     assert_rgb(&p, 32, 48, [128, 255, 128], 12);
 }
 
+/// Table fog, linear from 0 to 1000, on two quads at depth 0.5 whose
+/// vertices have a w of 1 and of 500: by w it leaves the first white and
+/// fogs the second half green, by depth it leaves both white. Before
+/// Direct3D 7, a device goes by w until a program sets the projection,
+/// and then the matrix says: an identity means depth. From Direct3D 7 on
+/// the first matrix, an identity, counts already. Microsoft's reference
+/// rasterizer does this on Windows 98 SE
+/// (`fixtures/probe-d3d-table-fog/`). Panzer Commander sets no
+/// projection and draws its fog through IDirect3DDevice2 (#4403).
+/// MultiplyTransform doesn't set one, or change the one that fog goes by.
+#[test]
+fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
+    let at_w = |x: f32, w: f32| {
+        quad(x, 0.0, x + 32.0, 64.0, 0.5, WHITE)
+            .into_iter()
+            .map(|v| Tl { rhw: 1.0 / w, ..v })
+            .collect()
+    };
+    let set = |method: u32, transform: u32, w: [f32; 4]| {
+        let mut m = [0f32; 16];
+        (m[0], m[5], m[10]) = (1.0, 1.0, 1.0);
+        for i in 0..4 {
+            m[4 * i + 3] = w[i];
+        }
+        Step::Call(method, vec![transform], m.map(f32::to_bits).to_vec())
+    };
+    // The projection, multiplied by the matrix.
+    let (world, projection, multiplied) = (1, 3, 103);
+    let (affine, perspective) = ([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]);
+    let cases = [
+        ("fog6_none", Api::D3D6, vec![], true),
+        ("fog6_world", Api::D3D6, vec![(world, affine)], true),
+        (
+            "fog6_identity",
+            Api::D3D6,
+            vec![(projection, affine)],
+            false,
+        ),
+        (
+            "fog6_perspective",
+            Api::D3D6,
+            vec![(projection, perspective)],
+            true,
+        ),
+        // A matrix set after the first one counts too.
+        (
+            "fog6_identity_then_perspective",
+            Api::D3D6,
+            vec![(projection, affine), (projection, perspective)],
+            true,
+        ),
+        (
+            "fog6_multiplied",
+            Api::D3D6,
+            vec![(multiplied, affine)],
+            true,
+        ),
+        (
+            "fog6_identity_then_multiplied",
+            Api::D3D6,
+            vec![(projection, affine), (multiplied, perspective)],
+            false,
+        ),
+        ("fog7_none", Api::D3D7, vec![], false),
+        (
+            "fog7_perspective",
+            Api::D3D7,
+            vec![(projection, perspective)],
+            true,
+        ),
+    ];
+    for (test, api, transforms, by_w) in cases {
+        let method = match api {
+            Api::D3D6 => DEV3_SET_TRANSFORM,
+            _ => DEV7_SET_TRANSFORM,
+        };
+        let mut steps: Vec<Step> = transforms
+            .into_iter()
+            .map(|(t, w)| match t == multiplied {
+                true => set(DEV3_MULTIPLY_TRANSFORM, projection, w),
+                false => set(method, t, w),
+            })
+            .collect();
+        steps.extend([
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0x00_FF00),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0f32.to_bits()),
+            Step::State(RS_FOGEND, 1000f32.to_bits()),
+            Step::Draw(at_w(0.0, 1.0)),
+            Step::Draw(at_w(32.0, 500.0)),
+        ]);
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let p = draw_scene_toadforce(test, &scene);
+        let far = if by_w { 128 } else { 255 };
+        for (x, want, tolerance) in [(16, [255, 255, 255], 0), (48, [far, 255, far], 12)] {
+            let got = rgb(&p, x, 32);
+            assert!(near(got, want, tolerance), "{test}: ({x}, 32) is {got:?}");
+        }
+    }
+}
+
 /// The render target's pixels after `scene` on a ToadForce, with the
 /// HAL's binds: all of them, and those that found the card's state
 /// right already (`hal::toadforce::bind`). A debug build binds again
@@ -4697,6 +4867,34 @@ fn a_toadforce_lights_vertices_with_the_devices_lights_and_material() {
     assert_eq!(p[5 * 64 + 5], 0xFF_8040);
     assert_eq!(p[5 * 64 + 40], 0xCC_6633);
     assert_eq!(p[40 * 64 + 40], 0);
+}
+
+/// Direct3D 6 lights a vertex that has a normal only while
+/// D3DLIGHTSTATE_MATERIAL names a material. A new device has none: its
+/// vertices keep their diffuse colour, and one without a colour is
+/// white, as on Windows 98 SE's DirectX 6.1
+/// (fixtures/probe-d3d-null-material). Lit with an empty material, they
+/// were black, and Earthworm Jim 3D's rooms with them.
+#[test]
+fn direct3d6_lights_nothing_without_a_material() {
+    let fvf = D3DFVF_XYZ | D3DFVF_NORMAL;
+    let normal = Some([0.0, 0.0, -1.0]);
+    let top_left = [[-1.0, 1.0, 0.5], [0.0, 1.0, 0.5], [-1.0, 0.0, 0.5]];
+    let top_right = [[0.0, 1.0, 0.5], [1.0, 1.0, 0.5], [0.0, 0.0, 0.5]];
+    let green = world_triangle(top_left, normal, Some(GREEN));
+    let scene = Scene {
+        api: Api::D3D6,
+        clear: BLUE,
+        ..toadforce_scene(vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::World(fvf | D3DFVF_DIFFUSE, green, 3),
+            Step::World(fvf, world_triangle(top_right, normal, None), 3),
+        ])
+    };
+    let p = draw_scene("d3d6_no_material", &scene);
+    assert_eq!(p[5 * 64 + 5], 0x07E0, "a vertex's own colour");
+    assert_eq!(p[5 * 64 + 40], 0xFFFF, "white without one");
+    assert_eq!(p[40 * 64 + 40], 0x001F, "the clear's blue");
 }
 
 /// A spot light behind a camera that looks the other way round, at a
@@ -5991,4 +6189,174 @@ fn the_rgb_device_biases_depth() {
     let p = draw_rgb_scene("rgb_zbias", scene, 0);
     assert_rgb(&p, 16, 30, [255, 0, 0], 0);
     assert_rgb(&p, 48, 30, [0, 255, 0], 0);
+}
+
+const ROOT2: u32 = 0x44;
+const WRAPPER: u32 = 0x48;
+const VIEW1: u32 = 0x50;
+const IID_VIEW1: u32 = 0x1a0;
+
+fn retained_program(
+    calls: impl FnOnce(&mut CodeAssembler, &Layout, &mut Calls) -> Result<(), IcedError>,
+) -> (Vec<u8>, u32) {
+    const ROOT: u32 = 0x40;
+    const IID_ROOT2: u32 = 0x190;
+    let mut d = data();
+    guid(
+        &mut d,
+        IID_ROOT2,
+        0x4516_ecc8,
+        0x8f20,
+        0x11d0,
+        [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+    );
+    guid(
+        &mut d,
+        IID_VIEW1,
+        0xe9e1_9280,
+        0x6e05,
+        0x11cf,
+        [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+    );
+    rgb_guid(&mut d, CARD_GUID);
+    target_desc(&mut d, DESC, 108, 160, 80);
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+    put32(&mut d, DESC + 0x68, caps);
+    let imports = [USER32, DDRAW, ("D3DRM.DLL", &["Direct3DRMCreate"][..])];
+    program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        c.api(a, l, 3, &[Arg::At(ROOT)])?;
+        let args = [Arg::At(IID_ROOT2), Arg::At(ROOT2)];
+        c.com(a, l, ROOT, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+        let args = [Arg::Val(D3D), Arg::Val(DEVICE), Arg::At(WRAPPER)];
+        c.com(a, l, ROOT2, 16, &args)?;
+        calls(a, l, &mut c)?;
+        finish(a, l)
+    })
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-device. The wrapper keeps the
+// immediate device alive after the caller releases its own reference.
+#[test]
+fn retained_device_keeps_the_immediate_device_and_reports_target_size() {
+    const RETURNED: u32 = 0x4c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, DEVICE, 2, &[])?;
+        c.com(a, l, WRAPPER, 27, &[])?;
+        c.com(a, l, WRAPPER, 26, &[])?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(RETURNED)])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        Ok(())
+    });
+    let mut cpu = machine("retained_device", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 16);
+    assert_eq!(&r[1..10], &[0; 9], "{r:X?}");
+    assert_eq!(&r[10..], &[2, 160, 80, 0, 0, 0]);
+    assert_eq!(peek(&cpu, base + DEVICE), peek(&cpu, base + RETURNED));
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-quality. A second view sees
+// the same settings, even after the first view is released.
+#[test]
+fn retained_quality_survives_a_restore_and_a_failed_shade_change() {
+    use rust_dos::exec::{ExecHook, StopReason};
+    use rust_dos::savestate::machine as snapshot;
+
+    const MARKER: u32 = 0x514c_5459;
+    struct BeforeRead;
+    impl ExecHook for BeforeRead {
+        fn before_exec(&mut self, cpu: &Cpu, _: usize, _: &[u8]) -> bool {
+            cpu.edi() == MARKER
+        }
+    }
+
+    let (exe, base) = retained_program(|a, l, c| {
+        let args = [Arg::At(IID_VIEW1), Arg::At(VIEW1)];
+        c.com(a, l, WRAPPER, QUERY_INTERFACE, &args)?;
+        for getter in [24, 25, 30, 32] {
+            c.com(a, l, VIEW1, getter, &[])?;
+        }
+        for (setter, value) in [(21, 0x89), (20, 64), (19, 2), (22, 1)] {
+            c.com(a, l, WRAPPER, setter, &[Arg::I(value)])?;
+        }
+        c.com(a, l, WRAPPER, 2, &[])?;
+        a.mov(edi, MARKER)?;
+        a.xor(edi, edi)?;
+        c.com(a, l, VIEW1, 20, &[Arg::I(63)])?;
+        for getter in [24, 25, 30, 32] {
+            c.com(a, l, VIEW1, getter, &[])?;
+        }
+        c.com(a, l, VIEW1, 22, &[Arg::I(6)])?;
+        c.com(a, l, VIEW1, 32, &[])?;
+        c.com(a, l, VIEW1, 2, &[])
+    });
+    let mut cpu = machine("retained_quality", exe);
+    let mut restored = false;
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if matches!(run_batch(&mut cpu, &mut BeforeRead, true), StopReason::Paused) {
+            let bytes = snapshot::save(&cpu);
+            snapshot::load(&mut cpu, &bytes).unwrap();
+            restored = true;
+            break;
+        }
+    }
+    assert!(restored, "the setter sequence did not finish");
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 28);
+    assert_eq!(&r[1..11], &[0; 10], "{r:X?}");
+    assert_eq!(&r[11..15], &[1, 32, 0x88, 0]);
+    assert_eq!(&r[15..20], &[0, 0, 0, 0, 1]);
+    assert_eq!(&r[20..25], &[0x8876_0316, 2, 64, 0x89, 1]);
+    assert_eq!(&r[25..], &[0x8876_0316, 6, 0]);
+}
+
+// fixtures/probe-d3drm-viewport: Windows 98 SE keeps the camera
+// alive, yet returns a null device after its final release.
+#[test]
+fn retained_viewport_owns_camera_but_not_device() {
+    const CAMERA: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const RETURNED: u32 = 0x5c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        let args = [
+            Arg::Val(WRAPPER),
+            Arg::Val(CAMERA),
+            Arg::I(4),
+            Arg::I(8),
+            Arg::I(80),
+            Arg::I(40),
+            Arg::At(PORT),
+        ];
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, CAMERA, 2, &[])?;
+        for slot in [30, 31, 32, 33] {
+            c.com(a, l, PORT, slot, &[])?;
+        }
+        c.com(a, l, PORT, 25, &[Arg::At(RETURNED)])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, PORT, 26, &[Arg::At(RETURNED)])?;
+        c.com(a, l, PORT, 7, &[])?;
+        c.com(a, l, PORT, 6, &[Arg::I(0xfedc_ba98)])?;
+        c.com(a, l, PORT, 7, &[])?;
+        c.com(a, l, PORT, 2, &[])
+    });
+    let mut cpu = machine("retained_viewport", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 25);
+    assert_eq!(&r[1..12], &[0; 11], "{r:X?}");
+    assert_eq!(&r[12..21], &[1, 4, 8, 80, 40, 0, 1, 0, 0]);
+    assert_eq!(&r[21..], &[0, 0, 0xfedc_ba98, 0]);
+    assert_eq!(peek(&cpu, base + RETURNED), 0);
 }

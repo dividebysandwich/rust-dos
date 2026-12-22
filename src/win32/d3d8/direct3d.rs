@@ -2,12 +2,15 @@
 //! adapter, its modes and formats and the HAL device's caps, and makes
 //! devices. There is one adapter, and its only device type is the HAL.
 //!
-//! Render targets and back buffers are 565, X8R8G8B8 or A8R8G8B8 (on a
-//! Voodoo the 32-bit ones are drawn through 16-bit shadows), textures
-//! the formats the card samples (`resource::card_texture`), and depth
-//! buffers D16, D16 lockable or D24X8 (on a Voodoo through a 16-bit
-//! shadow), and D24S8 on a ToadForce. The display modes are the
-//! adapter's of 16 and 32 bits a pixel.
+//! Render targets and full-screen back buffers are 565 on a Voodoo, and
+//! 565, X8R8G8B8 or A8R8G8B8 on a ToadForce (`resource::target_format`);
+//! a windowed device's render targets take 565, X8R8G8B8 and A8R8G8B8
+//! on every card (`resource::device_target`), textures the formats the
+//! card samples (`resource::card_texture`), and depth buffers D16, D16
+//! lockable or D24X8 (on a Voodoo through a 16-bit shadow), and D24S8
+//! on a ToadForce. The display modes are the
+//! adapter's of 16 and 32 bits a pixel, and only the 16-bit ones on a
+//! Voodoo.
 
 use super::device::{self, DEVTYPE_HAL, DEVTYPE_REF};
 use super::resource::{
@@ -71,11 +74,16 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size.
+/// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size,
+/// or only those of 16 bits on a Voodoo, whose full-screen back buffers
+/// are all 565.
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 lists only R5G6B5 modes
+/// (`fixtures/probe-d3d8-rt-texture`).
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    let wide = resource::target_format(cpu, FMT_X8R8G8B8);
     super::super::ddraw::display::modes(cpu)
         .into_iter()
-        .filter(|m| m.2 == 16 || m.2 == 32)
+        .filter(|m| m.2 == 16 || (wide && m.2 == 32))
         .collect()
 }
 
@@ -132,6 +140,15 @@ pub fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32
     }
 }
 
+/// The bits a pixel of `format` as the adapter format of a check: none
+/// for X8R8G8B8 on a Voodoo, to which Windows 98 SE's D3D8.DLL on a
+/// Voodoo3 answers D3DERR_NOTAVAILABLE in CheckDeviceType,
+/// CheckDeviceFormat and CheckDepthStencilMatch
+/// (`fixtures/probe-d3d8-rt-texture`).
+fn adapter_bits(cpu: &Cpu, format: u32) -> Option<u32> {
+    display_bits(format).filter(|_| resource::target_format(cpu, format))
+}
+
 /// A display mode's format's bits a pixel.
 pub fn display_bits(format: u32) -> Option<u32> {
     match format {
@@ -149,10 +166,15 @@ pub fn check_device_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
-    let Some(bits) = display_bits(display) else {
+    let Some(bits) = adapter_bits(cpu, display) else {
         return Some(D3DERR_NOTAVAILABLE);
     };
-    if !resource::target_format(back) {
+    let back_ok = if windowed != 0 {
+        resource::window_format(back)
+    } else {
+        resource::target_format(cpu, back)
+    };
+    if !back_ok {
         return Some(D3DERR_NOTAVAILABLE);
     }
     let back_bits = if back == FMT_R5G6B5 { 16 } else { 32 };
@@ -176,7 +198,7 @@ pub fn check_device_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
-    if display_bits(display).is_none() {
+    if adapter_bits(cpu, display).is_none() {
         return Some(D3DERR_NOTAVAILABLE);
     }
     let cube = rtype == RTYPE_CUBETEXTURE && resource::card_cube(cpu);
@@ -184,7 +206,7 @@ pub fn check_device_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let ok = if usage & USAGE_DEPTHSTENCIL != 0 {
         rtype == RTYPE_SURFACE && resource::card_depth(cpu, format)
     } else if usage & USAGE_RENDERTARGET != 0 {
-        surface_or_texture && resource::target_format(format)
+        surface_or_texture && resource::target_format(cpu, format)
     } else {
         let texture = resource::card_texture(cpu, format);
         let surface = texture || matches!(format, FMT_X8R8G8B8 | FMT_A8R8G8B8);
@@ -214,15 +236,27 @@ pub fn check_multi_sample_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// CheckDepthStencilMatch(this, adapter, type, adapter format, render
-/// target format, depth format): any depth buffer goes with any target.
+/// target format, depth format): a depth buffer the card has goes with
+/// a target of the formats a windowed back buffer takes
+/// (`resource::window_format`). A Voodoo3 matches D16 with an X8R8G8B8
+/// target too, although it renders into none, and answers
+/// D3DERR_INVALIDCALL for D24X8 and for an A8R8G8B8 target
+/// (`fixtures/probe-d3d8-rt-texture`).
 pub fn check_depth_stencil_match(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, adapter, devtype, _, target, depth] = args[..] else {
+    let [this, adapter, devtype, display, target, depth] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
+    if adapter_bits(cpu, display).is_none() {
+        return Some(D3DERR_NOTAVAILABLE);
+    }
+    let voodoo = super::caps::card(cpu) == Some(super::super::ddraw::d3d::hal::Kind::Voodoo);
+    if voodoo && (depth == resource::FMT_D24X8 || target == FMT_A8R8G8B8) {
+        return Some(D3DERR_INVALIDCALL);
+    }
     Some(
-        if resource::target_format(target) && resource::card_depth(cpu, depth) {
+        if resource::window_format(target) && resource::card_depth(cpu, depth) {
             D3D_OK
         } else {
             D3DERR_NOTAVAILABLE

@@ -98,8 +98,8 @@ at `menu`+3 s, the map at `menu`+6 s, the ship in the harbour at
 ### On the ToadForce
 
 The `toadforce` setup of `harbour.plan.json` runs the scene on the
-ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with
-the ToadForce for the Voodoo3 and a 16-bit desktop (`win32_depth=16`),
+ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with the
+ToadForce for the Voodoo3 and a 16-bit desktop (`windows_color_depth=16`),
 the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
 doesn't reach #940's change: the HAL makes no copy and writes no palette
 there, and the two runs give the same results.

@@ -3482,6 +3482,245 @@ fn the_instructions_before_a_deadline_a_block_doesnt_fit_get_no_blocks_of_their_
 }
 
 #[test]
+fn a_block_that_starts_inside_another_stops_where_the_next_block_starts() {
+    // A loop of 41 instructions, 3000 times, in batches of 997: each batch
+    // ends, and the next starts, at another place in the loop, as a timer
+    // event or a thread switch leaves a game's code (#3912). Each place
+    // gets a block, and without a stop each of those translated the rest
+    // of the loop again: about 41 * 41 / 2 instructions in all. A block
+    // that starts inside another stops where the next block starts, so
+    // the blocks share the loop out between them.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut top = a.create_label();
+            a.mov(ecx, 3000u32)?;
+            a.set_label(&mut top)?;
+            for k in 0..39u32 {
+                a.add(eax, k)?;
+            }
+            a.dec(ecx)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {}).unwrap();
+    assert!(halted(&a.cpu));
+    let stats = b.cpu.dynrec.stats();
+    if AVAILABLE {
+        assert!(stats.live_blocks > 20, "too few starts inside the loop: {:?}", stats);
+        assert!(stats.instructions < 200, "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_loop_that_the_block_before_it_runs_into_runs_in_one_block() {
+    // Ten instructions lead into a loop of 60, so the block from the
+    // first ends after 54 of the loop's (`MAX_BLOCK`, 64), and the next
+    // block has the other 6. The loop's start is inside the first block,
+    // but the loop's own block holds all 60: stopped where the next
+    // block starts, after 54, it would leave its block every time round.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut top = a.create_label();
+                a.mov(ecx, 10u32)?;
+                for k in 0..9u32 {
+                    a.add(ebx, k)?;
+                }
+                a.set_label(&mut top)?;
+                for k in 0..58u32 {
+                    a.add(eax, k)?;
+                }
+                a.dec(ecx)?;
+                a.jnz(top)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    // The blocks that getting to CODE takes.
+    let (mut a, mut b) = twins(|rig| rig.load(CODE, &asm32(CODE, |a| a.hlt())));
+    let setup = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // Blocks of 64, 6 and 60 instructions. (The run ends in its first
+        // batch: no deadline in the loop adds a block there.)
+        let ours = (
+            stats.blocks - setup.blocks,
+            stats.instructions - setup.instructions,
+        );
+        assert_eq!(ours, (3, 130), "{:?}", stats);
+    }
+}
+
+#[test]
+fn code_copied_over_old_code_isnt_cut_where_the_old_blocks_started() {
+    // A function of 20 NOPs in another page is called at its start and
+    // 10 bytes in, which get blocks. Then 30 INC EBX and a RET are copied
+    // over it and called 5 bytes in: inside the old block at the start,
+    // with the other old block's start on an instruction of the new code.
+    // Neither old block's code is there any more, and the new block runs
+    // to the RET. Cut where the old block started, it would run into
+    // that block, find it stale and translate the code again.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        let mut code = vec![0x43u8; 30]; // inc ebx
+        code.push(0xC3); // ret
+        rig.load(DATA, &code);
+        rig.load(
+            f,
+            &asm32(f, |a| {
+                for _ in 0..20 {
+                    a.nop()?;
+                }
+                a.ret()
+            }),
+        );
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                a.call(f as u64)?;
+                a.call(f as u64 + 10)?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, f)?;
+                a.mov(ecx, 31u32)?;
+                a.rep().movsb()?;
+                a.call(f as u64 + 5)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 25);
+    if AVAILABLE {
+        assert_eq!(stats.stale, 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_block_that_starts_inside_another_is_decoded_once() {
+    // A function of 30 INC EBX and a RET is called at its start, 20
+    // bytes in and then 10 bytes in. The last block starts inside the
+    // first and stops where the second starts, after 10 instructions.
+    // Seeing that it doesn't loop back to its start takes decoding the
+    // 21 instructions up to the RET, and the 10 it keeps are among
+    // them: decoding them again, to build the block stopped, would make
+    // 31.
+    let f = CODE + 0x1000;
+    let calls = |offs: &'static [u64]| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x43u8; 30]; // inc ebx
+            code.push(0xC3); // ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.xor(ebx, ebx)?;
+                    for &off in offs {
+                        a.call(f as u64 + off)?;
+                    }
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(calls(&[0, 20, 10]));
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 30 + 10 + 20);
+    // The same without the call 10 bytes in.
+    let (mut a, mut b) = twins(calls(&[0, 20]));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The block 10 bytes in, and the one after its CALL.
+        let ours = (
+            stats.instructions - base.instructions,
+            stats.decoded - base.decoded,
+        );
+        assert_eq!(ours, (10 + 1, 21 + 1), "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_stop_past_a_loops_start_doesnt_take_the_block_into_the_loop() {
+    // f: CMP EAX,1 / JE out / NOP, NOP / X: 4 NOPs / H: NOP, NOP / S:
+    // NOP, NOP, NOP / DEC ECX / JNZ H / out: RET. Called with EAX = 1,
+    // its block runs from f to the loop's start H, which ends it, and
+    // leaves at the JE: H gets no block. Called at S, the loop's second
+    // part gets a block. Called at X, inside the first block, the new
+    // block stops before H as the first did, and doesn't run on to S,
+    // the next start in the page: that would hold H's first two NOPs,
+    // which H's own block translates again.
+    let f = CODE + 0x1000;
+    let (x, h, s) = (f + 7, f + 11, f + 13);
+    let program = |last: u32| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x83, 0xF8, 0x01, 0x74, 0x0E]; // cmp eax,1; je out
+            code.extend([0x90; 11]); // nops: f+5..f+15
+            code.extend([0x49, 0x75, 0xF8]); // dec ecx; jnz H
+            code.push(0xC3); // out: ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.mov(eax, 1u32)?;
+                    a.call(f as u64)?;
+                    a.xor(eax, eax)?;
+                    a.mov(ecx, 1u32)?;
+                    a.call(s as u64)?;
+                    a.mov(ecx, 3u32)?;
+                    a.call(last as u64)?;
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(program(x));
+    let stats = run_both(&mut a, &mut b);
+    // The same, with the last call at H.
+    let (mut a, mut b) = twins(program(h));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The block from X: its four NOPs. (Each run translates H's block
+        // once, from H to the JNZ.)
+        let ours = (
+            stats.blocks as i64 - base.blocks as i64,
+            stats.instructions as i64 - base.instructions as i64,
+        );
+        assert_eq!(ours, (1, 4), "{:?}", stats);
+    }
+}
+
+#[test]
+fn finding_where_a_block_stops_looks_at_the_starts_near_it() {
+    // 300 functions of INC EBX and RET, 2 bytes each in one page, are
+    // called in turn: each call translates a block in a page with all
+    // the blocks of the functions before it. Finding whether the new
+    // block starts inside one of them looks only at the blocks that
+    // could hold it, a few, not at all the others: about 300 * 300 / 2
+    // in all.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(f, &[0x43, 0xC3].repeat(300)); // inc ebx; ret
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                for k in 0..300u64 {
+                    a.call(f as u64 + 2 * k)?;
+                }
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 300);
+    if AVAILABLE {
+        assert!(stats.scanned < 300 * 4, "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_stack_operations_that_fault_leave_the_stack_pointer_as_it_was() {
     // After a few instructions in the block: POP into memory past DS's
     // limit, PUSH of memory there, ENTER with a frame past SS's limit
@@ -5660,13 +5899,14 @@ fn fpu_square_roots_run_as_their_handlers() {
     });
     assert_ne!(b.cpu.ebx(), 0);
     if AVAILABLE && cfg!(target_arch = "x86_64") {
-        // FXAM alone runs as its handler, as in a loop of it alone.
-        let (_, _, fxam) = fpu_loop(|a| {
-            a.fld(dword_ptr(esi))?;
-            a.fxam()?;
-            a.fstp(st0)
-        });
-        assert_eq!(untranslated(&stats), untranslated(&fxam), "handlers ran them: {:?}", stats);
+        // FXAM alone may run as its handler. (Counted by mnemonic: how
+        // many blocks hold an instruction depends on where the timer's
+        // deadlines start them, and a block that starts inside another
+        // stops where the next one starts.)
+        use iced_x86::Mnemonic::{Add, Fchs, Fild, Fld, Fmul, Fnstsw, Fsqrt, Fst, Fstp};
+        for m in [Fld, Fsqrt, Fnstsw, Add, Fst, Fchs, Fstp, Fild, Fmul] {
+            assert_eq!(handled(&b, m), 0, "{m:?} ran as its handler: {stats:?}");
+        }
     }
 }
 
@@ -5873,6 +6113,116 @@ fn fpu_logarithms_and_constants_run_in_translated_code() {
             }
         }
     }
+}
+
+#[test]
+fn fpu_powers_scales_and_arctangents_run_in_translated_code() {
+    for fast in [false, true] {
+        let (_, b, _) = fpu_loop_in(fast, |a| {
+            // F2XM1 of every single, in range or not, and FSCALE and
+            // FPATAN of every pair both ways round: zeros, infinities,
+            // NaNs and powers past the 80 bits' range included. The status
+            // words go into EBX, the results to EDI.
+            a.fld(dword_ptr(esi))?;
+            a.f2xm1()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fscale()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi + 10))?;
+            a.fstp(qword_ptr(edi + 20))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fscale()?;
+            a.fstp(tword_ptr(edi + 28))?;
+            a.fstp(st0)?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fpatan()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 38))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fpatan()?;
+            a.fstp(qword_ptr(edi + 46))?;
+            // 2^x as the C library's pow and exp take it: x split into
+            // its integer and its fraction, F2XM1 of the fraction, 1
+            // added, and FSCALE by the integer. Of a sum whose 80 bits
+            // hold more than its double.
+            a.fild(dword_ptr(esi + 8))?;
+            a.fld(dword_ptr(esi))?;
+            a.faddp(st1, st0)?;
+            a.fldl2e()?;
+            a.fmulp(st1, st0)?;
+            a.fld(st0)?;
+            a.frndint()?;
+            a.fsub_2(st1, st0)?;
+            a.fxch(st0, st1)?;
+            a.f2xm1()?;
+            a.fld1()?;
+            a.faddp(st1, st0)?;
+            a.fscale()?;
+            a.fstp(st1)?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 54))?;
+            a.fninit()
+        });
+        assert_ne!(b.cpu.ebx(), 0);
+        if AVAILABLE {
+            use iced_x86::Mnemonic::{F2xm1, Fpatan, Fscale};
+            for m in [F2xm1, Fscale, Fpatan] {
+                assert_eq!(handled(&b, m), 0, "{m:?} (fast {fast})");
+            }
+        }
+    }
+}
+
+#[test]
+fn fpu_powers_scales_and_arctangents_of_empty_registers_are_the_handlers() {
+    // F2XM1 of an empty register, and FSCALE and FPATAN with an empty
+    // ST(1), then with an empty ST(0).
+    let (_, b, _) = fpu_loop(|a| {
+        a.f2xm1()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi))?;
+        a.fscale()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 8))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi))?;
+        a.fpatan()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 16))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fscale()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 24))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fpatan()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 32))?;
+        a.fninit()
+    });
+    assert_ne!(b.cpu.ebx(), 0);
 }
 
 #[test]

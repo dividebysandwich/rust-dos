@@ -1,0 +1,611 @@
+Windows 4.10 build 2222 " A ", GetVersion C0000A04
+DirectX 4.09.00.0904
+system directory C:\WINDOWS\SYSTEM
+[files]
+C:\WINDOWS\SYSTEM\dpnhpast.dll: GetFileAttributesA 00000020 err 4660
+  size 45056 bytes
+  GetFileVersionInfoSizeA 872 err 0
+  file version 4.9.0.901 (MS 00040009 LS 00000385)
+  product version 4.9.0.901 (MS 00040009 LS 00000385)
+  flags mask 0030003F flags 00000000 OS 00010001 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.09.00.0901"
+  ProductVersion "4.09.00.0901"
+  FileDescription "Microsoft DirectPlay NAT Helper PAST"
+  OriginalFilename "dpnhpast.dll"
+  InternalName "dpnhpast.dll"
+C:\WINDOWS\SYSTEM\dpnhupnp.dll: GetFileAttributesA 00000020 err 4660
+  size 73728 bytes
+  GetFileVersionInfoSizeA 872 err 0
+  file version 4.9.0.901 (MS 00040009 LS 00000385)
+  product version 4.9.0.901 (MS 00040009 LS 00000385)
+  flags mask 0030003F flags 00000000 OS 00010001 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.09.00.0901"
+  ProductVersion "4.09.00.0901"
+  FileDescription "Microsoft DirectPlay NAT Helper UPnP"
+  OriginalFilename "dpnhupnp.dll"
+  InternalName "dpnhupnp.dll"
+C:\WINDOWS\SYSTEM\d3dim700.dll: GetFileAttributesA 00000020 err 4660
+  size 892416 bytes
+  GetFileVersionInfoSizeA 836 err 0
+  file version 4.9.0.902 (MS 00040009 LS 00000386)
+  product version 4.9.0.902 (MS 00040009 LS 00000386)
+  flags mask 0030003F flags 00000000 OS 00010004 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.09.00.0902"
+  ProductVersion "4.09.00.0902"
+  FileDescription "Microsoft Direct3D"
+  OriginalFilename "D3DIM700.dll"
+  InternalName "D3DIM700.dll"
+[registry before]
+  64 lines
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll" (type 1, 13 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST" (type 1, 24 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll" (type 1, 13 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP" (type 1, 24 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    HKCR\DirectPlayNATHelperPAST (key)
+    HKCR\DirectPlayNATHelperPAST [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperPAST\CLSID (key)
+    HKCR\DirectPlayNATHelperPAST\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    HKCR\DirectPlayNATHelperPAST\CurVer (key)
+    HKCR\DirectPlayNATHelperPAST\CurVer [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    HKCR\DirectPlayNATHelperPAST.1 (key)
+    HKCR\DirectPlayNATHelperPAST.1 [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperPAST.1\CLSID (key)
+    HKCR\DirectPlayNATHelperPAST.1\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    HKCR\DirectPlayNATHelperUPnP (key)
+    HKCR\DirectPlayNATHelperUPnP [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperUPnP\CLSID (key)
+    HKCR\DirectPlayNATHelperUPnP\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    HKCR\DirectPlayNATHelperUPnP\CurVer (key)
+    HKCR\DirectPlayNATHelperUPnP\CurVer [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    HKCR\DirectPlayNATHelperUPnP.1 (key)
+    HKCR\DirectPlayNATHelperUPnP.1 [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperUPnP.1\CLSID (key)
+    HKCR\DirectPlayNATHelperUPnP.1\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlayNATHelp (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+    HKLM\Software\Microsoft\DirectPlay8 (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [Friendly Name] = "DirectPlay8 IPX Service Provider" (type 1, 33 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [GUID] = "{53934290-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [Friendly Name] = "DirectPlay8 TCP/IP Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [GUID] = "{EBFE7BA0-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [Friendly Name] = "DirectPlay8 Modem Service Provider" (type 1, 35 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [GUID] = "{6D4A3650-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [Friendly Name] = "DirectPlay8 Serial Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [GUID] = "{743B5D60-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Applications (key)
+[dpnhpast.dll]
+  LoadLibraryA("dpnhpast.dll"): not NULL, err 0
+  ImageBase 00400000, loaded there: no, SizeOfImage 0000B000, link time 3E493F29
+  export table: name "DPNHPAST.dll", ordinal base 1, 5 functions, 5 names
+    ordinal 1: DirectPlayNATHelpCreate, RVA 0000202F
+    ordinal 2: DllRegisterServer, RVA 00001A0C
+    ordinal 3: DllCanUnloadNow, RVA 000018DF
+    ordinal 4: DllGetClassObject, RVA 00001967
+    ordinal 5: DllUnregisterServer, RVA 00001AB1
+  GetProcAddress("DirectPlayNATHelpCreate"): found, err 0
+  GetProcAddress("DllCanUnloadNow"): found, err 0
+  GetProcAddress("DllGetClassObject"): found, err 0
+  GetProcAddress("DllRegisterServer"): found, err 0
+  GetProcAddress("DllUnregisterServer"): found, err 0
+  GetProcAddress(ordinal 1): found, DirectPlayNATHelpCreate
+  GetProcAddress(ordinal 2): found, DllRegisterServer
+  GetProcAddress(ordinal 3): found, DllCanUnloadNow
+  GetProcAddress(ordinal 4): found, DllGetClassObject
+  GetProcAddress(ordinal 5): found, DllUnregisterServer
+  GetProcAddress(ordinal 6): NULL, err 127
+ registered, as the setup left it:
+  DllCanUnloadNow: 00000000, stack left 0
+  DirectPlayNATHelpCreate(GUID_NULL): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate({154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate({154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IClassFactory): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate(made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(own CLSID, GUID_NULL): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, IID_IClassFactory): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  the own CLSID's class factory:
+    IClassFactory::CreateInstance(NULL, GUID_NULL): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IClassFactory): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+    IClassFactory::LockServer(TRUE): 800401F0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+    IClassFactory::LockServer(FALSE): 800401F0, stack left 0
+      Release: 0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+  calls with NULL pointers, each in a child process:
+  DirectPlayNATHelpCreate(IID_IDirectPlayNATHelp, NULL): exit code C0000005
+  DirectPlayNATHelpCreate(GUID_NULL, NULL): exit code C0000005
+  DirectPlayNATHelpCreate(NULL, &p): exit code C0000005
+  DllGetClassObject(own CLSID, IID_IClassFactory, NULL): exit code C0000005
+  DllGetClassObject(GUID_NULL, IID_IClassFactory, NULL): exit code C0000005
+  DllGetClassObject(NULL, IID_IClassFactory, &p): exit code C0000005
+  DllGetClassObject(own CLSID, NULL, &p): exit code C0000005
+  the object, in a child process: exit code 00000000
+    create 00000000
+    QI(GUID_NULL) 80004002 untouched other left 0
+    QI({154940B6-2278-4A2F-9101-9BA9F431F603}) 00000000 not NULL same left 0
+    Release 1
+    QI({154940B7-2278-4A2F-9101-9BA9F431F603}) 00000000 not NULL same left 0
+    Release 1
+    QI(IID_IUnknown) 00000000 not NULL same left 0
+    Release 1
+    QI(IID_IClassFactory) 80004002 untouched other left 0
+    QI(made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}) 80004002 untouched other left 0
+    AddRef 2 left 0
+    Release 1 left 0
+    GetCaps(0) before Initialize 8015F070 left 0
+    GetCaps(1) before Initialize 8015F070 left 0
+    Initialize(0) 00000000 left 0
+    Initialize(0) 8015F010 left 0
+    GetCaps(0) 00000000 left 0 caps 00000014 00000000 00000000 FFFFFFFF CCCCCCCC
+    GetCaps(1) 00000000 left 0 caps 00000014 00000000 00000000 FFFFFFFF 00006196
+    RegisterPorts(0.0.0.0:2302, 60 s) 00000000 handle 0042249C left 0
+    GetRegisteredAddresses 8015F0A0 size 16 types 00000000 lease FFFFFFFF left 0
+    ExtendRegisteredPortsLease 00000000 left 0
+    DeregisterPorts 00000000 left 0
+    QueryAddress(10.0.0.1:2302) 8015F0A0 left 0
+    SetAlertEvent(NULL) 80070057 left 0
+    Close(0) 00000000 left 0
+    Close(0) 8015F070 left 0
+    Release 0 left 0
+ registration:
+  DllRegisterServer: 00000000, stack left 0
+    no change (64 lines)
+  DllUnregisterServer: 00000000, stack left 0
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} (key)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 (key)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll" (type 1, 13 bytes)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID (key)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST" (type 1, 24 bytes)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID (key)
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    removed: HKCR\DirectPlayNATHelperPAST (key)
+    removed: HKCR\DirectPlayNATHelperPAST [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    removed: HKCR\DirectPlayNATHelperPAST\CLSID (key)
+    removed: HKCR\DirectPlayNATHelperPAST\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    removed: HKCR\DirectPlayNATHelperPAST\CurVer (key)
+    removed: HKCR\DirectPlayNATHelperPAST\CurVer [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    removed: HKCR\DirectPlayNATHelperPAST.1 (key)
+    removed: HKCR\DirectPlayNATHelperPAST.1 [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    removed: HKCR\DirectPlayNATHelperPAST.1\CLSID (key)
+    removed: HKCR\DirectPlayNATHelperPAST.1\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+  DllUnregisterServer again: 80004005, stack left 0
+    no change (42 lines)
+ unregistered:
+  DllCanUnloadNow: 00000000, stack left 0
+  DirectPlayNATHelpCreate(GUID_NULL): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate({154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate({154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IClassFactory): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate(made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(own CLSID, GUID_NULL): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, IID_IClassFactory): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  the own CLSID's class factory:
+    IClassFactory::CreateInstance(NULL, GUID_NULL): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IClassFactory): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+    IClassFactory::LockServer(TRUE): 800401F0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+    IClassFactory::LockServer(FALSE): 800401F0, stack left 0
+      Release: 0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+ registered again:
+  DllRegisterServer: 00000000, stack left 0
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} (key)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 (key)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll" (type 1, 13 bytes)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID (key)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST" (type 1, 24 bytes)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID (key)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    added: HKCR\DirectPlayNATHelperPAST (key)
+    added: HKCR\DirectPlayNATHelperPAST [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    added: HKCR\DirectPlayNATHelperPAST\CLSID (key)
+    added: HKCR\DirectPlayNATHelperPAST\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    added: HKCR\DirectPlayNATHelperPAST\CurVer (key)
+    added: HKCR\DirectPlayNATHelperPAST\CurVer [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    added: HKCR\DirectPlayNATHelperPAST.1 (key)
+    added: HKCR\DirectPlayNATHelperPAST.1 [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    added: HKCR\DirectPlayNATHelperPAST.1\CLSID (key)
+    added: HKCR\DirectPlayNATHelperPAST.1\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+  DllRegisterServer again: 00000000, stack left 0
+    no change (64 lines)
+  DllCanUnloadNow: 00000000, stack left 0
+  FreeLibrary: 1, err 0
+  GetModuleHandleA after: NULL
+[dpnhupnp.dll]
+  LoadLibraryA("dpnhupnp.dll"): not NULL, err 0
+  ImageBase 00400000, loaded there: no, SizeOfImage 00012000, link time 3E6E574B
+  export table: name "DPNHUPNP.dll", ordinal base 1, 5 functions, 5 names
+    ordinal 1: DirectPlayNATHelpCreate, RVA 000031B3
+    ordinal 2: DllRegisterServer, RVA 00002940
+    ordinal 3: DllCanUnloadNow, RVA 00002813
+    ordinal 4: DllGetClassObject, RVA 0000289B
+    ordinal 5: DllUnregisterServer, RVA 00002A33
+  GetProcAddress("DirectPlayNATHelpCreate"): found, err 0
+  GetProcAddress("DllCanUnloadNow"): found, err 0
+  GetProcAddress("DllGetClassObject"): found, err 0
+  GetProcAddress("DllRegisterServer"): found, err 0
+  GetProcAddress("DllUnregisterServer"): found, err 0
+  GetProcAddress(ordinal 1): found, DirectPlayNATHelpCreate
+  GetProcAddress(ordinal 2): found, DllRegisterServer
+  GetProcAddress(ordinal 3): found, DllCanUnloadNow
+  GetProcAddress(ordinal 4): found, DllGetClassObject
+  GetProcAddress(ordinal 5): found, DllUnregisterServer
+  GetProcAddress(ordinal 6): NULL, err 127
+ registered, as the setup left it:
+  DllCanUnloadNow: 00000000, stack left 0
+  DirectPlayNATHelpCreate(GUID_NULL): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate({154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate({154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IClassFactory): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate(made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(own CLSID, GUID_NULL): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, IID_IClassFactory): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  the own CLSID's class factory:
+    IClassFactory::CreateInstance(NULL, GUID_NULL): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IClassFactory): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+    IClassFactory::LockServer(TRUE): 800401F0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+    IClassFactory::LockServer(FALSE): 800401F0, stack left 0
+      Release: 0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+  calls with NULL pointers, each in a child process:
+  DirectPlayNATHelpCreate(IID_IDirectPlayNATHelp, NULL): exit code C0000005
+  DirectPlayNATHelpCreate(GUID_NULL, NULL): exit code C0000005
+  DirectPlayNATHelpCreate(NULL, &p): exit code C0000005
+  DllGetClassObject(own CLSID, IID_IClassFactory, NULL): exit code C0000005
+  DllGetClassObject(GUID_NULL, IID_IClassFactory, NULL): exit code C0000005
+  DllGetClassObject(NULL, IID_IClassFactory, &p): exit code C0000005
+  DllGetClassObject(own CLSID, NULL, &p): exit code C0000005
+  the object, in a child process: exit code 00000000
+    create 00000000
+    QI(GUID_NULL) 80004002 untouched other left 0
+    QI({154940B6-2278-4A2F-9101-9BA9F431F603}) 00000000 not NULL same left 0
+    Release 1
+    QI({154940B7-2278-4A2F-9101-9BA9F431F603}) 00000000 not NULL same left 0
+    Release 1
+    QI(IID_IUnknown) 00000000 not NULL same left 0
+    Release 1
+    QI(IID_IClassFactory) 80004002 untouched other left 0
+    QI(made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}) 80004002 untouched other left 0
+    AddRef 2 left 0
+    Release 1 left 0
+    GetCaps(0) before Initialize 8015F070 left 0
+    GetCaps(1) before Initialize 8015F070 left 0
+    Initialize(0) 00000000 left 0
+    Initialize(0) 8015F010 left 0
+    GetCaps(0) 00000000 left 0 caps 00000014 00000000 00000000 FFFFFFFF CCCCCCCC
+    GetCaps(1) 00000000 left 0 caps 00000014 00000000 00000000 FFFFFFFF 000061A0
+    RegisterPorts(0.0.0.0:2302, 60 s) 00000000 handle 00422554 left 0
+    GetRegisteredAddresses 8015F0A0 size 16 types 00000000 lease FFFFFFFF left 0
+    ExtendRegisteredPortsLease 00000000 left 0
+    DeregisterPorts 00000000 left 0
+    QueryAddress(10.0.0.1:2302) 8015F0A0 left 0
+    SetAlertEvent(NULL) 80070057 left 0
+    Close(0) 00000000 left 0
+    Close(0) 8015F070 left 0
+    Release 0 left 0
+ registration:
+  DllRegisterServer: 00000000, stack left 0
+    no change (64 lines)
+  DllUnregisterServer: 00000000, stack left 0
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} (key)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 (key)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll" (type 1, 13 bytes)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID (key)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP" (type 1, 24 bytes)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID (key)
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    removed: HKCR\DirectPlayNATHelperUPnP (key)
+    removed: HKCR\DirectPlayNATHelperUPnP [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    removed: HKCR\DirectPlayNATHelperUPnP\CLSID (key)
+    removed: HKCR\DirectPlayNATHelperUPnP\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    removed: HKCR\DirectPlayNATHelperUPnP\CurVer (key)
+    removed: HKCR\DirectPlayNATHelperUPnP\CurVer [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    removed: HKCR\DirectPlayNATHelperUPnP.1 (key)
+    removed: HKCR\DirectPlayNATHelperUPnP.1 [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    removed: HKCR\DirectPlayNATHelperUPnP.1\CLSID (key)
+    removed: HKCR\DirectPlayNATHelperUPnP.1\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (key)
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (key)
+  DllUnregisterServer again: 80004005, stack left 0
+    no change (40 lines)
+ unregistered:
+  DllCanUnloadNow: 00000000, stack left 0
+  DirectPlayNATHelpCreate(GUID_NULL): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate({154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate({154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DirectPlayNATHelpCreate(IID_IClassFactory): 80004002, object NULL, stack left 0
+  DirectPlayNATHelpCreate(made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(GUID_NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(own CLSID, GUID_NULL): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80004002, object NULL, stack left 0
+  DllGetClassObject(own CLSID, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, IID_IClassFactory): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+  DllGetClassObject(own CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(other helper's CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, GUID_NULL): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B6-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, {154940B7-2278-4A2F-9101-9BA9F431F603}): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IUnknown): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, IID_IClassFactory): 80040111, object NULL, stack left 0
+  DllGetClassObject(made-up CLSID, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80040111, object NULL, stack left 0
+  the own CLSID's class factory:
+    IClassFactory::CreateInstance(NULL, GUID_NULL): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B6-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, {154940B7-2278-4A2F-9101-9BA9F431F603}): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IUnknown): 00000000, object not NULL, stack left 0
+      Release: 0, stack left 0
+    IClassFactory::CreateInstance(NULL, IID_IClassFactory): 80004002, object NULL, stack left 0
+    IClassFactory::CreateInstance(NULL, made-up {12345678-9ABC-DEF0-1234-56789ABCDEF0}): 80004002, object NULL, stack left 0
+    IClassFactory::LockServer(TRUE): 800401F0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+    IClassFactory::LockServer(FALSE): 800401F0, stack left 0
+      Release: 0, stack left 0
+  DllCanUnloadNow: 00000000, stack left 0
+ registered again:
+  DllRegisterServer: 00000000, stack left 0
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} (key)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 (key)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll" (type 1, 13 bytes)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID (key)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP" (type 1, 24 bytes)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID (key)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    added: HKCR\DirectPlayNATHelperUPnP (key)
+    added: HKCR\DirectPlayNATHelperUPnP [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    added: HKCR\DirectPlayNATHelperUPnP\CLSID (key)
+    added: HKCR\DirectPlayNATHelperUPnP\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    added: HKCR\DirectPlayNATHelperUPnP\CurVer (key)
+    added: HKCR\DirectPlayNATHelperUPnP\CurVer [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    added: HKCR\DirectPlayNATHelperUPnP.1 (key)
+    added: HKCR\DirectPlayNATHelperUPnP.1 [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    added: HKCR\DirectPlayNATHelperUPnP.1\CLSID (key)
+    added: HKCR\DirectPlayNATHelperUPnP.1\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (key)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (key)
+  DllRegisterServer again: 00000000, stack left 0
+    no change (64 lines)
+  DllCanUnloadNow: 00000000, stack left 0
+  FreeLibrary: 1, err 0
+  GetModuleHandleA after: NULL
+[registry after]
+  64 lines
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll" (type 1, 13 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST" (type 1, 24 bytes)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID (key)
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll" (type 1, 13 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP" (type 1, 24 bytes)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID (key)
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    HKCR\DirectPlayNATHelperPAST (key)
+    HKCR\DirectPlayNATHelperPAST [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperPAST\CLSID (key)
+    HKCR\DirectPlayNATHelperPAST\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    HKCR\DirectPlayNATHelperPAST\CurVer (key)
+    HKCR\DirectPlayNATHelperPAST\CurVer [] = "DirectPlayNATHelperPAST.1" (type 1, 26 bytes)
+    HKCR\DirectPlayNATHelperPAST.1 (key)
+    HKCR\DirectPlayNATHelperPAST.1 [] = "DirectPlay NAT Helper PAST Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperPAST.1\CLSID (key)
+    HKCR\DirectPlayNATHelperPAST.1\CLSID [] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    HKCR\DirectPlayNATHelperUPnP (key)
+    HKCR\DirectPlayNATHelperUPnP [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperUPnP\CLSID (key)
+    HKCR\DirectPlayNATHelperUPnP\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    HKCR\DirectPlayNATHelperUPnP\CurVer (key)
+    HKCR\DirectPlayNATHelperUPnP\CurVer [] = "DirectPlayNATHelperUPnP.1" (type 1, 26 bytes)
+    HKCR\DirectPlayNATHelperUPnP.1 (key)
+    HKCR\DirectPlayNATHelperUPnP.1 [] = "DirectPlay NAT Helper UPnP Object" (type 1, 34 bytes)
+    HKCR\DirectPlayNATHelperUPnP.1\CLSID (key)
+    HKCR\DirectPlayNATHelperUPnP.1\CLSID [] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlayNATHelp (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST (key)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+    HKLM\Software\Microsoft\DirectPlay8 (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [Friendly Name] = "DirectPlay8 IPX Service Provider" (type 1, 33 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [GUID] = "{53934290-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [Friendly Name] = "DirectPlay8 TCP/IP Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [GUID] = "{EBFE7BA0-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [Friendly Name] = "DirectPlay8 Modem Service Provider" (type 1, 35 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [GUID] = "{6D4A3650-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial (key)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [Friendly Name] = "DirectPlay8 Serial Service Provider" (type 1, 36 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [GUID] = "{743B5D60-628D-11D2-AE0F-006097B01411}" (type 1, 39 bytes)
+    HKLM\Software\Microsoft\DirectPlay8\Applications (key)
+done

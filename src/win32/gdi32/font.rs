@@ -775,12 +775,34 @@ enum Widths {
     TrueType(usize, i32, i32, u64),
 }
 
-/// A glyph: its rows' lit pixels as bit masks (bit 0 the leftmost), how
-/// far it moves on and where its pixels start.
+/// A glyph: its rows' lit pixels as bit masks, `stride` words a row (bit
+/// 0 of a row's first word the leftmost), how far it moves on and where
+/// its pixels start. A glyph drawn from outlines can be wider than a
+/// word; the others are a word a row.
+#[derive(Default)]
 pub(super) struct Glyph {
     rows: Vec<u64>,
+    stride: usize,
     advance: i32,
     offset: i32,
+}
+
+impl Glyph {
+    /// The lit pixels, as (column from `offset`, row from the top).
+    fn lit(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let stride = self.stride.max(1);
+        self.rows.iter().enumerate().flat_map(move |(i, &bits)| {
+            let (row, base) = ((i / stride) as i32, (i % stride) as i32 * 64);
+            let mut m = bits;
+            std::iter::from_fn(move || {
+                (m != 0).then(|| {
+                    let bit = m.trailing_zeros() as i32;
+                    m &= m - 1;
+                    (base + bit, row)
+                })
+            })
+        })
+    }
 }
 
 /// A font's glyphs, one for each byte of its code page.
@@ -792,7 +814,7 @@ pub(super) struct Glyphs {
 }
 
 thread_local! {
-    static CACHE: RefCell<HashMap<Key, Rc<Glyphs>>> = RefCell::new(HashMap::new());
+    static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
 }
 
 /// Where a character's glyph comes from.
@@ -1009,6 +1031,7 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
             if let Some(rows) = drawn_rows(&key, r, page, b as u8, w) {
                 return Glyph {
                     rows,
+                    stride: 1,
                     advance: w + made_bold as i32,
                     offset: 0,
                 };
@@ -1016,6 +1039,7 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
             let body = w - 1 - native_bold as i32;
             Glyph {
                 rows: fitted_rows(&key, byte_source(page, b as u8), body),
+                stride: 1,
                 advance: w + made_bold as i32,
                 offset: 0,
             }
@@ -1087,24 +1111,25 @@ fn truetype_char(page: CodePage, b: u8) -> Option<u16> {
 
 /// The glyphs of a TrueType font of the size `s`: each byte's character
 /// drawn from the outlines `outline` (`outlines::of`), hinted, and moving
-/// on by the width Windows 98 gives it. A size whose height isn't the
-/// cell's (lower than 4 rows or higher than 128), one with a glyph wider
-/// than the 64 columns a row holds, or one without outlines, has the ROM
-/// glyphs fitted to those widths instead, less a column between
-/// characters.
+/// on by the width Windows 98 gives it. A size lower than 4 rows, one
+/// with a glyph wider than the rasterizer draws (`ttf::Drawn::clipped`),
+/// or one without outlines, has the ROM glyphs fitted to those widths
+/// instead, in the key's cell, less a column between characters.
 fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyphs {
     let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
     let advances: Vec<i32> = (0..=255u8)
         .map(|b| truetype::advance(s, truetype_char(page, b)))
         .collect();
-    if s.height == key.cell
-        && let Some(drawn) = outline.and_then(|t| outline_glyphs(t, s, page))
+    if s.height >= 4
+        && let Some(t) = outline
+        && let Some(drawn) = outline_glyphs(t, s, page)
     {
         let glyphs = drawn
             .into_iter()
             .zip(advances)
             .map(|(d, advance)| Glyph {
                 rows: d.rows,
+                stride: d.stride,
                 advance,
                 offset: d.offset,
             })
@@ -1120,6 +1145,7 @@ fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyph
             let body = w - 1 - key.bold as i32;
             Glyph {
                 rows: fitted_rows(&key, byte_source(page, b), body),
+                stride: 1,
                 advance: w,
                 offset: 0,
             }
@@ -1132,8 +1158,8 @@ fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyph
 }
 
 /// The bytes of the code page `page` drawn from the outlines `t` at the
-/// size `s`, if every glyph fits in a row's 64 columns: one that doesn't
-/// would lose its right side.
+/// size `s`, if none of them is wider than the rasterizer draws: one that
+/// is would lose its right side.
 fn outline_glyphs(t: &Ttf, s: &truetype::Size, page: CodePage) -> Option<Vec<ttf::Drawn>> {
     let m = ttf::Metrics {
         // The bold and italic fonts are their own files: nothing is
@@ -1187,6 +1213,7 @@ fn make_glyphs(key: Key, outline: Option<&Ttf>) -> Glyphs {
         };
         glyphs.push(Glyph {
             rows,
+            stride: 1,
             advance,
             offset,
         });
@@ -1202,11 +1229,54 @@ fn make_glyphs(key: Key, outline: Option<&Ttf>) -> Glyphs {
 /// which are `outline`.
 fn glyphs_of(key: Key, outline: Option<&Ttf>) -> Rc<Glyphs> {
     CACHE.with(|c| {
-        c.borrow_mut()
-            .entry(key)
-            .or_insert_with(|| Rc::new(make_glyphs(key, outline)))
-            .clone()
+        let mut cache = c.borrow_mut();
+        cache.clock += 1;
+        let now = cache.clock;
+        if let Some((g, used)) = cache.sizes.get_mut(&key) {
+            *used = now;
+            return g.clone();
+        }
+        let made = Rc::new(make_glyphs(key, outline));
+        cache.bytes += made.bytes();
+        cache.sizes.insert(key, (made.clone(), now));
+        // Large TrueType sizes take megabytes each: past CACHE_BYTES,
+        // the sizes used longest ago go, down to the budget.
+        while cache.bytes > CACHE_BYTES && cache.sizes.len() > 1 {
+            let Some(&old) = cache
+                .sizes
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| k)
+            else {
+                break;
+            };
+            if let Some((g, _)) = cache.sizes.remove(&old) {
+                cache.bytes -= g.bytes();
+            }
+        }
+        made
     })
+}
+
+/// The glyphs made, each with when it was last asked for.
+#[derive(Default)]
+struct Cache {
+    sizes: HashMap<Key, (Rc<Glyphs>, u64)>,
+    /// The bytes of all of `sizes`' glyphs.
+    bytes: usize,
+    clock: u64,
+}
+
+/// How many bytes of glyphs the cache keeps before it lets go of those
+/// used longest ago.
+const CACHE_BYTES: usize = 64 << 20;
+
+impl Glyphs {
+    /// The bytes its glyphs' bits take.
+    fn bytes(&self) -> usize {
+        self.glyphs.iter().map(|g| 8 * g.rows.len()).sum()
+    }
 }
 
 /// A font as GDI realizes it on the screen.
@@ -1465,8 +1535,9 @@ fn realize_truetype(
         device_width,
     );
     // The ROM glyphs are drawn over the cell, of which the 16-row ones
-    // fill the most.
-    let cell = size.height.clamp(4, 128);
+    // fill the most. A cell as high as the size lets the outlines draw
+    // every size the rasterizer takes: no face is twice its em high.
+    let cell = size.height.clamp(4, 2 * ttf::MOST_PPEM);
     let base = if cell <= 9 {
         8
     } else if cell <= 14 {
@@ -1652,6 +1723,7 @@ fn file_glyphs(f: &Fnt, x_scale: i32, y_scale: i32, bold: bool) -> Rc<Glyphs> {
                     .collect();
                 Glyph {
                     rows,
+                    stride: 1,
                     advance: g.width * x_scale + bold as i32,
                     offset: 0,
                 }
@@ -1797,6 +1869,7 @@ fn truetype_file_glyphs(t: &Ttf, m: &ttf::Metrics, page: CodePage, symbol: bool)
             .into_iter()
             .map(|d| Glyph {
                 rows: d.rows,
+                stride: d.stride,
                 advance: d.advance,
                 offset: d.offset,
             })
@@ -1827,7 +1900,20 @@ pub fn realized_of(cpu: &mut Cpu, dc: &Dc) -> Realized {
         (y1 - y0).abs() * log.height.signum()
     };
     let width = dc.width_to_device(log.width.abs());
-    realize_sized(cpu, &log, height, width)
+    let realized = realize_sized(cpu, &log, height, width);
+    // An enhanced metafile played into a rectangle of other proportions
+    // stretches its text with it, also in a font of its own width
+    // (fixtures/probe-enh-metafile).
+    if dc.attrs.playback.is_some() && log.width == 0 {
+        let (_, y0) = dc.to_device(0, 0);
+        let (_, y1) = dc.to_device(0, 1000);
+        let (across, down) = (dc.width_to_device(1000), (y1 - y0).abs());
+        if down != 0 && (across - down).abs() > down / 100 {
+            let width = (realized.average as i64 * across as i64 + down as i64 / 2) / down as i64;
+            return realize_sized(cpu, &log, height, width.clamp(1, 1024) as i32);
+        }
+    }
+    realized
 }
 
 /// The font the LOGFONTA `log` gives on a DC whose logical units are
@@ -1903,13 +1989,41 @@ enum Cell {
     Trail,
 }
 
+/// The East Asian DBCS code page used to decode non-ASCII bytes drawn in
+/// `f`, or `None` when every byte uses `f`'s own single-byte glyphs.
+///
+/// A font whose own code page is DBCS (for example `SHIFTJIS_CHARSET` or
+/// `DEFAULT_CHARSET` on a DBCS locale) always uses its own code page. Under
+/// an East Asian DBCS system locale (code pages 932, 936, 949, 950),
+/// `ANSI_CHARSET` fonts (such as `Arial` created with `lfCharSet = 0` by
+/// InstallShield 3, #4370) also fall back to `sys_ansi` for non-ASCII bytes
+/// so ASCII stays in the selected font while DBCS bytes decode and draw from
+/// the East Asian fallback font (modeled on Windows 95/98 Font Association,
+/// `FontAssoc\Associated Charset` `"ANSI(00)"="YES"`, Microsoft KB Q165478 /
+/// Q177561). Exact East Asian Windows 98 SE edge cases (half-width katakana,
+/// `TextOutW` Latin-1, other charsets, and sibling GDI calls) are unprobed
+/// (#4374).
+fn dbcs_page(f: &Realized, sys_ansi: CodePage) -> Option<CodePage> {
+    if f.page.dbcs().is_some() {
+        Some(f.page)
+    } else if f.charset == ANSI_CHARSET && sys_ansi.dbcs().is_some() {
+        Some(sys_ansi)
+    } else {
+        None
+    }
+}
+
 /// What draws each byte of `text` in the font `f`. In a font of an East
-/// Asian code page, a double-byte character is one character, drawn at
-/// its first byte, as are the single bytes above 7Fh that have a glyph
-/// there; the font's own glyph of its lead byte draws a double-byte
-/// character that has none, as its default character.
+/// Asian code page, or an `ANSI_CHARSET` font associated with an East Asian
+/// system locale, a double-byte character is one character, drawn at its
+/// first byte, as are the single bytes above 7Fh that have a glyph there;
+/// the font's own glyph of its lead byte draws a double-byte character that
+/// has none, as its default character.
 fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
-    if f.page.dbcs().is_none() || text.iter().all(|&b| b < 0x80) {
+    let Some(page) = dbcs_page(f, nls::ansi(cpu)) else {
+        return vec![Cell::Own; text.len()];
+    };
+    if text.iter().all(|&b| b < 0x80) {
         return vec![Cell::Own; text.len()];
     }
     let added: Vec<Rc<Ttf>> = added_fonts_truetype(&gdi(cpu).font_files)
@@ -1920,20 +2034,20 @@ fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
         weight: f.weight,
         italic: f.italic,
     };
-    let outline = outlines::east_asian(cpu, f.page.number(), &asked, &added);
-    cells_with(f, text, outline.as_deref())
+    let outline = outlines::east_asian(cpu, page.number(), &asked, &added);
+    cells_with(f, page, text, outline.as_deref())
 }
 
-/// `cells`, with the TrueType font `outline` for the code page's
-/// characters, or Unifont where there is none.
-fn cells_with(f: &Realized, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
-    if f.page.dbcs().is_none() {
+/// `cells`, with the DBCS code page `page` and the TrueType font `outline`
+/// for its characters, or Unifont where there is none.
+fn cells_with(f: &Realized, page: CodePage, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
+    if page.dbcs().is_none() {
         return vec![Cell::Own; text.len()];
     }
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {
-        let Some((c, n)) = f.page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
+        let Some((c, n)) = page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
             out.push(Cell::Own);
             i += 1;
             continue;
@@ -2021,6 +2135,7 @@ fn unifont_cjk(size: CjkSize, c: u16) -> Option<Glyph> {
     }
     Some(Glyph {
         rows,
+        stride: 1,
         advance: width + size.bold as i32,
         offset: 0,
     })
@@ -2035,15 +2150,20 @@ fn outline_cjk(t: &Ttf, size: CjkSize, c: u16) -> Option<Glyph> {
     let m = t.metrics(-size.em, 0, size.bold && t.weight < 600);
     let d = t.draw_chars(&m, vec![Some(c as u32)]).pop()?;
     let shift = size.ascent - m.ascent;
-    let mut rows = vec![0u64; size.height.max(0) as usize];
-    for (y, &bits) in d.rows.iter().enumerate() {
+    let stride = d.stride.max(1);
+    let mut rows = vec![0u64; size.height.max(0) as usize * stride];
+    for (y, bits) in d.rows.chunks(stride).enumerate() {
         let row = shift + y as i32;
-        if let Some(r) = usize::try_from(row).ok().and_then(|r| rows.get_mut(r)) {
-            *r = bits;
+        if let Some(r) = usize::try_from(row)
+            .ok()
+            .and_then(|r| rows.get_mut(r * stride..(r + 1) * stride))
+        {
+            r.copy_from_slice(bits);
         }
     }
     Some(Glyph {
         rows,
+        stride,
         advance: d.advance,
         offset: d.offset,
     })
@@ -2086,7 +2206,10 @@ pub fn text_extent(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(i32, i32)> {
 /// drawn in (the system's ANSI code page for a DC there isn't).
 pub fn page_of(cpu: &mut Cpu, hdc: u32) -> CodePage {
     match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => realized_of(cpu, &dc).page,
+        Some(dc) => {
+            let f = realized_of(cpu, &dc);
+            dbcs_page(&f, nls::ansi(cpu)).unwrap_or(f.page)
+        }
         None => nls::ansi(cpu),
     }
 }
@@ -2183,10 +2306,7 @@ fn wide_in_font_page(
         .chunks(2)
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
-    let page = match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => realized_of(cpu, &dc).page,
-        None => nls::ansi(cpu),
-    };
+    let page = page_of(cpu, hdc);
     Some((units, page))
 }
 
@@ -2368,9 +2488,37 @@ pub fn draw_text(
     let align = dc.attrs.text_align;
     let cells = cells(cpu, &f, text);
     let mut advance = advances(&dc, &f, text, &cells);
+    // How far right of the first character the last lit column may be:
+    // with advances of 0 or less, past the advances' total.
+    let mut reach = 0;
     if let Some(dx) = dx {
+        let natural = advance.clone();
+        // Windows 98 SE (fixtures/probe-enh-metafile, "II at 100", "III
+        // at 100" and "IIII at 100") places each character at the total
+        // of the advances so far: on a DC mapped 1 to 1 never left of
+        // the first, so a negative advance takes the next characters
+        // back no further than there; on any other mapping, scaled on
+        // either axis or mirrored, at the total's size, scaled and
+        // rounded, so the rounding of each advance doesn't add up along a
+        // line, and a total below 0 lies as far to the right.
+        let (x0, y0) = dc.to_device(0, 0);
+        let (x1, y1) = dc.to_device(1 << 16, 1 << 16);
+        let scaled = (x1 as i64 - x0 as i64, y1 as i64 - y0 as i64) != (1 << 16, 1 << 16);
+        let (mut logical, mut device) = (0i64, 0i32);
         for (a, &d) in advance.iter_mut().zip(dx) {
-            *a = dc.width_to_device(d);
+            logical += d as i64;
+            let to = if scaled {
+                dc.width_to_device(logical.unsigned_abs().min(i32::MAX as u64) as i32)
+            } else {
+                logical.clamp(0, i32::MAX as i64) as i32
+            };
+            *a = to.saturating_sub(device);
+            device = to;
+        }
+        let mut at = 0i32;
+        for (a, n) in advance.iter().zip(&natural) {
+            reach = reach.max(at.saturating_add(*n));
+            at = at.saturating_add(*a);
         }
     }
     let width: i32 = advance.iter().sum();
@@ -2401,7 +2549,7 @@ pub fn draw_text(
     }
     let rect = rect.map(|r| dc.rect_to_device(&r));
     let text_box = Rect::new(left, top, left + width, top + f.height);
-    let mut bounds = text_box;
+    let mut bounds = text_box.union(&Rect::new(left, top, left + reach, top + f.height));
     if let Some(r) = rect
         && options & ETO_OPAQUE != 0
     {
@@ -2453,25 +2601,13 @@ pub fn draw_text(
                 continue;
             }
         };
-        for (row, &bits) in g.rows.iter().enumerate() {
-            if bits == 0 {
-                continue;
-            }
-            let sy = gy + row as i32;
+        for (col, row) in g.lit() {
+            let sy = gy + row;
             // Italic leans the glyph right above its baseline.
-            let lean = if f.lean {
-                (f.ascent - row as i32) / 3
-            } else {
-                0
-            };
-            let mut m = bits;
-            while m != 0 {
-                let bit = m.trailing_zeros() as i32;
-                m &= m - 1;
-                let sx = gx + g.offset + bit + lean;
-                if allowed(sx, sy) {
-                    c.plot(sx, sy, fg, dc::R2_COPYPEN);
-                }
+            let lean = if f.lean { (f.ascent - row) / 3 } else { 0 };
+            let sx = gx + g.offset + col + lean;
+            if allowed(sx, sy) {
+                c.plot(sx, sy, fg, dc::R2_COPYPEN);
             }
         }
         gx += a;
@@ -2790,11 +2926,12 @@ const GCP_ERROR: u32 = 0x8000;
 /// diacritics or glyph reordering. As on Windows 98 SE
 /// (fixtures/probe-get-kerning-pairs), a TrueType font has FLI_GLYPHS,
 /// and GCP_USEKERNING too where it has kerning pairs (GetKerningPairsA);
-/// a raster font has neither. GCP_DBCS is for a font whose bytes are in
-/// a double-byte code page, and GCP_ERROR for a handle that isn't a
-/// DC's. The font's code page decides GCP_DBCS, as it decides how the
-/// text calls take its bytes (`cells`): an OEM font of a Japanese,
-/// Chinese or Korean system has that system's double-byte OEM code page.
+/// a raster font has neither. GCP_DBCS is for a font whose own code page is
+/// a double-byte code page, and GCP_ERROR for a handle that isn't a DC's.
+/// An OEM font of a Japanese, Chinese or Korean system has that system's
+/// double-byte OEM code page; whether an `ANSI_CHARSET` font under Font
+/// Association also sets GCP_DBCS on East Asian Windows 98 SE is unprobed
+/// (#4374).
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);
@@ -2945,15 +3082,10 @@ fn glyph_bitmap(f: &Realized, b: u8) -> GlyphBitmap {
     let g = f.glyph(b);
     let lean = |row: i32| if f.lean { (f.ascent - row) / 3 } else { 0 };
     // The lit pixels' columns from the pen, by row from the top.
-    let mut pixels = Vec::new();
-    for (row, &bits) in g.rows.iter().enumerate() {
-        let mut m = bits;
-        while m != 0 {
-            let bit = m.trailing_zeros() as i32;
-            m &= m - 1;
-            pixels.push((g.offset + bit + lean(row as i32), row as i32));
-        }
-    }
+    let pixels: Vec<(i32, i32)> = g
+        .lit()
+        .map(|(col, row)| (g.offset + col + lean(row), row))
+        .collect();
     let advance = g.advance;
     let Some(left) = pixels.iter().map(|p| p.0).min() else {
         return GlyphBitmap {
@@ -3285,21 +3417,26 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 ///
 /// The file is kept by its full path, which tells it is a file added
 /// already, by the program or as an installed font (`load_installed`),
-/// however it was named (`added_fonts`). The file of one of Windows' own
-/// fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts its one font
-/// and adds nothing: GDI has that face already, as Windows 98 has its
-/// installed fonts loaded.
+/// however it was named (`added_fonts`). A bare file name is looked for
+/// in the current folder first, then in C:\WINDOWS\FONTS, C:\WINDOWS and
+/// C:\WINDOWS\SYSTEM (`find_font_file`). The virtual file of one of
+/// Windows' own fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts
+/// its one font and adds nothing: GDI has that face already, as Windows 98
+/// has its installed fonts loaded.
 pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::winmm::mci::media::read_file;
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(0);
     };
-    let Some(bytes) = read_file(cpu, &name) else {
+    if name.is_empty() {
+        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        return Some(0);
+    }
+    let Some((name, bytes)) = find_font_file(cpu, &name, read_file) else {
         // As Windows 98 SE sets it for a file that isn't there.
         set_error(cpu, ERROR_FILE_NOT_FOUND);
         return Some(0);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
     let (data_path, bytes) = font_data(cpu, &name, bytes, read_file);
     init(cpu);
     if shown_font(cpu, &data_path) {
@@ -3311,19 +3448,53 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(count)
 }
 
-/// Whether the font data at the DOS path `path` is the file of one of
-/// Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
-/// (`outlines::font_files`). It is the font GDI draws its built-in face
-/// with, which it has already: added again, its file would give a second
-/// face of the same name, drawn from the file without Windows 98's
-/// widths, or one named Rust DOS for Liberation's.
+/// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
+/// and vector .FON files in C:\WINDOWS\FONTS (probed in
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), so
+/// programs that check for or call AddFontResourceA on them succeed as on
+/// Windows 98 SE without duplicating GDI's built-in faces (`shown_font`).
+pub(crate) fn system_raster_font_files() -> Vec<(String, crate::memfs::Bytes)> {
+    const SYSTEM_FONS: &[(&str, &str, &str)] = &[
+        ("VGASYS.FON", "VGASYS", "System"),
+        ("VGAFIX.FON", "VGAFIX", "Fixedsys"),
+        ("VGAOEM.FON", "VGAOEM", "Terminal"),
+        ("SSERIFE.FON", "SSERIFE", "MS Sans Serif"),
+        ("SERIFE.FON", "SERIFE", "MS Serif"),
+        ("COURE.FON", "COURE", "Courier"),
+        ("SMALLE.FON", "SMALLE", "Small Fonts"),
+        ("SYMBOLE.FON", "SYMBOLE", "Symbol"),
+        ("MODERN.FON", "MODERN", "Modern"),
+    ];
+    SYSTEM_FONS
+        .iter()
+        .map(|&(file, module, face)| {
+            let mut b = rust_dos_ne::Builder::new(module, rust_dos_ne::LIBMODULE);
+            b.description(&format!("FONTRES 100,96,96 : {face}"));
+            (file.to_string(), b.build().into())
+        })
+        .collect()
+}
+
+/// Whether the font data at the DOS path `path` is a virtual file of one
+/// of Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
+/// (`outlines::font_files` or `system_raster_font_files`). It is the font
+/// GDI draws its built-in face with, which it has already: added again,
+/// its file would give a second face of the same name, drawn from the file
+/// without Windows 98's widths, or one named Rust DOS for Liberation's.
 fn shown_font(cpu: &Cpu, path: &str) -> bool {
-    cpu.bus.disk.is_system_entry(path)
+    let prefix = format!("{}\\FONTS\\", crate::win32::kernel32::path::WINDOWS);
+    if path.len() <= prefix.len()
+        || !path[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        || path[prefix.len()..].contains(['\\', '/'])
+    {
+        return false;
+    }
+    cpu.bus.disk.is_system_entry(path) && cpu.bus.disk.is_file(path)
 }
 
 /// The path and the bytes of the fonts of the file at `path`, whose
 /// bytes are `bytes`: the TrueType file's for a .FOT, which `read`
-/// reads (`scalable_file`), else the file's own. A .FOT whose TrueType
+/// reads (`find_font_file`), else the file's own. A .FOT whose TrueType
 /// file isn't there has no fonts.
 fn font_data(
     cpu: &mut Cpu,
@@ -3332,8 +3503,9 @@ fn font_data(
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> (String, Vec<u8>) {
     match super::fot::target(&bytes) {
-        Some(target) => scalable_file(cpu, &target, read)
-            .unwrap_or_else(|| (path.to_string(), Vec::new())),
+        Some(target) => {
+            find_font_file(cpu, &target, read).unwrap_or_else(|| (path.to_string(), Vec::new()))
+        }
         None => (path.to_string(), bytes),
     }
 }
@@ -3413,7 +3585,8 @@ pub(super) fn load_installed(cpu: &mut Cpu) {
 
 /// The path and the bytes of the installed font file `name`: a name
 /// with a folder as it is, a bare one from the first of the fonts,
-/// Windows and system folders that has it.
+/// Windows and system folders that has a real file, falling back to a
+/// virtual font file shown in C:\WINDOWS\FONTS.
 fn installed_file(cpu: &mut Cpu, name: &str) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     if name.contains(['\\', '/', ':']) {
@@ -3421,10 +3594,20 @@ fn installed_file(cpu: &mut Cpu, name: &str) -> Option<(String, Vec<u8>)> {
         return disk_file(cpu, &path).map(|bytes| (path, bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
+    if let Some(found) = [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
         let path = format!("{dir}\\{name}");
+        if cpu.bus.disk.is_system_entry(&path) {
+            return None;
+        }
         disk_file(cpu, &path).map(|bytes| (path, bytes))
-    })
+    }) {
+        return Some(found);
+    }
+    let shown = format!("{fonts}\\{name}");
+    if shown_font(cpu, &shown) {
+        return disk_file(cpu, &shown).map(|bytes| (shown, bytes));
+    }
+    None
 }
 
 /// The bytes of the file at the DOS path `path`, read from the disk
@@ -3434,28 +3617,42 @@ fn disk_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
     Some(cpu.bus.disk.file_data(path)?.read().ok()?.into_owned())
 }
 
-/// The full path and the bytes of the TrueType file `name` a .FOT
-/// names, read with `read`: as it is, which finds a full path, or a name
-/// relative to the current folder. Windows 98 SE then looks for a bare
-/// file name in the fonts, Windows and system folders, and not in the
-/// .FOT's own folder.
-fn scalable_file(
+/// The full path and the bytes of the font file `name`, read with `read`:
+/// a path with a folder or drive as it is, else for a bare file name, the
+/// first real file in Windows 98 SE's probed search order
+/// (`C:\WINDOWS\FONTS`, current folder, `C:\WINDOWS\SYSTEM`, `C:\WINDOWS`;
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), falling
+/// back to a virtual font file shown in `C:\WINDOWS\FONTS`.
+fn find_font_file(
     cpu: &mut Cpu,
     name: &str,
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
-    if let Some(bytes) = read(cpu, name) {
-        return Some((full_path(cpu, name), bytes));
-    }
     if name.contains(['\\', '/', ':']) {
-        return None;
+        return read(cpu, name).map(|bytes| (full_path(cpu, name), bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
-        let path = format!("{dir}\\{name}");
+    let direct = full_path(cpu, name);
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    if let Some(found) = candidates.into_iter().find_map(|path| {
+        if cpu.bus.disk.is_system_entry(&path) {
+            return None;
+        }
         read(cpu, &path).map(|bytes| (path, bytes))
-    })
+    }) {
+        return Some(found);
+    }
+    let shown = format!("{fonts}\\{name}");
+    if shown_font(cpu, &shown) {
+        return read(cpu, &shown).map(|bytes| (shown, bytes));
+    }
+    None
 }
 
 /// CreateScalableFontResourceA(hidden, fot, ttf, path): write the .FOT
@@ -3517,25 +3714,50 @@ pub fn create_scalable_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// RemoveFontResourceA(file): the file is found by its full path, as
-/// AddFontResourceA keeps it. The file of one of Windows' own fonts
+/// AddFontResourceA keeps it; a bare file name follows the same search
+/// order (`find_font_file`). The virtual file of one of Windows' own fonts
 /// that C:\WINDOWS\FONTS shows (`shown_font`) succeeds and leaves GDI's
 /// face, as AddFontResourceA added nothing for it.
 pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(FALSE);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
-    if shown_font(cpu, &name) {
-        return Some(TRUE);
+    if name.is_empty() {
+        return Some(FALSE);
     }
-    let files = &mut gdi(cpu).font_files;
-    match files.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
-        Some(i) => {
+    let remove_at = |cpu: &mut Cpu, path: &str| {
+        let files = &mut gdi(cpu).font_files;
+        if let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) {
             files.remove(i);
-            Some(TRUE)
+            return true;
         }
-        None => Some(FALSE),
+        false
+    };
+    let direct = full_path(cpu, &name);
+    if name.contains(['\\', '/', ':']) {
+        if remove_at(cpu, &direct) || shown_font(cpu, &direct) {
+            return Some(TRUE);
+        }
+        return Some(FALSE);
     }
+    let fonts = format!("{WINDOWS}\\FONTS");
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    for path in &candidates {
+        if remove_at(cpu, path) {
+            return Some(TRUE);
+        }
+        if cpu.bus.disk.is_file(path) && !cpu.bus.disk.is_system_entry(path) {
+            return Some(FALSE);
+        }
+    }
+    let shown = format!("{fonts}\\{name}");
+    Some(if shown_font(cpu, &shown) { TRUE } else { FALSE })
 }
 
 /// An enumeration's item for the font `i` of those files added, counting
@@ -3902,7 +4124,7 @@ mod tests {
         assert_eq!(f.page.number(), 932);
         // 日 (93h FAh), 'A', ｱ.
         let text = [0x93, 0xFA, b'A', 0xB1];
-        let cells = cells_with(&f, &text, None);
+        let cells = cells_with(&f, f.page, &text, None);
         let Cell::Cjk(day) = &cells[0] else {
             panic!("日 has no glyph of its own");
         };
@@ -3916,12 +4138,48 @@ mod tests {
         assert_eq!(a.advance, f.height / 2 + (f.weight >= 600) as i32);
     }
 
-    /// A Western font has only its own glyphs, whatever its bytes.
+    /// A Western font has only its own glyphs under a Western locale,
+    /// whatever its bytes.
     #[test]
     fn a_western_font_has_only_its_own_glyphs() {
         let f = realize(&Log::of(&logfont(0, 0, 0, 0, 0, "System")), 16, 0);
-        let cells = cells_with(&f, &[0x93, 0xFA], None);
+        assert_eq!(dbcs_page(&f, CodePage::WESTERN), None);
+        let cells = cells_with(&f, f.page, &[0x93, 0xFA], None);
         assert!(cells.iter().all(|c| matches!(c, Cell::Own)));
+    }
+
+    /// An `ANSI_CHARSET` TrueType font (`Arial`) on an East Asian locale
+    /// (CP 932) keeps `ANSI_CHARSET` as its charset, associates with CP 932
+    /// for DBCS bytes via `dbcs_page`, and leaves non-ANSI single-byte
+    /// charsets (`RUSSIAN_CHARSET`) unassociated (#4370).
+    #[cfg(feature = "cjk-font")]
+    #[test]
+    fn ansi_charset_font_associates_with_dbcs_system_page() {
+        let ja = japanese();
+        let cp932 = CodePage::by_number(932).unwrap();
+        let arial_ansi = super::realize(
+            &Log::of(&logfont(-16, 0, 700, ANSI_CHARSET, 0, "Arial")),
+            &ja,
+            -16,
+            0,
+        );
+        assert_eq!(arial_ansi.charset, ANSI_CHARSET);
+        assert_eq!(dbcs_page(&arial_ansi, cp932), Some(cp932));
+        assert_eq!(dbcs_page(&arial_ansi, CodePage::WESTERN), None);
+        // "の" (82h CCh) followed by ASCII 'A'.
+        let cells = cells_with(&arial_ansi, cp932, &[0x82, 0xCC, b'A'], None);
+        assert!(matches!(cells[0], Cell::Cjk(_)));
+        assert!(matches!(cells[1], Cell::Trail));
+        assert!(matches!(cells[2], Cell::Own));
+
+        let arial_ru = super::realize(
+            &Log::of(&logfont(-16, 0, 400, nls::RUSSIAN_CHARSET, 0, "Arial")),
+            &ja,
+            -16,
+            0,
+        );
+        assert_eq!(arial_ru.charset, nls::RUSSIAN_CHARSET);
+        assert_eq!(dbcs_page(&arial_ru, cp932), None);
     }
 
     /// A TrueType font's ABC spacing (GetCharABCWidthsA's) adds up to
@@ -4036,21 +4294,73 @@ mod tests {
     }
 
     /// Italic Arial is drawn from Liberation Sans Italic, whose outlines
-    /// lean already: drawing doesn't lean them again. A size at which a
-    /// glyph is wider than a row's 64 columns keeps the ROM glyphs, which
-    /// are fitted to the widths and lose no strokes, and leans them.
+    /// lean already: drawing doesn't lean them again. At 100 pixels its
+    /// "W" is wider than a word of a row, and is drawn from the outlines
+    /// all the same, in rows of two words; at 200 too, higher than 128
+    /// rows.
     #[test]
     fn arial_outlines_lean_once_and_fit_a_row() {
         let mut log = logfont(-13, 0, 400, 0, 0, "Arial");
         log[20] = 1;
         let f = realize(&Log::of(&log), -13, 0);
         assert!(f.italic && f.glyphs.outlined && !f.lean);
-        let mut log = logfont(-100, 0, 400, 0, 0, "Arial");
-        log[20] = 1;
-        let f = realize(&Log::of(&log), -100, 0);
-        assert!(f.height <= 128 && !f.glyphs.outlined && f.lean);
-        let w = &f.glyphs.glyphs[b'W' as usize];
-        assert!(w.rows.iter().all(|&r| r >> 60 == 0), "{:?}", w.rows);
+        for size in [100, 200] {
+            let mut log = logfont(-size, 0, 400, 0, 0, "Arial");
+            log[20] = 1;
+            let f = realize(&Log::of(&log), -size, 0);
+            assert!(f.glyphs.outlined && !f.lean);
+            // W is 0.94 em wide and its strokes reach across it, in every
+            // row from the cap height to the baseline.
+            let w = glyph_bitmap(&f, b'W');
+            assert!(w.width as i32 > size * 9 / 10, "{} at {size}", w.width);
+            assert!(w.height as i32 > size * 6 / 10, "{} at {size}", w.height);
+        }
+    }
+
+    /// Each size of Arial past a few hundred pixels takes megabytes of
+    /// glyphs, which a program zooming its text made pile up for good.
+    /// The cache keeps the sizes used last, small ones included.
+    #[test]
+    fn the_glyph_cache_lets_go_of_the_sizes_used_longest_ago() {
+        let arial = |size: i32| realize(&Log::of(&logfont(-size, 0, 400, 0, 0, "Arial")), -size, 0);
+        let small = arial(13).glyphs;
+        let mut made = 0;
+        let first = arial(700).glyphs;
+        for size in [700, 800, 900, 1000, 1100] {
+            let f = arial(size);
+            assert!(f.glyphs.outlined);
+            made += f.glyphs.bytes();
+            // The small font is used between the large ones.
+            assert!(Rc::ptr_eq(&arial(13).glyphs, &small));
+        }
+        assert!(made > CACHE_BYTES, "only {made} bytes made");
+        let (total, kept) = CACHE.with(|c| {
+            let c = c.borrow();
+            let total: usize = c.sizes.values().map(|(g, _)| g.bytes()).sum();
+            (total, c.bytes)
+        });
+        assert_eq!(total, kept);
+        assert!(total <= CACHE_BYTES, "{total} bytes kept");
+        // The small size and the last one stay, the first large one went.
+        let kept = |g: &Rc<Glyphs>| {
+            CACHE.with(|c| c.borrow().sizes.values().any(|(h, _)| Rc::ptr_eq(g, h)))
+        };
+        assert!(kept(&small) && kept(&arial(1100).glyphs));
+        assert!(!kept(&first));
+    }
+
+    /// Arial at 192 pixels to the em, as Earthworm Jim 3D draws its
+    /// text, is 215 rows high and drawn from its outlines: its "W" is
+    /// 178 pixels wide on Windows 98 SE
+    /// (fixtures/probe-wide-truetype-glyphs). Cells were at most 128
+    /// rows, so it had the ROM glyphs, 60 wide.
+    #[test]
+    fn arial_at_192_pixels_is_drawn_from_its_outlines() {
+        let log = Log::of(&logfont(-192, 0, 400, 0, 0, "Arial"));
+        let f = realize(&log, -192, 0);
+        assert!(f.height > 128 && f.glyphs.outlined, "{}", f.height);
+        let w = glyph_bitmap(&f, b'W');
+        assert!((170..=186).contains(&w.width), "{}", w.width);
     }
 
     const RUSSIAN: System = System {

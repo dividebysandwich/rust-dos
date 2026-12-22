@@ -137,9 +137,9 @@ NVR = {"ax6bc.nvr": award_cmos()}
 # ran on, where the built-in 98 SE would start at 800x600.
 RUST_DOS_EMULATOR = {
     "windows": {
-        "win32": "true",
-        "win32_version": "98se",
-        "win32_desktop": "640x480",
+        "builtin_windows": "true",
+        "windows_version": "98se",
+        "windows_resolution": "640x480",
         "machine": "svga_s3",
         "cpu": "pentium_ii",
         "memsize": "64",
@@ -391,17 +391,23 @@ def cue_track(folder, name):
 # of these extensions.
 SUBCHANNEL_EXTENSIONS = ("sub", "subcode")
 
+# Companion Track 0 pregap files rust-dos reads beside a CUE sheet
+# (lead_file_paths in src/cdrom/image.rs).
+TRACK0_SUFFIXES = (" (Track 0).bin", " (Track 00).bin")
+
 
 def stage_cd(image, folder):
     """The path of the disc `image` to give both machines. A CUE sheet
     goes into `folder` under plain names that no FILE line has to quote:
     disc.cue, with its tracks as track01.bin and on and its FILE lines
-    rewritten, and the subchannel files beside it under the matching
-    names. Another image (an ISO, an Alcohol 120% .mds, a CHD) is used
-    where it is: no name in it needs rewriting, 86Box's configuration
-    takes a path as it is, and rust-dos's [drives] line quotes it, while
-    a copy would cost the disc's size on another drive and leave behind
-    the files that a descriptor names."""
+    rewritten, any companion Track 0 pregap file beside it as
+    `disc (Track 0).bin` / `disc (Track 00).bin`, and the subchannel
+    files beside it under the matching names. Another image (an ISO, an
+    Alcohol 120% .mds, a CHD) is used where it is: no name in it needs
+    rewriting, 86Box's configuration takes a path as it is, and
+    rust-dos's [drives] line quotes it, while a copy would cost the
+    disc's size on another drive and leave behind the files that a
+    descriptor names."""
     image = pathlib.Path(image)
     if not image.is_file():
         raise CdError(f"no CD image {image}")
@@ -410,12 +416,22 @@ def stage_cd(image, folder):
     folder.mkdir(parents=True, exist_ok=True)
     text, names = rewrite_cue(image.read_bytes().decode("latin-1"))
     stems = [(image.stem, "disc")]
+    listed_tracks = set()
     for old, new in names:
         src = cue_track(image.parent, old)
         if src is None:
             raise CdError(f"{image.name} names {host_names(old)[0]}, which isn't beside it")
         link_or_copy(src, folder / new)
         stems.append((src.stem, pathlib.PurePath(new).stem))
+        listed_tracks.add(host_names(old)[0].lower())
+    for suffix in TRACK0_SUFFIXES:
+        candidate = f"{image.stem}{suffix}"
+        if candidate.lower() in listed_tracks:
+            continue
+        src = find_in(image.parent, candidate)
+        dst = folder / f"disc{suffix}"
+        if src is not None and not dst.exists():
+            link_or_copy(src, dst)
     for old, new in stems:
         for extension in SUBCHANNEL_EXTENSIONS:
             src = find_in(image.parent, f"{old}.{extension}")
@@ -638,11 +654,11 @@ def rust_dos_drive(puts, log_path, cd_letter=None):
 
 
 def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None,
-                   cd_letter="D"):
+                   cd_letter="D", settings=()):
     """Run the probe on rust-dos's built-in DOS or Windows (`version`,
-    its win32_version), with a folder as the guest's drive and `cd`, if
-    given, in a CD-ROM drive at `cd_letter`. Returns (process, the log's
-    host path)."""
+    its windows_version, and `settings` over those of the kind), with a
+    folder as the guest's drive and `cd`, if given, in a CD-ROM drive at
+    `cd_letter`. Returns (process, the log's host path)."""
     folder = work / "rust-dos"
     letter = rust_dos_drive(puts, log_path, cd_letter if cd is not None else None)
     root = folder / "drive"
@@ -652,10 +668,11 @@ def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(host, target)
     lines = ["[emulator]", "version_check=never"]
-    lines += [f"{k}={v}" for k, v in RUST_DOS_EMULATOR[kind].items()]
+    emulator = dict(RUST_DOS_EMULATOR[kind])
     if kind == "windows":
-        lines = [f"win32_version={version}" if l.startswith("win32_version=") else l
-                 for l in lines]
+        emulator["windows_version"] = version
+    emulator.update(settings)
+    lines += [f"{k}={v}" for k, v in emulator.items()]
     args = [exe, "--hidden", "--audio-output", "null"]
     mounts = []
     if letter == "C":
@@ -711,6 +728,13 @@ def set_arg(text):
     return section, key, value
 
 
+def setting_arg(text):
+    key, sep, value = text.partition("=")
+    if not sep or not key.isidentifier() or "\n" in value:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't KEY=VALUE")
+    return key, value
+
+
 def positive(text):
     value = float(text)
     if value <= 0:
@@ -748,8 +772,12 @@ def parse(argv=None):
     p.add_argument("--no-86box", action="store_true", help="run rust-dos alone")
     p.add_argument("--rust-dos", help="also run the probe on this rust-dos program")
     p.add_argument("--windows-version", choices=["95", "98", "98se"], default="98se",
-                   help="the version rust-dos's built-in Windows gives, its win32_version "
+                   help="the version rust-dos's built-in Windows gives, its windows_version "
                    "[98se]; match the image's")
+    p.add_argument("--rust-dos-set", type=setting_arg, action="append", default=[],
+                   metavar="KEY=VALUE",
+                   help="change the [emulator] section of rust-dos's configuration, such as "
+                   "'machine=svga_voodoo3'")
     p.add_argument("--out", type=pathlib.Path, help="write 86Box's log here")
     p.add_argument("--rust-dos-out", type=pathlib.Path, help="write rust-dos's log here")
     p.add_argument("--raw", action="store_true", help="keep the logs' CRLF line ends")
@@ -922,7 +950,8 @@ def main(argv=None):
                 check = functools.partial(read_log, disk, CD_CHECK_LIST)
         if a.rust_dos:
             proc, path = start_rust_dos(a.rust_dos, work, a.kind, a.put, a.run, a.log,
-                                         a.windows_version, cd, a.cd_letter)
+                                         a.windows_version, cd, a.cd_letter,
+                                         a.rust_dos_set)
             print(f"rust-dos started, process {proc.pid}", file=sys.stderr)
             runs.append(Run("rust-dos", proc, lambda: read_host(path)))
         wait(runs, a.timeout, a.done, a.settle)

@@ -1,0 +1,10 @@
+colors: proc=0 enddialog42 result=42
+okcancel-idok: proc=0 enddialog42 result=42
+okcancel-idok-click: proc=0 enddialog42 result=42
+okcancel-idcancel: proc=0 enddialog42 result=42
+okcancel-idno: proc=0 enddialog42 result=42
+okcancel-id1234: proc=0 enddialog42 result=42
+ok-idcancel: proc=0 enddialog42 result=42
+yesno-idcancel: proc=0 enddialog42 result=42
+yesno-idyes: proc=0 enddialog42 result=42
+done

@@ -121,6 +121,7 @@ fn make_process(cpu: &mut Cpu, environment: Vec<String>) -> Result<(), String> {
         Vec::new(),
         true,
         true,
+        crate::win32::ConsoleLaunch::Inherit(0, None),
     )?;
     let pid = created.process.1;
     cpu.bus.win32.win16.pid = pid;
@@ -419,10 +420,11 @@ fn create_task(
     let (cs, ip) = (ctx.seg[Seg::CS as usize], ctx.eip as u16);
     let (ss, sp) = (ctx.seg[Seg::SS as usize], ctx.gpr[ESP] as u16);
 
-    // Its shims: the Win16 process's, which the `win32_shims` setting
+    // Its shims: the Win16 process's, which the `windows_shims` setting
     // gave it, and those of the game fixes for its file (CHIP's shop's
     // Windows 3.1). Windows 3.1's VMM, which it may bring, is the whole
     // process's from now on.
+    cpu.bus.log_listed_misses(crate::game_fixes::Start::Win16, &m.path, &m.file);
     let fixed = crate::win32::fixed_shims(
         cpu,
         &m.path,
@@ -1075,7 +1077,7 @@ pub(crate) fn win31_vmm(cpu: &mut Cpu) -> Result<(), crate::win32::loader::Win31
 /// fix gave it, if it has the shim and the process hasn't VMM yet.
 /// Whether it brought it. When VMM can't be given, a program a game fix
 /// gives it to doesn't start (the message for the user); one that has it
-/// from the setting `win32_shims` alone starts without it, as the
+/// from the setting `windows_shims` alone starts without it, as the
 /// setting gives every program the whole set and most need only the
 /// rest of it (the GDI heap).
 fn bring_win31_vmm(
@@ -1093,7 +1095,7 @@ fn bring_win31_vmm(
         Ok(()) => Ok(true),
         Err(_) if !fixed.has(vmm) => {
             cpu.bus.log_string(&format!(
-                "[W16] {} starts without Windows 3.1's VMM, which only win32_shims gave it",
+                "[W16] {} starts without Windows 3.1's VMM, which only windows_shims gave it",
                 name
             ));
             Ok(false)
@@ -2110,7 +2112,7 @@ mod tests {
 
     /// In a Win16 process that doesn't keep VMM's place (one restored
     /// from a state saved before it did), a task that has VMM from the
-    /// setting `win32_shims` alone starts without it, as on main; one a
+    /// setting `windows_shims` alone starts without it, as on main; one a
     /// game fix gives it to doesn't start.
     #[test]
     fn only_a_game_fix_s_vmm_stops_a_task_that_can_t_get_it() {

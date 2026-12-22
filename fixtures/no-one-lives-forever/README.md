@@ -29,7 +29,7 @@ file.
   box, and Cancel at 35 s closes it. Stops every 3 s from 20 s to 38 s.
 - **Setup:** `toadforce.conf`, the `svga_toadforce` machine with 128 MB
   and the built-in Windows 98 SE at a 640x480 desktop
-  (`win32_desktop`), which the plans' launcher clicks were recorded at:
+  (`windows_resolution`), which the plans' launcher clicks were recorded at:
   since #4081, 98 SE starts at 800x600, where they miss and the game
   quits. 200000 cycles, from 2001-11-01 12:00:00.
 - **What it reaches:** MessageBox over a dialog whose procedure draws

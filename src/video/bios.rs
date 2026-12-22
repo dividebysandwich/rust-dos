@@ -110,6 +110,14 @@ pub fn reset_for_shell(bus: &mut Bus) {
     // the screen no longer has.
     bus.toadforce_mode_set();
     let adapter = *bus.vga.adapter;
+    if adapter.is_s3() {
+        bus.s3_program_standard();
+    }
+    if adapter.is_et4000() {
+        bus.et4000_program_standard();
+    }
+    bus.mach64_mode_set();
+    bus.verite_mode_set();
     let mono = bus.vga.setup().mono();
     let mode = if mono { VideoMode::Mono80x25 } else { VideoMode::Text80x25Color };
     bus.write_8(0x0449, mode as u8); // Mode 3 (80x25 color text) or 7
@@ -138,6 +146,9 @@ pub fn reset_for_shell(bus: &mut Bus) {
         bus.vga.sum_to_gray(0..256);
     }
     bus.vbe.reset();
+    // A Banshee's own modes end after the VGA registers are set back, as
+    // INT 10h AH=00h ends them, so its timing matches the text mode.
+    bus.banshee_mode_set();
     load_mode_font(bus);
     // A ToadForce counts the retraces of the text mode's timing from
     // here.

@@ -377,6 +377,11 @@ impl Surface {
         if !self.changed || self.rows == 0 {
             return;
         }
+        if let Target::Bitmap(handle) = self.target
+            && let Some(b) = gdi(cpu).bitmap_mut(handle)
+        {
+            *b.fresh = Vec::new();
+        }
         let skip = self.left as usize * self.bpp as usize / 8;
         match self.target {
             Target::Memory => {}
@@ -458,6 +463,22 @@ impl Surface {
     /// The rectangle of the surface.
     pub fn rect(&self) -> Rect {
         Rect::new(0, 0, self.width, self.height)
+    }
+
+    /// Whether it is a DIB section's pixels.
+    pub fn is_dib_section(&self) -> bool {
+        self.dib.is_some()
+    }
+
+    /// The display driver's pixels rather than GDI's own: the screen, or
+    /// a bitmap of GDI's in the screen's format, `depth` bits a pixel. A
+    /// DIB, a DIB section and a monochrome bitmap aren't.
+    pub fn drivers(&self, depth: u32) -> bool {
+        match self.target {
+            Target::Screen => true,
+            Target::Bitmap(_) => self.dib.is_none() && !self.mono && self.bpp == depth,
+            Target::Memory => false,
+        }
     }
 
     /// The rectangle of the pixels loaded.
@@ -739,6 +760,7 @@ impl super::Bitmap {
             dib: self.dib.clone(),
             dc: self.dc,
             dimension: self.dimension,
+            fresh: self.fresh.clone(),
         }
     }
 

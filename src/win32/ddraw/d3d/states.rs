@@ -75,10 +75,20 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
         }
         CHANGE_TRANSFORM => {
             let at = c.a as usize;
-            if let (Some(d), Ok(m)) = (get(cpu, id), <[u32; 16]>::try_from(&c.data[..]))
-                && d.transforms.get(at).is_some_and(|t| t.map(f32::to_bits) != m)
-            {
-                d.transforms[at] = m.map(f32::from_bits);
+            if let (Some(d), Ok(m)) = (get(cpu, id), <[u32; 16]>::try_from(&c.data[..])) {
+                // SetTransform (`b` 0) gives the projection that table fog
+                // follows before Direct3D 7 (`Drawn::fog_column`), and
+                // MultiplyTransform (1) doesn't.
+                let column = [m[3], m[7], m[11], m[15]].map(f32::from_bits);
+                if at == 3 && c.b == 0 && *d.fog_column != Some(column) {
+                    *d.fog_column = Some(column);
+                }
+                if d.transforms
+                    .get(at)
+                    .is_some_and(|t| t.map(f32::to_bits) != m)
+                {
+                    d.transforms[at] = m.map(f32::from_bits);
+                }
             }
         }
         CHANGE_VIEWPORT => {
@@ -443,7 +453,7 @@ pub fn multiply_transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let m = read_matrix(cpu, at);
     let old = get(cpu, id).map_or(super::pipeline::IDENTITY, |d| d.transforms[t as usize]);
     let new = multiply(&m, &old).map(f32::to_bits);
-    set(cpu, id, change(CHANGE_TRANSFORM, t, 0, new.to_vec()));
+    set(cpu, id, change(CHANGE_TRANSFORM, t, 1, new.to_vec()));
     Some(D3D_OK)
 }
 

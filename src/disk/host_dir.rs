@@ -454,7 +454,12 @@ impl HostDirCache {
         let Some(at) = hostfs::folder_time(dir) else {
             return Settled::Unknown;
         };
-        if at.elapsed().is_ok_and(|age| age >= Self::RECENT) {
+        // `web_time`'s clock: `SystemTime::elapsed` panics in the
+        // browser, whose server directories' drives come here too.
+        let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).ok();
+        let then = at.duration_since(std::time::UNIX_EPOCH).ok();
+        let age = now.zip(then).and_then(|(now, then)| now.checked_sub(then));
+        if age.is_some_and(|age| age >= Self::RECENT) {
             Settled::At(at)
         } else {
             Settled::Recent

@@ -40,10 +40,13 @@ every heading and box.
   head, and untick it when a later commit changes that. Where one
   doesn't apply, leave it unticked and add "N/A:" and why. Of the
   systems under "Evidence", tick those the change ran on.
-- Under "AI models", give the exact ID of each model that wrote any part
-  of the pull request or reviewed it, such as `claude-opus-5-5`. "Claude"
-  or "GPT" alone isn't enough. If you can't find out your own, say so
-  and don't guess.
+- Under "AI models", name each model that wrote any part of the pull
+  request or reviewed it, by its ID, such as `claude-opus-5-5`, or by
+  the name the tool that ran it shows, such as Gemini 4 Neon. The name
+  has to say which model and which version: "Claude", "GPT", "Claude
+  Opus" or a tool's alias such as `opus` isn't enough. An effort
+  setting can follow in parentheses: Gemini 4 Neon (Medium). If you
+  can't find out your own, say so and don't guess.
 
 ## The review
 
@@ -118,6 +121,17 @@ which resolutions need a local build.
 
 Then check that each box of the template's checklist is ticked or says
 why it doesn't apply, and that the models are named.
+
+## After merge
+
+When the pull request's jobs in a reusable target slot have ended,
+have the holder [check for superseded output][cleanup-after-merge]. If
+another worker holds the slot, the coordinator asks that worker to
+check it. If the slot has been released, pass any known candidates to
+the next holder through the handoff notes. Follow the normal slot release
+schedule in [Target slots](cargo-targets.md#target-slots).
+
+[cleanup-after-merge]: ../.agents/skills/build-space-cleanup/SKILL.md#check-one-slot-after-a-merge
 
 ## Workers and coordinators
 

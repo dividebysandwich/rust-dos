@@ -14,7 +14,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::{Adapter, VideoSetup};
 use crate::video::composite::CompositeSettings;
 use crate::video::mono::Monochrome;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use std::path::{Path, PathBuf};
 
 /// The settings in effect: the configuration with every value that is not
@@ -34,6 +34,8 @@ pub struct Settings {
     pub filter: Filter,
     /// The OpenGL the window asks for first (`gl_api`).
     pub gl_api: GlApi,
+    /// What scales the native picture 2x before the look (`upscaler`).
+    pub upscaler: Upscaler,
     pub shader: Shader,
     /// The CRT look's own settings.
     pub crt: CrtSettings,
@@ -94,12 +96,13 @@ pub struct Settings {
     pub umb: bool,
     /// The DPMI host for DOS extenders.
     pub dpmi: bool,
-    /// When the built-in Windows runs Win32 and Win16 programs (`win32`):
-    /// on demand, always or never; see docs/builtin-windows.md.
+    /// When the built-in Windows runs Win32 and Win16 programs
+    /// (`builtin_windows`): on demand, always or never; see
+    /// docs/builtin-windows.md.
     pub win32: Win32Mode,
-    /// A host folder of Win32 DLLs (`win32_dlls`) that programs may load
-    /// as guest code when no built-in DLL has the name, or when the
-    /// built-in one is named in `win32_dlls_replace` (lowercase, without
+    /// A host folder of Win32 DLLs (`windows_dll_folder`) that programs may
+    /// load as guest code when no built-in DLL has the name, or when the
+    /// built-in one is named in `windows_replaced_dlls` (lowercase, without
     /// ".dll").
     pub win32_dlls: Option<PathBuf>,
     pub win32_dlls_replace: Vec<String>,
@@ -107,7 +110,7 @@ pub struct Settings {
     pub win32_version: WindowsVersion,
     /// The depth of the built-in Windows' desktop.
     pub win32_depth: DesktopDepth,
-    /// The size of the built-in Windows' desktop, if `win32_desktop`
+    /// The size of the built-in Windows' desktop, if `windows_resolution`
     /// sets it: else the version's (`win32_desktop()`).
     pub win32_desktop: Option<DesktopSize>,
     /// The built-in Windows' system locale.
@@ -153,9 +156,10 @@ pub struct Settings {
     /// A gamepad's Select and R held together for a second open the
     /// on-screen keyboard, and close it (config_ui/osk.rs).
     pub pad_keyboard_hold: bool,
-    /// The machine waits while the settings window is open (but for the
-    /// Mixer and Stats pages); never while in a LAN room.
-    pub pause_in_settings: bool,
+    /// Where the machine waits while the settings window is open: on
+    /// every page, on all but the Mixer and Stats pages, or on none;
+    /// never while in a LAN room.
+    pub pause_in_settings: crate::config::PauseInSettings,
     /// Whether the settings window opens at the programs a setup typed at
     /// the prompt installed in the built-in Windows.
     pub win32_setup_list: bool,
@@ -168,14 +172,21 @@ pub struct Settings {
     /// Rewind with held Alt+F11, and the memory in MB its states may take.
     pub rewind: bool,
     pub rewind_memory: usize,
+    /// The emulated time between rewind's states, in ms.
+    pub rewind_interval_ms: u32,
     /// Skip the passes of busy-wait loops that change nothing (`idle`).
     pub idle_skip: bool,
     /// Let Windows' idle calls wait for the next event (not exact).
     pub idle_hint: bool,
-    /// Apply the fixes for particular games (`game_fixes`), but for the
-    /// ones named in `game_fixes_off`.
+    /// Apply the fixes for particular games (`game_fixes`): only those of
+    /// `game_fixes_only` when it is a list (from a `game_fixes` list, or
+    /// `none`), and none of those named in `game_fixes_off`.
     pub game_fixes: bool,
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
+    /// Show a notice as a game starts with a configuration that its
+    /// metadata calls known-good (`known_good_notice`, metadata.rs).
+    pub known_good_notice: bool,
     pub sound: SoundConfig,
     pub disk: DiskSettings,
     pub mixer: MixerSettings,
@@ -214,6 +225,7 @@ impl Default for Settings {
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
             gl_api: GlApi::Auto,
+            upscaler: Upscaler::None,
             shader: Shader::None,
             crt: CrtSettings::default(),
             monochrome: Monochrome::Off,
@@ -267,16 +279,19 @@ impl Default for Settings {
             mouse_menu_hold: true,
             pad_menu_hold: true,
             pad_keyboard_hold: true,
-            pause_in_settings: true,
+            pause_in_settings: crate::config::PauseInSettings::All,
             win32_setup_list: true,
             version_check: crate::version_check::Setting::On,
             almanac_auto: false,
             rewind: false,
             rewind_memory: 256,
+            rewind_interval_ms: 2000,
             idle_skip: true,
             idle_hint: false,
             game_fixes: true,
+            game_fixes_only: None,
             game_fixes_off: Vec::new(),
+            known_good_notice: true,
             sound: SoundConfig::default(),
             disk: DiskSettings::default(),
             mixer: MixerSettings::default(),
@@ -357,6 +372,7 @@ impl Settings {
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
             gl_api: config.gl_api.unwrap_or(default.gl_api),
+            upscaler: config.upscaler().unwrap_or(default.upscaler),
             shader: config.shader.unwrap_or(default.shader),
             crt: CrtSettings {
                 curvature: config.crt_curvature.unwrap_or(default.crt.curvature),
@@ -425,7 +441,7 @@ impl Settings {
                 .unwrap_or(default.win32_dlls_replace),
             win32_version: config.win32_version.unwrap_or(default.win32_version),
             win32_depth: config.win32_depth.unwrap_or(default.win32_depth),
-            win32_desktop: config.win32_desktop.or(default.win32_desktop),
+            win32_desktop: config.win32_desktop.unwrap_or(default.win32_desktop),
             win32_locale: config.win32_locale.unwrap_or(default.win32_locale),
             win32_fonts: config.win32_fonts.clone().unwrap_or(default.win32_fonts),
             win32_indeo3_dither: config
@@ -451,10 +467,13 @@ impl Settings {
             almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
             rewind: config.rewind.unwrap_or(default.rewind),
             rewind_memory: config.rewind_memory.unwrap_or(default.rewind_memory),
+            rewind_interval_ms: config.rewind_interval.unwrap_or(default.rewind_interval_ms),
             idle_skip: config.idle_skip.unwrap_or(default.idle_skip),
             idle_hint: config.idle_hint.unwrap_or(default.idle_hint),
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
+            game_fixes_only: config.game_fixes_only.clone(),
             game_fixes_off: config.game_fixes_off.clone().unwrap_or(default.game_fixes_off),
+            known_good_notice: config.known_good_notice.unwrap_or(default.known_good_notice),
             keyboard_layout: config.keyboard_layout.unwrap_or(default.keyboard_layout),
             sound: config.sound.clone(),
             disk: config.disk,
@@ -490,8 +509,8 @@ impl Settings {
         self.cpu.unwrap_or_else(|| default_cpu(self.machine))
     }
 
-    /// The size of the built-in Windows' desktop: `win32_desktop` where it
-    /// is set, else the version's (`DesktopSize::for_version`).
+    /// The size of the built-in Windows' desktop: `windows_resolution`
+    /// where it is set, else the version's (`DesktopSize::for_version`).
     pub fn win32_desktop(&self) -> DesktopSize {
         self.win32_desktop
             .unwrap_or(DesktopSize::for_version(self.win32_version))
@@ -611,6 +630,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
         (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
+        (Emulator, "upscaler", Some(settings.upscaler.name().to_string())),
         (Emulator, "shader", Some(settings.shader.name().to_string())),
         (Emulator, "crt_curvature", Some(settings.crt.curvature.to_string())),
         (Emulator, "crt_glow", Some(settings.crt.glow.to_string())),
@@ -692,28 +712,32 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "ems", yes_no(settings.ems)),
         (Emulator, "umb", yes_no(settings.umb)),
         (Emulator, "dpmi", yes_no(settings.dpmi)),
-        (Emulator, "win32", Some(settings.win32.name().to_string())),
-        (Emulator, "win32_dlls", settings.win32_dlls.as_deref().map(|p| contract_home(p, home))),
+        (Emulator, "builtin_windows", Some(settings.win32.name().to_string())),
         (
             Emulator,
-            "win32_dlls_replace",
+            "windows_dll_folder",
+            settings.win32_dlls.as_deref().map(|p| contract_home(p, home)),
+        ),
+        (
+            Emulator,
+            "windows_replaced_dlls",
             Some(settings.win32_dlls_replace.join(",")).filter(|names| !names.is_empty()),
         ),
-        (Emulator, "win32_setup_list", yes_no(settings.win32_setup_list)),
-        (Emulator, "win32_version", Some(settings.win32_version.name().to_string())),
-        (Emulator, "win32_depth", Some(settings.win32_depth.name().to_string())),
-        (Emulator, "win32_desktop", settings.win32_desktop.map(|d| d.name().to_string())),
-        (Emulator, "win32_locale", Some(settings.win32_locale.name().to_string())),
-        (Emulator, "win32_fonts", Some(settings.win32_fonts.name(home))),
+        (Emulator, "open_games_after_setup", yes_no(settings.win32_setup_list)),
+        (Emulator, "windows_version", Some(settings.win32_version.name().to_string())),
+        (Emulator, "windows_color_depth", Some(settings.win32_depth.name().to_string())),
+        (Emulator, "windows_resolution", settings.win32_desktop.map(|d| d.name().to_string())),
+        (Emulator, "windows_locale", Some(settings.win32_locale.name().to_string())),
+        (Emulator, "windows_fonts", Some(settings.win32_fonts.name(home))),
         (
             Emulator,
-            "win32_indeo3_dither",
+            "windows_indeo3_dither",
             Some(settings.win32_indeo3_dither.name().to_string()),
         ),
-        (Emulator, "win32_trace", Some(settings.win32_trace.name().to_string())),
+        (Emulator, "windows_call_log", Some(settings.win32_trace.name().to_string())),
         (
             Emulator,
-            "win32_shims",
+            "windows_shims",
             crate::win32::shims::name_of(settings.win32_shims).map(str::to_string),
         ),
         (Emulator, "dos_high", yes_no(settings.dos_high)),
@@ -729,14 +753,24 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "mouse_menu_hold", yes_no(settings.mouse_menu_hold)),
         (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
         (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
-        (Emulator, "pause_in_settings", yes_no(settings.pause_in_settings)),
+        (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
         (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
         (Emulator, "rewind", yes_no(settings.rewind)),
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
+        (Emulator, "rewind_interval", Some((f64::from(settings.rewind_interval_ms) / 1000.0).to_string())),
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
-        (Emulator, "game_fixes", yes_no(settings.game_fixes)),
+        (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),
+        (
+            Emulator,
+            "game_fixes",
+            match &settings.game_fixes_only {
+                Some(only) if settings.game_fixes && only.is_empty() => Some("none".to_string()),
+                Some(only) if settings.game_fixes => Some(only.join(",")),
+                _ => yes_no(settings.game_fixes),
+            },
+        ),
         (
             Emulator,
             "game_fixes_off",
@@ -831,7 +865,7 @@ pub fn fix_names(value: &str) -> Vec<String> {
     names(value).filter(|name| !name.is_empty()).collect()
 }
 
-/// The DLL names of a `win32_dlls_replace` list: separated by commas or
+/// The DLL names of a `windows_replaced_dlls` list: separated by commas or
 /// spaces, lowercase, without ".dll".
 pub fn dll_names(value: &str) -> Vec<String> {
     names(value)

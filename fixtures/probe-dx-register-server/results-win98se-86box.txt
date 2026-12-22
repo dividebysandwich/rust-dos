@@ -1,0 +1,498 @@
+GetVersionExA 4.10.2222 " A "
+DirectX Version "4.06.03.0518"
+first snapshot: 46617 lines
+dinput.dll: LoadLibraryA loaded, err 0
+  export table: name "DINPUT.dll", ordinal base 1, 6 functions, 6 names
+    ordinal 1: DirectInputCreateA
+    ordinal 2: DirectInputCreateW
+    ordinal 3: DllCanUnloadNow
+    ordinal 4: DllGetClassObject
+    ordinal 5: DllRegisterServer
+    ordinal 6: DllUnregisterServer
+  GetProcAddress DllRegisterServer: found, DllUnregisterServer: found
+  DllUnregisterServer: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\Microsoft\Windows\CurrentVersion\Welcome\Default [User] = dword 00000003
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput Object" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\dinput.dll" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice Object" (type 1, 35 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\dinput.dll" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\Microsoft\Windows\CurrentVersion\Welcome\Default [User] = dword 00000004
+  DllUnregisterServer again: 00000002, stack left 0, last error 4660
+    no change (46607 lines)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllRegisterServer again: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\Description\Microsoft\Rpc\UuidPersistentData [LastTimeAllocated] = type 3, 8 bytes: 40 90 BF 1F 13 F4 F1 01
+    added: HKLM\Software\Description\Microsoft\Rpc\UuidPersistentData [LastTimeAllocated] = type 3, 8 bytes: E0 1C 05 AC 60 FD F1 01
+ the first class's values changed and one added:
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Probe name": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\PROBE.DLL": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Apartment": 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Probe name" (type 1, 11 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\PROBE.DLL" (type 1, 13 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Apartment" (type 1, 10 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Probe name" (type 1, 11 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\PROBE.DLL" (type 1, 13 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Apartment" (type 1, 10 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class missing:
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllUnregisterServer: 00000002, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class missing, for DllRegisterServer:
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the first class without InProcServer32:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllUnregisterServer: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the first class missing:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllUnregisterServer: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes with a value and a key more, InProcServer32 with a value more:
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\ProbeKey (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000003, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 0
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\ProbeKey (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with a value more on its key:
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000001, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with a subkey more:
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000001, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey [] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with a value more on its InProcServer32:
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000001, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ProbeValue] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with no InProcServer32:
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  DllUnregisterServer: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 2
+    no change (46607 lines)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the first class with another server's data:
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Probe name": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\PROBE.DLL": 0
+  set HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Apartment": 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Probe name" (type 1, 11 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\PROBE.DLL" (type 1, 13 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Apartment" (type 1, 10 bytes)
+  DllUnregisterServer: 00000000, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Probe name" (type 1, 11 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\PROBE.DLL" (type 1, 13 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Apartment" (type 1, 10 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 2
+    no change (46607 lines)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with two values and two subkeys more:
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue2] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 [] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue2] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 [] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000002, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue2] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 [] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with a value and a subkey more:
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000001, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ the second class with three values and five subkeys more:
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue2] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue3] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 [] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey3 [] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey4 [] = "probe": 0
+  set HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey5 [] = "probe": 0
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue2] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue3] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 [] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey3 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey3 [] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey4 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey4 [] = "probe" (type 1, 6 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey5 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey5 [] = "probe" (type 1, 6 bytes)
+  DllUnregisterServer: 00000007, stack left 0, last error 4660
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+ both classes deleted:
+  delete HKCR\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}: 2
+  delete HKCR\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue1] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue2] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [ProbeValue3] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey1 [] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey2 [] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey3 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey3 [] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey4 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey4 [] = "probe" (type 1, 6 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey5 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\ProbeKey5 [] = "probe" (type 1, 6 bytes)
+  DllRegisterServer: 00000000, stack left 0, last error 4660
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInput" (type 1, 22 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E0-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000} [] = "Microsoft DirectInputDevice" (type 1, 28 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 (key)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [] = "C:\WINDOWS\SYSTEM\DINPUT.DLL" (type 1, 29 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{25E609E1-B259-11CF-BFC7-444553540000}\InProcServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+dplayx.dll: LoadLibraryA loaded, err 0
+  export table: name "DPLAYX.dll", ordinal base 1, 11 functions, 9 names
+    ordinal 1: DirectPlayCreate
+    ordinal 2: DirectPlayEnumerateA
+    ordinal 3: DirectPlayEnumerateW
+    ordinal 4: DirectPlayLobbyCreateA
+    ordinal 5: DirectPlayLobbyCreateW
+    ordinal 6: gdwDPlaySPRefCount
+    ordinal 9: DirectPlayEnumerate
+    ordinal 10: DllCanUnloadNow
+    ordinal 11: DllGetClassObject
+  GetProcAddress DllRegisterServer: NULL, DllUnregisterServer: NULL
+  DllUnregisterServer: not exported
+  DllUnregisterServer again: not exported
+  DllRegisterServer: not exported
+  DllRegisterServer again: not exported
+dinput8.dll: LoadLibraryA NULL, err 1157
+dpnet.dll: LoadLibraryA NULL, err 1157
+done

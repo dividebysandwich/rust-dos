@@ -96,8 +96,8 @@ static APIS: &[Api16] = &[
     ),
     rust("FindResource", 60, "wrr", find_resource),
     rust("LoadResource", 61, "ww", load_resource),
-    rust("LockResource", 62, "w", global_lock),
-    rust("FreeResource", 63, "w", zero),
+    rust("LockResource", 62, "w", lock_resource),
+    rust("FreeResource", 63, "w", free_resource),
     rust("AccessResource", 64, "ww", access_resource),
     rust("SizeofResource", 65, "ww", sizeof_resource),
     rust("AllocResource", 66, "wwl", alloc_resource),
@@ -132,7 +132,7 @@ static APIS: &[Api16] = &[
     rust("GetExeVersion", 105, "", get_exe_version),
     rust("SetSwapAreaSize", 106, "w", set_swap_area_size),
     rust("SetErrorMode", 107, "w", set_error_mode),
-    rust("GlobalWire", 111, "w", global_lock),
+    rust("GlobalWire", 111, "w", global_wire),
     rust("GlobalUnWire", 112, "w", global_unlock),
     value("__AHSHIFT", 113, |_| ldt::AHSHIFT),
     value("__AHINCR", 114, |_| ldt::AHINCR),
@@ -593,8 +593,14 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GlobalLock (and LockResource, GlobalWire): the block's first byte.
+/// GlobalLock: the block's first byte. A non-discardable resource is
+/// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let sel = resource::lock_global(cpu, args[0] as u16);
+    Some((sel as u32) << 16)
+}
+
+fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sel = global::lock(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
@@ -1944,6 +1950,7 @@ fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = resource::res_id(cpu, args[1]);
     let kind = resource::res_id(cpu, args[2]);
     let found = resource::find(cpu, args[0] as u16, &name, &kind);
+    resource::take_find_time(cpu, args[0] as u16, &name, &kind);
     if found == 0 {
         cpu.bus.log_string(&format!(
             "[W16] FindResource: no resource {:?} of type {:?} in {:04X}",
@@ -1957,7 +1964,16 @@ fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(resource::load(cpu, args[0] as u16, args[1] as u16) as u32)
 }
 
+fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some((resource::lock(cpu, args[0] as u16) as u32) << 16)
+}
+
+fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(resource::free(cpu, args[0] as u16) as u32)
+}
+
 fn sizeof_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    resource::take_size_time(cpu);
     Some(resource::size(cpu, args[0] as u16, args[1] as u16))
 }
 

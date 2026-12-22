@@ -341,6 +341,13 @@ impl Builder {
         out
     }
 
+    /// Place the export directory now so additional sections can
+    /// follow it without moving previously published RVAs.
+    pub fn finish_exports(&mut self) {
+        self.export_section();
+        self.exports.clear();
+    }
+
     fn export_section(&mut self) {
         let Some(dll) = self.dll.clone() else { return };
         if self.exports.is_empty() {

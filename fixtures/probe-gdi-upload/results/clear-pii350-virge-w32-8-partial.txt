@@ -1,0 +1,46 @@
+interface=win32
+desktop bits=8
+clear: rle8 into mono 64x40 returned=1 before=1 after=1
+clear: rle8 into mono 56x40 returned=0 before=1 after=1
+clear: rgb8 into mono 64x40 returned=40 before=1 after=1
+clear: rgb8 into mono 56x40 returned=0 before=1 after=1
+clear: rgb8td into mono 64x40 returned=40 before=1 after=1
+clear: rgb8td into mono 56x40 returned=0 before=1 after=1
+clear: rgb24 into mono 64x40 returned=40 before=1 after=1
+clear: rgb24 into mono 56x40 returned=0 before=1 after=1
+clear: rle8 into section1 64x40 returned=1 before=1 after=1
+clear: rle8 into section1 56x40 returned=0 before=1 after=1
+clear: rgb8 into section1 64x40 returned=40 before=1 after=1
+clear: rgb8 into section1 56x40 returned=0 before=1 after=1
+clear: rgb8td into section1 64x40 returned=40 before=1 after=1
+clear: rgb8td into section1 56x40 returned=0 before=1 after=1
+clear: rgb24 into section1 64x40 returned=40 before=1 after=1
+clear: rgb24 into section1 56x40 returned=0 before=1 after=1
+clear: rle8 into section8 64x40 returned=40 before=1 after=1
+clear: rle8 into section8 56x40 returned=0 before=1 after=1
+clear: rgb8 into section8 64x40 returned=40 before=1 after=1
+clear: rgb8 into section8 56x40 returned=0 before=1 after=1
+clear: rgb8td into section8 64x40 returned=40 before=1 after=1
+clear: rgb8td into section8 56x40 returned=0 before=1 after=1
+clear: rgb24 into section8 64x40 returned=40 before=1 after=1
+clear: rgb24 into section8 56x40 returned=0 before=1 after=1
+clear: rle8 into section24 64x40 returned=40 before=1 after=1
+clear: rle8 into section24 56x40 returned=0 before=1 after=1
+clear: rgb8 into section24 64x40 returned=40 before=1 after=1
+clear: rgb8 into section24 56x40 returned=0 before=1 after=1
+clear: rgb8td into section24 64x40 returned=40 before=1 after=1
+clear: rgb8td into section24 56x40 returned=0 before=1 after=1
+clear: rgb24 into section24 64x40 returned=40 before=1 after=1
+clear: rgb24 into section24 56x40 returned=0 before=1 after=1
+clear: rle8 into ddb 64x40 returned=40 before=1 after=1
+clear: rle8 into ddb 56x40 returned=0 before=1 after=1
+clear: rgb8 into ddb 64x40 returned=40 before=1 after=1
+clear: rgb8 into ddb 56x40 returned=0 before=1 after=1
+clear: rgb8td into ddb 64x40 returned=40 before=1 after=1
+clear: rgb8td into ddb 56x40 returned=0 before=1 after=1
+clear: rgb24 into ddb 64x40 returned=40 before=1 after=1
+clear: rgb24 into ddb 56x40 returned=0 before=1 after=1
+rgb24 into section8: returned=40 top=fcfcfc index 252, next=040404 index 4
+start: marked dc, rle8 into mono start=1 lines=40 returned=1 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+start: marked dc, rle8 into mono start=2 lines=40
