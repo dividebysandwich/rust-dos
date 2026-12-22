@@ -58,7 +58,8 @@ pub fn glyphs(
         .zip(drawn)
         .map(|(&(c, width), d)| {
             known(c)?;
-            (d.stride == 1 && d.rows.len() == height as usize).then(|| fit(d, width, stem, joins(c) || width <= NARROW))
+            (d.stride == 1 && d.rows.len() == height as usize)
+                .then(|| fit(d, width, stem, joins(c) || width <= NARROW))
         })
         .collect()
 }
