@@ -611,11 +611,11 @@ help.
 The ToadForce's games draw more than the 3dfx cards' do. If you have to use
 `toadforce_renderer=software`, choose a lower resolution in the game.
 
-A run with `--deterministic` draws on the CPU with the default settings, so
-that its pictures are the same on every computer. The libretro core draws
-every 3dfx card, a Banshee or Voodoo3 included, with the frontend's OpenGL
-when `voodoo_renderer` is `auto` or `opengl` and the frontend has OpenGL 3,
-and on the CPU otherwise ([its
+A run with `--deterministic` draws with the same renderer as any other run.
+Set `renderer=software` for pictures that are the same on every computer.
+The libretro core draws every 3dfx card, a Banshee or Voodoo3 included, with
+the frontend's OpenGL when `voodoo_renderer` is `auto` or `opengl` and the
+frontend has OpenGL 3, and on the CPU otherwise ([its
 README](libretro/README.md#the-3dfx-voodoo-with-opengl)).
 
 ### What each card can draw

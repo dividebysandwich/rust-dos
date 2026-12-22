@@ -156,11 +156,11 @@ the same values from the same inputs.
    games at their usual resolutions. No feature of the card is held back or
    bent to make it faster. Its speed is still important. Every run with
    `renderer=software` draws with it: the committed plans whose pictures
-   have to be the same on every host, usually on main and on the branch. Its speed sets how long those checks
-   take and how long they hold the processors that other builds and runs
-   share. It is also what players get in the web build and on hosts without
-   desktop OpenGL 3.2. Speed work on it keeps its pixels exactly as they
-   are.
+   have to be the same on every host, usually on main and on the branch. Its
+   speed sets how long those checks take and how long they hold the
+   processors that other builds and runs share. It is also what players get
+   in the web build and on hosts without desktop OpenGL 3.2. Speed work on
+   it keeps its pixels exactly as they are.
 
 ## The card
 
