@@ -1084,6 +1084,23 @@ struct ReadBacks {
     bytes: u64,
 }
 
+/// Copy the pixels of `rects` of `surface` from `from` to `to`, which
+/// both have them where card memory does.
+fn put_rects<'a>(
+    surface: &Surface,
+    rects: impl Iterator<Item = &'a Rect>,
+    from: &[u8],
+    to: &mut [u8],
+) {
+    for rect in rects {
+        let len = (rect.width * surface.format.bytes()) as usize;
+        for y in rect.top..rect.top + rect.height {
+            let at = surface.at(rect.left, y);
+            to[at..at + len].copy_from_slice(&from[at..at + len]);
+        }
+    }
+}
+
 /// The host's pixels of surfaces that are ahead, fetched for the
 /// program's reads of them (`Gpu::read`).
 #[derive(Default)]
@@ -1323,9 +1340,10 @@ impl Gpu {
             fetched,
             ..
         } = self;
-        fetched.get_mut().of.clear();
+        let of = &mut fetched.get_mut().of;
         let Some(host) = host.get_mut() else {
             ahead.clear();
+            of.clear();
             return;
         };
         ahead.retain_mut(|a| {
@@ -1351,6 +1369,8 @@ impl Gpu {
                 // The host's copy isn't what card memory holds.
                 pages.wrote(bytes.0, bytes.1 - bytes.0);
             }
+            // What was fetched of the others is still the host's.
+            of.retain(|s| !overlap(self::range(s), bytes));
             let s = &a.surface;
             read_backs.surfaces += 1;
             read_backs.bytes += u64::from(s.width * s.height * s.format.bytes());
@@ -1588,10 +1608,17 @@ impl Gpu {
                     rects
                 })
             });
-            let wrote = match (rects, host.get_mut().as_mut()) {
-                (Some(rects), Some(host)) => host.write(&a.surface, &rects, memory),
+            let wrote = match (&rects, host.get_mut().as_mut()) {
+                (Some(rects), Some(host)) => host.write(&a.surface, rects, memory),
                 _ => false,
             };
+            // The pixels fetched of it stay the host's with those written
+            // put in. Of a view of it that was fetched too, they go.
+            let bytes = range(&a.surface);
+            of.retain(|s| wrote && *s == a.surface || !overlap(range(s), bytes));
+            if wrote && of.contains(&a.surface) {
+                put_rects(&a.surface, rects.iter().flatten(), memory, pixels);
+            }
             if wrote {
                 a.written.clear();
                 *writes += 1;
@@ -1599,7 +1626,6 @@ impl Gpu {
                 left.push(range(&a.surface));
             }
         }
-        of.clear();
         for bytes in left {
             self.settle(memory, Some(bytes), Cause::Program);
         }

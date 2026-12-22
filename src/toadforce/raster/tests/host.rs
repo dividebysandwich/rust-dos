@@ -1229,7 +1229,7 @@ fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
     // a pixel a row and some columns on: the host's pixels fetched
     // for the read fill the rest of the rectangle between them.
     let (at, next) = (colour.at(4, 34), colour.at(9, 35));
-    let (green, other) = (peek(&rig, at), peek(&rig, next));
+    let (red, other) = (peek(&rig, at), peek(&rig, next));
     assert_eq!(log.borrow().read_backs, 1);
     poke(&mut rig, at + 1, &[0xAB, 0xCD]);
     poke(&mut rig, next, &[0x77]);
@@ -1246,11 +1246,43 @@ fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
     assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 2));
     rig.card.settle(&mut rig.memory, None);
     let pixel = |at: usize| u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap());
-    assert_eq!(pixel(at), green & 0xFF00_0000 | 0x00CD_AB55);
+    assert_eq!(pixel(at), red & 0xFF00_0000 | 0x00CD_AB55);
     assert_eq!(pixel(next), other & 0xFFFF_FF00 | 0x77);
     assert_eq!(rig.px(41, 41), 0x00_FF00);
     // Between the two, and beside them, the pixels are the first draws'.
     assert_eq!((rig.px(6, 34), rig.px(5, 35)), (0xFF_0000, 0xFF_0000));
+}
+
+#[test]
+fn fetched_pixels_stay_until_the_host_draws() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    let (at, next) = (colour.at(4, 34), colour.at(9, 35));
+    let (first, second) = (peek(&rig, at), peek(&rig, next));
+    assert_eq!(log.borrow().read_backs, 1);
+    // A frame shown sends what was written to the host, whole pixels or
+    // parts of them, and a program that goes on with the frame reads
+    // both what it wrote and the rest without another fetch.
+    for (byte, len) in [(0x11, 1), (0x22, 4)] {
+        poke(&mut rig, at, &[byte; 4][..len]);
+        rig.card.host_shows(&colour, &mut rig.memory);
+        assert_eq!(peek(&rig, next), second);
+        let kept = if len == 4 { 0 } else { first & 0xFFFF_FF00 };
+        let wrote = u32::from_le_bytes([byte; 4]) & if len == 4 { !0 } else { 0xFF };
+        assert_eq!(peek(&rig, at), kept | wrote);
+    }
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (2, 1));
+    // Card memory of nothing the host has, settled for a `BLT` say,
+    // leaves them too.
+    let end = rig.memory.len() as u32;
+    rig.card.settle(&mut rig.memory, Some((end - 4, end)));
+    assert_eq!(peek(&rig, next), second);
+    assert_eq!(log.borrow().read_backs, 1);
+    // After a draw they are fetched again.
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
+    peek(&rig, next);
+    assert_eq!(log.borrow().read_backs, 2);
 }
 
 /// The bytes of rows `first` to before `end` of the rig's target, the

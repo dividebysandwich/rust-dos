@@ -382,7 +382,7 @@ fn put_rows(s: &Surface, first: u32, pixels: &[u8], memory: &mut [u8]) {
     }
 }
 
-/// `pixels`, four bytes each from red to alpha, as R5G6B5 in `out`:
+/// `pixels`, four bytes each from blue to alpha, as R5G6B5 in `out`:
 /// what `span::pack` gives. A frame that a program locks comes back
 /// through here each time, so the arithmetic is one that the compiler
 /// turns into vector code: `v * 31 / 255` and `v * 63 / 255`, each to
@@ -390,7 +390,7 @@ fn put_rows(s: &Surface, first: u32, pixels: &[u8], memory: &mut [u8]) {
 fn pack_565(pixels: &[u8], out: &mut Vec<u8>) {
     out.resize(pixels.len() / 2, 0);
     let from = pixels.as_chunks::<4>().0;
-    for (to, &[r, g, b, _]) in out.as_chunks_mut::<2>().0.iter_mut().zip(from) {
+    for (to, &[b, g, r, _]) in out.as_chunks_mut::<2>().0.iter_mut().zip(from) {
         let five = |v: u8| (u16::from(v) * 249 + 1014) >> 11;
         let six = |v: u8| (u16::from(v) * 253 + 505) >> 10;
         *to = (five(r) << 11 | six(g) << 5 | five(b)).to_le_bytes();
