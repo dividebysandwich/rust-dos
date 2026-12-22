@@ -42,6 +42,13 @@ void CALLBACK EXPORT timer(HWND h, UINT msg, UINT id, DWORD time) {
 BOOL CALLBACK EXPORT dialog(HWND h, UINT msg, WPARAM w, LPARAM l) {
   return msg == WM_INITDIALOG;
 }
+/* Destroys itself, and quits as it goes. */
+BOOL CALLBACK EXPORT leaving(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  if (msg == WM_INITDIALOG) PostMessage(h, WM_CLOSE, 0, 0);
+  if (msg == WM_CLOSE) DestroyWindow(h);
+  if (msg == WM_DESTROY) PostQuitMessage(6);
+  return msg == WM_INITDIALOG || msg == WM_CLOSE;
+}
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   static char *kinds[] = {"DialogBox, default 5", "DialogBox, no button",
                           "MessageBox, default No"};
@@ -71,6 +78,19 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     DestroyWindow(owner);
     while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&m);
   }
+  put("DialogBox that destroys itself and quits, then another\r\n");
+  when = NEVER;
+  r = DialogBox(inst, MAKEINTRESOURCE(1), NULL,
+                (DLGPROC)MakeProcInstance((FARPROC)leaving, inst));
+  wsprintf(line, "  result=%d\r\n", r);
+  put(line);
+  SetTimer(NULL, 0, 1000, (TIMERPROC)MakeProcInstance((FARPROC)timer, inst));
+  r = DialogBox(inst, MAKEINTRESOURCE(1), NULL,
+                (DLGPROC)MakeProcInstance((FARPROC)dialog, inst));
+  quit = PeekMessage(&m, NULL, WM_QUIT, WM_QUIT, PM_REMOVE);
+  wsprintf(line, "  result=%d quit=%d code=%d\r\n", r, quit != 0,
+           quit ? (int)m.wParam : 0);
+  put(line);
   put("done\r\n");
   return 0;
 }

@@ -31,4 +31,7 @@ MessageBox, default No, WM_QUIT during
 MessageBox, default No, WM_QUIT posted to it
   quit
   result=7 quit=1 code=4 owner enabled=0
+DialogBox that destroys itself and quits, then another
+  result=0
+  result=5 quit=1 code=6
 done
