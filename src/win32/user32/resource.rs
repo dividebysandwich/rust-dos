@@ -899,8 +899,8 @@ fn image_of(cpu: &mut Cpu, icon: &Icon, size: i32, bpp: i32) -> Option<(u32, u32
 
 /// The 16 by 16 icon of the group that `icon` came from, if the group has
 /// that size. Windows 95 and 98 SE show it in the caption of a window whose
-/// class or WM_SETICON gave the big one alone, and on a 256-colour desktop
-/// they prefer its 16-colour image (fixtures/probe-class-icon). The process
+/// class or WM_SETICON gave the big one alone. On a 256-colour desktop 98 SE
+/// takes the 16-colour image of two (fixtures/probe-class-icon). The process
 /// loads it once for each depth, as a shared icon under a name of its own.
 pub fn small_of(cpu: &mut Cpu, icon: &Icon) -> Option<u32> {
     let depth = gdi32::dc::device_depth(cpu);

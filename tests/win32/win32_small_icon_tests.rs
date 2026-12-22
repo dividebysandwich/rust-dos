@@ -340,7 +340,7 @@ fn a_caption_shows_the_small_image_for_the_desktops_depth() {
         (16, image(16, blue, opaque)),
         (16, image_with(&ramp(), 16, |x, y| x + 16 * y, opaque)),
     ]);
-    // At 16 bits LoadIcon rounds the 256 colours in another way.
+    // At 16 bits Windows rounds the 256 colours in another way.
     for (bits, depth) in [
         (8, DesktopDepth::Palette),
         (24, DesktopDepth::TrueColor24),

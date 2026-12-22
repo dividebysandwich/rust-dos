@@ -29,10 +29,11 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
     picture is also one pixel too far to the right: the first column has
     the last pixels of the rows below, and is black in the last row. The
     mask isn't moved.
-- **A colour on a transparent pixel** is XORed into the caption's bar: one
-  that lay under the mask (icon 8), and at 8 bits on Windows 98 SE one that
-  moved there with the picture (icon 6). At 8 bits the pixels' values are
-  XORed.
+- **A colour on a transparent pixel** is XORed into the caption's bar at 8,
+  24 and 32 bits: one that lay under the mask (icon 8), and at 8 bits on
+  Windows 98 SE one that moved there with the picture (icon 6). At 8 bits
+  the pixels' values are XORed. At 16 bits the result of icon 8 is another
+  one, which rust-dos doesn't follow (#5025).
 - **The mask**, and a two-colour icon's image (icon 4), are the AND of the
   block's four bits.
 - A Win16 program gives the same as a Win32 one, and WM_SETICON (icons 1,
@@ -42,16 +43,16 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
 - CopyImage differs from it at each depth (#4574).
 
 At 16 bits rust-dos has 5-6-5 pixels. The ViRGE's driver has 5-5-5, so
-there the levels differ by one at some pixels. GCL_HICONSM stays 0 in
-rust-dos. An icon that came from no resource is averaged from its bitmap,
-which has the desktop's colours. At 16 bits a colour under the mask (icon 8)
-gives another level in rust-dos, and so do some of icon 7's 256 colours,
-which LoadIcon converts.
+there the levels differ by one at some pixels. Most of icon 7's 256 colours
+differ by a level at 16 bits too: rust-dos cuts them off where Windows
+rounds. GCL_HICONSM stays 0 in rust-dos. An icon that came from no resource
+is averaged from its bitmap, which has the desktop's colours.
 
 Not measured: Windows 95 at 24 and 32 bits, a class whose hIconSm is a 32
 by 32 icon, icons of other sizes or from no resource, icons 6 to 8 on
-Windows 95 and with the ViRGE, and a desktop with a palette that a program
-realized.
+Windows 95 and with the ViRGE, a desktop with a palette that a program
+realized, a group with its 256-colour image before the 16-colour one or
+with a two-colour one, and one with two 32 by 32 images.
 
 The test `win32_small_icon_tests` compares icons 1, 2, 3 and 5 with the
 Voodoo3's results of both versions, and icons 6 and 7 with those of
