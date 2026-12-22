@@ -1249,7 +1249,6 @@ version = "1.11.0"
 name = "rust-dos-sc55"
 version = "1.11.0"
 dependencies = [
- "dirs",
  "rust-dos-hostdirs",
  "rust-dos-zip",
  "sha2",

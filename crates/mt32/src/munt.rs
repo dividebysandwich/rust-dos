@@ -19,8 +19,8 @@ pub fn default_rom_dirs() -> Vec<PathBuf> {
     if let Some(user) = rust_dos_hostdirs::user_dir() {
         dirs.push(user.join("mt32-roms"));
     }
-    if let Some(config) = rust_dos_hostdirs::config_dir() {
-        dirs.push(config.join("dosbox").join("mt32-roms"));
+    if let Some(staging) = rust_dos_hostdirs::dosbox_staging_dir() {
+        dirs.push(staging.join("mt32-roms"));
     }
     if cfg!(unix) {
         dirs.push(PathBuf::from("/usr/share/mt32-rom-data"));
