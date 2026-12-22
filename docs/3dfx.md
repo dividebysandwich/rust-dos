@@ -29,8 +29,10 @@ Start with the Voodoo3 for Windows games. Its driver brings Glide 2 and
 If a Direct3D or OpenGL game on the built-in Windows runs slowly or looks
 wrong, try it with `machine=svga_toadforce` too
 ([ToadForce](../CONFIGURATION.md#toadforce)). Which of the two runs a
-game better depends on the game. Choose the card again in the game's own
-video options after the change. The ToadForce has no Glide.
+game better depends on the game. Remove a `cpu=pentium_ii` line too: the
+ToadForce's default is a Pentium III, which writes to its memory faster.
+Choose the card again in the game's own video options after the change.
+The ToadForce has no Glide.
 Take an add-on card when a game only runs on one: it brings a Glide
 library made for that board, or it is one of the games
 [compatibility.md](compatibility.md) names with an add-on card.
