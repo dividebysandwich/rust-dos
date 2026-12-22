@@ -8337,7 +8337,7 @@ fn fpu_code_runs_under_every_stack_top() {
             a.fst(qword_ptr(edi + 24))?;
             a.test(ebx, 8)?;
             a.jz(both)?;
-            // A handler that moves the top, and MMX's.
+            // Handlers that move the top.
             a.fincstp()?;
             a.fdecstp()?;
             a.fsincos()?;
@@ -8357,8 +8357,8 @@ fn fpu_code_runs_under_every_stack_top() {
     });
     run_both(&mut a, &mut b);
     assert_eq!(b.cpu.ebx(), 64);
-    // The stack tops the function ran with: 8 less two (three pushed, one popped)
-    // and what was on the stack.
+    // The stack top at the first FNSTSW: 8 less the two registers the
+    // function has on the stack there and what was on it before.
     let tops: Vec<u32> = (0..4).map(|i| b.read32(output + 64 * i + 8) >> 11 & 7).collect();
     assert_eq!(tops, [6, 5, 4, 3]);
 }
