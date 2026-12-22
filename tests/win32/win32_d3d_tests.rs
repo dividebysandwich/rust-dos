@@ -6707,10 +6707,6 @@ fn retained_frames_list_what_they_hold_like_windows() {
     }
 }
 
-// Windows 98 SE, camera-win98se.txt and scene-win98se.txt in
-// fixtures/probe-d3drm-scene. A viewport sees its camera where the frame
-// was before its last change, until something works the frame's place
-// out again.
 // Windows 98 SE, more-win98se.txt in fixtures/probe-d3drm-scene. The
 // depth of a point 10 ahead of the origin tells where the viewport sees
 // its camera.
@@ -6795,6 +6791,10 @@ fn retained_viewport_sees_a_moved_camera_when_windows_does() {
     assert_eq!(seen, [10., 30., 10., 30., 18., 18., 14., 14.]);
 }
 
+// Windows 98 SE, camera-win98se.txt and scene-win98se.txt in
+// fixtures/probe-d3drm-scene. A viewport sees its camera where the frame
+// was before its last change, until something works the frame's place
+// out again.
 #[test]
 fn retained_viewport_projects_points_like_windows() {
     const CAMERA: u32 = 0x54;
