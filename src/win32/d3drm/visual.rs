@@ -1,0 +1,910 @@
+//! Retained Mode meshes and textures on Windows 98 SE.
+//!
+//! The program holds a block of interface headers. What the object is
+//! made of is host state, by the block's address. See
+//! fixtures/probe-d3drm-meshes.
+
+use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
+use super::{frame, scene};
+use crate::win32::stubs;
+use crate::win32::task::{self, Next, Task};
+
+/// The first of a mesh's vtables: its own, Object2's and IUnknown's.
+const MESH: usize = 24;
+const MESH_VIEWS: usize = 3;
+/// A texture's: its three versions, Object2's and IUnknown's.
+const TEXTURE: usize = MESH + MESH_VIEWS;
+const TEXTURE_VIEWS: usize = 5;
+
+const fn versioned(first: u32, second: u16, third: u16, last: [u8; 8]) -> Guid {
+    Guid::new(first, second, third, last)
+}
+const V1: [u8; 8] = [0xac, 0x48, 0, 0, 0xc0, 0x38, 0x25, 0xa1];
+const IID_VISUAL: Guid = versioned(0xeb16_cb04, 0xd271, 0x11ce, V1);
+const IID_TEXTURE: Guid = versioned(0xeb16_cb09, 0xd271, 0x11ce, V1);
+const IID_TEXTURE2: Guid = versioned(
+    0x120f_30c0,
+    0x1629,
+    0x11d0,
+    [0x94, 0x1c, 0, 0x80, 0xc8, 0x0c, 0xfa, 0x7b],
+);
+const IID_TEXTURE3: Guid = versioned(
+    0xff6b_7f73,
+    0xa40e,
+    0x11d1,
+    [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
+);
+const IID_MESH: Guid = versioned(
+    0xa3a8_0d01,
+    0x6e12,
+    0x11cf,
+    [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+);
+
+/// What meshes and textures have in common.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Object {
+    refs: u32,
+    root: u32,
+    app_data: u32,
+    /// The program's functions to call when it goes, and their
+    /// arguments, in the order it added them.
+    callbacks: Vec<(u32, u32)>,
+}
+
+/// A vertex as D3DRMVERTEX has it: the position, the normal, the place in
+/// the texture and the color.
+pub(super) type Vertex = [u32; 9];
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Group {
+    pub vertices: Vec<Vertex>,
+    /// The vertices of a face, or 0 where each face starts with its own
+    /// count.
+    pub per_face: u32,
+    pub faces: u32,
+    pub data: Vec<u32>,
+    pub color: u32,
+    pub mapping: u32,
+    pub quality: u32,
+    /// The texture's block, or 0.
+    pub texture: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Mesh {
+    pub groups: Vec<Group>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Texture {
+    /// The program's D3DRMIMAGE.
+    pub image: u32,
+    colors: u32,
+    shades: u32,
+    decal_size: [f32; 2],
+    decal_origin: [u32; 2],
+    decal_scale: u32,
+    pub transparent: u32,
+    pub transparent_color: u32,
+}
+
+crate::state_fields!(Object {
+    refs,
+    root,
+    app_data,
+    callbacks
+});
+crate::state_fields!(Group {
+    vertices,
+    per_face,
+    faces,
+    data,
+    color,
+    mapping,
+    quality,
+    texture
+});
+crate::state_fields!(Mesh { groups });
+crate::state_fields!(Texture {
+    image,
+    colors,
+    shades,
+    decal_size,
+    decal_origin,
+    decal_scale,
+    transparent,
+    transparent_color
+});
+
+/// The block and the vtable's place, from the class's first, of one of
+/// the `VIEWS` interfaces of a mesh or a texture.
+fn view<const FIRST: usize>(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
+    let views = if FIRST == MESH {
+        MESH_VIEWS
+    } else {
+        TEXTURE_VIEWS
+    };
+    let (table, base) = com::interface_of(cpu, dll_index(), this)?;
+    let index = table.checked_sub(FIRST)?;
+    let own = index < views && base.checked_add(index as u32 * com::HEADER) == Some(this);
+    (own && scene::state(cpu, |s| s.objects.contains_key(&base))).then_some((index, base))
+}
+
+/// The block of the mesh or texture `this` is an interface of.
+pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    mesh(cpu, this).or_else(|| texture(cpu, this))
+}
+
+/// The IUnknown interface of a mesh or a texture: its last one.
+pub(super) fn unknown(cpu: &mut Cpu, base: u32) -> Option<u32> {
+    let views = if mesh(cpu, base).is_some() {
+        MESH_VIEWS
+    } else {
+        texture(cpu, base)?;
+        TEXTURE_VIEWS
+    };
+    Some(base + (views as u32 - 1) * com::HEADER)
+}
+
+pub(super) fn mesh(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    view::<MESH>(cpu, this).map(|(_, base)| base)
+}
+
+pub(super) fn texture(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    view::<TEXTURE>(cpu, this).map(|(_, base)| base)
+}
+
+/// A new object of a class, with one reference and one to its root.
+fn new<const FIRST: usize>(cpu: &mut Cpu, root: u32) -> Option<u32> {
+    let views = if FIRST == MESH {
+        MESH_VIEWS
+    } else {
+        TEXTURE_VIEWS
+    } as u32;
+    let base = com::new_interface(cpu, dll_index(), FIRST, 0, (views - 1) * com::HEADER)?;
+    for i in 0..views {
+        let at = base + i * com::HEADER;
+        let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
+        cpu.bus.guest_write_32(at, table);
+        cpu.bus.guest_write_32(at + 4, base);
+    }
+    super::add_ref(cpu, &[root])?;
+    let object = Object {
+        refs: 1,
+        root,
+        ..Object::default()
+    };
+    scene::state(cpu, |s| s.objects.insert(base, object));
+    Some(base)
+}
+
+pub(super) fn retain(cpu: &mut Cpu, base: u32) -> u32 {
+    scene::state(cpu, |s| {
+        s.objects.get_mut(&base).map_or(0, |o| {
+            o.refs += 1;
+            o.refs
+        })
+    })
+}
+
+/// Give a reference up. An object without any left waits for `settle`,
+/// since the program has functions to call first.
+pub(super) fn drop_ref(cpu: &mut Cpu, base: u32) -> u32 {
+    scene::state(cpu, |s| {
+        let Some(object) = s.objects.get_mut(&base) else {
+            return 0;
+        };
+        if object.refs == 0 {
+            return 0;
+        }
+        object.refs -= 1;
+        if object.refs == 0 {
+            s.leaving.push(base);
+        }
+        object.refs
+    })
+}
+
+/// Return `result` from a call that may have given up the last reference
+/// of meshes and textures, once those have gone.
+pub(super) fn settle(cpu: &mut Cpu, result: u32) -> Option<u32> {
+    let leaving = scene::state(cpu, |s| std::mem::take(&mut *s.leaving));
+    if leaving.is_empty() {
+        return Some(result);
+    }
+    let vars = std::iter::once(result).chain(leaving).collect();
+    task::start(cpu, task::RETAINED_DESTROY, vars, 0)
+}
+
+/// The task: its variables are the result and the objects that go. The
+/// functions the program added last are called first.
+pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next {
+    while let Some(&base) = task.vars.get(1) {
+        let callback = scene::state(cpu, |s| s.objects.get_mut(&base)?.callbacks.pop());
+        if let Some((target, arg)) = callback {
+            return Next::call(target, &[base, arg], 1);
+        }
+        task.vars.remove(1);
+        let Some(object) = scene::state(cpu, |s| s.objects.remove(&base)) else {
+            continue;
+        };
+        scene::state(cpu, |s| s.textures.remove(&base));
+        let mesh = scene::state(cpu, |s| s.meshes.remove(&base));
+        for group in mesh.unwrap_or_default().groups {
+            drop_ref(cpu, group.texture);
+        }
+        task.vars
+            .extend(scene::state(cpu, |s| std::mem::take(&mut *s.leaving)));
+        com::free_interface(cpu, base);
+        super::release(cpu, &[object.root]);
+    }
+    Next::Done(task.var(0))
+}
+
+pub(super) fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(retain(cpu, base))
+}
+
+pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    let left = drop_ref(cpu, base);
+    settle(cpu, left)
+}
+
+pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(iid) = Guid::read(cpu, args[1]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let is_mesh = mesh(cpu, base).is_some();
+    let last = if is_mesh { MESH_VIEWS } else { TEXTURE_VIEWS } as u32 - 1;
+    let index = match iid {
+        IID_VISUAL | super::OBJECT => 0,
+        IID_MESH if is_mesh => 0,
+        IID_TEXTURE if !is_mesh => 0,
+        IID_TEXTURE2 if !is_mesh => 1,
+        IID_TEXTURE3 if !is_mesh => 2,
+        super::OBJECT2 => last - 1,
+        com::IID_IUNKNOWN => last,
+        _ => return Some(com::CLASS_E_CLASSNOTAVAILABLE),
+    };
+    if !com::write_out(cpu, args[2], base + index * com::HEADER) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    retain(cpu, base);
+    Some(0)
+}
+
+fn with_object<T>(cpu: &mut Cpu, this: u32, f: impl FnOnce(&mut Object) -> T) -> Option<T> {
+    let base = object(cpu, this)?;
+    scene::state(cpu, |s| s.objects.get_mut(&base).map(f))
+}
+
+pub(super) fn set_app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let set = with_object(cpu, args[0], |o| o.app_data = args[1]);
+    Some(set.map_or(D3DRMERR_BADVALUE, |()| 0))
+}
+
+pub(super) fn app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(with_object(cpu, args[0], |o| o.app_data).unwrap_or(0))
+}
+
+/// AddDestroyCallback(function, argument).
+pub(super) fn add_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(BAD_VALUE);
+    }
+    let added = with_object(cpu, args[0], |o| o.callbacks.push((args[1], args[2])));
+    Some(added.map_or(D3DRMERR_BADVALUE, |()| 0))
+}
+
+/// DeleteDestroyCallback(function, argument) succeeds without one too.
+pub(super) fn delete_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let done = with_object(cpu, args[0], |o| {
+        if let Some(i) = o.callbacks.iter().rposition(|&c| c == (args[1], args[2])) {
+            o.callbacks.remove(i);
+        }
+    });
+    Some(done.map_or(D3DRMERR_BADVALUE, |()| 0))
+}
+
+/// GetClassName(size, name): the size counts the terminating zero.
+pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, size, name] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(base) = object(cpu, this) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let class: &[u8] = if mesh(cpu, base).is_some() {
+        b"Mesh\0"
+    } else {
+        b"Texture\0"
+    };
+    if !cpu.bus.guest_probe(size, 4, true) {
+        return Some(BAD_VALUE);
+    }
+    if name != 0 {
+        if (cpu.bus.guest_read_32(size) as usize) < class.len() {
+            return Some(com::E_INVALIDARG);
+        }
+        if !cpu.bus.guest_probe(name, class.len(), true) {
+            return Some(BAD_VALUE);
+        }
+        for (i, &byte) in class.iter().enumerate() {
+            cpu.bus.guest_write_8(name + i as u32, byte);
+        }
+    }
+    cpu.bus.guest_write_32(size, class.len() as u32);
+    Some(0)
+}
+
+// Meshes.
+
+pub(super) fn create_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(root) = super::root(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(BAD_VALUE);
+    }
+    let Some(base) = new::<MESH>(cpu, root) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    scene::state(cpu, |s| s.meshes.insert(base, Mesh::default()));
+    com::write_out(cpu, args[1], base);
+    Some(0)
+}
+
+/// Clone(outer, iid, out): the copy has its own groups and none of the
+/// callbacks or the program's data.
+pub(super) fn clone_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, outer, iid, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(base) = mesh(cpu, this) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if outer != 0 {
+        return Some(com::CLASS_E_NOAGGREGATION);
+    }
+    if !com::write_out(cpu, out, 0) {
+        return Some(BAD_VALUE);
+    }
+    let root = scene::state(cpu, |s| s.objects[&base].root);
+    let Some(copy) = new::<MESH>(cpu, root) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    let groups = scene::state(cpu, |s| {
+        let mesh = s.meshes.get(&base).cloned().unwrap_or_default();
+        let textures: Vec<u32> = mesh.groups.iter().map(|g| g.texture).collect();
+        s.meshes.insert(copy, mesh);
+        textures
+    });
+    for texture in groups {
+        retain(cpu, texture);
+    }
+    let result = query(cpu, &[copy, iid, out])?;
+    // The query's reference is the program's.
+    drop_ref(cpu, copy);
+    settle(cpu, result)
+}
+
+fn with_mesh<T>(cpu: &mut Cpu, this: u32, f: impl FnOnce(&mut Mesh) -> T) -> Option<T> {
+    let base = mesh(cpu, this)?;
+    scene::state(cpu, |s| s.meshes.get_mut(&base).map(f))
+}
+
+/// AddGroup(vertices, faces, vertices per face, data, out). The indexes
+/// in the data aren't checked. New vertices are all zeros.
+pub(super) fn add_group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, count, faces, per_face, data, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if mesh(cpu, this).is_none() {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    if count == 0 || data == 0 || count > MOST || faces > MOST || per_face > MOST {
+        if out != 0 && !com::write_out(cpu, out, 0) {
+            return None;
+        }
+        return Some(BAD_VALUE);
+    }
+    let mut words = Vec::new();
+    if per_face != 0 {
+        let size = faces.checked_mul(per_face).filter(|&n| n <= MOST);
+        let Some(size) = size else {
+            return Some(BAD_VALUE);
+        };
+        words = read_words(cpu, data, size)?;
+    } else {
+        for _ in 0..faces {
+            let at = data + 4 * words.len() as u32;
+            let n = read_words(cpu, at, 1)?[0];
+            if n > MOST || words.len() as u32 + n >= MOST {
+                return Some(BAD_VALUE);
+            }
+            words.extend(read_words(cpu, at, n + 1)?);
+        }
+    }
+    if out != 0 && !cpu.bus.guest_probe(out, 4, true) {
+        return Some(BAD_VALUE);
+    }
+    let id = with_mesh(cpu, this, |mesh| {
+        mesh.groups.push(Group {
+            vertices: vec![[0; 9]; count as usize],
+            per_face,
+            faces,
+            data: words,
+            color: 0xffff_ffff,
+            mapping: 0,
+            quality: GOURAUD,
+            texture: 0,
+        });
+        mesh.groups.len() as u32 - 1
+    })?;
+    if out != 0 {
+        cpu.bus.guest_write_32(out, id);
+    }
+    Some(0)
+}
+
+/// More than any program needs of vertices, faces or their words, which
+/// keeps a bad count from filling the host's memory.
+const MOST: u32 = 1 << 22;
+/// D3DRMRENDER_GOURAUD: Gouraud shading, lit and solid.
+const GOURAUD: u32 = 0x89;
+/// D3DRMGROUP_ALLGROUPS.
+const ALL_GROUPS: u32 = u32::MAX;
+
+fn read_words(cpu: &mut Cpu, at: u32, count: u32) -> Option<Vec<u32>> {
+    if count > 0 && !cpu.bus.guest_probe(at, 4 * count as usize, false) {
+        return None;
+    }
+    let words = (0..count)
+        .map(|i| cpu.bus.guest_read_32(at + 4 * i))
+        .collect();
+    Some(words)
+}
+
+/// The groups a setter's id names: one, or all of them.
+fn groups(mesh: &mut Mesh, id: u32) -> Option<&mut [Group]> {
+    if id == ALL_GROUPS {
+        return Some(&mut mesh.groups);
+    }
+    mesh.groups.get_mut(id as usize).map(std::slice::from_mut)
+}
+
+fn set_groups(cpu: &mut Cpu, args: &[u32], f: impl Fn(&mut Group)) -> Option<u32> {
+    let done = with_mesh(cpu, args[0], |mesh| {
+        groups(mesh, args[1]).map(|g| g.iter_mut().for_each(f))
+    });
+    Some(match done {
+        None => D3DRMERR_BADVALUE,
+        Some(None) => BAD_VALUE,
+        Some(Some(())) => 0,
+    })
+}
+
+/// A value of one group, or 0 without that group.
+fn of_group(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&Group) -> u32) -> Option<u32> {
+    let value = with_mesh(cpu, args[0], |mesh| {
+        mesh.groups.get(args[1] as usize).map(f)
+    });
+    Some(value.flatten().unwrap_or(0))
+}
+
+pub(super) fn set_group_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_groups(cpu, args, |g| g.color = args[2])
+}
+
+pub(super) fn set_group_color_rgb(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [r, g, b] = [2, 3, 4].map(|i| super::float(args[i]));
+    let color = super::color(r, g, b, 1.0);
+    set_groups(cpu, args, |g| g.color = color)
+}
+
+pub(super) fn set_group_mapping(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_groups(cpu, args, |g| g.mapping = args[2])
+}
+
+pub(super) fn set_group_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_groups(cpu, args, |g| g.quality = args[2])
+}
+
+pub(super) fn group_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_group(cpu, args, |g| g.color)
+}
+
+pub(super) fn group_mapping(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_group(cpu, args, |g| g.mapping)
+}
+
+pub(super) fn group_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_group(cpu, args, |g| g.quality)
+}
+
+pub(super) fn group_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(with_mesh(cpu, args[0], |mesh| mesh.groups.len() as u32).unwrap_or(0))
+}
+
+/// SetGroupTexture(id, texture), or none with a null pointer.
+pub(super) fn set_group_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let new = match args[2] {
+        0 => 0,
+        at => match texture(cpu, at) {
+            Some(base) => base,
+            None => return Some(BAD_TYPE),
+        },
+    };
+    let old = with_mesh(cpu, args[0], |mesh| {
+        let set = |g: &mut Group| std::mem::replace(&mut g.texture, new);
+        groups(mesh, args[1]).map(|g| g.iter_mut().map(set).collect::<Vec<_>>())
+    });
+    let old = match old {
+        None => return Some(D3DRMERR_BADVALUE),
+        Some(None) => return Some(BAD_VALUE),
+        Some(Some(old)) => old,
+    };
+    for _ in &old {
+        retain(cpu, new);
+    }
+    for texture in old {
+        drop_ref(cpu, texture);
+    }
+    settle(cpu, 0)
+}
+
+/// GetGroupTexture(id, out): the texture's first interface.
+pub(super) fn group_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let texture = with_mesh(cpu, args[0], |mesh| {
+        Some(mesh.groups.get(args[1] as usize)?.texture)
+    });
+    let texture = texture.flatten();
+    if !com::write_out(cpu, args[2], texture.unwrap_or(0)) {
+        return Some(BAD_VALUE);
+    }
+    let Some(texture) = texture else {
+        return Some(BAD_VALUE);
+    };
+    retain(cpu, texture);
+    Some(0)
+}
+
+/// GetGroupMaterial(id, out). No call gives a group a material yet.
+pub(super) fn group_material(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let there = args[1] < group_count(cpu, &args[..1])?;
+    if !com::write_out(cpu, args[2], 0) {
+        return Some(BAD_VALUE);
+    }
+    Some(if there { 0 } else { BAD_VALUE })
+}
+
+/// GetGroup(id, vertices, faces, vertices per face, size, data). Each
+/// output can be null. The size counts words.
+pub(super) fn group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, id, vertices, faces, per_face, size, data] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if mesh(cpu, this).is_none() {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    for out in [vertices, faces, per_face, size] {
+        if out != 0 && !cpu.bus.guest_probe(out, 4, true) {
+            return Some(BAD_VALUE);
+        }
+    }
+    let found = with_mesh(cpu, this, |mesh| mesh.groups.get(id as usize).cloned()).flatten();
+    let there = found.is_some();
+    let group = found.unwrap_or_default();
+    let mut words = group.data.len() as u32;
+    let mut result = if there { 0 } else { BAD_VALUE };
+    if there && size != 0 && data != 0 {
+        if cpu.bus.guest_read_32(size) < words {
+            words = 0;
+            result = com::E_INVALIDARG;
+        } else if !cpu.bus.guest_probe(data, 4 * words as usize, true) {
+            return Some(BAD_VALUE);
+        } else {
+            for (i, &word) in group.data.iter().enumerate() {
+                cpu.bus.guest_write_32(data + 4 * i as u32, word);
+            }
+        }
+    }
+    let counts = [
+        group.vertices.len() as u32,
+        group.faces,
+        group.per_face,
+        words,
+    ];
+    for (out, value) in [vertices, faces, per_face, size].into_iter().zip(counts) {
+        if out != 0 {
+            cpu.bus.guest_write_32(out, value);
+        }
+    }
+    Some(result)
+}
+
+/// SetVertices(id, first, count, vertices).
+pub(super) fn set_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, id, first, count, from] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if let Some(error) = no_vertices(cpu, this, id, first, count) {
+        return Some(error);
+    }
+    let words = read_words(cpu, from, 9 * count)?;
+    with_mesh(cpu, this, |mesh| {
+        let to = &mut mesh.groups[id as usize].vertices[first as usize..];
+        for (to, from) in to.iter_mut().zip(words.chunks_exact(9)) {
+            to.copy_from_slice(from);
+        }
+    });
+    Some(0)
+}
+
+/// GetVertices(id, first, count, out).
+pub(super) fn vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, id, first, count, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if let Some(error) = no_vertices(cpu, this, id, first, count) {
+        return Some(error);
+    }
+    if !cpu.bus.guest_probe(out, 36 * count as usize, true) {
+        return Some(BAD_VALUE);
+    }
+    let words = with_mesh(cpu, this, |mesh| {
+        let all = &mesh.groups[id as usize].vertices;
+        all[first as usize..(first + count) as usize].concat()
+    });
+    for (i, word) in words.unwrap_or_default().into_iter().enumerate() {
+        cpu.bus.guest_write_32(out + 4 * i as u32, word);
+    }
+    Some(0)
+}
+
+/// How a call fails that names vertices the mesh doesn't have.
+fn no_vertices(cpu: &mut Cpu, this: u32, id: u32, first: u32, count: u32) -> Option<u32> {
+    let size = with_mesh(cpu, this, |mesh| {
+        mesh.groups
+            .get(id as usize)
+            .map_or(0, |g| g.vertices.len() as u32)
+    });
+    let Some(size) = size else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let end = first.checked_add(count);
+    (size == 0 || end.is_none_or(|end| end > size)).then_some(BAD_VALUE)
+}
+
+/// Change each coordinate of a mesh's vertices. The normals stay.
+fn move_vertices(cpu: &mut Cpu, args: &[u32], f: impl Fn(f32, f32) -> f32) -> Option<u32> {
+    let done = with_mesh(cpu, args[0], |mesh| {
+        for vertex in mesh.groups.iter_mut().flat_map(|g| &mut g.vertices) {
+            for (word, &by) in vertex.iter_mut().zip(&args[1..4]) {
+                *word = f(super::float(*word), super::float(by)).to_bits();
+            }
+        }
+    });
+    Some(done.map_or(D3DRMERR_BADVALUE, |()| 0))
+}
+
+pub(super) fn scale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    move_vertices(cpu, args, |at, by| at * by)
+}
+
+pub(super) fn translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    move_vertices(cpu, args, |at, by| at + by)
+}
+
+/// GetBox(box): the least and the greatest of each coordinate over all
+/// groups, or zeros without vertices.
+pub(super) fn mesh_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let corners = with_mesh(cpu, args[0], |mesh| {
+        let points = mesh.groups.iter().flat_map(|g| &g.vertices);
+        points
+            .map(|v| [v[0], v[1], v[2]].map(super::float))
+            .fold(None, |corners, p| {
+                let [low, high]: [[f32; 3]; 2] = corners.unwrap_or([p, p]);
+                Some([
+                    std::array::from_fn(|i| low[i].min(p[i])),
+                    std::array::from_fn(|i| high[i].max(p[i])),
+                ])
+            })
+    });
+    let Some(corners) = corners else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(args[1], 24, true) {
+        return Some(BAD_VALUE);
+    }
+    super::write_floats(cpu, args[1], corners.unwrap_or_default().as_flattened());
+    Some(0)
+}
+
+// Textures.
+
+/// CreateTexture(image, out). The image and its pixels stay the
+/// program's.
+pub(super) fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(root) = super::root(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let [_, image, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(BAD_VALUE);
+    }
+    if image == 0 {
+        return Some(BAD_VALUE);
+    }
+    if !cpu.bus.guest_probe(image, IMAGE_SIZE, false) {
+        return Some(BAD_VALUE);
+    }
+    let word = |cpu: &mut Cpu, at| cpu.bus.guest_read_32(image + at);
+    let bare = word(cpu, IMAGE_BUFFER) == 0;
+    let indexed = word(cpu, IMAGE_RGB) == 0;
+    let no_palette = word(cpu, IMAGE_PALETTE_SIZE) == 0 || word(cpu, IMAGE_PALETTE) == 0;
+    if bare || indexed && no_palette {
+        return Some(BAD_VALUE);
+    }
+    // The version of the root that made it decides the interface.
+    let index = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| match table {
+        super::VT_D3DRM2 => 1,
+        super::VT_D3DRM3 => 2,
+        _ => 0,
+    });
+    let defaults = stubs::var_address(dll_index(), super::VAR_TEXTURE_DEFAULTS);
+    let colors = cpu.bus.guest_read_32(defaults) ^ 8;
+    let shades = cpu.bus.guest_read_32(defaults + 4) ^ 16;
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let Some(base) = new::<TEXTURE>(cpu, root) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    let texture = Texture {
+        image,
+        colors,
+        shades,
+        decal_size: [1.0; 2],
+        decal_scale: 1,
+        transparent_color: 0xff00_0000,
+        ..Texture::default()
+    };
+    scene::state(cpu, |s| s.textures.insert(base, texture));
+    com::write_out(cpu, out, base + index * com::HEADER);
+    Some(0)
+}
+
+// D3DRMIMAGE's fields.
+const IMAGE_RGB: u32 = 20;
+const IMAGE_BUFFER: u32 = 28;
+const IMAGE_PALETTE_SIZE: u32 = 52;
+const IMAGE_PALETTE: u32 = 56;
+const IMAGE_SIZE: usize = 60;
+
+fn with_texture<T>(cpu: &mut Cpu, this: u32, f: impl FnOnce(&mut Texture) -> T) -> Option<T> {
+    let base = texture(cpu, this)?;
+    scene::state(cpu, |s| s.textures.get_mut(&base).map(f))
+}
+
+fn set_texture_value(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&mut Texture)) -> Option<u32> {
+    Some(with_texture(cpu, args[0], f).map_or(D3DRMERR_BADVALUE, |()| 0))
+}
+
+fn texture_value(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&mut Texture) -> u32) -> Option<u32> {
+    Some(with_texture(cpu, args[0], f).unwrap_or(0))
+}
+
+pub(super) fn image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    texture_value(cpu, args, |t| t.image)
+}
+
+/// Changed: the pixels or the palette aren't what they were.
+pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |_| {})
+}
+
+pub(super) fn set_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |t| t.colors = args[1])
+}
+
+pub(super) fn colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    texture_value(cpu, args, |t| t.colors)
+}
+
+pub(super) fn set_shades(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |t| t.shades = args[1])
+}
+
+pub(super) fn shades(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    texture_value(cpu, args, |t| t.shades)
+}
+
+pub(super) fn set_transparency(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |t| t.transparent = u32::from(args[1] != 0))
+}
+
+pub(super) fn transparency(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    texture_value(cpu, args, |t| t.transparent)
+}
+
+pub(super) fn set_transparent_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |t| t.transparent_color = args[1])
+}
+
+pub(super) fn transparent_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    texture_value(cpu, args, |t| t.transparent_color)
+}
+
+pub(super) fn decal_scale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    texture_value(cpu, args, |t| t.decal_scale)
+}
+
+/// GetDecalSize and GetDecalOrigin(x, y).
+fn pair(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&mut Texture) -> [u32; 2]) -> Option<u32> {
+    let Some(values) = with_texture(cpu, args[0], f) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(args[1], 4, true) || !cpu.bus.guest_probe(args[2], 4, true) {
+        return Some(BAD_VALUE);
+    }
+    for (&out, value) in args[1..].iter().zip(values) {
+        cpu.bus.guest_write_32(out, value);
+    }
+    Some(0)
+}
+
+pub(super) fn decal_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pair(cpu, args, |t| t.decal_size.map(f32::to_bits))
+}
+
+pub(super) fn decal_origin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pair(cpu, args, |t| t.decal_origin)
+}
+
+/// A frame's SetTexture and SetSceneBackgroundImage(texture), or none
+/// with a null pointer: its slot 0 and 1.
+pub(super) fn set_frame_texture<const SLOT: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let new = match args[1] {
+        0 => 0,
+        at => match texture(cpu, at) {
+            Some(base) => base,
+            None => return Some(BAD_TYPE),
+        },
+    };
+    retain(cpu, new);
+    let old = scene::with(cpu, base, |f| std::mem::replace(&mut f.textures[SLOT], new));
+    drop_ref(cpu, old);
+    settle(cpu, 0)
+}
+
+/// GetTexture(out): the texture's first interface.
+pub(super) fn frame_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let texture = scene::with(cpu, base, |f| f.textures[0]);
+    if args[1] == 0 {
+        return Some(BAD_VALUE);
+    }
+    if !com::write_out(cpu, args[1], texture) {
+        return Some(BAD_VALUE);
+    }
+    retain(cpu, texture);
+    Some(0)
+}

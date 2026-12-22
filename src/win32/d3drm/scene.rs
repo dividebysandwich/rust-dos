@@ -10,10 +10,13 @@
 
 use std::collections::BTreeMap;
 
-use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, frame, light};
+use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, frame, light, visual};
+use crate::savestate::Since;
 use crate::win32::with_process;
 
 pub(in crate::win32) const SAVED: u16 = 217;
+/// Meshes and textures are saved from here on.
+const VISUALS_SAVED: u16 = 218;
 
 type Matrix = [f32; 16];
 
@@ -23,16 +26,25 @@ pub(in crate::win32) struct State {
     frames: BTreeMap<u32, Frame>,
     pub(super) views: BTreeMap<u32, View>,
     arrays: BTreeMap<u32, Array>,
+    pub(super) objects: Since<VISUALS_SAVED, BTreeMap<u32, visual::Object>>,
+    pub(super) meshes: Since<VISUALS_SAVED, BTreeMap<u32, visual::Mesh>>,
+    pub(super) textures: Since<VISUALS_SAVED, BTreeMap<u32, visual::Texture>>,
+    /// The meshes and textures without a reference left, which go before
+    /// the program's call returns (`visual::settle`).
+    pub(super) leaving: Since<VISUALS_SAVED, Vec<u32>>,
 }
 
 #[derive(Clone, Debug)]
-struct Frame {
+pub(super) struct Frame {
     color: u32,
     background: u32,
     material_mode: u32,
     app_data: u32,
     /// The frames it draws, each as often as the program added it.
     visuals: Vec<u32>,
+    /// The blocks of its texture and of the scene's background image, or
+    /// 0.
+    pub(super) textures: Since<VISUALS_SAVED, [u32; 2]>,
     /// Its place in the scene as a viewport sees it, which Windows keeps
     /// apart from its matrices (`frame::transform::camera`). None before
     /// the first time it is worked out.
@@ -47,6 +59,7 @@ impl Default for Frame {
             material_mode: 0,
             app_data: 0,
             visuals: Vec::new(),
+            textures: Since([0; 2]),
             place: None,
         }
     }
@@ -79,7 +92,11 @@ struct Array {
 crate::state_fields!(State {
     frames,
     views,
-    arrays
+    arrays,
+    objects,
+    meshes,
+    textures,
+    leaving
 });
 crate::state_fields!(Frame {
     color,
@@ -87,6 +104,7 @@ crate::state_fields!(Frame {
     material_mode,
     app_data,
     visuals,
+    textures,
     place
 });
 crate::state_fields!(View {
@@ -99,7 +117,7 @@ pub(super) fn state<T>(cpu: &mut Cpu, f: impl FnOnce(&mut State) -> T) -> T {
     with_process(cpu, |p, _| f(&mut p.d3drm))
 }
 
-fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T) -> T {
+pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T) -> T {
     state(cpu, |s| f(s.frames.entry(base).or_default()))
 }
 
@@ -111,12 +129,12 @@ pub(super) fn place(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
     with(cpu, base, |f| f.place)
 }
 
-/// The frames a frame draws. One that the program released too often is
-/// gone, though it is on the list still.
+/// What a frame draws: frames, meshes and textures. One that the program
+/// released too often is gone, though it is on the list still.
 pub(super) fn visuals(cpu: &mut Cpu, base: u32) -> Vec<u32> {
     let all = with(cpu, base, |f| f.visuals.clone());
     let mut there = all.clone();
-    there.retain(|&v| frame::object(cpu, v).is_some());
+    there.retain(|&v| visual::object(cpu, v).is_some() || frame::object(cpu, v).is_some());
     // A missing page hides a frame that is there.
     if there.len() == all.len() || cpu.bus.guest_faulted() {
         return all;
@@ -125,10 +143,38 @@ pub(super) fn visuals(cpu: &mut Cpu, base: u32) -> Vec<u32> {
     there
 }
 
-/// Forget a frame that goes. The visuals it held, which the caller
-/// releases.
+/// The frames among them.
+pub(super) fn visual_frames(cpu: &mut Cpu, base: u32) -> Vec<u32> {
+    let mut visuals = visuals(cpu, base);
+    visuals.retain(|&at| frame::object(cpu, at).is_some());
+    visuals
+}
+
+/// Forget a frame that goes, and give up what it held but for the frames
+/// it drew, which the caller releases.
 pub(super) fn drop_frame(cpu: &mut Cpu, base: u32) -> Vec<u32> {
-    state(cpu, |s| s.frames.remove(&base)).map_or_else(Vec::new, |f| f.visuals)
+    let gone = state(cpu, |s| s.frames.remove(&base)).unwrap_or_default();
+    let mut visuals = gone.visuals;
+    for texture in gone.textures.0 {
+        visual::drop_ref(cpu, texture);
+    }
+    visuals.retain(|&at| {
+        let is_frame = frame::object(cpu, at).is_some();
+        if !is_frame {
+            visual::drop_ref(cpu, at);
+        }
+        is_frame
+    });
+    visuals
+}
+
+/// The frame, mesh or texture that a call was given as a visual, or how
+/// it fails without one (`frame::argument`).
+fn visual_argument(cpu: &mut Cpu, at: u32) -> Result<u32, u32> {
+    match visual::object(cpu, at) {
+        Some(base) => Ok(base),
+        None => frame::argument(cpu, at),
+    }
 }
 
 /// A setter of one of a frame's values, given the call's arguments.
@@ -195,13 +241,13 @@ pub(super) fn app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get(cpu, args, |f| f.app_data)
 }
 
-/// AddVisual(visual): a frame can be one, which makes it no child, and
+/// AddVisual(visual): a frame can be one too, which makes it no child, and
 /// the same visual can be there more than once.
 pub(super) fn add_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((view, base)) = frame::object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let visual = match frame::argument(cpu, args[1]) {
+    let visual = match visual_argument(cpu, args[1]) {
         Ok(visual) => visual,
         // Frame3 reads a null pointer, which raises an access violation
         // in the program. A light gets the answer of one that isn't an
@@ -213,10 +259,11 @@ pub(super) fn add_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Err(_) if view == frame::FRAME3_VIEW => return Some(D3DRMERR_BADVALUE),
         Err(error) => return Some(error),
     };
-    if !frame::hold(cpu, visual) {
+    // A mesh or a texture is counted by the host.
+    if !hold_all(cpu, &[visual]) {
         return None;
     }
-    frame::increment(cpu, visual);
+    retain(cpu, visual);
     with(cpu, base, |f| f.visuals.push(visual));
     Some(0)
 }
@@ -226,7 +273,7 @@ pub(super) fn delete_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = frame::object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let visual = match frame::argument(cpu, args[1]) {
+    let visual = match visual_argument(cpu, args[1]) {
         Ok(visual) => visual,
         Err(error) => return Some(error),
     };
@@ -238,7 +285,7 @@ pub(super) fn delete_visual(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     with(cpu, base, |f| f.visuals.remove(place));
-    frame::release(cpu, &[visual]);
+    drop_item(cpu, visual);
     Some(0)
 }
 
@@ -271,8 +318,11 @@ pub(super) fn visuals3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     for (i, &visual) in visuals[..wanted].iter().enumerate() {
-        frame::increment(cpu, visual);
-        let unknown = visual + frame::UNKNOWN_VIEW * com::HEADER;
+        retain(cpu, visual);
+        let unknown = match visual::unknown(cpu, visual) {
+            Some(unknown) => unknown,
+            None => visual + frame::UNKNOWN_VIEW * com::HEADER,
+        };
         cpu.bus.guest_write_32(out + 4 * i as u32, unknown);
     }
     Some(0)
@@ -333,7 +383,7 @@ fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
 fn retain(cpu: &mut Cpu, item: u32) {
     if frame::object(cpu, item).is_some() {
         frame::increment(cpu, item);
-    } else {
+    } else if visual::retain(cpu, item) == 0 {
         light::add(cpu, &[item]);
     }
 }
@@ -341,6 +391,8 @@ fn retain(cpu: &mut Cpu, item: u32) {
 fn drop_item(cpu: &mut Cpu, item: u32) {
     if frame::object(cpu, item).is_some() {
         frame::release(cpu, &[item]);
+    } else if visual::object(cpu, item).is_some() {
+        visual::drop_ref(cpu, item);
     } else {
         light::release(cpu, &[item]);
     }

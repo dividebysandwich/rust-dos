@@ -343,7 +343,7 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
         // Roots, frames and devices, then viewports, lights and arrays in
         // the second RX page.
-        "D3DRM.DLL" => &[(56, 1), (64, 3), (168, 8), (215, 14), (257, 18), (287, 21)],
+        "D3DRM.DLL" => &[(56, 1), (64, 3), (168, 8), (215, 14), (257, 18), (287, 21), (292, 24)],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => &[(177, 9)],

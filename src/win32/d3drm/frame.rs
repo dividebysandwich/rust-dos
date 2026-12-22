@@ -312,7 +312,7 @@ pub(super) fn reach(cpu: &mut Cpu, given: &[u32]) -> bool {
         transform::reach(cpu, node);
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
-        pending.extend(super::scene::visuals(cpu, node));
+        pending.extend(super::scene::visual_frames(cpu, node));
         // A child that stays needs its place in the scene, and so does
         // what is under it (`transform::detach`).
         for child in children(cpu, node) {

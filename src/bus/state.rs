@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 217;
+const WIN32_VERSION: u16 = 218;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -135,7 +135,7 @@ const WIN32_VERSION: u16 = 217;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 78] = [
+const WIN32_LOADS: [u16; 79] = [
     136,
     137,
     138,
@@ -213,6 +213,7 @@ const WIN32_LOADS: [u16; 78] = [
     214,
     215,
     216,
+    217,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1616,6 +1617,7 @@ mod tests {
         (215, 0x3801_A88E_BEC6_9236), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
         (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
         (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
+        (218, 0xE7CA_9334_8A94_0519), // Retained Mode meshes and textures
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
