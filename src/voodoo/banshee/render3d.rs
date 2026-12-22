@@ -2327,40 +2327,38 @@ pub(crate) mod tests {
         assert_eq!(reads(&log), ["read None 0..64".to_string(), rest]);
     }
 
+    /// A card whose program stopped using depth: auxBufferAddr is where
+    /// the buffer was, a narrower one, 32 rows into the buffer at A that
+    /// the program draws into without depth.
+    fn gpu_card_with_an_old_depth_buffer(log: &Rc<RefCell<Vec<String>>>) -> Voodoo {
+        let mut v = gpu_card(Some(log));
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 1024);
+        reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
+        v
+    }
+
     #[test]
     fn gpu_reads_of_a_buffer_over_the_depth_buffer_turn_it_hot() {
-        // A window's buffer of 64 rows on a desktop of 128, with the
-        // depth buffer right after them, both cleared by the GPU: as the
-        // recording sees them, the two share memory. The first read hands
-        // the drawing to software, which keeps them apart.
+        // The recording can't tell what the bytes that the two buffers
+        // share hold: the first read hands the drawing to software.
         let log = Rc::default();
-        let mut v = gpu_card(Some(&log));
-        v.banshee.as_mut().unwrap().crtc[0x12] = 127;
-        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
-        reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
-        reg3d(&mut v, AUX_BUFFER_ADDR, A + 64 * 1280);
-        reg3d(&mut v, COL_BUFFER_ADDR, A);
-        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 10);
+        let mut v = gpu_card_with_an_old_depth_buffer(&log);
         for _ in 0..3 {
-            reg3d(&mut v, FASTFILL_CMD, 0);
+            rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
             v.banshee_linear_load(A, 2);
-            assert_eq!(gpu_only(&v), 1, "the first alone");
+            assert_eq!(gpu_only(&v), 2, "the first two triangles alone");
         }
     }
 
     #[test]
     fn gpu_reads_past_an_old_depth_buffers_address_get_the_drawing() {
-        // A program that stopped using depth leaves auxBufferAddr where
-        // the buffer was, a narrower one, and draws into a new buffer
-        // over it. A read below that address gets what was drawn there
-        // (at the row's end, depth still goes over it: #4964).
+        // A read below the old address gets what was drawn there (at the
+        // row's end, depth still goes over it: #4964).
         let log = Rc::default();
-        let mut v = gpu_card(Some(&log));
-        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
-        reg3d(&mut v, AUX_BUFFER_STRIDE, 1024);
-        reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
-        reg3d(&mut v, COL_BUFFER_ADDR, A);
-        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        let mut v = gpu_card_with_an_old_depth_buffer(&log);
         rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
         assert_eq!(gpu_only(&v), 2);
         assert_eq!(v.banshee_linear_load(A + 40 * 1280, 2), 0x1234);
