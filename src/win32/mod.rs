@@ -2065,7 +2065,7 @@ fn create_process(
 
 /// The program or DLL file `file`, read from `path`, as a game fix
 /// patches it before it loads, or None when no fix applies.
-fn patch_at_load(bus: &mut Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
+fn patch_at_load(bus: &mut crate::bus::Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     if !bus.game_fixes {
         return None;
     }
