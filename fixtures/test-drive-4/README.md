@@ -2,10 +2,11 @@
 
 ## Release and setup
 
-The CD, installed with its own setup on the built-in Windows 98 SE. The
-publisher's update to 1.2 isn't installed. `files.json` has the XXH3-128
-of `TD4_3DFX.EXE`, of the game's program `3.EXE`, and of the disc's CUE
-sheet and its BIN.
+The CD's version 1.0, installed with its own setup on the built-in
+Windows 98 SE. The publisher's update to 1.2 isn't installed.
+`files.json` has the XXH3-128 of `TD4_3DFX.EXE`, of the game's program
+`3.EXE`, of the install's `REGISTRY.REG`, and of the disc's CUE sheet and
+its BIN.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `Program
   Files\TEST DRIVE 4` and `REGISTRY.REG`. It is C: in the machine, with
@@ -22,17 +23,22 @@ sheet and its BIN.
 The built-in Windows 98 SE, a Voodoo3, `pentium_ii`, 64 MB, 150000
 cycles, from 1999-06-01 12:00:00.
 
-- **What it runs:** `TD4_3DFX.EXE` from power-on. Enter every 3 s from
-  30 s takes the films and the menus' first choices, and at 64 s the
-  gearbox. The camera flies in at `intro-1` and `intro-2`, and from
-  `start` the car drives with the throttle held for 15 s.
+- **What it runs:** `TD4_3DFX.EXE` from power-on. Enter ends the film
+  at 30 s, then each notice and menu once its picture is there, with the
+  first choice in each. The camera flies in at `intro-1` and `intro-2`.
+  From `start` the car drives with the throttle held for 15 s, seen from
+  behind.
 - **Setups:** `voodoo3` draws in software, the same on every host.
   `voodoo3-opengl` draws on the host's GPU, as in play.
 - **What it reaches:** a race at 640x480 through the built-in Glide 2.
-  The game reads two pixels of the back buffer twice in a frame, to see
-  whether the sun shows. With OpenGL each such read waits for the GPU,
-  unless software draws the buffer too.
-- **Limits:** the input is at fixed times, with no waits.
+  While the sun can show, the game reads two pixels of the back buffer
+  twice in a frame to see whether it does. With OpenGL each such read
+  waits for the GPU, unless software draws the buffer too. The counts of
+  the read backs show where that happens.
+- **Limits:** at 60 frames a second, version 1.0 starts the race with the
+  camera just above the car. The plan presses F4 five times for the view
+  from behind, as docs/compatibility.md tells a player to. The game fix
+  for the camera is for version 1.2, so `game_fixes` is `none`.
 
 ### Results
 
@@ -43,33 +49,39 @@ state cache.
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Triangles |
 |---|---|---|---|---|---|
-| `language` | 48001458730 | 2301894917 | `d8f10eb6e45929ff0070045b00dd5070` | 175 | 0 |
-| `main-menu` | 51005526116 | 2347401698 | `0e5c635c64b0e5ee803ee5e0cf90053b` | 355 | 0 |
-| `race-menu` | 54000000010 | 2396083789 | `26cc516b5ed9acf07e9fa865a03c4e66` | 534 | 0 |
-| `track` | 57000000010 | 2460614045 | `1adda0e8cfc7cf2ae9e1c1d9881c0d4c` | 714 | 0 |
-| `car` | 60000000010 | 2465544584 | `f3ead68aa2ff1929ecaa4a21cd57f769` | 894 | 0 |
-| `transmission` | 64000772170 | 2512960753 | `8fda6db349844b9707f0aebbd2343351` | 1134 | 0 |
-| `intro-1` | 66500000003 | 2682103864 | `4648d71765fb9d5c1f7b4d428c1ff7e9` | 1283 | 94695 |
-| `intro-2` | 68000000003 | 2844045167 | `24cad4c60c204fc46af1b516fb1a9d2b` | 1373 | 237845 |
-| `start` | 69000000003 | 2975265985 | `c72451c099b2f8566b3584250efd0979` | 1433 | 361996 |
-| `race-1` | 74002015543 | 3218285109 | `7adf993acc8c7d38187a85aa94cf1922` | 1733 | 465896 |
-| `race-2` | 84000000003 | 3686721305 | `f502ad4d0264c100f586f2fe993bcf8a` | 2332 | 671721 |
-| `end` | 85000000003 | 3734162266 | `b723e6ea209ab99ad72476eddea7d513` | 2392 | 691929 |
+| `notice-1` | 34810000003 | 706056626 | `c3c540239402a22036fb6afdea3c68ba` | 11 | 0 |
+| `notice-2` | 37890000003 | 1160115441 | `0ceb74d732f82e60f3982c4d7e651c11` | 17 | 0 |
+| `notice-3` | 40980000003 | 1615637593 | `21dab6bb2dbda801eebeecb7f9ca9dc5` | 23 | 0 |
+| `language` | 46033000010 | 2295061044 | `d8f10eb6e45929ff0070045b00dd5070` | 57 | 0 |
+| `main-menu` | 46720000010 | 2306757371 | `0e5c635c64b0e5ee803ee5e0cf90053b` | 98 | 0 |
+| `race-menu` | 47402253023 | 2319261419 | `26cc516b5ed9acf07e9fa865a03c4e66` | 139 | 0 |
+| `track` | 48080000003 | 2335140471 | `1adda0e8cfc7cf2ae9e1c1d9881c0d4c` | 180 | 0 |
+| `car` | 48770000010 | 2339793452 | `f3ead68aa2ff1929ecaa4a21cd57f769` | 221 | 0 |
+| `transmission` | 49453718996 | 2349069688 | `8fda6db349844b9707f0aebbd2343351` | 262 | 0 |
+| `intro-1` | 51453000003 | 2479550975 | `5e15fe0e76494c6332563fb93e2407c4` | 381 | 67838 |
+| `intro-2` | 52953000003 | 2611849030 | `aa37a1994ec953eb6ec412e5d903285e` | 471 | 170864 |
+| `start` | 54953000003 | 2835156655 | `dbf0dcbf00097894d828476e714bf0de` | 591 | 372145 |
+| `race-1` | 61957322443 | 3685902595 | `694440ec21abcb927286c18f0d66fab6` | 1011 | 1211980 |
+| `race-2` | 69953000003 | 4516431194 | `6a1a9184e42767045fc734830d763f02` | 1490 | 1976478 |
+| `end` | 70953000003 | 4596883268 | `ecd8ffa25bce3f582730f32195200b43` | 1550 | 2055963 |
 
 `voodoo3-opengl`, on a GeForce RTX 4080. Its pictures are the GPU's, so
 no hashes are given:
 
 | Stop | Emulated time (ns) | Instructions | Flips | Triangles | Left to the GPU | Read backs |
 |---|---|---|---|---|---|---|
-| `language` | 48001458730 | 2301894917 | 175 | 0 | 4 | 1 |
-| `main-menu` | 51005526116 | 2347401698 | 355 | 0 | 4 | 1 |
-| `race-menu` | 54000000010 | 2396083789 | 534 | 0 | 4 | 1 |
-| `track` | 57000000010 | 2460614045 | 714 | 0 | 4 | 1 |
-| `car` | 60000000010 | 2465544584 | 894 | 0 | 4 | 1 |
-| `transmission` | 64000772170 | 2512960753 | 1134 | 0 | 4 | 1 |
-| `intro-1` | 66500000003 | 2682103864 | 1283 | 94695 | 85755 | 7 |
-| `intro-2` | 68000000003 | 2844045167 | 1373 | 237845 | 85755 | 7 |
-| `start` | 69000000003 | 2975265985 | 1433 | 361996 | 88888 | 13 |
-| `race-1` | 74002015543 | 3218285109 | 1733 | 465896 | 172679 | 13 |
-| `race-2` | 84000000003 | 3686721305 | 2332 | 671721 | 379103 | 13 |
-| `end` | 85000000003 | 3734162266 | 2392 | 691929 | 399371 | 13 |
+| `notice-1` | 34810000003 | 706056626 | 11 | 0 | 4 | 3 |
+| `notice-2` | 37890000003 | 1160115441 | 17 | 0 | 4 | 3 |
+| `notice-3` | 40980000003 | 1615637593 | 23 | 0 | 4 | 3 |
+| `language` | 46033000010 | 2295061044 | 57 | 0 | 4 | 3 |
+| `main-menu` | 46720000010 | 2306757371 | 98 | 0 | 4 | 3 |
+| `race-menu` | 47402253023 | 2319261419 | 139 | 0 | 4 | 3 |
+| `track` | 48080000003 | 2335140471 | 180 | 0 | 4 | 3 |
+| `car` | 48770000010 | 2339793452 | 221 | 0 | 4 | 3 |
+| `transmission` | 49453718996 | 2349069688 | 262 | 0 | 4 | 3 |
+| `intro-1` | 51453000003 | 2479550975 | 381 | 67838 | 67952 | 3 |
+| `intro-2` | 52953000003 | 2611849030 | 471 | 170864 | 85751 | 9 |
+| `start` | 54953000003 | 2835156655 | 591 | 372145 | 136253 | 9 |
+| `race-1` | 61957322443 | 3685902595 | 1011 | 1211980 | 151363 | 23 |
+| `race-2` | 69953000003 | 4516431194 | 1490 | 1976478 | 151363 | 23 |
+| `end` | 70953000003 | 4596883268 | 1550 | 2055963 | 151363 | 23 |

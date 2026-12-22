@@ -108,7 +108,9 @@ scene's.
   tanks, buildings and lasers. The game reads a byte of every second
   frame, to wait for the card, which on a Voodoo3 with OpenGL reads the
   frame back from the GPU.
-- **Limits:** one mission's first minute, in one 'Mech.
+- **Limits:** one mission's first minute, in one 'Mech. Nothing is waited
+  for after the license: the screens from there on move, so the input
+  comes at fixed times from it.
 
 ### Results
 

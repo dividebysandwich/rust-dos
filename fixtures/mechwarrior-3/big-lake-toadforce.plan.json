@@ -61,7 +61,7 @@
    "after": {
     "wait": "menu",
     "ms": 1000,
-    "limit_ms": 72000
+    "limit_ms": 70000
    },
    "shot": "menu",
    "input": [
@@ -86,14 +86,20 @@
     {
      "type": "mouse",
      "action": "up"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "c341e0420d7ffbf17998d0f4",
+     "label": "pilot",
+     "timeout_ms": 60000
     }
    ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 4000,
-    "limit_ms": 78000
+    "wait": "pilot",
+    "ms": 300,
+    "limit_ms": 140000
    },
    "shot": "pilot",
    "input": [
@@ -102,14 +108,20 @@
      "key": "a",
      "action": "press",
      "hold_ms": 100
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1267c186e5ad74f1452d4835",
+     "label": "pilot-name",
+     "timeout_ms": 60000
     }
    ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 5000,
-    "limit_ms": 80000
+    "wait": "pilot-name",
+    "ms": 300,
+    "limit_ms": 210000
    },
    "input": [
     {
@@ -133,14 +145,21 @@
     {
      "type": "mouse",
      "action": "up"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "837d71e06b4012e17ea0277b",
+     "label": "instant-action",
+     "timeout_ms": 60000
     }
-   ]
+   ],
+   "shot": "pilot-name"
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 9000,
-    "limit_ms": 88000
+    "wait": "instant-action",
+    "ms": 300,
+    "limit_ms": 280000
    },
    "shot": "instant-action",
    "input": [
@@ -295,14 +314,20 @@
     {
      "type": "mouse",
      "action": "up"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1bcb69ae229dff1baff31168",
+     "label": "mechs",
+     "timeout_ms": 60000
     }
    ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 18000,
-    "limit_ms": 106000
+    "wait": "mechs",
+    "ms": 300,
+    "limit_ms": 350000
    },
    "shot": "mechs",
    "input": [
@@ -327,14 +352,20 @@
     {
      "type": "mouse",
      "action": "up"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "78298a66ff1bb04fe9edf360",
+     "label": "map",
+     "timeout_ms": 60000
     }
    ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 34000,
-    "limit_ms": 138000
+    "wait": "map",
+    "ms": 300,
+    "limit_ms": 420000
    },
    "shot": "map",
    "input": [
@@ -364,17 +395,17 @@
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 46000,
-    "limit_ms": 162000
+    "wait": "map",
+    "ms": 12300,
+    "limit_ms": 432300
    },
    "shot": "cockpit"
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 56000,
-    "limit_ms": 182000
+    "wait": "map",
+    "ms": 16300,
+    "limit_ms": 436300
    },
    "shot": "quiet",
    "input": [
@@ -385,22 +416,120 @@
     },
     {
      "type": "wait",
-     "ms": 550
+     "ms": 480
     },
     {
      "type": "key",
      "key": "right",
      "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "0",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "e",
+     "action": "press",
+     "hold_ms": 100
     }
    ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 66000,
-    "limit_ms": 202000
+    "wait": "map",
+    "ms": 22300,
+    "limit_ms": 442300
    },
-   "shot": "turned",
+   "shot": "walk"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 29300,
+    "limit_ms": 449300
+   },
+   "shot": "crest",
+   "input": [
+    {
+     "type": "key",
+     "key": "1",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 36300,
+    "limit_ms": 456300
+   },
+   "shot": "fight-1",
    "input": [
     {
      "type": "key",
@@ -410,7 +539,7 @@
     },
     {
      "type": "wait",
-     "ms": 1300
+     "ms": 1000
     },
     {
      "type": "key",
@@ -420,7 +549,7 @@
     },
     {
      "type": "wait",
-     "ms": 1300
+     "ms": 1000
     },
     {
      "type": "key",
@@ -430,7 +559,7 @@
     },
     {
      "type": "wait",
-     "ms": 1300
+     "ms": 1000
     },
     {
      "type": "key",
@@ -440,7 +569,7 @@
     },
     {
      "type": "wait",
-     "ms": 1300
+     "ms": 1000
     },
     {
      "type": "key",
@@ -450,355 +579,377 @@
     },
     {
      "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
-    },
-    {
-     "type": "key",
-     "key": "space",
-     "action": "press",
-     "hold_ms": 200
-    },
-    {
-     "type": "wait",
-     "ms": 1300
+     "ms": 1000
     }
    ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 96000,
-    "limit_ms": 262000
+    "wait": "map",
+    "ms": 43300,
+    "limit_ms": 463300
    },
-   "shot": "fight-1"
+   "shot": "fight-2",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
   },
   {
    "after": {
-    "wait": "menu",
-    "ms": 126000,
-    "limit_ms": 322000
+    "wait": "map",
+    "ms": 50300,
+    "limit_ms": 470300
    },
-   "shot": "fight-2"
+   "shot": "fight-3",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 57300,
+    "limit_ms": 477300
+   },
+   "shot": "fight-4",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 64300,
+    "limit_ms": 484300
+   },
+   "shot": "fight-5",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 71300,
+    "limit_ms": 491300
+   },
+   "shot": "fight-6",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 78300,
+    "limit_ms": 498300
+   },
+   "shot": "fight-7",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 85300,
+    "limit_ms": 505300
+   },
+   "shot": "fight-8"
   }
  ]
 }

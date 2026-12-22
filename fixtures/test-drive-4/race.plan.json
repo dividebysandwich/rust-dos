@@ -53,66 +53,87 @@
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "46b945984adfd5aaad797860",
+     "label": "notice-1",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 33000,
+   "after": {
+    "wait": "notice-1",
+    "ms": 500,
+    "limit_ms": 60000
+   },
+   "shot": "notice-1",
    "input": [
     {
      "type": "key",
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "b45791ca1027f3bd3456e74e",
+     "label": "notice-2",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 36000,
+   "after": {
+    "wait": "notice-2",
+    "ms": 500,
+    "limit_ms": 90000
+   },
+   "shot": "notice-2",
    "input": [
     {
      "type": "key",
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "d2861f8fc1dd5481cc79806c",
+     "label": "notice-3",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 39000,
+   "after": {
+    "wait": "notice-3",
+    "ms": 500,
+    "limit_ms": 120000
+   },
+   "shot": "notice-3",
    "input": [
     {
      "type": "key",
      "key": "enter",
      "action": "press",
      "hold_ms": 150
-    }
-   ]
-  },
-  {
-   "ms": 42000,
-   "input": [
+    },
     {
-     "type": "key",
-     "key": "enter",
-     "action": "press",
-     "hold_ms": 150
+     "type": "wait_frame",
+     "hash": "0152d41bf8c3309878ed6734",
+     "label": "language",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 45000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter",
-     "action": "press",
-     "hold_ms": 150
-    }
-   ]
-  },
-  {
-   "ms": 48000,
+   "after": {
+    "wait": "language",
+    "ms": 500,
+    "limit_ms": 150000
+   },
    "shot": "language",
    "input": [
     {
@@ -120,11 +141,21 @@
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1bb4ea45f509b7c39d3b2135",
+     "label": "main-menu",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 51000,
+   "after": {
+    "wait": "main-menu",
+    "ms": 500,
+    "limit_ms": 180000
+   },
    "shot": "main-menu",
    "input": [
     {
@@ -132,11 +163,21 @@
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "325702e1ae44e8c95f2fe7f6",
+     "label": "race-menu",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 54000,
+   "after": {
+    "wait": "race-menu",
+    "ms": 500,
+    "limit_ms": 210000
+   },
    "shot": "race-menu",
    "input": [
     {
@@ -144,11 +185,21 @@
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "4313a3cba3232ee4af05947d",
+     "label": "track",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 57000,
+   "after": {
+    "wait": "track",
+    "ms": 500,
+    "limit_ms": 240000
+   },
    "shot": "track",
    "input": [
     {
@@ -156,11 +207,21 @@
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "51d0cd1e8f27d7573630783a",
+     "label": "car",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 60000,
+   "after": {
+    "wait": "car",
+    "ms": 500,
+    "limit_ms": 270000
+   },
    "shot": "car",
    "input": [
     {
@@ -168,11 +229,21 @@
      "key": "enter",
      "action": "press",
      "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "d03c2ff8806b01472efb2309",
+     "label": "transmission",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 64000,
+   "after": {
+    "wait": "transmission",
+    "ms": 500,
+    "limit_ms": 300000
+   },
    "shot": "transmission",
    "input": [
     {
@@ -184,30 +255,194 @@
    ]
   },
   {
-   "ms": 66500,
+   "after": {
+    "wait": "transmission",
+    "ms": 2500,
+    "limit_ms": 302500
+   },
    "shot": "intro-1"
   },
   {
-   "ms": 68000,
+   "after": {
+    "wait": "transmission",
+    "ms": 4000,
+    "limit_ms": 304000
+   },
    "shot": "intro-2"
   },
   {
-   "ms": 69000,
+   "after": {
+    "wait": "transmission",
+    "ms": 6000,
+    "limit_ms": 306000
+   },
    "shot": "start",
    "input": [
     {
      "type": "key",
      "key": "up",
      "action": "down"
+    },
+    {
+     "type": "key",
+     "key": "f4",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f4",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f4",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f4",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f4",
+     "action": "press",
+     "hold_ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "wait",
+     "ms": 900
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 250
+    },
+    {
+     "type": "wait",
+     "ms": 850
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "press",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 700
     }
    ]
   },
   {
-   "ms": 74000,
+   "after": {
+    "wait": "transmission",
+    "ms": 13000,
+    "limit_ms": 313000
+   },
    "shot": "race-1"
   },
   {
-   "ms": 84000,
+   "after": {
+    "wait": "transmission",
+    "ms": 21000,
+    "limit_ms": 321000
+   },
    "shot": "race-2",
    "input": [
     {
@@ -218,8 +453,13 @@
    ]
   },
   {
-   "ms": 85000,
+   "after": {
+    "wait": "transmission",
+    "ms": 22000,
+    "limit_ms": 322000
+   },
    "shot": "end"
   }
- ]
+ ],
+ "click_settle_ms": 50
 }
