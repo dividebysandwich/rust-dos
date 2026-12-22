@@ -32,8 +32,8 @@ use crate::win32::user32::text::{
     self, DT_BOTTOM, DT_CALCRECT, DT_CENTER, DT_NOCLIP, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
     DT_WORDBREAK,
 };
-use crate::win32::user32::window::{self, WS_DISABLED, WS_GROUP, WS_POPUP, WS_TABSTOP};
-use crate::win32::user32::{DESKTOP, address_of, defwnd, message, resource, user};
+use crate::win32::user32::window::{self, WS_DISABLED, WS_POPUP, WS_TABSTOP};
+use crate::win32::user32::{DESKTOP, address_of, defwnd, dialog, message, resource, user};
 
 /// What a button keeps: its state (`CHECKED` and the rest — stored in
 /// `w.extra[0..2]` when `w.extra.len() >= 2`, with this field as the
@@ -369,8 +369,6 @@ const STEP_PAINT: u16 = 20;
 /// The variables of the button's own after the painting ones.
 const V_A: usize = P_OWN;
 const V_B: usize = P_OWN + 1;
-/// Where the radio buttons to uncheck start.
-const V_LIST: usize = P_OWN + 2;
 
 fn state_of(w: &window::Window) -> u32 {
     if w.extra.len() >= 2 {
@@ -631,7 +629,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             _ => Next::Done(0),
         },
-        K_UP => up_step(cpu, t),
+        K_UP => up_step(cpu, t, value),
         K_CAPTURE => match t.step {
             0 => window::send(cpu, hwnd, BM_SETSTATE, 0, 0, 1),
             _ => Next::Done(0),
@@ -682,8 +680,12 @@ fn notify_from(cpu: &mut Cpu, t: &Task, code: u32, next: u16) -> Next {
     )
 }
 
+/// The most windows a radio button's click goes to, in case the group
+/// changes meanwhile and never comes back to it.
+const MAX_GROUP: u32 = 0x4000;
+
 /// WM_LBUTTONUP, or WM_KEYUP of the space bar: the click.
-fn up_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+fn up_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(P_HWND);
     match t.step {
         0 => {
@@ -714,7 +716,11 @@ fn up_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                     let check = (state & CHECKED == 0) as u32;
                     window::send(cpu, hwnd, BM_SETCHECK, check, 0, 3)
                 }
-                BS_AUTORADIOBUTTON => window::send(cpu, hwnd, BM_SETCHECK, 1, 0, 3),
+                BS_AUTORADIOBUTTON => {
+                    t.set(V_A, hwnd);
+                    t.set(V_B, 0);
+                    Next::call(0, &[], 4)
+                }
                 BS_AUTO3STATE => {
                     let check = if state & THREE_STATE != 0 {
                         0
@@ -727,6 +733,30 @@ fn up_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             }
         }
         3 => notify_from(cpu, t, BN_CLICKED, 9),
+        // An auto radio button's click goes once around its group, from the
+        // button itself. It checks this one and unchecks the others that
+        // say they are radio buttons (fixtures/probe-radio-group).
+        4 => window::send(cpu, t.var(V_A), WM_GETDLGCODE, 0, 0, 5),
+        5 if value & DLGC_RADIOBUTTON != 0 => {
+            let at = t.var(V_A);
+            window::send(cpu, at, BM_SETCHECK, u32::from(at == hwnd), 0, 6)
+        }
+        5 | 6 => {
+            let (at, count) = (t.var(V_A), t.var(V_B) + 1);
+            let next = match window::is_child_style(style_of(cpu, hwnd)) {
+                true => {
+                    let parent = parent_of(cpu, hwnd);
+                    dialog::next_group_item(user(cpu), parent, at, false)
+                }
+                false => 0,
+            };
+            if next == 0 || next == hwnd || next == at || count > MAX_GROUP {
+                return Next::call(0, &[], 3);
+            }
+            t.set(V_A, next);
+            t.set(V_B, count);
+            Next::call(0, &[], 4)
+        }
         _ => Next::Done(0),
     }
 }
@@ -782,8 +812,9 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// BM_SETCHECK: a radio button's WS_TABSTOP follows the check, and an
-/// auto radio button checked unchecks the others of its group.
+/// BM_SETCHECK: a radio button's WS_TABSTOP follows the check. The other
+/// buttons of its group keep theirs, for an auto radio button too: only a
+/// click unchecks them (fixtures/probe-radio-group).
 fn setcheck_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let hwnd = t.var(P_HWND);
     let style = style_of(cpu, hwnd);
@@ -813,65 +844,8 @@ fn setcheck_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             }
             Next::call(0, &[], 1)
         }
-        1 => {
-            if kind != BS_AUTORADIOBUTTON
-                || t.var(V_A) != CHECKED
-                || !window::is_child_style(style)
-            {
-                return Next::Done(0);
-            }
-            let others = group_radios(cpu, hwnd);
-            t.set(V_B, 0);
-            for (i, h) in others.iter().enumerate() {
-                t.set(V_LIST + i, *h);
-            }
-            t.vars.truncate(V_LIST + others.len());
-            Next::call(0, &[], 2)
-        }
-        _ => {
-            let i = t.var(V_B) as usize;
-            if V_LIST + i >= t.vars.len() {
-                return Next::Done(0);
-            }
-            t.set(V_B, i as u32 + 1);
-            window::send(cpu, t.var(V_LIST + i), BM_SETCHECK, 0, 0, 2)
-        }
+        _ => Next::Done(0),
     }
-}
-
-/// The other auto radio buttons of the group of `hwnd` among its
-/// siblings, as GetNextDlgGroupItem goes through them: from the last
-/// WS_GROUP at or before it to the next, the visible and enabled ones.
-fn group_radios(cpu: &mut Cpu, hwnd: u32) -> Vec<u32> {
-    let state = user(cpu);
-    let Some(parent) = state.window(hwnd).map(|w| w.parent) else {
-        return Vec::new();
-    };
-    let Some(siblings) = state.window(parent).map(|p| p.children.clone()) else {
-        return Vec::new();
-    };
-    let Some(at) = siblings.iter().position(|&h| h == hwnd) else {
-        return Vec::new();
-    };
-    let style = |h: u32| state.window(h).map_or(0, |w| w.style);
-    let first = (0..=at)
-        .rev()
-        .find(|&i| style(siblings[i]) & WS_GROUP != 0)
-        .unwrap_or(0);
-    let end = (first + 1..siblings.len())
-        .find(|&i| style(siblings[i]) & WS_GROUP != 0)
-        .unwrap_or(siblings.len());
-    siblings[first..end]
-        .iter()
-        .copied()
-        .filter(|&h| {
-            let s = style(h);
-            h != hwnd
-                && s & 0x0F == BS_AUTORADIOBUTTON
-                && s & window::WS_VISIBLE != 0
-                && s & WS_DISABLED == 0
-        })
-        .collect()
 }
 
 /// An owner-drawn button's WM_ERASEBKGND: the client area in the

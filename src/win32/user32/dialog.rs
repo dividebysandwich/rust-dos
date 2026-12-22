@@ -400,7 +400,7 @@ fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
 const MAX_WALK: usize = 0x4000;
 
 /// GetNextDlgGroupItem.
-fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
+pub(super) fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
     if ctrl == 0 && prev {
         return 0;
