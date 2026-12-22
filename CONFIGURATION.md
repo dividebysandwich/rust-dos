@@ -528,7 +528,7 @@ How the two renderers compare:
 
 | | CPU (`software`) | Graphics card (`opengl`) |
 |---|---|---|
-| Default for | Runs whose window lacks the OpenGL the card needs (below), and `--deterministic` runs | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
+| Default for | Runs whose window lacks the OpenGL the card needs (below), and `--deterministic` runs with `auto` | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
@@ -801,7 +801,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone. An imported DOSBox configuration has it when the file turns it on: DOSBox Staging's `[voodoo] voodoo=true` on an SVGA machine, or DOSBox-X's or DOSBox ECE's card named by its renderer (`voodoo_card` or `[pci] voodoo`). DOSBox Staging has its card on when the file doesn't say, but such a file imports without one, so DOS games that don't use the card don't get it |
 | `voodoo_model` | `voodoo1`, `voodoo2` | The add-on card: the Voodoo Graphics, or the Voodoo2 ([3dfx Voodoo2](#3dfx-voodoo2)) |
 | `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8`. DOSBox Staging's `voodoo_memsize` and DOSBox ECE's `voodoomem` (`standard` or `max`) import as `4` or `12`; a Staging card whose file gives no size imports as `4`, Staging's default |
-| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, while the debug server's pictures come from the CPU. `software` always draws on the CPU |
+| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, whose pictures then depend on the graphics card. `software` always draws on the CPU |
 | `voodoo_scale` | `2`, `1` to `4` | OpenGL: how many times the card's resolution it draws at |
 | `voodoo_msaa` | `off`, `2`, `4`, `8` | OpenGL: samples a pixel of multisampled antialiasing, which smooths the triangles' edges |
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
@@ -1363,15 +1363,15 @@ reads back as it wrote it. A save state keeps OpenGL's pixels too, so states
 of the same scene saved on two GPUs differ slightly in the card's memory,
 and in what the game did with pixels it read back. Such a state loads on any
 machine. A game that needs the card's exact pixels, or states that match
-byte for byte, can have `voodoo_readback=exact`. Deterministic runs always
-get the exact pixels, as do the pixel counters: drawing left to OpenGL isn't
-counted, and once a game reads the counters everything after is drawn in
-software and counted. OpenGL keeps the alpha planes in the alpha of the
-colour buffer drawn into, so a game that blends by the alpha it wrote into
-the same buffer (Lands of Lore 2) stays on the GPU. Once a game blends by
-alpha written with another colour buffer, by the CPU or by the blitter, or
-tests depth against the alpha planes, everything after is drawn in software
-too.
+byte for byte, can have `voodoo_readback=exact`. A deterministic run gets
+the exact pixels unless `voodoo_renderer=opengl` has OpenGL draw it too. The
+pixel counters are always exact: drawing left to OpenGL isn't counted, and
+once a game reads the counters everything after is drawn in software and
+counted. OpenGL keeps the alpha planes in the alpha of the colour buffer
+drawn into, so a game that blends by the alpha it wrote into the same buffer
+(Lands of Lore 2) stays on the GPU. Once a game blends by alpha written with
+another colour buffer, by the CPU or by the blitter, or tests depth against
+the alpha planes, everything after is drawn in software too.
 
 With `voodoo_readback=exact` the software rasterizer keeps the card's
 memory, which games read back and save states keep, but it only draws
@@ -1598,11 +1598,12 @@ pictures are those of `software` to within a step or two of a color
 channel where textures are filtered or a 16-bit screen is blended.
 `software` draws every pixel on the processor, the same on every
 computer: use it when a picture looks wrong with OpenGL, and report
-the game. The two differ only where OpenGL isn't there: `auto` then
-draws on the processor without a word, and `opengl` says so in the
-log first. A run with `--deterministic` draws on the processor whatever
-the setting. Drawing on the processor is too slow for some games at
-their usual resolutions: choose a lower one in the game there.
+the game. `auto` and `opengl` differ in two places. Where OpenGL isn't
+there, `auto` draws on the processor without a word, and `opengl` says
+so in the log first. In a run with `--deterministic`, `auto` draws on
+the processor and `opengl` with OpenGL. Drawing on the processor is too
+slow for some games at their usual resolutions: choose a lower one in
+the game there.
 
 ### Direct3D on an S3 ViRGE
 
@@ -6107,7 +6108,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--trace-capacity N` | Entries in the debug server's instruction trace (default 1,000,000) |
 | `--deterministic` | Run on emulated time alone, so that the same input gives the same run every time: a fixed speed, a clock that starts at `--start-time`, and the debug server's input delivered at emulated times. With `--debug-server` the machine starts paused (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
 | `--start-time "YYYY-MM-DD HH:MM:SS"` | The date and time the clock starts at with `--deterministic` (default 1995-04-11 12:34:56) |
-| `--unpaced` | With `--deterministic`, run as fast as the host can rather than at real time: each host frame runs one input tick (10 ms) of emulated time and doesn't wait for the next. The run is the same as a paced one, and the debug server's requests are still taken between frames; while the machine is paused, a frame waits for the next request, or a frame's time at most. The sound is muted (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
+| `--unpaced` | With `--deterministic`, run as fast as the host can rather than at real time: each host frame runs one input tick (10 ms) of emulated time, or a sixtieth of a second while OpenGL draws a 3D card, and doesn't wait for the next. The run is the same as a paced one, and the debug server's requests are still taken between frames; while the machine is paused, a frame waits for the next request, or a frame's time at most. The sound is muted (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
 | `--input-script FILE` | Play an input script from the start: the events `POST /api/input/batch` takes, waits for the machine included (see [docs/llm-debugging.md](docs/llm-debugging.md#scripts-from-files-and-recording-the-windows-input)) |
 | `--record-input FILE` | Record the window's keyboard and mouse input to `FILE` as an input script, written when rust-dos exits. With `--deterministic`, `--input-script FILE` replays it as the same run |
 | `--relay [PORT]` | Relay [LAN](#playing-over-a-lan) rooms on this UDP port (default 21213) instead of starting the emulator |

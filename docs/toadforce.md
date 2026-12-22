@@ -119,9 +119,10 @@ the same values from the same inputs.
 2. **The card's own state is the whole state**: card memory, the ring,
    registers and the state commands set. A save state holds them and
    nothing from the host's GPU.
-3. **The software renderer defines the pixels.** `--deterministic` runs
-   it. The OpenGL renderer is an accelerator that has to agree with it
-   within the tolerances this document states.
+3. **The software renderer defines the pixels.** `--deterministic` runs it
+   unless `renderer=opengl` asks for the other. The OpenGL renderer is an
+   accelerator that has to agree with it within the tolerances this document
+   states.
 4. **Everything else the guest can read has one defined value**:
    capabilities, format lists, error codes, status bits, memory sizes.
    None of it depends on the host's GPU, driver or speed.
@@ -152,18 +153,18 @@ the same values from the same inputs.
      reads them.
 
    The software renderer is the definition, the test reference and the
-   fallback. It is several times slower than a GPU, and too slow for
-   some games at their usual resolutions. No feature of the card is held
-   back or bent to make it faster. Its speed is still important. Every
-   run with `--deterministic` draws with it, unless the environment sets
-   `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`: the deterministic
-   comparisons of pull requests whose program runs on the ToadForce,
-   the regression checks that include one (`docs/comparing-builds.md`)
-   and each committed plan's `toadforce` setup, usually on main and on
-   the branch. Its speed sets how long those checks take and how long
-   they hold the processors that other builds and runs share. It is
-   also what players get in the web build and on hosts without desktop
-   OpenGL 3.2. Speed work on it keeps its pixels exactly as they are.
+   fallback. It is several times slower than a GPU, and too slow for some
+   games at their usual resolutions. No feature of the card is held back or
+   bent to make it faster. Its speed is still important. Every run with
+   `--deterministic` draws with it, unless the configuration has
+   `renderer=opengl`: the deterministic comparisons of pull requests whose
+   program runs on the ToadForce, the regression checks that include one
+   (`docs/comparing-builds.md`) and each committed plan's `toadforce` setup,
+   usually on main and on the branch. Its speed sets how long those checks
+   take and how long they hold the processors that other builds and runs
+   share. It is also what players get in the web build and on hosts without
+   desktop OpenGL 3.2. Speed work on it keeps its pixels exactly as they
+   are.
 
 ## The card
 
@@ -868,8 +869,8 @@ smoke and particles.
 | 16-bit targets on a host with no renderable 565 format, or one that doesn't round a blend to the nearest value | blended layers keep 8 bits until they are read back; several steps of the target's |
 
 Tests compare the two renderers on fixed scenes with these bounds (see
-"Testing"). Under `--deterministic` the software renderer draws and none
-of this applies.
+"Testing"). Where the software renderer draws, as under
+`--deterministic` with `renderer=auto`, none of this applies.
 
 ## How the emulator draws it
 
@@ -909,10 +910,10 @@ addition to the lowering and to the two small sets of primitives.
 
 ### The software renderer
 
-A module of its own (`src/toadforce/raster/`), which draws into card
-memory with span workers of the Voodoo renderer's kind: up to four
-threads on interleaved rows, so the picture doesn't depend on the thread
-count. It is what `--deterministic`, the tests, the web build, and hosts
+A module of its own (`src/toadforce/raster/`), which draws into card memory
+with span workers of the Voodoo renderer's kind: up to four threads on
+interleaved rows, so the picture doesn't depend on the thread count. It is
+what `--deterministic` with `auto`, the tests, the web build, and hosts
 without OpenGL 3.2 use.
 
 It is slow next to a GPU, and the card's definition accepts that (rule
@@ -968,8 +969,8 @@ directly, at the points where the software renderer would draw them
   (`geometry::Setup::hosted`), and wrapped coordinates (`WRAP0` to `WRAP7`),
   flat shading, lines and points: for those the host gets screen vertices
   after the card's transform, lighting, clipping and culling. It keeps no
-  copies of the vertex buffers in card memory. Under `--deterministic` the
-  software renderer draws, so the card transforms everything there.
+  copies of the vertex buffers in card memory. Where the software
+  renderer draws, the card transforms everything.
 - **Textures** are host textures decoded once and kept by their
   description (format, size, levels and the offset of each image), with
   the write counters of the pages each image covers. A write to a page
@@ -1149,7 +1150,8 @@ later.
 The card and the display run on one thread, as the Voodoo's renderers
 do, so the card calls the host renderer directly. `toadforce::gpu` has
 the interface (`Host`), which the display attaches to the card when it
-has an OpenGL 3.2 context and the run isn't deterministic.
+has an OpenGL 3.2 context, and in a deterministic run only with
+`renderer=opengl`.
 
 - **What the host gets.** The card's renderer queues the primitives of a
   run of commands as it does for the software renderer, and hands the
@@ -1342,13 +1344,14 @@ everything back before the renderer changes. `Display::run_toadforce`
 does this once a frame from the main loop:
 
 - A machine with a ToadForce and no link gets one when
-  `toadforce_renderer` is `auto` or `opengl`, the window has desktop
-  OpenGL 3.2 and the run isn't deterministic. A new machine's card
-  gets the same renderer, which first drops every copy it has.
-- With `software`, in a deterministic run, or in a window drawn by
-  SDL's renderer, a card that has a link loses it, and its memory
-  holds every pixel from then on. `opengl` says once in the log why
-  OpenGL doesn't draw; `auto` says nothing.
+  `toadforce_renderer` is `opengl`, or `auto` in a run that isn't
+  deterministic, and the window has desktop OpenGL 3.2. A new
+  machine's card gets the same renderer, which first drops every copy
+  it has.
+- With `software`, with `auto` in a deterministic run, or in a window drawn
+  by SDL's renderer, a card that has a link loses it, and its memory holds
+  every pixel from then on. `opengl` says once in the log why OpenGL doesn't
+  draw; `auto` says nothing.
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,
@@ -1389,7 +1392,7 @@ The picture comes from card memory, read back once a frame
 
 - something wants the frame in memory: a screenshot, a recording, the
   debugger's picture, the settings window or an overlay, a phosphor
-  monitor, a deterministic run;
+  monitor;
 - the processor wrote the surface while the host's copy wasn't
   ahead, as GDI and DirectDraw's blits on the processor do on a
   desktop the host never drew, until the host draws into it again
@@ -1409,10 +1412,9 @@ flipped draws its next frame into.
 `/api/status` has the renderer's name and what it costs under
 `video.toadforce` (`docs/llm-debugging.md`): the read-backs by what
 asked for them, the declined draws, and the renderer's own counts.
-`RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` keeps OpenGL drawing in a
-deterministic run, for comparing the two renderers' frames at equal
-emulated times. It is a tool for that comparison only: the frames of
-such a run depend on the host's GPU.
+`renderer=opengl` keeps OpenGL drawing in a deterministic run ("OpenGL
+in a deterministic run" in `docs/comparing-builds.md`), whose frames
+then depend on the host's GPU.
 
 ### Shader cache
 
@@ -1439,13 +1441,10 @@ to run, since the card consumes them at each `RING_PUT`, but the guest
 reads back what it wrote there, so its contents are saved with the
 rest.
 
-With `--deterministic` no GPU link is attached, as for the Voodoo, and
-the software renderer draws, so a change to the OpenGL renderer isn't
-run there, as AGENTS.md says of the Voodoo's. To compare the two
-renderers' frames at equal emulated times,
-`RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` keeps OpenGL drawing in a
-deterministic run (see "The window's side"); such a run's frames depend
-on the host's GPU.
+With `--deterministic` and `renderer=auto` no GPU link is attached, as
+for the Voodoo, and the software renderer draws, so a change to the
+OpenGL renderer isn't run there. `renderer=opengl` runs it (see "The
+window's side").
 
 ## Guest software
 

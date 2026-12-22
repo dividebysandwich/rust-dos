@@ -440,15 +440,14 @@ reach each scene at different emulated moments.
   Where the change should draw the same, explain every pixel that
   differs before calling it exact.
 - Check that the changed code runs before trusting identical pictures:
-  with `--deterministic`, the Voodoo cards draw in software, and so
-  does the ToadForce unless `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` is
-  set.
+  with `--deterministic`, 3D cards draw in software unless the
+  configuration has `renderer=opengl`, which draws as in play. Compare
+  such runs only on one GPU and driver.
 
-Only timing measurements, and code that deterministic mode never runs
-(the Voodoo cards' OpenGL drawing, for example), can't be deterministic.
-Such a comparison keeps a fixed `--cycles`, sends input at the same
-points of the program, matches each of many close shots with the other
-run's closest one, and says that the runs weren't in step.
+Only timing measurements, and code that deterministic mode never runs, can't
+be deterministic. Such a comparison keeps a fixed `--cycles`, sends input at
+the same points of the program, matches each of many close shots with the
+other run's closest one, and says that the runs weren't in step.
 
 ## Behaviour: closer to the real machine beats unchanged results
 

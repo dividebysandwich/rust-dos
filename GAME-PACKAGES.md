@@ -445,8 +445,9 @@ system comes before one of that name in the OS images folder.
 - In a booted system, the first other hard disk image is the second hard
   disk; the machine has two, so further ones are left out. Discs stay CDs.
 - The browser version reads the folder too, but C: is the page's own
-  disk there, so the folder's C: goes in the first free drive from D:,
-  and its folders are copied to C: as files ([images in the
+  disk there, so the folder's C: goes in the first free drive from D:.
+  What programs write to a folder that is a hard drive is kept in the
+  browser's storage ([images in the
   archive](web/README.md#images-in-the-archive)).
 
 The log lists what was left out and why.
