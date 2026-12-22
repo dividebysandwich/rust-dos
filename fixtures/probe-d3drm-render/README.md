@@ -62,8 +62,8 @@ Light:
   takes the umbra along.
 - Lights add up to 1 at most, before the group's color multiplies them.
   Three quarters of white give 192 at least. The cosine of 10 degrees
-  gives 251 at most, so a product is rounded to the nearest and a light's
-  color to the step above.
+  gives 251 at most, so a product is rounded to the nearest, and a
+  light's color isn't.
 - Render uses the lights of the whole scene, wherever they are, and draws
   a frame of it at its place. The lights of a frame that is only among
   the visuals don't count.
@@ -85,8 +85,9 @@ Color and texture:
 - New pixels in the image show after Changed. A new palette doesn't: it
   shows when the texture quality goes to 2 or more, or back below, which
   makes the picture again. Going up takes the image's palette as it is,
-  also without Changed. Going down takes the one of the last Changed.
-  Textures of the same image share that one.
+  also without Changed. Going down takes the one of the last Changed or
+  of the last picture made, whichever is later. Two textures of one image
+  share that one.
 - SetDecalTransparency takes out black, or the color of
   SetDecalTransparentColor. On a texture that was drawn already it shows
   after Changed.
@@ -95,10 +96,10 @@ Color and texture:
   pixels wide.
 - Texture qualities 1, 3 and 5 filter between pixels when they magnify,
   0, 2 and 4 don't.
-- A texture among a frame's visuals is a rectangle that faces the camera,
-  1 by 1 in the scene or as SetDecalSize says. The pixel of
+- A texture among a frame's visuals is a rectangle that doesn't turn with
+  the frame, 1 by 1 in the scene or as SetDecalSize says. The pixel of
   SetDecalOrigin is at the frame's place, the top left one at first.
-  Without SetDecalScale it stays a few pixels large.
+  Without SetDecalScale it is smaller than 70 pixels.
 - Frame3's GetTexture gives the texture's third interface.
 
 Shape:
@@ -116,9 +117,12 @@ drawn. Pick lists the near square first.
 
 The logs don't settle these, and rust-dos made a choice: wireframe and
 points, texture qualities that shrink a picture, whether Changed with only
-the palette counts for a later change of the quality, whether a larger
-umbra takes the penumbra along, how large an unscaled decal is, and what
-light does to a decal.
+the palette counts for a later change of the quality, whether textures
+share a palette by their image or by something wider, the steps of a
+light's color between quarters, whether a larger umbra takes the penumbra
+along, and whether a light ends at its range. For a decal they don't tell
+how large it is without SetDecalScale, whether it turns with the camera,
+what light does to it, and which render states it leaves.
 
 rust-dos doesn't have Pick, fog, group materials, update callbacks and
 the background image in Clear yet.

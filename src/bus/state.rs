@@ -1617,7 +1617,7 @@ mod tests {
         (215, 0x3801_A88E_BEC6_9236), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
         (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
         (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
-        (218, 0x5806_3171_7892_B7B7), // Retained Mode meshes, textures and drawing
+        (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

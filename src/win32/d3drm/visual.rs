@@ -94,6 +94,8 @@ pub(super) struct Texture {
     pub palette: Since<VISUALS_SAVED, Vec<u32>>,
     /// The palette that the next surface without mipmaps gets.
     taken: Since<VISUALS_SAVED, Vec<u32>>,
+    /// The size of the image that the pixels are from.
+    pub size: Since<VISUALS_SAVED, [u32; 2]>,
     /// The program changed the pixels since.
     pub stale: Since<VISUALS_SAVED, bool>,
     /// The surface was made for a texture quality of 2 or more, which
@@ -130,6 +132,7 @@ crate::state_fields!(Texture {
     surface,
     palette,
     taken,
+    size,
     stale,
     mipmapped
 });
@@ -951,10 +954,13 @@ pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         && let Some(image) = with_texture(cpu, args[0], |t| t.image)
     {
         let colors = super::render::read_palette(cpu, image);
-        if cpu.bus.guest_faulted() {
+        // A palette that the program can't read itself changes nothing.
+        if !cpu.bus.take_access_violation() && cpu.bus.guest_faulted() {
             return None;
         }
-        take_palette(cpu, image, &colors.unwrap_or_default());
+        if let Some(colors) = colors {
+            take_palette(cpu, image, &colors);
+        }
     }
     set_texture_value(cpu, args, |t| *t.stale |= args[1] != 0)
 }

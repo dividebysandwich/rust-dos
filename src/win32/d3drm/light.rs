@@ -66,7 +66,8 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A channel of a light's color as it lights, in steps of 255. These are
 /// one above those of its D3DCOLOR for some values: three quarters of
-/// white give 192 on Windows 98 SE.
+/// white give 192 on Windows 98 SE. The logs have quarters only, so the
+/// steps between them are a choice.
 pub(super) fn step(value: f32) -> f32 {
     (value * 256.0).floor().clamp(0.0, 255.0) / 255.0
 }

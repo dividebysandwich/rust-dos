@@ -439,7 +439,10 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
         return;
     };
     let kind = pipeline::TRIANGLELIST;
-    let _ = draw::draw(cpu, view.device, 2, &layout, kind, vertices, Some(order), 0);
+    // As DrawPrimitive of an IDirect3DDevice3 does it: a group without
+    // perspective correction is cut at the viewport's edges, which
+    // shade-win98se.txt ("tilted, mapping 0") has too.
+    let _ = draw::draw(cpu, view.device, 3, &layout, kind, vertices, Some(order), 0);
 }
 
 /// D3DRMMAP_PERSPCORRECT.
@@ -463,7 +466,7 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
         width *= 2.0 * w / (lens[0].abs() * view.area[2] as f32);
         height *= 2.0 * w / (lens[5].abs() * view.area[3] as f32);
     }
-    let image = [0, 4].map(|i| cpu.bus.guest_read_32(texture.image + i).max(1) as f32);
+    let image = texture.size.map(|v| v.max(1) as f32);
     let origin = texture.decal_origin.map(|v| v as i32 as f32);
     let left = at[0] - origin[0] / image[0] * width;
     let top = at[1] + origin[1] / image[1] * height;
@@ -631,7 +634,7 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             None => return 0,
         },
     };
-    let Some((width, height, pixels)) = picture(cpu, texture.image, &colors) else {
+    let Some((size, [width, height], pixels)) = picture(cpu, texture.image, &colors) else {
         return 0;
     };
     // The program can have changed the image's size.
@@ -678,7 +681,7 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     surface::changed(cpu, id);
     // The call runs again after a missing page and writes the rest.
     let partly = cpu.bus.guest_faulted();
-    if anew && !partly {
+    if anew {
         visual::take_palette(cpu, texture.image, &colors);
     }
     scene::state(cpu, |s| {
@@ -686,6 +689,7 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             *t.surface = interface;
             *t.palette = colors;
             *t.mipmapped = mips;
+            *t.size = size;
             *t.stale = partly;
         }
     });
@@ -751,7 +755,8 @@ pub(super) fn read_palette(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
     Some(colors.collect())
 }
 
-type Picture = (u32, u32, Vec<u16>);
+/// The size of a program's image, that of its texture, and the pixels.
+type Picture = ([u32; 2], [u32; 2], Vec<u16>);
 
 /// The program's image as 16-bit pixels, with sides that are a power of
 /// two.
@@ -804,7 +809,7 @@ fn picture(cpu: &mut Cpu, at: u32, colors: &[u32]) -> Option<Picture> {
             pixels.push(rgb565(color));
         }
     }
-    Some((width, height, pixels))
+    Some(([w, h], [width, height], pixels))
 }
 
 #[cfg(test)]
