@@ -6,7 +6,10 @@
 
 mod archive;
 mod disk;
+mod exceptions;
+mod fonts;
 mod messages;
+mod strings;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
@@ -82,6 +85,24 @@ pub static DLL: Dll = Dll {
             name: "CWinApp_messageMap",
             ordinal: 4274,
             size: 56,
+        },
+        runtime_var("CException_class", 1832),
+        runtime_var("CFileException_class", 1835),
+        // The longest name needs more room than runtime_var gives.
+        Var {
+            name: "CArchiveException_class",
+            ordinal: 1789,
+            size: 48,
+        },
+        Var {
+            name: "ExceptionTables",
+            ordinal: 0,
+            size: 84,
+        },
+        Var {
+            name: "CFileTable",
+            ordinal: 0,
+            size: 92,
         },
     ],
     init: Some(init),
@@ -186,6 +207,9 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (28, "CDynLinkLibrary", 64, target_type, 0),
         (30, "CUIntArray", 20, object_type, 0),
         (31, "CBrush", 8, resolve("GdiClass")?, 0),
+        (33, "CException", 8, object_type, 0),
+        (34, "CFileException", 20, resolve("ExceptionClass")?, 0),
+        (35, "CArchiveException", 16, resolve("ExceptionClass")?, 0),
     ];
     let library_methods = [
         (0, resolve("DynLinkClass")?),
@@ -479,7 +503,10 @@ static APIS: &[Api] = &[
     class_api::<17>("GdiClass"),
     class_api::<18>("PtrListClass"),
     class_api::<19>("ObListClass"),
-    class_api::<20>("FileClass"),
+    Api {
+        ordinal: 3614,
+        ..class_api::<20>("FileClass")
+    },
     class_api::<21>("MemFileClass"),
     class_api::<22>("SyncObjectClass"),
     class_api::<23>("EventClass"),
@@ -586,6 +613,32 @@ static APIS: &[Api] = &[
     api("CListCtrl_DrawItem", 2582, 1, |_, _| Some(0)),
     api("CStatusBarCtrl_DrawItem", 2586, 1, |_, _| Some(0)),
     api("CTabCtrl_DrawItem", 2587, 1, |_, _| Some(0)),
+    api("CString_Right", 5710, 2, strings::right),
+    api("CString_MidCount", 4278, 3, strings::mid),
+    api("CString_FindOneOf", 2784, 1, strings::find_one_of),
+    Api {
+        conv: Conv::Cdecl,
+        ..api("CString_FormatResource", 2817, 2, strings::format_resource)
+    },
+    api("CUIntArray_SetAtGrow", 5862, 2, set_at_grow),
+    api("AfxIsValidAddress", 1187, 3, valid_address),
+    api("CException_ctor", 350, 0, exceptions::construct),
+    class_api::<33>("ExceptionClass"),
+    class_api::<34>("FileExceptionClass"),
+    class_api::<35>("ArchiveExceptionClass"),
+    api("ObjectSerialize", 0, 1, |_, _| Some(0)),
+    api("ObjectAssertValid", 0, 0, |_, _| Some(0)),
+    api("CException_GetErrorMessage", 0, 3, exceptions::no_message),
+    api("CFileException_GetErrorMessage", 3127, 3, exceptions::file_message),
+    api("CArchiveException_GetErrorMessage", 3123, 3, exceptions::archive_message),
+    api("CException_ReportError", 5651, 2, exceptions::report),
+    api("CFileException_OsErrorToException", 5208, 1, exceptions::os_error_to_exception),
+    api("AfxMessageBox", 1200, 3, exceptions::message_box),
+    api("CWinApp_DoMessageBox", 2512, 3, exceptions::do_message_box),
+    api("CFile_default_ctor", 354, 0, disk::construct),
+    api("CFile_Open", 5186, 3, disk::open_method),
+    api("CFont_CreatePointFont", 2243, 3, fonts::create_point_font),
+    api("DeleteCFile", 0, 1, disk::delete),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -693,6 +746,17 @@ fn set_at_grow(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = get(cpu, obj.wrapping_add(4));
     put(cpu, data.wrapping_add(index.checked_mul(4)?), args[1]);
     Some(0)
+}
+
+// AfxIsValidAddress(address, size, writable). NULL is never valid, and
+// no bytes always are elsewhere. See fixtures/probe-mfc42-exceptions.
+fn valid_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use disk::kernel;
+    let range = [args[0], args[1]];
+    let bad = args[0] == 0
+        || kernel(cpu, "IsBadReadPtr", &range)? != 0
+        || (args[2] != 0 && kernel(cpu, "IsBadWritePtr", &range)? != 0);
+    Some(u32::from(!bad))
 }
 
 fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
@@ -935,6 +999,27 @@ fn search_modules(
     Some((current, false))
 }
 
+// The text of a string resource, in the ANSI code page, or an empty one
+// where there is none. Each string is looked up on its own: a module whose
+// block of 16 lacks this one is passed over, as for the other resources.
+// See fixtures/probe-mfc42-load-string and probe-mfc42-file-table: Combat
+// Flight Simulator's OPTIONS.DLL formats a string that only its own table
+// has.
+fn resource_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
+    module_state(cpu, &[])?;
+    let mut text = Vec::new();
+    // No resource has a wider ID.
+    if id <= 0xFFFF {
+        let has_text = |units: Option<Vec<u16>>| units.is_some_and(|u| !u.is_empty());
+        let (module, _) = search_modules(cpu, |cpu, module| {
+            user32::resource::string_units(cpu, module, id).map(has_text)
+        })?;
+        let units = user32::resource::string_units(cpu, module, id)?.unwrap_or_default();
+        text = super::nls::ansi(cpu).encode(&units);
+    }
+    super::set_last_error(cpu, 0);
+    Some(text)
+}
 fn enable_controls(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     put(cpu, state() + 0x1114, 1);
     Some(1)
@@ -987,6 +1072,7 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (12, "CWinApp_GetMessageMap"),
         (35, "CWinApp_InitApplication"),
         (28, "CWinApp_ExitInstance"),
+        (37, "CWinApp_DoMessageBox"),
     ] {
         let handler = address(cpu, name);
         put(cpu, table + slot * 4, handler);
@@ -1870,17 +1956,7 @@ fn string_assign(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     assign(cpu, cpu.ecx(), &bytes)
 }
 fn load_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    // Each string is looked up on its own: a module whose block of 16
-    // lacks this one is passed over, as for the other resources. See
-    // fixtures/probe-mfc42-load-string.
-    module_state(cpu, &[])?;
-    let has_text = |units: Option<Vec<u16>>| units.is_some_and(|u| !u.is_empty());
-    let (module, _) = search_modules(cpu, |cpu, module| {
-        user32::resource::string_units(cpu, module, args[0]).map(has_text)
-    })?;
-    let units = user32::resource::string_units(cpu, module, args[0])?.unwrap_or_default();
-    super::set_last_error(cpu, 0);
-    let text = super::nls::ansi(cpu).encode(&units);
+    let text = resource_text(cpu, args[0])?;
     assign(cpu, cpu.ecx(), &text)?;
     Some(u32::from(!text.is_empty()))
 }
@@ -2259,11 +2335,12 @@ fn join(cpu: &mut Cpu, args: &[u32], first: Part, second: Part) -> Option<u32> {
 // A variable-argument member takes this on the stack, before the
 // format string. See fixtures/probe-mfc42-hierarchy.
 fn string_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let format = msvcrt::cstr(cpu, args[1])?;
+    format_bytes(cpu, args[0], &format)
+}
+fn format_bytes(cpu: &mut Cpu, dest: u32, format: &[u8]) -> Option<u32> {
     let at = msvcrt::varargs(cpu, 2);
-    let fmt: Vec<_> = msvcrt::cstr(cpu, args[1])?
-        .into_iter()
-        .map(u16::from)
-        .collect();
+    let fmt: Vec<_> = format.iter().copied().map(u16::from).collect();
     let mut list = msvcrt::format::Args { at };
     let text = msvcrt::format::printf(cpu, &fmt, &mut list, false)?;
     let bytes: Vec<_> = text
@@ -2271,7 +2348,7 @@ fn string_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .map(|c| c as u8)
         .take_while(|&b| b != 0)
         .collect();
-    assign(cpu, args[0], &bytes)
+    assign(cpu, dest, &bytes)
 }
 fn append_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let suffix = string_bytes(cpu, args[0])?;
@@ -2896,7 +2973,9 @@ fn delete_dc_wrapper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
     let obj = cpu.ecx();
-    if handle == 0 || get(cpu, obj.wrapping_add(4)) != 0 {
+    // An object takes another handle than the one it holds, which stays
+    // mapped to it and isn't deleted (fixtures/probe-mfc42-file-table).
+    if handle == 0 {
         return Some(0);
     }
     if let Some(node) = find_node(cpu, map, handle) {
@@ -3754,6 +3833,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &t.vars[1..4],
             1,
         ),
+        (exceptions::REPORT, _) => exceptions::report_step(cpu, t, value),
+        (exceptions::BOX, _) => exceptions::box_step(cpu, t, value),
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {
             let flags = t.var(4) | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOMOVE;
