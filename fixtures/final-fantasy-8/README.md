@@ -120,3 +120,39 @@ none, with 28 palettes. The branch's:
 |---|---|---|---|---|
 | title | wait_frame | 197330000010 | 2304998545 | 195320 |
 | menu | wait_address | 205930000003 | 2691039157 | 6519 |
+
+## Scene: config
+
+    python fixtures/run.py fixtures/final-fantasy-8/config.plan.json \
+        --setup config --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the game's configuration program, `FF8Config.exe`,
+  from `[autoexec]`. Its arguments are those above, and
+  `config.files.json` checks the program in place of the game's files.
+  The plan clicks the Graphics tab at 10 s and OK at 12 s, starts the
+  program again from the prompt at 15 s, and clicks the sheet's close
+  box at 25 s. The program looks for the game's disc before it shows
+  its window.
+- **Setup:** `config.conf`: the built-in Windows 98 SE on an 800x600
+  desktop, `svga_toadforce` drawn in software, `pentium_ii`, 128 MB, with
+  every Win32 call in the log. 150000 cycles, from 1999-09-09 12:00:00.
+- **What it reaches:** a modal PropertySheetA without an owner, ended
+  with OK and with the close box (#5036). The program writes its
+  settings and ends with ExitProcess(0) both times.
+- **Limits:** no setting is changed.
+
+### Results
+
+On Windows with `52b20a49528a14e1c5e00656864d1f0aeb790876`:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 10000 | 10000000010 | 150361040 | `9e142220ceb42f14643b81a1c1fbfc04` | `a7cf06f386dcc6aa41517cfe663091f0` |
+| 12000 | 12000000010 | 150373964 | `49de92fd3fa136cffdd1b0fff7a1a9ef` | `a7cf06f386dcc6aa41517cfe663091f0` |
+| 15000 | 15000000010 | 150587917 | `9be95d0951183ce4602abb59ceb11507` | `07d0be198ce93c26407db8e854f4ed70` |
+| 25000 | 25000000010 | 300954810 | `9e142220ceb42f14643b81a1c1fbfc04` | `29cad506efeccbe25771cfaecaa81f7f` |
+| 28000 | 28000000010 | 301167833 | `9be95d0951183ce4602abb59ceb11507` | `07d0be198ce93c26407db8e854f4ed70` |
+
+Main at `407b0836ce4cd70521e170bf944a919af574272f` gives the same
+pictures and named answers at every stop.
