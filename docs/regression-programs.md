@@ -106,7 +106,7 @@ Columns:
   shows that nothing else moved, and doesn't count toward a tier.
 - **Det.**: whether a `--deterministic` run reaches the code. "GL env"
   means a card's OpenGL renderer, which draws in a deterministic run
-  with `renderer=opengl` (check `renderer` in `/api/status`). A "no"
+  whose window has OpenGL (check `renderer` in `/api/status`). A "no"
   beside a Voodoo card's OpenGL counters is from builds whose
   deterministic runs kept its 2D operations and reads on the CPU: they
   run there now. `cycles=auto` and `max` pick their speed from the
@@ -381,8 +381,8 @@ the built-in DLLs.
 | | Biosys, the stream (#2255) | | as above | no |
 | | Quake II 3.20, `+map demo1.dm2`, `vid_ref gl` through the built-in OPENGL32 on a Voodoo3, `cycles=auto`, default renderer (#2935) | 10.1 million triangles to 70 s; 46 to 60 fps with OpenGL, 34 to 60 with software | `/api/status` `video.voodoo.renderer`, `video.voodoo.triangles` | no |
 | | Demolition Racer, a race through the Voodoo3 HAL at 800x600, `cycles=auto`, default renderer (#2935) | 2.9 million triangles and 484 GPU read-backs to 190 s. The weather is random and sets the load: clear 41 to 60 fps with OpenGL, 26 to 58 with software; heavy rain 11 to 23 with either | as above; `gpu_read_backs` | no |
-| | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json`, `game.conf` with `renderer=opengl` added, hidden window, 150000 (#3105) | the window's OpenGL path at every frame, in a deterministic run too; 5,540,197 triangles to 70 s. The menu's triangles are all the GPU's (`gpu_only_jobs` equal to `triangles`, 135,934 to 20 s in a live run) | `/api/status` `video.voodoo.opengl`, `gpu_only_jobs` | yes, with `renderer=opengl` |
-| | Redguard `fixtures/elder-scrolls-redguard/ship-fight.plan.json`, `game.conf` with `renderer=opengl` added, hidden window, 300000 (#3105) | the add-on Voodoo's OpenGL path in the window at every frame, deterministic; 3,064,225 triangles to 110 s | `/api/status` `video.voodoo.opengl`, `video.voodoo.triangles` | yes, with `renderer=opengl` |
+| | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json`, `game.conf` with its renderer set to `opengl`, hidden window, 150000 (#3105) | the window's OpenGL path at every frame, in a deterministic run too; 5,540,197 triangles to 70 s. The menu's triangles are all the GPU's (`gpu_only_jobs` equal to `triangles`, 135,934 to 20 s in a live run) | `/api/status` `video.voodoo.opengl`, `gpu_only_jobs` | yes, with `renderer=opengl` |
+| | Redguard `fixtures/elder-scrolls-redguard/ship-fight.plan.json`, `game.conf` with its renderer set to `opengl`, hidden window, 300000 (#3105) | the add-on Voodoo's OpenGL path in the window at every frame, deterministic; 3,064,225 triangles to 110 s | `/api/status` `video.voodoo.opengl`, `video.voodoo.triangles` | yes, with `renderer=opengl` |
 | | Star Trek Deep Space Nine: The Fallen's intro, `fixtures/star-trek-ds9-the-fallen/intro.plan.json`, `opengl.conf`, live at 150000 (#3105, #3128) | Direct3D on the Voodoo3 HAL at 1024x768x32, drawn through a 16-bit shadow that is loaded and stored on the GPU (`Command::Load`, `Convert::WidenChanged`); 2,574,587 GPU-only jobs and no read-backs to 99 s at `cycles=max` | `/api/status` `gpu_only_jobs`, `gpu_read_backs`, `gpu_2d.blits` | no |
 | | Shipwreckers!, live, sailing in the first harbour, Voodoo3, `renderer=opengl` (#2999) | no depth buffer: auxBufferAddr and auxBufferStride left at 0, and a buffer cleared with colBufferStride 0 before it draws there 640 pixels a row. On main no job went to the renderer alone | `/api/status` `video.voodoo.triangles`, `gpu_only_jobs`, `gpu_read_backs` | no |
 | | MageSlayer, live, the demos in `D3D 640x480x16`, Voodoo3, `renderer=opengl` (#2999) | the Direct3D HAL with a depth buffer, swapping between two buffers: 416,214 triangles and 417,408 `gpu_only_jobs` on main | as above | no |
@@ -483,7 +483,7 @@ Doesn't reach:
 | Direct3D through the ToadForce, software renderer | Project IGI `m1-play-tf.plan.json` | 3,306,112 draws and 39,614,182 primitives over the plan | `/api/status` `video.toadforce.commands` (`draws`, `transformed`, `primitives`) and `renderer` `software` | yes |
 | | Black & White `prologue` (#2259, #2247) | 1,947,054 draws, 19,789,735 primitives | as above | yes |
 | | MDK2 `demo` | 5,931,511 primitives, through OPENGL32 | as above | yes |
-| | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic with `renderer=auto`, so drawn in software | as above | yes |
+| | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; SDL's dummy video driver, so drawn in software | as above | yes |
 | | Nocturne `volume1-hq` | 1,270,063 primitives, 32-bit (A8R8G8B8) textures, depth fills | as above | yes |
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
 | Direct3D 8 and 9 device calls (`src/win32/d3d8`) | The Sims 2 Body Shop `fixtures/the-sims-2-body-shop/build-sims.plan.json` (#2928) | Direct3D 9, tens of thousands of device calls a second: 2,516,755 draws by 640 s | `video.toadforce.commands` (`draws`) | yes |
@@ -528,8 +528,8 @@ Doesn't reach:
 
 - Card-transformed depth (#2247): Nocturne, Myth II, Black & White, Max
   Payne, MDK2 have no such draws.
-- The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`
-  without `renderer=opengl` (`host.counts` null).
+- The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`,
+  whose setup has no window (`host.counts` null).
 - OPENGL32's draws from arrays (#2374): none counted in MDK2's `demo`,
   GLQuake 0.95's `timedemo demo1` on the ToadForce, and Oni's training
   and fight in the warehouse.

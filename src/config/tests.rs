@@ -99,37 +99,33 @@ fn renderer_is_auto_opengl_or_software() {
 fn auto_draws_the_3dfx_cards_with_opengl_where_the_window_has_it() {
     use crate::voodoo::Renderer as V;
     // What draws a 3dfx card for the text's renderer, where the window
-    // has OpenGL 3.2 or hasn't, in a deterministic run or not.
-    let drawn = |text: &str, window_gl: bool, deterministic: bool| {
+    // has OpenGL 3.2 or hasn't.
+    let drawn = |text: &str, window_gl: bool| {
         let config = parse(&format!("[emulator]\n{text}\n"), Path::new("/cfg"), None);
         assert!(config.errors.is_empty(), "{text}: {:?}", config.errors);
-        Settings::from_config(&config).voodoo_renderer().resolve(window_gl, deterministic)
+        Settings::from_config(&config).voodoo_renderer().resolve(window_gl)
     };
     // `auto`, the default: OpenGL in a window that has it, the
-    // rasterizer without OpenGL and in every deterministic run.
+    // rasterizer without OpenGL.
     for text in ["", "renderer=auto", "voodoo_renderer=auto"] {
-        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, false, false), V::Software, "{text}");
-        assert_eq!(drawn(text, true, true), V::Software, "{text}");
-        assert_eq!(drawn(text, false, true), V::Software, "{text}");
+        assert_eq!(drawn(text, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false), V::Software, "{text}");
     }
     // The pair an earlier settings window wrote by default reads as
     // `auto`.
     let old_default = "voodoo_renderer=software\ntoadforce_renderer=auto";
-    assert_eq!(drawn(old_default, true, false), V::OpenGl);
-    // `opengl` asks for OpenGL wherever it is, deterministic runs
-    // included, as before.
+    assert_eq!(drawn(old_default, true), V::OpenGl);
+    // `opengl` asks for OpenGL wherever it is.
     for text in ["renderer=opengl", "voodoo_renderer=opengl"] {
-        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, true, true), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, false, false), V::Software, "{text}");
+        assert_eq!(drawn(text, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false), V::Software, "{text}");
     }
     // `software` named in the file keeps the rasterizer, also with a
     // `toadforce_renderer=auto` line after `renderer=software`.
     let software = ["renderer=software", "voodoo_renderer=software"];
     for text in software.into_iter().chain(["renderer=software\ntoadforce_renderer=auto"]) {
-        for (window_gl, deterministic) in [(true, false), (true, true), (false, false)] {
-            assert_eq!(drawn(text, window_gl, deterministic), V::Software, "{text}");
+        for window_gl in [true, false] {
+            assert_eq!(drawn(text, window_gl), V::Software, "{text}");
         }
     }
 }
