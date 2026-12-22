@@ -176,6 +176,7 @@ impl DebugHub {
         self.start_once = false;
         self.start_breakpoint = None;
         self.resumed.clear();
+        self.went_on = None;
         self.pause_hit = None;
         self.pause_by = None;
         self.breakpoint_hit = None;

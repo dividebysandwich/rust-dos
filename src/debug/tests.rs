@@ -2383,6 +2383,59 @@ fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
 }
 
 #[test]
+fn an_instruction_that_faults_stops_once_however_its_handler_returns() {
+    let (mut cpu, mut hub) = machine("resume-fault");
+    // MOV AX,5; DIV BL (a breakpoint, BL is 0); XOR BL,BL; INC CX; JMP 0100h.
+    let mut code = vec![0xB8, 0x05, 0x00, 0xF6, 0xF3, 0x30, 0xDB, 0x41, 0xEB, 0xF6];
+    code.resize(0x10, 0x90);
+    // 0110h: MOV BL,1; IRET: the DIV runs again.
+    code.extend([0xB3, 0x01, 0xCF]);
+    code.resize(0x20, 0x90);
+    // 0120h: PUSH BP; MOV BP,SP; ADD WORD PTR [BP+2],2; POP BP; IRET: it
+    // is left out.
+    code.extend([0x55, 0x8B, 0xEC, 0x83, 0x46, 0x02, 0x02, 0x5D, 0xCF]);
+    let dir = crate::test_dir::path("debug-resume-fault");
+    std::fs::write(dir.join("DIV.COM"), code).unwrap();
+    let start = Cmd::Run {
+        command: "DIV.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, start, "program_start");
+    let cs = cpu.cs();
+    cpu.set_bx(0);
+    cpu.set_cx(0);
+    let addr = format!("{cs:04X}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let mut passes = 0;
+    for handler in [0x110, 0x120] {
+        cpu.bus.write_16(0, handler);
+        cpu.bus.write_16(2, cs);
+        for _ in 0..3 {
+            assert_eq!(
+                (cpu.ip(), cpu.cx()),
+                (0x103, passes),
+                "handler {handler:04X}"
+            );
+            stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+            passes += 1;
+        }
+    }
+    assert_eq!((cpu.ip(), cpu.cx()), (0x103, passes));
+}
+
+#[test]
 fn coming_back_to_one_resume_leaves_another_stacks() {
     use crate::exec::ExecHook;
     let (mut cpu, mut hub, cs) = irq_program("resume-two-stacks");

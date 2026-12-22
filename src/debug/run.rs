@@ -203,6 +203,7 @@ impl DebugHub {
         // The hook may not see the machine go on from there.
         if !self.stops_armed {
             self.resumed.clear();
+            self.went_on = None;
         }
         self.tracing_now
             || self.step_budget.is_some()
@@ -296,6 +297,9 @@ impl DebugHub {
             self.start_breakpoint = None;
             self.enter_pause(PauseReason::ProgramStart);
             return true;
+        }
+        if self.went_on.is_some() {
+            self.after_going_on(cpu);
         }
         let resumed = !self.resumed.is_empty() && self.goes_on(cpu);
         if self.stops_armed && self.check_stops(cpu, phys_ip, resumed) {
@@ -994,20 +998,40 @@ impl DebugHub {
         if let Some(i) = self.resumed.iter().rposition(|r| *r == here) {
             // (The others can be another process's.)
             self.resumed.remove(i);
+            self.went_on = Some((here, cpu.exceptions));
             return true;
         }
-        // A stack popped past the one an instruction was left with has no
-        // frame to come back to it by. (A handler that leaves its frame
-        // some other way costs one stop, if the machine comes to the
-        // instruction again with the same stack. One that moves to a stack
-        // higher in the segment makes the instruction stop once more.)
+        // An interrupt's frame, and all its handler does, is below the
+        // stack the instruction was left with. Anything else that runs
+        // with that stack or a higher one is past it: the handler didn't
+        // go back. (One that moves to a stack higher in the segment makes
+        // the instruction stop once more.)
         let mask = super::overrides::sp_mask(cpu);
         self.resumed.retain(|r| {
             let popped = here.sp.wrapping_sub(r.sp) & mask;
-            r.ended == here.ended
-                && (r.ss != here.ss || r.cr3 != here.cr3 || popped == 0 || popped > mask / 2)
+            r.ended == here.ended && (r.ss != here.ss || r.cr3 != here.cr3 || popped > mask / 2)
         });
         false
+    }
+
+    /// The instruction the machine went on from has run, or it faulted: its
+    /// handler then goes back to it, as after a page came in, and that
+    /// isn't another stop (#1112). (A processor sets the resume flag in a
+    /// fault's frame for this.)
+    #[cold]
+    fn after_going_on(&mut self, cpu: &Cpu) {
+        const DEBUG: u8 = 1;
+        let Some((resumed, exceptions)) = self.went_on.take() else {
+            return;
+        };
+        let new = cpu.exceptions.wrapping_sub(exceptions) as usize;
+        let faulted = cpu.exception_log.iter().rev().take(new);
+        if faulted
+            .into_iter()
+            .any(|e| e.vector != DEBUG && (e.cs, e.eip) == (resumed.cs, resumed.eip))
+        {
+            self.resumed.push(resumed);
+        }
     }
 
     /// Deterministic mode with a client: the machine waits for it before

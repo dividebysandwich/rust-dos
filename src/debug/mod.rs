@@ -915,6 +915,9 @@ pub struct DebugHub {
     /// going on from one doesn't stop there again. More than one when an
     /// interrupt came first and the machine stopped in its handler.
     resumed: Vec<run::Resumed>,
+    /// The one of them that the last instruction the hook saw was, and
+    /// `Cpu::exceptions` then.
+    went_on: Option<(run::Resumed, u64)>,
     /// Whether a breakpoint, the run-to target, an override or a call
     /// back is set, as `begin_batch` found them: the per-instruction hook
     /// looks for none of them otherwise. Only requests, which come between
@@ -1118,6 +1121,7 @@ impl DebugHub {
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
             resumed: Vec::new(),
+            went_on: None,
             stops_armed: false,
             pause_hit: None,
             pause_by: None,
