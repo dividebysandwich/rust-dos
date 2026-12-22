@@ -6,7 +6,7 @@ use super::super::gdi32::{Rect, dc, draw, font};
 use super::super::user32::controls::listbox::{
     self, LB_ADDSTRING, LB_ERR, LB_FINDSTRINGEXACT, LB_GETCARETINDEX, LB_GETCOUNT, LB_GETITEMDATA,
     LB_GETITEMHEIGHT, LB_GETSEL, LB_INSERTSTRING, LB_ITEMFROMPOINT, LB_SELECTSTRING, LB_SETCURSEL,
-    LB_SETITEMDATA, LB_SETITEMHEIGHT, LBS_EXTENDEDSEL, LBS_HASSTRINGS, LBS_MULTIPLESEL,
+    LB_SETITEMDATA, LB_SETITEMHEIGHT, LB_SETSEL, LBS_EXTENDEDSEL, LBS_HASSTRINGS, LBS_MULTIPLESEL,
     LBS_OWNERDRAWFIXED, LBS_SORT,
 };
 use super::super::user32::message::{
@@ -270,15 +270,11 @@ fn add(cpu: &mut Cpu, msg: u32, args: &[u32]) -> Option<u32> {
     start(cpu, vec![ADD, cpu.ecx(), msg, args[0], at], 0)
 }
 
-/// The next item after `args[0]`, around the end, that holds the data.
+/// The first item from `args[0]` on, or from 0 for -1, that holds the data.
 fn find(cpu: &mut Cpu, window: u32, args: &[u32]) -> u32 {
     let count = ask(cpu, window, LB_GETCOUNT, 0, 0) as i32;
-    let first = match args[0] as i32 {
-        after if (0..count).contains(&after) => after + 1,
-        _ => 0,
-    };
-    for i in 0..count {
-        let item = ((first + i) % count) as u32;
+    for item in (args[0] as i32).max(0)..count {
+        let item = item as u32;
         let at = block(cpu, window, item);
         if at != 0 && get(cpu, at.wrapping_add(DATA)) == args[1] {
             return item;
@@ -562,28 +558,38 @@ fn click(cpu: &mut Cpu, t: &mut Task) -> Next {
     notify(cpu, window, 2)
 }
 
-fn key(cpu: &mut Cpu, t: &Task) -> Next {
+fn key(cpu: &mut Cpu, t: &mut Task) -> Next {
     const VK_SPACE: u32 = 0x20;
     let (obj, window) = (t.var(1), hwnd(cpu, t.var(1)));
     let item = ask(cpu, window, LB_GETCARETINDEX, 0, 0);
-    if t.var(2) != VK_SPACE || (item as i32) < 0 || !enabled(cpu, window, item) {
+    if t.var(2) != VK_SPACE || (item as i32) < 0 {
         return windows::call_default(cpu, t, 9);
     }
     let Some(value) = toggled(cpu, obj, window, item) else {
         return windows::call_default(cpu, t, 9);
     };
+    if !enabled(cpu, window, item) {
+        return select(cpu, window, item, false);
+    }
     let style = style(cpu, window);
     if style & LBS_EXTENDEDSEL != 0 {
         set_all(cpu, window, item, value);
         return notify(cpu, window, 9);
     }
     // In a list of several, the space bar also changes the selection, and
-    // checks only a selected item.
+    // checks only a selected item. The parent gets no LBN_SELCHANGE.
     if style & LBS_MULTIPLESEL != 0 && !is_selected(cpu, window, item) {
-        return windows::call_default(cpu, t, 9);
+        return select(cpu, window, item, true);
     }
+    t.set(3, item);
     change(cpu, window, item, CHECK, value);
     notify(cpu, window, 1)
+}
+
+/// LB_SETSEL, which a list of one selected item refuses.
+fn select(cpu: &mut Cpu, window: u32, item: u32, on: bool) -> Next {
+    let send = user32::address_of(cpu, "SendMessageA");
+    Next::call(send, &[window, LB_SETSEL, u32::from(on), item], 9)
 }
 
 /// The check's column of an item, with its square, and then DrawItem for
@@ -638,7 +644,13 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
         }
         (KEY, 0) => key(cpu, t),
-        (KEY, 1) => windows::call_default(cpu, t, 9),
+        (KEY, 1) => {
+            let window = hwnd(cpu, obj);
+            if style(cpu, window) & LBS_MULTIPLESEL != 0 {
+                return select(cpu, window, t.var(3), false);
+            }
+            windows::call_default(cpu, t, 9)
+        }
         (CLICK | KEY, _) => Next::Done(0),
         (RESIZE, 0) => windows::call_default(cpu, t, 1),
         (RESIZE, 1) => {

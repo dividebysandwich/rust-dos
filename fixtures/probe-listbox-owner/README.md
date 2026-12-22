@@ -23,7 +23,8 @@ the first part the messages that the list gets. `results-win16.txt` and
   the same in combo boxes. LB_RESETCONTENT and the window's end start
   with the last item.
 - **The space bar** in a list with LBS_MULTIPLESEL switches the caret's
-  item and sends LBN_SELCHANGE.
+  item and sends LBN_SELCHANGE, with and without the focus and whatever
+  the key's lParam is.
 
 Unsorted lists' searches and LBS_OWNERDRAWVARIABLE aren't measured.
 

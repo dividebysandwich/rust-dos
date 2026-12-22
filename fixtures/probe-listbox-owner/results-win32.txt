@@ -386,37 +386,217 @@
  select=2
  selected=2
   delete 1 (5)
-== space, style 0, 0 selected
+== space, focus 0, key 390001, style 0, 0 selected
   command 1
  selected 1 0 0 0
-== space, style 0, 1 selected
+== space, focus 0, key 390001, style 0, 1 selected
  selected 1 0 0 0
-== space, style 0, 2 selected
+== space, focus 0, key 390001, style 0, 2 selected
  selected 0 1 0 0
-== space, style 0, 3 selected
+== space, focus 0, key 390001, style 0, 3 selected
  selected 0 0 1 0
-== space, style 8, 0 selected
+== space, focus 0, key 390001, style 8, 0 selected
   command 1
  selected 0 0 1 0
-== space, style 8, 1 selected
+== space, focus 0, key 390001, style 8, 1 selected
   command 1
  selected 1 0 1 0
-== space, style 8, 2 selected
+== space, focus 0, key 390001, style 8, 2 selected
   command 1
  selected 1 1 1 0
-== space, style 8, 3 selected
+== space, focus 0, key 390001, style 8, 3 selected
   command 1
  selected 1 1 0 0
-== space, style 800, 0 selected
+== space, focus 0, key 390001, style 800, 0 selected
   command 1
  selected 0 0 1 0
-== space, style 800, 1 selected
+== space, focus 0, key 390001, style 800, 1 selected
   command 1
  selected 0 0 1 0
-== space, style 800, 2 selected
+== space, focus 0, key 390001, style 800, 2 selected
   command 1
  selected 0 0 1 0
-== space, style 800, 3 selected
+== space, focus 0, key 390001, style 800, 3 selected
   command 1
  selected 0 0 1 0
+== space, focus 0, key 0, style 0, 0 selected
+  command 1
+ selected 1 0 0 0
+== space, focus 0, key 0, style 0, 1 selected
+ selected 1 0 0 0
+== space, focus 0, key 0, style 0, 2 selected
+ selected 0 1 0 0
+== space, focus 0, key 0, style 0, 3 selected
+ selected 0 0 1 0
+== space, focus 0, key 0, style 8, 0 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 8, 1 selected
+  command 1
+ selected 1 0 1 0
+== space, focus 0, key 0, style 8, 2 selected
+  command 1
+ selected 1 1 1 0
+== space, focus 0, key 0, style 8, 3 selected
+  command 1
+ selected 1 1 0 0
+== space, focus 0, key 0, style 800, 0 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 800, 1 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 800, 2 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 800, 3 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 50, 0 selected
+  command 1
+ selected 1 0 0 0
+== space, focus 0, key 0, style 50, 1 selected
+ selected 1 0 0 0
+== space, focus 0, key 0, style 50, 2 selected
+ selected 0 1 0 0
+== space, focus 0, key 0, style 50, 3 selected
+ selected 0 0 1 0
+== space, focus 0, key 0, style 58, 0 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 58, 1 selected
+  command 1
+ selected 1 0 1 0
+== space, focus 0, key 0, style 58, 2 selected
+  command 1
+ selected 1 1 1 0
+== space, focus 0, key 0, style 58, 3 selected
+  command 1
+ selected 1 1 0 0
+== space, focus 0, key 0, style 850, 0 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 850, 1 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 850, 2 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 0, key 0, style 850, 3 selected
+  command 1
+ selected 0 0 1 0
+== space, focus 1, key 0, style 0, 0 selected
+  command 4
+  command 1
+ selected 1 0 0 0
+  command 5
+== space, focus 1, key 0, style 0, 1 selected
+  command 4
+ selected 1 0 0 0
+  command 5
+== space, focus 1, key 0, style 0, 2 selected
+  command 4
+ selected 0 1 0 0
+  command 5
+== space, focus 1, key 0, style 0, 3 selected
+  command 4
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 8, 0 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 8, 1 selected
+  command 4
+  command 1
+ selected 1 0 1 0
+  command 5
+== space, focus 1, key 0, style 8, 2 selected
+  command 4
+  command 1
+ selected 1 1 1 0
+  command 5
+== space, focus 1, key 0, style 8, 3 selected
+  command 4
+  command 1
+ selected 1 1 0 0
+  command 5
+== space, focus 1, key 0, style 800, 0 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 800, 1 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 800, 2 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 800, 3 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 50, 0 selected
+  command 4
+  command 1
+ selected 1 0 0 0
+  command 5
+== space, focus 1, key 0, style 50, 1 selected
+  command 4
+ selected 1 0 0 0
+  command 5
+== space, focus 1, key 0, style 50, 2 selected
+  command 4
+ selected 0 1 0 0
+  command 5
+== space, focus 1, key 0, style 50, 3 selected
+  command 4
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 58, 0 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 58, 1 selected
+  command 4
+  command 1
+ selected 1 0 1 0
+  command 5
+== space, focus 1, key 0, style 58, 2 selected
+  command 4
+  command 1
+ selected 1 1 1 0
+  command 5
+== space, focus 1, key 0, style 58, 3 selected
+  command 4
+  command 1
+ selected 1 1 0 0
+  command 5
+== space, focus 1, key 0, style 850, 0 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 850, 1 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 850, 2 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
+== space, focus 1, key 0, style 850, 3 selected
+  command 4
+  command 1
+ selected 0 0 1 0
+  command 5
 done

@@ -134,16 +134,21 @@ static void combos(HWND top, HINSTANCE inst) {
     DestroyWindow(h);
   }
 }
-static void space(HWND top, HINSTANCE inst) {
+static void space(HWND top, HINSTANCE inst, int focus, int owned, LPARAM key) {
   static DWORD styles[] = {0, LBS_MULTIPLESEL, LBS_EXTENDEDSEL};
   char line[80];
   int i, k, n;
   HWND h;
   for (k = 0; k < 3; k++)
     for (n = 0; n < 4; n++) {
-      wsprintf(line, "== space, style %lx, %d selected\r\n", styles[k], n);
+      wsprintf(line, "== space, focus %d, key %lx, style %lx, %d selected\r\n", focus,
+               key, styles[k] | owned, n);
       put(line);
-      h = make(top, inst, styles[k]);
+      h = make(top, inst, styles[k] | owned);
+      if (focus) {
+        ShowWindow(h, SW_SHOW);
+        SetFocus(h);
+      }
       for (i = 0; i < 4; i++)
         SendMessage(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "item");
       if (k)
@@ -151,7 +156,7 @@ static void space(HWND top, HINSTANCE inst) {
       else
         SendMessage(h, LB_SETCURSEL, n - 1, 0);
       if (k) SendMessage(h, LB_SETCARETINDEX, 2, 0);
-      SendMessage(h, WM_KEYDOWN, VK_SPACE, 0x390001);
+      SendMessage(h, WM_KEYDOWN, VK_SPACE, key);
       put(" selected");
       for (i = 0; i < 4; i++) {
         wsprintf(line, " %d", (int)SendMessage(h, LB_GETSEL, i, 0));
@@ -216,7 +221,12 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   }
   deletes(top, inst);
   combos(top, inst);
-  space(top, inst);
+  space(top, inst, 0, 0, 0x390001);
+  space(top, inst, 0, 0, 0);
+  space(top, inst, 0, LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0);
+  ShowWindow(top, SW_SHOW);
+  space(top, inst, 1, 0, 0);
+  space(top, inst, 1, LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0);
   put("done\r\n");
   _lclose(out);
   return 0;
