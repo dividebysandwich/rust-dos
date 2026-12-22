@@ -567,7 +567,20 @@ pub fn frndint(cpu: &mut Cpu) {
     let rc = (cpu.fpu_control >> 10) & 0x03;
     // Where the 80 bits hold more than the double, from them: the double
     // is rounded to nearest, and rounding it again could cross an integer.
-    if let Some(n) = cpu.fpu_beyond_double(0).then(|| st0.round_int(rc)).flatten() {
+    // And where the double is 0 or infinity, as it is for a value outside
+    // its range.
+    let precise = cpu.fpu_beyond_double(0) || val == 0.0 || val.is_infinite();
+    if precise && st0.is_normal() && st0.get_exponent() as i32 - F80_EXP_BIAS >= 63 {
+        // An integer already.
+        rounded(cpu, Some(std::cmp::Ordering::Equal));
+        return;
+    }
+    if st0.get_exponent() == 0 && st0.get_mantissa() != 0 {
+        // A denormal rounds as the least normal number does.
+        st0.set_exponent(1);
+        st0.set_mantissa(1 << 63);
+    }
+    if let Some(n) = precise.then(|| st0.round_int(rc)).flatten() {
         let negative = st0.get_sign();
         let magnitude = n.unsigned_abs() as u64;
         let mut result = F80::new();
