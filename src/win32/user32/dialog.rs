@@ -366,7 +366,7 @@ fn dlg_item(state: &State, dlg: u32, id: u32) -> u32 {
 
 /// DIALOG_IdToHwnd: the descendant with the id, a child first. A
 /// property sheet's default button can be on one of its pages.
-fn id_to_hwnd(state: &State, dlg: u32, id: u32) -> u32 {
+pub(crate) fn id_to_hwnd(state: &State, dlg: u32, id: u32) -> u32 {
     let mut list = Vec::new();
     descendants(state, dlg, &mut list);
     list.into_iter()

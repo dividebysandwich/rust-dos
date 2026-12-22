@@ -3,13 +3,14 @@
 //! OnChildNotify methods. See fixtures/probe-mfc42-routing.
 
 use super::super::user32::message::{
-    WM_CHARTOITEM, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC,
-    WM_DELETEITEM, WM_DRAWITEM, WM_MEASUREITEM, WM_VKEYTOITEM,
+    WM_CHARTOITEM, WM_COMMAND, WM_COMPAREITEM, WM_CREATE, WM_CTLCOLOR, WM_CTLCOLORMSGBOX,
+    WM_CTLCOLORSTATIC, WM_DELETEITEM, WM_DESTROY, WM_DRAWITEM, WM_HSCROLL, WM_MEASUREITEM,
+    WM_PARENTNOTIFY, WM_VKEYTOITEM, WM_VSCROLL,
 };
 use super::super::{set_last_error, task, user32};
 use super::{
-    ATTACHED, Cpu, DCS, Next, Task, WINDOWS, address, attachment, created_node, from_handle, get,
-    hwnd, member, put, state,
+    ATTACHED, Cpu, DCS, EXCHANGE, Next, REFLECTED, THREAD_ENTRY, Task, WINDOWS, address,
+    attachment, created_node, from_handle, get, hwnd, member, put, state,
 };
 
 const ON_COMMAND: u32 = 58;
@@ -19,6 +20,20 @@ const CHILD_NOTIFY: u32 = 61;
 const CTL_COLOR: u32 = 62;
 const PARENT_ITEM: u32 = 63;
 const ITEM: u32 = 64;
+pub(super) const CHILD_MESSAGE: u32 = 70;
+
+/// CN_UPDATE_COMMAND_UI: OnCmdMsg asks for a command's update.
+pub(super) const UPDATE_CODE: u32 = u32::MAX;
+
+// The CCmdUI that a menu command's update gets, as the update handlers of
+// fixtures/probe-mfc42-commands see it: the ID and zeros. MFC's class for
+// it only keeps what Enable says.
+const UI_ID: u32 = 4;
+const UI_CHANGED: u32 = 24;
+pub(super) const CONTINUE_ROUTING: u32 = 28;
+const UI_ENABLED: u32 = 40;
+const UI_TABLE: u32 = 44;
+const UI_SIZE: u32 = 60;
 
 /// The messages that a control's parent gets come back to the control
 /// with this added (Microsoft's Technical Note 62).
@@ -69,7 +84,7 @@ pub(super) fn command_proc(cpu: &mut Cpu, old: u32, window: u32, args: &[u32]) -
 
 pub(super) fn on_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let vars = vec![ON_COMMAND, cpu.ecx(), args[0], args[1]];
-    let scratch = if args[1] == 0 { 40 } else { 0 };
+    let scratch = if args[1] == 0 { UI_SIZE } else { 0 };
     task::start(cpu, task::MFC42, vars, scratch)
 }
 
@@ -81,6 +96,14 @@ pub(super) fn dialog_on_cmd_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn child_notify(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let msg = args[0];
+    if is_plain_reflected(msg) {
+        let obj = cpu.ecx();
+        if slot(cpu, obj, 12) == 0 {
+            return Some(0);
+        }
+        let vars = vec![REFLECTED, obj, REFLECT + msg, args[1], args[2], args[3], 0];
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
     if msg != WM_COMMAND && !is_ctl_color(msg) {
         return Some(0);
     }
@@ -127,6 +150,61 @@ pub(super) fn on_ctl_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(super) fn on_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let vars = vec![PARENT_ITEM, cpu.ecx(), args[0], args[1]];
     task::start(cpu, task::MFC42, vars, 4)
+}
+
+/// The messages that a control's map gets with 0xbc00 added and the
+/// arguments as they came.
+fn is_plain_reflected(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_DRAWITEM
+            | WM_MEASUREITEM
+            | WM_DELETEITEM
+            | WM_COMPAREITEM
+            | WM_CHARTOITEM
+            | WM_VKEYTOITEM
+            | WM_HSCROLL
+            | WM_VSCROLL
+            | WM_PARENTNOTIFY
+    )
+}
+
+/// Whether CWnd's own handler of a message offers it to the control `lp`
+/// first. Those of colors and items have functions of their own.
+pub(super) fn offers_to_child(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> bool {
+    let offered = match msg {
+        WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL => true,
+        WM_PARENTNOTIFY => matches!(wp & 0xffff, WM_CREATE | WM_DESTROY),
+        _ => false,
+    };
+    if !offered {
+        return false;
+    }
+    let child = wrapper(cpu, lp);
+    child != 0 && slot(cpu, child, 44) != 0 && address(cpu, "CWnd_OnChildMessage") != 0
+}
+
+pub(super) fn on_child_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let vars = vec![CHILD_MESSAGE, cpu.ecx(), args[0]];
+    task::start(cpu, task::MFC42, vars, 4)
+}
+
+/// Enable of the CCmdUI for a menu command.
+pub(super) fn enable_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let ui = cpu.ecx();
+    put(cpu, ui.wrapping_add(UI_CHANGED), 1);
+    put(cpu, ui.wrapping_add(UI_ENABLED), args[0]);
+    Some(0)
+}
+
+/// Whether the window's UpdateData is running, during which the
+/// notifications of its controls are dropped.
+fn exchanging(cpu: &mut Cpu, obj: u32) -> bool {
+    let data = task::current_scratch(cpu, task::MFC42, |step, vars| {
+        step == 1 && vars.first() == Some(&EXCHANGE)
+    });
+    // CDataExchange's second field is the window.
+    data.is_some_and(|at| get(cpu, at + 4) == obj)
 }
 
 /// The message that the parent's WindowProc is handling, which a handler
@@ -184,10 +262,18 @@ fn command(cpu: &mut Cpu, t: &Task) -> Next {
         return Next::Done(0);
     }
     if lp == 0 {
-        // A menu command asks for an update first, with a CCmdUI. Only
-        // its ID and empty menu fields are supported here.
-        put(cpu, t.scratch + 4, id);
-        return member(cpu, obj, 5, &[id, u32::MAX, t.scratch, 0], 2);
+        // A menu command asks for an update first.
+        let ui = t.scratch;
+        cpu.bus.guest_fill(ui, UI_SIZE as usize, 0);
+        let enable = address(cpu, "CTestCmdUI_Enable");
+        let ignore = address(cpu, "CTestCmdUI_Ignore");
+        for (i, method) in [enable, ignore, ignore, ignore].into_iter().enumerate() {
+            put(cpu, ui + UI_TABLE + i as u32 * 4, method);
+        }
+        put(cpu, ui, ui + UI_TABLE);
+        put(cpu, ui + UI_ID, id);
+        put(cpu, ui + UI_ENABLED, 1);
+        return member(cpu, obj, 5, &[id, UPDATE_CODE, ui, 0], 2);
     }
     member(cpu, obj, 5, &[id, wp >> 16, 0, 0], 3)
 }
@@ -202,6 +288,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &[t.var(4), t.var(5), WM_COMMAND, t.var(2), t.var(3)],
             2,
         ),
+        (ON_COMMAND, 0) if t.var(3) != 0 && exchanging(cpu, obj) => Next::Done(1),
         (ON_COMMAND, 0) => {
             let child = wrapper(cpu, t.var(3));
             let args = [WM_COMMAND, t.var(2), t.var(3), 0];
@@ -212,6 +299,8 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (ON_COMMAND, 1) if value != 0 => Next::Done(1),
         (ON_COMMAND, 1) => command(cpu, t),
+        // A disabled command ends here.
+        (ON_COMMAND, 2) if get(cpu, t.scratch + UI_ENABLED) == 0 => Next::Done(1),
         (ON_COMMAND, 2) => member(cpu, obj, 5, &[t.var(2) & 0xffff, 0, 0, 0], 3),
         // The object's own maps come first.
         (DIALOG_COMMAND, 0) => {
@@ -256,6 +345,29 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(u32::from(value != 0))
         }
+        // An _EX handler that took the notification. Its result is 1.
+        (CHILD_NOTIFY, 3) if value != 0 => {
+            if t.var(5) != 0 {
+                put(cpu, t.var(5), 1);
+            }
+            Next::Done(1)
+        }
+        (CHILD_MESSAGE, 0) => {
+            let Some([msg, wp, lp]) = last_message(cpu, obj) else {
+                return Next::Done(0);
+            };
+            put(cpu, t.scratch, 0);
+            // Only the two for keys have a result.
+            let keys = matches!(msg, WM_CHARTOITEM | WM_VKEYTOITEM);
+            let result = if keys { t.scratch } else { 0 };
+            let child = wrapper(cpu, t.var(2));
+            match notify_child(cpu, child, &[msg, wp, lp, result], 1) {
+                Some(next) => next,
+                None => default(cpu, obj, 2),
+            }
+        }
+        (CHILD_MESSAGE, 1) if value != 0 => Next::Done(get(cpu, t.scratch)),
+        (CHILD_MESSAGE, 1) => default(cpu, obj, 2),
         (CTL_COLOR, 0) => {
             let Some([msg, wp, lp]) = last_message(cpu, obj) else {
                 return Next::Done(0);
@@ -282,8 +394,10 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 WM_DELETEITEM => get(cpu, item.wrapping_add(12)),
                 _ if get(cpu, item) == ODT_MENU => 0,
                 _ => {
+                    // MEASUREITEMSTRUCT's CtlID, whatever wParam says.
                     let parent = hwnd(cpu, obj);
-                    user32::dialog::get_dlg_item(cpu, &[parent, t.var(2)]).unwrap_or(0)
+                    let id = get(cpu, item.wrapping_add(4));
+                    user32::dialog::id_to_hwnd(user32::user(cpu), parent, id)
                 }
             };
             put(cpu, t.scratch, 0);
@@ -310,7 +424,18 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+/// The rest of a dialog's command, for the object of the current thread:
+/// the application's, or the one that AfxBeginThread returned.
 fn command_to_app(cpu: &mut Cpu, t: &Task) -> Next {
+    let worker = task::current_vars(cpu, task::MFC42, |v| v.first() == Some(&THREAD_ENTRY));
+    if let Some(thread) = worker.map(|v| v[1]) {
+        // The built-in object has no methods unless the program gave it
+        // some.
+        if get(cpu, thread) == 0 || slot(cpu, thread, 5) == 0 {
+            return Next::Done(0);
+        }
+        return member(cpu, thread, 5, &t.vars[2..6], 3);
+    }
     let app = get(cpu, state() + 4);
     // In a state from before CWinApp's map was exported, the maps of the
     // application's class end at an import that isn't one.

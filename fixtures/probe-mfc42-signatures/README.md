@@ -6,7 +6,7 @@ and lParam by it. A program built with the class wizard uses the ones for
 its messages, such as 3 for WM_SETCURSOR and 29 for WM_HSCROLL.
 
 The helper subclasses a window with a CWnd whose map has one entry for
-each signature of a plain message, sends each with four pairs of values
+each signature but 4 and 5, sends each with four pairs of values
 and names the part of the message that each argument equals. Arguments
 whose 16 bits have the top bit set show whether they are signed. The
 handlers return 15Bh.
@@ -19,18 +19,25 @@ handlers return 15Bh.
   object.
 - 19 (WM_MDIACTIVATE) gets whether lParam is the window itself, then the
   windows of lParam and wParam.
-- 1 to 11, 33 to 35 and 42 return the handler's value. 32 and 43 return 1
-  and the others 0.
+- 44 gets the window of lParam, 45 the window of wParam and lParam, 46
+  the four words of wParam and lParam, and 47 wParam and lParam. MFC42
+  4.21 differs in 45, WM_COPYDATA's: its window is lParam's. The built-in
+  DLL follows 6.00.
+- 1 to 11, 33 to 35, 42, 45 and 46 return the handler's value. 32 and 43
+  return 1 and the others 0.
+- 49 is the last number. 38 to 41, and the numbers past it, end the
+  message with 0 and call no handler.
 - Last error is 0 when the handler starts, and after a message that no
   map has too.
 
-Signatures 4 and 5 (colors) are in ../probe-mfc42-routing. Those of
-commands, notifications and command updates aren't covered.
+Signatures 4 and 5 (colors) are in ../probe-mfc42-routing, and those of
+commands and their updates in ../probe-mfc42-commands.
 
 ## Running it
 
 Both [reference runtimes](../probe-mfc42-container/README.md) gave the
-same lines after the module's path: MFC42 6.00.8447.0 of Windows 98 SE
+same lines after the module's path, but for the two of signature 45:
+MFC42 6.00.8447.0 of Windows 98 SE
 (`results-win98se.txt`) and the 4.21.7022 that the game installs
 (`results-421.txt`).
 

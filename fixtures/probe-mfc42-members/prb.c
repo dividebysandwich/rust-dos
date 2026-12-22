@@ -60,10 +60,19 @@ static void result(char *name, DWORD value) {
 }
 static DWORD virt(DWORD *self, int slot) { return ((DWORD *)self[0])[slot]; }
 
+static BOOL own_text;
 static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
   if (msg == WM_STYLECHANGING || msg == WM_STYLECHANGED)
     note("  %x index=%d old=%x new=%x", msg, w, ((STYLESTRUCT *)l)->styleOld,
          ((STYLESTRUCT *)l)->styleNew);
+  if (msg == WM_GETTEXT) {
+    note("  WM_GETTEXT size=%d buffer=%d", w, l != 0);
+    /* The program's own answer, without a NUL. */
+    if (own_text) {
+      *(char *)l = 'X';
+      return 1;
+    }
+  }
   if (msg == WM_WINDOWPOSCHANGING)
     note("  position flags=%x", ((WINDOWPOS *)l)->flags);
   return DefWindowProcA(h, msg, w, l);
@@ -96,8 +105,33 @@ static void styles(void) {
   call(fn(692), wnd, 0, 0, 0, 0);
   DestroyWindow(h);
 }
+/* GetWindowTextA on a window of another process, this program started
+   again with an argument. */
+static void other_process(void) {
+  static int counts[] = {5, 1, 0, -1, 0x10000, 0x10005};
+  static STARTUPINFOA si;
+  PROCESS_INFORMATION pi;
+  char path[MAX_PATH + 8], buffer[40];
+  HWND w = NULL;
+  int i, r;
+  GetModuleFileNameA(NULL, path, MAX_PATH);
+  lstrcatA(path, " child");
+  si.cb = sizeof si;
+  r = CreateProcessA(NULL, path, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+  for (i = 0; r && !w && i < 500; i++) {
+    Sleep(10);
+    w = FindWindowA("STATIC", "Other process");
+  }
+  note("other process=%d", w != NULL);
+  for (i = 0; w && i < 6; i++) {
+    lstrcpyA(buffer, "untouched");
+    r = GetWindowTextA(w, buffer, counts[i]);
+    note("  %d=%d [%s]", counts[i], r, buffer);
+  }
+  if (w) PostMessageA(w, WM_QUIT, 0, 0);
+}
 static void texts(void) {
-  DWORD wnd[64], text, r;
+  DWORD wnd[64], text, r, last;
   char buffer[40];
   int i;
   HWND h = make("STATIC", 0, 2);
@@ -114,17 +148,50 @@ static void texts(void) {
     note("  USER32 %d=%d [%s]", sizes[i], r, buffer);
   }
   /* USER32's GetWindowTextA alone: a window of another class, one that
-     is gone, and a negative size. */
-  for (i = 0; i < 9; i++) {
+     is gone, a negative size, and two above 16 bits. */
+  for (i = 0; i < 15; i++) {
     static char *kinds[] = {"STATIC", "own class", "destroyed"};
-    static int counts[] = {5, 0, -1};
-    HWND w = i / 3 == 0 ? h : make("StyleTest", 0, 4);
-    if (i / 3 == 2) DestroyWindow(w);
+    static int counts[] = {5, 0, -1, 0x10000, 0x10005};
+    HWND w = i / 5 == 0 ? h : make("StyleTest", 0, 4);
+    if (i / 5 == 2) DestroyWindow(w);
     lstrcpyA(buffer, "untouched");
-    r = GetWindowTextA(w, buffer, counts[i % 3]);
-    note("  %s %d=%d [%s]", kinds[i / 3], counts[i % 3], r, buffer);
-    if (i / 3 == 1) DestroyWindow(w);
+    r = GetWindowTextA(w, buffer, counts[i % 5]);
+    note("  %s %d=%d [%s]", kinds[i / 5], counts[i % 5], r, buffer);
+    if (i / 5 == 1) DestroyWindow(w);
   }
+  /* The same sizes sent as WM_GETTEXT, a window with its own answer, and
+     InternalGetWindowText. */
+  for (i = 0; i < 4; i++) {
+    HWND w = i & 1 ? make("StyleTest", 0, 4) : h;
+    lstrcpyA(buffer, "untouched");
+    r = SendMessageA(w, WM_GETTEXT, i < 2 ? 0 : 5, p(buffer));
+    note("  sent %d %d=%d [%s]", i & 1, i < 2 ? 0 : 5, r, buffer);
+    if (i & 1) DestroyWindow(w);
+  }
+  own_text = TRUE;
+  for (i = 0; i < 3; i++) {
+    static int counts[] = {5, 1, 0};
+    HWND w = make("StyleTest", 0, 4);
+    lstrcpyA(buffer, "untouched");
+    r = GetWindowTextA(w, buffer, counts[i]);
+    note("  own answer %d=%d [%s]", counts[i], r, buffer);
+    DestroyWindow(w);
+  }
+  own_text = FALSE;
+  {
+    int(WINAPI * internal)(HWND, char *, int) =
+        (void *)GetProcAddress(GetModuleHandleA("USER32"), "InternalGetWindowText");
+    static int counts[] = {5, 1, 0, -1, 0x10000, 0x10005};
+    note("InternalGetWindowText=%d", internal != NULL);
+    for (i = 0; internal && i < 6; i++) {
+      lstrcpyA(buffer, "untouched");
+      SetLastError(4242);
+      r = internal(h, buffer, counts[i]);
+      last = GetLastError();
+      note("  %d=%d [%s] last=%d", counts[i], r, buffer, last);
+    }
+  }
+  other_process();
   DestroyWindow(h);
   h = make("COMBOBOX", CBS_DROPDOWNLIST, 3);
   SendMessageA(h, CB_ADDSTRING, 0, p("first"));
@@ -249,6 +316,14 @@ static BOOL __fastcall init(DWORD *self) {
 void start(void) {
   DWORD i;
   char cmd[] = "prb", path[MAX_PATH];
+  char *line = GetCommandLineA();
+  if (lstrlenA(line) > 6 && !lstrcmpA(line + lstrlenA(line) - 6, " child")) {
+    MSG msg;
+    CreateWindowA("STATIC", "Other process", WS_POPUP, 0, 0, 9, 9, NULL, NULL,
+                  GetModuleHandleA(NULL), NULL);
+    while (GetMessageA(&msg, NULL, 0, 0)) DispatchMessageA(&msg);
+    ExitProcess(0);
+  }
   mfc = LoadLibraryA("MFC42.DLL");
   app = GetModuleHandleA(NULL);
   if (!mfc || !GetModuleFileNameA(mfc, path, MAX_PATH)) ExitProcess(1);

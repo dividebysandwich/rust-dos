@@ -559,6 +559,9 @@ static APIS: &[Api] = &[
     api("CWnd_OnDeleteItem", 4496, 2, messages::on_item),
     api("CWinApp_GetMessageMap", 3401, 0, |_, _| Some(app_map())),
     api("CWinApp_OnAppExit", 4357, 0, on_app_exit),
+    api("CWnd_OnChildMessage", 0, 1, messages::on_child_message),
+    api("CTestCmdUI_Enable", 0, 1, messages::enable_command),
+    api("CTestCmdUI_Ignore", 0, 1, |_, _| Some(0)),
     api("CListBox_OnChildNotify", 4401, 4, messages::list_notify),
     // Its own part, dragging, has no counterpart here yet.
     api("CDragListBox_OnChildNotify", 4399, 4, messages::list_notify),
@@ -1543,6 +1546,7 @@ const FOCUS: u32 = 50;
 const CAPTION: u32 = 51;
 const TEXT_BUFFER: u32 = 65;
 const APP_EXIT: u32 = 67;
+const UPDATE: u32 = 69;
 
 fn set_focus(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
@@ -1678,7 +1682,8 @@ fn is_kind_of(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // method instead of calling the method. See probe-mfc42-command.
 fn on_cmd_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let code = args[1];
-    if !matches!(code >> 16, 0 | 0x111 | messages::REFLECTED_COMMAND) {
+    let update = code == messages::UPDATE_CODE;
+    if !update && !matches!(code >> 16, 0 | 0x111 | messages::REFLECTED_COMMAND) {
         return Some(0);
     }
     let obj = cpu.ecx();
@@ -1686,23 +1691,33 @@ fn on_cmd_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, table.wrapping_add(12 * 4)) == 0 {
         return Some(0);
     }
+    if update {
+        let vars = vec![UPDATE, obj, args[0], code, args[3], args[2]];
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
     let vars = vec![TARGET, obj, args[0], code, args[3]];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
-// Signature 12 takes no arguments. Signature 13 receives the
-// command ID. Both ranges include their endpoints. See
-// fixtures/probe-mfc42-command and fixtures/probe-mfc42-controls.
+// Signature 12 takes no arguments. Signatures 2 and 13 receive the
+// command ID, and the result of 2 is the command's. An update's take the
+// CCmdUI (44), and the ID too (45). The ranges include their endpoints.
+// See fixtures/probe-mfc42-command, fixtures/probe-mfc42-controls and
+// fixtures/probe-mfc42-commands.
 fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     let target = t.var(1);
     let id = t.var(2);
-    let (code, info, first_map) = if t.var(0) == TARGET {
-        (t.var(3), t.var(4), 5)
-    } else {
-        (0, 0, 3)
+    let (code, info, first_map) = match t.var(0) {
+        UPDATE => (t.var(3), t.var(4), 6),
+        TARGET => (t.var(3), t.var(4), 5),
+        _ => (0, 0, 3),
     };
-    let msg = if code >> 16 == 0 { 0x111 } else { code >> 16 };
-    let code = code & 0xffff;
+    let update = t.var(0) == UPDATE;
+    let (msg, code) = match code >> 16 {
+        _ if update => (0x111, code),
+        0 => (0x111, code),
+        msg => (msg, code & 0xffff),
+    };
     if map == 0 || t.vars[first_map..].contains(&map) || t.vars.len() >= first_map + 256 {
         return Next::Done(0);
     }
@@ -1715,7 +1730,12 @@ fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         if signature == 0 {
             break;
         }
-        if matches!(signature, 12 | 13 | 35)
+        let command = if update {
+            matches!(signature, 44 | 45)
+        } else {
+            matches!(signature, 2 | 12 | 13 | 35)
+        };
+        if command
             && get(cpu, entry) == msg
             && get(cpu, entry.wrapping_add(4)) == code
             && get(cpu, entry.wrapping_add(8)) <= id
@@ -1727,7 +1747,21 @@ fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 put(cpu, info.wrapping_add(4), handler);
                 return Next::Done(1);
             }
+            if update {
+                let ui = t.var(5);
+                if ui == 0 {
+                    return Next::Done(0);
+                }
+                let args = [ui, id];
+                let count = if signature == 45 { 2 } else { 1 };
+                cpu.set_ecx(target);
+                return Next::call(handler, &args[..count], 4);
+            }
             cpu.set_ecx(target);
+            // ON_COMMAND_EX: the method says whether it took the command.
+            if signature == 2 {
+                return Next::call(handler, &[id], 5);
+            }
             if signature == 13 {
                 return Next::call(handler, &[id], 2);
             }
@@ -2973,8 +3007,7 @@ fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(obj)
 }
 
-// CPen(style, width, color). The object holds a runtime class of its
-// own only in the real DLL; the built-in one shares CGdiObject's.
+// CPen(style, width, color). The runtime class is CGdiObject's here.
 const PEN_TABLE: u32 = 0xec0;
 fn pen_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
@@ -3247,8 +3280,8 @@ fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
 fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let node = created_node(cpu, args[0])?;
     let obj = get(cpu, node + 4);
-    // The lookup of the thread's state clears it, before any handler
-    // runs. See fixtures/probe-mfc42-signatures.
+    // Last error is 0 when a handler starts, and after a message that no
+    // map has. See fixtures/probe-mfc42-signatures.
     super::set_last_error(cpu, 0);
     let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node, args[0]];
     task::start(cpu, task::MFC42, vars, 12)
@@ -3523,22 +3556,21 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 29 => vec![signed(wp_lo), signed(wp_hi), window(cpu, lp)],
                 30 => vec![signed(wp_lo), signed(wp_hi)],
                 48 => vec![wp_lo, wp_hi, lp],
+                44 => vec![window(cpu, lp)],
+                45 => vec![window(cpu, wp), lp],
+                46 => vec![wp_lo, wp_hi, lp_lo, lp_hi],
+                47 => vec![wp, lp],
                 49 => vec![wp, x, y],
-                _ => {
-                    super::fatal(
-                        cpu,
-                        &format!("MFC42 message signature {sig} for {msg:#x}"),
-                        None,
-                    );
-                    return Next::Stop;
-                }
+                // The notifications' signatures, 38 to 41, and those past
+                // the last end the message without a call.
+                _ => return handled(cpu, t, 0),
             };
             if draw {
                 super::set_last_error(cpu, 0);
             }
             cpu.set_ecx(obj);
             let step = match sig {
-                1..=11 | 33..=35 | 42 => 2,
+                1..=11 | 33..=35 | 42 | 45 | 46 => 2,
                 32 | 43 => 5,
                 _ => 3,
             };
@@ -3555,6 +3587,9 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             t.vars.push(map);
             return Next::call(base, &[], 1);
         }
+    }
+    if t.var(0) == REFLECTED {
+        return Next::Done(0);
     }
     if color && again.is_none() && !cpu.bus.guest_faulted() {
         t.vars.push(0);
@@ -3583,6 +3618,11 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         cpu.set_ecx(obj);
         return Next::call(target, &[wp, lp], step);
     }
+    if messages::offers_to_child(cpu, msg, wp, lp) {
+        let target = address(cpu, "CWnd_OnChildMessage");
+        cpu.set_ecx(obj);
+        return Next::call(target, &[lp], 2);
+    }
     // The parent reflects the request to the child wrapper. The
     // LRESULT pointer is null. See fixtures/probe-mfc42-owner-button.
     if draw {
@@ -3609,6 +3649,18 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         &[t.var(5), t.var(6), msg, wp, lp],
         2,
     )
+}
+
+// The end of a message that a map has. A reflected one's result goes to
+// the caller's variable, and the control says that it took the message.
+fn handled(cpu: &mut Cpu, t: &Task, value: u32) -> Next {
+    if t.var(0) != REFLECTED {
+        return Next::Done(value);
+    }
+    if t.var(5) != 0 {
+        put(cpu, t.var(5), value);
+    }
+    Next::Done(1)
 }
 
 // Give a replacement DWL_DLGPROC its normal side effects. MFC
@@ -3642,6 +3694,7 @@ const NC_DESTROY: u32 = 9;
 const MODELESS: u32 = 55;
 const DRAW_BUTTON: u32 = 56;
 const MODAL_DRAW: u32 = 57;
+const REFLECTED: u32 = 68;
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -3673,7 +3726,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
     }
     match (t.var(0), t.step) {
-        (58..=64, _) => messages::step(cpu, t, value),
+        (58..=64 | messages::CHILD_MESSAGE, _) => messages::step(cpu, t, value),
         (APP_EXIT, 0) => Next::call(user32::address_of(cpu, "SendMessageA"), &t.vars[1..5], 1),
         (TEXT_BUFFER, 0) => Next::call(
             user32::address_of(cpu, "GetWindowTextA"),
@@ -3880,6 +3933,11 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(0)
         }
+        (REFLECTED, 0) => member(cpu, obj, 12, &[], 1),
+        (REFLECTED, 1) => mapped_message(cpu, t, value),
+        (REFLECTED, 2) => handled(cpu, t, value),
+        (REFLECTED, 3) => handled(cpu, t, 0),
+        (REFLECTED, _) => handled(cpu, t, 1),
         (MAP_MESSAGE | MODAL_DRAW, 0) => member(cpu, obj, 12, &[], 1),
         (MAP_MESSAGE | MODAL_DRAW, 1) => mapped_message(cpu, t, value),
         (MAP_MESSAGE | MODAL_DRAW, 3) => Next::Done(0),
@@ -4119,13 +4177,20 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.vars.push(value);
             Next::call(base, &[], 1)
         }
-        (BUTTON | TARGET, 0) => member(cpu, obj, 12, &[], 1),
+        (BUTTON | TARGET | UPDATE, 0) => member(cpu, obj, 12, &[], 1),
         // Dialogs already constructed in older images had no
         // GetMessageMap slot. Keep their virtual OK and Cancel.
         (BUTTON, 1) if value == 0 && t.vars.len() == 3 && matches!(t.var(2), 1 | 2) => {
             member(cpu, obj, 50 + t.var(2), &[], 2)
         }
-        (BUTTON | TARGET, 1) => button_command(cpu, t, value),
+        (BUTTON | TARGET | UPDATE, 1) => button_command(cpu, t, value),
+        (UPDATE, 4) => {
+            // The handler asks with m_bContinueRouting for another one.
+            let at = t.var(5).wrapping_add(messages::CONTINUE_ROUTING);
+            let more = get(cpu, at);
+            put(cpu, at, 0);
+            Next::Done(u32::from(more == 0))
+        }
         (BUTTON | TARGET, 2) => Next::Done(1),
         (BUTTON | TARGET, 3) => Next::Done(u32::from(value != 0)),
         (EXCHANGE, 0) => {

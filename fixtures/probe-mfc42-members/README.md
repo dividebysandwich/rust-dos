@@ -6,9 +6,16 @@ before the call, and checks that the stack stays balanced.
 - CWnd::ModifyStyle (4284): the style messages, the frame change through
   SetWindowPos and the result, 0 when the style stays the same.
 - CWnd::IsWindowEnabled (4123) and CWnd::GetWindowText (3873). USER32's
-  own GetWindowTextA is called beside it. With a size of 0 it writes the
-  terminating NUL if the window exists, and leaves the buffer alone if
-  it doesn't. A size of -1 copies the whole text.
+  own GetWindowTextA is called beside it, for windows of the program and
+  of another process, with sizes up to 10005h.
+  - It takes the size's low word: 10005h is 5 and -1 is FFFFh.
+  - It writes a NUL at the start, then sends the program's own window
+    WM_GETTEXT, with a size of 0 too. A window procedure that answers
+    without a NUL gets none added. WM_GETTEXT itself writes nothing with
+    a size of 0.
+  - For a window that is gone it writes a NUL, unless the size is 0.
+- InternalGetWindowText fails with ERROR_CALL_NOT_IMPLEMENTED and leaves
+  the buffer alone.
 - CComboBox::GetLBText into a CString (3317).
 - The CPen constructor (472) and CDC's SelectObject for brushes (5787),
   pens (5788) and fonts (5789), and SelectStockObject (5794). Each

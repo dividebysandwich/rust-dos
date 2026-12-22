@@ -12,8 +12,8 @@ writes each override that runs, its arguments and its result.
   F000h and FFFFh, and code 1, stay in the dialog.
 - **CWnd::OnCommand (4441).** A control's notification goes to its
   OnChildNotify, then to the virtual OnCmdMsg. ID 0 stops after the
-  first. A menu command first asks OnCmdMsg with code -1 whether the
-  command is enabled. A reflected entry of the control is found without
+  first. A menu command first asks OnCmdMsg with code -1, whose answers
+  are in ../probe-mfc42-commands. A reflected entry of the control is found without
   a call to the control's OnCmdMsg override.
 - **WM_CTLCOLOR, OnCtlColor (4480 and 4476).** The control's
   ON_WM_CTLCOLOR_REFLECT entry runs before the parent's brush is used. A
@@ -21,9 +21,9 @@ writes each override that runs, its arguments and its result.
   Win32 message itself, such as WM_CTLCOLOREDIT, wins over the parent's
   ON_WM_CTLCOLOR, also from a base class's map.
 - **WM_DRAWITEM, WM_MEASUREITEM, WM_COMPAREITEM and WM_DELETEITEM.** The
-  parent offers each to the control, whatever its CtlType, in a dialog
-  and in a plain window alike. Menus are left out. WM_COMPAREITEM
-  returns the control's own result, the others return 1.
+  parent offers each to the control, whatever its CtlType, in a dialog and
+  in a plain window alike. A menu's draw request isn't offered.
+  WM_COMPAREITEM returns the control's own result, the others return 1.
 - **OnChildNotify of the stock controls.** CComboBox (4398) calls
   DrawItem, MeasureItem, CompareItem and DeleteItem in slots 48 to 51.
   CListBox (4401) and CDragListBox (4399) add VKeyToItem and CharToItem in

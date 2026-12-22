@@ -97,6 +97,16 @@ static DWORD __fastcall take3(DWORD *self, DWORD unused, DWORD a, DWORD b,
   got[2] = c;
   return 0x15b;
 }
+static DWORD __fastcall take4(DWORD *self, DWORD unused, DWORD a, DWORD b,
+                              DWORD c, DWORD d) {
+  incoming = GetLastError();
+  calls++;
+  got[0] = a;
+  got[1] = b;
+  got[2] = c;
+  got[3] = d;
+  return 0x15b;
+}
 /* Names an argument after the part of the message it equals. */
 static void describe(char *out, DWORD v, WPARAM w, LPARAM l) {
   DWORD *o = (DWORD *)v;
@@ -123,16 +133,18 @@ static void describe(char *out, DWORD v, WPARAM w, LPARAM l) {
   lstrcatA(out, " ");
   lstrcatA(out, s);
 }
-/* Signatures of plain messages, with the number of arguments. The ones
-   left out belong to commands, notifications and command updates, or
-   to colors (4 and 5), which ../probe-mfc42-routing measures. */
+/* Every signature up to MFC42's last, 49, with the number of arguments,
+   but for the colors (4 and 5), which ../probe-mfc42-routing measures.
+   No handler runs for 38 to 41, which belong to notifications, or for a
+   number past the last. */
 static BYTE sigs[][2] = {
     {1, 1},  {2, 1},  {3, 3},  {6, 3},  {7, 2},  {8, 3},
     {9, 1},  {10, 2}, {11, 3}, {12, 0}, {13, 1}, {14, 2}, {15, 2}, {16, 3},
     {17, 3}, {18, 2}, {19, 3}, {20, 1}, {21, 1}, {22, 3}, {23, 1}, {24, 3},
     {25, 3}, {26, 2}, {27, 2}, {28, 3}, {29, 3}, {30, 2}, {31, 1}, {32, 2},
-    {33, 2}, {34, 2}, {35, 0}, {36, 1}, {37, 2}, {42, 1}, {43, 2}, {48, 3},
-    {49, 3}};
+    {33, 2}, {34, 2}, {35, 0}, {36, 1}, {37, 2}, {38, 0}, {39, 0}, {40, 0},
+    {41, 0}, {42, 1}, {43, 2}, {44, 1}, {45, 2}, {46, 4}, {47, 2}, {48, 3},
+    {49, 3}, {50, 0}, {77, 0}};
 #define COUNT (sizeof sigs / sizeof sigs[0])
 
 static void run(char *title, WPARAM w, LPARAM l) {
@@ -141,7 +153,7 @@ static void run(char *title, WPARAM w, LPARAM l) {
   for (i = 0; i < COUNT; i++) {
     char text[200];
     DWORD r, last;
-    got[0] = got[1] = got[2] = calls = 0;
+    got[0] = got[1] = got[2] = got[3] = calls = incoming = 0;
     text[0] = 0;
     SetLastError(4242);
     r = SendMessageA(target, WM_USER + 0x100 + sigs[i][0], w, l);
@@ -153,8 +165,8 @@ static void run(char *title, WPARAM w, LPARAM l) {
 }
 static BOOL __fastcall init(DWORD *self) {
   int i, k;
-  void *take[4];
-  take[0] = take0; take[1] = take1; take[2] = take2; take[3] = take3;
+  void *take[5];
+  take[0] = take0; take[1] = take1; take[2] = take2; take[3] = take3; take[4] = take4;
   target = CreateWindowA("STATIC", "Target", WS_POPUP, 0, 0, 90, 90, NULL, NULL,
                          app, NULL);
   call(fn(567), window, 0, 0, 0, 0);

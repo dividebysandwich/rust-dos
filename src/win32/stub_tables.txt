@@ -7052,6 +7052,9 @@ CWnd_OnCompareItem
 CWnd_OnDeleteItem
 CWinApp_GetMessageMap
 CWinApp_OnAppExit
+CWnd_OnChildMessage
+CTestCmdUI_Enable
+CTestCmdUI_Ignore
 CListBox_OnChildNotify
 CDragListBox_OnChildNotify
 CHeaderCtrl_OnChildNotify
