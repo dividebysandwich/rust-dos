@@ -281,6 +281,16 @@ pub(super) fn flip(cpu: &mut Cpu, hwnd: u32, ok: bool, button: bool, out: &mut C
     dropped
 }
 
+/// Cancel the list, as a click outside it does; the calls go after `out`.
+/// A list that is already closed isn't opened: the owner is only told
+/// CBN_SELENDCANCEL.
+pub(super) fn cancel(cpu: &mut Cpu, hwnd: u32, out: &mut Calls) {
+    if let Some(mut c) = Ctx::load(cpu, hwnd) {
+        c.roll_up(cpu, false, false);
+        out.append(c.finish(cpu));
+    }
+}
+
 // A message's work: the state taken out of the window, put back when it
 // is done.
 

@@ -36,10 +36,28 @@ that close it or move the combo box in CBN_SELENDOK and CBN_SELENDCANCEL.
 - An owner that opens the list in CBN_DROPDOWN gets CBN_DROPDOWN again,
   and one that closes it in CBN_SELENDOK or CBN_SELENDCANCEL gets
   CBN_SELENDCANCEL again.
-- Resizing a combo box whose list is open closes the list without a
-  notification.
+- A click outside a list that is closed but still has the capture gives
+  CBN_SELENDCANCEL alone, and releases the capture.
+- Giving a combo box whose list is open another width closes the list
+  without a notification. Another height alone leaves the list open, and
+  the combo box has that height until CBN_CLOSEUP.
 
-Two differences are left in the built-in Windows: it leaves a hidden list
-at 0, 24, where Windows moves it to -54, -49, and the list of a drop-down
-combo box keeps its selection while the button is down, where Windows has
-none (-1).
+In the first section, "drop-down list, plain", the probe lost the focus at
+`CB_SHOWDROPDOWN 1`, so that owner has no result for it. The other owners
+do.
+
+These differences are left in the built-in Windows (#5042):
+
+- A hidden list is at 0, 24, where Windows moves it to -54, -49.
+- The list of a drop-down combo box keeps its selection while the button
+  is down, where Windows has none (-1).
+- A combo box whose list is open keeps the height of its text area when
+  the owner gives it another height.
+- An owner that gives the combo box the same size again in CBN_DROPDOWN
+  doesn't get the hidden list laid out again.
+- A click outside the list releases the capture before CBN_SELENDCANCEL,
+  where the list still has it on Windows.
+- An owner that opens the list again in CBN_SELCHANGE gets the new item
+  selected, where Windows selects the item of the old text.
+- On Windows, destroying a drop-down combo box that has the focus sends the
+  owner CBN_SETFOCUS, CBN_SELENDCANCEL and CBN_KILLFOCUS once more.
