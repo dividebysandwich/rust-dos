@@ -26,7 +26,18 @@ its own DirectX 6.1, a Voodoo 3 3000 PCI and 3dfx's driver 4.11.01.1151.
 - With ALPHAOP DISABLE and COLOROP on, the alpha is the diffuse one.
 
 `results-rust-dos-main.txt` is from rust-dos 407b0836c with a Voodoo3,
-and `results-rust-dos-branch.txt` from the build with the rule above.
+and `results-rust-dos-branch.txt` from the build with the rule above. On
+main's HAL, COLOROP DISABLE with an ALPHAOP that names the texture draws
+black (0000), the texture's red times the diffuse green, and ALPHAOP
+DISABLE blends by the texture's alpha too. The branch's HAL draws what
+98 SE's does, but for the last bit of a blended blue in three lines.
+
+Two differences are the same on main and on the branch:
+
+- On 98 SE both devices draw the diffuse colour and alpha where ARG1 is
+  the texture factor and the operation uses it. rust-dos draws the
+  factor.
+- The RGB device's blended blue is one step higher on rust-dos.
 
 ## Running it
 
