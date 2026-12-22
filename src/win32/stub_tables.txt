@@ -7028,6 +7028,8 @@ BrushClass
 DeleteBrush
 CGdiObject_Detach
 CDC_SelectPalette
+CButton_OnChildNotify
+CWnd_OnChildNotify
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
