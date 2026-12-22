@@ -5,7 +5,8 @@
 //! fixtures/probe-d3drm-meshes.
 
 use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
-use super::{frame, scene};
+use super::{frame, scene, scene::VISUALS_SAVED};
+use crate::savestate::Since;
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
@@ -87,6 +88,12 @@ pub(super) struct Texture {
     decal_scale: u32,
     pub transparent: u32,
     pub transparent_color: u32,
+    /// The DirectDraw surface with its pixels, once it was drawn, and
+    /// the palette they were read with (`render::texture_surface`).
+    pub surface: Since<VISUALS_SAVED, u32>,
+    pub palette: Since<VISUALS_SAVED, Vec<u32>>,
+    /// The program changed the pixels since.
+    pub stale: Since<VISUALS_SAVED, bool>,
 }
 
 crate::state_fields!(Object {
@@ -114,7 +121,10 @@ crate::state_fields!(Texture {
     decal_origin,
     decal_scale,
     transparent,
-    transparent_color
+    transparent_color,
+    surface,
+    palette,
+    stale
 });
 
 /// The block and the vtable's place, from the class's first, of one of
@@ -191,6 +201,11 @@ pub(super) fn retain(cpu: &mut Cpu, base: u32) -> u32 {
 /// Give a reference up. An object without any left waits for `settle`,
 /// since the program has functions to call first.
 pub(super) fn drop_ref(cpu: &mut Cpu, base: u32) -> u32 {
+    // The program's function for its end can take a reference and give it
+    // up again. The object goes once, after the function.
+    let going = task::current_scratch(cpu, task::RETAINED_DESTROY, |_, vars| {
+        vars.iter().skip(1).any(|&at| at == base)
+    });
     scene::state(cpu, |s| {
         let Some(object) = s.objects.get_mut(&base) else {
             return 0;
@@ -199,17 +214,42 @@ pub(super) fn drop_ref(cpu: &mut Cpu, base: u32) -> u32 {
             return 0;
         }
         object.refs -= 1;
-        if object.refs == 0 {
+        if object.refs == 0 && going.is_none() {
             s.leaving.push(base);
         }
         object.refs
     })
 }
 
+/// Bring in what the end of a mesh or a texture touches: its block, its
+/// root and the same of the textures it holds. A call can't run again
+/// after a missing page once the object is gone.
+pub(super) fn reach(cpu: &mut Cpu, base: u32) {
+    let held = scene::state(cpu, |s| {
+        let groups = s.meshes.get(&base).map(|mesh| mesh.groups.iter());
+        let groups = groups.into_iter().flatten();
+        groups.map(|g| g.texture).collect::<Vec<u32>>()
+    });
+    for at in std::iter::once(base).chain(held) {
+        let root = scene::state(cpu, |s| s.objects.get(&at).map(|o| o.root));
+        if let Some(root) = root {
+            let size = TEXTURE_VIEWS * com::HEADER as usize;
+            cpu.bus.guest_probe(at, size, true);
+            super::reach(cpu, root);
+        }
+    }
+}
+
+/// The meshes and textures that wait for their end, for a task that goes
+/// on with `destroy`.
+pub(super) fn take_leaving(cpu: &mut Cpu) -> Vec<u32> {
+    scene::state(cpu, |s| std::mem::take(&mut *s.leaving))
+}
+
 /// Return `result` from a call that may have given up the last reference
 /// of meshes and textures, once those have gone.
 pub(super) fn settle(cpu: &mut Cpu, result: u32) -> Option<u32> {
-    let leaving = scene::state(cpu, |s| std::mem::take(&mut *s.leaving));
+    let leaving = take_leaving(cpu);
     if leaving.is_empty() {
         return Some(result);
     }
@@ -229,13 +269,14 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         let Some(object) = scene::state(cpu, |s| s.objects.remove(&base)) else {
             continue;
         };
-        scene::state(cpu, |s| s.textures.remove(&base));
+        if let Some(texture) = scene::state(cpu, |s| s.textures.remove(&base)) {
+            super::render::forget(cpu, &texture);
+        }
         let mesh = scene::state(cpu, |s| s.meshes.remove(&base));
         for group in mesh.unwrap_or_default().groups {
             drop_ref(cpu, group.texture);
         }
-        task.vars
-            .extend(scene::state(cpu, |s| std::mem::take(&mut *s.leaving)));
+        task.vars.extend(take_leaving(cpu));
         com::free_interface(cpu, base);
         super::release(cpu, &[object.root]);
     }
@@ -253,6 +294,10 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = object(cpu, args[0]) else {
         return Some(0);
     };
+    reach(cpu, base);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     let left = drop_ref(cpu, base);
     settle(cpu, left)
 }
@@ -379,7 +424,13 @@ pub(super) fn clone_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !com::write_out(cpu, out, 0) {
         return Some(BAD_VALUE);
     }
-    let root = scene::state(cpu, |s| s.objects[&base].root);
+    let (root, words) = scene::state(cpu, |s| {
+        let words = s.meshes.get(&base).map_or(0, Mesh::words);
+        (s.objects[&base].root, words)
+    });
+    if !room(cpu, words) {
+        return Some(E_OUTOFMEMORY);
+    }
     let Some(copy) = new::<MESH>(cpu, root) else {
         return Some(E_OUTOFMEMORY);
     };
@@ -438,6 +489,9 @@ pub(super) fn add_group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out != 0 && !cpu.bus.guest_probe(out, 4, true) {
         return Some(BAD_VALUE);
     }
+    if !room(cpu, 9 * count as usize + words.len()) {
+        return Some(E_OUTOFMEMORY);
+    }
     let id = with_mesh(cpu, this, |mesh| {
         mesh.groups.push(Group {
             vertices: vec![[0; 9]; count as usize],
@@ -460,6 +514,25 @@ pub(super) fn add_group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// More than any program needs of vertices, faces or their words, which
 /// keeps a bad count from filling the host's memory.
 const MOST: u32 = 1 << 22;
+/// The same for the words of all meshes together.
+const MOST_IN_ALL: usize = 1 << 26;
+
+impl Mesh {
+    /// The words of its groups, with some for each group itself.
+    fn words(&self) -> usize {
+        let groups = self.groups.iter();
+        groups
+            .map(|g| 32 + 9 * g.vertices.len() + g.data.len())
+            .sum()
+    }
+}
+
+/// Whether the meshes can take that many words more.
+fn room(cpu: &mut Cpu, words: usize) -> bool {
+    let used: usize = scene::state(cpu, |s| s.meshes.values().map(Mesh::words).sum());
+    used + words <= MOST_IN_ALL
+}
+
 /// D3DRMRENDER_GOURAUD: Gouraud shading, lit and solid.
 const GOURAUD: u32 = 0x89;
 /// D3DRMGROUP_ALLGROUPS.
@@ -545,6 +618,15 @@ pub(super) fn set_group_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             None => return Some(BAD_TYPE),
         },
     };
+    let held = with_mesh(cpu, args[0], |mesh| {
+        mesh.groups.iter().map(|g| g.texture).collect::<Vec<_>>()
+    });
+    for at in held.unwrap_or_default() {
+        reach(cpu, at);
+    }
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     let old = with_mesh(cpu, args[0], |mesh| {
         let set = |g: &mut Group| std::mem::replace(&mut g.texture, new);
         groups(mesh, args[1]).map(|g| g.iter_mut().map(set).collect::<Vec<_>>())
@@ -792,7 +874,7 @@ const IMAGE_RGB: u32 = 20;
 const IMAGE_BUFFER: u32 = 28;
 const IMAGE_PALETTE_SIZE: u32 = 52;
 const IMAGE_PALETTE: u32 = 56;
-const IMAGE_SIZE: usize = 60;
+pub(super) const IMAGE_SIZE: usize = 60;
 
 fn with_texture<T>(cpu: &mut Cpu, this: u32, f: impl FnOnce(&mut Texture) -> T) -> Option<T> {
     let base = texture(cpu, this)?;
@@ -811,9 +893,10 @@ pub(super) fn image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     texture_value(cpu, args, |t| t.image)
 }
 
-/// Changed: the pixels or the palette aren't what they were.
+/// Changed(pixels, palette): the picture takes up new pixels. It keeps
+/// the palette it was first drawn with, as on Windows 98 SE.
 pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    set_texture_value(cpu, args, |_| {})
+    set_texture_value(cpu, args, |t| *t.stale |= args[1] != 0)
 }
 
 pub(super) fn set_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -887,22 +970,30 @@ pub(super) fn set_frame_texture<const SLOT: usize>(cpu: &mut Cpu, args: &[u32]) 
             None => return Some(BAD_TYPE),
         },
     };
+    let old = scene::with(cpu, base, |f| f.textures[SLOT]);
+    reach(cpu, old);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     retain(cpu, new);
     let old = scene::with(cpu, base, |f| std::mem::replace(&mut f.textures[SLOT], new));
     drop_ref(cpu, old);
     settle(cpu, 0)
 }
 
-/// GetTexture(out): the texture's first interface.
+/// GetTexture(out): the texture's first interface, or its Texture3 from
+/// Frame3, whose method returns that type.
 pub(super) fn frame_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, base)) = frame::object(cpu, args[0]) else {
+    let Some((view, base)) = frame::object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
     let texture = scene::with(cpu, base, |f| f.textures[0]);
+    let third = texture != 0 && view == frame::FIRST + 2;
     if args[1] == 0 {
         return Some(BAD_VALUE);
     }
-    if !com::write_out(cpu, args[1], texture) {
+    let given = texture + if third { 2 * com::HEADER } else { 0 };
+    if !com::write_out(cpu, args[1], given) {
         return Some(BAD_VALUE);
     }
     retain(cpu, texture);

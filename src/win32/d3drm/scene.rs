@@ -10,13 +10,15 @@
 
 use std::collections::BTreeMap;
 
-use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, frame, light, visual};
+use super::{
+    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index, frame, light, visual,
+};
 use crate::savestate::Since;
 use crate::win32::with_process;
 
 pub(in crate::win32) const SAVED: u16 = 217;
-/// Meshes and textures are saved from here on.
-const VISUALS_SAVED: u16 = 218;
+/// Meshes, textures and what drawing them keeps are saved from here on.
+pub(super) const VISUALS_SAVED: u16 = 218;
 
 type Matrix = [f32; 16];
 
@@ -32,13 +34,17 @@ pub(in crate::win32) struct State {
     /// The meshes and textures without a reference left, which go before
     /// the program's call returns (`visual::settle`).
     pub(super) leaving: Since<VISUALS_SAVED, Vec<u32>>,
+    /// The lights' colors as they were given, which a D3DCOLOR rounds.
+    pub(super) light_colors: Since<VISUALS_SAVED, BTreeMap<u32, [f32; 3]>>,
+    /// The devices' render modes that aren't 0, by the wrapper's block.
+    pub(super) render_modes: Since<VISUALS_SAVED, BTreeMap<u32, u32>>,
 }
 
 #[derive(Clone, Debug)]
 pub(super) struct Frame {
-    color: u32,
-    background: u32,
-    material_mode: u32,
+    pub(super) color: u32,
+    pub(super) background: u32,
+    pub(super) material_mode: u32,
     app_data: u32,
     /// The frames it draws, each as often as the program added it.
     visuals: Vec<u32>,
@@ -96,7 +102,9 @@ crate::state_fields!(State {
     objects,
     meshes,
     textures,
-    leaving
+    leaving,
+    light_colors,
+    render_modes
 });
 crate::state_fields!(Frame {
     color,
@@ -148,6 +156,13 @@ pub(super) fn visual_frames(cpu: &mut Cpu, base: u32) -> Vec<u32> {
     let mut visuals = visuals(cpu, base);
     visuals.retain(|&at| frame::object(cpu, at).is_some());
     visuals
+}
+
+/// The meshes and textures a frame holds.
+pub(super) fn held(cpu: &mut Cpu, base: u32) -> Vec<u32> {
+    let mut held = with(cpu, base, |f| [&f.visuals[..], &f.textures[..]].concat());
+    held.retain(|&at| visual::object(cpu, at).is_some());
+    held
 }
 
 /// Forget a frame that goes, and give up what it held but for the frames

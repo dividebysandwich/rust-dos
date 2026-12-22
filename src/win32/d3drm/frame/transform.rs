@@ -149,6 +149,13 @@ pub(super) fn free(cpu: &mut Cpu, base: u32) {
     }
 }
 
+/// The place in the scene of a frame that is under the place `above`.
+pub(in crate::win32::d3drm) fn under(cpu: &mut Cpu, base: u32, above: &Matrix) -> Option<Matrix> {
+    let top = cpu.bus.guest_read_32(base + PARENT) == 0;
+    let local = read(cpu, base, top)?;
+    Some(product(local, *above))
+}
+
 // A surviving child keeps its place in the scene. Windows then works
 // out its local matrix from that and the parent's last place, so a
 // collapsed parent leaves the child flattened too.
@@ -191,7 +198,7 @@ pub(super) fn adopt(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
 /// to date, for the viewports that look through them (`place`). The
 /// topmost one whose place isn't right any more takes everything under
 /// it along.
-pub(super) fn refresh(cpu: &mut Cpu, base: u32) {
+pub(in crate::win32::d3drm) fn refresh(cpu: &mut Cpu, base: u32) {
     let mut above = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut at = base;
@@ -246,6 +253,33 @@ pub(in crate::win32::d3drm) fn moved(point: [f32; 3], m: &Matrix) -> [f32; 3] {
         let term = |r: usize| p[r] * f64::from(m[4 * r + c]);
         (term(0) + term(1) + term(2) + f64::from(m[12 + c])) as f32
     })
+}
+
+// Frame_GetPosition(reference, out): where the frame's own origin is, in
+// the scene without a reference.
+pub(crate) fn position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    let other = match args[1] {
+        0 => 0,
+        at => match super::argument(cpu, at) {
+            Ok(other) => other,
+            Err(error) => return Some(error),
+        },
+    };
+    if !cpu.bus.guest_probe(args[2], 12, true) {
+        return Some(BAD_VALUE);
+    }
+    refresh(cpu, base);
+    let mut place = world(cpu, base)?;
+    if other != 0 {
+        refresh(cpu, other);
+        let above = world(cpu, other)?;
+        place = relative(place, above);
+    }
+    write_floats(cpu, args[2], &place[12..15]);
+    Some(0)
 }
 
 // Frame_Transform(dst, src) and Frame_InverseTransform(dst, src): from

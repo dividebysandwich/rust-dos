@@ -238,8 +238,20 @@ CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
 keeps a camera and a weak link to the device wrapper. The DLL's
 viewport list lets the last device release clear just that wrapper's
 links. The viewport interfaces share one reference count and one
-application value. Drawing still reports missing calls. See
-`fixtures/probe-d3drm-device` and `fixtures/probe-d3drm-viewport`.
+application value. See `fixtures/probe-d3drm-device` and
+`fixtures/probe-d3drm-viewport`.
+
+A mesh or a texture is a block of interfaces in guest memory. Its
+reference count, groups, vertices and callbacks are host state
+(`d3drm/visual.rs`). When its last reference goes, a task runs the
+program's destroy callbacks before the block is freed. A viewport's
+Render (`d3drm/render.rs`) lights the vertices itself and draws the
+groups through the program's immediate-mode device, whose transforms,
+viewport and texture it puts back. The render states stay as Windows
+leaves them. A texture's pixels go into a DirectDraw surface when it is
+first drawn and after Changed. Fog, materials, Pick and update callbacks
+still report missing calls. See `fixtures/probe-d3drm-meshes` and
+`fixtures/probe-d3drm-render`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the

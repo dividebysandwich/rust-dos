@@ -388,7 +388,14 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
     com::free_interface(cpu, at);
-    Next::Done(0)
+    // What went with the camera's frame goes now, in the task for it.
+    let leaving = super::visual::take_leaving(cpu);
+    if leaving.is_empty() {
+        return Next::Done(0);
+    }
+    task.kind = task::RETAINED_DESTROY;
+    task.vars = std::iter::once(0).chain(leaving).collect();
+    Next::call(0, &[], 0)
 }
 
 fn relation(cpu: &mut Cpu, args: &[u32], field: u32) -> Option<u32> {
@@ -505,7 +512,7 @@ pub(super) fn set_camera(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::frame::increment(cpu, camera);
     cpu.bus.guest_write_32(at + CAMERA, camera);
     super::frame::release(cpu, &[old]);
-    Some(0)
+    super::visual::settle(cpu, 0)
 }
 
 /// Configure(x, y, width, height): the part of the device's target that
@@ -535,7 +542,19 @@ pub(super) fn configure(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// ForceUpdate(x1, y1, x2, y2).
 pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(object(cpu, args[0]).map_or(D3DRMERR_BADVALUE, |_| 0))
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let [_, x1, y1, x2, y2] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let device = cpu.bus.guest_read_32(at + DEVICE);
+    let w = super::device::width(cpu, &[device])?;
+    let h = super::device::height(cpu, &[device])?;
+    if x1 > x2 || y1 > y2 || x2 > w || y2 > h {
+        return Some(BAD_VALUE);
+    }
+    Some(0)
 }
 
 /// How a viewport projects what its camera sees.
@@ -591,6 +610,48 @@ fn lens(cpu: &mut Cpu, at: u32) -> Lens {
         perspective,
         known: view.projection <= RIGHT_HAND_ORTHOGRAPHIC,
     }
+}
+
+/// The viewport's block, if `this` is one of its interfaces.
+pub(super) fn block(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    object(cpu, this).map(|(_, at)| at)
+}
+
+/// The block of a viewport's camera.
+pub(super) fn camera_of(cpu: &mut Cpu, at: u32) -> u32 {
+    cpu.bus.guest_read_32(at + CAMERA)
+}
+
+/// How a render sees the scene, or None without a device.
+pub(super) fn view_of(cpu: &mut Cpu, at: u32) -> Option<super::render::View> {
+    let wrapper = cpu.bus.guest_read_32(at + DEVICE);
+    let wrapper = super::device::base(cpu, wrapper)?;
+    let device = super::device::immediate_id(cpu, wrapper)?;
+    let quality = super::device::texture_quality(cpu, &[wrapper])?;
+    let mode = super::device::render_mode(cpu, &[wrapper])?;
+    let area = [X, Y, WIDTH, HEIGHT].map(|field| cpu.bus.guest_read_32(at + field));
+    let camera = cpu.bus.guest_read_32(at + CAMERA);
+    let (_, view) = super::frame::transform::camera(cpu, camera);
+    let lens = lens(cpu, at);
+    let mut projection = [0.0f64; 16];
+    projection[0] = lens.scale[0] * 2.0 / f64::from(area[2].max(1));
+    projection[5] = lens.scale[1] * -2.0 / f64::from(area[3].max(1));
+    projection[10] = 1.0 / (lens.back - lens.front);
+    if lens.perspective {
+        projection[10] *= lens.back;
+        projection[11] = 1.0;
+    } else {
+        projection[15] = 1.0;
+    }
+    projection[14] = -lens.front * projection[10];
+    Some(super::render::View {
+        device,
+        quality,
+        mode,
+        area,
+        view,
+        projection: projection.map(|v| v as f32),
+    })
 }
 
 /// Transform(dst, src): a point of the scene to the target's pixels, a

@@ -6761,8 +6761,9 @@ fn retained_viewport_sees_a_moved_camera_when_windows_does() {
             look(a, c)?;
         }
         // A move of its own is seen when it gets a child or leaves its
-        // parent, but not when the parent moves or it gets a visual.
-        for change in 0..4 {
+        // parent, also as that goes, but not when the parent moves or it
+        // gets a visual.
+        for change in 0..5 {
             make(a, c, Arg::I(0), SCENE)?;
             make(a, c, Arg::Val(SCENE), CAMERA)?;
             make(a, c, Arg::I(0), CHILD)?;
@@ -6775,6 +6776,7 @@ fn retained_viewport_sees_a_moved_camera_when_windows_does() {
                 0 => c.com(a, l, CAMERA, 11, &[Arg::Val(CHILD)])?,
                 1 => c.com(a, l, SCENE, 38, &[Arg::Val(CAMERA)])?,
                 2 => place(a, c, SCENE, 2.)?,
+                3 => c.com(a, l, SCENE, 2, &[])?,
                 _ => c.com(a, l, CAMERA, 18, &[Arg::Val(CHILD)])?,
             }
             look(a, c)?;
@@ -6786,9 +6788,9 @@ fn retained_viewport_sees_a_moved_camera_when_windows_does() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    let seen: [f32; 8] =
+    let seen: [f32; 9] =
         std::array::from_fn(|i| f32::from_bits(peek(&cpu, base + SEEN + 16 * i as u32 + 12)));
-    assert_eq!(seen, [10., 30., 10., 30., 18., 18., 14., 14.]);
+    assert_eq!(seen, [10., 30., 10., 30., 18., 18., 14., 18., 14.]);
 }
 
 /// The values are those of fixtures/probe-d3drm-meshes: a mesh keeps
@@ -6893,6 +6895,135 @@ fn retained_meshes_keep_their_groups_and_textures_like_windows() {
     assert_eq!(corners, [0., -6., 8., 6., 21., 20., 0., -2., 2., 3., 7., 5.]);
     let vertex: [u32; 9] = std::array::from_fn(|i| at(READ + 48 + 4 * i as u32));
     assert_eq!(vertex, words[21..30]);
+}
+
+// Windows 98 SE, render-win98se.txt in fixtures/probe-d3drm-render. Each
+// step's pixel in the middle of the square and one outside it are the
+// log's. The target here starts black, and Render clears nothing.
+#[test]
+fn retained_viewport_draws_lit_meshes_like_windows() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const TURNED: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const MATRIX: u32 = 0x7b0;
+    const SEEN: u32 = 0xa00;
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    // Turned about Y by 60 degrees.
+    let [c, s] = [0.5f32, 0.866_025_4];
+    let turn = [c, 0., -s, 0., 0., 1., 0., 0., s, 0., c, 0., 0., 0., 0., 1.];
+    let rgb = |r: f32, g: f32, b: f32| [r, g, b].map(|v| Arg::I(v.to_bits()));
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let at = [FACES, VERTICES].into_iter().zip([&words[..6], &words[6..]]);
+        for (at, words) in at {
+            for (i, word) in words.iter().enumerate() {
+                a.mov(dword_ptr(l.at(at + 4 * i as u32)), *word)?;
+            }
+        }
+        for (i, value) in turn.iter().enumerate() {
+            a.mov(dword_ptr(l.at(MATRIX + 4 * i as u32)), value.to_bits())?;
+        }
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        // 0 to 7: a white square ahead of the camera.
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        let paint = |r, g, b| [vec![Arg::I(0)], rgb(r, g, b).to_vec()].concat();
+        c.com(a, l, MESH, 17, &paint(1., 1., 1.))?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        c.com(a, l, SCENE, 49, &rgb(0.25, 0.5, 0.75))?;
+
+        let mut seen = SEEN;
+        let mut look = |a: &mut CodeAssembler, c: &mut Calls| {
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.imul_3(edx, edx, 40)?;
+            a.add(ecx, edx)?;
+            for x in [80, 4] {
+                a.movzx(eax, word_ptr(ecx + 2 * x))?;
+                a.mov(dword_ptr(l.at(seen)), eax)?;
+                seen += 4;
+            }
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])
+        };
+        let draw = |a: &mut CodeAssembler, c: &mut Calls| {
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])
+        };
+        // No light. Clear fills the target with the scene's background.
+        draw(a, c)?;
+        look(a, c)?;
+        c.com(a, l, PORT, 12, &[])?;
+        look(a, c)?;
+        c.com(a, l, SCENE, 49, &rgb(0., 0., 0.))?;
+        c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+        // Half of an ambient light on white, then on a color.
+        let half = [vec![Arg::I(0)], rgb(0.5, 0.5, 0.5).to_vec(), vec![Arg::At(LIGHT)]].concat();
+        c.com(a, l, ROOT2, 12, &half)?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        draw(a, c)?;
+        look(a, c)?;
+        c.com(a, l, MESH, 17, &paint(1., 0.5, 0.25))?;
+        draw(a, c)?;
+        look(a, c)?;
+        // SetColorRGB. These products end above a half.
+        let color = [0.75f32, 0.5, 0.25].map(|v| Arg::I(v.to_bits()));
+        c.com(a, l, LIGHT, 13, &color)?;
+        c.com(a, l, MESH, 17, &paint(1., 1., 1.))?;
+        draw(a, c)?;
+        look(a, c)?;
+        // A parallel point light at the place of the mesh's frame.
+        c.com(a, l, SCENE, 39, &[Arg::Val(LIGHT)])?;
+        let args = [vec![Arg::I(4)], rgb(1., 1., 1.).to_vec(), vec![Arg::At(LIGHT)]].concat();
+        c.com(a, l, ROOT2, 12, &args)?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        draw(a, c)?;
+        look(a, c)?;
+        // A directional light 60 degrees off, on white.
+        c.com(a, l, SCENE, 39, &[Arg::Val(LIGHT)])?;
+        let args = [vec![Arg::I(3)], rgb(1., 1., 1.).to_vec(), vec![Arg::At(LIGHT)]].concat();
+        c.com(a, l, ROOT2, 12, &args)?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(SCENE), Arg::At(TURNED)])?;
+        c.com(a, l, TURNED, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        c.com(a, l, TURNED, 12, &[Arg::Val(LIGHT)])?;
+        draw(a, c)?;
+        look(a, c)?;
+        // The rectangles that ForceUpdate takes and refuses.
+        for [x1, y1, x2, y2] in [[0, 0, 100, 50], [100, 50, 0, 0], [0, 0, 1000, 1000]] {
+            c.com(a, l, PORT, 23, &[x1, y1, x2, y2].map(Arg::I))?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_render", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let (forced, calls) = r.split_last_chunk::<3>().map(|(a, b)| (b, a)).unwrap();
+    assert!(calls.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(forced, &[0, 0x8876_0316, 0x8876_0316]);
+    let seen: Vec<u32> = (0..14).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let expected = [
+        0, 0x3bf7, 0x3bf7, 0x3bf7, 0x8410, 0, 0x8204, 0, 0xc408, 0, 0, 0, 0x8410, 0,
+    ];
+    assert_eq!(seen, expected, "{seen:X?}");
 }
 
 // Windows 98 SE, camera-win98se.txt and scene-win98se.txt in

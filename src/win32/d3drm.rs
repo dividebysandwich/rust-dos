@@ -21,6 +21,7 @@
 mod device;
 mod frame;
 mod light;
+pub(super) mod render;
 pub(super) mod scene;
 pub(super) mod visual;
 pub(super) mod viewport;
@@ -198,7 +199,7 @@ static APIS: &[Api] = &[
     method("Frame_GetLights", 2, scene::list::<{ scene::LIGHTS }>),
     method("Frame_GetMaterialMode", 1, scene::material_mode),
     method("Frame_GetParent", 2, frame::parent),
-    missing!("Frame_GetPosition", 3),
+    method("Frame_GetPosition", 3, frame::transform::position),
     missing!("Frame_GetRotation", 4),
     method("Frame_GetScene", 2, frame::scene),
     missing!("Frame_GetSortMode", 1),
@@ -302,7 +303,10 @@ static APIS: &[Api] = &[
     missing!("Device_Init", 3),
     missing!("Device_InitFromD3D", 3),
     missing!("Device_InitFromClipper", 5),
-    missing!("Device_Update", 1),
+    // What a program draws is on the device's target already.
+    method("Device_Update", 1, |cpu, args| {
+        Some(device::base(cpu, args[0]).map_or(D3DRMERR_BADVALUE, |_| 0))
+    }),
     missing!("Device_AddUpdateCallback", 3),
     missing!("Device_DeleteUpdateCallback", 3),
     missing!("Device_SetBufferCount", 2),
@@ -324,8 +328,8 @@ static APIS: &[Api] = &[
     method("Device_GetDirect3DDevice", 2, device::get),
     missing!("Device_InitFromD3D2", 3),
     missing!("Device_InitFromSurface", 4),
-    missing!("Device_SetRenderMode", 2),
-    missing!("Device_GetRenderMode", 1),
+    method("Device_SetRenderMode", 2, device::set_render_mode),
+    method("Device_GetRenderMode", 1, device::render_mode),
     method("Device_GetDirect3DDevice2", 2, device::get2),
     missing!("Device_FindPreferredTextureFormat", 4),
     missing!("Device_RenderStateChange", 4),
@@ -347,8 +351,8 @@ static APIS: &[Api] = &[
     missing!("Viewport_GetName", 3),
     missing!("Viewport_GetClassName", 2),
     missing!("Viewport_Init", 7),
-    missing!("Viewport_Clear", 1),
-    missing!("Viewport_Render", 2),
+    method("Viewport_Clear", 1, render::clear),
+    method("Viewport_Render", 2, render::render),
     method("Viewport_SetFront", 2, viewport::set_distance::<0>),
     method("Viewport_SetBack", 2, viewport::set_distance::<1>),
     method("Viewport_SetField", 2, viewport::set_distance::<2>),
@@ -378,7 +382,7 @@ static APIS: &[Api] = &[
     missing!("Viewport_GetDirect3DViewport", 2),
     missing!("Viewport_TransformVectors", 4),
     missing!("Viewport_InverseTransformVectors", 4),
-    missing!("Viewport2_Clear", 2),
+    method("Viewport2_Clear", 2, render::clear),
     method("Light_QueryInterface", 3, light::query),
     method("Light_AddRef", 1, light::add),
     method("Light_Release", 1, light::release),
@@ -391,8 +395,8 @@ static APIS: &[Api] = &[
     missing!("Light_GetName", 3),
     missing!("Light_GetClassName", 3),
     missing!("Light_SetType", 2),
-    missing!("Light_SetColor", 2),
-    missing!("Light_SetColorRGB", 4),
+    method("Light_SetColor", 2, light::set_color),
+    method("Light_SetColorRGB", 4, light::set_color),
     missing!("Light_SetRange", 2),
     missing!("Light_SetUmbra", 2),
     missing!("Light_SetPenumbra", 2),

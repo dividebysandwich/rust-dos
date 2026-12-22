@@ -6,7 +6,7 @@ pub(super) mod transform;
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 
-const FIRST: usize = 3;
+pub(super) const FIRST: usize = 3;
 const VIEWS: u32 = 5;
 /// The place of a frame's IUnknown among its interfaces.
 pub(super) const UNKNOWN_VIEW: u32 = 4;
@@ -252,6 +252,8 @@ pub(super) fn delete_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::NOT_FOUND);
     }
     children(cpu, parent);
+    // `reach` leaves out the matrices of a child that stays.
+    transform::reach(cpu, child);
     if !reach(cpu, &[child]) {
         return None;
     }
@@ -299,6 +301,10 @@ pub(super) fn reach(cpu: &mut Cpu, given: &[u32]) -> bool {
     let mut pending = given.to_vec();
     let mut lost = std::collections::HashMap::new();
     while let Some(node) = pending.pop() {
+        if super::visual::object(cpu, node).is_some() {
+            super::visual::reach(cpu, node);
+            continue;
+        }
         if !hold(cpu, node) || object(cpu, node).map(|(_, base)| base) != Some(node) {
             continue;
         }
@@ -313,6 +319,7 @@ pub(super) fn reach(cpu: &mut Cpu, given: &[u32]) -> bool {
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
         pending.extend(super::scene::visual_frames(cpu, node));
+        pending.extend(super::scene::held(cpu, node));
         // A child that stays needs its place in the scene, and so does
         // what is under it (`transform::detach`).
         for child in children(cpu, node) {
@@ -439,6 +446,24 @@ fn relation(cpu: &mut Cpu, args: &[u32], scene: bool) -> Option<u32> {
         increment(cpu, target);
     }
     Some(0)
+}
+
+/// The frame above a frame, or 0.
+pub(super) fn above(cpu: &mut Cpu, base: u32) -> u32 {
+    cpu.bus.guest_read_32(base + PARENT)
+}
+
+/// The frame at the top of a frame's scene.
+pub(super) fn top(cpu: &mut Cpu, base: u32) -> u32 {
+    let mut at = base;
+    let mut seen = std::collections::HashSet::new();
+    while seen.insert(at) {
+        match above(cpu, at) {
+            0 => break,
+            parent => at = parent,
+        }
+    }
+    at
 }
 
 pub(super) fn parent(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
