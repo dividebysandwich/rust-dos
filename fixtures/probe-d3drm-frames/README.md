@@ -105,4 +105,12 @@ for each light on the parent. After transfer only the child lists the
 first light. When the parent releases its last reference to the child,
 both attachment references disappear unless the caller kept the child.
 In that case the child keeps the transferred light until its own last
-release. All transfers here are between frames from the same root.
+release.
+
+The cross cases use two distinct Direct3DRMCreate roots. Both frames
+use the original frame interface. The first root creates the light and
+the first frame. Moving the light to the second root's frame leaves
+only that frame listing it. Attachment leaves root counts at four and
+two. Releasing the first frame first leaves two references to the light.
+Releasing the destination first leaves one. After both frames release,
+the light still holds its creating root until its own last release.

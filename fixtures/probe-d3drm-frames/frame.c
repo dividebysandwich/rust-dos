@@ -146,6 +146,10 @@ void start(void) {
     exercise(a, b, 3);
     b->v->drop(b);
   }
+#ifdef FRAME_LIGHT_LIST
+  cross_root(create,a,0);
+  cross_root(create,a,1);
+#endif
 #ifndef FRAME_LIGHT
   {
     Frame create_frame = (Frame)((void **)a->v)[4];

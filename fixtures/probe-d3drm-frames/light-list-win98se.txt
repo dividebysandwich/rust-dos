@@ -256,5 +256,29 @@ survivor size=1 a=1 b=0
 child drop=0
 final a=1 b=1
 root=1
+cross reverse=0 distinct=1
+before left=4 right=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+left size=0 a=0 b=0
+right size=1 a=1 b=0
+attached left=4 right=2
+first drop=0
+remaining=2 left=3 right=2
+last drop=0
+after=1 left=2 right=1
+end left=1 right=1
+cross reverse=1 distinct=1
+before left=4 right=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+left size=0 a=0 b=0
+right size=1 a=1 b=0
+attached left=4 right=2
+first drop=0
+remaining=1 left=4 right=1
+last drop=0
+after=1 left=2 right=1
+end left=1 right=1
 release=0
 done

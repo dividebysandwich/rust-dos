@@ -215,6 +215,29 @@ static void sample(Object *first,Object *from,DWORD type,int packed) {
   line("end=%u",count(first));
 }
 
+static void cross_root(Create create,Object *left,int reverse) {
+  Object *right=NULL,*a=NULL,*b=NULL,*light=NULL;
+  if (create(&right) || !right ||
+      ((Frame)((void **)left->v)[4])(left,NULL,&a) || !a ||
+      ((Frame)((void **)right->v)[4])(right,NULL,&b) || !b ||
+      ((LightRGB)((void **)left->v)[12])(left,1,1.0f,1.0f,1.0f,&light) ||
+      !light) ExitProcess(14);
+  line("cross reverse=%d distinct=%d",reverse,left!=right);
+  line("before left=%u right=%u",count(left),count(right));
+  attach(a,light);
+  attach(b,light);
+  members("left",a,light,NULL);
+  members("right",b,light,NULL);
+  line("attached left=%u right=%u",count(left),count(right));
+  line("first drop=%u",reverse ? b->v->drop(b) : a->v->drop(a));
+  line("remaining=%u left=%u right=%u",count(light),count(left),count(right));
+  line("last drop=%u",reverse ? a->v->drop(a) : b->v->drop(b));
+  line("after=%u left=%u right=%u",count(light),count(left),count(right));
+  light->v->drop(light);
+  line("end left=%u right=%u",count(left),count(right));
+  right->v->drop(right);
+}
+
 static void lists(Object *first,Object *from) {
   Object *a=NULL,*b=NULL,*light=NULL;
   Frame make=(Frame)((void **)from->v)[4];
