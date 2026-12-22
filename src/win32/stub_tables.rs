@@ -495,6 +495,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
                 | "DPNET.DLL"
                 | "DINPUT.DLL"
                 | "DPLAYX.DLL"
+                | "RPCRT4.DLL"
         ) {
             mend_extra_tables(bus, process, d);
         }
@@ -627,9 +628,9 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
     Ok(())
 }
 
-/// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT or DPLAYX image its
-/// appended stubs, and the vtables after them. Leave an earlier code
-/// layout alone. A later load of a mended image has the same section
+/// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX or RPCRT4
+/// image its appended stubs, and the vtables after them. Leave an earlier
+/// code layout alone. A later load of a mended image has the same section
 /// size, so leave a stub's bytes if already set. The code is written a
 /// stub's length at a time, the last piece shorter where a vtable's
 /// length isn't a multiple of it (IOleAdviseHolder's nine methods take
@@ -1414,22 +1415,29 @@ mod tests {
     }
 
     /// A process restored from a state saved before DINPUT and DPLAYX had
-    /// DllRegisterServer keeps its images' code, vtables included, and
-    /// finds the two registration functions through GetProcAddress, as
-    /// DirectX 9's setup asks for them from a process that may have
-    /// mapped the DLL before the save.
+    /// DllRegisterServer, or before RPCRT4 had UuidEqual, keeps its
+    /// images' code, vtables included, and finds the functions added
+    /// since through GetProcAddress, as DirectX 9's setup asks for the
+    /// registration functions from a process that may have mapped the DLL
+    /// before the save.
     #[test]
-    fn restored_dinput_and_dplayx_find_dll_register_server() {
+    fn restored_dinput_dplayx_and_rpcrt4_find_the_functions_added_since() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
         use super::super::version::WindowsVersion;
         use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
 
-        for name in ["DINPUT.DLL", "DPLAYX.DLL"] {
+        let register: &[&str] = &["DllRegisterServer", "DllUnregisterServer"];
+        let uuid_equal: &[&str] = &["UuidEqual"];
+        for (name, added) in [
+            ("DINPUT.DLL", register),
+            ("DPLAYX.DLL", register),
+            ("RPCRT4.DLL", uuid_equal),
+        ] {
             let d = stubs::find_dll(name).unwrap();
             let base = stubs::DLLS[d].base;
             let version = WindowsVersion::Win98Se;
             let current = stubs::image(d, version);
-            // The stubs and vtables a state saved before the two
+            // The stubs and vtables a state saved before the added
             // functions has.
             let (at, appended) = stubs::appended_code(d).unwrap();
             let original_code = &current.data[0x1000..(at - base) as usize];
@@ -1472,7 +1480,7 @@ mod tests {
                 &current.data[offset..offset + appended.len()],
                 "{name}"
             );
-            for function in ["DllRegisterServer", "DllUnregisterServer"] {
+            for &function in added {
                 let api = stubs::DLLS[d]
                     .apis
                     .iter()

@@ -1,8 +1,9 @@
 //! Glyphs drawn for MS Sans Serif's 8-point size, the 13-pixel font of
 //! Windows 98's menus, dialogs, buttons and captions.
 //!
-//! The other raster sizes squeeze the ROM font's glyphs into Windows'
-//! character widths (`raster_glyphs` in `font`). At 13 pixels most of
+//! The other raster faces squeeze the ROM font's glyphs into Windows'
+//! character widths (`raster_glyphs` in `font`), and this one's larger
+//! sizes are drawn from outlines (`sans`). At 13 pixels most of
 //! those widths leave 4 or 5 columns for a glyph drawn in 8, and the
 //! squeeze ORs the 2-pixel stems, slab serifs and slashed zero of the
 //! EGA font into blobs: "t" and "r" lose their crossbar and arm and read

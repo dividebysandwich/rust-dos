@@ -6546,6 +6546,47 @@ fn a_full_block_of_qword_copies_is_translated() {
     }
 }
 
+/// The same for a block of FCOMPs, whose way to the handler is after the
+/// whole block too: equal doubles, and one NaN at the end, whose compare
+/// its handler runs.
+#[test]
+fn a_full_block_of_compares_is_translated() {
+    const PAIRS: u32 = 31;
+    let input = DATA;
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..PAIRS {
+            let v = if i == PAIRS - 1 { f64::NAN } else { i as f64 + 0.5 };
+            rig.write32(input + 8 * i, v.to_bits() as u32);
+            rig.write32(input + 8 * i + 4, (v.to_bits() >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(ecx, 16u32)?;
+                a.set_label(&mut again)?;
+                for i in 0..PAIRS {
+                    a.fld(qword_ptr(esi + 8 * i))?;
+                    a.fcomp(qword_ptr(esi + 8 * i))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.fnstsw(ax)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    // Unordered.
+    assert_eq!(b.cpu.eax() & 0x4500, 0x4500);
+    if AVAILABLE {
+        let fcomp = handled(&b, iced_x86::Mnemonic::Fcomp);
+        assert_eq!(fcomp, 16, "{:?}", stats);
+    }
+}
+
 /// 80-bit values for FISTP of a qword: (sign << 15 | exponent,
 /// significand).
 const EXTENDED_TO_INT: [(u16, u64); 20] = [
@@ -7914,6 +7955,421 @@ const DOUBLES: [u64; 12] = [
     0x01A5_6E1F_C2F8_F359, // 1e-300
     0x3FB9_9999_9999_999A, // 0.1
 ];
+
+/// 80 bits of every kind: numbers, zeros, a denormal, one that holds more
+/// than its double, infinities, quiet and signalling NaNs with payloads of
+/// their own, and formats a 387 doesn't take.
+const KINDS_80: [(u16, u64); 15] = [
+    (0x3FFF, 0xC000_0000_0000_0000), // 1.5
+    (0xC000, 0x9000_0000_0000_0000), // -2.25
+    (0x3FFF, 0xC000_0000_0000_0001), // just over 1.5
+    (0x0000, 0),
+    (0x8000, 0),
+    (0x0000, 0x0000_0000_0000_1234), // a denormal
+    (0x7FFF, 0x8000_0000_0000_0000), // the infinities
+    (0xFFFF, 0x8000_0000_0000_0000),
+    (0x7FFF, 0xC000_0000_00AA_0000), // quiet NaNs
+    (0xFFFF, 0xC000_0000_0000_0000),
+    (0x7FFF, 0x8000_0000_0055_0000), // signalling NaNs
+    (0xFFFF, 0xA000_0000_0000_0800),
+    (0x3FFF, 0x4000_0000_0000_0000), // an unnormal
+    (0x7FFF, 0),                     // a pseudo-infinity
+    (0x7FFF, 0x0000_0000_0033_0000), // a pseudo-NaN
+];
+
+/// Doubles of the same kinds.
+const KINDS_64: [u64; 11] = [
+    0x3FF8_0000_0000_0000, // 1.5
+    0xC002_0000_0000_0000, // -2.25
+    0x0000_0000_0000_0000,
+    0x8000_0000_0000_0000,
+    0x0000_0000_0000_1234, // a denormal
+    0x7FF0_0000_0000_0000,
+    0xFFF0_0000_0000_0000,
+    0x7FF8_0000_0000_CC00, // a quiet NaN
+    0x7FF0_0000_0000_DD00, // signalling NaNs
+    0xFFF4_0000_0000_0001,
+    0x7FEF_FFFF_FFFF_FFFF,
+];
+
+#[test]
+fn fpu_nans_of_arithmetic_and_compares_are_the_handlers_on_both_cores() {
+    // Every pair of kinds through the products, quotients, sums and
+    // compares, with each result's 80 bits and its status word: which
+    // operand's NaN it is, that it is quiet, and IE. Translated code
+    // leaves a NaN as the host's arithmetic gives it.
+    const RESULTS: u32 = 16;
+    let (input, output) = (DATA, DATA + 0x10000);
+    let pairs = (KINDS_80.len() * KINDS_64.len()) as u32;
+    for fast in [false, true] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.set_fpu_fast(fast);
+            let mut at = input;
+            for (exponent, significand) in KINDS_80 {
+                for double in KINDS_64 {
+                    rig.write32(at, significand as u32);
+                    rig.write32(at + 4, (significand >> 32) as u32);
+                    rig.write32(at + 8, exponent as u32);
+                    rig.write32(at + 16, double as u32);
+                    rig.write32(at + 20, (double >> 32) as u32);
+                    at += 32;
+                }
+            }
+            rig.load(CODE, &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, pairs)?;
+                a.set_label(&mut again)?;
+                for op in 0..RESULTS {
+                    a.fnclex()?;
+                    a.fld(qword_ptr(esi + 16))?;
+                    a.fld(tword_ptr(esi))?;
+                    match op {
+                        0 => a.fmul(qword_ptr(esi + 16))?,
+                        1 => a.fmul(dword_ptr(esi + 20))?,
+                        2 => a.fmul_2(st0, st1)?,
+                        3 => a.fmul_2(st1, st0)?,
+                        4 => a.fmul_2(st0, st0)?,
+                        5 => a.fdiv(qword_ptr(esi + 16))?,
+                        6 => a.fdivr(qword_ptr(esi + 16))?,
+                        7 => a.fdiv_2(st0, st1)?,
+                        8 => a.fdivr_2(st1, st0)?,
+                        9 => a.fadd(qword_ptr(esi + 16))?,
+                        10 => a.fsubr(dword_ptr(esi + 20))?,
+                        11 => a.fsub_2(st1, st0)?,
+                        12 => a.fcom(qword_ptr(esi + 16))?,
+                        13 => a.fcom(dword_ptr(esi + 20))?,
+                        14 => a.fcom_2(st0, st1)?,
+                        _ => a.fucom(st0, st1)?,
+                    }
+                    a.fnstsw(ax)?;
+                    if matches!(op, 3 | 8 | 11) {
+                        a.fxch(st0, st1)?;
+                    }
+                    a.fstp(tword_ptr(edi))?;
+                    a.mov(word_ptr(edi + 10), ax)?;
+                    a.fstp(st0)?;
+                    a.add(edi, 12)?;
+                }
+                a.add(esi, 32)?;
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }));
+        });
+        run_both(&mut a, &mut b);
+        // Pair (i, j)'s result `op`: its 80 bits and the status word.
+        let result = |i: usize, j: usize, op: u32| {
+            let at = output + 12 * (RESULTS * (i * KINDS_64.len() + j) as u32 + op);
+            let man = b.read32(at) as u64 | (b.read32(at + 4) as u64) << 32;
+            let top = b.read32(at + 8);
+            (top as u16, man, (top >> 16) as u16)
+        };
+        for i in 0..KINDS_80.len() {
+            for j in 0..KINDS_64.len() {
+                for op in 0..12 {
+                    let (exponent, man, _) = result(i, j, op);
+                    let nan = exponent & 0x7FFF == 0x7FFF && man << 1 != 0;
+                    assert!(!nan || man >> 62 == 3, "{i} {j} {op}: {exponent:04X} {man:016X}");
+                }
+            }
+        }
+        // 1.5 times the signalling 7FF0_0000_0000_DD00: that NaN, quiet.
+        assert_eq!(result(0, 8, 0).1, 0xC000_0000_06E8_0000);
+        // Infinity times 0, a NaN of two operands that aren't.
+        assert_eq!(result(6, 2, 0).1, 0xC000_0000_0000_0000);
+        // 1.5 against 1.5, -2.25, the largest double and a NaN (IE).
+        assert_eq!(result(0, 0, 12).2 & 0x4501, 0x4000);
+        assert_eq!(result(0, 1, 12).2 & 0x4501, 0);
+        assert_eq!(result(0, 10, 12).2 & 0x4501, 0x0100);
+        assert_eq!(result(0, 7, 12).2 & 0x4501, 0x4501);
+        // Just over 1.5 is above 1.5, though its double is equal.
+        assert_eq!(result(2, 0, 14).2 & 0x4501, 0);
+    }
+}
+
+#[test]
+fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
+    // A block knows that a product or a loaded single is a double and no
+    // more, and leaves out what a register with 80 bits of its own needs.
+    // Here each way to give such a register 80 bits comes after a product
+    // in the same block, and then what rounds or compares it, under each
+    // rounding: both cores have to use the 80 bits.
+    const MAKERS: u32 = 22;
+    let (input, output) = (DATA, DATA + 0x10000);
+    let (mut a, mut b) = twins(|rig| {
+        // (With MMX.)
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumII;
+        // Just over 1.5 and its double, 2^53 + 1, 3.0 and 1e-3 as singles.
+        for (at, v) in [
+            (0, 1u32),
+            (4, 0xC000_0000),
+            (8, 0x3FFF),
+            (16, 0),
+            (20, 0x3FF8_0000),
+            (24, 1),
+            (28, 0x0020_0000),
+            (32, 0x4040_0000),
+            (36, 0x3A83_126F),
+        ] {
+            rig.write32(input + at, v);
+        }
+        for rc in 0..4 {
+            rig.write32(input + 64 + 4 * rc, 0x037F | rc << 10);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(edi, output)?;
+            a.xor(ecx, ecx)?;
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            for maker in 0..MAKERS {
+                a.fninit()?;
+                a.fldcw(word_ptr(ecx * 4 + (input + 64) as i32))?;
+                // Three products: ST(0) to ST(2) known.
+                for _ in 0..3 {
+                    a.fld(dword_ptr(input + 32))?;
+                    a.fmul(dword_ptr(input + 36))?;
+                }
+                match maker {
+                    0 => a.fld(tword_ptr(input))?,
+                    1 => a.fild(qword_ptr(input + 24))?,
+                    2 => a.fldpi()?,
+                    3 => a.fadd_2(st0, st1)?,
+                    4 => a.fadd(dword_ptr(input + 32))?,
+                    5 => {
+                        a.fldz()?;
+                        a.fdiv(dword_ptr(input + 16))?;
+                    }
+                    6 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st2)?;
+                        a.fstp(st0)?;
+                        a.fxch(st0, st1)?;
+                    }
+                    7 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fst(st2)?;
+                        a.fstp(st0)?;
+                        a.fstp(st0)?;
+                    }
+                    8 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fld(st0)?;
+                    }
+                    9 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fchs()?;
+                        a.fabs()?;
+                    }
+                    10 => {
+                        a.fld1()?;
+                        a.fscale()?;
+                    }
+                    11 => a.fsin()?,
+                    12 => a.fyl2x()?,
+                    13 => a.fptan()?,
+                    14 => a.fpatan()?,
+                    19 => {
+                        // An MMX register is the significand of one, and
+                        // the top is 0 after it.
+                        a.movq(mm0, qword_ptr(input))?;
+                        a.fld1()?;
+                        a.fxch(st0, st1)?;
+                    }
+                    15 => {
+                        a.fninit()?;
+                        a.fldcw(word_ptr(ecx * 4 + (input + 64) as i32))?;
+                        a.fld1()?;
+                        a.fld(tword_ptr(input))?;
+                    }
+                    16 => {
+                        // The environment holds the stack top.
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st1)?;
+                        a.fnstenv(ptr(input + 0x100))?;
+                        a.fincstp()?;
+                        a.fst(dword_ptr(edi + 44))?;
+                        a.fstp(st0)?;
+                        a.fldenv(ptr(input + 0x100))?;
+                        a.fxch(st0, st1)?;
+                    }
+                    17 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fnsave(ptr(input + 0x100))?;
+                        a.fld(dword_ptr(input + 32))?;
+                        a.fmul(dword_ptr(input + 36))?;
+                        a.frstor(ptr(input + 0x100))?;
+                    }
+                    18 => {
+                        // One way here ST(0) is a product, on the other it
+                        // has 80 bits.
+                        let mut skip = a.create_label();
+                        a.test(ecx, 1)?;
+                        a.jnz(skip)?;
+                        a.fstp(st0)?;
+                        a.fld(tword_ptr(input))?;
+                        a.set_label(&mut skip)?;
+                        a.fst(dword_ptr(edi + 44))?;
+                    }
+                    20 => {
+                        // FISTP of a qword pops the product over it, into
+                        // the text screen's memory.
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st1)?;
+                        a.fistp(qword_ptr(0xB_8000 + 8 * ecx))?;
+                    }
+                    _ => {
+                        // The same with the 80 bits where the jump is taken.
+                        let mut skip = a.create_label();
+                        a.fxch(st0, st2)?;
+                        a.fstp(st0)?;
+                        a.fld(tword_ptr(input))?;
+                        a.test(ecx, 1)?;
+                        a.jz(skip)?;
+                        a.fmul(dword_ptr(input + 36))?;
+                        a.set_label(&mut skip)?;
+                        a.fst(dword_ptr(edi + 44))?;
+                    }
+                }
+                a.fst(dword_ptr(edi))?;
+                a.fst(qword_ptr(edi + 4))?;
+                a.fist(dword_ptr(edi + 12))?;
+                a.fcom(qword_ptr(input + 16))?;
+                a.fnstsw(ax)?;
+                a.mov(word_ptr(edi + 16), ax)?;
+                a.fcom_2(st0, st1)?;
+                a.fnstsw(ax)?;
+                a.mov(word_ptr(edi + 18), ax)?;
+                a.fmul_2(st0, st1)?;
+                a.fadd_2(st0, st1)?;
+                a.fstp(tword_ptr(edi + 20))?;
+                a.fstp(tword_ptr(edi + 32))?;
+                a.add(edi, 48)?;
+            }
+            a.inc(ecx)?;
+            a.cmp(ecx, 4)?;
+            a.jne(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let at = |maker: u32, rc: u32| output + 48 * (MAKERS * rc + maker);
+    // Just over 1.5, rounded up to a single and a double, and above 1.5.
+    assert_eq!(b.read32(at(0, 2)), 0x3FC0_0001);
+    assert_eq!(b.read32(at(0, 2) + 4), 1);
+    assert_eq!(b.read32(at(0, 0) + 16) & 0x4500, 0);
+    // The same through FXCH, FST ST(i) and FLD ST(i).
+    for maker in [6, 7, 8, 9, 15, 16, 17, 18, 20] {
+        assert_eq!(b.read32(at(maker, 2)), 0x3FC0_0001, "maker {maker}");
+    }
+    // 2^53 + 1 rounded up to a double.
+    assert_eq!(b.read32(at(1, 2) + 4), 1);
+}
+
+#[test]
+fn fpu_registers_known_as_doubles_are_forgotten_by_faults_tasks_and_entries() {
+    // The code from `middle` runs after products in the same block, then
+    // with other registers under it: after a handler gave the FPU another
+    // state and went back to the instruction (a #GP in the middle of the
+    // block, and #NM, by which systems switch tasks' states), and after a
+    // jump to it with 80 bits in ST(0).
+    const NM: u8 = 7;
+    let (out, wide, image) = (DATA + 0x1000, DATA, DATA + 0x100);
+    let (body, handler_count) = (CODE + 0x200, DATA + 0x20);
+    let (mut a, mut b) = twins(|rig| {
+        rig.set_gdt(FREE, seg_desc(out, 0xFF, DATA_R0, 0x4));
+        for (at, v) in [(0, 1u32), (4, 0xC000_0000), (8, 0x3FFF), (12, 0x4040_0000), (16, 0x0B7F)] {
+            rig.write32(wide + at, v);
+        }
+        rig.handler(GP, 0, |a| {
+            a.add(esp, 4)?;
+            a.push(eax)?;
+            a.frstor(ptr(image))?;
+            a.mov(ax, DATA32 as u32)?;
+            a.mov(fs, ax)?;
+            a.inc(dword_ptr(handler_count))?;
+            a.pop(eax)?;
+            a.iretd()
+        });
+        rig.handler(NM, 0, |a| {
+            a.clts()?;
+            a.frstor(ptr(image))?;
+            a.inc(dword_ptr(handler_count + 4))?;
+            a.iretd()
+        });
+        rig.load(CODE, &asm32(CODE, |a| {
+            // The other state: over 1.5 in ST(0), rounding up.
+            a.fninit()?;
+            a.fldcw(word_ptr(wide + 16))?;
+            a.fld1()?;
+            a.fld(tword_ptr(wide))?;
+            a.fnsave(ptr(image))?;
+            a.mov(ax, DATA32 as u32)?;
+            a.mov(fs, ax)?;
+            a.mov(edi, out)?;
+            a.mov(ecx, 4u32)?;
+            a.jmp(body as u64)
+        }));
+        rig.load(body, &asm32(body, |a| {
+            let (mut top, mut middle, mut done) = (a.create_label(), a.create_label(), a.create_label());
+            let mut enter = a.create_label();
+            a.set_label(&mut top)?;
+            a.fninit()?;
+            a.fldcw(word_ptr(wide + 16))?;
+            for _ in 0..2 {
+                a.fld(dword_ptr(wide + 12))?;
+                a.fmul(dword_ptr(wide + 12))?;
+            }
+            a.set_label(&mut middle)?;
+            // Of FS's 256 bytes the second time (a #GP), of 4 GB before.
+            a.fst(dword_ptr(edi).fs())?;
+            a.fst(dword_ptr(edi + 4))?;
+            a.fcom_2(st0, st1)?;
+            a.fnstsw(ax)?;
+            a.mov(dword_ptr(edi + 8), eax)?;
+            a.fst(qword_ptr(edi + 16))?;
+            a.fadd_2(st0, st1)?;
+            a.fstp(tword_ptr(edi + 32))?;
+            a.fstp(st0)?;
+            a.add(edi, 64)?;
+            a.dec(ecx)?;
+            a.jz(done)?;
+            a.cmp(ecx, 2)?;
+            a.je(enter)?;
+            a.jb(top)?;
+            a.mov(ax, FREE as u32)?;
+            a.mov(fs, ax)?;
+            a.jmp(top)?;
+            // The third time in at the middle, with TS set: #NM.
+            a.set_label(&mut enter)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 8)?;
+            a.mov(cr0, eax)?;
+            a.jmp(middle)?;
+            a.set_label(&mut done)?;
+            // And in at the middle again, with no fault.
+            a.cmp(dword_ptr(handler_count + 8), 0)?;
+            let mut end = a.create_label();
+            a.jne(end)?;
+            a.inc(dword_ptr(handler_count + 8))?;
+            a.inc(ecx)?;
+            a.fninit()?;
+            a.fldcw(word_ptr(wide + 16))?;
+            a.fld1()?;
+            a.fld(tword_ptr(wide))?;
+            a.jmp(middle)?;
+            a.set_label(&mut end)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!((b.read32(handler_count), b.read32(handler_count + 4)), (1, 1));
+    // 9 for the products, and over 1.5 rounded up for the others.
+    let singles: Vec<u32> = (0..5).map(|i| b.read32(out + 64 * i + 4)).collect();
+    assert_eq!(singles, [0x4110_0000, 0x3FC0_0001, 0x3FC0_0001, 0x4110_0000, 0x3FC0_0001]);
+}
 
 #[test]
 fn fpu_doubles_in_memory_run_as_their_handlers() {

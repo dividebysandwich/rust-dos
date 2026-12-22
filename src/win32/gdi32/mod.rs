@@ -37,6 +37,7 @@ pub mod palette;
 pub mod print;
 pub mod region;
 pub mod rgn;
+mod sans;
 mod sans8;
 mod system16;
 mod truetype;
