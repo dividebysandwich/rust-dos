@@ -47,6 +47,33 @@ when `docs/real-behaviour.md` calls for one. Record the built-in Windows
 settings with the findings and give this rule to any subagent that
 installs, runs or validates the game.
 
+### A 3D game that both cards can run: compare them
+
+This is for a Windows game with Direct3D or OpenGL drawing that runs on
+both `svga_voodoo3` and `svga_toadforce`. It leaves out DOS games, games
+without 3D acceleration, games whose only 3D is Glide (the ToadForce has
+none), and games that need what one card lacks.
+
+Choose the card for the game's package and its almanac entry from what
+both show, in the same demanding scene (a fight, not a menu):
+
+1. Use OpenGL on both, and the same resolution, detail, `cpu` and
+   `memsize`. Set the last two yourself, since their defaults depend on
+   the card. Choose the card in the game's options again after a switch.
+   `voodoo_scale` is 2 by default and the ToadForce draws at the game's
+   resolution, so say which scale the Voodoo3 ran at.
+2. Compare the pictures first. A card with a fault that a player sees
+   loses to one without, and the fault is a finding.
+3. Then compare `fps`, `emulated_speed`, stutter and `cpu_use` with
+   `cycles=auto`. Such numbers are timing measurements: take them under
+   the run lock's exclusive hold, or leave the choice open and say so
+   while the machine is busy. One run on each card is enough when the
+   difference is large. Take more only for a close call that matters.
+4. With no clear difference, take the Voodoo3 for a game from before
+   2000 and the ToadForce for a later one.
+
+Report the card, why it was chosen, and both cards' figures.
+
 ## Arguments
 
 - **game** (required): a directory with the game's files, a game package
@@ -649,5 +676,6 @@ Finish with a short report to the user:
   is), or why it went into none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
   `emulated_speed`, `fps` and `cpu_use`;
+- for a 3D game that both cards can run, the card chosen and why;
 - where `$W` is, with the save states and screenshots, since they aren't
   in the issues.
