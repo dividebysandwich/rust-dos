@@ -870,6 +870,51 @@ fn load_from_module_said(
     Some((add_icon(cpu, ic), Loaded::Other))
 }
 
+/// The 16 by 16 icon of the group that `icon` came from, if the group has
+/// that size. Windows 98 SE shows it in the caption of a window whose class
+/// or WM_SETICON gave the big one alone (fixtures/probe-class-icon). It is
+/// loaded once, as a shared icon under a name of its own.
+pub fn small_of(cpu: &mut Cpu, icon: &Icon) -> Option<u32> {
+    let module = icon.module;
+    if module == 0 || icon.cursor || icon.name.is_empty() {
+        return None;
+    }
+    let key = format!("{}\u{1}16", icon.name);
+    let made = user(cpu).icons.iter().position(|i| {
+        i.as_ref()
+            .is_some_and(|i| i.shared && i.module == module && i.name == key)
+    });
+    if let Some(i) = made {
+        return Some(ICON_BASE + STEP * i as u32);
+    }
+    let number = icon
+        .name
+        .strip_prefix('#')
+        .and_then(|n| n.parse::<u16>().ok());
+    let group = if let Some(id) = number {
+        kernel32::resource_data(cpu, module, RT_GROUP_ICON, u32::from(id))
+    } else {
+        let at = kernel32::alloc_pages(cpu, icon.name.len() as u32 + 1)?;
+        let text = [icon.name.as_bytes(), &[0]].concat();
+        cpu.bus.guest_write_bytes(at, &text);
+        let found = kernel32::resource_data(cpu, module, RT_GROUP_ICON, at);
+        kernel32::free_pages(cpu, at);
+        found
+    };
+    let (dir, _) = group?.ok()?;
+    let id = best_entry(cpu, dir, true, 16, 16, 0)?;
+    let (bits, size) = kernel32::resource_data(cpu, module, RT_ICON, id)?.ok()?;
+    let info = bitmap::read_info(cpu, bits, 0, 0)?;
+    if (info.width, info.abs_height()) != (16, 32) {
+        return None;
+    }
+    let mut small = from_bits(cpu, bits, size, true)?;
+    small.shared = true;
+    small.module = module;
+    small.name = key;
+    Some(add_icon(cpu, small))
+}
+
 /// A resource name as a shared icon keeps it to be found by: "#123" for
 /// a number, given as one or as that string, and a string in capitals
 /// otherwise, as resource names are compared without case. Not the

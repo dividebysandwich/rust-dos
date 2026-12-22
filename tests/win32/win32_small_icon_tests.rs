@@ -1,0 +1,251 @@
+//! The small icon in the caption of a window whose class gives only a big
+//! one, as Windows 98 SE draws it (`fixtures/probe-class-icon`): the icon's
+//! own 16 by 16 image, or an average of the 32 by 32 one.
+
+use iced_x86::code_asm::*;
+use rust_dos::config::DesktopDepth;
+use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::voodoo::Board;
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+
+const BASE: u32 = 0x40_0000;
+const RT_ICON: u16 = 3;
+const RT_GROUP_ICON: u16 = 14;
+const WS_VISIBLE_OVERLAPPEDWINDOW: i32 = 0x10CF_0000;
+
+const EGA: [u32; 16] = [
+    0, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0xFF0000,
+    0x00FF00, 0xFFFF00, 0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF,
+];
+
+/// A 16-colour icon image of `size` by `size`, as the probe's `icons.py`
+/// makes it.
+fn image(size: u32, index: fn(u32, u32) -> u32, clear: fn(u32, u32) -> bool) -> Vec<u8> {
+    let mut b = Vec::new();
+    for v in [40, size, 2 * size, 0x4_0001, 0, 0, 0, 0, 0, 0] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    for c in EGA {
+        b.extend_from_slice(&c.to_le_bytes());
+    }
+    let mut mask = Vec::new();
+    for y in (0..size).rev() {
+        let mut bits = 0u32;
+        for x in (0..size).step_by(2) {
+            let pixel = |x| if clear(x, y) { 0 } else { index(x, y) };
+            b.push((pixel(x) << 4 | pixel(x + 1)) as u8);
+        }
+        for x in 0..size {
+            bits |= u32::from(clear(x, y)) << (31 - x);
+        }
+        mask.extend_from_slice(&bits.to_be_bytes());
+    }
+    b.extend(mask);
+    b
+}
+
+fn bit(n: u32, x: u32, y: u32) -> u32 {
+    n >> (x % 2 + 2 * (y % 2)) & 1
+}
+
+fn pairs(x: u32, y: u32) -> u32 {
+    let n = x / 2;
+    match y {
+        0..4 => 15 * bit(n, x, y),
+        4..8 if x % 2 == 0 => 15,
+        8..12 if y % 2 == 0 => 0,
+        4..16 => n,
+        _ if (x + y) % 2 != 0 => (n + 5 * (y / 2 - 8)) % 16,
+        _ => n,
+    }
+}
+
+fn solid(_: u32, y: u32) -> u32 {
+    [0, 15, 9, 12][y as usize / 2 % 4]
+}
+
+fn holes(x: u32, y: u32) -> bool {
+    y < 24 && bit(x / 2, x, y) != 0 || y >= 30
+}
+
+/// A window whose class has the program's icon 1. The program writes the
+/// 16 by 16 pixels at (6, 5) of the window to C:\OUT.BIN.
+fn program(images: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    let mut data = vec![0u8; 0x600];
+    data[..2].copy_from_slice(b"W\0");
+    data[0x10..0x1B].copy_from_slice(b"C:\\OUT.BIN\0");
+    let mut b = Builder::exe(BASE);
+    let mut group = vec![0, 0, 1, 0, images.len() as u8, 0];
+    for (id, (size, image)) in (1u16..).zip(images) {
+        b.resource(RT_ICON, id, 0x409, image);
+        group.extend_from_slice(&[*size, *size, 16, 0, 1, 0, 4, 0]);
+        group.extend_from_slice(&(image.len() as u32).to_le_bytes());
+        group.extend_from_slice(&id.to_le_bytes());
+    }
+    b.resource(RT_GROUP_ICON, 1, 0x409, &group);
+    let names = |n: &[&'static str]| n.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
+    let iat = b
+        .imports(&[
+            (
+                "KERNEL32.DLL",
+                &names(&["ExitProcess", "_lcreat", "_lwrite"]),
+            ),
+            (
+                "USER32.DLL",
+                &names(&[
+                    "LoadIconA",
+                    "RegisterClassA",
+                    "CreateWindowExA",
+                    "DefWindowProcA",
+                    "UpdateWindow",
+                    "GetWindowDC",
+                ]),
+            ),
+            ("GDI32.DLL", &names(&["GetPixel"])),
+        ])
+        .concat();
+    let import = |i: usize| dword_ptr(iat[i] as u64);
+    let writable = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let at = BASE + b.section(".data", &data, writable);
+    let class = at + 0x40;
+    let pixels = at + 0x100;
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let call = |a: &mut CodeAssembler, i: usize, args: &[i32]| {
+        for &v in args.iter().rev() {
+            a.push(v).unwrap();
+        }
+        a.call(import(i)).unwrap();
+    };
+    call(&mut a, 3, &[BASE as i32, 1]);
+    a.mov(dword_ptr((class + 20) as u64), eax).unwrap();
+    a.mov(eax, import(6)).unwrap();
+    a.mov(dword_ptr((class + 4) as u64), eax).unwrap();
+    a.mov(dword_ptr((class + 16) as u64), BASE).unwrap();
+    a.mov(dword_ptr((class + 36) as u64), at).unwrap();
+    call(&mut a, 4, &[class as i32]);
+    let style = WS_VISIBLE_OVERLAPPEDWINDOW;
+    let name = at as i32;
+    let window = [
+        0,
+        name,
+        name + 1,
+        style,
+        50,
+        50,
+        240,
+        120,
+        0,
+        0,
+        BASE as i32,
+        0,
+    ];
+    call(&mut a, 5, &window);
+    a.mov(esi, eax).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(7)).unwrap();
+    a.push(esi).unwrap();
+    a.call(import(8)).unwrap();
+    a.mov(esi, eax).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    let mut pixel = a.create_label();
+    a.set_label(&mut pixel).unwrap();
+    a.mov(eax, ebx).unwrap();
+    a.shr(eax, 4).unwrap();
+    a.add(eax, 5).unwrap();
+    a.push(eax).unwrap();
+    a.mov(eax, ebx).unwrap();
+    a.and(eax, 15).unwrap();
+    a.add(eax, 6).unwrap();
+    a.push(eax).unwrap();
+    a.push(esi).unwrap();
+    a.call(import(9)).unwrap();
+    a.mov(dword_ptr(ebx * 4 + pixels), eax).unwrap();
+    a.inc(ebx).unwrap();
+    a.cmp(ebx, 256).unwrap();
+    a.jne(pixel).unwrap();
+    call(&mut a, 1, &[at as i32 + 0x10, 0]);
+    a.push(0x400).unwrap();
+    a.push(pixels as i32).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(2)).unwrap();
+    call(&mut a, 0, &[0]);
+
+    let code_rva = b.next_rva();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE;
+    b.section(".text", &code, flags);
+    b.entry(code_rva);
+    b.build()
+}
+
+/// The rows the program sees, as the probe's log has them.
+fn seen(name: &str, exe: &[u8], depth: DesktopDepth) -> Vec<String> {
+    let dir = PathBuf::from("target/test_win32_small_icon").join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), exe).unwrap();
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.depth = depth;
+    cpu.bus.configure_voodoo(Board::Voodoo3);
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            let out = fs::read(dir.join("OUT.BIN")).unwrap();
+            let color = |c: &[u8]| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+            return out
+                .chunks(64)
+                .map(|row| row.chunks(4).map(color).collect::<Vec<_>>().join(" "))
+                .collect();
+        }
+    }
+    panic!("the program didn't end");
+}
+
+/// Windows 98 SE's rows for icon `icon` at `bits`.
+fn windows(bits: u32, icon: u32) -> Vec<String> {
+    let log = include_str!("../../fixtures/probe-class-icon/results-win98se.txt");
+    let title = format!("== voodoo3, Win32, {bits} bits, icon {icon}, class, active");
+    let rows = log.lines().skip_while(|l| *l != title).skip(1).take(16);
+    rows.map(str::to_string).collect()
+}
+
+const DEPTHS: [(u32, DesktopDepth); 4] = [
+    (8, DesktopDepth::Palette),
+    (16, DesktopDepth::HighColor),
+    (24, DesktopDepth::TrueColor24),
+    (32, DesktopDepth::TrueColor32),
+];
+
+/// On main at d6ece32f7 every second pixel of the big icon was left out.
+#[test]
+fn a_caption_averages_a_class_icon_without_a_small_image() {
+    let opaque = |_, _| false;
+    let colors = program(&[(32, image(32, pairs, opaque))]);
+    let masked = program(&[(32, image(32, solid, holes))]);
+    for (bits, depth) in DEPTHS {
+        for (icon, exe) in [(1, &colors), (2, &masked)] {
+            let name = format!("average_{bits}_{icon}");
+            assert_eq!(seen(&name, exe, depth), windows(bits, icon), "{name}");
+        }
+    }
+}
+
+/// On main at d6ece32f7 the caption had the 32 by 32 image, shrunk.
+#[test]
+fn a_caption_shows_a_class_icons_own_small_image() {
+    let index = |x, y| (x + 3 * y) % 16;
+    let clear = |x, y| (x + y) % 5 == 0;
+    let exe = program(&[(32, image(32, index, clear)), (16, image(16, index, clear))]);
+    for (bits, depth) in DEPTHS {
+        let name = format!("small_{bits}");
+        assert_eq!(seen(&name, &exe, depth), windows(bits, 5), "{name}");
+    }
+}

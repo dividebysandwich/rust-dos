@@ -3025,9 +3025,112 @@ fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
     );
 }
 
+/// The colours of the 16 by 16 icon that Windows 98 SE makes of an icon
+/// with only a 32 by 32 image, for the caption of a window that has no
+/// small one. Each pixel is the average of a 2 by 2 block, but the first
+/// row averages the block's second row alone. On a 256-colour desktop the
+/// colours are also rounded down to multiples of 51 and matched to the
+/// static ones, and the rows are one pixel too far to the right, with the
+/// next row's last pixel in the first column. (fixtures/probe-class-icon,
+/// the same with the Voodoo3 and the S3 ViRGE.)
+fn small_copy(cpu: &mut Cpu, color: u32) -> Option<gdi32::surface::Surface> {
+    use gdi32::surface::{Surface, Target, nearest};
+
+    let big = Surface::load_all(cpu, Target::Bitmap(color))?;
+    let mut small = Surface::memory(16, 16, big.bpp, big.colors.clone(), big.masks);
+    small.device = big.device;
+    // The bits that each channel of a pixel lacks to 8.
+    let lacks = match big.bpp {
+        15 | 16 => big.masks.map(|m| 8 - m.count_ones().min(8)),
+        _ => [0; 3],
+    };
+    let average = |x: i32, y: i32| -> [u32; 3] {
+        let rows = if y == 0 { [1, 1] } else { [2 * y, 2 * y + 1] };
+        let mut sum = [0; 3];
+        for row in rows {
+            for column in [2 * x, 2 * x + 1] {
+                let c = big.color_of(big.get(column, row));
+                for (i, sum) in sum.iter_mut().enumerate() {
+                    // The icon's own 80h is 84h in a 5-bit channel.
+                    *sum += (c >> (8 * i) & 0xFF) >> lacks[i] << lacks[i];
+                }
+            }
+        }
+        sum.map(|s| s / 4)
+    };
+    let shift = i32::from(big.bpp == 8);
+    for y in 0..16 {
+        for x in 0..16 {
+            let c = match (x - shift, y) {
+                (-1, 15) => [0; 3],
+                (-1, y) => average(15, y + 1),
+                (x, y) => average(x, y),
+            };
+            let c = if big.bpp == 8 {
+                let rgb = c.map(|v| v / 51 * 51);
+                let table = gdi32::static_colors();
+                table[nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16) as usize]
+            } else {
+                // A 5 or 6-bit channel rounds up, except next to 0.
+                let round = |v: u32, lacks: u32| match (v >> lacks, lacks) {
+                    (0, _) | (_, 0) => v >> lacks << lacks,
+                    (level, _) => ((level + 1) << lacks).min(0xFF),
+                };
+                round(c[0], lacks[0]) | round(c[1], lacks[1]) << 8 | round(c[2], lacks[2]) << 16
+            };
+            let value = small.value_of(c);
+            small.put(x, y, value);
+        }
+    }
+    Some(small)
+}
+
+/// Draw the 32 by 32 icon `ic` at 16 by 16 as the caption of a window
+/// without a small icon shows it (`small_copy`). The mask, and the image
+/// of a two-colour icon, take the AND of each block's four bits.
+fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource::Icon) -> bool {
+    let copy = if ic.color != 0 {
+        small_copy(cpu, ic.color)
+    } else {
+        None
+    };
+    let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
+        return false;
+    };
+    let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::BLACKONWHITE]);
+    let old = gdi32::dc::select_object(cpu, &[mem, ic.mask]).unwrap_or(0);
+    let mut blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
+        let (x, y) = (at.0 as u32, at.1 as u32);
+        draw::stretch_blt(cpu, &[hdc, x, y, 16, 16, mem, 0, sy, 32, 32, rop]);
+    };
+    blt(cpu, 0, SRCAND);
+    if let Some(surface) = copy {
+        let (x, y) = gdi32::gdi(cpu)
+            .dc(hdc)
+            .map_or(at, |d| d.to_device(at.0, at.1));
+        let source = draw::Source {
+            surface,
+            bk_color: 0,
+            origin: (0, 0),
+            drawn: None,
+        };
+        let from = Some((source, (0, 0, 16, 16)));
+        draw::blit_from(cpu, hdc, (x, y, x + 16, y + 16), from, SRCINVERT);
+    } else {
+        blt(cpu, 32, SRCINVERT);
+    }
+    if old != 0 {
+        gdi32::dc::select_object(cpu, &[mem, old]);
+    }
+    if let Some(mode) = mode.filter(|&m| m != 0) {
+        gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
+    }
+    gdi32::dc::delete_dc(cpu, &[mem]);
+    true
+}
+
 /// A step passed to DrawIconEx, or the first step for an explicit small
-/// caption icon. Other USER draws (including a class fallback that
-/// needs its own small copy) take the ordinary path with no step.
+/// caption icon. Other USER draws take the ordinary path with no step.
 fn draw_icon_step(
     cpu: &mut Cpu,
     hdc: u32,
@@ -3194,8 +3297,21 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
         if icon != 0 {
             let size = sysparams::metric(49);
             let y = r.top + (r.height() - size) / 2;
-            let step = state.window(hwnd).filter(|w| w.icons[1] != 0).map(|_| 0);
-            draw_icon_step(cpu, hdc, (left, y), icon, step, (size, size), DI_NORMAL);
+            let given = state.window(hwnd).is_some_and(|w| w.icons[1] != 0);
+            let class_gives = super::class::of(state, hwnd).is_some_and(|c| c.icon_small == icon);
+            let copied = super::resource::icon(cpu, icon)
+                .filter(|ic| !ic.cursor && (ic.width, ic.height, size) == (32, 32, 16))
+                .filter(|_| !given && !class_gives && crate::win32::version::is_98(cpu));
+            if let Some(ic) = copied {
+                if let Some(small) = super::resource::small_of(cpu, &ic) {
+                    draw_icon_at(cpu, hdc, (left, y), small, (size, size), DI_NORMAL);
+                } else {
+                    draw_small_copy(cpu, hdc, (left, y), &ic);
+                }
+            } else {
+                let step = given.then_some(0);
+                draw_icon_step(cpu, hdc, (left, y), icon, step, (size, size), DI_NORMAL);
+            }
             left += size + 2;
         }
     }

@@ -1,0 +1,67 @@
+# The small icon of a window that gives only a big one
+
+What a caption shows for a class or a WM_SETICON with a 32 by 32 icon
+alone, for `small_of` in `src/win32/user32/resource.rs` and `small_copy`
+in `src/win32/user32/paint.rs`. `fixtures/probe-caption-icon` has the
+windows that give a small icon too.
+
+`icon.c` is built as a Win32 and as a Win16 program. At 16, 8, 24 and 32
+bits it shows a window for each icon that `icons.py` makes, with the icon
+in the class and by WM_SETICON (ICON_BIG), and logs the 16 by 16 pixels of
+the caption's icon, active and inactive. It also logs CopyImage's 16 by 16
+copy. `results-win98se.txt` is from Windows 98 SE in 86Box, with the
+Voodoo3 3000 PCI (driver 4.11.01.1151) and the S3 ViRGE, which has no 32
+bits. `pack.py` made it from the two logs.
+
+- **A group with a 16 by 16 image** (icon 5): the caption shows that
+  image, at all depths.
+- **A group with a 32 by 32 image alone** (icons 1 to 3): each pixel is the
+  average of a 2 by 2 block, rounded down. The first row is the average of
+  the block's lower row alone.
+  - At 24 and 32 bits that is the pixel.
+  - At 16 bits a channel's level is the average's, plus 1 unless the
+    level is 0, up to the highest.
+  - At 8 bits each channel is rounded down to a multiple of 51, and the
+    pixel is the nearest of the 20 static colours. The picture is one pixel
+    too far to the right. The first column has the last pixels of the rows
+    below, and is black in the last row. The mask isn't moved.
+- **The mask**, and a two-colour icon's image (icon 4), are the AND of the
+  block's four bits.
+- A Win16 program and WM_SETICON give the same as a Win32 program's class.
+  After RegisterClass, GCL_HICONSM isn't 0. After WM_SETICON with ICON_BIG,
+  WM_GETICON gives no small icon.
+- CopyImage differs from it at each depth (#4574).
+
+rust-dos gives the caption's pixels of icons 1, 2, 4 and 5 at all four
+depths. It averages the icon as the desktop's depth has it, so icon 3, with
+256 colours, can differ by a level at 16 bits and more at 8. GCL_HICONSM
+stays 0.
+
+Not measured: a class whose hIconSm is a 32 by 32 icon, icons of other
+sizes, and a desktop with a palette that a program realized.
+
+The test `win32_small_icon_tests` compares icons 1, 2 and 5 with the
+Voodoo3's results.
+
+## Running it
+
+Make the icons with `python icons.py`. Build with Open Watcom, with
+`INCLUDE` set to its `h` and `h/win` folders for the Win16 program, and `h`
+and `h/nt` for the Win32 one:
+
+```sh
+wcl -bt=windows -l=windows -zW -ml -fe=icon16.exe icon.c
+wrc -bt=windows test.rc icon16.exe
+wcl386 -bt=nt -l=nt_win -fe=icon32.exe icon.c
+wrc -bt=nt test.rc icon32.exe
+```
+
+Then on Windows 98 SE, with `--set Video.gfxcard=voodoo3_3k_pci` for an
+image with the Voodoo3's driver:
+
+```sh
+python tools/guest_probe.py --kind windows --image IMAGE --86box 86BOX \
+    --put "icon32.exe=C:\ICON32.EXE" --put "icon16.exe=C:\ICON16.EXE" \
+    --run 'C:\ICON32.EXE' --log 'C:\ICON.TXT' --done done \
+    --timeout 240 --work WORK --out OUT
+```
