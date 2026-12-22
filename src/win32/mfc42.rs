@@ -4224,8 +4224,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             forget_node(cpu, WINDOWS, t.var(5));
             Next::Done(value)
         }
-        // The end of a modal dialog's WM_INITDIALOG. A dialog that still
-        // has no place goes to the center, before its first queued
+        // The end of a dialog's WM_INITDIALOG. A dialog that still has no
+        // place goes to the center, before its first queued
         // command.
         (ATTACHED, 1)
             if t.var(2) == user32::message::WM_INITDIALOG
@@ -4355,7 +4355,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(if failed { u32::MAX } else { value })
         }
-        (MODAL, _) => Next::Done(u32::MAX),
+        (MODAL, _) => {
+            super::set_last_error(cpu, 0);
+            Next::Done(u32::MAX)
+        }
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
             let flags = get(cpu, obj.wrapping_add(40));
@@ -4363,7 +4366,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 put(cpu, obj.wrapping_add(40), flags | MODAL_LOOP);
             }
             // The end of the message centers the dialog, or this does for
-            // one that is modeless or from an older state.
+            // one from an older state.
             let later = messages::last_message(cpu)[0] == user32::message::WM_INITDIALOG
                 && windows::asks_auto_center(cpu, obj);
             if t.var(2) == 0 || later || !unplaced(cpu, obj) {

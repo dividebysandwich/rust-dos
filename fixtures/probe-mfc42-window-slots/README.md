@@ -22,9 +22,11 @@ overrides of a subclassed window, its child and a modal dialog.
 - **A dialog**, modal or not, starts in the same way. WM_SETFONT calls
   OnSetFont (4998) and WM_INITDIALOG PreInitDialog (5265), both before
   DefWindowProc. OnInitDialog runs inside that. After OnWndMsg has
-  returned, a modal dialog asks CheckAutoCenter (1775), which returns 1
-  only for a template at 0, 0 without DS_CENTER or DS_ABSALIGN. Its end is
-  EndModalLoop (2648), ContinueModal (2055), then the window's own.
+  returned, a dialog at the screen's origin asks CheckAutoCenter (1775),
+  which returns 1 only for a template at 0, 0 without DS_CENTER or
+  DS_ABSALIGN. An owned dialog starts at its owner, so it isn't asked. A
+  modal dialog's end is EndModalLoop (2648), ContinueModal (2055), then
+  the window's own.
 - **A dialog that doesn't come**, because its own or a control's class is
   missing or a hook refuses it, runs PostNcDestroy once. Create returns 0
   and DoModal -1, with m_nFlags' bit 10h still set. The object can be used
@@ -120,3 +122,10 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
   times the difference is in USER32. Windows 98 turns WM_USER+7 into F7h
   (BM_SETIMAGE) for a button, and a button there doesn't ask for its color
   when nothing has to be painted.
+- An EDIT window made with a text sends its parent EN_UPDATE and EN_CHANGE
+  on Windows 98 (issue #4969).
+- A hook that the program sets later and that refuses a dialog runs before
+  MFC's on Windows, which seems to stay for the next creation. Here each
+  creation sets MFC's hook again, as the newest, so PreSubclassWindow
+  runs, PostNcDestroy doesn't, and the last error is 0. The results are
+  the same.

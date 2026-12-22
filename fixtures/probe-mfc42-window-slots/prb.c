@@ -330,7 +330,18 @@ static void send_notify(char *name, HWND to, HWND from, int id, int code) {
   last = GetLastError();
   note("result=%d last=%d", r, last);
 }
+static void placed(DWORD *self) {
+  RECT rc;
+  HWND h = (HWND)self[8], owner = GetWindow(h, GW_OWNER);
+  if (!h) return;
+  GetWindowRect(h, &rc);
+  note("  at origin=%d visible=%d owner=%d minimized=%d hidden=%d",
+       !rc.left && !rc.top, IsWindowVisible(h) != 0,
+       !owner ? 0 : owner == top_window ? 1 : 2, IsIconic(owner) != 0,
+       owner && !IsWindowVisible(owner));
+}
 static BOOL __fastcall OnInitDialog(DWORD *self) {
+  placed(self);
   note("  dialog OnInitDialog flags=%x", self[10]);
   note("  stock ContinueModal=%x", call(fn(2055), self, 0, 0, 0, 0, 0));
   call(fn(4710), self, 0, 0, 0, 0, 0);
@@ -454,6 +465,7 @@ static void again(DWORD *thread) {
   note("a dialog class that isn't there");
   result("create", call(fn(2086), late, 2, 108, 0, 0, 0));
   note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  placed(late);
   dlg[16] = dlg[17] = 108;
   result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
   note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
@@ -461,6 +473,7 @@ static void again(DWORD *thread) {
   hook = SetWindowsHookExA(WH_CBT, refuse_hook, NULL, GetCurrentThreadId());
   result("create", call(fn(2086), late, 2, 101, 0, 0, 0));
   note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  placed(late);
   dlg[16] = dlg[17] = 101;
   result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
   note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
@@ -468,6 +481,7 @@ static void again(DWORD *thread) {
   note("and then not refused");
   result("create", call(fn(2086), late, 2, 101, 0, 0, 0));
   note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  placed(late);
   call(fn(2446), late, 0, 0, 0, 0, 0);
   note("== EndModalLoop alone");
   quits = 1;
@@ -682,11 +696,13 @@ static BOOL __fastcall init(DWORD *self) {
   latevt[53] = p(PreInitDialog);
   result("create", call(fn(2086), late, 2, 101, 0, 0, 0));
   note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  placed(late);
   call(fn(2446), late, 0, 0, 0, 0, 0);
   note("hwnd=%d", late[8] != 0);
   note("a control without a class");
   result("create", call(fn(2086), late, 2, 107, 0, 0, 0));
   note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  placed(late);
   note("== modal");
   call(fn(324), dlg, 2, 101, 0, 0, 0);
   derive(dlg, dlgvt, 54);

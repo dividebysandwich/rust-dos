@@ -480,9 +480,9 @@ pub(super) fn is_modal(cpu: &Cpu, obj: u32) -> bool {
     task::current_scratch(cpu, task::MFC42, |_, vars| vars.starts_with(&[MODAL, obj])).is_some()
 }
 
-/// Whether a modal dialog's virtual CheckAutoCenter has to be asked.
+/// Whether the object has a virtual CheckAutoCenter to ask.
 pub(super) fn asks_auto_center(cpu: &mut Cpu, obj: u32) -> bool {
-    is_modal(cpu, obj) && slot(cpu, obj, CHECK_AUTO_CENTER) != 0
+    slot(cpu, obj, CHECK_AUTO_CENTER) != 0
 }
 
 /// Store the result of a handled message, where the caller asked for it.
