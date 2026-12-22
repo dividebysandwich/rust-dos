@@ -5,7 +5,7 @@
 
 static HWND top, bar, other;
 static HFILE out;
-static int horizontal;
+static int horizontal, answers;
 
 static void say(const char *s)
 {
@@ -136,6 +136,17 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b)
     }
     if ((m == WM_VSCROLL || m == WM_HSCROLL) && (LOWORD(a) == SB_PAGEDOWN || LOWORD(a) == SB_LINEUP))
         SetScrollPos(bar, SB_CTL, GetScrollPos(bar, SB_CTL) + (LOWORD(a) == SB_PAGEDOWN ? 30 : -5), TRUE);
+    if ((m == WM_VSCROLL || m == WM_HSCROLL) && LOWORD(a) == SB_THUMBTRACK && answers) {
+        char line[100], seen[300];
+        POINT p;
+        SetScrollPos(bar, SB_CTL, (short)HIWORD(a), TRUE);
+        GetCaretPos(&p);
+        wsprintf(line, "    after SetScrollPos: caret %d,%d\r\n    ", p.x, p.y);
+        say(line);
+        pattern(seen);
+        say(seen);
+        say("\r\n");
+    }
     return DefWindowProc(w, m, a, b);
 }
 
@@ -205,14 +216,106 @@ static void run(const char *name)
     look("disabled");
     EnableWindow(bar, TRUE);
     look("enabled");
+    SetFocus(bar);
     MoveWindow(bar, 10, 10, horizontal ? 150 : 16, horizontal ? 16 : 150, TRUE);
-    look("resized to 150");
+    look("the focus again, and resized to 150");
     SetScrollPos(bar, SB_CTL, 60, TRUE);
     SetFocus(other);
     look("focus lost after SetScrollPos 60");
     SetScrollPos(bar, SB_CTL, 10, TRUE);
     look("SetScrollPos 10 without the focus");
     DestroyWindow(bar);
+}
+
+/* A control 20 pixels wide of the range 0 to 10, with a page of 5 as it
+   gets the focus; its thumb dragged as the program follows it; and the
+   thumb gone and back. */
+static void wide(const char *name)
+{
+    SCROLLINFO si;
+    int k, at = 40;
+    si.cbSize = sizeof(si);
+    say(name);
+    bar = CreateWindow("SCROLLBAR", "", WS_CHILD | WS_VISIBLE | (horizontal ? SBS_HORZ : SBS_VERT),
+                       10, 10, horizontal ? 200 : 20, horizontal ? 20 : 200, top, 0, GetModuleHandle(0), 0);
+    si.fMask = SIF_PAGE | SIF_RANGE | SIF_POS;
+    si.nMin = 0;
+    si.nMax = 10;
+    si.nPage = 5;
+    si.nPos = 0;
+    SetScrollInfo(bar, SB_CTL, &si, TRUE);
+    SetFocus(bar);
+    look("focus with a page of 5");
+    si.fMask = SIF_PAGE;
+    si.nPage = 1;
+    SetScrollInfo(bar, SB_CTL, &si, TRUE);
+    look("SetScrollInfo page 1, redraw");
+    SetScrollPos(bar, SB_CTL, 4, TRUE);
+    look("SetScrollPos 4, redraw");
+    si.nPage = 0;
+    SetScrollInfo(bar, SB_CTL, &si, TRUE);
+    SetScrollPos(bar, SB_CTL, 1, TRUE);
+    SetFocus(other);
+    SetFocus(bar);
+    look("page 0, and the focus again");
+    say("a drag that the program answers with SetScrollPos\r\n");
+    answers = 1;
+    PostMessage(bar, WM_LBUTTONDOWN, MK_LBUTTON, horizontal ? MAKELPARAM(at, 10) : MAKELPARAM(10, at));
+    for (k = 5; k <= 40; k += 5)
+        PostMessage(bar, WM_MOUSEMOVE, MK_LBUTTON, horizontal ? MAKELPARAM(at + k, 10) : MAKELPARAM(10, at + k));
+    /* The control reads its messages itself until the button is up. */
+    PostMessage(bar, WM_LBUTTONUP, 0, horizontal ? MAKELPARAM(at + 40, 10) : MAKELPARAM(10, at + 40));
+    pump(50);
+    answers = 0;
+    look("after the drag");
+    si.fMask = SIF_PAGE | SIF_DISABLENOSCROLL;
+    si.nPage = 20;
+    SetScrollInfo(bar, SB_CTL, &si, TRUE);
+    look("no thumb: page 20 with SIF_DISABLENOSCROLL");
+    si.nPage = 0;
+    SetScrollInfo(bar, SB_CTL, &si, TRUE);
+    look("the thumb back");
+    EnableScrollBar(bar, SB_CTL, ESB_DISABLE_LTUP);
+    look("EnableScrollBar, the first arrow off");
+    MoveWindow(bar, 10, 10, horizontal ? 30 : 20, horizontal ? 20 : 30, TRUE);
+    look("resized to 30");
+    SetFocus(other);
+    SetFocus(bar);
+    look("the focus again at 30");
+    MoveWindow(bar, 10, 10, horizontal ? 200 : 20, horizontal ? 20 : 200, TRUE);
+    look("resized to 200");
+    SetScrollPos(bar, SB_CTL, 5, TRUE);
+    look("SetScrollPos 5, redraw");
+    DestroyWindow(bar);
+}
+
+/* CreateCaret's grey bitmap in a child at an odd place. */
+static void grey(void)
+{
+    HWND w = CreateWindow("CaretProbe", "", WS_CHILD | WS_VISIBLE, 13, 10, 30, 30, top, 0, GetModuleHandle(0), 0);
+    char line[40];
+    HDC dc = GetDC(w);
+    int k, x, y, n = 0;
+    BOOL ok = CreateCaret(w, (HBITMAP)1, 6, 6);
+    wsprintf(line, "CreateCaret(1) %d\r\n", ok);
+    say(line);
+    SetCaretPos(3, 4);
+    ShowCaret(w);
+    for (k = 0; k < 20 && !n; ++k) {
+        for (y = 0; y < 12; ++y)
+            for (x = 0; x < 12; ++x)
+                n += GetPixel(dc, x, y) != 0xC0C0C0;
+        if (!n)
+            pump(100);
+    }
+    for (y = 0; n && y < 12; ++y) {
+        for (x = 0; x < 12; ++x)
+            line[x] = GetPixel(dc, x, y) == 0xC0C0C0 ? '.' : '#';
+        lstrcpy(line + 12, "\r\n");
+        say(line);
+    }
+    ReleaseDC(w, dc);
+    DestroyWindow(w);
 }
 
 int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
@@ -236,6 +339,12 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
     run("a horizontal control\r\n");
     MoveWindow(top, 101, 100, 300, 300, TRUE);
     run("a horizontal control, its window a pixel to the right\r\n");
+    grey();
+    MoveWindow(top, 100, 100, 300, 300, TRUE);
+    grey();
+    wide("a horizontal control 20 pixels high\r\n");
+    horizontal = 0;
+    wide("a vertical control 20 pixels wide\r\n");
     say("done\r\n");
     _lclose(out);
     return 0;

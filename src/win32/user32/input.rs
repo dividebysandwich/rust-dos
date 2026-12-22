@@ -298,6 +298,17 @@ pub struct Caret {
     pub on: bool,
 }
 
+impl Caret {
+    /// There is no caret any more. GetCaretPos goes on giving its place,
+    /// as on Windows 98 SE (fixtures/probe-scrollbar-caret).
+    pub fn go(&mut self) {
+        *self = Self {
+            pos: self.pos,
+            ..Self::default()
+        };
+    }
+}
+
 /// The clipboard.
 #[derive(Clone, Debug, Default)]
 pub struct Clipboard {
@@ -3980,14 +3991,14 @@ pub fn destroy_caret(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if c.on {
         toggle_caret(cpu);
     }
-    user(cpu).caret = Caret::default();
+    user(cpu).caret.go();
     Some(TRUE)
 }
 
 /// The window `hwnd` goes: its caret goes with it.
 pub fn destroy_caret_of(cpu: &mut Cpu, hwnd: u32) {
     if user(cpu).caret.hwnd == hwnd {
-        user(cpu).caret = Caret::default();
+        user(cpu).caret.go();
     }
 }
 

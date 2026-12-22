@@ -18,7 +18,8 @@ use crate::win32::task::{Next, Task};
 use crate::win32::user32::message::{
     self, WM_CREATE, WM_CTLCOLORSCROLLBAR, WM_ENABLE, WM_ERASEBKGND, WM_GETDLGCODE, WM_HSCROLL,
     WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT, WM_PRINTCLIENT, WM_SETFOCUS, WM_SYSTIMER, WM_VSCROLL,
+    WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT, WM_PRINTCLIENT, WM_SETFOCUS, WM_SIZE, WM_SYSTIMER,
+    WM_VSCROLL,
 };
 use crate::win32::user32::paint::{
     self, BF_MIDDLE, BF_RECT, DFC_SCROLL, DFCS_FLAT, DFCS_INACTIVE, DFCS_PUSHED, DFCS_SCROLLDOWN,
@@ -1053,6 +1054,16 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             adopt(cpu, hwnd);
             create(cpu, hwnd, lp)
         }
+        WM_SIZE => {
+            if user(cpu).caret.hwnd == hwnd
+                && let Some(si) = info(cpu, hwnd, SB_CTL, false)
+                && let Some((r, vertical)) = bar_rect(cpu, hwnd, SB_CTL)
+            {
+                let (x, y, ..) = caret_rect(r, vertical, &si);
+                input::set_caret_pos(cpu, &[x as u32, y as u32]);
+            }
+            Some(0)
+        }
         WM_ENABLE => {
             if let Some(mut si) = info(cpu, hwnd, SB_CTL, false) {
                 si.flags = if wp != 0 {
@@ -1073,7 +1084,9 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         // The tracking loop takes these while a click is tracked.
         WM_LBUTTONUP | WM_MOUSEMOVE | WM_SYSTIMER => Some(0),
-        WM_KEYDOWN => {
+        // A key scrolls as it goes down, and ends the scroll as it goes
+        // up (fixtures/probe-scrollbar-caret).
+        WM_KEYDOWN | WM_KEYUP => {
             let code = match wp {
                 VK_PRIOR => SB_PAGEUP,
                 VK_NEXT => SB_PAGEDOWN,
@@ -1083,6 +1096,7 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 VK_DOWN | VK_RIGHT => SB_LINEDOWN,
                 _ => return Some(0),
             };
+            let code = if msg == WM_KEYUP { SB_ENDSCROLL } else { code };
             let scroll = if style & SBS_VERT != 0 {
                 WM_VSCROLL
             } else {
@@ -1091,10 +1105,6 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let parent = button::parent_of(cpu, hwnd);
             let vars = vec![parent, scroll, code, hwnd, 0];
             start(cpu, SCROLLBAR, K_SEND, vars, 0)
-        }
-        WM_KEYUP => {
-            input::show_caret(cpu, &[hwnd]);
-            Some(0)
         }
         WM_SETFOCUS => {
             focus_caret(cpu, hwnd, true);
@@ -1129,10 +1139,12 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         SBM_GETPOS => Some(info(cpu, hwnd, SB_CTL, false).map_or(0, |si| si.pos as u32)),
         SBM_SETRANGE | SBM_SETRANGEREDRAW => {
-            // The range as it is given, unchecked (SCROLL_SetScrollRange).
+            // The range as it is given, unchecked, and the position in it
+            // (fixtures/probe-scrollbar-caret).
             if let Some(mut si) = info(cpu, hwnd, SB_CTL, false) {
                 si.min = wp as i32;
                 si.max = lp as i32;
+                si.pos = si.pos.min(si.max).max(si.min);
                 store(cpu, hwnd, SB_CTL, si);
                 if msg == SBM_SETRANGEREDRAW {
                     return refresh(cpu, hwnd, SB_CTL, 0);
@@ -1197,9 +1209,14 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
 }
 
 /// Where a focused control's caret starts and its size: the thumb less
-/// two pixels at each side.
+/// two pixels at each side. While the thumb is dragged that is the place of
+/// the position the program set, and in a bar without a thumb that of one
+/// beside the first arrow (fixtures/probe-scrollbar-caret).
 fn caret_rect(r: Rect, vertical: bool, si: &ScrollInfo) -> (i32, i32, i32, i32) {
-    let (_, size, pos) = geometry(r, vertical, si);
+    let (size, pos) = match geometry(r, vertical, si) {
+        (arrow, _, 0) => (metric(SM_CXVSCROLL), arrow),
+        (_, size, pos) => (size, pos),
+    };
     if vertical {
         (r.left + 2, r.top + pos + 2, r.width() - 4, size - 4)
     } else {
@@ -1207,8 +1224,8 @@ fn caret_rect(r: Rect, vertical: bool, si: &ScrollInfo) -> (i32, i32, i32, i32) 
     }
 }
 
-/// A focused control shows a blinking grey caret over its thumb. It moves
-/// with the thumb each time the bar is drawn again at once, as Windows 98
+/// A focused control shows a grey caret over its thumb. It moves with the
+/// thumb each time the bar is drawn again at once or resized, as Windows 98
 /// SE's does, and keeps its size (fixtures/probe-scrollbar-caret).
 fn focus_caret(cpu: &mut Cpu, hwnd: u32, focus: bool) {
     let (Some(si), Some((r, vertical))) =

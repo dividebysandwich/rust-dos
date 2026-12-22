@@ -1,7 +1,8 @@
 //! The caret of a scroll bar control that has the focus: it moves with the
 //! thumb each time the bar is drawn again at once, and stays where a
 //! change without a redraw leaves it, as on Windows 98 SE
-//! (fixtures/probe-scrollbar-caret). It stayed at its first place, and
+//! (fixtures/probe-scrollbar-caret). Resizing the control moves it too,
+//! and GetCaretPos gives its last place once the focus is gone. It stayed at its first place, and
 //! left a black box there (Space Empires II, #5000). The program is a PE
 //! file made with rust-dos-pe's builder, its code assembled with iced. It
 //! sets a bit of its exit code for each check that passes.
@@ -23,6 +24,7 @@ const USER32: &[&str] = &[
     "SetScrollPos",
     "GetCaretPos",
     "HideCaret",
+    "MoveWindow",
     "GetDC",
 ];
 const GDI32: &[&str] = &["GetPixel"];
@@ -38,13 +40,17 @@ const POINT: u32 = 0x10;
 
 /// The bits of the exit code: the caret starts two pixels inside the
 /// thumb; it inverts every second pixel; it moves with the thumb; it stays
-/// where a change without a redraw leaves it; and once it is hidden, the
-/// shaft is clean where the thumb was first.
+/// where a change without a redraw leaves it; once it is hidden, the
+/// shaft is clean where the thumb was first; it moves as the control gets
+/// shorter; and its place is still told without the focus.
 const PLACED: u32 = 1;
 const GREY: u32 = 2;
 const MOVED: u32 = 4;
 const KEPT: u32 = 8;
 const CLEAN: u32 = 16;
+const RESIZED: u32 = 32;
+const TOLD: u32 = 64;
+const ALL: u32 = PLACED | GREY | MOVED | KEPT | CLEAN | RESIZED | TOLD;
 
 /// The program: a vertical control of 16 by 200 pixels at the desktop's
 /// corner, with its thumb at 16 for the position 0 and at 92 for 50.
@@ -124,6 +130,12 @@ fn program() -> Vec<u8> {
         a.jne(dirty)?;
         a.or(ebx, CLEAN as i32)?;
         a.set_label(&mut dirty)?;
+        call(&mut a, "SetScrollPos", esi, &[SB_CTL, 40, 1])?;
+        call(&mut a, "MoveWindow", esi, &[0, 0, 16, 150, 1])?;
+        caret_at(&mut a, 59, RESIZED)?;
+        a.push(0)?;
+        a.call(import("SetFocus"))?;
+        caret_at(&mut a, 59, TOLD)?;
         a.push(ebx)?;
         a.call(import("ExitProcess"))
     };
@@ -149,7 +161,7 @@ fn a_scroll_bars_caret_moves_with_its_thumb() {
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            assert_eq!(cpu.errorlevel as u32, PLACED | GREY | MOVED | KEPT | CLEAN);
+            assert_eq!(cpu.errorlevel as u32, ALL);
             return;
         }
     }

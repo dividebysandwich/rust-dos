@@ -9,12 +9,17 @@ white, `g` dark grey, `#` black), then 16 across it at the caret. It does
 so for a vertical control, a horizontal one, and a horizontal one whose
 window is a pixel further to the right.
 
+Then it shows a caret made with `CreateCaret(window, 1, 6, 6)`, the grey
+one, in a window at an even and an odd place, and takes controls 20
+pixels wide through a page that changes the thumb's size, a drag that the
+program answers with `SetScrollPos`, a bar without a thumb and resizes.
+
     WATCOM=/path/to/openwatcom sh build.sh
 
     python tools/guest_probe.py --kind windows --image w98se.img \
         --put fixtures/probe-scrollbar-caret/caret.exe='C:\CARET.EXE' \
         --run 'C:\CARET.EXE' --log 'C:\CARET.LOG' --done done \
-        --timeout 330 --out results-win98se.txt
+        --timeout 700 --out results-win98se.txt
 
 `results-win98se.txt` is from Windows 98 SE (English) on 86Box 6.0.
 
@@ -24,15 +29,22 @@ window is a pixel further to the right.
   than it each way.
 - It inverts every second pixel, those that are white in the shaft's
   pattern. The pattern belongs to the window: it is the same with the
-  window a pixel to the right.
-- Each call that draws the bar again moves the caret with the thumb, at
-  every moment of its blink. So do a click and a key, whose WM_VSCROLL or
-  WM_HSCROLL the program answers with `SetScrollPos`.
-- The caret keeps its size when the page makes the thumb larger.
+  window a pixel to the right. `CreateCaret` with the bitmap 1 makes the
+  same caret in any window.
+- `SetScrollPos`, `SBM_SETPOS`, `SetScrollRange` and `SetScrollInfo` with
+  a redraw move the caret with the thumb, at every moment of its blink. A
+  click or a key moves it only through the `SetScrollPos` with which the
+  program answers its WM_VSCROLL or WM_HSCROLL.
+- The caret keeps the size it got with the focus when the page changes the
+  thumb's.
 - `SetScrollPos` without a redraw leaves the caret where it is, and so
   does the WM_PAINT after it. The caret then blinks on the shaft.
-- A drag of the thumb leaves it where it is too.
+- During a drag the caret is hidden. It stays at its place, or goes to
+  that of the position which the program sets.
+- Resizing the control moves the caret with the thumb. In one of 30
+  pixels, which has no thumb, it is two pixels past the first arrow.
 - With the range 0 to 0, the thumb and the caret are at the start.
 - Nothing of the caret is left behind, neither where the thumb was nor
   after the control lost the focus. Disabling the control takes the focus
-  away.
+  away, and so does `SIF_DISABLENOSCROLL` with a page as large as the
+  range. `GetCaretPos` still gives the caret's last place then.

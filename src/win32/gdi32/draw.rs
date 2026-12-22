@@ -4464,6 +4464,7 @@ pub fn grey_device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) {
             }
         }
     }
+    c.close(cpu);
 }
 
 /// Draw the device rectangle `r`'s dotted outline by XOR, as
