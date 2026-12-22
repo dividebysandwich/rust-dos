@@ -24957,6 +24957,146 @@ fn restarts_windows() -> Vec<u8> {
 }
 
 #[test]
+fn a_sorted_owner_drawn_list_asks_its_owner_in_the_order_of_windows_98() {
+    // As Windows 98 SE does (fixtures/probe-listbox-owner). For a new
+    // item, WM_COMPAREITEM has the list's item first and the new one, with
+    // index -1, second, and the list gets no LB_INSERTSTRING. An exact
+    // search has what it looks for first. WM_DELETEITEM comes only for
+    // items whose data isn't 0. In an LBS_MULTIPLESEL list the space bar
+    // sends LBN_SELCHANGE.
+    const WM_COMPAREITEM: i32 = 0x0039;
+    const WM_DELETEITEM: i32 = 0x002D;
+    const WM_COMMAND: i32 = 0x0111;
+    const WM_KEYDOWN: i32 = 0x0100;
+    const VK_SPACE: i32 = 0x20;
+    const LB_ADDSTRING: i32 = 0x0180;
+    const LB_INSERTSTRING: i32 = 0x0181;
+    const LB_DELETESTRING: i32 = 0x0182;
+    const LB_RESETCONTENT: i32 = 0x0184;
+    const LB_GETITEMDATA: i32 = 0x0199;
+    const LB_SETITEMDATA: i32 = 0x019A;
+    const LB_FINDSTRINGEXACT: i32 = 0x01A2;
+    const LBS_NOTIFY: i32 = 1;
+    const LBS_SORT: i32 = 2;
+    const LBS_MULTIPLESEL: i32 = 8;
+    const LBS_OWNERDRAWFIXED: i32 = 0x10;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const GWL_WNDPROC: i32 = -4;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "SendMessageA",
+        "SetWindowLongA",
+        "CallWindowProcA",
+    ];
+    // The last digits of the first items' indices at 0xA0 and of the
+    // second ones' at 0xA4, the WM_DELETEITEMs at 0xA8, the
+    // LB_INSERTSTRINGs at 0xAC, the LBN_SELCHANGEs at 0xB0 and the list's
+    // former procedure at 0xB4.
+    let data = session_data(&[(0x10, "Owner"), (0x20, "LISTBOX")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_COMPAREITEM)?;
+            a.jne(other)?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            for (index, log) in [(12, 0xA0), (20, 0xA4)] {
+                a.mov(eax, dword_ptr(ecx + index))?;
+                a.and(eax, 15)?;
+                a.shl(dword_ptr(l.at(log)), 4)?;
+                a.or(dword_ptr(l.at(log)), eax)?;
+            }
+            a.mov(eax, dword_ptr(ecx + 16))?;
+            a.sub(eax, dword_ptr(ecx + 24))?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_DELETEITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA8)))?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_COMMAND)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xB0)))?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        a.mov(esi, eax)?;
+        // CreateWindowExA(0, "LISTBOX", 0, style, 0, 0, 50, 50, owner, 0,
+        // 0, 0).
+        let make = |a: &mut CodeAssembler, style: i32| {
+            push_args(a, &[0, 0, 0])?;
+            a.push(esi)?;
+            push_args(a, &[0, l.at(0x20) as i32, 0, WS_CHILD | style, 0, 0, 50, 50])?;
+            a.call(f("CreateWindowExA"))?;
+            a.mov(edi, eax)
+        };
+        let send = |a: &mut CodeAssembler, message: i32, wp: i32, lp: i32| {
+            push_args(a, &[message, wp, lp])?;
+            a.push(edi)?;
+            a.call(f("SendMessageA"))
+        };
+        make(a, LBS_OWNERDRAWFIXED | LBS_SORT)?;
+        let mut hooked = a.create_label();
+        let mut pass = a.create_label();
+        a.call(hooked)?;
+        a.cmp(dword_ptr(esp + 8), LB_INSERTSTRING)?;
+        a.jne(pass)?;
+        a.inc(dword_ptr(l.at(0xAC)))?;
+        a.set_label(&mut pass)?;
+        for _ in 0..4 {
+            a.push(dword_ptr(esp + 16))?;
+        }
+        a.push(dword_ptr(l.at(0xB4)))?;
+        a.call(f("CallWindowProcA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut hooked)?;
+        a.push(GWL_WNDPROC)?;
+        a.push(edi)?;
+        a.call(f("SetWindowLongA"))?;
+        a.mov(dword_ptr(l.at(0xB4)), eax)?;
+        a.xor(ebx, ebx)?;
+        for data in [5, 3, 4] {
+            send(a, LB_ADDSTRING, 0, data)?;
+        }
+        send(a, LB_FINDSTRINGEXACT, 0, 4)?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 0)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0x001F)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(0xA4)), 0xFFF1)?;
+        bit_if(a, eq, 2)?;
+        send(a, LB_GETITEMDATA, 0, 0)?;
+        a.cmp(eax, 3)?;
+        bit_if(a, eq, 3)?;
+        send(a, LB_GETITEMDATA, 2, 0)?;
+        a.cmp(eax, 5)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0xAC)), 0)?;
+        bit_if(a, eq, 5)?;
+        send(a, LB_SETITEMDATA, 0, 0)?;
+        send(a, LB_DELETESTRING, 0, 0)?;
+        send(a, LB_RESETCONTENT, 0, 0)?;
+        a.cmp(dword_ptr(l.at(0xA8)), 2)?;
+        bit_if(a, eq, 6)?;
+        make(a, LBS_OWNERDRAWFIXED | LBS_MULTIPLESEL | LBS_NOTIFY)?;
+        send(a, LB_ADDSTRING, 0, 1)?;
+        send(a, WM_KEYDOWN, VK_SPACE, 0)?;
+        a.cmp(dword_ptr(l.at(0xB0)), 1)?;
+        bit_if(a, eq, 7)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("sorted_owner_list", &[("T.EXE", exe)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
 fn a_popup_menu_has_its_owner_measure_and_draw_its_owner_drawn_items() {
     // A popup menu of two owner-drawn items, made with AppendMenuA as
     // CyberStorm 2 makes its in-game menu, tracked by TrackPopupMenu.
