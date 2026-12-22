@@ -110,6 +110,7 @@ impl ConfigUi {
         self.games = host.games();
         self.active_game = host.active_game();
         self.config_sources = host.config_sources();
+        self.disc_games = self.frontend.host_files && host.makes_disc_games();
         let layer = host.profile_layer();
         // What R did and F2 didn't save went with the run it was done in.
         let run = |l: &Option<crate::games::ProfileLayer>| l.as_ref().map(|l| l.run.clone());
@@ -171,9 +172,14 @@ impl ConfigUi {
             return;
         }
         let selected = self.games.get(self.row).cloned();
-        // The row after "+ New game": importing one set up for DOSBox.
+        // The rows after "+ New game": importing one set up for DOSBox,
+        // and making one from its disc images.
         if key == UiKey::Enter && self.row == self.games.len() + 1 {
             self.open_browser(super::Pick::ImportGame);
+            return;
+        }
+        if key == UiKey::Enter && self.disc_games && self.row == self.games.len() + 2 {
+            self.open_browser(super::Pick::DiscFolder);
             return;
         }
         match (key, selected) {
@@ -324,7 +330,11 @@ impl ConfigUi {
                 continue;
             }
             let Some(game) = self.games.get(i) else {
-                let text = if i == self.games.len() { "+ New game from the current settings..." } else { "+ Import a game's package, a GOG game or DOSBox .conf..." };
+                let text = match i - self.games.len() {
+                    0 => "+ New game from the current settings...",
+                    1 => "+ Import a game's package, a GOG game or DOSBox .conf...",
+                    _ => "+ Install a game from its CD images, with the almanac's settings...",
+                };
                 g.text(2, row, text, draw::KEY);
                 continue;
             };

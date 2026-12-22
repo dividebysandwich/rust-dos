@@ -293,6 +293,12 @@ impl ConfigUi {
                 true,
                 &["conf", "zip", "7z", "dosz", "dosc"][..],
             ),
+            Pick::DiscFolder => (
+                "Pick the folder with the game's CD images, named as Name (Year)",
+                String::new(),
+                true,
+                crate::make_config::DISC_EXTENSIONS,
+            ),
             Pick::AchievementsArchive => ("Pick the zip or .dosz the game came in", String::new(), false, &["zip", "dosz"][..]),
             Pick::Manual => ("Pick a manual: a PDF or a picture", String::new(), false, &["pdf", "png", "jpg", "jpeg", "gif"][..]),
             Pick::ImagePath => (
@@ -387,6 +393,14 @@ impl ConfigUi {
                         }
                         Err(e) => self.error(e),
                     },
+                    // An image picked stands for its folder.
+                    Pick::DiscFolder => {
+                        let dir = match path.is_dir() {
+                            true => path,
+                            false => path.parent().map(Path::to_path_buf).unwrap_or(path),
+                        };
+                        self.open_disc_game(dir, host);
+                    }
                     Pick::ImportGame => match host.import_game(&path) {
                         Ok((id, message)) => {
                             self.refresh_games(host);

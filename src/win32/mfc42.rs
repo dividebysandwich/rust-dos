@@ -120,6 +120,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (12, "DialogParentMap"),
         (38, "CWnd_PreTranslateMessage"),
         (40, "CWnd_WindowProc"),
+        (44, "CWnd_OnChildNotify"),
     ] {
         let api = APIS.iter().position(|a| a.name == name)?;
         let handler = super::stub_tables::address_for_new(bus, index(), api);
@@ -513,6 +514,8 @@ static APIS: &[Api] = &[
     api("DeleteBrush", 0, 1, delete_brush),
     api("CGdiObject_Detach", 2452, 0, gdi_detach),
     api("CDC_SelectPalette", 5791, 2, select_palette),
+    api("CButton_OnChildNotify", 4396, 4, button_notify),
+    api("CWnd_OnChildNotify", 4407, 4, |_, _| Some(0)),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -979,6 +982,10 @@ fn init_window(cpu: &mut Cpu, this: u32) {
     put(cpu, table + 38 * 4, pre);
     let proc = address(cpu, "CWnd_WindowProc");
     put(cpu, table + 40 * 4, proc);
+    let notify = address(cpu, "CWnd_OnChildNotify");
+    if notify != 0 {
+        put(cpu, table + 44 * 4, notify);
+    }
     put(cpu, this, table);
 }
 // Both the resource identifier and template-name field are visible
@@ -993,6 +1000,7 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (12, "DialogMap"),
         (35, "DialogExchange"),
         (40, "CWnd_WindowProc"),
+        (44, "CWnd_OnChildNotify"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
@@ -1065,6 +1073,15 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![MODELESS, obj, module, name, owner], 0)
 }
 
+fn button_notify(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let item = args[2];
+    if args[0] != user32::message::WM_DRAWITEM || item == 0 {
+        return Some(0);
+    }
+    let obj = cpu.ecx();
+    task::start(cpu, task::MFC42, vec![DRAW_BUTTON, obj, item], 0)
+}
+
 fn modeless_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[1] != user32::message::WM_INITDIALOG {
         return Some(0);
@@ -1096,14 +1113,9 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if msg != 0x111 {
         return Some(0);
     }
-    let Some(vars) = task::running_vars(cpu, task::MFC42, |v| {
-        v.first() == Some(&MODAL)
-            && v.get(1)
-                .is_some_and(|obj| super::peek_32(cpu, obj.wrapping_add(32)) == Some(window))
-    }) else {
+    let Some(dlg) = modal_dialog(cpu, window) else {
         return Some(0);
     };
-    let dlg = vars[1];
 
     // The main thread exits with the wParam of the message it
     // pumped. A posted command and a button click differ here.
@@ -3198,11 +3210,50 @@ fn pre_translate_window(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+fn modal_dialog(cpu: &Cpu, window: u32) -> Option<u32> {
+    let vars = task::running_vars(cpu, task::MFC42, |v| {
+        v.first() == Some(&MODAL)
+            && v.get(1)
+                .is_some_and(|obj| super::peek_32(cpu, obj.wrapping_add(32)) == Some(window))
+    })?;
+    Some(vars[1])
+}
+
+// A modal CDialog handles the draw at its window procedure, before
+// DefDlgProc clears DWL_MSGRESULT. Keep the two results distinct.
+// See the seeded result in fixtures/probe-mfc42-owner-button.
+pub(super) fn modal_draw(cpu: &mut Cpu, proc: u32, args: &[u32]) -> Option<Option<u32>> {
+    let &[window, msg, wp, lp] = args else {
+        return None;
+    };
+    if proc == 0 || proc != address(cpu, "DialogProc") || !control_draw(cpu, msg, lp) {
+        return None;
+    }
+    let dlg = modal_dialog(cpu, window)?;
+    let vars = vec![MODAL_DRAW, dlg, msg, wp, lp, 0, window];
+    Some(task::start(cpu, task::MFC42, vars, 0))
+}
+
+// DRAWITEMSTRUCT starts with CtlType. Restrict reflection to the
+// measured control types. In particular a menu carries an HMENU
+// instead of a child HWND.
+fn control_draw(cpu: &mut Cpu, msg: u32, lp: u32) -> bool {
+    const ODT_STATIC: u32 = 5;
+    msg == user32::message::WM_DRAWITEM
+        && lp != 0
+        && matches!(
+            get(cpu, lp),
+            user32::controls::button::ODT_BUTTON | ODT_STATIC
+        )
+}
+
 fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     let obj = t.var(1);
     let msg = t.var(2);
     let wp = t.var(3);
     let lp = t.var(4);
+    let draw = control_draw(cpu, msg, lp)
+        && (t.var(0) == MODAL_DRAW || t.var(5) == user32::address_of(cpu, "DefDlgProcA"));
     // Keep the original seven task words in place for saved callbacks.
     // As in button_command, remember the maps already searched.
     const FIRST_MAP: usize = 7;
@@ -3256,6 +3307,9 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                     return Next::Stop;
                 }
             };
+            if draw {
+                super::set_last_error(cpu, 0);
+            }
             cpu.set_ecx(obj);
             let step = if matches!(sig, 1 | 10 | 34) { 2 } else { 3 };
             return Next::call(handler, &args, step);
@@ -3272,10 +3326,45 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             return Next::call(base, &[], 1);
         }
     }
+    // A dialog reflects the request to the child wrapper. The
+    // LRESULT pointer is null. See fixtures/probe-mfc42-owner-button.
+    if draw {
+        super::set_last_error(cpu, 0);
+        let child = get(cpu, lp.wrapping_add(20));
+        // NC_DESTROY clears the HWND before removing the map node.
+        if child != 0
+            && let Some(node) = created_node(cpu, child).or_else(|| attachment(cpu, child))
+        {
+            let control = get(cpu, node + 4);
+            let table = get(cpu, control);
+            if get(cpu, table.wrapping_add(44 * 4)) != 0 {
+                return member(cpu, control, 44, &[msg, wp, lp, 0], 4);
+            }
+        }
+        return unclaimed_draw(cpu, t);
+    }
     Next::call(
         user32::address_of(cpu, "CallWindowProcA"),
         &[t.var(5), t.var(6), msg, wp, lp],
         2,
+    )
+}
+
+// Give a replacement DWL_DLGPROC its normal side effects. MFC
+// returns TRUE even if that procedure sets a different result.
+fn unclaimed_draw(cpu: &mut Cpu, t: &Task) -> Next {
+    super::set_last_error(cpu, 0);
+    if t.var(0) == MODAL_DRAW {
+        // The default modal procedure leaves a cleared message
+        // result on a miss. Calling DefDlgProc here would reenter.
+        let index = user32::window::DWL_MSGRESULT as u32;
+        let _ = user32::window::set_window_long(cpu, &[t.var(6), index, 0]);
+        return Next::Done(1);
+    }
+    Next::call(
+        user32::address_of(cpu, "CallWindowProcA"),
+        &[t.var(5), t.var(6), t.var(2), t.var(3), t.var(4)],
+        5,
     )
 }
 
@@ -3289,6 +3378,8 @@ const CONTROL: u32 = 7;
 const DESTROY: u32 = 8;
 const NC_DESTROY: u32 = 9;
 const MODELESS: u32 = 55;
+const DRAW_BUTTON: u32 = 56;
+const MODAL_DRAW: u32 = 57;
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -3520,9 +3611,13 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(0)
         }
-        (MAP_MESSAGE, 0) => member(cpu, obj, 12, &[], 1),
-        (MAP_MESSAGE, 1) => mapped_message(cpu, t, value),
-        (MAP_MESSAGE, 3) => Next::Done(0),
+        (MAP_MESSAGE | MODAL_DRAW, 0) => member(cpu, obj, 12, &[], 1),
+        (MAP_MESSAGE | MODAL_DRAW, 1) => mapped_message(cpu, t, value),
+        (MAP_MESSAGE | MODAL_DRAW, 3) => Next::Done(0),
+        (MAP_MESSAGE | MODAL_DRAW, 4) if value == 0 => unclaimed_draw(cpu, t),
+        (MAP_MESSAGE | MODAL_DRAW, 4 | 5) => Next::Done(1),
+        (DRAW_BUTTON, 0) => member(cpu, obj, 48, &[t.var(2)], 1),
+        (DRAW_BUTTON, 1) => Next::Done(1),
         (FACTORY, 0) => Next::call(obj, &[], 1),
         (ACQUIRE_DC, 0) if t.var(3) != 0 => Next::call(
             user32::address_of(cpu, "BeginPaint"),

@@ -1079,6 +1079,25 @@ pub fn depth_value(format: Format, z: f32) -> u32 {
     (z as f64 * steps as f64).round() as u32
 }
 
+/// `depth_value` of a `z` from 0 to 1 that is a number, as the depth
+/// test computes it for each pixel. `round` is a call into the C
+/// library on hosts without a rounding instruction; here the depth is
+/// rounded by adding a half and cutting off the fraction, which is the
+/// same: z times the steps is exact in double precision (24 bits of z
+/// times at most 24 of the steps), and so is that plus a half for
+/// every product of a half and above, while a product below a half
+/// stays below 1 when a half is added.
+#[inline]
+pub fn depth_value_unit(format: Format, z: f32) -> u32 {
+    debug_assert!((0.0..=1.0).contains(&z));
+    let steps = if format == Format::D16 {
+        0xFFFF
+    } else {
+        0xFF_FFFF
+    };
+    (z as f64 * steps as f64 + 0.5) as u32
+}
+
 /// What `CLEAR` writes to a pixel of a depth buffer of `format`, and
 /// the bits of the pixel it writes.
 fn depth_bits(format: Format, flags: u32, z: f32, stencil: u32) -> (u32, u32) {

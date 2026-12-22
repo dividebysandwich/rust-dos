@@ -13,6 +13,9 @@ mod browser;
 mod cheats;
 mod dialog;
 mod badge;
+mod disc_game;
+pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
+use disc_game::{DiscRow, DiscView};
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -403,6 +406,8 @@ pub(super) enum Pick {
     Manual,
     /// The folder a mounted drive's changes go to.
     OverlayPath,
+    /// The folder with a game's disc images, to make its profile from.
+    DiscFolder,
 }
 
 struct Status {
@@ -460,6 +465,8 @@ enum Target {
     PhoneRow(usize),
     /// A line of the almanac's list.
     AlmanacRow(usize),
+    /// A line of the profile made from a game's disc images.
+    DiscRow(DiscRow),
     /// A value of the popup list, and the rest of it.
     PopupRow(usize),
     Popup,
@@ -621,6 +628,11 @@ pub struct ConfigUi {
     /// The almanac's games and their settings, to fetch from or report to
     /// (almanac.rs).
     almanac: Option<AlmanacView>,
+    /// A game's profile being made from its disc images (disc_game.rs).
+    disc_game: Option<DiscView>,
+    /// Whether the host makes them (`Host::makes_disc_games`): the Games
+    /// page has a row for it.
+    disc_games: bool,
     /// The sound visualizer while it shows (sound_viz.rs).
     sound_viz: Option<sound_viz::SoundViz>,
     /// The front end's hotkeys, which the window's texts name: the
@@ -739,6 +751,8 @@ impl ConfigUi {
             phonebook: None,
             phone_catalog: phonebook::Catalog::default(),
             almanac: None,
+            disc_game: None,
+            disc_games: false,
             sound_viz: None,
             hotkeys: crate::hotkeys::HotkeySettings::default().table(),
             hotkeys_page: hotkeys_page::HotkeysPage::default(),
@@ -821,6 +835,7 @@ impl ConfigUi {
         self.poll_scenes(host);
         self.poll_phonebook();
         self.poll_almanac();
+        self.poll_disc_game(host);
     }
 
     /// Download the AWE32's ROM on a thread of its own, into rust-dos's
@@ -948,6 +963,7 @@ impl ConfigUi {
         self.scenes = None;
         self.phonebook = None;
         self.almanac = None;
+        self.disc_game = None;
         self.help = None;
         self.put_away_manual();
         self.manual = None;
