@@ -1,7 +1,9 @@
 {
   "args": {
     "installed": {
-      "prb.exe": "55a1b98a1824a493a6f8a645cdf26c46"
+      "prb.exe": "f02706af3d1f3fdf8dfd5e10f22c4985",
+      "exta.dll": "ff6b76b4f978062c1800591e6da6969a",
+      "extb.dll": "5f7ba159b620b90569e5a880fe7f3558"
     }
   }
 }
