@@ -39,10 +39,12 @@
 //!   patched, for the 32-bit code a DOS extender reads from the file
 //!   itself, such as Rebel Assault II's launcher under DOS/4GW. The file
 //!   on the disk isn't changed.
-//! - [`Kind::Win32ProgramAtLoad`]: a Win32 program by name and size whose
-//!   file is patched as the built-in Windows loads it, such as Test Drive
-//!   4's. Windows booted from a disk image loads its programs itself, and
-//!   they run as they are.
+//! - [`Kind::Win32ProgramAtLoad`]: a Win32 program, or a DLL that comes
+//!   with one, by name and size whose file is patched as the built-in
+//!   Windows loads it, such as Test Drive 4's. A DLL of that name that the
+//!   fix isn't for gets a line in the log (`library_misses`). Windows
+//!   booted from a disk image loads its programs itself, and they run as
+//!   they are.
 //! - [`Kind::Win32ProgramAfterDecrypt`]: a Win32 program by name and size
 //!   whose code a copy protection decrypts in memory after it starts, such
 //!   as Carmageddon II's under SafeDisc, so the file holds no code to
@@ -91,6 +93,7 @@
 //! runs it (`tests/program/game_fixes_tests.rs`,
 //! `tests/dos/exec_tests.rs` for a program skipped at EXEC,
 //! `tests/win32/win32_tests.rs` for a Win32 program,
+//! `tests/win32/win32_library_fix_tests.rs` for a DLL,
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
 //! and a line in CONFIGURATION.md's list of game fixes.
@@ -177,10 +180,11 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
-    /// A Win32 program whose file is patched as the built-in Windows
-    /// loads it: its file name, the file's size, and its code, by RVA.
-    /// Only a file of that size where every piece is as the game shipped
-    /// it is patched.
+    /// A Win32 program, or a DLL that comes with one, whose file is
+    /// patched as the built-in Windows loads it: its file name, the
+    /// file's size, and its code, by RVA. Only a file of that size where
+    /// every piece is as the game shipped it is patched. A DLL loaded as
+    /// data (LOAD_LIBRARY_AS_DATAFILE), whose code doesn't run, isn't.
     Win32ProgramAtLoad {
         program: &'static str,
         size: usize,
@@ -2600,10 +2604,10 @@ pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     }
 }
 
-/// The fix for the Win32 program file `bytes` that the built-in Windows
-/// loads from `path`, and the file as the fix patches it: `enabled` says
-/// whether a fix applies. None when no fix is for the program, or its
-/// file isn't as the game shipped it.
+/// The fix for the Win32 program or DLL file `bytes` that the built-in
+/// Windows loads from `path`, and the file as the fix patches it:
+/// `enabled` says whether a fix applies. None when no fix is for the file,
+/// or it isn't as the game shipped it.
 pub fn patch_win32(
     path: &str,
     bytes: &[u8],
@@ -2638,6 +2642,30 @@ pub fn patch_win32(
         }
         Some((fix, patched))
     })
+}
+
+/// The fixes that `enabled` lets through and that are for a DLL of this
+/// name, when none of them patches the DLL file `bytes` that the built-in
+/// Windows loads from `path`: it is another version of it. Unlike a
+/// program's (`listed_misses`), a DLL's misses are found without a
+/// `game_fixes` list, since a DLL's name says which game it is more often
+/// than one such as 3.EXE.
+pub fn library_misses(
+    path: &str,
+    bytes: &[u8],
+    enabled: impl Fn(&Fix) -> bool,
+) -> Vec<&'static Fix> {
+    let named = |fix: &&'static Fix| match fix.kind {
+        Kind::Win32ProgramAtLoad { program, .. } => {
+            enabled(fix) && is_program(path, program, None, &|_| false)
+        }
+        _ => false,
+    };
+    let fixes: Vec<_> = FIXES.iter().filter(named).collect();
+    if fixes.is_empty() || patch_win32(path, bytes, enabled).is_some() {
+        return Vec::new();
+    }
+    fixes
 }
 
 /// The fix of [`Kind::Win32ProgramAfterDecrypt`] for the Win32 program file

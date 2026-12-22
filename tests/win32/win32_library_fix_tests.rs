@@ -1,0 +1,173 @@
+//! Game fixes for the DLLs that come with a game
+//! (`game_fixes::Kind::Win32ProgramAtLoad`): the built-in Windows patches
+//! the DLL's file as it loads it, and leaves another version of the DLL
+//! as it is. Each test's program calls the function that its DLL exports
+//! and ends with what that returns.
+
+use iced_x86::code_asm::*;
+use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::game_fixes::{CodePatch, Kind, by_name};
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+const PROGRAM: u32 = 0x40_0000;
+const LIBRARY: u32 = 0x1000_0000;
+const TEXT: usize = 0x1000;
+
+/// The file name, size and code of the fix `name`.
+fn fix(name: &str) -> (&'static str, usize, &'static CodePatch) {
+    match by_name(name).unwrap().kind {
+        Kind::Win32ProgramAtLoad {
+            program,
+            size,
+            code,
+        } => (program, size, code),
+        _ => panic!("{name} patches a file as it loads"),
+    }
+}
+
+/// A DLL made of the pieces of the fix `name`, at their RVAs in a file of
+/// the size the fix wants, with the function `f`, which it exports, and
+/// `more`, the code around the pieces, by RVA.
+fn library(
+    name: &str,
+    f: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+    more: &[(usize, &[u8])],
+) -> Vec<u8> {
+    let (file_name, size, code) = fix(name);
+    let mut a = CodeAssembler::new(32).unwrap();
+    f(&mut a).unwrap();
+    let function = a.assemble(u64::from(LIBRARY) + TEXT as u64).unwrap();
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+        .map(|b| (b.at, b.bytes));
+    let pieces: Vec<(usize, &[u8])> = [(TEXT, function.as_slice())]
+        .into_iter()
+        .chain(more.iter().copied())
+        .chain(shipped)
+        .collect();
+    let end = pieces.iter().map(|(at, b)| at + b.len()).max().unwrap();
+    let mut text = vec![0u8; end - TEXT];
+    for (at, bytes) in pieces {
+        text[at - TEXT..][..bytes.len()].copy_from_slice(bytes);
+    }
+    let mut b = Builder::dll(LIBRARY, file_name);
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(rva as usize, TEXT);
+    b.export(Some("Probe"), 1, rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+    file
+}
+
+/// Run a program that calls the DLL `file`, named `name`, with
+/// `game_fixes` at `fixes`: its exit code, and the log's game fix lines.
+fn run(test: &str, name: &str, file: Vec<u8>, fixes: bool) -> (u8, Vec<String>) {
+    let mut b = Builder::exe(PROGRAM);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let iat = b.imports(&[(name, &[Imp::Name("Probe")])]).concat();
+    let rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(dword_ptr(u64::from(iat[0]))).unwrap();
+    a.ret().unwrap();
+    let code = a.assemble(u64::from(PROGRAM + rva)).unwrap();
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+
+    let dir = PathBuf::from("target/test_win32").join(test);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), b.build()).unwrap();
+    fs::write(dir.join(name), file).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+        if line.contains("[game fix]") {
+            sink.lock().unwrap().push(line.to_string());
+        }
+    }));
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let ended = (0..200).any(|_| {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded
+    });
+    assert!(ended, "T.EXE didn't end");
+    let lines = lines.lock().unwrap().clone();
+    (cpu.errorlevel, lines)
+}
+
+/// Where the first patch of `code` first changes a byte: the byte's RVA,
+/// what it was and what it becomes.
+fn first_change(code: &CodePatch) -> (usize, u8, u8) {
+    let (old, new) = &code.patches[0];
+    let i = (0..new.len()).find(|&i| old.bytes[i] != new[i]).unwrap();
+    (old.at + i, old.bytes[i], new[i])
+}
+
+/// A DLL with a fix's code that returns the first byte the fix changes.
+fn byte_library(name: &str) -> Vec<u8> {
+    let (at, ..) = first_change(fix(name).2);
+    let byte = |a: &mut CodeAssembler| {
+        a.movzx(eax, byte_ptr(u64::from(LIBRARY) + at as u64))?;
+        a.ret()
+    };
+    library(name, byte, &[])
+}
+
+// Any fix for a file that Windows loads will do here: its pieces in a DLL
+// of the file's name and size.
+const ANY: &str = "td4-intro-camera";
+
+#[test]
+fn a_dll_is_patched_as_it_loads() {
+    let (name, _, code) = fix(ANY);
+    let (_, old, new) = first_change(code);
+    let (got, lines) = run("library_fix_on", name, byte_library(ANY), true);
+    assert_eq!(got, new);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("patched as it loads"), "{lines:?}");
+    let (got, lines) = run("library_fix_off", name, byte_library(ANY), false);
+    assert_eq!((got, lines), (old, Vec::new()));
+}
+
+/// Another version of the DLL, one byte of a check or of the size away,
+/// runs as it is, and the log says so.
+#[test]
+fn another_version_of_a_dll_is_left_as_it_is() {
+    let (name, _, code) = fix(ANY);
+    let (_, old, _) = first_change(code);
+    let mut other = byte_library(ANY);
+    let check = &code.checks[0];
+    let headers = pe::Headers::parse(&other).unwrap();
+    let width = check.bytes.len() as u32;
+    let at = pe::file_offset(&headers, check.at as u32, width, other.len()).unwrap();
+    other[at] ^= 0xFF;
+    let mut longer = byte_library(ANY);
+    longer.push(0);
+    for (test, file) in [("library_other_code", other), ("library_longer", longer)] {
+        let (got, lines) = run(test, name, file, true);
+        assert_eq!(got, old, "{test}");
+        assert_eq!(lines.len(), 1, "{test}: {lines:?}");
+        assert!(lines[0].contains(ANY), "{lines:?}");
+        assert!(lines[0].contains("isn't the version"), "{lines:?}");
+    }
+}

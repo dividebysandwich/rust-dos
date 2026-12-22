@@ -4418,7 +4418,9 @@ Rust-DOS fails on an older one that lacks the fix, in place of running
 without it. When a program that a listed fix is for starts, by its file
 name, and the fix doesn't apply to it (another size or version of the
 file), the log has a `[game fix]` line that says so. A fix that patches
-a sound driver's code in memory names no program, and gets no such line.
+a DLL gives that line for another version of the DLL without a list too.
+A fix that patches a sound driver's code in memory names no program, and
+gets no such line.
 
 A fix for a program made for Windows 3.1 or Win32s often gives it a
 compatibility shim, a behaviour of that Windows that Windows 98 lacks,
@@ -4573,7 +4575,8 @@ To add a fix: an entry in `FIXES` in `src/game_fixes.rs` with a name of its
 own, the game, the reason, and how to recognise it; a test that runs it
 (`tests/program/game_fixes_tests.rs`, `tests/dos/exec_tests.rs` for a
 program skipped as it starts, `tests/win32/win32_tests.rs` for a Win32
-program, `tests/win32/win32_shims_tests.rs` for one given shims, or
+program, `tests/win32/win32_library_fix_tests.rs` for a DLL,
+`tests/win32/win32_shims_tests.rs` for one given shims, or
 `tests/win16/win16_version_tests.rs` for a Win16 program given them); and
 a row in the table above. Write it for the game's last patched version,
 with the last official patch installed (as the game shipped, if it had
