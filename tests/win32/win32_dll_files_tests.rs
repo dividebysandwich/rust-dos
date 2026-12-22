@@ -3825,13 +3825,13 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
             // returns FALSE. One that stays has the flag 10h and -1 as its
             // result (fixtures/probe-mfc42-exchange).
             resolve(a, 2645)?;
-            a.mov(dword_ptr(esi + 308), eax)?;
+            a.mov(dword_ptr(esi + 312), eax)?;
             for (ends, flags, result) in [(true, 0, 7), (false, 0x10, -1)] {
                 let mut ready = a.create_label();
                 a.call(ready)?;
                 if ends {
                     a.push(7)?;
-                    a.call(dword_ptr(ecx + 308))?;
+                    a.call(dword_ptr(ecx + 312))?;
                 }
                 a.mov(eax, 1)?;
                 a.ret()?;
