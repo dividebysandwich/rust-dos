@@ -25031,7 +25031,10 @@ fn a_sorted_owner_drawn_list_asks_its_owner_in_the_order_of_windows_98() {
         let make = |a: &mut CodeAssembler, style: i32| {
             push_args(a, &[0, 0, 0])?;
             a.push(esi)?;
-            push_args(a, &[0, l.at(0x20) as i32, 0, WS_CHILD | style, 0, 0, 50, 50])?;
+            push_args(
+                a,
+                &[0, l.at(0x20) as i32, 0, WS_CHILD | style, 0, 0, 50, 50],
+            )?;
             a.call(f("CreateWindowExA"))?;
             a.mov(edi, eax)
         };

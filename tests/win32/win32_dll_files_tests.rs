@@ -3680,11 +3680,7 @@ fn mfc42_check_list_box_keeps_checks_beside_the_items_data() {
         resolve(a, 4225)?;
         a.mov(dword_ptr(l.at(0x3F0)), eax)?;
         a.mov(dword_ptr(list), table as i32)?;
-        method(
-            a,
-            2152,
-            &[0, l.at(10), 0, STYLE, 0, 0, 100, 100, 0, 0, 0],
-        )?;
+        method(a, 2152, &[0, l.at(10), 0, STYLE, 0, 0, 100, 100, 0, 0, 0])?;
         a.cmp(eax, 1)?;
         check(a, false, 0)?;
         send(a, LB_ADDSTRING, 0, l.at(18))?;
