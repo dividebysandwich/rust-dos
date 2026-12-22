@@ -75,6 +75,7 @@ impl Uop {
             | Uop::RepEnd { .. }
             | Uop::FpuGuard { .. }
             | Uop::FBailPrecise { .. }
+            | Uop::FCom { .. }
             | Uop::SimdGuard { .. }
             | Uop::BailMisaligned { .. }
             | Uop::BailUnlessStorable { .. }
