@@ -686,8 +686,16 @@ fn give_back(cpu: &mut Cpu, obj: u32, window: u32) {
 fn close_dialog(cpu: &mut Cpu, t: &Task) -> Next {
     let window = hwnd(cpu, t.var(1));
     set_last_error(cpu, 0);
+    // DoModal answers m_nModalResult. EndDialog sets it while the dialog's
+    // loop runs or is to come, and EndModalLoop always
+    // (fixtures/probe-mfc42-window-slots).
+    let result = if is_modal(cpu, t.var(1)) {
+        get(cpu, t.var(1).wrapping_add(48))
+    } else {
+        t.var(2)
+    };
     let target = user32::address_of(cpu, "EndDialog");
-    Next::call(target, &[window, t.var(2)], 2)
+    Next::call(target, &[window, result], 2)
 }
 
 /// CWnd::OnParentNotify(message, child).

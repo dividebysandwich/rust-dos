@@ -3820,6 +3820,30 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
             a.call(eax)?;
             a.cmp(eax, 73)?;
             a.jne(failed)?;
+            // Of two calls of CDialog::EndDialog before the dialog's loop,
+            // the first gives the result, as on Windows 98 SE
+            // (fixtures/probe-mfc42-window-slots).
+            resolve(a, 2645)?;
+            a.mov(dword_ptr(esi + 312), eax)?;
+            let mut ready = a.create_label();
+            a.call(ready)?;
+            a.push(esi)?;
+            a.mov(esi, ecx)?;
+            for result in [7, 9] {
+                a.push(result)?;
+                a.mov(ecx, esi)?;
+                a.call(dword_ptr(esi + 312))?;
+            }
+            a.pop(esi)?;
+            a.xor(eax, eax)?;
+            a.ret()?;
+            a.set_label(&mut ready)?;
+            a.pop(dword_ptr(esi + 96 + 49 * 4))?;
+            resolve(a, 2514)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.cmp(eax, 7)?;
+            a.jne(failed)?;
 
             // Create destroys a dialog that its OnInitDialog ends, and
             // returns FALSE. One that stays has the flag 10h and -1 as its
@@ -3867,6 +3891,95 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
         },
     );
     assert_eq!(run("mfc42_dynlink", None, &[("RES.DLL", &dll)], exe), 39);
+}
+
+/// CDialog::OnInitDialog adds the strings of the dialog's resource of type
+/// 240 to its combo box and list box, before the program's part of
+/// OnInitDialog goes on (fixtures/probe-mfc42-dialog-init).
+#[test]
+fn mfc42_on_init_dialog_fills_lists_from_the_dialogs_resource() {
+    const CB_GETCOUNT: u32 = 0x146;
+    const LB_GETCOUNT: u32 = 0x18B;
+    const TABLE: i32 = 96;
+    const METHODS: i32 = TABLE + 54 * 4;
+    let words = |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+    // A popup with a drop-down list, 10, and a list box, 11.
+    let mut dialog = words(&[0, 0x8000, 0, 0, 2, 0, 0, 80, 60, 0, 0, 0]);
+    for (style, id, class) in [(3, 10, 0x85), (0, 11, 0x83)] {
+        dialog.extend(words(&[style, 0x4000, 0, 0, 0, 0, 40, 40, id]));
+        dialog.extend(words(&[0xFFFF, class, 0, 0, 0]));
+    }
+    // The 16-bit CB_ADDSTRING, LB_ADDSTRING and a message that isn't sent.
+    let mut data = Vec::new();
+    for (id, message) in [(10, 0x403), (10, 0x143), (11, 0x401), (11, 0xC)] {
+        data.extend(words(&[id, message, 3, 0]));
+        data.extend(b"ab\0");
+    }
+    data.extend([0, 0]);
+    let mut b = Builder::exe(BASE);
+    b.resource(5, 101, 0x409, &dialog);
+    b.resource(240, 101, 0x409, &data);
+    let kernel32: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
+    let user32: &[&str] = &["SendDlgItemMessageA", "EndDialog"];
+    let imports = [("KERNEL32.DLL", kernel32), ("USER32.DLL", user32)];
+    let exe = program_on(b, &imports, b"MFC42.DLL\0", |a, l| {
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+            a.push(ordinal)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))
+        };
+        a.sub(esp, 400)?;
+        a.mov(esi, esp)?;
+        resolve(a, 324)?;
+        a.mov(ecx, esi)?;
+        a.push(0)?;
+        a.push(101)?;
+        a.call(eax)?;
+        a.mov(edx, dword_ptr(esi))?;
+        for offset in (0..54 * 4).step_by(4) {
+            a.mov(eax, dword_ptr(edx + offset))?;
+            a.mov(dword_ptr(esi + TABLE + offset), eax)?;
+        }
+        a.lea(eax, ptr(esi + TABLE))?;
+        a.mov(dword_ptr(esi), eax)?;
+        resolve(a, 4710)?;
+        a.mov(dword_ptr(esi + METHODS), eax)?;
+        // The result is what OnInitDialog returned, and the lists' counts.
+        let mut ready = a.create_label();
+        a.call(ready)?;
+        a.push(esi)?;
+        a.push(ebx)?;
+        a.mov(esi, ecx)?;
+        a.call(dword_ptr(esi + METHODS))?;
+        a.mov(ebx, eax)?;
+        for (id, message) in [(10, CB_GETCOUNT), (11, LB_GETCOUNT)] {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(message as i32)?;
+            a.push(id)?;
+            a.push(dword_ptr(esi + 32))?;
+            a.call(l.import("SendDlgItemMessageA"))?;
+            a.shl(ebx, 2)?;
+            a.add(ebx, eax)?;
+        }
+        a.push(ebx)?;
+        a.push(dword_ptr(esi + 32))?;
+        a.call(l.import("EndDialog"))?;
+        a.pop(ebx)?;
+        a.pop(esi)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut ready)?;
+        a.pop(dword_ptr(esi + TABLE + 49 * 4))?;
+        resolve(a, 2514)?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import("ExitProcess"))
+    });
+    assert_eq!(run("mfc42_dialog_init", None, &[], exe), 25);
 }
 
 /// CreateEx gives the object its window before the first message:
@@ -3973,6 +4086,228 @@ fn mfc42_creation_attaches_the_window_and_replaces_the_former_procedure() {
         },
     );
     assert_eq!(run("mfc42_creation", None, &[], exe), 41);
+}
+
+/// Run gives IsIdleMessage each message that it pumped, and calls OnIdle
+/// again, from 0, only after one for which it returns TRUE
+/// (fixtures/probe-mfc42-application).
+#[test]
+fn mfc42_run_asks_which_messages_bring_idle_work() {
+    const TABLE: i32 = 512;
+    // The messages judged, the calls of OnIdle, and the sum of its counts.
+    const JUDGED: i32 = 1000;
+    const IDLE: i32 = JUDGED + 4;
+    const COUNTS: i32 = JUDGED + 8;
+    const WM_USER: u32 = 0x400;
+    let kernel32: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "GetCurrentThreadId",
+        "ExitProcess",
+    ];
+    let user32: &[&str] = &["PostThreadMessageA", "PostQuitMessage", "SetTimer"];
+    let imports = [("KERNEL32.DLL", kernel32), ("USER32.DLL", user32)];
+    let exe = program(&imports, b"MFC42.DLL\0", |a, l| {
+        let post = |a: &mut CodeAssembler, message: u32| {
+            a.push(0)?;
+            a.push(0)?;
+            a.push((WM_USER + message) as i32)?;
+            a.call(l.import("GetCurrentThreadId"))?;
+            a.push(eax)?;
+            a.call(l.import("PostThreadMessageA"))
+        };
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+            a.push(ordinal)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))
+        };
+        for _ in 0..=COUNTS / 4 {
+            a.push(0)?;
+        }
+        a.mov(esi, esp)?;
+        a.xor(ebx, ebx)?;
+        resolve(a, 561)?;
+        a.push(0)?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.mov(edx, dword_ptr(esi))?;
+        for offset in (0..41 * 4).step_by(4) {
+            a.mov(eax, dword_ptr(edx + offset))?;
+            a.mov(dword_ptr(esi + TABLE + offset), eax)?;
+        }
+        a.lea(eax, ptr(esi + TABLE))?;
+        a.mov(dword_ptr(esi), eax)?;
+        // Run ends at once in a program without a main window. The object
+        // is never used.
+        a.mov(dword_ptr(esi + 32), esi)?;
+        // InitInstance. CALL leaves each override's address on top.
+        let mut after = a.create_label();
+        a.call(after)?;
+        post(a, 0)?;
+        post(a, 1)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(esi + TABLE + 22 * 4))?;
+        // OnIdle: the first call asks for another. The second one sends
+        // a message, after which nothing waits until a timer's. The third
+        // one, after that, ends the loop.
+        let mut after = a.create_label();
+        let (mut again, mut third) = (a.create_label(), a.create_label());
+        a.call(after)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.add(dword_ptr(ecx + COUNTS), eax)?;
+        a.inc(dword_ptr(ecx + IDLE))?;
+        a.cmp(dword_ptr(ecx + IDLE), 2)?;
+        a.jb(again)?;
+        a.ja(third)?;
+        post(a, 2)?;
+        call(a, l.import("SetTimer"), &[0, 0, 200, 0])?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut third)?;
+        call(a, l.import("PostQuitMessage"), &[0])?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut again)?;
+        a.mov(eax, 1)?;
+        a.ret_1(4)?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(esi + TABLE + 26 * 4))?;
+        // IsIdleMessage: the third message brings no idle work.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.inc(dword_ptr(ecx + JUDGED))?;
+        a.mov(edx, dword_ptr(esp + 4))?;
+        a.xor(eax, eax)?;
+        a.cmp(dword_ptr(edx + 4), WM_USER as i32 + 2)?;
+        a.setne(al)?;
+        a.ret_1(4)?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(esi + TABLE + 27 * 4))?;
+        resolve(a, 1576)?;
+        a.push(1)?;
+        a.push(l.at(9) as i32)?;
+        a.push(0)?;
+        a.push(BASE as i32)?;
+        a.call(eax)?;
+        for (bit, (field, expected)) in [(JUDGED, 4), (IDLE, 3), (COUNTS, 1)]
+            .into_iter()
+            .enumerate()
+        {
+            a.cmp(dword_ptr(esi + field), expected)?;
+            check(a, false, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    });
+    assert_eq!(run("mfc42_idle", None, &[], exe), 7);
+}
+
+/// A check list box keeps each item's check beside the program's own data,
+/// and a click on the check changes it unless the item is disabled
+/// (fixtures/probe-mfc42-check-list).
+#[test]
+fn mfc42_check_list_box_keeps_checks_beside_the_items_data() {
+    const LB_ADDSTRING: u32 = 0x180;
+    const LB_GETITEMDATA: u32 = 0x199;
+    const LB_SETITEMDATA: u32 = 0x19A;
+    const WM_LBUTTONDOWN: u32 = 0x201;
+    // LBS_OWNERDRAWFIXED and LBS_HASSTRINGS on a popup.
+    const STYLE: u32 = 0x9000_0050;
+    let mut data = b"MFC42.DLL\0LISTBOX\0Item\0".to_vec();
+    data.resize(0x400, 0);
+    let imports: [(&str, &[&str]); 2] = [
+        (
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        ),
+        ("USER32.DLL", &["SendMessageA"]),
+    ];
+    let exe = program(&imports, &data, |a, l| {
+        let (list, table) = (l.at(0x100), l.at(0x200));
+        let resolve = |a: &mut CodeAssembler, ordinal: u32| {
+            a.push(ordinal as i32)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))
+        };
+        let method = |a: &mut CodeAssembler, ordinal: u32, args: &[u32]| {
+            resolve(a, ordinal)?;
+            for &arg in args.iter().rev() {
+                a.push(arg as i32)?;
+            }
+            a.mov(ecx, list as i32)?;
+            a.call(eax)
+        };
+        let send = |a: &mut CodeAssembler, message: u32, wp: u32, lp: u32| {
+            for arg in [lp, wp, message] {
+                a.push(arg as i32)?;
+            }
+            a.push(dword_ptr(list + 32))?;
+            a.call(l.import("SendMessageA"))
+        };
+        a.xor(ebx, ebx)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        method(a, 567, &[])?;
+        // The class's own table: CWnd's 48 words, then CListBox's and
+        // CCheckListBox's.
+        a.mov(edx, dword_ptr(list))?;
+        for offset in (0..48 * 4).step_by(4) {
+            a.mov(eax, dword_ptr(edx + offset))?;
+            a.mov(dword_ptr(table + offset), eax)?;
+        }
+        for (slot, ordinal) in [(44, 4397), (48, 2576), (49, 4217), (54, 4644)] {
+            resolve(a, ordinal)?;
+            a.mov(dword_ptr(table + slot * 4), eax)?;
+        }
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(eax, dword_ptr(l.at(0x3F0)))?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(table + 12 * 4))?;
+        resolve(a, 4225)?;
+        a.mov(dword_ptr(l.at(0x3F0)), eax)?;
+        a.mov(dword_ptr(list), table as i32)?;
+        method(a, 2152, &[0, l.at(10), 0, STYLE, 0, 0, 100, 100, 0, 0, 0])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 0)?;
+        send(a, LB_ADDSTRING, 0, l.at(18))?;
+        send(a, LB_SETITEMDATA, 0, 1234)?;
+        method(a, 5890, &[0, 1])?;
+        send(a, LB_GETITEMDATA, 0, 0)?;
+        a.cmp(eax, 1234)?;
+        check(a, false, 1)?;
+        method(a, 2937, &[0])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 2)?;
+        method(a, 4060, &[0])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 3)?;
+        // On the check, 13 pixels wide, and beside it.
+        send(a, WM_LBUTTONDOWN, 1, 5 << 16 | 12)?;
+        method(a, 2937, &[0])?;
+        a.test(eax, eax)?;
+        check(a, false, 4)?;
+        send(a, WM_LBUTTONDOWN, 1, 5 << 16 | 13)?;
+        method(a, 2937, &[0])?;
+        a.test(eax, eax)?;
+        check(a, false, 5)?;
+        method(a, 2615, &[0, 0])?;
+        method(a, 4060, &[0])?;
+        a.test(eax, eax)?;
+        check(a, false, 6)?;
+        send(a, WM_LBUTTONDOWN, 1, 5 << 16 | 5)?;
+        method(a, 2937, &[0])?;
+        a.test(eax, eax)?;
+        check(a, false, 7)?;
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    });
+    assert_eq!(run("mfc42_check_list", None, &[], exe), 255);
 }
 
 /// CObArray initializes an empty collection over nonzero storage.
@@ -4390,6 +4725,15 @@ fn mfc42_win_main_supplies_the_missing_application_name() {
                 a.jz(end)?;
                 a.cmp(word_ptr(edx), i32::from(initial))?;
                 check(a, false, 2)?;
+                // The program's name, its help file and its profile
+                // (fixtures/probe-mfc42-application).
+                for (bit, field, text) in [(4, 140, *b"T\0"), (5, 144, *b"C:"), (6, 148, *b"T.")] {
+                    a.mov(edx, dword_ptr(esi + field))?;
+                    a.test(edx, edx)?;
+                    a.jz(end)?;
+                    a.cmp(word_ptr(edx), i32::from(u16::from_le_bytes(text)))?;
+                    check(a, false, bit)?;
+                }
                 a.set_label(&mut end)?;
                 resolve(a, 815)?;
                 a.mov(ecx, esi)?;
@@ -4400,7 +4744,7 @@ fn mfc42_win_main_supplies_the_missing_application_name() {
                 a.call(l.import("ExitProcess"))
             },
         );
-        assert_eq!(run("mfc42_name", None, &[], exe), 15, "name={name}");
+        assert_eq!(run("mfc42_name", None, &[], exe), 127, "name={name}");
     }
 }
 

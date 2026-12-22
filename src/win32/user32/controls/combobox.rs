@@ -1046,6 +1046,13 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         CB_DELETESTRING => forward(cpu, &mut c, LB_DELETESTRING, wp, 0),
+        // The owner says which item it is, and there is no text to show in
+        // an edit control.
+        CB_SELECTSTRING if c.c.style & CBS_SORT != 0 && !listbox::with_strings(cpu, list) => {
+            let r = c.c.text_rect;
+            c.invalidate(cpu, Some(r));
+            forward(cpu, &mut c, LB_SELECTSTRING, wp, lp)
+        }
         CB_SELECTSTRING => {
             let index = listbox::select_string_result(cpu, list, wp as i32, lp);
             c.out.send(cpu, list, LB_SELECTSTRING, wp, lp);

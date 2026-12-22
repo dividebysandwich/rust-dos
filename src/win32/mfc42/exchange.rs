@@ -264,6 +264,11 @@ pub(super) fn refuse_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             exceptions::app_box(cpu, &[block, t.var(KIND), id], 1)
         }
         0 | 1 => {
+            if t.step == 1 {
+                // The box leaves none. Fail alone keeps the program's
+                // (fixtures/probe-mfc42-commands).
+                set_last_error(cpu, 0);
+            }
             let block = t.var(BLOCK);
             if block != 0 {
                 msvcrt::heap_free(cpu, block);
@@ -338,7 +343,6 @@ fn unwind(cpu: &mut Cpu, dx: u32) -> Next {
         cpu.set_esi(t.var(4));
         cpu.set_edi(t.var(5));
         cpu.set_ebp(t.var(6));
-        set_last_error(cpu, 0);
         call::unwound_to(cpu, t.resume.1);
         // Where the stack was when DoDataExchange was called.
         cpu.set_esp(t.scratch);
