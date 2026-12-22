@@ -24,6 +24,8 @@ mod codemem;
 mod flags;
 #[cfg(dynrec)]
 mod fpu;
+#[cfg(all(dynrec, target_arch = "x86_64"))]
+mod group;
 #[cfg(dynrec)]
 mod helpers;
 #[cfg(dynrec)]

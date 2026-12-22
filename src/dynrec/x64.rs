@@ -1496,6 +1496,11 @@ enum Slow {
     /// holds), its handle is its physical address with `DEV_BIT`, else it
     /// takes `jit_memref` too.
     MemRef { at: DynamicLabel, dev: DynamicLabel, back: DynamicLabel, t: T, desc: u32, fail: DynamicLabel, addr: u8, thunk: Thunk },
+    /// An operand of a group (`group::Plan`) that looks its page up by
+    /// itself: the first where the group's bytes aren't in one page that
+    /// the TLB holds (`clear`: the group's mark, which goes), or a later
+    /// one where the mark isn't set. Its linear address is in `addr`.
+    Lookup { at: DynamicLabel, back: DynamicLabel, dev: DynamicLabel, addr: u8, size: u8, write: bool, clear: Option<i32> },
     Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8 },
     /// Where a memory reference's slow paths come back to before a load or
     /// store that takes its handle as RAM's (`Gen::ram_back`): to `slow`
@@ -1645,6 +1650,10 @@ struct Gen<'a> {
     /// The offsets temporaries hold where the operations before made
     /// them constants (`Uop::Const`, or `Uop::Ea` of a displacement).
     known: [Option<u32>; 8],
+    /// The memory operands that share a page lookup, and the role in that
+    /// of the operation being translated.
+    groups: super::group::Plan,
+    role: Option<super::group::Role>,
     /// The instruction being translated.
     ix: usize,
     /// The flags live after each operation (`flags::plan`), and after the
@@ -1740,7 +1749,15 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let (tail, deadline, revalidate, body) =
         (ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label());
     let (limit, fail_tail) = (ops.new_dynamic_label(), ops.new_dynamic_label());
-    let plan = super::flags::plan(items, &data.targets());
+    let targets = data.targets();
+    let plan = super::flags::plan(items, &targets);
+    // (Only operands looked up in the TLB, see `Gen::memref`.)
+    let looks_up = super::ENV_PAGING | super::ENV_A20;
+    let groups = if env.bits & looks_up == looks_up {
+        super::group::plan(items, &targets, uop_gprs)
+    } else {
+        super::group::Plan::default()
+    };
     let mut g = Gen {
         ops,
         data,
@@ -1765,6 +1782,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         return_miss: None,
         rep_top: None,
         known: [None; 8],
+        groups,
+        role: None,
         ix: 0,
         live: plan.live,
         live_after: 0,
@@ -1856,6 +1875,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     let uop = &uops[k];
                     g.live_after = g.live[ix][k];
                     g.record_now = g.record[ix][k];
+                    g.role = g.groups.role(ix, k);
                     if !matches!(*uop, Uop::Load { m, .. } | Uop::Store { m, .. } if g.ram_back.is_some_and(|(t, _)| t == m)) {
                         g.settle_ram();
                     }
@@ -2243,6 +2263,14 @@ impl Gen<'_> {
                         ; ja =>slow
                         ; jmp =>ram
                     );
+                }
+                Slow::Lookup { at, back, dev, addr, size, write, clear } => {
+                    dynasm!(self.ops ; .arch x64 ; =>at);
+                    if let Some(mark) = clear {
+                        dynasm!(self.ops ; .arch x64 ; mov BYTE [r12 + mark], 0);
+                    }
+                    self.lookup(addr, (0, size as i32 - 1), write, dev, None);
+                    dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::Load { at, back, dst, m, size } => {
                     dynasm!(self.ops
@@ -4900,22 +4928,33 @@ impl Gen<'_> {
             // must be the last byte's page: an operand in two pages misses,
             // as the entry can't hold the next page, and so does a page that
             // isn't plain RAM. The entry's delta takes the address to RAM.
-            let jit_tag = (if write { layout::TLB_JIT_WRITE } else { layout::TLB_JIT_READ }) as i32;
-            if size > 1 {
-                dynasm!(self.ops ; .arch x64 ; lea ecx, [Rq(addr) + last]);
-            } else {
-                dynasm!(self.ops ; .arch x64 ; mov ecx, Rd(addr));
+            // Operands of a group share the first's lookup (`group::Plan`).
+            use super::group::Role;
+            match self.role {
+                None => self.lookup(addr, (0, last), write, dev, None),
+                Some(Role::First { slot, lo, hi }) => {
+                    let (single, found) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+                    let mark = CTX_MARKS + slot as i32;
+                    self.lookup(addr, (lo, hi - 1), write, single, Some(CTX_DELTAS + slot as i32 * 4));
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; mov BYTE [r12 + mark], 1
+                        ; =>found
+                    );
+                    self.slow.push(Slow::Lookup { at: single, back: found, dev, addr, size, write, clear: Some(mark) });
+                }
+                Some(Role::Later { slot }) => {
+                    let (single, found) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; cmp BYTE [r12 + CTX_MARKS + slot as i32], 0
+                        ; je =>single
+                        ; add Rd(addr), DWORD [r12 + CTX_DELTAS + slot as i32 * 4]
+                        ; =>found
+                    );
+                    self.slow.push(Slow::Lookup { at: single, back: found, dev, addr, size, write, clear: None });
+                }
             }
-            dynasm!(self.ops
-                ; .arch x64
-                ; and ecx, !0xFFF
-                ; mov edx, Rd(addr)
-                ; shr edx, 12 - TLB_ENTRY_SHIFT
-                ; and edx, ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as i32
-                ; cmp ecx, DWORD [rbx + rdx + TLB + entry + jit_tag]
-                ; jne =>dev
-                ; add Rd(addr), DWORD [rbx + rdx + TLB + entry + layout::TLB_JIT_DELTA as i32]
-            );
             if addr != t_ {
                 dynasm!(self.ops ; .arch x64 ; mov Rd(t_), eax);
             }
@@ -5001,6 +5040,46 @@ impl Gen<'_> {
         let desc = memref_desc(seg, size, write, slot);
         let fail = self.fail();
         self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk: Thunk::Dev });
+    }
+
+    /// Take linear address `addr` (a register) to RAM through the TLB, for
+    /// bytes from `lo` to `last` past it, or go to `miss` with it unchanged
+    /// where they aren't in one page of plain RAM that the TLB holds for
+    /// this privilege level. With `keep`, what it added goes there in the
+    /// context too.
+    fn lookup(&mut self, addr: u8, (lo, last): (i32, i32), write: bool, miss: DynamicLabel, keep: Option<i32>) {
+        let jit_tag = (if write { layout::TLB_JIT_WRITE } else { layout::TLB_JIT_READ }) as i32;
+        let user = self.env.bits & super::ENV_USER != 0;
+        let entry = if user { layout::TLB_SET as i32 * TLB_ENTRY } else { 0 };
+        if last != 0 {
+            dynasm!(self.ops ; .arch x64 ; lea ecx, [Rq(addr) + last]);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; mov ecx, Rd(addr));
+        }
+        dynasm!(self.ops ; .arch x64 ; and ecx, !0xFFF);
+        if lo != 0 {
+            dynasm!(self.ops ; .arch x64 ; lea edx, [Rq(addr) + lo]);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; mov edx, Rd(addr));
+        }
+        dynasm!(self.ops
+            ; .arch x64
+            ; shr edx, 12 - TLB_ENTRY_SHIFT
+            ; and edx, ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as i32
+            ; cmp ecx, DWORD [rbx + rdx + TLB + entry + jit_tag]
+            ; jne =>miss
+        );
+        let delta = entry + layout::TLB_JIT_DELTA as i32;
+        if let Some(keep) = keep {
+            dynasm!(self.ops
+                ; .arch x64
+                ; mov edx, DWORD [rbx + rdx + TLB + delta]
+                ; add Rd(addr), edx
+                ; mov DWORD [r12 + keep], edx
+            );
+        } else {
+            dynasm!(self.ops ; .arch x64 ; add Rd(addr), DWORD [rbx + rdx + TLB + delta]);
+        }
     }
 
     /// Where a memory reference's slow paths come back to, if it is still
