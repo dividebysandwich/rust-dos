@@ -44,6 +44,11 @@ static void make(HWND top, DWORD kind, DWORD first) {
 static WNDPROC old;
 static int logging;
 
+/* Messages until a click counts as endless: the probe says so and ends. */
+static int left;
+/* A button that says it isn't a radio button. */
+static HWND denies;
+
 /* The messages of a click, in the order the windows get them. */
 static LRESULT CALLBACK button_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   char s[80];
@@ -55,7 +60,12 @@ static LRESULT CALLBACK button_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                                  : "WM_GETDLGCODE",
               (int)w);
     line(s);
+    if (left && --left == 0) {
+      line("still going round\r\ndone\r\n");
+      ExitProcess(0);
+    }
   }
+  if (h == denies && m == WM_GETDLGCODE) return DLGC_WANTARROWS;
   return CallWindowProcA(old, h, m, w, l);
 }
 
@@ -119,6 +129,30 @@ static void mixed(HWND top) {
   show("BM_CLICK on 105");
 }
 
+/* Clicks that the parts above leave open. The last may never end. */
+static void odd(HWND top) {
+  int i;
+  make(top, BS_AUTORADIOBUTTON, 0);
+  for (i = 0; i < 6; i++)
+    old = (WNDPROC)SetWindowLongA(b[i], GWL_WNDPROC, (LONG)button_proc);
+  SendMessageA(b[0], BM_SETCHECK, 1, 0);
+  denies = b[2];
+  line("BM_CLICK on 103, whose WM_GETDLGCODE gives 1:\r\n");
+  logging = 1;
+  SendMessageA(b[2], BM_CLICK, 0, 0);
+  logging = 0;
+  show("after it");
+  denies = 0;
+  SendMessageA(b[0], BM_SETCHECK, 1, 0);
+  EnableWindow(b[2], FALSE);
+  line("BM_CLICK on 103, disabled:\r\n");
+  logging = 1;
+  left = 40;
+  SendMessageA(b[2], BM_CLICK, 0, 0);
+  logging = 0;
+  show("after it");
+}
+
 static void steps(HWND top) {
   show("new");
   CheckRadioButton(top, 101, 102, 102);
@@ -150,6 +184,8 @@ static void steps(HWND top) {
 }
 
 static BOOL CALLBACK dialog(HWND d, UINT m, WPARAM w, LPARAM l) {
+  int i;
+  if (m == WM_COMMAND && logging) top_proc(d, m, w, l);
   if (m == WM_INITDIALOG) {
     make(d, BS_AUTORADIOBUTTON, 0);
     line("== WM_INITDIALOG, automatic\r\n");
@@ -160,6 +196,9 @@ static BOOL CALLBACK dialog(HWND d, UINT m, WPARAM w, LPARAM l) {
   if (m == WM_APP) {
     line("== dialog on the screen, automatic\r\n");
     steps(d);
+    order(d);
+    for (i = 0; i < 6; i++) DestroyWindow(b[i]);
+    odd(d);
     EndDialog(d, 0);
     return TRUE;
   }
@@ -172,7 +211,10 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE p, LPSTR c, int s) {
   HWND top;
   DLGTEMPLATE *d = (DLGTEMPLATE *)t;
   int i;
+  char v[40];
   DeleteFileA("C:\\RADIO.TXT");
+  wsprintfA(v, "GetVersion %08X\r\n", GetVersion());
+  line(v);
   k.lpfnWndProc = top_proc;
   k.hInstance = self;
   k.lpszClassName = "RadioProbe";

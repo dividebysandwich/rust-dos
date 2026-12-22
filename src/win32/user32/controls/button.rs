@@ -369,6 +369,8 @@ const STEP_PAINT: u16 = 20;
 /// The variables of the button's own after the painting ones.
 const V_A: usize = P_OWN;
 const V_B: usize = P_OWN + 1;
+/// The first window after a clicked radio button in its group.
+const V_FIRST: usize = P_OWN + 2;
 
 fn state_of(w: &window::Window) -> u32 {
     if w.extra.len() >= 2 {
@@ -750,7 +752,13 @@ fn up_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 false => 0,
             };
-            if next == 0 || next == hwnd || next == at || count > MAX_GROUP {
+            if count == 1 {
+                t.set(V_FIRST, next);
+            }
+            // A button that is disabled or hidden isn't in the walk, which
+            // then comes back to the first window after it.
+            let round = count > 1 && next == t.var(V_FIRST);
+            if next == 0 || next == hwnd || round || count > MAX_GROUP {
                 return Next::call(0, &[], 3);
             }
             t.set(V_A, next);

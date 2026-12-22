@@ -5,7 +5,7 @@ one run without `WS_GROUP`, and sets each pair with `CheckRadioButton`.
 `radio.c` makes six buttons in such a run, in a window and in a dialog
 box, and writes each button's `BM_GETCHECK` after `CheckRadioButton`,
 `CheckDlgButton`, `BM_SETCHECK` and `BM_CLICK`. A `+` marks a button
-that has `WS_TABSTOP`. For three clicks it also writes the messages that
+that has `WS_TABSTOP`. For some clicks it also writes the messages that
 the buttons and the parent get.
 
 `results-win98se-86box.txt` is its output on Windows 98 SE in 86Box 6.0
@@ -14,6 +14,11 @@ the buttons and the parent get.
 ```sh
 i686-w64-mingw32-gcc-win32 -O1 -mwindows -Wall -o radio.exe radio.c
 ```
+
+and run with `tools/guest_probe.py --kind windows`, with `--put` for the
+program, `--run` and `--log 'C:\RADIO.TXT'`. The first line of the log is
+`GetVersion`'s result. The clicks with messages were made in the plain
+window without `WS_GROUP` and in the dialog box on the screen.
 
 ## Results
 
@@ -36,4 +41,11 @@ i686-w64-mingw32-gcc-win32 -O1 -mwindows -Wall -o radio.exe radio.c
 - A radio button has `WS_TABSTOP` while it is checked, whichever way that
   came about.
 - `WS_GROUP` on the first button of the run, a dialog box in place of a
-  window, and a call from `WM_INITDIALOG` change none of this.
+  window, and a call from `WM_INITDIALOG` give the same checks for the
+  first part of the calls.
+- A clicked button that answers `WM_GETDLGCODE` without
+  `DLGC_RADIOBUTTON` gets no `BM_SETCHECK`, while the others lose their
+  check.
+- A click on a disabled button goes round the group without an end, as
+  the walk never comes back to it. The probe stops itself there after 40
+  messages. rust-dos goes round once and sends `WM_COMMAND`.
