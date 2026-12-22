@@ -214,6 +214,7 @@ pub struct Card {
     tmus: [Option<(usize, [f32; 2])>; 2],
     fog_z: bool,
     fog_w: bool,
+    affine: bool,
     specular: Specular,
     centre: f32,
 }
@@ -234,6 +235,19 @@ enum Specular {
         source: u32,
         equal: bool,
     },
+}
+
+/// The one-stage affine draws measured on Voodoo3. Both the
+/// modulate and decal cases take the texture from argument 1.
+/// A texture in an unused argument must not change the viewport cut.
+pub(crate) fn affine_texture(d: &Device) -> bool {
+    d.textures.first().is_some_and(|&texture| texture != 0)
+        && d.stage(1, TSS_COLOROP) == TOP_DISABLE
+        && d.stage(0, TSS_TEXTURETRANSFORMFLAGS) == 0
+        && matches!(d.stage(0, TSS_COLOROP), TOP_SELECTARG1 | TOP_MODULATE)
+        && d.stage(0, TSS_COLORARG1) == TA_TEXTURE
+        && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
+        && d.stage(0, TSS_ALPHAARG1) == TA_TEXTURE
 }
 
 /// Whether the device `d` can be drawn by the card now, and the card's
@@ -356,10 +370,11 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     api::fog_color_value(cpu, d.state(RS_FOGCOLOR) & 0xFF_FFFF);
     // The texture units' W apart from the card's when that is the fog,
     // and when a stage's coordinates are projected: its unit's W is
-    // then what they are divided by, times the card's.
+    // then what they are divided by, times the card's. With affine
+    // coordinates the units use 1 instead of the card's reciprocal W.
     let projected = (0..2)
         .any(|stage| d.stage(stage, TSS_TEXTURETRANSFORMFLAGS) & pipeline::TTFF_PROJECTED != 0);
-    let hint = if fog_w || projected {
+    let hint = if fog_w || projected || setup.affine.is_some() {
         api::STWHINT_W_DIFF_TMU0 | api::STWHINT_W_DIFF_TMU1
     } else {
         0
@@ -468,6 +483,7 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     let mut card = Card {
         fog_z,
         fog_w,
+        affine: setup.affine.is_some(),
         centre,
         ..Card::default()
     };
@@ -1945,6 +1961,11 @@ impl Raster<'_> {
             v.z.clamp(0.0, 1.0) * 65535.0
         };
         let oow = if self.card.fog_w { fog * 255.0 } else { rhw };
+        // The Voodoo3 driver honors TEXTUREPERSPECTIVE off. Giving
+        // just the texture units a constant W keeps depth and fog
+        // independent and avoids rounding a large RHW's reciprocal
+        // even on flat sprites (Caesars Palace 2000, #4849).
+        let tex_rhw = if self.card.affine { 1.0 } else { rhw };
         let mut tmu = [TmuVertex::default(); 2];
         for (t, slot) in tmu.iter_mut().zip(self.card.tmus) {
             if let Some((stage, [sw, sh])) = slot {
@@ -1952,9 +1973,9 @@ impl Raster<'_> {
                 // into the unit's own 1/w.
                 let [u, vv, _, q] = v.tex[stage];
                 *t = TmuVertex {
-                    sow: u * sw * rhw,
-                    tow: vv * sh * rhw,
-                    oow: q * rhw,
+                    sow: u * sw * tex_rhw,
+                    tow: vv * sh * tex_rhw,
+                    oow: q * tex_rhw,
                 };
             } else {
                 t.oow = rhw;

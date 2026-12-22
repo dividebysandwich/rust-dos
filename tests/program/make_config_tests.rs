@@ -101,7 +101,10 @@ fn replacing_a_generated_installer_does_not_launch_the_old_one_as_the_game() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     let text = profile(&root, &["--installer", r"D:\SETUP.EXE"]);
-    assert!(text.contains("win32=true") && text.contains("SETUP.EXE"), "{text}");
+    assert!(
+        text.contains("builtin_windows=true") && text.contains("SETUP.EXE"),
+        "{text}"
+    );
     assert!(!text.contains("AUTO.EXE") && !text.lines().any(|l| l == "[launch]"), "{text}");
     fs::remove_dir_all(root).unwrap();
 }
@@ -127,7 +130,10 @@ fn remaking_a_profile_keeps_the_chosen_installer_and_detects_its_platform() {
     saved.replace_range(start..end, "");
     fs::write(&path, saved).unwrap();
     let text = profile(&root, &["--force"]);
-    assert!(text.contains("win32=true") && text.contains("SETUP.EXE"), "{text}");
+    assert!(
+        text.contains("builtin_windows=true") && text.contains("SETUP.EXE"),
+        "{text}"
+    );
     assert!(!text.contains("AUTO.EXE"), "{text}");
     fs::remove_dir_all(root).unwrap();
 }
