@@ -991,7 +991,7 @@ fn data_entry(cpu: &Cpu, entry: u32) -> Option<(u32, u32)> {
 
 /// LoadResource(module, resource): the address of its data, which is in
 /// the module's image.
-pub(super) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = resource_module(cpu, args[0]);
     let found = base.zip((args[1] != 0).then(|| data_entry(cpu, args[1])).flatten());
     match found {

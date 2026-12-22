@@ -78,7 +78,18 @@ typedef struct {
 
 static DWORD made[64], madevt[64], late[64], latevt[64];
 static DWORD inner[64], innervt[64];
-static int nested, quits, rewrite, move, toggle, still;
+static int nested, quits, rewrite, move, toggle, still, ends;
+/* Ends the dialog twice, with EndDialog (2645) or EndModalLoop (2648), and
+   shows DoModal's flags and result after each. */
+static void end_twice(DWORD *self) {
+  int first = ends == 2 ? 2648 : 2645, second = ends == 3 ? 2648 : 2645;
+  int one = ends == 4 ? -1 : 7;
+  note("  flags=%x", self[10]);
+  call(fn(first), self, 1, one, 0, 0, 0);
+  note("  after %d(%d): flags=%x result=%d", first, one, self[10], self[12]);
+  call(fn(second), self, 1, 9, 0, 0, 0);
+  note("  after %d(9): flags=%x result=%d", second, self[10], self[12]);
+}
 static HWND known[4];
 static char *names[] = {"the active one", "the main one", "its child",
                         "the main one's popup"};
@@ -186,6 +197,7 @@ static BOOL traced(UINT msg) {
 static DWORD __fastcall OnWndMsg(DWORD *self, DWORD unused, UINT msg, WPARAM w,
                                  LPARAM l, LRESULT *res) {
   DWORD r;
+  if (msg == WM_USER + 11) end_twice(self);
   if (msg == WM_TIMER && w == 8) {
     KillTimer((HWND)self[8], 8);
     note("  quit");
@@ -384,6 +396,11 @@ static void owned(DWORD *self) {
 }
 static BOOL __fastcall OnInitDialog(DWORD *self) {
   if (known[0]) {
+    if (ends) {
+      if (ends < 5) end_twice(self);
+      else PostMessageA((HWND)self[8], WM_USER + 11, 0, 0);
+      return TRUE;
+    }
     owned(self);
     if (still == 3) {
       call(fn(2648), self, 1, 6, 0, 0, 0);
@@ -785,6 +802,17 @@ static void owners(DWORD *thread) {
   note("enabled=%d active=%d", IsWindowEnabled(w) != 0, GetActiveWindow() == w);
   EnableWindow(w, TRUE);
   SetActiveWindow(w);
+  note("== a modal dialog ended twice");
+  for (ends = 1; ends < 6; ends++) {
+    static char *ways[] = {"EndDialog twice", "EndModalLoop, EndDialog",
+                           "EndDialog, EndModalLoop", "EndDialog(-1), EndDialog",
+                           "EndDialog twice in the loop"};
+    note(ways[ends - 1]);
+    result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+    note("result=%d enabled=%d", dlg[12], IsWindowEnabled(w) != 0);
+    EnableWindow(w, TRUE);
+  }
+  ends = 0;
   note("== WM_QUIT and a modal dialog");
   still = 1;
   for (i = 0; i < 9; i++) {

@@ -5,6 +5,8 @@
 //! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 mod archive;
+mod checks;
+mod dialog_init;
 mod disk;
 mod exceptions;
 mod exchange;
@@ -13,6 +15,7 @@ mod lists;
 mod messages;
 mod strings;
 mod targets;
+mod thread;
 mod windows;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
@@ -85,7 +88,8 @@ pub static DLL: Dll = Dll {
         },
         runtime_var("CUIntArray_class", 1943),
         runtime_var("CBrush_class", 1794),
-        // The map, then its entries.
+        // The map. The room after it held its entries before there were
+        // more.
         Var {
             name: "CWinApp_messageMap",
             ordinal: 4274,
@@ -141,6 +145,22 @@ pub static DLL: Dll = Dll {
             name: "ListTables",
             ordinal: 0,
             size: lists::TABLES_SIZE,
+        },
+        // The map's entries, which outgrew the room after it.
+        Var {
+            name: "CWinApp_entries",
+            ordinal: 0,
+            size: 96,
+        },
+        Var {
+            name: "CCheckListBox_messageMap",
+            ordinal: 4225,
+            size: 8,
+        },
+        Var {
+            name: "CCheckListBox_entries",
+            ordinal: 0,
+            size: checks::ENTRIES,
         },
     ],
     init: Some(init),
@@ -224,20 +244,20 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     // A derived dialog can import the map directly, without calling
     // GetMessageMap on a stock dialog first.
     let map = stubs::var_address(index(), 5);
-    let resolve = |name| {
+    let resolve = |bus: &crate::bus::Bus, name: &str| {
         let api = APIS.iter().position(|a| a.name == name)?;
         Some(super::stub_tables::address_for_new(bus, index(), api))
     };
-    let target = resolve("DialogTargetMap")?;
-    let window_type = resolve("CWnd_GetRuntimeClass")?;
-    let target_type = resolve("TargetClass")?;
-    let object_type = resolve("ObjectClass")?;
-    let end_type = resolve("DialogEndMap")?;
-    let factory = resolve("CreateCWnd")?;
-    let parent = resolve("DialogParentMap")?;
-    let ok = resolve("DialogOkCommand")?;
-    let cancel = resolve("DialogCancelCommand")?;
-    let exit = resolve("CWinApp_OnAppExit")?;
+    let target = resolve(bus, "DialogTargetMap")?;
+    let window_type = resolve(bus, "CWnd_GetRuntimeClass")?;
+    let target_type = resolve(bus, "TargetClass")?;
+    let object_type = resolve(bus, "ObjectClass")?;
+    let end_type = resolve(bus, "DialogEndMap")?;
+    let factory = resolve(bus, "CreateCWnd")?;
+    let parent = resolve(bus, "DialogParentMap")?;
+    let ok = resolve(bus, "DialogOkCommand")?;
+    let cancel = resolve(bus, "DialogCancelCommand")?;
+    let exit = resolve(bus, "CWinApp_OnAppExit")?;
     // The exported descriptors are compared by address, even for
     // base classes. The accessors are called without an object.
     // See fixtures/probe-mfc42-hierarchy.
@@ -246,44 +266,44 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (8, "CCmdTarget", 32, object_type, 0),
         (9, "CObject", 4, end_type, 0),
         (10, "CWnd", 64, target_type, factory),
-        (11, "CWinApp", 196, resolve("ThreadClass")?, 0),
+        (11, "CWinApp", 196, resolve(bus, "ThreadClass")?, 0),
         (12, "CWinThread", 108, target_type, 0),
         (13, "CDialog", 96, window_type, 0),
-        (14, "CDC", 16, object_type, resolve("CreateCDC")?),
-        (15, "CClientDC", 20, resolve("DCClass")?, 0),
-        (16, "CPaintDC", 84, resolve("DCClass")?, 0),
-        (17, "CGdiObject", 8, object_type, resolve("CreateGDI")?),
+        (14, "CDC", 16, object_type, resolve(bus, "CreateCDC")?),
+        (15, "CClientDC", 20, resolve(bus, "DCClass")?, 0),
+        (16, "CPaintDC", 84, resolve(bus, "DCClass")?, 0),
+        (17, "CGdiObject", 8, object_type, resolve(bus, "CreateGDI")?),
         (18, "CPtrList", 28, object_type, 0),
-        (19, "CObList", 28, object_type, resolve("CreateObList")?),
+        (19, "CObList", 28, object_type, resolve(bus, "CreateObList")?),
         (20, "CFile", 16, object_type, 0),
-        (21, "CMemFile", 40, resolve("FileClass")?, 0),
+        (21, "CMemFile", 40, resolve(bus, "FileClass")?, 0),
         (22, "CSyncObject", 8, object_type, 0),
-        (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
-        (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
-        (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
+        (23, "CEvent", 8, resolve(bus, "SyncObjectClass")?, 0),
+        (24, "CMenu", 8, object_type, resolve(bus, "CreateMenuObject")?),
+        (25, "CObArray", 20, object_type, resolve(bus, "CreateCObArray")?),
         (28, "CDynLinkLibrary", 64, target_type, 0),
         (30, "CUIntArray", 20, object_type, 0),
-        (31, "CBrush", 8, resolve("GdiClass")?, 0),
+        (31, "CBrush", 8, resolve(bus, "GdiClass")?, 0),
         (33, "CException", 8, object_type, 0),
-        (34, "CFileException", 20, resolve("ExceptionClass")?, 0),
-        (35, "CArchiveException", 16, resolve("ExceptionClass")?, 0),
-        (38, "CBitmap", 8, resolve("GdiClass")?, 0),
-        (39, "CCheckListBox", 72, resolve("ListBoxClass")?, 0),
+        (34, "CFileException", 20, resolve(bus, "ExceptionClass")?, 0),
+        (35, "CArchiveException", 16, resolve(bus, "ExceptionClass")?, 0),
+        (38, "CBitmap", 8, resolve(bus, "GdiClass")?, 0),
+        (39, "CCheckListBox", 72, resolve(bus, "ListBoxClass")?, 0),
         (40, "CComboBox", 64, window_type, 0),
         (41, "CEdit", 64, window_type, 0),
-        (42, "CFont", 8, resolve("GdiClass")?, 0),
+        (42, "CFont", 8, resolve(bus, "GdiClass")?, 0),
         (43, "CListBox", 64, window_type, 0),
         (44, "CListCtrl", 64, window_type, 0),
-        (45, "CPalette", 8, resolve("GdiClass")?, 0),
+        (45, "CPalette", 8, resolve(bus, "GdiClass")?, 0),
         (46, "CRichEditCtrl", 64, window_type, 0),
         (47, "CScrollBar", 64, window_type, 0),
         (48, "CSpinButtonCtrl", 64, window_type, 0),
         (49, "CStatic", 64, window_type, 0),
-        (52, "CImageList", 8, object_type, resolve("CreateImageList")?),
+        (52, "CImageList", 8, object_type, resolve(bus, "CreateImageList")?),
     ];
     let library_methods = [
-        (0, resolve("DynLinkClass")?),
-        (5, resolve("CCmdTarget_OnCmdMsg")?),
+        (0, resolve(bus, "DynLinkClass")?),
+        (5, resolve(bus, "CCmdTarget_OnCmdMsg")?),
         (12, target),
     ];
     targets::init_maps(bus, process, end_type)?;
@@ -301,14 +321,32 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd, target)?;
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
-    // Windows' map also has the recent files' range, E110h to E11Fh, for
-    // a list that isn't implemented here.
     let app = app_map();
-    let entry = [WM_COMMAND, 0, ID_APP_EXIT, ID_APP_EXIT, 12, exit];
+    let list = stubs::var_address(index(), 55);
+    let update = resolve(bus, "CWinApp_OnUpdateRecentFileMenu")?;
+    let open = resolve(bus, "CWinApp_OnOpenRecentFile")?;
+    // The recent files have the IDs E110h to E11Fh.
+    let entries = [
+        [WM_COMMAND, 0, ID_APP_EXIT, ID_APP_EXIT, 12, exit],
+        [WM_COMMAND, messages::UPDATE_CODE, 0xe110, 0xe110, 44, update],
+        [WM_COMMAND, 0, 0xe110, 0xe11f, 2, open],
+    ];
     process.memory.write_32(bus, app, target)?;
-    process.memory.write_32(bus, app + 4, app + 8)?;
-    for (i, word) in entry.into_iter().enumerate() {
-        process.memory.write_32(bus, app + 8 + i as u32 * 4, word)?;
+    process.memory.write_32(bus, app + 4, list)?;
+    for (i, word) in entries.into_iter().flatten().enumerate() {
+        process.memory.write_32(bus, list + i as u32 * 4, word)?;
+    }
+    // CWnd's map comes next: CListBox's has no entries.
+    let map = stubs::var_address(index(), 56);
+    let list = stubs::var_address(index(), 57);
+    process.memory.write_32(bus, map, parent)?;
+    process.memory.write_32(bus, map + 4, list)?;
+    for (i, (msg, signature, name)) in checks::HANDLERS.into_iter().enumerate() {
+        let entry = list + i as u32 * 24;
+        let handler = resolve(bus, name)?;
+        for (offset, word) in [(0, msg), (16, signature), (20, handler)] {
+            process.memory.write_32(bus, entry + offset, word)?;
+        }
     }
     // The default module starts with MFC itself as the last library.
     // Keep only the serial classes we implement, in their observed
@@ -363,7 +401,7 @@ static APIS: &[Api] = &[
     api("CWnd_ctor", 567, 0, window_ctor),
     api("CWnd_dtor", 692, 0, window_dtor),
     api("CDialog_DoModal", 2514, 0, modal),
-    api("CDialog_OnInitDialog", 4710, 0, on_init),
+    api("CDialog_OnInitDialog", 4710, 0, dialog_init::on_init_dialog),
     api("CDialog_OnOK", 4853, 0, on_ok),
     api("CDialog_OnCancel", 4376, 0, on_cancel),
     api("DDX_Control", 2302, 3, control),
@@ -796,6 +834,53 @@ static APIS: &[Api] = &[
         1,
         exchange::rich_char_format,
     ),
+    api("CWinThread_IsIdleMessage", 4079, 1, thread::is_idle_message),
+    api("CWinThread_ProcessMessageFilter", 5300, 2, thread::process_message_filter),
+    api("CWinThread_GetMainWnd", 3346, 0, thread::main_window),
+    api("CWinThread_Delete", 2396, 0, thread::delete),
+    api("CWinApp_ProcessWndProcException", 5302, 2, thread::window_exception),
+    // No document manager or list of recent files exists, as in a program
+    // that makes neither. OpenDocumentFile's own code then reads through a
+    // null pointer. The answer here is that no document opened.
+    api("CWinApp_OpenDocumentFile", 5199, 1, |_, _| Some(0)),
+    api("CWinApp_AddToRecentFileList", 1089, 1, |_, _| Some(0)),
+    api("CWinApp_SaveAllModified", 5731, 0, |_, _| Some(1)),
+    api("CWinApp_OnDDECommand", 4486, 1, |_, _| Some(0)),
+    api("CWinApp_OnUpdateRecentFileMenu", 5130, 1, thread::update_recent),
+    api("CWinApp_OnOpenRecentFile", 4862, 1, |_, _| Some(1)),
+    api("CWinApp_DoWaitCursor", 2554, 1, thread::do_wait_cursor),
+    api("CCmdTarget_BeginWaitCursor", 1669, 0, thread::begin_wait),
+    api("CCmdTarget_EndWaitCursor", 2652, 0, thread::end_wait),
+    api("CWinApp_WinHelp", 6375, 2, thread::app_help),
+    api("CWnd_WinHelp", 6376, 2, thread::window_help),
+    api("MessageFilterHook", 0, 3, thread::filter_hook),
+    api("CScrollBar_dtor", 783, 0, window_dtor),
+    api("CButton_Create", 2078, 5, checks::create_button),
+    api("CCheckListBox_Enable", 2615, 2, checks::enable),
+    api("CCheckListBox_GetCheck", 2937, 1, checks::get_check),
+    api("CCheckListBox_IsEnabled", 4060, 1, checks::is_enabled),
+    api("CCheckListBox_SetCheck", 5890, 2, checks::set_check),
+    api("CCheckListBox_SetCheckStyle", 5896, 1, checks::set_check_style),
+    api("CCheckListBox_OnChildNotify", 4397, 4, checks::child_notify),
+    api("CCheckListBox_DrawItem", 2576, 1, checks::draw_item),
+    api("CCheckListBox_MeasureItem", 4217, 1, |_, _| Some(0)),
+    api("CCheckListBox_OnGetCheckPosition", 4644, 9, checks::check_position),
+    api("CCheckListBox_OnCreate", 4453, 1, checks::on_create),
+    api("CCheckListBox_OnSetFont", 4997, 2, checks::on_set_font),
+    api("CCheckListBox_OnLButtonDown", 4758, 3, checks::on_button_down),
+    api("CCheckListBox_OnLButtonDblClk", 4754, 3, checks::on_double_click),
+    api("CCheckListBox_OnKeyDown", 4734, 3, checks::on_key_down),
+    api("CCheckListBox_OnLBAddString", 4744, 2, checks::on_add_string),
+    api("CCheckListBox_OnLBFindString", 4745, 2, checks::on_find_string),
+    api("CCheckListBox_OnLBFindStringExact", 4746, 2, checks::on_find_string_exact),
+    api("CCheckListBox_OnLBGetItemData", 4747, 2, checks::on_get_item_data),
+    api("CCheckListBox_OnLBGetText", 4748, 2, checks::on_get_text),
+    api("CCheckListBox_OnLBInsertString", 4749, 2, checks::on_insert_string),
+    api("CCheckListBox_OnLBSelectString", 4751, 2, checks::on_select_string),
+    api("CCheckListBox_OnLBSetItemData", 4752, 2, checks::on_set_item_data),
+    api("CCheckListBox_OnLBSetItemHeight", 4753, 2, checks::on_set_item_height),
+    api("CWnd_ExecuteDlgInit", 2719, 1, dialog_init::execute_named),
+    api("CWnd_ExecuteDlgInitData", 2718, 1, dialog_init::execute_data),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1199,13 +1284,42 @@ fn copy_name(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
     Some(at)
 }
 
+/// The program's path without its extension, and where its name starts.
+fn program_stem(cpu: &mut Cpu, instance: u32) -> Option<(Vec<u8>, usize)> {
+    let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
+    let name = module.path.rfind('\\').map_or(0, |at| at + 1);
+    let end = module.path[name..]
+        .rfind('.')
+        .map_or(module.path.len(), |at| name + at);
+    let folder = crate::dosstr::to_bytes(&module.path[..name]);
+    let path = crate::dosstr::to_bytes(&module.path[..end]);
+    Some((path, folder.len()))
+}
+
+/// The names that AfxWinMain gives an application that has set none: the
+/// program's, its help file's and its profile's.
+/// See fixtures/probe-mfc42-application.
+fn name_files(cpu: &mut Cpu, app: u32, instance: u32) -> Option<()> {
+    let (path, name) = program_stem(cpu, instance)?;
+    for (offset, from, extension) in [
+        (thread::PROGRAM_NAME, name, ""),
+        (thread::HELP_FILE, 0, ".HLP"),
+        (thread::PROFILE_NAME, name, ".INI"),
+    ] {
+        let field = app.wrapping_add(offset);
+        if get(cpu, field) == 0 {
+            let text = copy_name(cpu, &[&path[from..], extension.as_bytes()].concat())?;
+            put(cpu, field, text);
+        }
+    }
+    Some(())
+}
+
 fn default_name(cpu: &mut Cpu, instance: u32) -> Option<u32> {
     let title = user32::resource::string_units(cpu, instance, 0xe000)?.unwrap_or_default();
     let text = if title.is_empty() {
-        let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
-        let file = module.path.rsplit('\\').next().unwrap_or_default();
-        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        crate::dosstr::to_bytes(stem)
+        let (path, name) = program_stem(cpu, instance)?;
+        path[name..].to_vec()
     } else {
         super::nls::ansi(cpu).encode(&title)
     };
@@ -1234,7 +1348,10 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (35, "CWinApp_InitApplication"),
         (28, "CWinApp_ExitInstance"),
         (37, "CWinApp_DoMessageBox"),
-    ] {
+    ]
+    .into_iter()
+    .chain(thread::THREAD_SLOTS)
+    {
         let handler = address(cpu, name);
         put(cpu, table + slot * 4, handler);
     }
@@ -1243,6 +1360,7 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, s + 4, this);
     targets::init_fields(cpu, this);
     put(cpu, this.wrapping_add(32), 0);
+    thread::construct(cpu, this);
     Some(this)
 }
 
@@ -1284,6 +1402,7 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         name = default_name(cpu, args[0])?;
         put(cpu, field, name);
     }
+    name_files(cpu, app, args[0])?;
     put(cpu, state() + MODULE_NAME, name);
     // CWinApp exposes these fields before InitInstance.
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
@@ -1292,6 +1411,7 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, state() + 0x1110, 0);
     put(cpu, state() + 12, args[0]);
     put(cpu, state() + 8, args[0]);
+    thread::watch_messages(cpu);
     task::start(cpu, task::MFC42, vec![MAIN, app], 0)
 }
 fn init_application(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1510,9 +1630,6 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn keep_exit_code(cpu: &mut Cpu, window: u32) {
     let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
     put(cpu, state() + 0x1110, last);
-}
-fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 0], 16)
 }
 /// CWnd::UpdateData(save). The mark in the last variable keeps the
 /// dialog open, where OnOK's exchange ends it.
@@ -3689,6 +3806,12 @@ const STYLE: u32 = 31;
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![RUN, cpu.ecx()], 0)
 }
+/// Whether the thread's object has a virtual IsIdleMessage. One from an
+/// older state doesn't.
+fn asks_idle(cpu: &mut Cpu, obj: u32) -> bool {
+    let table = get(cpu, obj);
+    get(cpu, table.wrapping_add(thread::IS_IDLE_MESSAGE * 4)) != 0
+}
 fn pump(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![PUMP, cpu.ecx()], 0)
 }
@@ -4079,6 +4202,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &t.vars[1..4],
             1,
         ),
+        (kind, _) if thread::KINDS.contains(&kind) => thread::step(cpu, t, value),
+        (kind, _) if checks::KINDS.contains(&kind) => checks::step(cpu, t, value),
+        (kind, _) if dialog_init::KINDS.contains(&kind) => dialog_init::step(cpu, t, value),
         (exceptions::REPORT, _) => exceptions::report_step(cpu, t, value),
         (targets::FINAL, _) => targets::final_step(cpu, t),
         (exceptions::BOX, _) => exceptions::box_step(cpu, t, value),
@@ -4226,7 +4352,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (RUN, 1) if value == 0 => member(cpu, obj, 26, &[t.var(2)], 2),
+        // Variable 3 is set once OnIdle has nothing left to do.
+        (RUN, 1) if value == 0 && t.vars.get(3).is_none_or(|&done| done == 0) => {
+            member(cpu, obj, 26, &[t.var(2)], 2)
+        }
         (RUN, 2) if value != 0 => {
             t.set(2, t.var(2).wrapping_add(1));
             Next::call(
@@ -4235,9 +4364,22 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (RUN, 1 | 2) => member(cpu, obj, 25, &[], 3),
-        (RUN, 3) if value != 0 => {
-            t.set(2, 0);
+        (RUN, 1 | 2) => {
+            if t.step == 2 {
+                t.set(3, 1);
+            }
+            member(cpu, obj, 25, &[], 3)
+        }
+        (RUN, 3) if value != 0 && asks_idle(cpu, obj) => {
+            let msg = obj.wrapping_add(52);
+            member(cpu, obj, thread::IS_IDLE_MESSAGE, &[msg], 5)
+        }
+        // A pumped message, and whether OnIdle runs again after it.
+        (RUN, 3 | 5) if value != 0 || t.step == 5 => {
+            if value != 0 {
+                t.set(2, 0);
+                t.set(3, 0);
+            }
             Next::call(
                 user32::address_of(cpu, "PeekMessageA"),
                 &[obj.wrapping_add(52), 0, 0, 0, 0],
@@ -4619,8 +4761,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.set_ecx(obj);
             Next::call(target, &[1], 2)
         }
-        // A dialog whose first exchange fails closes with -1, and Create
-        // then returns FALSE (fixtures/probe-mfc42-exchange).
+        // OnInitDialog's exchange in a state from before dialog_init.rs:
+        // a dialog whose first exchange fails closes with -1.
         (EXCHANGE, exchange::FAILED) if t.var(2) == 0 && t.var(ONLY_EXCHANGE) == 0 => {
             let target = address(cpu, "CDialog_EndDialog");
             cpu.set_ecx(obj);

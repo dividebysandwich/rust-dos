@@ -374,6 +374,31 @@ fn test_frndint_from_the_80_bits_reports_the_rounding() {
     assert!(flags.contains(FpuFlags::PE | FpuFlags::C1));
 }
 
+/// Values a double can't hold: under RC=up the least normal number and an
+/// 80-bit denormal give 1 (their double is 0, which gave 0), and one near
+/// the format's end stays as it is (its double is infinity).
+#[test]
+fn frndint_rounds_values_outside_a_doubles_range() {
+    let one = 0x3FFF_8000_0000_0000_0000u128;
+    let huge = 0x7FFE_FFFF_FFFF_FFFF_FFFFu128;
+    let inexact = FpuFlags::PE | FpuFlags::C1;
+    for (value, result, flags) in [
+        (0x0001_8000_0000_0000_0000u128, one, inexact),
+        (0x0000_0000_0000_0000_0001u128, one, inexact),
+        (huge, huge, FpuFlags::empty()),
+    ] {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut f = F80::new();
+        f.set(value);
+        cpu.fpu_push(f);
+        cpu.fpu_control = 0x0B7F;
+        cpu.set_fpu_flags(FpuFlags::empty());
+        run_cpu_code(&mut cpu, &[0xD9, 0xFC]);
+        assert_eq!(cpu.fpu_get(0).st, result, "{value:020X}");
+        assert_eq!(cpu.get_fpu_flags() & inexact, flags, "{value:020X}");
+    }
+}
+
 #[test]
 fn fadd_fsub_of_infinities_and_nans() {
     // (ST(1), ST(0), FADD or FSUB ST(0),ST(1), the result's 80 bits, IE)
