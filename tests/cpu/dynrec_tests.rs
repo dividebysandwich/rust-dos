@@ -9844,7 +9844,9 @@ fn memory_operands_take_little_host_code() {
     // inline where `Thunk::Dev` is the slow path (paging off, or the A20
     // gate closed): the handle of an operand at 1 MB or above that isn't
     // RAM, 36 bytes for a dword, which spares a software renderer's
-    // stores into the VESA frame buffer a call each.
+    // stores into the VESA frame buffer a call each. With paging on, an
+    // operand that shares another's page lookup has one of its own out of
+    // line too, for where the TLB may have lost the page (some 40 bytes).
     if !AVAILABLE || !cfg!(target_arch = "x86_64") {
         return;
     }
@@ -9853,7 +9855,7 @@ fn memory_operands_take_little_host_code() {
         let store = host_bytes(paging, |a| a.mov(dword_ptr(edi + 4), eax));
         let both = host_bytes(paging, |a| a.add(dword_ptr(edi + 8), eax));
         assert!(
-            load < 230 && store < 310 && both < 480,
+            load < 240 && store < 325 && both < 495,
             "paging {paging}: {load}, {store}, {both} bytes"
         );
     }
