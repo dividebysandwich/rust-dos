@@ -6407,6 +6407,52 @@ fn fild_and_fistp_of_qwords_copy_them_in_translated_code() {
     }
 }
 
+/// An unrolled copy of 256 bytes with FILD and FISTP of qwords: a block of
+/// 64 instructions, the most there are in one. On ARM64 its slow paths take
+/// more than the 32 KB a TBZ reaches, so a FISTP late in it that goes to its
+/// handler's call with one can't be translated (dynasm's "Impossible
+/// relocation").
+#[test]
+fn a_full_block_of_qword_copies_is_translated() {
+    const PAIRS: u32 = 32;
+    let (input, output) = (DATA, DATA + 0x8000);
+    let value = |i: u32| QWORDS[i as usize % QWORDS.len()] as u64;
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..PAIRS {
+            rig.write32(input + 8 * i, value(i) as u32);
+            rig.write32(input + 8 * i + 4, (value(i) >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, 16u32)?;
+                a.set_label(&mut again)?;
+                for i in 0..PAIRS {
+                    a.fild(qword_ptr(esi + 8 * i))?;
+                    a.fistp(qword_ptr(edi + 8 * i))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    for i in 0..PAIRS {
+        let at = output + 8 * i;
+        let got = b.read32(at) as u64 | (b.read32(at + 4) as u64) << 32;
+        assert_eq!(got, value(i), "qword {i}");
+    }
+    if AVAILABLE {
+        let fistp = handled(&b, iced_x86::Mnemonic::Fistp);
+        assert_eq!(fistp, 0, "{:?}", stats);
+    }
+}
+
 /// 80-bit values for FISTP of a qword: (sign << 15 | exponent,
 /// significand).
 const EXTENDED_TO_INT: [(u16, u64); 20] = [
@@ -8904,6 +8950,126 @@ fn an_mmx_store_into_a_voodoo3s_memory_calls_nothing() {
     let (_, _, fewer) = voodoo3_stores(16);
     let (_, _, more) = voodoo3_stores(32);
     assert_eq!(more, fewer);
+}
+
+/// MageSlayer's copy of its frame into the desktop shown in a Voodoo3's
+/// memory: 32 bytes a turn with FILD and FISTP of qwords, from the last
+/// ones down. Then FISTP of doubles that round differently, don't fit or
+/// are NaNs, under each rounding mode, there and in the text screen's
+/// memory, and one across a page's end, the only one its handler runs.
+#[test]
+fn fistp_of_qwords_into_a_cards_memory_runs_in_translated_code() {
+    use rust_dos::voodoo::banshee::{
+        LFB_MEMORY_CONFIG, VGA_INIT0, VID_DESKTOP_OVERLAY_STRIDE, VID_DESKTOP_START_ADDR,
+        VID_PROC_CFG,
+    };
+    const BAR0: usize = 0xD000_0000;
+    const BAR1: u32 = 0xD200_0000;
+    const DOUBLES: u32 = DATA + 0x4000;
+    const CONTROLS: u32 = DATA + 0x4100;
+    const TEXT: u32 = 0xB_8000;
+    let doubles = [
+        2.5,
+        -2.5,
+        0.75,
+        -1e15 - 0.5,
+        1e19,
+        f64::NAN,
+        -9_223_372_036_854_775_808.0,
+    ];
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu
+            .bus
+            .configure_voodoo(Some(rust_dos::voodoo::Board::Voodoo3));
+        let bus = &mut rig.cpu.bus;
+        bus.write_32(BAR0 + LFB_MEMORY_CONFIG as usize, 0x400);
+        bus.write_32(BAR0 + VGA_INIT0 as usize, 0x0000_1140);
+        bus.write_32(BAR0 + VID_PROC_CFG as usize, 0x0004_0081);
+        bus.write_32(BAR0 + VID_DESKTOP_OVERLAY_STRIDE as usize, 0x400);
+        bus.write_32(BAR0 + VID_DESKTOP_START_ADDR as usize, 0x1800);
+        for i in 0..0x1000u32 {
+            rig.write32(DATA + 4 * i, i.wrapping_mul(0x0103_0507) ^ 0x8000_0000);
+        }
+        for (i, v) in (0u32..).zip(doubles) {
+            rig.write32(DOUBLES + 8 * i, v.to_bits() as u32);
+            rig.write32(DOUBLES + 8 * i + 4, (v.to_bits() >> 32) as u32);
+        }
+        for i in 0..4u32 {
+            rig.write32(CONTROLS + 4 * i, 0x023F | i << 10);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let (mut copy, mut mode) = (a.create_label(), a.create_label());
+                a.fninit()?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, BAR1 + 0x1800)?;
+                a.mov(ecx, 0x3FE0u32)?;
+                a.set_label(&mut copy)?;
+                a.fild(qword_ptr(esi + ecx))?;
+                a.fild(qword_ptr(esi + ecx + 8))?;
+                a.fild(qword_ptr(esi + ecx + 16))?;
+                a.fxch(st0, st2)?;
+                a.fild(qword_ptr(esi + ecx + 24))?;
+                a.fxch(st0, st2)?;
+                a.fistp(qword_ptr(edi + ecx + 8))?;
+                a.fistp(qword_ptr(edi + ecx))?;
+                a.fistp(qword_ptr(edi + ecx + 24))?;
+                a.fistp(qword_ptr(edi + ecx + 16))?;
+                a.sub(ecx, 32)?;
+                a.jge(copy)?;
+                a.xor(ebx, ebx)?;
+                a.xor(ecx, ecx)?;
+                a.mov(edi, BAR1 + 0x8000)?;
+                a.mov(esi, TEXT)?;
+                a.set_label(&mut mode)?;
+                a.fldcw(word_ptr(CONTROLS + ecx * 4))?;
+                for i in 0..doubles.len() as u32 {
+                    a.fnclex()?;
+                    a.fld(qword_ptr(DOUBLES + 8 * i))?;
+                    a.fistp(qword_ptr(edi + 8 * i))?;
+                    a.fnstsw(ax)?;
+                    a.rol(ebx, 3)?;
+                    a.add(ebx, eax)?;
+                    a.fld(qword_ptr(DOUBLES + 8 * i))?;
+                    a.fistp(qword_ptr(esi + 8 * i))?;
+                }
+                a.add(edi, 0x40)?;
+                a.add(esi, 0x40)?;
+                a.inc(ecx)?;
+                a.cmp(ecx, 4)?;
+                a.jne(mode)?;
+                a.fild(qword_ptr(DATA + 8))?;
+                a.fistp(qword_ptr(BAR1 + 0x9FFC))?;
+                a.hlt()
+            }),
+        );
+    });
+    run_both(&mut a, &mut b);
+    let memory = |rig: &Rig, at: u32, len: usize| -> Vec<u32> {
+        let at = at as usize;
+        (at..at + len)
+            .step_by(4)
+            .map(|i| rig.cpu.bus.read_32(i))
+            .collect()
+    };
+    let card = memory(&b, BAR1 + 0x1800, 0x8800);
+    assert!(
+        memory(&a, BAR1 + 0x1800, 0x8800) == card,
+        "the card's memory differs"
+    );
+    assert_eq!(card[..0x1000], memory(&b, DATA, 0x4000));
+    // To nearest: 2.5 is 2, and 1e19 the integer indefinite.
+    let rounded = &card[(0x8000 - 0x1800) / 4..];
+    assert_eq!(rounded[..2], [2, 0]);
+    assert_eq!(rounded[8..10], [0, 0x8000_0000]);
+    assert_eq!(memory(&a, TEXT, 0x100), memory(&b, TEXT, 0x100));
+    assert_eq!(memory(&b, TEXT, 0x38), rounded[..14]);
+    assert_eq!(a.cpu.ebx(), b.cpu.ebx());
+    assert_same_activity(&a, &b);
+    if AVAILABLE {
+        assert_eq!(handled(&b, iced_x86::Mnemonic::Fistp), 1);
+    }
 }
 
 /// A software renderer's loops on a locked surface in a Voodoo3's memory

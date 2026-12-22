@@ -69,6 +69,7 @@ impl Uop {
             Uop::DoubleShiftVar { .. } => CF | OF | SZP,
             Uop::Bail { .. }
             | Uop::BailUnlessRam { .. }
+            | Uop::BailAcrossPages { .. }
             | Uop::CsReal
             | Uop::RepStart { .. }
             // The way back to the iteration, whose checks may fault.
