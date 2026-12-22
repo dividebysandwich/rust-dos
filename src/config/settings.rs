@@ -550,14 +550,23 @@ impl Settings {
     }
 }
 
+/// The least RAM in MB a machine for Windows games has by default: what
+/// most Windows 98 games asked for. Midtown Madness doesn't start with
+/// 16 MB, and has touched 31 MB by its menu.
+const WINDOWS_MEMORY_MB: usize = 64;
+
 /// The RAM in MB of a machine whose `memsize` isn't set, from its CPU and
 /// its display adapter: what a machine of the CPU's years came with. Up to
 /// a Pentium that is `DEFAULT_MEMORY_MB` (16), which runs DOS programs,
 /// some of which fail with more. A Pentium MMX, K6-2 or Pentium Pro has
 /// 32, a Pentium II 64 and a Pentium III 128. A ToadForce, whose games
 /// (2000 to 2002) recommend 128 MB, brings any CPU to 128, or to the most
-/// the CPU takes (`CpuModel::max_memsize`: 64 with a 386).
-pub fn default_memsize(cpu: CpuModel, machine: Adapter) -> usize {
+/// the CPU takes (`CpuModel::max_memsize`: 64 with a 386). A machine that
+/// starts with the built-in Windows on (`builtin_windows=true`, or a
+/// profile's `windows=builtin`) has `WINDOWS_MEMORY_MB` at least. With
+/// `auto` it starts as a DOS machine, and its RAM can't change when a
+/// Windows program is run.
+pub fn default_memsize(cpu: CpuModel, machine: Adapter, win32: Win32Mode) -> usize {
     let by_cpu = match cpu {
         CpuModel::I386 | CpuModel::I486 | CpuModel::Pentium => crate::bus::DEFAULT_MEMORY_MB,
         CpuModel::PentiumMmx | CpuModel::K6_2 | CpuModel::PentiumPro => 32,
@@ -565,7 +574,8 @@ pub fn default_memsize(cpu: CpuModel, machine: Adapter) -> usize {
         CpuModel::PentiumIII => 128,
     };
     let by_card = if machine.is_toadforce() { 128 } else { 0 };
-    by_cpu.max(by_card).min(cpu.max_memsize())
+    let by_system = if win32 == Win32Mode::On { WINDOWS_MEMORY_MB } else { 0 };
+    by_cpu.max(by_card).max(by_system).min(cpu.max_memsize())
 }
 
 impl Settings {
@@ -574,7 +584,7 @@ impl Settings {
     /// the CPU takes.
     pub fn memory_mb(&self) -> usize {
         self.memsize
-            .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine))
+            .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine, self.win32))
             .min(self.cpu_model().max_memsize())
     }
 
@@ -585,6 +595,11 @@ impl Settings {
             Some(_) => "memsize".to_string(),
             None if self.machine.is_toadforce() => {
                 format!("the default for a {} with a ToadForce", cpu)
+            }
+            None if default_memsize(self.cpu_model(), self.machine, Win32Mode::Auto)
+                < self.memory_mb() =>
+            {
+                format!("the default for a {} with builtin_windows=true", cpu)
             }
             None => format!("the default for a {}", cpu),
         };

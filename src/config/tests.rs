@@ -2530,7 +2530,16 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     for (cpu, plain, with_card) in table {
         for adapter in Adapter::ALL {
             let wanted = if adapter == Adapter::ToadForce { with_card } else { plain };
-            assert_eq!(default_memsize(cpu, adapter), wanted, "{:?} {:?}", cpu, adapter);
+            let auto = Win32Mode::Auto;
+            assert_eq!(default_memsize(cpu, adapter, auto), wanted, "{:?} {:?}", cpu, adapter);
+            // With the built-in Windows on, no less than 64 MB.
+            let on = Settings {
+                cpu: Some(cpu),
+                machine: adapter,
+                win32: Win32Mode::On,
+                ..Settings::default()
+            };
+            assert_eq!(on.memory_mb(), wanted.max(64), "{:?} {:?} Windows", cpu, adapter);
             let settings = Settings { cpu: Some(cpu), machine: adapter, ..Settings::default() };
             assert_eq!(settings.memory_mb(), wanted, "{:?} {:?}", cpu, adapter);
             let memory = settings.memory();
@@ -2541,7 +2550,10 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
         }
     }
     // A 386 takes 64 MB, so that is what a ToadForce brings it to.
-    assert_eq!(default_memsize(I386, Adapter::ToadForce), I386.max_memsize());
+    assert_eq!(
+        default_memsize(I386, Adapter::ToadForce, Win32Mode::Auto),
+        I386.max_memsize()
+    );
 
     // From the configuration file.
     let memory = |text: &str| {
@@ -2558,6 +2570,12 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     assert_eq!((toadforce.mb, toadforce.derived), (128, true));
     assert_eq!(toadforce.source, "the default for a Pentium III with a ToadForce");
     assert_eq!(memory("[emulator]\nmachine=svga_toadforce\ncpu=386\n").mb, 64);
+    let windows = memory("[emulator]\nbuiltin_windows=true\n");
+    assert_eq!((windows.mb, windows.derived), (64, true));
+    assert_eq!(windows.source, "the default for a 486 with builtin_windows=true");
+    for off in ["auto", "false"] {
+        assert_eq!(memory(&format!("[emulator]\nbuiltin_windows={off}\n")).mb, 16, "{off}");
+    }
 }
 
 /// A `memsize` that is set is the memory, above the default or below it,
@@ -2572,6 +2590,7 @@ fn memsize_set_wins_over_the_default() {
         ("[emulator]\nmachine=svga_toadforce\nmemsize=16\n", 16),
         ("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\nmemsize=32\n", 32),
         ("[emulator]\nmemsize=16\n", 16),
+        ("[emulator]\nbuiltin_windows=true\nmemsize=16\n", 16),
         // Wherever its line is.
         ("[emulator]\nmemsize=24\ncpu=pentium_iii\nmachine=svga_toadforce\n", 24),
         // No further than the CPU takes.

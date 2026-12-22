@@ -691,7 +691,8 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
         layered.cpu = None;
     }
     if base.memsize.is_none()
-        && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
+        && layered.memsize
+            == Some(config::default_memsize(layered.cpu_model(), layered.machine, layered.win32))
     {
         layered.memsize = None;
     }
