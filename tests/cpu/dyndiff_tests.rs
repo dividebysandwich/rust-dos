@@ -17,6 +17,10 @@
 //! part to test. `DYNDIFF_EMS=1` gives the machines expanded memory and
 //! upper memory blocks, as the front ends have them by default: DOS
 //! extenders then switch modes through VCPI, with paging on.
+//! `DYNDIFF_DPMI=0` takes the built-in DPMI host away, so that a program
+//! starts the one it brings (CWSDPMI, DOS/4GW). The output says how many
+//! batches ended with translations in the TLB: with none, the program ran
+//! without paging, and comparing the TLBs said nothing.
 
 use crate::dyndiff;
 use crate::pmrig;
@@ -152,7 +156,8 @@ fn pages_that_evict_each_other_from_the_tlb_run_in_lockstep() {
         );
         rig.enter_pm();
     }
-    dyndiff::lockstep_with(&mut a.cpu, &mut b.cpu, 100, 997, true, |_, _| {}).unwrap();
+    let run = dyndiff::lockstep_with(&mut a.cpu, &mut b.cpu, 100, 997, true, |_, _| {}).unwrap();
+    assert!(run.paged > 0, "the TLB held translations");
     assert_eq!(a.cpu.ecx(), 0, "the loop ran to the end");
     assert_eq!(
         a.cpu.edx(),
@@ -234,6 +239,9 @@ fn program_machine(dir: &str, machine: &str, command: &str, core: CoreMode) -> B
     if std::env::var("DYNDIFF_EMS").is_ok_and(|v| v == "1") {
         cpu.set_upper_memory(true, true).unwrap();
     }
+    if std::env::var("DYNDIFF_DPMI").is_ok_and(|v| v == "0") {
+        cpu.bus.dpmi.enabled = false;
+    }
     cpu.core = core;
     cpu.load_shell();
     cpu.pending_command = Some(command.to_string());
@@ -286,10 +294,11 @@ fn local_programs_in_lockstep() {
         b.bus.observe.enabled = std::env::var("DYNDIFF_IDLE").map_or(true, |v| v != "0");
         match lockstep(&mut a, &mut b, batches, len, |n, cpu| press_keys(&keys, n, cpu)) {
             Ok(run) => println!(
-                "{}: {} batches, {} instructions, equal (mode switches {}, exceptions {})\n  \
+                "{}: {} batches ({} paged), {} instructions, equal (mode switches {}, exceptions {})\n  \
                  normal {:.2}s ({:.0} MIPS), {} {:.2}s ({:.0} MIPS)\n  {:?}\n  idle skip: {:?}",
                 entry,
                 run.batches,
+                run.paged,
                 a.executed,
                 a.mode_switches,
                 a.exceptions,

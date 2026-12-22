@@ -133,6 +133,9 @@ pub struct Run {
     pub batches: usize,
     pub a_time: std::time::Duration,
     pub b_time: std::time::Duration,
+    /// The batches that ended with translations in the TLB: in a run with
+    /// none, comparing the TLBs said nothing.
+    pub paged: usize,
 }
 
 /// Run `a` and `b` side by side for `batches` batches of `len`, calling
@@ -166,7 +169,7 @@ pub fn lockstep_with(
         let memory = memory.map_or(String::new(), |m| format!("\n  {}", m));
         return Err(format!("the machines differ before they start:\n{}{}", start.diff(&other), memory));
     }
-    let mut run = Run { batches, a_time: Default::default(), b_time: Default::default() };
+    let mut run = Run { batches, a_time: Default::default(), b_time: Default::default(), paged: 0 };
     for n in 0..batches {
         each(n, a);
         each(n, b);
@@ -191,6 +194,7 @@ pub fn lockstep_with(
                 memory
             ));
         }
+        run.paged += (0..).map_while(|slot| a.tlb.slot_contents(slot)).any(|slot| slot[0] != 0) as usize;
         if ra == StopReason::Exit || (stop_at_hlt && ra == StopReason::Paused) {
             run.batches = n + 1;
             return Ok(run);
