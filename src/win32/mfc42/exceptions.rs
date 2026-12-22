@@ -250,7 +250,7 @@ fn general_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
 }
 
 // The program's CWinApp can answer in place of the message box.
-fn app_box(cpu: &mut Cpu, args: &[u32], step: u16) -> Next {
+pub(super) fn app_box(cpu: &mut Cpu, args: &[u32], step: u16) -> Next {
     let app = get(cpu, state() + 4);
     let own = if app == 0 {
         0
