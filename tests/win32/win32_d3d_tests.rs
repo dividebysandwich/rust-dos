@@ -7445,3 +7445,102 @@ fn retained_viewport_projects_points_like_windows() {
     assert!(odd[..3].iter().all(|v| v.is_nan()), "{odd:?}");
     assert_eq!(odd[3..], [1., 50., 25., -4.75]);
 }
+
+/// Where `retained_scene` puts its objects: the scene, the viewport, a mesh
+/// that is a square 10 away, and a frame 5 behind the camera for lights.
+const RM_SCENE: u32 = 0x54;
+const RM_PORT: u32 = 0x58;
+const RM_MESH: u32 = 0x5c;
+const RM_LAMP: u32 = 0x60;
+const RM_VERTICES: u32 = 0x718;
+
+/// The scene of fixtures/probe-d3drm-objects' shine.c, for the wrapper's
+/// target of 160 by 80.
+fn retained_scene(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    const ID: u32 = 0x64;
+    const FACES: u32 = 0x700;
+    const PLACE: u32 = 0x7b0;
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    for (i, word) in words.iter().enumerate() {
+        a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+    }
+    for (i, value) in [(0, 1f32), (5, 1.), (10, 1.), (15, 1.), (14, -5.)] {
+        a.mov(dword_ptr(l.at(PLACE + 4 * i)), value.to_bits())?;
+    }
+    a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+    c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(RM_SCENE)])?;
+    c.com(a, l, ROOT2, 4, &[Arg::Val(RM_SCENE), Arg::At(RM_LAMP)])?;
+    c.com(a, l, RM_LAMP, 14, &[Arg::I(0), Arg::At(PLACE)])?;
+    let mut args = vec![Arg::Val(WRAPPER), Arg::Val(RM_SCENE)];
+    args.extend([0, 0, 160, 80].map(Arg::I));
+    args.push(Arg::At(RM_PORT));
+    c.com(a, l, ROOT2, 20, &args)?;
+    c.com(a, l, ROOT2, 5, &[Arg::At(RM_MESH)])?;
+    let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+    c.com(a, l, RM_MESH, 14, &args)?;
+    let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
+    c.com(a, l, RM_MESH, 15, &args)?;
+    c.com(a, l, RM_SCENE, 18, &[Arg::Val(RM_MESH)])
+}
+
+/// Draw the scene and keep the middle pixel at `seen`.
+fn retained_look(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    seen: u32,
+) -> Result<(), IcedError> {
+    c.com(a, l, RM_PORT, 12, &[])?;
+    c.com(a, l, RM_PORT, 13, &[Arg::Val(RM_SCENE)])?;
+    let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+    c.com(a, l, TARGET, SURF_LOCK, &args)?;
+    a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+    a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+    a.imul_3(edx, edx, 40)?;
+    a.add(ecx, edx)?;
+    a.movzx(eax, word_ptr(ecx + 160))?;
+    a.mov(dword_ptr(l.at(seen)), eax)?;
+    c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])
+}
+
+/// Add a white light of a D3DRMLIGHTTYPE to the frame for lights.
+fn retained_lamp(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    kind: u32,
+) -> Result<(), IcedError> {
+    const LIGHT: u32 = 0x68;
+    let one = Arg::I(1f32.to_bits());
+    let args = [Arg::I(kind), one, one, one, Arg::At(LIGHT)];
+    c.com(a, l, ROOT2, 12, &args)?;
+    c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse
+// alone": ten point lights turn a group of a tenth of white nearly white.
+// They don't stop at the group's own color, as ambient ones do.
+#[test]
+fn retained_lights_together_pass_the_groups_color() {
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xff19_1919)])?;
+        for _ in 0..10 {
+            retained_lamp(a, l, c, 1)?;
+        }
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_lights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0xffdf);
+}

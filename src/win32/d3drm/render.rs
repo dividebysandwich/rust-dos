@@ -578,13 +578,20 @@ fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
     }
 }
 
-/// How much of each channel the lights give a vertex, 1 at most. The
-/// vertex belongs to a frame at `origin`: a parallel point light shines on
+/// How much of each channel the lights give a vertex. The ambient ones
+/// give 1 at most together, the others add up past it: ten point lights
+/// turn a group of a tenth of white nearly white (shine-win98se.txt,
+/// "diffuse alone"). The vertex belongs to a frame at `origin`: a parallel point light shines on
 /// all of it the way from the light to there, and not at all when it is
 /// there itself.
 fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3]) -> [f32; 3] {
     let mut sum = [0.0f32; 3];
+    let mut ambient = [0.0f32; 3];
     for lamp in lamps {
+        let sum = match lamp.kind {
+            AMBIENT => &mut ambient,
+            _ => &mut sum,
+        };
         let to = match lamp.kind {
             POINT | SPOT => at,
             _ => origin,
@@ -602,7 +609,7 @@ fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3])
             *sum += color * amount.max(0.0);
         }
     }
-    sum.map(|v| v.min(1.0))
+    std::array::from_fn(|i| sum[i] + ambient[i].min(1.0))
 }
 
 /// The DirectDraw texture with the pixels of the texture `at`: its

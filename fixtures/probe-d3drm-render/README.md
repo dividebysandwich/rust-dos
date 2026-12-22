@@ -60,7 +60,8 @@ Light:
   are across the cone, 0.4 and 0.5 for a new light. Its range is 256 and
   its attenuations are 1, 0 and 0. A penumbra smaller than the umbra
   takes the umbra along.
-- Lights add up to 1 at most, before the group's color multiplies them.
+- Ambient lights add up to 1 at most, before the group's color multiplies
+  them. Others go past it (`fixtures/probe-d3drm-objects`).
   Three quarters of white give 192 at least. The cosine of 10 degrees
   gives 251 at most, so a product is rounded to the nearest, and a
   light's color isn't.
@@ -113,7 +114,8 @@ itself as the reference gives 0x88760316. GetName of a mesh without a name
 gives an empty string and the size 0, and 0x80070057 without a size.
 
 AddUpdateCallback's function runs in Update with rectangles of what was
-drawn. Pick lists the near square first.
+drawn. Pick lists the near square first. `fixtures/probe-d3drm-objects`
+has more on Pick and on materials.
 
 The logs don't settle these, and rust-dos made a choice: wireframe and
 points, texture qualities that shrink a picture, whether Changed with only
@@ -124,5 +126,5 @@ along, and whether a light ends at its range. For a decal they don't tell
 how large it is without SetDecalScale, whether it turns with its frame or
 with the camera, what light does to it, and which render states it leaves.
 
-rust-dos doesn't have Pick, fog, group materials, update callbacks and
-the background image in Clear yet.
+rust-dos doesn't have fog, update callbacks and the background image in
+Clear yet.
