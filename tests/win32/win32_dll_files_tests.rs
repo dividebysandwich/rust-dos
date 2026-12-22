@@ -4132,7 +4132,7 @@ fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
 
 /// What ExitInstance returns after a dialog whose OnInitDialog posts or sends
 /// Cancel. m_msgCur.wParam was 42 before.
-fn exit_code_after_a_cancelled_dialog(give: &str) -> u8 {
+fn exit_code_after_a_cancelled_dialog(give: &'static str) -> u8 {
     const TABLE: i32 = 96;
     const BASE_INIT: i32 = TABLE + 54 * 4;
     const WM_COMMAND: i32 = 0x111;

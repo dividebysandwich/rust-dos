@@ -45,7 +45,7 @@ too.
   Run's loop that is WM_QUIT's, and AfxWinMain returns it. A message that
   the program takes into m_msgCur itself counts, and one that it takes
   into another structure doesn't. The constructor sets the message (byte
-  56) to 0 and leaves the wParam, and so does AfxWinMain: in memory that
+  56) to 0. Neither it nor AfxWinMain changes the wParam: in memory that
   wasn't clear, the old value is the exit code if no message was pumped.
   The options that ExitInstance writes to the .INI file, according to the
   MFC Reference, aren't measured, and the built-in one writes none.
