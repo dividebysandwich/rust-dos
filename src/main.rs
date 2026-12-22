@@ -490,7 +490,9 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
-    pacer.show_each_frame();
+    if det.is_none() {
+        pacer.show_each_frame();
+    }
     // `--unpaced` (which needs `--deterministic`): a tick of emulated time
     // a host frame, as fast as the host goes.
     if args.unpaced {
@@ -3033,6 +3035,9 @@ fn main() -> Result<ExitCode, String> {
         }
         voodoo_gl_shown = voodoo_gl;
         let (width, height) = video::frame_size(&cpu.bus);
+        // The cards' work up to here comes with the emulated time. What
+        // follows is the picture's own (`Pacer::frame_took`).
+        cpu.bus.host_frames.lap(Phase::Video);
         let resized = cached_frame.resize(width, height);
         if resized {
             cpu.bus.vga.mark_dirty_full();
@@ -3339,7 +3344,7 @@ fn main() -> Result<ExitCode, String> {
                 draw_recording_indicator(&mut screen, frame_w);
             }
         }
-        let drawing = cpu.bus.host_frames.lap(Phase::Video);
+        let composing = cpu.bus.host_frames.lap(Phase::Video);
         // Waiting for the deadline of a frame paced to the retrace is
         // neither the frame's work nor time the CPU could have had.
         profile::set_host(Zone::FrameWait);
@@ -3387,9 +3392,13 @@ fn main() -> Result<ExitCode, String> {
         }
 
         let presenting = cpu.bus.host_frames.lap(Phase::Present);
-        pacer.picture_took(drawing + presenting);
         profile::set_host(Zone::Frontend);
         let overhead = frame_start.elapsed().saturating_sub(exec_time + waited);
+        pacer.frame_took(
+            &cpu.bus.clock,
+            exec_time + overhead,
+            composing + presenting,
+        );
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);
         }
