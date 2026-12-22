@@ -39,3 +39,78 @@ rust-dos-lock shared --name frame-build -- cmd.exe /c "$root/fixtures/probe-d3dr
 Pop-Location
 rust-dos-lock shared --name frame-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/frame.exe=C:\FRAME.EXE" --run 'C:\FRAME.EXE' --log 'C:\FRAME.TXT' --done done --work $work --out "$build/results.txt"
 ```
+
+## Retained Mode frame lights
+
+Set the MSVC environment variable `CL=/arch:IA32 /DFRAME_LIGHT` for
+the same build. Use Windows 98 SE with DirectX 6.1 and the Voodoo3
+3000 PCI driver 4.11.01.1151. Add `--set Video.gfxcard=voodoo3_3k_pci`
+to the reference command. Compare with `light-win98se.txt`.
+
+Each root creates a frame and a white type 1 light through CreateLightRGB.
+The first root interface gains one reference for the light. The query
+indices are Object, Visual, Object2 and IUnknown. Object returns the
+light pointer. Visual fails with 0x80040111. Object2 and IUnknown both
+succeed with pointers different from the light pointer.
+
+AddLight leaves the frame count at one and takes a reference to the
+light. Dropping the caller's light reference leaves one until the frame
+is released. Dropping the frame first leaves the caller's reference.
+
+The multiple case attaches a white light twice to frame A, adds a red
+light to A and then attaches the white light to B. Each AddLight
+succeeds and reports a light count of two. Releasing A drops the red
+light count to one and leaves white at two. Releasing B drops white
+to one too. The caller then releases both lights.
+
+For an emulator restore check, add `/DFRAME_RESTORE` to that build.
+Two ten-second waits in the first case bracket light creation and
+attachment. The first leaves a live frame before CreateLightRGB.
+The second leaves the attached light and both caller references live.
+
+Add `/DFRAME_LIGHT_ID` to `/DFRAME_LIGHT` for `light-id-win98se.txt`.
+The ABI reference for IDirect3DRMLight is MinGW-w64's
+`mingw-w64-headers/include/d3drmobj.h`, Git blob
+`f37b0f38bb3825537cc6da50cb31b7447775d0b6`. GetColor and GetType use
+slots 26 and 27. The identity rows use Light, Object, Object2 and
+IUnknown in that order. Each alias is the earliest equal pointer.
+The low four bits in each match mask compare a query from that view
+with each of those four pointers. The Visual query starts with the
+original pointer in its output and leaves it there on failure.
+
+Both constructors give type 1 red as 0xffff0000. The type 0 RGB
+components 0.5, 0.25 and 0.75 give 0xff7f3fbf. The packed input
+0x407f3fbf gives the same opaque result. Both red lights attach to
+one frame, retain distinct identities and have one remaining caller
+reference each when that frame is released.
+
+For the native membership check add `/DFRAME_LIGHT_LIST` to the build
+with both `/DFRAME_LIGHT` and `/DFRAME_LIGHT_ID`. Compare with
+`light-list-win98se.txt`. This variant uses GetLights on Windows to
+inspect ownership. It releases each element and the array before
+measuring reference counts. GetLights itself is outside the built-in
+implementation tested here.
+
+For each of the three root versions the two constructors separately
+raise the first root's count from one to two for the lifetime of the
+light. Types 0 through 4 read back unchanged. RGB (0, 1, 0.5) gives
+0xff00ff7f. Packed 0x0000ff00 gives 0xff00ff00. The unrelated GUID from
+the frame check returns 0x80040111 without changing the output pointer.
+The RGB observations cover ordinary normalized components only.
+
+Transferring a light between two frames leaves the old list empty.
+Dropping the new frame first releases the attachment. In the parent and
+child cases a duplicate attachment and a second light leave one entry
+for each light on the parent. After transfer only the child lists the
+first light. When the parent releases its last reference to the child,
+both attachment references disappear unless the caller kept the child.
+In that case the child keeps the transferred light until its own last
+release.
+
+The cross cases use two distinct Direct3DRMCreate roots. Both frames
+use the original frame interface. The first root creates the light and
+the first frame. Moving the light to the second root's frame leaves
+only that frame listing it. Attachment leaves root counts at four and
+two. Releasing the first frame first leaves two references to the light.
+Releasing the destination first leaves one. After both frames release,
+the light still holds its creating root until its own last release.

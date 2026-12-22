@@ -6115,6 +6115,36 @@ Viewport_GetDirect3DViewport
 Viewport_TransformVectors
 Viewport_InverseTransformVectors
 Viewport2_Clear
+Light_QueryInterface
+Light_AddRef
+Light_Release
+Light_Clone
+Light_AddDestroyCallback
+Light_DeleteDestroyCallback
+Light_SetAppData
+Light_GetAppData
+Light_SetName
+Light_GetName
+Light_GetClassName
+Light_SetType
+Light_SetColor
+Light_SetColorRGB
+Light_SetRange
+Light_SetUmbra
+Light_SetPenumbra
+Light_SetConstantAttenuation
+Light_SetLinearAttenuation
+Light_SetQuadraticAttenuation
+Light_GetRange
+Light_GetUmbra
+Light_GetPenumbra
+Light_GetConstantAttenuation
+Light_GetLinearAttenuation
+Light_GetQuadraticAttenuation
+Light_GetColor
+Light_GetType
+Light_SetEnableFrame
+Light_GetEnableFrame
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -8754,6 +8784,7 @@ device_owner 8
 texture_defaults 8
 viewports 4
 viewport_callbacks 4
+attached_lights 4
 
 VARS MFC42.DLL
 state 8192

@@ -341,8 +341,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 /// new stubs went after the vtables in preceding images.
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
-        // Roots, frame interfaces and devices before the second RX page.
-        "D3DRM.DLL" => &[(56, 1), (64, 3), (168, 8), (215, 14)],
+        // Roots, frames and devices, then viewports in the second RX page.
+        "D3DRM.DLL" => &[(56, 1), (64, 3), (168, 8), (215, 14), (257, 18)],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => &[(177, 9)],
@@ -632,9 +632,9 @@ pub(super) fn appended_at(index: usize, free: u32) -> Option<Vec<u8>> {
         return None;
     }
     let (mut code, _) = code_and_entries(index);
-    // Only the suffix of the first page fits its original mapping.
-    // The loader installs the separate RX page on restore.
-    if dll.name == "D3DRM.DLL" {
+    // A suffix in the first page must stop before the data section.
+    // Older viewport images already have the separate RX page.
+    if dll.name == "D3DRM.DLL" && offset < RM_TEXT2 - CODE_RVA {
         code.truncate(RM_FIRST_SIZE as usize);
     }
     (offset as usize <= code.len()).then(|| code.split_off(offset as usize))

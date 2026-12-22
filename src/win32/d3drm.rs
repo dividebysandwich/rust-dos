@@ -10,6 +10,7 @@
 //! are written, and compute as Wine's d3drm does, in single precision.
 //! Direct3DRMCreate supplies all three Retained Mode interfaces.
 //! Frames support identity, lifetime, parent and scene queries.
+//! A frame can hold lights and transfer them to another frame.
 //! Devices wrap immediate-mode interfaces, report target dimensions
 //! and keep their own quality settings.
 //! Viewports report their geometry, camera and device and keep
@@ -18,6 +19,7 @@
 
 mod device;
 mod frame;
+mod light;
 pub(super) mod viewport;
 
 use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
@@ -106,8 +108,8 @@ static APIS: &[Api] = &[
     method("D3DRM_CreateAnimation", 2, rm_create_animation),
     method("D3DRM_CreateAnimationSet", 2, rm_create_animation_set),
     method("D3DRM_CreateTexture", 3, rm_create_texture),
-    method("D3DRM_CreateLight", 4, rm_create_light),
-    method("D3DRM_CreateLightRGB", 6, rm_create_light_rgb),
+    method("D3DRM_CreateLight", 4, light::create),
+    method("D3DRM_CreateLightRGB", 6, light::create),
     method("D3DRM_CreateMaterial", 3, rm_create_material),
     method("D3DRM_CreateDevice", 4, rm_create_device),
     method(
@@ -178,7 +180,7 @@ static APIS: &[Api] = &[
     missing!("Frame_GetName", 3),
     missing!("Frame_GetClassName", 3),
     missing!("Frame_AddChild", 2),
-    missing!("Frame_AddLight", 2),
+    method("Frame_AddLight", 2, light::attach),
     missing!("Frame_AddMoveCallback", 3),
     missing!("Frame_AddTransform", 3),
     missing!("Frame_AddTranslation", 5),
@@ -359,6 +361,36 @@ static APIS: &[Api] = &[
     missing!("Viewport_TransformVectors", 4),
     missing!("Viewport_InverseTransformVectors", 4),
     missing!("Viewport2_Clear", 2),
+    method("Light_QueryInterface", 3, light::query),
+    method("Light_AddRef", 1, light::add),
+    method("Light_Release", 1, light::release),
+    missing!("Light_Clone", 4),
+    missing!("Light_AddDestroyCallback", 3),
+    missing!("Light_DeleteDestroyCallback", 3),
+    missing!("Light_SetAppData", 2),
+    missing!("Light_GetAppData", 1),
+    missing!("Light_SetName", 2),
+    missing!("Light_GetName", 3),
+    missing!("Light_GetClassName", 3),
+    missing!("Light_SetType", 2),
+    missing!("Light_SetColor", 2),
+    missing!("Light_SetColorRGB", 4),
+    missing!("Light_SetRange", 2),
+    missing!("Light_SetUmbra", 2),
+    missing!("Light_SetPenumbra", 2),
+    missing!("Light_SetConstantAttenuation", 2),
+    missing!("Light_SetLinearAttenuation", 2),
+    missing!("Light_SetQuadraticAttenuation", 2),
+    missing!("Light_GetRange", 1),
+    missing!("Light_GetUmbra", 1),
+    missing!("Light_GetPenumbra", 1),
+    missing!("Light_GetConstantAttenuation", 1),
+    missing!("Light_GetLinearAttenuation", 1),
+    missing!("Light_GetQuadraticAttenuation", 1),
+    method("Light_GetColor", 1, light::color),
+    method("Light_GetType", 1, light::kind),
+    missing!("Light_SetEnableFrame", 2),
+    missing!("Light_GetEnableFrame", 2),
 ];
 
 /// The vtables, in `VTABLES` order.
@@ -796,6 +828,66 @@ static VTABLES: &[Vtable] = &[
             "Viewport_Release",
         ],
     },
+    Vtable {
+        name: "IDirect3DRMLight",
+        methods: &[
+            "Light_QueryInterface",
+            "Light_AddRef",
+            "Light_Release",
+            "Light_Clone",
+            "Light_AddDestroyCallback",
+            "Light_DeleteDestroyCallback",
+            "Light_SetAppData",
+            "Light_GetAppData",
+            "Light_SetName",
+            "Light_GetName",
+            "Light_GetClassName",
+            "Light_SetType",
+            "Light_SetColor",
+            "Light_SetColorRGB",
+            "Light_SetRange",
+            "Light_SetUmbra",
+            "Light_SetPenumbra",
+            "Light_SetConstantAttenuation",
+            "Light_SetLinearAttenuation",
+            "Light_SetQuadraticAttenuation",
+            "Light_GetRange",
+            "Light_GetUmbra",
+            "Light_GetPenumbra",
+            "Light_GetConstantAttenuation",
+            "Light_GetLinearAttenuation",
+            "Light_GetQuadraticAttenuation",
+            "Light_GetColor",
+            "Light_GetType",
+            "Light_SetEnableFrame",
+            "Light_GetEnableFrame",
+        ],
+    },
+    Vtable {
+        name: "LightObject2",
+        methods: &[
+            "Light_QueryInterface",
+            "Light_AddRef",
+            "Light_Release",
+            "Object2_AddDestroyCallback",
+            "Object2_Clone",
+            "Object2_DeleteDestroyCallback",
+            "Object2_GetClientData",
+            "Object2_GetDirect3DRM",
+            "Object2_GetName",
+            "Object2_SetClientData",
+            "Object2_SetName",
+            "Object2_GetAge",
+        ],
+    },
+    Vtable {
+        name: "LightUnknown",
+        methods: &[
+            "Light_QueryInterface",
+            "Light_AddRef",
+            "Light_Release",
+        ],
+    },
 ];
 
 const fn methods<const N: usize>() -> [&'static str; N] {
@@ -890,6 +982,11 @@ static VARS: &[Var] = &[
         ordinal: 0,
         size: 4,
     },
+    Var {
+        name: "attached_lights",
+        ordinal: 0,
+        size: 4,
+    },
 ];
 
 const VAR_SEED: usize = 0;
@@ -898,6 +995,7 @@ const VAR_DEVICE_OWNER: usize = 2;
 const VAR_TEXTURE_DEFAULTS: usize = 3;
 const VAR_VIEWPORTS: usize = 4;
 const VAR_CALLBACKS: usize = 5;
+const VAR_LIGHTS: usize = 6;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
@@ -961,8 +1059,6 @@ super::not_written_handlers! {
     rm_create_animation: "IDirect3DRM::CreateAnimation" => E_NOTIMPL,
     rm_create_animation_set: "IDirect3DRM::CreateAnimationSet" => E_NOTIMPL,
     rm_create_texture: "IDirect3DRM::CreateTexture" => E_NOTIMPL,
-    rm_create_light: "IDirect3DRM::CreateLight" => E_NOTIMPL,
-    rm_create_light_rgb: "IDirect3DRM::CreateLightRGB" => E_NOTIMPL,
     rm_create_material: "IDirect3DRM::CreateMaterial" => E_NOTIMPL,
     rm_create_device: "IDirect3DRM::CreateDevice" => E_NOTIMPL,
     rm_create_device_from_surface: "IDirect3DRM::CreateDeviceFromSurface" => E_NOTIMPL,
