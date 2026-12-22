@@ -2106,9 +2106,10 @@ counts what the OpenGL renderer costs and misses:
 - `writes`: the times pixels the processor wrote into a surface the
   GPU had newer pixels of went to the GPU's copy as rectangles, with
   nothing read back. A surface written in parts of pixels or in too
-  many rectangles is read back instead, and counts under `program`.
-  `lock` counts the times the program read such a surface and the
-  card fetched its pixels from the GPU to answer.
+  many rectangles is read back instead, and counts under `program`,
+  unless its pixels were fetched for the program's reads: they fill
+  the rectangles. `lock` counts the times the program read such a
+  surface and the card fetched its pixels from the GPU to answer.
 - `counts`: the renderer's own, null with `software`: `batches` and
   `runs` (draw calls), `transformed_runs` (those of them whose
   vertices the GPU's vertex shader took to the screen, where the card

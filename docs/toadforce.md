@@ -980,7 +980,8 @@ directly, at the points where the software renderer would draw them
   the software renderer read the rows back into card memory first. A
   save state and the program's reads of it read nothing back into card
   memory, and the program's writes only where they write parts of
-  pixels or more than 1024 rectangles (see "Between the card and the
+  pixels or more than 1024 rectangles of a surface it didn't read
+  since the GPU last changed it (see "Between the card and the
   host renderer"). The host keeps a framebuffer for each pair of a
   target and its depth buffer, and asks the driver whether it is
   complete once, when it makes it. A driver that runs the commands on
@@ -1253,8 +1254,12 @@ has an OpenGL 3.2 context, unless `renderer=software`.
   runs joined into one. A game that locks its back buffer every frame
   to write a picture into it, as Nocturne does with its backgrounds,
   so costs one copy of that picture to the GPU. A surface written in
-  parts of pixels, or in more than 1024 rectangles, is read back
-  around what was written and copied to the host again.
+  parts of pixels, or in more than 1024 rectangles, goes in a few
+  larger rectangles when the program read it first: the pixels fetched
+  for the read (below) fill them around the written ones. MechWarrior 3
+  does this with the compass and crosshair it blends into every frame.
+  Without such a read the surface is read back around what was written
+  and copied to the host again.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),
