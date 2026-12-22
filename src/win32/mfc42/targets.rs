@@ -68,21 +68,14 @@ pub(super) const METHODS: &[(u32, &str)] = &[
     (21, "CCmdTarget_GetConnectionHook"),
 ];
 
-/// CWnd's, which replace or follow CCmdTarget's, and which CDialog's table
-/// starts from. Slots that only answer 0 hold the same functions as
-/// CCmdTarget's that do, as in MFC42 6.00.
+/// CWnd's for OLE, which replace or follow CCmdTarget's, and which
+/// CDialog's table starts from. `windows` has the other ones.
 pub(super) const WINDOW_METHODS: &[(u32, &str)] = &[
     (6, "CWnd_OnFinalRelease"),
     (DESTROY_SLOT, "CWnd_DestroyWindow"),
-    (28, "CCmdTarget_GetInterfaceHook"),
     (39, "CWnd_OnAmbientProperty"),
-    (46, "CCmdTarget_GetTypeInfoCount"),
     (47, "CWnd_SetOccDialogInfo"),
 ];
-
-/// CWnd's own: slot 45, which answers 1 and where CDialog has another
-/// function.
-pub(super) const WINDOW_ONLY_METHODS: &[(u32, &str)] = &[(45, "CCmdTarget_OnCreateAggregates")];
 
 fn maps() -> u32 {
     stubs::var_address(index(), MAPS)

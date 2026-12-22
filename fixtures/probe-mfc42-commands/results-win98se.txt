@@ -220,6 +220,7 @@ after Down=2
   window OnCmdMsg=0
 after a=0
 == direct WindowProc
+  inner procedure 210 2c90001 ff
 other 115
   inner procedure 0 0 0
 =0
@@ -250,6 +251,114 @@ own 43c
 own 114
   outer procedure 0 0 0
 =0
+accepts=0 call 115
+  control offered 0 0 l=0 res=0
+  inner procedure 0 0 0
+=0
+accepts=0 call 2f
+  control offered 0 0 l=0 res=1
+  inner procedure 0 0 0
+=5
+accepts=0 call 138
+  control offered 0 0 l=0 res=1
+  inner procedure 0 0 0
+=5
+accepts=0 call 2c
+  control offered 0 0 l=0 res=0
+  inner procedure 0 0 0
+=1
+accepts=0 call 2d
+  control offered 0 0 l=0 res=0
+  inner procedure 0 0 0
+=1
+accepts=0 call 39
+  control offered 0 0 l=0 res=1
+  inner procedure 0 0 0
+=5
+accepts=0 call 2b
+  control offered 0 0 l=0 res=0
+  inner procedure 0 0 0
+=1
+accepts=0 call 111
+  control offered 0 0 l=0 res=0
+  inner procedure 111 7 ff
+=5
+accepts=0 call 7
+  inner procedure 7 7 0
+=5
+accepts=0 call 112
+  inner procedure 112 7 0
+=5
+accepts=1 call 115
+  control offered 0 0 l=0 res=0
+=0
+accepts=1 call 2f
+  control offered 0 0 l=0 res=1
+=77
+accepts=1 call 138
+  control offered 0 0 l=0 res=1
+=77
+accepts=1 call 2c
+  control offered 0 0 l=0 res=0
+=1
+accepts=1 call 2d
+  control offered 0 0 l=0 res=0
+=1
+accepts=1 call 39
+  control offered 0 0 l=0 res=1
+=77
+accepts=1 call 2b
+  control offered 0 0 l=0 res=0
+=1
+accepts=1 call 111
+  control offered 0 0 l=0 res=0
+=1
+accepts=1 call 7
+  inner procedure 7 7 0
+=5
+accepts=1 call 112
+  inner procedure 112 7 0
+=5
+method 2379
+  inner procedure 0 0 0
+=5
+method 6453
+  inner procedure 0 0 0
+=5
+method 6366
+  inner procedure 0 0 0
+=5
+method 1771
+  inner procedure 0 0 0
+=5
+accepts=0 call WM_NOTIFY
+  control offered 0 0 l=0 res=1
+  inner procedure 4e 2c9 ff
+=5
+accepts=0 OnNotify
+  control offered 0 0 l=0 res=1
+=0
+accepts=1 call WM_NOTIFY
+  control offered 0 0 l=0 res=1
+=77
+accepts=1 OnNotify
+  control offered 0 0 l=0 res=1
+=1
+call 2
+  inner procedure 0 0 0
+=0
+call 30
+  inner procedure 30 7 8
+=5
+a dialog's 30
+  outer procedure 0 0 0
+=5
+call 110
+  inner procedure 110 7 8
+=5
+a dialog's 110
+  outer procedure 0 0 0
+=5
 outer WindowProc 115
 other 115
   inner procedure 115 3 0
@@ -281,6 +390,114 @@ own 43c
 own 114
   outer procedure 115 3 0
 =0
+accepts=0 call 115
+  control offered 115 3 l=0 res=0
+  inner procedure 115 3 0
+=0
+accepts=0 call 2f
+  control offered 115 3 l=0 res=1
+  inner procedure 115 3 0
+=5
+accepts=0 call 138
+  control offered 115 3 l=0 res=1
+  inner procedure 115 3 0
+=5
+accepts=0 call 2c
+  control offered 115 3 l=0 res=0
+  inner procedure 115 3 0
+=1
+accepts=0 call 2d
+  control offered 115 3 l=0 res=0
+  inner procedure 115 3 0
+=1
+accepts=0 call 39
+  control offered 115 3 l=0 res=1
+  inner procedure 115 3 0
+=5
+accepts=0 call 2b
+  control offered 115 3 l=0 res=0
+  inner procedure 115 3 0
+=1
+accepts=0 call 111
+  control offered 115 3 l=0 res=0
+  inner procedure 111 7 ff
+=5
+accepts=0 call 7
+  inner procedure 7 7 0
+=5
+accepts=0 call 112
+  inner procedure 112 7 0
+=5
+accepts=1 call 115
+  control offered 115 3 l=0 res=0
+=0
+accepts=1 call 2f
+  control offered 115 3 l=0 res=1
+=77
+accepts=1 call 138
+  control offered 115 3 l=0 res=1
+=77
+accepts=1 call 2c
+  control offered 115 3 l=0 res=0
+=1
+accepts=1 call 2d
+  control offered 115 3 l=0 res=0
+=1
+accepts=1 call 39
+  control offered 115 3 l=0 res=1
+=77
+accepts=1 call 2b
+  control offered 115 3 l=0 res=0
+=1
+accepts=1 call 111
+  control offered 115 3 l=0 res=0
+=1
+accepts=1 call 7
+  inner procedure 7 7 0
+=5
+accepts=1 call 112
+  inner procedure 112 7 0
+=5
+method 2379
+  inner procedure 115 3 0
+=5
+method 6453
+  inner procedure 115 3 0
+=5
+method 6366
+  inner procedure 115 3 0
+=5
+method 1771
+  inner procedure 115 3 0
+=5
+accepts=0 call WM_NOTIFY
+  control offered 115 3 l=0 res=1
+  inner procedure 4e 2c9 ff
+=5
+accepts=0 OnNotify
+  control offered 115 3 l=0 res=1
+=0
+accepts=1 call WM_NOTIFY
+  control offered 115 3 l=0 res=1
+=77
+accepts=1 OnNotify
+  control offered 115 3 l=0 res=1
+=1
+call 2
+  inner procedure 115 3 0
+=0
+call 30
+  inner procedure 30 7 8
+=5
+a dialog's 30
+  outer procedure 115 3 0
+=5
+call 110
+  inner procedure 110 7 8
+=5
+a dialog's 110
+  outer procedure 115 3 0
+=5
 outer WindowProc 43d
 other 115
   inner procedure 43d 4 9
@@ -312,6 +529,129 @@ own 43c
 own 114
   outer procedure 43d 4 9
 =0
+accepts=0 call 115
+  control offered 43d 4 l=1 res=0
+  inner procedure 43d 4 9
+=0
+accepts=0 call 2f
+  control offered 43d 4 l=1 res=1
+  inner procedure 43d 4 9
+=5
+accepts=0 call 138
+  control offered 43d 4 l=1 res=1
+  inner procedure 43d 4 9
+=5
+accepts=0 call 2c
+  control offered 43d 4 l=1 res=0
+  inner procedure 43d 4 9
+=1
+accepts=0 call 2d
+  control offered 43d 4 l=1 res=0
+  inner procedure 43d 4 9
+=1
+accepts=0 call 39
+  control offered 43d 4 l=1 res=1
+  inner procedure 43d 4 9
+=5
+accepts=0 call 2b
+  control offered 43d 4 l=1 res=0
+  inner procedure 43d 4 9
+=1
+accepts=0 call 111
+  control offered 43d 4 l=1 res=0
+  inner procedure 111 7 ff
+=5
+accepts=0 call 7
+  inner procedure 7 7 0
+=5
+accepts=0 call 112
+  inner procedure 112 7 0
+=5
+accepts=1 call 115
+  control offered 43d 4 l=1 res=0
+=0
+accepts=1 call 2f
+  control offered 43d 4 l=1 res=1
+=77
+accepts=1 call 138
+  control offered 43d 4 l=1 res=1
+=77
+accepts=1 call 2c
+  control offered 43d 4 l=1 res=0
+=1
+accepts=1 call 2d
+  control offered 43d 4 l=1 res=0
+=1
+accepts=1 call 39
+  control offered 43d 4 l=1 res=1
+=77
+accepts=1 call 2b
+  control offered 43d 4 l=1 res=0
+=1
+accepts=1 call 111
+  control offered 43d 4 l=1 res=0
+=1
+accepts=1 call 7
+  inner procedure 7 7 0
+=5
+accepts=1 call 112
+  inner procedure 112 7 0
+=5
+method 2379
+  inner procedure 43d 4 9
+=5
+method 6453
+  inner procedure 43d 4 9
+=5
+method 6366
+  inner procedure 43d 4 9
+=5
+method 1771
+  inner procedure 43d 4 9
+=5
+accepts=0 call WM_NOTIFY
+  control offered 43d 4 l=1 res=1
+  inner procedure 4e 2c9 ff
+=5
+accepts=0 OnNotify
+  control offered 43d 4 l=1 res=1
+=0
+accepts=1 call WM_NOTIFY
+  control offered 43d 4 l=1 res=1
+=77
+accepts=1 OnNotify
+  control offered 43d 4 l=1 res=1
+=1
+call 2
+  inner procedure 43d 4 9
+=0
+call 30
+  inner procedure 30 7 8
+=5
+a dialog's 30
+  outer procedure 43d 4 9
+=5
+call 110
+  inner procedure 110 7 8
+=5
+a dialog's 110
+  outer procedure 43d 4 9
+=5
+== attached WindowProc
+  outer procedure 81 0 ff
+  outer procedure 83 0 ff
+  outer procedure 1 0 ff
+  outer procedure 5 0 ff
+  outer procedure 3 0 0
+window=1
+WM_USER+60=0
+WM_CHARTOITEM=0
+WM_GETTEXTLENGTH=3
+Default=0
+  outer procedure 2 0 0
+  outer procedure 82 0 0
+  outer procedure 2 0 0
+  outer procedure 82 0 0
   outer procedure 2 0 0
   outer procedure 82 0 0
   outer procedure 2 0 0
@@ -596,6 +936,61 @@ unknown
 result=0
 == exchange
 CDialog's slot 35 is stock=1
+  dialog OnInitDialog
+  dialog OnCmdMsg id=7 code=400 extra=0
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=7 code=300 extra=0
+  dialog EN_CHANGE
+  dialog OnCmdMsg=1
+  dialog DoDataExchange save=0 last=0
+  own notification
+result=1
+  own menu
+  dialog OnCmdMsg id=9 code=ffffffff extra=1
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  other window
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  window DoDataExchange save=0 last=0
+  own notification
+result=1
+  own menu
+  window OnCmdMsg id=9 code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  other window
+result=1
+  outer
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  window exchanged
+  own after
+result=1
+  other after
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  dialog exchanged
+  set after
+  dialog OnCmdMsg id=7 code=400 extra=0
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=7 code=300 extra=0
+  dialog EN_CHANGE
+  dialog OnCmdMsg=1
+  Default in OnInitDialog=1 calls=2
   dialog OnInitDialog
   dialog OnCmdMsg id=7 code=400 extra=0
   dialog OnCmdMsg=0

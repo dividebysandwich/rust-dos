@@ -2,7 +2,7 @@
 //! See fixtures/probe-mfc42-list-image for the Windows 98 SE
 //! observations.
 
-use super::super::comctl32::{imagelist, listview};
+use super::super::comctl32::imagelist;
 use super::super::{peek_32, set_last_error};
 use super::*;
 
@@ -323,44 +323,24 @@ pub(super) fn insert_column(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     send(cpu, LVM_INSERTCOLUMNA, column, &words)
 }
 
-/// Whether WM_NCDESTROY goes through the object's message map first. A
-/// control that DDX attached in a modal dialog has its map asked only
-/// when its window is a list view.
-pub(super) fn has_teardown(cpu: &mut Cpu, window: u32) -> bool {
-    let table = get(cpu, cpu.ecx());
-    get(cpu, table.wrapping_add(12 * 4)) != 0
-        && (created_node(cpu, window).is_some() || listview::exists(cpu, window))
-}
-
-/// CListCtrl's own WM_NCDESTROY method, for a program that calls it out
-/// of the exported map. The window's messages take `step`'s way.
+/// CListCtrl's WM_NCDESTROY method. The list view destroys its image
+/// lists with itself, so this first takes away those that belong to a
+/// permanent CImageList, whose destructor destroys them.
 pub(super) fn nc_destroy(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let [_, wp, lp] = messages::last_message(cpu);
-    window_proc(cpu, &[user32::message::WM_NCDESTROY, wp, lp])
+    let obj = cpu.ecx();
+    let window = hwnd(cpu, obj);
+    task::start(cpu, task::MFC42, vec![TEARDOWN, obj, window, 0], 0)
 }
 
-/// The first seven variables are those of NC_DESTROY, which takes over
-/// at the end. Then come the image list being looked at and the maps
-/// already searched.
-const LIST: usize = 7;
-const FIRST_MAP: usize = 8;
-
-fn next_list(cpu: &mut Cpu, t: &mut Task) -> Next {
-    let i = t.var(LIST);
+fn next_list(cpu: &mut Cpu, t: &Task) -> Next {
+    let i = t.var(3);
     if i < 3 {
-        return Next::call(
-            user32::address_of(cpu, "SendMessageA"),
-            &[t.var(4), LVM_GETIMAGELIST, i, 0],
-            2,
-        );
+        let target = user32::address_of(cpu, "SendMessageA");
+        return Next::call(target, &[t.var(2), LVM_GETIMAGELIST, i, 0], 1);
     }
-    destroy(cpu, t)
-}
-fn destroy(cpu: &mut Cpu, t: &mut Task) -> Next {
-    t.vars.truncate(LIST);
-    t.set(0, NC_DESTROY);
-    t.step = 0;
-    super::step(cpu, t, 0)
+    let target = address(cpu, "CWnd_OnNcDestroy");
+    cpu.set_ecx(t.var(1));
+    Next::call(target, &[], 3)
 }
 
 pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -378,38 +358,17 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (SEND, _) if t.var(2) == LVM_GETITEMA => Next::Done(get(cpu, t.scratch + 32)),
         (SEND, _) => Next::Done(value),
-        // The list view destroys its image lists with itself. CListCtrl
-        // first takes away those that belong to a permanent CImageList,
-        // whose destructor destroys them.
-        (TEARDOWN, 0) => {
-            t.set(LIST, 0);
-            member(cpu, obj, 12, &[], 1)
-        }
-        (TEARDOWN, 1) if value == list_map() => next_list(cpu, t),
+        (TEARDOWN, 0 | 2) => next_list(cpu, t),
         (TEARDOWN, 1) => {
-            if value == 0 || t.vars[FIRST_MAP..].contains(&value) || t.vars.len() >= 256 {
-                return destroy(cpu, t);
-            }
-            let base = get(cpu, value);
-            if base == 0 || cpu.bus.guest_faulted() {
-                return destroy(cpu, t);
-            }
-            t.vars.push(value);
-            Next::call(base, &[], 1)
-        }
-        (TEARDOWN, 2) => {
-            let i = t.var(LIST);
-            t.set(LIST, i + 1);
+            let i = t.var(3);
+            t.set(3, i + 1);
             if value != 0 && find_node(cpu, map(PERMANENT), value).is_some() {
-                return Next::call(
-                    user32::address_of(cpu, "SendMessageA"),
-                    &[t.var(4), LVM_SETIMAGELIST, i, 0],
-                    3,
-                );
+                let target = user32::address_of(cpu, "SendMessageA");
+                return Next::call(target, &[t.var(2), LVM_SETIMAGELIST, i, 0], 2);
             }
             next_list(cpu, t)
         }
-        (TEARDOWN, _) => next_list(cpu, t),
+        (TEARDOWN, _) => Next::Done(0),
         (DROP, 0) => Next::call(user32::address_of(cpu, "DestroyWindow"), &[t.var(2)], 1),
         (DROP, _) => {
             put(cpu, obj.wrapping_add(32), 0);

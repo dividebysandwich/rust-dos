@@ -607,11 +607,6 @@ pub struct State {
 
 crate::state_fields!(State { lists });
 
-/// Whether `hwnd` is a list view.
-pub(in crate::win32) fn exists(cpu: &mut Cpu, hwnd: u32) -> bool {
-    state(cpu).listview.lists.contains_key(&hwnd)
-}
-
 pub(super) fn get(cpu: &mut Cpu, hwnd: u32) -> Option<ListView> {
     state(cpu).listview.lists.get(&hwnd).cloned()
 }

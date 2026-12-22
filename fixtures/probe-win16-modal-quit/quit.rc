@@ -1,0 +1,14 @@
+#include <windows.h>
+1 DIALOG 20, 20, 100, 50
+STYLE WS_POPUP | WS_CAPTION
+CAPTION "Quit"
+{
+  PUSHBUTTON "One", 4, 5, 30, 30, 14
+  DEFPUSHBUTTON "Two", 5, 45, 30, 30, 14
+}
+2 DIALOG 20, 20, 100, 50
+STYLE WS_POPUP | WS_CAPTION
+CAPTION "Quit"
+{
+  LTEXT "Text", 6, 5, 5, 30, 14
+}
