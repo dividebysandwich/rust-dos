@@ -25,6 +25,7 @@
 import init, { Machine, shader_program, un7z } from './pkg/rust_dos_web.js';
 import { Bridge, Transfer, parentOrigins } from './bridge.js';
 import {
+  DELETED_NAME,
   INDEX_NAME,
   assignDrives,
   changedOnServer,
@@ -43,7 +44,21 @@ import {
 import { archivesFor, visitId } from './dropped.js';
 import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
 import { archiveKind, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
-import { MANIFEST, exportEntries, gamesMismatch, gamesOf, planExport, planRestore, readExport, replacedBy, writeZip } from './saves.js';
+import {
+  MANIFEST,
+  dirKey,
+  dirTargets,
+  exportEntries,
+  gamesMismatch,
+  gamesOf,
+  mergeDirEntries,
+  planDirRestore,
+  planExport,
+  planRestore,
+  readExport,
+  replacedBy,
+  writeZip,
+} from './saves.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
 const DRIVE_A = 0;
@@ -2453,7 +2468,7 @@ function mountServerDirs(dirs) {
         const names = kept.filter((r) => changed.includes(r.key)).map((r) => `${letter(dir.drive)}\\${r.name.replaceAll('/', '\\')}`);
         const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
         const [them, copies] = names.length > 1 ? ['them', 'The copies changed here are kept'] : ['it', 'The copy changed here is kept'];
-        warn(`${shown} changed on the server since a program here changed ${them}. ${copies}; Erase C: erases changes like these, with C:.`);
+        warn(`${shown} changed on the server since a program here changed ${them}. ${copies}; Restore game files in Drives puts the server's copy back.`);
       }
       const where = store ? "changes are kept in this browser's storage" : 'changes last for this visit';
       return [`${dir.url} is drive ${letter(dir.drive)} (${count} files; ${where})`, true];
@@ -3069,9 +3084,44 @@ async function copyRecord() {
   return store ? { ...(await store.zipRecord()), ...Object.fromEntries(unsavedZip) } : {};
 }
 
-/// An export of C:'s saves, and of the save states with `withStates`:
-/// {name, bytes, files, states, failed}, with the number of files and
-/// states, and why files or directories of C: couldn't be read.
+/// The server directories' drives (?dir=), in drive order: [{drive,
+/// url}]. A directory mounted on two drives counts once, by its first:
+/// an export has one folder for each address, as the browser keeps one
+/// set of changes for it.
+function mountedDirs() {
+  const seen = new Set();
+  return [...serverDirs]
+    .sort(([a], [b]) => a - b)
+    .filter(([, url]) => !seen.has(url) && seen.add(url))
+    .map(([drive, url]) => ({ drive, url }));
+}
+
+/// What programs changed on the server directory's drive `drive` (all
+/// of it, saved or not): [{name, data, time}], data and time null for a
+/// folder.
+function dirEntries(drive) {
+  return [...machine.dir_entries(drive)].map(([name, data, time]) => ({ name, data, time }));
+}
+
+/// `entries` ([{name, data, time}]) as Machine.dir_replace takes them.
+function dirSaved(entries) {
+  return entries.map((entry) => [entry.name, entry.data ?? null, entry.time ?? 0]);
+}
+
+/// How the page names the path `name` on the drive of the directory at
+/// `url`: by its drive letter where it is mounted, else by its address.
+function dirPathName(drive, url, name) {
+  if (dirKey(name) === dirKey(DELETED_NAME)) {
+    return drive === undefined ? `${url}: the files deleted or renamed there` : `${letter(drive)} the files deleted or renamed there`;
+  }
+  return drive === undefined ? `${url}${name}` : `${letter(drive)}\\${name.replaceAll('/', '\\')}`;
+}
+
+/// An export of C:'s saves, of the changes to the server directories'
+/// drives, and of the save states with `withStates`: {name, bytes, files,
+/// states, dirs, dirFiles, failed}, with the number of files of C:, of
+/// states, of directories with changes and of their files, and why files
+/// or directories of C: couldn't be read.
 async function exportSaves(withStates) {
   const record = await copyRecord();
   // C: is listed and read with no wait between, so that a program running
@@ -3087,25 +3137,62 @@ async function exportSaves(withStates) {
       failed.push(`C:\\${file.path} can't be read`);
     }
   }
+  const dirs = mountedDirs()
+    .map(({ drive, url }) => ({ url, entries: dirEntries(drive) }))
+    .filter((dir) => dir.entries.length);
+  const dirFiles = dirs.reduce((sum, dir) => sum + dir.entries.filter((entry) => entry.data).length, 0);
   const states = withStates ? machine.state_keys().map((key) => [key, machine.state_data(key)]).filter(([, bytes]) => bytes) : [];
   const bytes = await writeZip(
-    exportEntries({ files, states, games: gamesOf(visitArchives), disk: diskName, now: new Date() }),
+    exportEntries({ files, states, dirs, games: gamesOf(visitArchives), disk: diskName, now: new Date() }),
   );
   const name = `${diskName ?? 'rust-dos'}-saves_${captureStamp()}.zip`;
-  return { name, bytes, files: files.length, states: states.length, failed };
+  return { name, bytes, files: files.length, states: states.length, dirs: dirs.length, dirFiles, failed };
+}
+
+/// The changes the browser keeps for the directory at `url`, which this
+/// page doesn't mount: its records (storage.js dirRecords) as entries,
+/// [{name, data, time, key, base}].
+async function storedDirEntries(url) {
+  return (await store.dirRecords(url)).map((record) => ({ ...record, data: record.data ?? null, time: record.time ?? null }));
 }
 
 /// What the export `bytes` holds (saves.js readExport), with `mismatch`,
 /// why it is another game's, or null, `replaced`, the DOS paths of the
-/// files on C: it replaces, and `replacedStates`, the keys of the slots
-/// whose other save state it replaces.
+/// files on C: it replaces, `replacedStates`, the keys of the slots
+/// whose other save state it replaces, `targets`, where each directory's
+/// changes go (saves.js dirTargets), and `replacedDir`, the files of the
+/// directories' drives that it replaces, as the page names them.
 async function readSaves(bytes) {
   withC();
   const contents = readExport(await unzip(bytes));
   const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+  const { targets, mismatch: moved } = dirTargets(contents.dirs, mountedDirs());
+  // Putting the changes on a drive mounts it again, which closes the
+  // files programs have open there: a game running from the drive would
+  // lose them.
+  for (const { drive } of targets) {
+    const open = drive === undefined ? 0 : machine.dir_files_open(drive);
+    if (open) {
+      throw new Error(
+        `a program has ${open === 1 ? 'a file' : `${open} files`} open on ${letter(drive)}, which the import would close: quit the game and import at the DOS prompt`,
+      );
+    }
+  }
+  const replacedDir = [];
+  for (const [i, dir] of contents.dirs.entries()) {
+    const { drive, url } = targets[i];
+    if (drive === undefined && !store) {
+      continue;
+    }
+    const current = drive === undefined ? await storedDirEntries(url) : dirEntries(drive);
+    const { replaced } = mergeDirEntries(current, dir.entries);
+    replacedDir.push(...replaced.map((name) => dirPathName(drive, url, name)));
+  }
   return {
     ...contents,
-    mismatch: gamesMismatch(contents.manifest.games, gamesOf(visitArchives)),
+    targets,
+    replacedDir,
+    mismatch: [gamesMismatch(contents.manifest.games, gamesOf(visitArchives)), moved].filter(Boolean).join('; ') || null,
     replaced: replacedBy(contents.files, (path) => machine.file_stamp(path)),
     replacedStates: contents.states
       .filter(({ key, data }) => {
@@ -3116,15 +3203,57 @@ async function readSaves(bytes) {
   };
 }
 
-/// Put what readSaves read on C: and in the save states' slots: {files,
-/// replaced, states, replacedStates, failed}, with the reasons of what
-/// couldn't be written or kept. A file that an archive put on C: and the game
-/// changed keeps the record's entry the export has, so a later ?zip=
-/// copy keeps it.
+/// Put what readSaves read on C:, in the save states' slots and on the
+/// server directories' drives: {files, replaced, states, replacedStates,
+/// dirs, dirFiles, replacedDirFiles, failed}, with the reasons of what
+/// couldn't be written or kept. A file that an archive put on C: and the
+/// game changed keeps the record's entry the export has, so a later ?zip=
+/// copy keeps it. A directory's changes go over those its drive has
+/// (saves.js mergeDirEntries); those of a directory this page doesn't
+/// mount go in the browser's storage, by its address, for a later visit.
 async function importSaves(contents) {
   withC();
   let files = 0;
   const failed = [];
+  let dirs = 0;
+  let dirFiles = 0;
+  for (const [i, dir] of contents.dirs.entries()) {
+    const { drive, url } = contents.targets[i];
+    const count = dir.entries.filter((entry) => entry.data).length;
+    try {
+      if (drive !== undefined) {
+        machine.dir_replace(drive, dirSaved(mergeDirEntries(dirEntries(drive), dir.entries).entries));
+      } else if (store) {
+        // The changes not saved yet, such as those of a drive just
+        // ejected, would go over the import's records after it.
+        await saveC();
+        if (dirSaveFailed) {
+          throw new Error("the server directories' earlier changes can't be saved in the browser's storage now");
+        }
+        const current = await storedDirEntries(url);
+        const merged = mergeDirEntries(current, dir.entries).entries;
+        const bases = new Map(current.map((entry) => [entry.key, entry.base ?? null]));
+        const keys = new Set();
+        const writes = merged.map((entry) => {
+          const key = dirKey(entry.name);
+          keys.add(key);
+          return [dirRecordKey(url, key), { name: entry.name, data: entry.data, time: entry.time, base: bases.get(key) ?? null }];
+        });
+        for (const entry of current) {
+          if (!keys.has(entry.key)) {
+            writes.push([dirRecordKey(url, entry.key), null]);
+          }
+        }
+        await store.save([], [], writes);
+      } else {
+        throw new Error("this page doesn't mount it, and C: is in memory only");
+      }
+      dirs++;
+      dirFiles += count;
+    } catch (error) {
+      failed.push(`The changes to ${url} weren't imported: ${error.message ?? error}`);
+    }
+  }
   for (const file of contents.files) {
     try {
       machine.put_file(file.path, file.long, file.data, file.time, file.date);
@@ -3151,7 +3280,7 @@ async function importSaves(contents) {
       statesLost = true;
     }
   }
-  if (files) {
+  if (files || dirs) {
     saveC();
     askToKeepC();
   }
@@ -3160,21 +3289,32 @@ async function importSaves(contents) {
     replaced: contents.replaced.length,
     states: contents.states.length,
     replacedStates: contents.replacedStates.length,
+    dirs,
+    dirFiles,
+    replacedDirFiles: contents.replacedDir.length,
     failed,
   };
 }
 
-/// What restoring the archives' files does, before it is done:
-/// planRestore's plan. With `made`, the files the game made go too.
+/// What restoring the archives' files and the server directories' files
+/// does, before it is done: planRestore's plan for C:, with `dirs`, the
+/// plan for each directory's drive (saves.js planDirRestore, with its
+/// drive and url). With `made`, the files the game made go too.
 function restorePlan(made) {
   withC();
-  if (!visitArchives.length) {
-    throw new Error("no ?zip= archive was copied to C: on this visit, so there are no game files to put back");
+  if (!visitArchives.length && !serverDirs.size) {
+    throw new Error('no ?zip= archive was copied to C: and no ?dir= directory is mounted on this visit, so there are no game files to put back');
   }
   if (!store) {
-    throw new Error("C: is in memory only, so Restart starts over with the archives' files");
+    throw new Error("C: is in memory only, so Restart starts over with the archives' and the server's files");
   }
-  return planRestore(visitArchives, cFiles(), made);
+  const plan = visitArchives.length ? planRestore(visitArchives, cFiles(), made) : { changed: [], made: [], dirs: [] };
+  plan.serverDirs = mountedDirs().map(({ drive, url }) => ({
+    drive,
+    url,
+    ...planDirRestore(dirEntries(drive), new Set(dirStamps.get(url)?.keys() ?? []), made),
+  }));
+  return plan;
 }
 
 /// Delete what `plan` says and restart, which copies the archives'
@@ -3186,6 +3326,32 @@ async function restoreGame(plan) {
     throw new Error("C: can't be saved in the browser's storage now, so nothing was changed");
   }
   const failed = [];
+  // The drives first: the restart would mount them with the records the
+  // browser has, so they have to be saved before anything is deleted.
+  let changed = 0;
+  let madeCount = 0;
+  let dirsChanged = false;
+  for (const dir of plan.serverDirs ?? []) {
+    if (!dir.back.length && !dir.made.length) {
+      continue;
+    }
+    try {
+      machine.dir_replace(dir.drive, dirSaved(dir.keep));
+      changed += dir.back.length;
+      madeCount += dir.made.length;
+      dirsChanged = true;
+    } catch (error) {
+      failed.push(`${dir.url}: ${error.message ?? error}`);
+    }
+  }
+  if (dirsChanged) {
+    await saveC();
+    if (dirSaveFailed || saveFailed) {
+      throw new Error(
+        "the server directories' drives have the server's files back, but that can't be saved in the browser's storage now, so C: is left as it is and the machine isn't restarted",
+      );
+    }
+  }
   for (const path of [...plan.changed, ...plan.made]) {
     try {
       machine.remove_c(path, false);
@@ -3201,11 +3367,13 @@ async function restoreGame(plan) {
       // says already.
     }
   }
+  changed += plan.changed.length;
+  madeCount += plan.made.length;
   if (failed.length) {
     toast(failed.length === 1 ? failed[0] : `${failed.length} files weren't deleted. ${failed[0]}`, 'warn');
   }
   setTimeout(restart);
-  return { changed: plan.changed.length, made: plan.made.length, failed };
+  return { changed, made: madeCount, failed };
 }
 
 /// Ask the player: `title`, `text`, and the lines `list`, with `ok` the
@@ -3230,19 +3398,37 @@ function ask(title, text, list, ok) {
 /// The saves part of Drives: Restore only where this visit copied an
 /// archive that can be put back.
 function showSaves() {
-  $('restore-row').hidden = !visitArchives.length || !store;
+  $('restore-row').hidden = !(visitArchives.length || serverDirs.size) || !store;
+}
+
+/// `n` files, in words.
+const fileCount = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
+
+/// What an export or import holds, in words: `onC` for C:'s files (left
+/// out when there are none and there is something else), the server
+/// directories' files and the save states of `counts` ({files, dirs,
+/// dirFiles, states}).
+function savesCounted(onC, counts) {
+  const parts = counts.files || (!counts.dirs && !counts.states) ? [onC] : [];
+  if (counts.dirs) {
+    parts.push(`${fileCount(counts.dirFiles)} of ${counts.dirs === 1 ? 'a server directory' : `${counts.dirs} server directories`}`);
+  }
+  if (counts.states) {
+    parts.push(`${counts.states} ${counts.states === 1 ? 'save state' : 'save states'}`);
+  }
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
 }
 
 $('export-saves').addEventListener('click', async () => {
   try {
     const saves = await exportSaves($('export-states').checked);
-    if (!saves.files && !saves.states) {
-      toast($('export-states').checked ? 'C: has no saved games or changed files, and there are no save states, to export.' : 'C: has no saved games or changed files to export.');
+    if (!saves.files && !saves.states && !saves.dirs) {
+      const where = serverDirs.size ? 'C: and the server directories have' : 'C: has';
+      toast($('export-states').checked ? `${where} no saved games or changed files, and there are no save states, to export.` : `${where} no saved games or changed files to export.`);
       return;
     }
     saveBlob(new Blob([saves.bytes], { type: 'application/zip' }), saves.name);
-    const states = saves.states ? ` and ${saves.states} ${saves.states === 1 ? 'save state' : 'save states'}` : '';
-    toast(`Exported ${saves.files} ${saves.files === 1 ? 'file' : 'files'} of C:${states} to ${saves.name}`);
+    toast(`Exported ${savesCounted(`${fileCount(saves.files)} of C:`, saves)} to ${saves.name}`);
     if (saves.failed.length) {
       toast(`${saves.failed.length === 1 ? 'This is' : `${saves.failed.length} files or directories are`} not in the export: ${saves.failed.slice(0, 3).join('; ')}`, 'warn');
     }
@@ -3261,7 +3447,11 @@ async function importFromPage(name, bytes) {
     if (contents.mismatch && !(await ask("Another game's saves", `${name}: ${contents.mismatch}. Import them anyway?`, [], 'Import'))) {
       return;
     }
-    const replaced = [...contents.replaced.map((path) => `C:\\${path}`), ...contents.replacedStates.map((key) => `Save state ${key}`)];
+    const replaced = [
+      ...contents.replaced.map((path) => `C:\\${path}`),
+      ...contents.replacedDir,
+      ...contents.replacedStates.map((key) => `Save state ${key}`),
+    ];
     if (replaced.length) {
       const text = `${name} replaces ${replaced.length === 1 ? 'this file or save state' : `these ${replaced.length} files and save states`} with its own, and what is there now is lost.`;
       if (!(await ask('Replace files and save states?', text, replaced, 'Replace'))) {
@@ -3269,8 +3459,7 @@ async function importFromPage(name, bytes) {
       }
     }
     const result = await importSaves(contents);
-    const states = result.states ? ` and ${result.states} ${result.states === 1 ? 'save state' : 'save states'}` : '';
-    toast(`Imported ${result.files} ${result.files === 1 ? 'file' : 'files'}${states} from ${name}`);
+    toast(`Imported ${savesCounted(`${fileCount(result.files)} to C:`, result)} from ${name}`);
     if (result.failed.length) {
       toast(result.failed.length === 1 ? result.failed[0] : `${result.failed.length} files weren't imported. ${result.failed[0]}`, 'warn');
     }
@@ -3290,11 +3479,19 @@ $('saves-input').addEventListener('change', async (event) => {
 $('restore-game').addEventListener('click', async () => {
   try {
     const plan = restorePlan($('restore-made').checked);
-    const names = [...new Set(visitArchives.map((archive) => archive.name))].join(', ');
-    const lines = [...plan.changed.map((path) => `C:\\${path} (put back)`), ...plan.made.map((path) => `C:\\${path} (deleted)`)];
+    const names = [...new Set([...visitArchives.map((archive) => archive.name), ...plan.serverDirs.map((dir) => dir.url)])].join(', ');
+    const lines = [
+      ...plan.changed.map((path) => `C:\\${path} (put back)`),
+      ...plan.made.map((path) => `C:\\${path} (deleted)`),
+      ...plan.serverDirs.flatMap((dir) => [
+        ...dir.back.map((name) => `${dirPathName(dir.drive, dir.url, name)} (put back)`),
+        ...dir.made.map((name) => `${dirPathName(dir.drive, dir.url, name)} (deleted)`),
+      ]),
+    ];
+    const made = plan.made.length || plan.serverDirs.some((dir) => dir.made.length);
     const text = lines.length
-      ? `The files of ${names} that changed on C: are put back as the archive has them${plan.made.length ? ', the files the game made are deleted' : ''}, and the machine restarts.`
-      : `C: has the files of ${names} as the archive has them. The machine restarts, and copies any that are missing.`;
+      ? `The files of ${names} that changed are put back as the archive or the server has them${made ? ', the files the game made are deleted' : ''}, and the machine restarts.`
+      : `The files of ${names} are as the archive or the server has them. The machine restarts, and copies any that are missing.`;
     if (await ask('Restore game files?', text, lines, 'Restore and restart')) {
       await restoreGame(plan);
     }
@@ -3832,7 +4029,16 @@ bridge.commands = {
     const saves = await exportSaves(states);
     const data = saves.bytes.buffer;
     return new Transfer(
-      { name: saves.name, data, size: data.byteLength, files: saves.files, states: saves.states, failed: saves.failed },
+      {
+        name: saves.name,
+        data,
+        size: data.byteLength,
+        files: saves.files,
+        states: saves.states,
+        dirs: saves.dirs,
+        dirFiles: saves.dirFiles,
+        failed: saves.failed,
+      },
       [data],
     );
   },

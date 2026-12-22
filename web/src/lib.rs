@@ -1499,18 +1499,7 @@ impl Machine {
             data.dyn_ref::<js_sys::Uint8Array>()
                 .map(js_sys::Uint8Array::to_vec)
         });
-        let saved = saved
-            .iter()
-            .filter_map(|entry| {
-                let entry = entry.dyn_into::<js_sys::Array>().ok()?;
-                let name = entry.get(0).as_string()?;
-                let file = entry
-                    .get(1)
-                    .dyn_ref::<js_sys::Uint8Array>()
-                    .map(|data| (data.to_vec(), entry.get(2).as_f64().unwrap_or(0.0)));
-                Some(Kept { name, file })
-            })
-            .collect();
+        let saved = kept_of(&saved);
         let count = self
             .mount_listing(drive, label, index, fetch, scope, saved)
             .map_err(|e| JsError::new(&e))?;
@@ -1542,6 +1531,51 @@ impl Machine {
                 js_sys::Array::of5(&scope.into(), &change.key.into(), &name, &data, &time)
             })
             .collect()
+    }
+
+    /// What the server directory's drive `drive` has changed now, files
+    /// and folders: each [path, contents, date], contents and date null
+    /// for a folder, as `mount_dir` takes them. Empty for a drive that
+    /// isn't a server directory's.
+    pub fn dir_entries(&self, drive: u8) -> js_sys::Array {
+        let Some(dir) = self.dir_drives.get(&drive) else {
+            return js_sys::Array::new();
+        };
+        dir.upper
+            .entries()
+            .into_iter()
+            .map(|entry| {
+                let (data, time) = match entry.file {
+                    None => (JsValue::NULL, JsValue::NULL),
+                    Some((data, time)) => (js_sys::Uint8Array::from(&data[..]).into(), time.into()),
+                };
+                js_sys::Array::of3(&entry.name.into(), &data, &time)
+            })
+            .collect()
+    }
+
+    /// Put `entries` ([path, contents or null for a folder, date in
+    /// milliseconds since 1970], as `mount_dir` takes them) in place of
+    /// what programs changed on the server directory's drive `drive`, and
+    /// mount it again over the same files of the server. The next
+    /// `take_dir_changes` gives the differences for the page to keep.
+    /// Mounting the drive again closes the files programs have open on it
+    /// (`dir_files_open`).
+    pub fn dir_replace(&mut self, drive: u8, entries: js_sys::Array) -> Result<(), JsError> {
+        let entries = kept_of(&entries);
+        self.replace_dir(drive, entries)
+            .map_err(|e| JsError::new(&e))?;
+        self.drives_changed(&format!(
+            "{}: has the imported changes",
+            drive_letter(drive)
+        ));
+        Ok(())
+    }
+
+    /// How many files programs have open on the drive `drive`, which
+    /// `dir_replace` would close.
+    pub fn dir_files_open(&self, drive: u8) -> u32 {
+        self.cpu.bus.disk.files_open_on(drive) as u32
     }
 
     /// Whether the contents of the file at `path` in the index of the
@@ -1649,9 +1683,18 @@ impl Machine {
         };
         let server = Server::new(listed, dirs, fetch);
         let count = server.len();
-        let dir = DirDrive::new(scope, server, Upper::restored(saved));
+        let mut dir = DirDrive::new(scope, server, Upper::restored(saved));
+        dir.label = label.to_string();
+        self.mount_dir_drive(drive, &dir)?;
+        self.drop_dir(drive);
+        self.dir_drives.insert(drive, dir);
+        Ok(count)
+    }
+
+    /// Mount the layers of `dir` as the drive `drive`.
+    fn mount_dir_drive(&mut self, drive: u8, dir: &DirDrive) -> Result<(), String> {
         let opts = MountOptions {
-            label: Some(label.to_string()),
+            label: Some(dir.label.clone()),
             overlay: Some(dir.upper_layer.root().to_path_buf()),
             share: Some(false),
             ..MountOptions::default()
@@ -1660,9 +1703,34 @@ impl Machine {
             .bus
             .mount_drive(drive, dir.lower_layer.root(), opts, true)?;
         self.cpu.bus.sync_drive_bda();
-        self.drop_dir(drive);
+        Ok(())
+    }
+
+    /// Put `entries` in place of the changes the server directory's drive
+    /// `drive` has, over the same server files, and mount it again. The
+    /// changes it had that the page hasn't taken wait for the next
+    /// `take_dir_changes`, and the differences come after them, so the
+    /// page keeps what `entries` are. The current directories stay.
+    fn replace_dir(&mut self, drive: u8, entries: Vec<Kept>) -> Result<(), String> {
+        let old = self
+            .dir_drives
+            .get(&drive)
+            .ok_or_else(|| format!("{}: isn't a server directory's drive", drive_letter(drive)))?;
+        let pending = old.upper.changes();
+        let scope = old.scope.clone();
+        self.dir_changes
+            .extend(pending.into_iter().map(|c| (scope.clone(), c)));
+        let mut dir = DirDrive::over(
+            &scope,
+            old.server.clone(),
+            Upper::replacing(&old.upper, entries),
+        );
+        dir.label = old.label.clone();
+        let current = self.cpu.bus.disk.current_directories();
+        self.mount_dir_drive(drive, &dir)?;
+        self.cpu.bus.disk.set_current_directories(&current);
         self.dir_drives.insert(drive, dir);
-        Ok(count)
+        Ok(())
     }
 
     /// `drive` is no longer a server directory's: its changes not taken
@@ -2393,6 +2461,25 @@ fn cp437(c: char) -> Option<u8> {
         return Some(c as u8);
     }
     video::CP437[0x80..].iter().position(|&x| x == c).map(|i| (0x80 + i) as u8)
+}
+
+/// The changes of a server directory's drive that the page gives
+/// (`mount_dir`, `dir_replace`): [path, contents or null for a folder,
+/// date in milliseconds since 1970] each. Entries that aren't are left
+/// out.
+fn kept_of(entries: &js_sys::Array) -> Vec<Kept> {
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let entry = entry.dyn_into::<js_sys::Array>().ok()?;
+            let name = entry.get(0).as_string()?;
+            let file = entry
+                .get(1)
+                .dyn_ref::<js_sys::Uint8Array>()
+                .map(|data| (data.to_vec(), entry.get(2).as_f64().unwrap_or(0.0)));
+            Some(Kept { name, file })
+        })
+        .collect()
 }
 
 /// DOS's date for 1 January 1980, the first day it has.
@@ -3503,6 +3590,94 @@ mod tests {
         assert_eq!(disk.read_file(h, 64).unwrap(), b"level 3");
         let h = disk.open_file(r"D:\GO.BAT", 0, 0x1000).unwrap();
         assert_eq!(disk.read_file(h, 64).unwrap(), b"!GO.BAT>");
+    }
+
+    /// Imported changes (`replace_dir`) take the place of a running
+    /// drive's: the drive shows them at once, a file deleted below by the
+    /// imported list of deleted names is gone, the current directory
+    /// stays, and the page then gets the differences to keep, after the
+    /// program's changes it hadn't taken yet. Without the page's baseline
+    /// carried over, it would keep nothing and lose the import at the
+    /// next visit.
+    #[test]
+    fn imported_changes_replace_a_drives() {
+        let (fetch, _) = test_fetch();
+        let mut m = Machine::new("", vec![], vec![]);
+        let saved = vec![Kept {
+            name: "PQ3/OLD.SAV".to_string(),
+            file: Some((b"old".to_vec(), 0.0)),
+        }];
+        m.mount_listing(3, "PQ3", TEST_INDEX, fetch, "http://x/pq3/", saved)
+            .unwrap();
+        let disk = &mut m.cpu.bus.disk;
+        assert!(disk.set_current_directory(r"D:\PQ3"));
+        let h = disk.create_file(r"D:\MINE.TXT", 0x1000).unwrap();
+        assert_eq!(m.dir_files_open(3), 1);
+        m.cpu.bus.disk.close_file(h);
+        assert_eq!(m.dir_files_open(3), 0);
+        let entries = vec![
+            Kept {
+                name: "PQ3/OLD.SAV".to_string(),
+                file: Some((b"old".to_vec(), 0.0)),
+            },
+            Kept {
+                name: "PQ3/Saved Games/SAVE1.SAV".to_string(),
+                file: Some((b"imported".to_vec(), 1.0e12)),
+            },
+            Kept {
+                name: ".rust-dos-deleted".to_string(),
+                file: Some((b"GO.BAT\n".to_vec(), 1.0e12)),
+            },
+        ];
+        m.replace_dir(3, entries).unwrap();
+
+        let disk = &mut m.cpu.bus.disk;
+        assert_eq!(disk.get_current_directory_of(3).as_deref(), Some("PQ3"));
+        let h = disk
+            .open_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0, 0x1000)
+            .unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"imported");
+        assert!(disk.open_file(r"D:\GO.BAT", 0, 0x1000).is_err());
+        assert!(disk.open_file(r"D:\MINE.TXT", 0, 0x1000).is_err());
+
+        let changes: Vec<_> = std::mem::take(&mut m.dir_changes)
+            .into_iter()
+            .chain(
+                m.dir_drives
+                    .values()
+                    .flat_map(|d| d.upper.changes().into_iter().map(|c| (d.scope.clone(), c))),
+            )
+            .map(|(_, c)| (c.key, c.now.map(|k| k.name)))
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                ("mine.txt".to_string(), Some("MINE.TXT".to_string())),
+                ("mine.txt".to_string(), None),
+                (
+                    ".rust-dos-deleted".to_string(),
+                    Some(".rust-dos-deleted".to_string())
+                ),
+                ("pq3/old.sav".to_string(), Some("PQ3/OLD.SAV".to_string())),
+                (
+                    "pq3/saved games/save1.sav".to_string(),
+                    Some("PQ3/Saved Games/SAVE1.SAV".to_string())
+                ),
+            ]
+        );
+        assert_eq!(
+            m.dir_drives[&3]
+                .upper
+                .entries()
+                .into_iter()
+                .map(|k| k.name)
+                .collect::<Vec<_>>(),
+            [
+                ".rust-dos-deleted",
+                "PQ3/OLD.SAV",
+                "PQ3/Saved Games/SAVE1.SAV"
+            ]
+        );
     }
 
     #[test]

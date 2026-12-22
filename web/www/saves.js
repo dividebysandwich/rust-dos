@@ -8,27 +8,42 @@
 // ones still as a ?zip= copy left them (the copy record, zipcopy.js).
 // On a C: of its own for one game (?disk=) that is the game's saved games
 // and the settings it changed; on a C: with no record it is every file.
+// What programs changed on the drives of directories on the server
+// (?dir=, dirdrive.js) is under dirs/<n>/, one folder for each such
+// drive that has changes: the files made or changed there, at their
+// paths in the directory, with the list of the server's files deleted or
+// renamed (.rust-dos-deleted) among them, as the drive keeps it.
 //
 // The manifest:
 //
-//   {format: 'rust-dos-saves', version: 1, made: ISO date, disk: NAME or
-//    null, games: [{name, dir}], files: [{path, long, size, time, date,
-//    entry?}], states: [{key, file, size}]}
+//   {format: 'rust-dos-saves', version: 1 or 2, made: ISO date, disk:
+//    NAME or null, games: [{name, dir}], files: [{path, long, size, time,
+//    date, entry?}], states: [{key, file, size}], dirs?: [{url, folder,
+//    files: [{name, size, time}], folders: [name]}]}
 //
 // `path` is a file's DOS path and `long` the same path with the long
 // names C: keeps for it, which Windows programs see. `games` are the
 // ?zip= archives the page copied that visit and the
 // directory on C: each went to; `entry` is a file's copy record entry,
 // for a file an archive put there that changed since, so that a later
-// ?zip= copy keeps the imported file. A later version of the format that
-// older pages can't read gets a higher `version`.
+// ?zip= copy keeps the imported file. A `dirs` entry is a directory's
+// address (`url`), the folder of the export its changes are in, its
+// files with their paths as the program made them (`name`) and their
+// dates in milliseconds since 1970, and the folders made there. A later
+// version of the format that older pages can't read gets a higher
+// `version`: version 2 adds `dirs`, and an export without changes to a
+// directory is version 1, which the pages before it read.
+
+import { DELETED_NAME } from './dirdrive.js';
 
 export const FORMAT = 'rust-dos-saves';
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const MANIFEST = 'rust-dos-saves.json';
-/// The folders of an export that hold C:'s files and the save states.
+/// The folders of an export that hold C:'s files, the save states and
+/// the directories' changes.
 const FILES = 'C/';
 const STATES = 'states/';
+const DIRS = 'dirs/';
 
 /// The files of C: to export: those of `cFiles` ([{path, long, dir,
 /// size, time, date}], Machine.c_files) that aren't as the copy record
@@ -76,26 +91,68 @@ export function fileName(path) {
   return FILES + path.split('\\').join('/');
 }
 
-/// The export of `files` ([{path, long, size, time, date, entry?, data}]) and
-/// `states` ([key, bytes]): the manifest and the archive's entries,
-/// [{name, data, time, date}], for `writeZip`. `now` is a Date.
-export function exportEntries({ files, states, games, disk, now }) {
+/// The export of `files` ([{path, long, size, time, date, entry?, data}]),
+/// `states` ([key, bytes]) and `dirs`, the directories' changes ([{url,
+/// entries: [{name, data, time}]}], data and time null for a folder):
+/// the manifest and the archive's entries, [{name, data, time, date}],
+/// for `writeZip`. `now` is a Date.
+export function exportEntries({ files, states, games, disk, now, dirs = [] }) {
   const names = stateNames(states.map(([key]) => key));
+  const kept = dirs.filter((dir) => dir.entries.length);
   const manifest = {
     format: FORMAT,
-    version: FORMAT_VERSION,
+    version: kept.length ? 2 : 1,
     made: now.toISOString(),
     disk,
     games,
     files: files.map(({ path, long, size, time, date, entry }) => (entry ? { path, long, size, time, date, entry } : { path, long, size, time, date })),
     states: states.map(([key, bytes], i) => ({ key, file: names[i], size: bytes.length })),
   };
+  if (kept.length) {
+    manifest.dirs = kept.map((dir, n) => ({
+      url: dir.url,
+      folder: `${DIRS}${n}/`,
+      files: dir.entries.filter((e) => e.data).map((e) => ({ name: e.name, size: e.data.length, time: e.time })),
+      folders: dir.entries.filter((e) => !e.data).map((e) => e.name),
+    }));
+  }
   const stamp = dosStamp(now);
   return [
     { name: MANIFEST, data: new TextEncoder().encode(`${JSON.stringify(manifest, null, 1)}\n`), ...stamp },
     ...files.map((file) => ({ name: fileName(file.path), data: file.data, time: file.time, date: file.date })),
     ...states.map(([, bytes], i) => ({ name: names[i], data: bytes, ...stamp })),
+    ...kept.flatMap((dir, n) =>
+      dir.entries
+        .filter((e) => e.data)
+        .map((e) => ({ name: `${DIRS}${n}/${dirNames(e.name).join('/')}`, data: e.data, ...dosStamp(new Date(e.time)) })),
+    ),
   ];
+}
+
+/// The names of the path `name` in a directory, without empty ones, `.`
+/// and `..`.
+function dirNames(name) {
+  return name.split(/[\\/]/).filter((part) => part && part !== '.' && part !== '..');
+}
+
+/// The key a directory's drive keeps the path `name` by (dir_drives.rs):
+/// its names joined by "/", with ASCII letters in lower case.
+export function dirKey(name) {
+  return dirNames(name)
+    .join('/')
+    .replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+/// Whether `ms` is a time in milliseconds since 1970 within the years DOS
+/// dates have, 1980 to 2107.
+function dosTime(ms) {
+  return Number.isFinite(ms) && ms >= Date.UTC(1980, 0, 1) && ms < Date.UTC(2108, 0, 1);
+}
+
+/// The time in milliseconds since 1970 of the DOS `time` and `date`, in
+/// the page's time zone, as dosStamp makes them.
+export function fromDosStamp(time, date) {
+  return new Date(1980 + (date >> 9), ((date >> 5) & 15) - 1, date & 31, time >> 11, (time >> 5) & 63, (time & 31) * 2).getTime();
 }
 
 /// The DOS time and date of `date`.
@@ -108,10 +165,13 @@ export function dosStamp(date) {
 
 /// What the export `zipFiles` (zip.js unzip's files) holds: {manifest,
 /// files: [{path, long, data, time, date, entry}], states: [{key,
-/// data}]}, `long` the path with the long names the files had on C:
-/// (Machine.put_file). Files a person added under C/ come too, dated as
-/// the archive dates them, with their names in it as long names. Throws, with a reason a player can act on, for an archive that
-/// isn't an export, one of a later version, or a damaged one.
+/// data}], dirs: [{url, entries: [{name, data, time}]}]}, `long` the path
+/// with the long names the files had on C: (Machine.put_file), and a
+/// directory's entries its changes (data and time null for a folder).
+/// Files a person added under C/ or a directory's folder come too, dated
+/// as the archive dates them, with their names in it as long names.
+/// Throws, with a reason a player can act on, for an archive that isn't
+/// an export, one of a later version, or a damaged one.
 export function readExport(zipFiles) {
   const byName = new Map(zipFiles.map((file) => [file.path, file]));
   const manifestFile = byName.get(MANIFEST);
@@ -174,7 +234,200 @@ export function readExport(zipFiles) {
     }
     states.push({ key: state.key, data: file.data.slice() });
   }
-  return { manifest, files, states };
+  return { manifest, files, states, dirs: readDirs(manifest, zipFiles) };
+}
+
+/// The directories' changes in an export (readExport).
+function readDirs(manifest, zipFiles) {
+  const dirs = [];
+  const folders = new Set();
+  for (const dir of Array.isArray(manifest.dirs) ? manifest.dirs : []) {
+    if (!dir || typeof dir.url !== 'string' || typeof dir.folder !== 'string' || !dir.folder.startsWith(DIRS) || !dir.folder.endsWith('/')) {
+      continue;
+    }
+    if (folders.has(dir.folder) || dirs.some((other) => other.url === dir.url)) {
+      throw new Error(`${dir.folder} or ${dir.url} is in its ${MANIFEST} twice`);
+    }
+    folders.add(dir.folder);
+    const listed = new Map();
+    for (const file of Array.isArray(dir.files) ? dir.files : []) {
+      if (file && typeof file.name === 'string') {
+        listed.set(dirKey(file.name), file);
+      }
+    }
+    const entries = [];
+    const seen = new Set();
+    for (const file of zipFiles) {
+      if (!file.path.startsWith(dir.folder)) {
+        continue;
+      }
+      const parts = file.path.slice(dir.folder.length).split('/');
+      if (parts.some((part) => !part || part === '.' || part === '..')) {
+        throw new Error(`${file.path} isn't a path in ${dir.url}`);
+      }
+      const key = dirKey(parts.join('/'));
+      const about = listed.get(key);
+      if (about && Number.isInteger(about.size) && about.size !== file.data.length) {
+        throw new Error(`${file.path} is damaged: it has ${file.data.length} bytes, and the manifest says ${about.size}`);
+      }
+      const name = about && dirKey(about.name) === key ? dirNames(about.name).join('/') : parts.join('/');
+      const time = about && dosTime(about.time) ? about.time : fromDosStamp(file.time, file.date);
+      seen.add(key);
+      entries.push({ name, data: file.data.slice(), time });
+    }
+    for (const name of Array.isArray(dir.folders) ? dir.folders : []) {
+      const parts = typeof name === 'string' ? dirNames(name) : [];
+      const key = dirKey(parts.join('/'));
+      if (parts.length && !seen.has(key)) {
+        seen.add(key);
+        entries.push({ name: parts.join('/'), data: null, time: null });
+      }
+    }
+    dirs.push({ url: dir.url, entries });
+  }
+  return dirs;
+}
+
+/// The changes of a directory's drive, `current` ([{name, data, time}],
+/// data and time null for a folder), with those of an import, `imported`,
+/// put over them: {entries, replaced}. An imported file or folder takes
+/// the place of what `current` has at its path, and of what is in it
+/// for a file; the rest of `current` stays. The lists of deleted names
+/// (DELETED_NAME) are joined, so what either deleted or renamed away of
+/// the server's files is hidden. `replaced` are the paths of the files
+/// of `current` that an imported file with other contents, or a folder,
+/// replaces, of those in a folder an imported file replaces, and of
+/// those where an imported entry needs a folder.
+export function mergeDirEntries(current, imported) {
+  const byKey = new Map(current.map((entry) => [dirKey(entry.name), entry]));
+  const replaced = [];
+  const deletedKey = dirKey(DELETED_NAME);
+  for (const entry of imported) {
+    const key = dirKey(entry.name);
+    if (!key) {
+      continue;
+    }
+    const now = byKey.get(key);
+    if (key === deletedKey && now?.data && entry.data) {
+      byKey.set(key, { name: now.name, data: joinDeleted(now.data, entry.data), time: Math.max(now.time, entry.time) });
+      continue;
+    }
+    if (now?.data && !(entry.data && sameBytes(now.data, entry.data))) {
+      replaced.push(now.name);
+    }
+    // A file of `current` where the imported entry has a folder on its
+    // path would hide it.
+    const parts = key.split('/');
+    for (let depth = 1; depth < parts.length; depth++) {
+      const above = byKey.get(parts.slice(0, depth).join('/'));
+      if (above?.data) {
+        replaced.push(above.name);
+        byKey.delete(parts.slice(0, depth).join('/'));
+      }
+    }
+    if (entry.data) {
+      for (const other of [...byKey.keys()]) {
+        if (other.startsWith(`${key}/`)) {
+          if (byKey.get(other).data) {
+            replaced.push(byKey.get(other).name);
+          }
+          byKey.delete(other);
+        }
+      }
+    }
+    // A folder over a folder or a file over a file keeps nothing of
+    // what was there; a folder over a file replaces it too.
+    byKey.set(key, entry);
+  }
+  return { entries: [...byKey.values()], replaced };
+}
+
+/// The list of deleted names `a` with the names of `b` it lacks.
+function joinDeleted(a, b) {
+  const lines = (data) =>
+    new TextDecoder()
+      .decode(data)
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const out = lines(a);
+  const keys = new Set(out.map(dirKey));
+  for (const line of lines(b)) {
+    if (!keys.has(dirKey(line))) {
+      keys.add(dirKey(line));
+      out.push(line);
+    }
+  }
+  return new TextEncoder().encode(`${out.join('\n')}\n`);
+}
+
+function sameBytes(a, b) {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
+}
+
+/// Where each directory of an import (`dirs`, readExport's) goes on a
+/// page whose directories' drives are `mounted` ([{drive, url}], in drive
+/// order): [{url, drive, to}], `to` the address of the drive's directory,
+/// or drive and `to` undefined where none is left for it. A directory
+/// goes to the drive of the same address; the others go, in order, to
+/// the drives that no directory of the import has the address of, and
+/// `mismatch` says which, for the page to ask: null when all addresses
+/// match. A directory left without a drive keeps its own address.
+export function dirTargets(dirs, mounted) {
+  const used = new Set(dirs.map((dir) => dir.url));
+  const free = mounted.filter((drive) => !used.has(drive.url));
+  const moved = [];
+  const targets = dirs.map((dir) => {
+    const same = mounted.find((drive) => drive.url === dir.url);
+    if (same) {
+      return { url: dir.url, drive: same.drive, to: same.url };
+    }
+    const other = free.shift();
+    if (other) {
+      moved.push(`the changes to ${dir.url} would go to ${other.url}`);
+      return { url: dir.url, drive: other.drive, to: other.url };
+    }
+    return { url: dir.url, drive: undefined, to: undefined };
+  });
+  return { targets, mismatch: moved.length ? moved.join(', ') : null };
+}
+
+/// What restoring a directory's drive keeps of its changes (`entries`,
+/// [{name, data, time}]): the server's files that changed come back, and
+/// so do those deleted or renamed, as the list of deleted names goes;
+/// with `made`, the files and folders made there go too. `serverKeys` is
+/// a Set of the keys of the server's files (dirdrive.js serverStamps,
+/// which folds case as toLowerCase does). A folder the server has, which
+/// a file changed in it puts among the changes, isn't one the game made:
+/// it is dropped with `made` without being named, and kept without.
+/// Returns {keep, back, made}: the entries kept, and the paths of those
+/// dropped, put back from the server or deleted.
+export function planDirRestore(entries, serverKeys, made) {
+  const serverFolders = new Set();
+  for (const key of serverKeys) {
+    const parts = key.split('/');
+    for (let depth = 1; depth < parts.length; depth++) {
+      serverFolders.add(parts.slice(0, depth).join('/'));
+    }
+  }
+  const keep = [];
+  const back = [];
+  const gone = [];
+  for (const entry of entries) {
+    const key = dirNames(entry.name).join('/').toLowerCase();
+    if (dirKey(entry.name) === dirKey(DELETED_NAME) || (entry.data && serverKeys.has(key))) {
+      back.push(entry.name);
+    } else if (!entry.data && serverFolders.has(key)) {
+      if (!made) {
+        keep.push(entry);
+      }
+    } else if (made) {
+      gone.push(entry.name);
+    } else {
+      keep.push(entry);
+    }
+  }
+  return { keep, back, made: gone };
 }
 
 /// Whether `entry` is an entry of the copy record: [size, time, date,

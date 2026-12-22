@@ -5,8 +5,13 @@ import {
   FORMAT,
   MANIFEST,
   crc32,
+  dirKey,
+  dirTargets,
   dosUpper,
   exportEntries,
+  fromDosStamp,
+  mergeDirEntries,
+  planDirRestore,
   gamesMismatch,
   gamesOf,
   planExport,
@@ -77,8 +82,8 @@ test('a written zip reads back, stored and deflated, with its dates', async () =
 
 /// An export of `files` and `states` made as the page makes one, read
 /// back as an import reads it.
-async function roundTrip(files, states, games = []) {
-  const entries = exportEntries({ files, states, games, disk: 'keen', now: new Date(2026, 11, 22, 14, 3, 8) });
+async function roundTrip(files, states, games = [], dirs = []) {
+  const entries = exportEntries({ files, states, games, dirs, disk: 'keen', now: new Date(2026, 11, 22, 14, 3, 8) });
   return { zip: await unzip(await writeZip(entries)), entries };
 }
 
@@ -133,7 +138,7 @@ test("an archive that isn't an export, or is a newer one, is refused with why", 
   const plain = await unzip(await writeZip([{ name: 'KEEN/KEEN4E.EXE', data: bytes('x'), time: 0, date: 0x21 }]));
   assert.throws(() => readExport(plain), /isn't an export of saves.*drop it on the page/);
   const manifest = (value) => ({ path: MANIFEST, data: bytes(JSON.stringify(value)), time: 0, date: 0 });
-  assert.throws(() => readExport([manifest({ format: FORMAT, version: 2 })]), /newer version of the page \(format 2; this page reads 1\)/);
+  assert.throws(() => readExport([manifest({ format: FORMAT, version: 3 })]), /newer version of the page \(format 3; this page reads 2\)/);
   assert.throws(() => readExport([manifest({ format: 'other', version: 1 })]), /isn't the manifest/);
   assert.throws(() => readExport([{ path: MANIFEST, data: bytes('{'), time: 0, date: 0 }]), /damaged/);
   const ok = { format: FORMAT, version: 1 };
@@ -262,4 +267,133 @@ test("restoring puts back the archive's changed files, and with made deletes wha
     // the root are no game's.
     dirs: ['KEEN\\SAVES\\DEEP', 'KEEN\\SAVES'],
   });
+});
+
+/// A ?dir= drive's changes as Machine.dir_entries gives them: a saved
+/// game made, a server file changed, a folder made, and the list of the
+/// server's files deleted or renamed.
+const dirChanges = () => [
+  { name: '.rust-dos-deleted', data: bytes('PQ3/Read me first.txt\n'), time: Date.UTC(2026, 11, 1, 10, 0, 0) },
+  { name: 'PQ3/Saved Games/SAVE1.SAV', data: bytes('level 3'), time: Date.UTC(2026, 11, 2, 11, 30, 4) },
+  { name: 'PQ3/RESOURCE.CFG', data: bytes('sound=sb'), time: Date.UTC(2026, 11, 3, 9, 0, 0) },
+  { name: 'NEW', data: null, time: null },
+];
+
+test("a ?dir= drive's changes go in an export by the directory's address, and read back", async () => {
+  const { zip } = await roundTrip([], [], [], [{ url: 'http://x/games/pq3/', entries: dirChanges() }, { url: 'http://x/empty/', entries: [] }]);
+  assert.deepEqual(
+    zip.map((file) => file.path),
+    [MANIFEST, 'dirs/0/.rust-dos-deleted', 'dirs/0/PQ3/Saved Games/SAVE1.SAV', 'dirs/0/PQ3/RESOURCE.CFG'],
+  );
+  const manifest = JSON.parse(textOf(zip[0].data));
+  // Pages before version 2 can't read the directories' changes, so they
+  // refuse such an export.
+  assert.equal(manifest.version, 2);
+  assert.deepEqual(manifest.dirs.map(({ url, folder, folders }) => [url, folder, folders]), [['http://x/games/pq3/', 'dirs/0/', ['NEW']]]);
+  const read = readExport(zip);
+  assert.deepEqual(read.dirs.length, 1);
+  assert.equal(read.dirs[0].url, 'http://x/games/pq3/');
+  assert.deepEqual(
+    read.dirs[0].entries.map(({ name, data, time }) => [name, data && textOf(data), time]),
+    dirChanges().map(({ name, data, time }) => [name, data && textOf(data), time]),
+  );
+});
+
+test("an export without a directory's changes is version 1, which #4925's pages read", async () => {
+  const { zip } = await roundTrip([], [['dos/1', bytes('s')]]);
+  const manifest = JSON.parse(textOf(zip[0].data));
+  assert.equal(manifest.version, 1);
+  assert.equal(manifest.dirs, undefined);
+  assert.deepEqual(readExport(zip).dirs, []);
+});
+
+test("a file a person added to a directory's folder is imported with its archive date, and a path out of it is refused", async () => {
+  const manifest = { format: FORMAT, version: 2, dirs: [{ url: 'http://x/a/', folder: 'dirs/0/', files: [], folders: [] }] };
+  const entry = (path, data) => ({ path, data: bytes(data), time: (12 << 11) | (34 << 5) | 3, date: (46 << 9) | (12 << 5) | 22 });
+  const read = readExport([{ path: MANIFEST, data: bytes(JSON.stringify(manifest)), time: 0, date: 0 }, entry('dirs/0/SAVES/MINE.SAV', 'x')]);
+  assert.deepEqual(
+    read.dirs[0].entries.map(({ name, time }) => [name, time]),
+    [['SAVES/MINE.SAV', new Date(2026, 11, 22, 12, 34, 6).getTime()]],
+  );
+  assert.throws(
+    () => readExport([{ path: MANIFEST, data: bytes(JSON.stringify(manifest)), time: 0, date: 0 }, entry('dirs/0/../C/AUTOEXEC.BAT', 'x')]),
+    /isn't a path in http:\/\/x\/a\//,
+  );
+  assert.equal(fromDosStamp((12 << 11) | (34 << 5) | 3, (46 << 9) | (12 << 5) | 22), new Date(2026, 11, 22, 12, 34, 6).getTime());
+});
+
+test("an import's changes go over the drive's: same paths replaced, others kept, deleted lists joined", () => {
+  const current = [
+    { name: '.rust-dos-deleted', data: bytes('GO.BAT\n'), time: 5 },
+    { name: 'pq3/saved games/save1.sav', data: bytes('level 1'), time: 1 },
+    { name: 'PQ3/SAVED GAMES/SAVE2.SAV', data: bytes('level 2'), time: 2 },
+    { name: 'PQ3/RESOURCE.CFG', data: bytes('sound=sb'), time: 3 },
+  ];
+  const { entries, replaced } = mergeDirEntries(current, dirChanges());
+  const byKey = new Map(entries.map((entry) => [dirKey(entry.name), entry]));
+  assert.deepEqual([...byKey.keys()].sort(), ['.rust-dos-deleted', 'new', 'pq3/resource.cfg', 'pq3/saved games/save1.sav', 'pq3/saved games/save2.sav']);
+  assert.equal(textOf(byKey.get('pq3/saved games/save1.sav').data), 'level 3');
+  assert.equal(byKey.get('pq3/saved games/save1.sav').name, 'PQ3/Saved Games/SAVE1.SAV');
+  assert.equal(textOf(byKey.get('pq3/saved games/save2.sav').data), 'level 2');
+  assert.equal(textOf(byKey.get('.rust-dos-deleted').data), 'GO.BAT\nPQ3/Read me first.txt\n');
+  // RESOURCE.CFG has the same contents, so nothing of it is lost.
+  assert.deepEqual(replaced, ['pq3/saved games/save1.sav']);
+  // A file over a folder replaces what is in it.
+  const folder = mergeDirEntries([{ name: 'SAVES/A.SAV', data: bytes('a'), time: 1 }], [{ name: 'saves', data: bytes('f'), time: 2 }]);
+  assert.deepEqual(folder.entries.map((entry) => entry.name), ['saves']);
+  assert.deepEqual(folder.replaced, ['SAVES/A.SAV']);
+});
+
+test("an import's directories go to the drive of the same address, else to another one after a question", () => {
+  const dirs = [{ url: 'http://x/pq3/' }, { url: 'http://old/kq5/' }, { url: 'http://old/sq4/' }];
+  const same = dirTargets(dirs, [{ drive: 3, url: 'http://x/pq3/' }]);
+  assert.deepEqual(same.targets.map(({ drive, to }) => [drive, to]), [[3, 'http://x/pq3/'], [undefined, undefined], [undefined, undefined]]);
+  assert.equal(same.mismatch, null);
+  const moved = dirTargets(dirs, [{ drive: 3, url: 'http://x/pq3/' }, { drive: 4, url: 'http://new/kq5/' }]);
+  assert.deepEqual(moved.targets.map(({ drive }) => drive), [3, 4, undefined]);
+  assert.equal(moved.mismatch, 'the changes to http://old/kq5/ would go to http://new/kq5/');
+});
+
+test("restoring a directory's drive drops the server's changed files and the deleted list, and with made the rest", () => {
+  const server = new Set(['pq3/resource.cfg', 'pq3/read me first.txt']);
+  const keep = planDirRestore(dirChanges(), server, false);
+  assert.deepEqual(keep.back, ['.rust-dos-deleted', 'PQ3/RESOURCE.CFG']);
+  assert.deepEqual(keep.made, []);
+  assert.deepEqual(keep.keep.map((entry) => entry.name), ['PQ3/Saved Games/SAVE1.SAV', 'NEW']);
+  const all = planDirRestore(dirChanges(), server, true);
+  assert.deepEqual(all.keep, []);
+  assert.deepEqual(all.made, ['PQ3/Saved Games/SAVE1.SAV', 'NEW']);
+});
+
+test("an import needing a folder where the drive has a file replaces the file, which would hide it", () => {
+  const { entries, replaced } = mergeDirEntries([{ name: 'SAVES', data: bytes('f'), time: 1 }], [{ name: 'saves/A.SAV', data: bytes('a'), time: 2 }]);
+  assert.deepEqual(entries.map((entry) => entry.name), ['saves/A.SAV']);
+  assert.deepEqual(replaced, ['SAVES']);
+});
+
+test("a date outside DOS's years in a directory's manifest gives way to the archive's", () => {
+  const stamp = { time: (12 << 11) | (34 << 5) | 3, date: (46 << 9) | (12 << 5) | 22 };
+  for (const time of [-1, 1e16, 0]) {
+    const manifest = { format: FORMAT, version: 2, dirs: [{ url: 'http://x/a/', folder: 'dirs/0/', files: [{ name: 'A.SAV', size: 1, time }], folders: [] }] };
+    const read = readExport([{ path: MANIFEST, data: bytes(JSON.stringify(manifest)), time: 0, date: 0 }, { path: 'dirs/0/A.SAV', data: bytes('x'), ...stamp }]);
+    assert.equal(read.dirs[0].entries[0].time, new Date(2026, 11, 22, 12, 34, 6).getTime(), `time ${time}`);
+  }
+});
+
+test("restore doesn't count a folder of the server's, which a changed file in it brings among the changes, as one the game made", () => {
+  const entries = [
+    { name: 'PQ3', data: null, time: null },
+    { name: 'PQ3/RESOURCE.CFG', data: bytes('x'), time: 1 },
+    { name: 'MINE', data: null, time: null },
+  ];
+  const server = new Set(['pq3/resource.cfg']);
+  const all = planDirRestore(entries, server, true);
+  assert.deepEqual(all.back, ['PQ3/RESOURCE.CFG']);
+  assert.deepEqual(all.made, ['MINE']);
+  assert.deepEqual(all.keep, []);
+  const some = planDirRestore(entries, server, false);
+  assert.deepEqual(some.keep.map((entry) => entry.name), ['PQ3', 'MINE']);
+  // Names the server has with letters beyond ASCII match as its index
+  // folds them.
+  assert.deepEqual(planDirRestore([{ name: 'Ä.CFG', data: bytes('x'), time: 1 }], new Set(['ä.cfg']), true).back, ['Ä.CFG']);
 });
