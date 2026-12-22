@@ -14450,7 +14450,7 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
     const OTHER: u32 = 0x60;
     const NIL: u32 = 0x70;
     const STATUS: u32 = 0x80;
-    let uuid: [u8; 16] = std::array::from_fn(|i| 0x11 * i as u8 + 1);
+    let uuid: [u8; 16] = std::array::from_fn(|i| i as u8 + 1);
     let mut data = vec![0u8; 0x90];
     put(&mut data, A as usize, &uuid);
     put(&mut data, SAME as usize, &uuid);
