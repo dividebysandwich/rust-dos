@@ -626,7 +626,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if looping != 0 && slot(cpu, obj, END_MODAL_LOOP) != 0 {
                 return member(cpu, obj, END_MODAL_LOOP, &[t.var(2)], 1);
             }
-            // Once a dialog has ended, its result stays
+            // Without either flag the result stays
             // (fixtures/probe-mfc42-exchange).
             if looping != 0 {
                 finish_modal(cpu, obj, t.var(2));
