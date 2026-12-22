@@ -158,6 +158,17 @@ impl Osd {
         self.passing.as_ref().map(|(text, _)| text.as_str()).or(self.lasting.as_deref())
     }
 
+    /// Let the messages' time go by for a frame that is shown without
+    /// them: `draw` is what ends them otherwise.
+    pub fn pass(&mut self) {
+        self.pass_at(Instant::now());
+    }
+
+    fn pass_at(&mut self, now: Instant) {
+        self.notice_at(now);
+        self.text_at(now);
+    }
+
     /// Draw the message, if there is one, over `frame`.
     pub fn draw(&mut self, frame: &mut Frame) {
         self.draw_at(frame, Instant::now());
@@ -258,6 +269,19 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    #[test]
+    fn messages_that_arent_drawn_end_too() {
+        // A deterministic run hides them over a 3dfx card's picture. One
+        // that never ended would show once the card's picture goes.
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_at("Sound off", start);
+        osd.pass_at(start);
+        assert!(!osd.is_empty());
+        osd.pass_at(start + SHOWN);
+        assert!(osd.is_empty());
     }
 
     // Rewind's message has the keys that step on lines under it: they

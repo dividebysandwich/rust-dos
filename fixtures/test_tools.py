@@ -2152,6 +2152,20 @@ class StateCache(Tools):
         self.assertTrue(other["cache"]["made"])
         self.assertEqual(len(self.entries()), 2)
 
+    def test_the_gpu_is_the_host_only_where_opengl_draws(self):
+        # A state of a run that OpenGL drew holds that GPU's pixels.
+        for path, value, drawn in (
+            ("video.toadforce.renderer", "OpenGL", True),
+            ("video.toadforce.renderer", "software", False),
+            ("video.voodoo.renderer", "opengl", True),
+            ("video.voodoo.renderer", "software", False),
+            ("video.voodoo.opengl", True, True),
+            ("video.voodoo.opengl", False, False),
+        ):
+            with self.subTest(path=path, value=value):
+                setup = {"toadforce_gl": False, "renderer": [path, value]}
+                self.assertIs(self.run.draws_with_opengl(setup), drawn)
+
     def test_a_changed_input_makes_a_new_state(self):
         self.cached("a")
         (self.root / "game" / "OTHER.DAT").write_bytes(b"changed")

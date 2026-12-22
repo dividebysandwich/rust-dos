@@ -519,8 +519,8 @@ impl Tracker {
         runs
     }
 
-    /// Two periods without reads went by: nothing is hot.
-    #[cfg(test)]
+    /// Two periods without reads went by, or a state was loaded: nothing
+    /// is hot.
     pub fn cool_all(&mut self) {
         self.cool();
         self.cool();

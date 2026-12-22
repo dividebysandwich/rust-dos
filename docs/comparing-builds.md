@@ -104,13 +104,13 @@ OpenGL and the software renderer, two settings) with `--deterministic`:
   from the difference image, before calling the change exact. Two
   renderers may differ by rounding: see below for what to report.
 - Check that the changed code runs (`/api/status` tells which renderer
-  draws) before trusting identical pictures. With `--deterministic`, the
-  Voodoo cards draw in software, with their 2D operations on the CPU.
-  So does the ToadForce, unless
-  `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` is set.
+  draws) before trusting identical pictures. With `--deterministic`,
+  `renderer=auto` draws the 3D cards in software, so that the pictures
+  are the same on every host. `renderer=opengl` draws them with OpenGL
+  ("OpenGL in a deterministic run", below).
 
-Only timing measurements, and code that deterministic mode never runs
-(the Voodoo cards' OpenGL drawing, for example), can't be deterministic.
+Only timing measurements, and code that deterministic mode never runs,
+such as the picking of `cycles=auto`'s speed, can't be deterministic.
 A comparison that can't be deterministic keeps as much of this as it
 can: a fixed `--cycles` rather than `auto`, input sent at the same
 points of the program, and many shots close together. Match each shot
@@ -134,21 +134,66 @@ Where two renderers differ by rounding, give the differing pixels and
 the largest channel difference for each frame. Compare main's pair of
 renderers at the same frames too, which tells what the change added.
 
-A change to the ToadForce's OpenGL renderer is compared with
-`RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`. "The ToadForce card" in
-[llm-debugging.md](llm-debugging.md) describes it and the `renderer` to
-check.
+### OpenGL in a deterministic run
+
+With `renderer=opengl` in the configuration, a deterministic run draws
+the Voodoo cards and the ToadForce as a player's run does: on the host's
+GPU, with the cards' 2D operations there too. What play draws in
+software or reads back, this run does as well. Start it with `--hidden`
+or a window, since the dummy video driver has no OpenGL. A change to an
+OpenGL renderer, or to what a card hands to it, is compared this way,
+and so is the work of a scene that is profiled with OpenGL.
+
+- **What repeats:** the program's execution. Two runs take the same
+  input at the same instruction, run the same instructions and give the
+  card the same triangles. Nothing tells the program how fast the GPU
+  is.
+- **What depends on the GPU and its driver:** the pixels, so compare
+  pictures, states and hashes only between runs on one host. A program
+  that reads the card's pixels back and acts on them can then run
+  differently on another GPU, or between a build of main and one that
+  draws differently. For such a program,
+  `voodoo_readback=exact` gives a Voodoo card's reads the software
+  rasterizer's pixels, which costs its drawing.
+- **What asks for a picture costs a read-back:** a screenshot, the
+  screen stream, `/api/frame/hash`, and a `wait_frame` for as long as
+  it waits. All of them show OpenGL's picture. A frame hash is of the
+  picture in the card's memory, at the card's resolution, and a
+  screenshot is of the picture shown. Leave them out of a window that
+  is profiled.
+- **What both runs have to do alike:** the stops and the requests at
+  them. A 3dfx card's drawing into rows the program read lately goes to
+  the software rasterizer, whose pixels differ a little from OpenGL's,
+  and a stop, a picture, a frame hash or a saved state can change which
+  rows those are. So give both runs the same stops, with the same
+  requests at each, and leave `rewind` off, since it saves states by the
+  host's clock. On a host that draws a ToadForce's 16-bit targets in 8
+  bits a channel (`packed_565` is false), a picture read back can change
+  what is blended after it. The settings window, the performance overlay
+  and a recording have a Banshee's or Voodoo3's 3D drawn in software for
+  as long as they are there, as in play.
+- **Runs from a state:** a loaded state has the card's pixels at the
+  card's resolution, and no rows count as read. Such a run can differ
+  from the one that saved the state, so start both runs from a state, or
+  both from power-on.
+
+While OpenGL draws a 3D card, the window's frames come at fixed emulated
+times, 60 a second, on every host. A host that can't keep up runs the
+machine slower than real time, and fast forward draws each of those
+frames too. A paused machine still gets frames at the host's pace, so
+don't compare counters of the window's own work, such as a ToadForce's
+`presents` and `overlay_rows` (`video.toadforce.host.counts`). With a
+debug server, the window shows no messages over a 3dfx card's picture,
+since the server's pictures are read back from what the window shows.
+
+Run each build twice before trusting a difference between two builds.
 
 A save state made by main can carry main's state of the thing the change
 moves into the branch's run, such as a texture's placement in the card's
 memory.
 
-The Voodoo cards' OpenGL path, which no deterministic run reaches, is
-compared in the form for runs that can't be deterministic (above). With
-`--deterministic` those cards draw and take their screenshots in
-software, and their 2D operations stay on the CPU, because the GPU's
-pixels depend on the host's GPU. Timing measurements can't be
-deterministic because they measure how fast the host runs the emulator.
+Timing measurements can't be deterministic because they measure how fast
+the host runs the emulator.
 
 ## Removing work
 
@@ -156,10 +201,9 @@ A change that removes work and keeps the output (a read-back, an upload
 or a copy no longer made, fewer calls or hand-offs) is compared
 deterministically, as above, and the count of the removed work has to be
 lower on the branch. The counts are in `/api/stats`, and for a card and
-its renderer under `video` in `/api/status`. A change to the Voodoo
-cards' OpenGL path takes the form for runs that can't be deterministic
-instead ("Deterministic comparisons"), and can go ready on that and the
-count in the same way.
+its renderer under `video` in `/api/status`. A change to an OpenGL
+renderer is compared with `renderer=opengl` ("OpenGL in a deterministic
+run").
 
 The lower count and that comparison are enough to mark the pull request
 ready only when the change adds no work on a hot path:
@@ -510,10 +554,11 @@ speed takes a series. The description says how it was measured.
   their tuning), the heap, DOS's file calls, a card's setup or a
   renderer's common path, and any change made for speed. These changes
   can break or slow other programs without any test showing it. Runs are
-  deterministic where the path allows. On the Voodoo cards' OpenGL path,
-  or at `cycles=max` or `auto`, they take the form for runs that can't
-  be deterministic. The tier alone doesn't ask for timing: AGENTS.md's
-  "Checks in proportion to the change" says which changes are timed.
+  deterministic where the path allows, with `renderer=opengl` for an
+  OpenGL path. At `cycles=max` or `auto` they take the form for runs
+  that can't be deterministic. The tier alone doesn't ask for timing:
+  AGENTS.md's "Checks in proportion to the change" says which changes
+  are timed.
 - **Tier 2** (one other program) covers Win32 or Win16 behaviour that
   working programs already rely on: USER's messages, focus and
   activation, GDI's palette and bitmaps, DirectDraw's blits and

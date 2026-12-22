@@ -181,8 +181,8 @@ pub(crate) struct Args {
 
     /// With --deterministic, run as fast as the host can rather than at
     /// real time: each host frame runs one input tick (10 ms) of emulated
-    /// time and doesn't wait for the next. The run is the same; the sound
-    /// is muted
+    /// time, or a sixtieth of a second while OpenGL draws a 3D card, and
+    /// doesn't wait for the next. The run is the same; the sound is muted
     #[arg(long, requires = "deterministic")]
     pub(crate) unpaced: bool,
 

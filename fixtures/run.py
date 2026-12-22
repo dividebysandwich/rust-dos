@@ -47,10 +47,13 @@ NAME.conf. It has:
                 true or false, "renderer": [PATH, VALUE], "answers":
                 {REQUEST: [PATH, ...]}}}. "hidden" has
                 OpenGL without showing its window, and "none" takes SDL's
-                dummy video driver. "toadforce_gl" draws the ToadForce
-                with OpenGL in a deterministic run. The value at PATH in
-                /api/status ("video.toadforce.renderer") has to be VALUE
-                at every stop. "answers" are GET requests such as
+                dummy video driver. With renderer=opengl in the
+                configuration, OpenGL draws the setup's 3D card, and
+                its pictures are OpenGL's. "toadforce_gl" is true for a
+                ToadForce drawn so: emulators older than that rule need
+                a variable for it, which the run sets. The value at PATH
+                in /api/status ("video.toadforce.renderer") has to be
+                VALUE at every stop. "answers" are GET requests such as
                 "/api/status", made at every stop, in lower case:
                 "/api/memory?addr=lin:006e80f0&len=12&format=json" reads
                 a program's own counters. All of each answer is saved,
@@ -253,7 +256,7 @@ run: the emulator, the runner, the plan, the configuration, files.json,
 the hashes and listing of the --args, the disc images' and the ROMs' paths
 (the cache's no-roms for a ROM no --arg gives), the run's command and
 environment (but for its folders, log and port), the stop's number, and
-the SDL libraries that the emulator loaded and, with toadforce_gl,
+the SDL libraries that the emulator loaded and, where OpenGL draws,
 /api/status's "display" (the GPU and its driver). A state that fits is
 loaded at the startup pause, with strict_match and check_files: the
 overlay's copy goes in a new folder, DIR/run/state-overlay-X, and the
@@ -1436,7 +1439,7 @@ class StateCache:
             self.why = "the SDL libraries the emulator loaded can't be listed here"
             return None
         host = {"sdl": {os.path.basename(p): hash_file(p) for p in sdl}}
-        if self.plan["setups"][self.setup]["toadforce_gl"]:
+        if draws_with_opengl(self.plan["setups"][self.setup]):
             display = status.get("display")
             if not isinstance(display, str) or not display:
                 self.why = "OpenGL draws, and the status doesn't name the GPU and its driver"
@@ -1857,6 +1860,15 @@ def rename(run, target):
             if attempt == 19:
                 raise Incomplete(f"{run} can't be renamed to {target}: {error}") from None
             time.sleep(0.5)
+
+
+def draws_with_opengl(setup):
+    """Whether the host's GPU draws the setup's 3D card, by the renderer
+    that every stop checks. Its pixels are in the states then."""
+    path, value = setup["renderer"]
+    if path.endswith(".opengl"):
+        return value is True
+    return str(value).lower() == "opengl"
 
 
 def scene_files(plan_path):

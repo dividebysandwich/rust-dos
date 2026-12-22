@@ -3804,10 +3804,18 @@ impl Bus {
         self.clock.past_blanking(end, &refresh)
     }
 
+    /// `latch_display`, for a screen that is drawn from card memory next,
+    /// from the start latched: what a ToadForce's host renderer drew of
+    /// the picture is read back into it.
+    pub fn sync_display(&mut self) {
+        self.latch_display();
+        self.toadforce_show();
+    }
+
     /// Latch the display Start Address if emulated time has passed the
     /// start of a vertical retrace since it was last latched, as the CRTC
     /// does at every retrace.
-    pub fn sync_display(&mut self) {
+    pub(crate) fn latch_display(&mut self) {
         // The 3dfx card's picture changed, or it took or gave back the
         // monitor: draw the screen anew.
         if let Some(v) = &mut self.voodoo
@@ -3851,10 +3859,6 @@ impl Bus {
             }
             self.count_frame();
         }
-        // The screen is drawn from card memory next, from the start
-        // latched above: what a ToadForce's host renderer drew of the
-        // picture is read back into it.
-        self.toadforce_show();
     }
 
     /// After a switch between text and graphics made through the attribute
