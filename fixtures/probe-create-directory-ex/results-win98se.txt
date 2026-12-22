@@ -1,0 +1,129 @@
+C:\CDX\T attributes 10
+C:\CDX\TR attributes 11
+C:\CDX\TH attributes 12
+C:\CDX\TS attributes 14
+C:\CDX\TA attributes 30
+C:\CDX\TALL attributes 37
+== the template
+ex C:\CDX\T -> C:\CDX\N1: 1 error 4660 attributes 10
+ex C:\CDX\TR -> C:\CDX\N2: 1 error 4660 attributes 11
+ex C:\CDX\TH -> C:\CDX\N3: 1 error 4660 attributes 12
+ex C:\CDX\TS -> C:\CDX\N4: 1 error 4660 attributes 14
+ex C:\CDX\TA -> C:\CDX\N5: 1 error 4660 attributes 30
+ex C:\CDX\TALL -> C:\CDX\N6: 1 error 4660 attributes 37
+ex C:\CDX\F -> C:\CDX\N7: 1 error 4660 attributes 30
+ex C:\CDX\FH -> C:\CDX\N8: 1 error 4660 attributes 12
+ex C:\CDX\MISSING -> C:\CDX\N9: 0 error 2 attributes ffffffff
+ex C:\CDX\NONE\X -> C:\CDX\N10: 0 error 3 attributes ffffffff
+ex  -> C:\CDX\N11: 0 error 161 attributes ffffffff
+ex NULL -> C:\CDX\N12: 0 error 87 attributes ffffffff
+ex C:\ -> C:\CDX\N13: 1 error 4660 attributes 10
+ex C:\CDX\TH\ -> C:\CDX\N14: 1 error 4660 attributes 12
+ex C:\CDX\TH* -> C:\CDX\N15: 0 error 2 attributes ffffffff
+ex TH -> N16: 1 error 4660 attributes 12
+ex . -> C:\CDX\N17: 1 error 4660 attributes 10
+ex Q:\X -> C:\CDX\N18: 0 error 3 attributes ffffffff
+ex C:/CDX/TH -> C:/CDX/N19: 1 error 4660 attributes 12
+ex C:\CDX\TH -> C:\CDX\N20\: 1 error 4660 attributes 12
+ex C:\CDX\TH -> C:\CDX\A long name: 1 error 4660 attributes 12
+ex NUL -> C:\CDX\N21: 0 error 2 attributes ffffffff
+ex 1 -> C:\CDX\N22: 0 error 87 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\T\N23: 1 error 4660 attributes 10
+in N1: .
+in N1: ..
+== the new name
+plain C:\CDX\T: 0 error 183
+plain C:\CDX\F: 0 error 183
+plain C:\CDX\NONE\X: 0 error 3
+plain C:\CDX\A*B: 0 error 3
+plain : 0 error 161
+plain NULL: 0 error 87
+plain C:\: 0 error 183
+plain C:\CDX\.: 0 error 183
+plain Q:\X: 0 error 3
+plain C:\CDX\A|B: 0 error 161
+plain NUL: 0 error 5
+plain 1: 0 error 87
+plain C:: 0 error 183
+plain Q:: 0 error 3
+plain Q:\: 0 error 3
+plain C:\CDX\F\X: 0 error 3
+plain C:\CDX\N?: 0 error 3
+plain C:\CDX\*: 0 error 3
+plain C:\CDX\A<B: 0 error 161
+plain C:\CDX\A"B: 0 error 3
+plain C:\CDX\A:B: 0 error 3
+plain C:\CDX\CON: 0 error 5
+plain C:\CDX\...: 0 error 183
+plain C:\CDX\ : 0 error 183
+plain C:\CDX\N\..: 0 error 183
+ex C:\CDX\T -> C:: 0 error 183 attributes 10
+ex C:\CDX\T -> Q:: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> Q:\: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\F\X: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\N?: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\*: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\A<B: 0 error 161 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\A"B: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\A:B: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\CON: 0 error 5 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\...: 0 error 183 attributes 10
+ex C:\CDX\T -> C:\CDX\ : 0 error 183 attributes 10
+ex C:\CDX\T -> C:\CDX\N\..: 0 error 183 attributes 10
+ex C: -> C:\CDX\M0: 1 error 4660 attributes 10
+ex Q: -> C:\CDX\M1: 0 error 3 attributes ffffffff
+ex Q:\ -> C:\CDX\M2: 0 error 3 attributes ffffffff
+ex C:\CDX\F\X -> C:\CDX\M3: 0 error 3 attributes ffffffff
+ex C:\CDX\N? -> C:\CDX\M4: 0 error 2 attributes ffffffff
+ex C:\CDX\* -> C:\CDX\M5: 0 error 2 attributes ffffffff
+ex C:\CDX\A<B -> C:\CDX\M6: 0 error 161 attributes ffffffff
+ex C:\CDX\A"B -> C:\CDX\M7: 0 error 2 attributes ffffffff
+ex C:\CDX\A:B -> C:\CDX\M8: 0 error 2 attributes ffffffff
+ex C:\CDX\CON -> C:\CDX\M9: 0 error 2 attributes ffffffff
+ex C:\CDX\... -> C:\CDX\M10: 1 error 4660 attributes 10
+ex C:\CDX\  -> C:\CDX\M11: 1 error 4660 attributes 10
+ex C:\CDX\N\.. -> C:\CDX\M12: 1 error 4660 attributes 10
+plain C:\CDX\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL: 0 error 206
+plain C:\CDX\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL: 1 error 4660
+plain bad security: 0 error 87
+ex C:\CDX\T -> C:\CDX\T: 0 error 183 attributes 10
+ex C:\CDX\T -> C:\CDX\F: 0 error 183 attributes 20
+ex C:\CDX\T -> C:\CDX\NONE\X: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\A*B: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> : 0 error 161 attributes ffffffff
+ex C:\CDX\T -> NULL: 0 error 87 attributes 0
+ex C:\CDX\T -> C:\: 0 error 183 attributes 10
+ex C:\CDX\T -> C:\CDX\.: 0 error 183 attributes 10
+ex C:\CDX\T -> Q:\X: 0 error 3 attributes ffffffff
+ex C:\CDX\T -> C:\CDX\A|B: 0 error 161 attributes ffffffff
+ex C:\CDX\T -> NUL: 0 error 5 attributes ffffffff
+ex C:\CDX\T -> 1: 0 error 87 attributes 0
+ex C:\CDX\MISSING -> C:\CDX\T: 0 error 2 attributes 10
+ex C:\CDX\MISSING -> C:\CDX\F: 0 error 2 attributes 20
+ex C:\CDX\MISSING -> C:\CDX\NONE\X: 0 error 2 attributes ffffffff
+ex C:\CDX\MISSING -> C:\CDX\A*B: 0 error 2 attributes ffffffff
+ex C:\CDX\MISSING -> : 0 error 2 attributes ffffffff
+ex C:\CDX\MISSING -> NULL: 0 error 87 attributes 0
+ex C:\CDX\MISSING -> C:\: 0 error 2 attributes 10
+ex C:\CDX\MISSING -> C:\CDX\.: 0 error 2 attributes 10
+ex C:\CDX\MISSING -> Q:\X: 0 error 2 attributes ffffffff
+ex C:\CDX\MISSING -> C:\CDX\A|B: 0 error 2 attributes ffffffff
+ex C:\CDX\MISSING -> NUL: 0 error 2 attributes ffffffff
+ex C:\CDX\MISSING -> 1: 0 error 87 attributes 0
+ex NULL -> C:\CDX\T: 0 error 87 attributes 10
+ex NULL -> C:\CDX\F: 0 error 87 attributes 20
+ex NULL -> C:\CDX\NONE\X: 0 error 87 attributes ffffffff
+ex NULL -> C:\CDX\A*B: 0 error 87 attributes ffffffff
+ex NULL -> : 0 error 87 attributes ffffffff
+ex NULL -> NULL: 0 error 87 attributes 0
+ex NULL -> C:\: 0 error 87 attributes 10
+ex NULL -> C:\CDX\.: 0 error 87 attributes 10
+ex NULL -> Q:\X: 0 error 87 attributes ffffffff
+ex NULL -> C:\CDX\A|B: 0 error 87 attributes ffffffff
+ex NULL -> NUL: 0 error 87 attributes ffffffff
+ex NULL -> 1: 0 error 87 attributes 0
+== the wide one
+wide: 0 error 120
+security: 1 error 4660 attributes 12
+bad security: 0 error 87
+done

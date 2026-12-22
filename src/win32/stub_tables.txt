@@ -670,6 +670,7 @@ CreateFiber
 DeleteFiber
 SwitchToFiber
 FiberEndHandler
+CreateDirectoryExA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

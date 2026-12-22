@@ -1073,6 +1073,7 @@ static APIS: &[Api] = &[
         conv: Conv::Cdecl,
         handler: |_, _| Some(1), // ExceptionContinueSearch
     },
+    stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

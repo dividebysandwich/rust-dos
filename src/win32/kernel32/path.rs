@@ -11,9 +11,10 @@
 use super::{
     ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER,
     ERROR_PATH_NOT_FOUND, FALSE, INVALID_HANDLE_VALUE, ReadAt, TRUE, set_error, string_at,
+    virtual_memory,
 };
 use crate::cpu::Cpu;
-use crate::disk::NameFilter;
+use crate::disk::{NameFilter, char_device};
 use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
@@ -30,6 +31,8 @@ pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+/// Read-only, hidden, system and archive.
+const SETTABLE_ATTRIBUTES: u32 = 0x27;
 const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF;
 
 /// Where Windows 95 is, as far as programs ask.
@@ -639,11 +642,89 @@ pub(super) fn is_root(full: &str) -> bool {
 
 /// CreateDirectoryA(path, security).
 pub(super) fn create_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = path_arg(cpu, args[0])? else {
+    if !directory_args(cpu, &args[..1], args[1]) {
         return Some(FALSE);
-    };
+    }
+    let path = dos_path(&string_at(cpu, args[0])?);
     let done = make_directory(cpu, &path);
     Some(result(cpu, done))
+}
+
+/// CreateDirectoryExA(template, path, security): a directory with the
+/// attributes of `template`, which can be a file
+/// (fixtures/probe-create-directory-ex).
+pub(super) fn create_directory_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !directory_args(cpu, &args[..2], args[2]) {
+        return Some(FALSE);
+    }
+    let template = dos_path(&string_at(cpu, args[0])?);
+    let path = dos_path(&string_at(cpu, args[1])?);
+    let done = template_attributes(cpu, &template).and_then(|attr| {
+        make_directory(cpu, &path)?;
+        match attr & SETTABLE_ATTRIBUTES {
+            0 => Ok(()),
+            attr => set_attributes(cpu, &path, attr),
+        }
+    });
+    Some(result(cpu, done))
+}
+
+/// Whether the names at `names` and the security attributes of a call
+/// that makes a directory can be read, NULL being no name: if not, the
+/// error is set.
+fn directory_args(cpu: &mut Cpu, names: &[u32], security: u32) -> bool {
+    const SECURITY_ATTRIBUTES: u32 = 12;
+    let bad = |cpu: &mut Cpu, at| virtual_memory::bad_string(cpu, at, u32::MAX, 1) != FALSE;
+    let good = names.iter().all(|&at| at != 0 && !bad(cpu, at))
+        && (security == 0
+            || virtual_memory::allows(cpu, security, SECURITY_ATTRIBUTES, false));
+    if !good {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+    }
+    good
+}
+
+/// Whether Windows refuses the name with ERROR_BAD_PATHNAME: an empty
+/// one, or one with a character that no name can have.
+fn is_bad_name(path: &str) -> bool {
+    path.is_empty() || path.contains(['|', '<', '>'])
+}
+
+/// Whether the last part of a path has a character that Windows looks for
+/// and doesn't find: a wildcard, a quote, or a colon that ends no drive.
+fn has_odd_leaf(path: &str) -> bool {
+    let path = path.trim_end_matches('\\');
+    let leaf = path.rsplit('\\').next().unwrap_or("");
+    let leaf = match leaf.as_bytes() {
+        [d, b':', ..] if d.is_ascii_alphabetic() && leaf.len() == path.len() => &leaf[2..],
+        _ => leaf,
+    };
+    leaf.contains(['*', '?', '"', ':'])
+}
+
+/// The attributes of CreateDirectoryExA's template.
+fn template_attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
+    if is_bad_name(path) {
+        return Err(ERROR_BAD_PATHNAME);
+    }
+    if has_odd_leaf(path) || char_device(path).is_some() {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    let full = full_path(cpu, path);
+    attributes(cpu, without_empty_leaf(trim_slash(&full)))
+}
+
+/// The full path without a last part of only dots and spaces. Windows
+/// drops them at a name's end, so such a name is the folder it is in.
+fn without_empty_leaf(full: &str) -> &str {
+    match full.rsplit_once('\\') {
+        Some((parent, leaf))
+            if !leaf.is_empty() && leaf.trim_end_matches(['.', ' ']).is_empty() =>
+        {
+            parent
+        }
+        _ => full,
+    }
 }
 
 /// TRUE for `Ok`, or FALSE with the error set.
@@ -657,22 +738,36 @@ fn result(cpu: &mut Cpu, done: Result<(), u32>) -> u32 {
     }
 }
 
-/// Make the directory `path` (as `dos_path` gives it).
+/// Make the directory `path` (as `dos_path` gives it). The errors are
+/// Windows 98 SE's (fixtures/probe-create-directory-ex).
 pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
-    if has_wildcards(path) {
-        return Err(ERROR_INVALID_NAME);
+    if is_bad_name(path) {
+        return Err(ERROR_BAD_PATHNAME);
+    }
+    if has_odd_leaf(path) {
+        return Err(ERROR_PATH_NOT_FOUND);
     }
     let full = full_path(cpu, path);
+    if full.len() >= MAX_PATH {
+        return Err(ERROR_FILENAME_EXCED_RANGE);
+    }
     let full = trim_slash(&full);
     let disk = &mut cpu.bus.disk;
     if is_root(full) {
+        return Err(if disk.is_mounted(drive_of(full)) {
+            ERROR_ALREADY_EXISTS
+        } else {
+            ERROR_PATH_NOT_FOUND
+        });
+    }
+    if char_device(path).is_some() {
         return Err(ERROR_ACCESS_DENIED);
     }
     // A folder another program made since a read that lacked it is there
     // (`look_again`), and the call fails with ERROR_ALREADY_EXISTS.
     // `create_directory` looks again too, but answers access denied.
     disk.look_again();
-    if disk.exists(full) {
+    if disk.exists(without_empty_leaf(full)) {
         return Err(ERROR_ALREADY_EXISTS);
     }
     disk.long_name_call(|disk| disk.create_directory(full))
@@ -1044,7 +1139,7 @@ pub(super) fn set_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let attr = if args[1] == FILE_ATTRIBUTE_NORMAL {
         0
     } else {
-        args[1] & 0x27
+        args[1] & SETTABLE_ATTRIBUTES
     };
     let done = set_attributes(cpu, &path, attr);
     Some(result(cpu, done))

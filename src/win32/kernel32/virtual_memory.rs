@@ -499,7 +499,7 @@ pub(super) fn is_bad_code_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Whether a string of `unit`-byte characters at `at`, up to its 0 or
 /// `max` characters, can't be read.
-fn bad_string(cpu: &mut Cpu, at: u32, max: u32, unit: u32) -> u32 {
+pub(super) fn bad_string(cpu: &mut Cpu, at: u32, max: u32, unit: u32) -> u32 {
     for i in 0..max {
         let Some(char_at) = at.checked_add(i * unit) else {
             return TRUE;
