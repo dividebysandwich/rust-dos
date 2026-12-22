@@ -14,12 +14,17 @@ that reach the window's former procedure.
   the structures that DrawItem, MeasureItem, CompareItem and DeleteItem
   get. In a list without strings, the added value is that data.
   LB_FINDSTRING and LB_SELECTSTRING compare it. LB_FINDSTRINGEXACT does so
-  too, but finds nothing in a sorted list. LB_GETTEXT gives the block's
-  address.
+  too, but not in a sorted list. There MFC takes the searched number for a
+  block's address, and Windows 98 then reads the interrupt vectors at that
+  number plus 8, so nothing is found. The search starts at the item wParam
+  names, or at 0 for -1, and ends with the last one, where USER32's own
+  starts after it and goes around. LB_GETTEXT gives the block's address.
 - **A click** first takes the focus. On a disabled item it does nothing
   more, but a double click on its text reaches the list box. On the 13
   pixels of the check, styles 0 and BS_AUTOCHECKBOX switch between 0 and
-  1, and BS_AUTO3STATE goes through 0, 1 and 2. The parent gets WM_COMMAND
+  1, and BS_AUTO3STATE goes through 0, 1 and 2. A state that SetCheck set
+  past the last one goes on as its remainder, but 3 becomes 0 with
+  BS_AUTO3STATE. The parent gets WM_COMMAND
   with code 40 before LBN_SELCHANGE. A double click sends LBN_DBLCLK
   first. Other styles change nothing.
 - **Several selected items.** A click on the check of a selected item
@@ -27,11 +32,17 @@ that reach the window's former procedure.
   enabled items get its new state (6.00 only: 4.21 selects the item, and
   changes only that one). The space bar does the same for the caret's
   item. With LBS_MULTIPLESEL, the space bar changes only the caret's item,
-  if it is selected, and also its selection.
+  if it is selected, and also its selection, for which the parent gets no
+  LBN_SELCHANGE. On a disabled item the space bar in both lists only takes
+  that item's selection, and in a list of one selection does nothing.
 - **Heights.** An item is at least 12 pixels high, and in a list with
   LBS_OWNERDRAWFIXED and LBS_HASSTRINGS at least as high as the font.
-  LB_SETITEMHEIGHT raises a smaller height. WM_CREATE and WM_SETFONT set
-  the least height. MeasureItem gets it as the height to start from.
+  LB_SETITEMHEIGHT raises a smaller height. WM_CREATE sets the least
+  height, and WM_SETFONT only in a list with both styles. MeasureItem gets
+  it as the height to start from.
+- **Repainting.** SetCheck invalidates the check's 13 pixels of the item,
+  and Enable the item, both without erasing and also after WM_SETREDRAW
+  turned the drawing off.
 - **The check** is an 11 by 11 square, 1 pixel from the left and (height -
   9) / 2 from the top. OnGetCheckPosition (4644) can move it. It is drawn
   before DrawItem, which gets the rectangle to its right, and not for a
@@ -51,7 +62,10 @@ two, so that part is missing there.
 The [reference runtimes](../probe-mfc42-container/README.md) are MFC42
 6.00.8447.0 of Windows 98 SE (`results-win98se.txt`) and the 4.21.7022
 that Combat Flight Simulator installs (`results-421.txt`). They differ in
-the clicks with LBS_EXTENDEDSEL and in which empty methods share code.
+the lists of several selected items and in which empty methods share code.
+In 4.21 a click on the check of a selected item reaches the list box too,
+which changes the selection, and with LBS_EXTENDEDSEL a click or the
+space bar changes only one item's check. rust-dos follows 6.00.
 
 Use PowerShell with the x86 Visual Studio 2022 tools from the checkout.
 Set $build to an empty private folder, $image to a Windows 98 SE image,
@@ -83,3 +97,16 @@ python -c "from pathlib import Path; import xxhash,json; p=Path(r'$drive'); Path
 rust-dos-lock shared --name mfc-check -- python fixtures/run.py "$check/check.plan.json" --setup voodoo3 --arg "installed=$drive" --exe $exe --work $runs --name $name --limit 120 --no-state-cache
 Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
 ```
+
+The lines after the first are the same as in `results-win98se.txt`, but for:
+
+- The parts "class" and "created" are missing, as said above.
+- MFC reads and changes an item with list box messages (199h, 19Ah, 198h,
+  1A1h) that reach the window's former procedure. Here that procedure
+  doesn't see them.
+- A selection or a caret that changes is drawn with the next WM_PAINT,
+  where Windows asks for DrawItem at once.
+- The word that an exact search of a sorted list reads is FFFFFFFFh. It
+  matches no item, as on Windows.
+- The letters of the text differ in a pixel or two, and the dots of the
+  focus rectangle start at the other pixel.

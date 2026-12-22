@@ -296,6 +296,11 @@ space
 item 0 check=0 enabled=1
 item 1 check=0 enabled=1
 item 2 check=0 enabled=0
+space on the disabled item
+item 0 check=0 enabled=1
+item 1 check=0 enabled=1
+item 2 check=0 enabled=0
+selected=2
 down
   top gets command 1 from 700
 selected=2
@@ -370,6 +375,11 @@ space
 item 0 check=1 enabled=1
 item 1 check=1 enabled=1
 item 2 check=0 enabled=0
+space on the disabled item
+item 0 check=1 enabled=1
+item 1 check=1 enabled=1
+item 2 check=0 enabled=0
+selected=2
 down
   top gets command 1 from 700
 selected=2
@@ -438,6 +448,11 @@ space
 item 0 check=0 enabled=1
 item 1 check=0 enabled=1
 item 2 check=0 enabled=0
+space on the disabled item
+item 0 check=0 enabled=1
+item 1 check=0 enabled=1
+item 2 check=0 enabled=0
+selected=2
 down
   top gets command 1 from 700
 selected=2
@@ -512,6 +527,11 @@ space
 item 0 check=0 enabled=1
 item 1 check=0 enabled=1
 item 2 check=0 enabled=0
+space on the disabled item
+item 0 check=0 enabled=1
+item 1 check=0 enabled=1
+item 2 check=0 enabled=0
+selected=2
 down
   top gets command 1 from 700
 selected=2
@@ -586,6 +606,11 @@ space
 item 0 check=1 enabled=1
 item 1 check=1 enabled=1
 item 2 check=0 enabled=0
+space on the disabled item
+item 0 check=1 enabled=1
+item 1 check=1 enabled=1
+item 2 check=0 enabled=0
+selected=2
 down
   top gets command 1 from 700
 selected=2
@@ -1117,6 +1142,8 @@ data 2=38 height=16
 data 3=37 height=16
 find 39=1
 exact 38=2
+exact 39=1
+exact 0=-1
 select 37=3
 none=-1
 insert=1
@@ -1148,11 +1175,21 @@ data 1=38 height=16
 data 2=39 height=16
 data 3=40 height=16
 find 39=2
-  CompareItem -1 0
-  CompareItem -1 1
-  CompareItem -1 2
-  CompareItem -1 3
+  CompareItem -1 (ef6ff000) 0 (37)
+  CompareItem -1 (ef6ff000) 1 (38)
+  CompareItem -1 (ef6ff000) 2 (39)
+  CompareItem -1 (ef6ff000) 3 (40)
 exact 38=-1
+  CompareItem -1 (ef6ff0) 0 (37)
+  CompareItem -1 (ef6ff0) 1 (38)
+  CompareItem -1 (ef6ff0) 2 (39)
+  CompareItem -1 (ef6ff0) 3 (40)
+exact 39=-1
+  CompareItem -1 (0) 0 (37)
+  CompareItem -1 (0) 1 (38)
+  CompareItem -1 (0) 2 (39)
+  CompareItem -1 (0) 3 (40)
+exact 0=-1
 select 37=0
 none=-1
 insert=1
@@ -1185,6 +1222,8 @@ data 2=38 height=12
 data 3=37 height=12
 find 39=1
 exact 38=2
+exact 39=1
+exact 0=-1
 select 37=3
 none=-1
   MeasureItem id=1 height=12 data=99
@@ -1228,4 +1267,128 @@ class=Button
 hwnd=0
 ~CScrollBar=0 last=0
 hwnd=0 window=0
+== more
+add=0
+add=1
+add=2
+add=3
+update=1
+    update 0 16 13 32
+erase=0
+update=1
+    update 0 16 13 32
+erase=0
+update=1
+    update 0 16 120 32
+erase=0
+update=1
+    update 0 16 120 32
+erase=0
+no redraw: update=1
+  top gets command 4 from 701
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 3: 0 -> 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 3: 1 -> 0
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 3: 2 -> 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 3: 3 -> 0
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 3: 4 -> 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 6: 0 -> 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 6: 1 -> 2
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 6: 2 -> 0
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 6: 3 -> 0
+  top gets command 40 from 701
+  top gets command 1 from 701
+style 6: 4 -> 2
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 0: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 1: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 2: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 3: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 4: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 5: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 6: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 7: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 8: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 9: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 10: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 11: 1
+  top gets command 40 from 701
+  top gets command 1 from 701
+at 12: 1
+  top gets command 1 from 701
+at 13: 0
+  top gets command 1 from 701
+at 14: 0
+moved
+    item 0 0 120 16
+  hhhhhhhhhhhhh?h?
+  hhhhhhhhhhhhhhhh
+  hhhhhhhhhhhhh?hh
+  hhhhhhhhhhhhhhhh
+  hhhhhhhhhhhhh?hh
+  hhssssssssssshhh
+  hhs.........s?h.
+  hhs.........sh..
+  hhs.........s?..
+  hhs.........sh..
+  hhs.........s?..
+  hhs.........sh..
+  hhs.........s?h.
+  hhs.........shhh
+  hhs.........s?hh
+  hhsssssssssssh?h
+  right: . 71 # 0 f 0 h 1482 s 0 t 0 ? 111
+  top gets command 5 from 701
+height=0
+add=0
+add=1
+add=2
+add=3
+font: height=30
+find 38 after -1=0 exact 0
+find 38 after 0=0 exact 0
+find 38 after 1=2 exact 2
+find 38 after 2=2 exact 2
+find 38 after 3=-1 exact -1
+find 38 after 4=-1 exact -1
 done

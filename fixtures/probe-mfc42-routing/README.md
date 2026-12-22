@@ -79,7 +79,4 @@ rust-dos-lock shared --name mfc-check -- python fixtures/run.py "$check/check.pl
 Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
 ```
 
-Every line after the first is the same as in `results-win98se.txt`, but
-for the recent files (E110h to E11Fh, 4862 and 5130). The built-in
-CWinApp has no such list, so its map lacks the two entries, and four
-queries find no handler.
+Every line after the first is the same as in `results-win98se.txt`.

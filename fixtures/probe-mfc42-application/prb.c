@@ -291,7 +291,7 @@ static void __fastcall WaitCursor(DWORD *self, DWORD unused, int code) {
   call(fn(2554), self, 1, code, 0, 0, 0);
 }
 static void waits(void) {
-  static int steps[] = {1, 0, 1, 0, -1, -1, 1, -1, -1, 0, 1, -1};
+  static int steps[] = {0, -1, 1, 0, 1, 0, -1, -1, 1, -1, -1, 0, 1, -1};
   int i;
   note("== wait cursor");
   SetCursor(LoadCursorA(NULL, IDC_IBEAM));
@@ -390,6 +390,38 @@ static void documents(void) {
   }
   ShowWindow(top, SW_HIDE);
 }
+/* The message loop: each message that IsIdleMessage judges, and OnIdle. */
+static int loops;
+static BOOL __fastcall Idle(DWORD *self, DWORD unused, LONG count) {
+  if (loops++ < 12) note("  OnIdle %d", count);
+  return count < 1;
+}
+static BOOL __fastcall Judge(DWORD *self, DWORD unused, MSG *m) {
+  BOOL r = call(fn(4079), self, 1, p(m), 0, 0, 0);
+  note("  IsIdleMessage %x=%d", m->message, r);
+  return r;
+}
+static LRESULT CALLBACK loop_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  if (msg == 0x8000 + 1) PostMessageA(h, WM_PAINT, 0, 0);
+  if (msg == 0x8000 + 2) PostMessageA(h, 0x118, 0, 0);
+  if (msg == 0x8000 + 3) PostQuitMessage(7);
+  if (msg == WM_TIMER)
+    PostMessageA(h, 0x8000 + w, 0, 0), KillTimer(h, w);
+  if (msg == WM_PAINT || msg == 0x118) return 0;
+  return DefWindowProcA(h, msg, w, l);
+}
+static DWORD *__fastcall Main(DWORD *self) {
+  note("  GetMainWnd");
+  return window;
+}
+static void loop(void) {
+  int i;
+  note("== message loop");
+  SetWindowLongA(top, GWL_WNDPROC, (LONG)loop_proc);
+  for (i = 1; i < 4; i++) SetTimer(top, i, i * 300, NULL);
+  methods[26] = p(Idle);
+  methods[27] = p(Judge);
+}
 static BOOL __fastcall init(DWORD *self) {
   DWORD old = object[8];
   top = CreateWindowA("STATIC", "Top", WS_POPUP, 0, 0, 200, 200, NULL, NULL,
@@ -407,12 +439,13 @@ static BOOL __fastcall init(DWORD *self) {
   waits();
   help();
   documents();
-  deletes();
-  object[8] = old;
-  call(fn(6320), window, 0, 0, 0, 0, 0);
-  DestroyWindow(top);
-  note("done");
-  return FALSE;
+  note("== main window's override");
+  methods[31] = p(Main);
+  object[8] = p(window);
+  call(fn(6375), object, 2, 0, HELP_QUIT, 0, 0);
+  methods[31] = fn(3346);
+  loop();
+  return TRUE;
 }
 void start(void) {
   DWORD i;
@@ -430,6 +463,10 @@ void start(void) {
   /* The startup code of a program clears m_bDLL. */
   *((BYTE *)call(fn(1168), 0, 0, 0, 0, 0, 0) + 20) = 0;
   ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(app, 0, cmd, 7);
+  /* The new application takes the place of the first. */
+  deletes();
+  note("WinHelp(HELP_CONTEXT)=%d", WinHelpA(top, "C:\\NONE.HLP", HELP_CONTEXT, 5));
+  note("done");
   CloseHandle(file);
   ExitProcess(0);
 }

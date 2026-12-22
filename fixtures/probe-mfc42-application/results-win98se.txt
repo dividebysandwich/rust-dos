@@ -363,8 +363,11 @@ main=0 active=1: 2
 main=1 active=1: 2
 == wait cursor
 DoWaitCursor=0 last=4242
+  0: none
+DoWaitCursor=0 last=4242
+  -1: none
+DoWaitCursor=0 last=4242
   field 41: 0 -> 1
-  field 42: 0 -> 14b6
   1: wait
 DoWaitCursor=0 last=4242
   0: wait
@@ -378,23 +381,23 @@ DoWaitCursor=0 last=4242
   -1: wait
 DoWaitCursor=0 last=4242
   field 41: 1 -> 0
-  -1: beam
+  -1: none
 DoWaitCursor=0 last=4242
   field 41: 0 -> 1
   1: wait
 DoWaitCursor=0 last=4242
   field 41: 1 -> 0
-  -1: beam
+  -1: none
 DoWaitCursor=0 last=4242
-  -1: beam
+  -1: none
 DoWaitCursor=0 last=4242
-  0: beam
+  0: none
 DoWaitCursor=0 last=4242
   field 41: 0 -> 1
   1: wait
 DoWaitCursor=0 last=4242
   field 41: 1 -> 0
-  -1: beam
+  -1: none
   DoWaitCursor 1
 Begin=0 last=4242
   wait
@@ -406,10 +409,10 @@ End=0 last=4242
   wait
   DoWaitCursor -1
 End=0 last=4242
-  beam
+  none
   DoWaitCursor -1
 End=0 last=4242
-  beam
+  none
 == help
 capture=0
   DoWaitCursor 1
@@ -471,6 +474,28 @@ ProcessWndProcException=1 last=4242
   ReportError type=10 id=f108
 ProcessWndProcException=0 last=4242
   400 update=1
+== main window's override
+  GetMainWnd
+    top gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+== message loop
+  IsIdleMessage 1d=1
+  IsIdleMessage 36a=1
+  IsIdleMessage 36a=1
+  OnIdle 0
+  OnIdle 1
+  IsIdleMessage 113=1
+  IsIdleMessage 8001=1
+  IsIdleMessage f=0
+  OnIdle 0
+  OnIdle 1
+  IsIdleMessage 113=1
+  IsIdleMessage 8002=1
+  IsIdleMessage 118=0
+  OnIdle 0
+  OnIdle 1
+  IsIdleMessage 113=1
+  IsIdleMessage 8003=1
 == delete
 field 10=1
 field 11=-2
@@ -481,4 +506,5 @@ Delete=0 last=4242
 auto delete=1
   deleted flags=1
 Delete=0 last=4242
+WinHelp(HELP_CONTEXT)=1
 done

@@ -88,9 +88,9 @@ static void __fastcall Measure(DWORD *self, DWORD unused, MEASUREITEMSTRUCT *m) 
        m->itemData);
 }
 static int __fastcall Compare(DWORD *self, DWORD unused, COMPAREITEMSTRUCT *c) {
-  /* An exact search hands over what isn't a pointer. */
+  /* What an exact search hands over isn't an item's data. */
   if (c->itemID1 == -1)
-    note("  CompareItem -1 %d", c->itemID2);
+    note("  CompareItem -1 (%x) %d (%d)", c->itemData1, c->itemID2, c->itemData2);
   else
     note("  CompareItem %d %d data %d %d", c->itemID1, c->itemID2,
          c->itemData1, c->itemData2);
@@ -250,6 +250,12 @@ static void input(void) {
       SendMessageA(box, WM_KEYDOWN, VK_SPACE, 0);
       states();
     }
+    note("space on the disabled item");
+    SendMessageA(box, LB_SETCURSEL, 2, 0);
+    SendMessageA(box, WM_KEYDOWN, VK_SPACE, 0);
+    states();
+    note("selected=%d", SendMessageA(box, LB_GETCURSEL, 0, 0));
+    SendMessageA(box, LB_SETCURSEL, 1, 0);
     note("down");
     SendMessageA(box, WM_KEYDOWN, VK_DOWN, 0);
     note("selected=%d", SendMessageA(box, LB_GETCURSEL, 0, 0));
@@ -258,6 +264,7 @@ static void input(void) {
 }
 /* The place of the check, a letter for each color, and what the stock
    DrawItem leaves to its right. */
+static COLORREF colors_shown[6];
 static char letter(COLORREF c) {
   static struct {
     int index;
@@ -266,8 +273,22 @@ static char letter(COLORREF c) {
                 {COLOR_BTNFACE, 'f'},    {COLOR_HIGHLIGHT, 'h'},
                 {COLOR_BTNSHADOW, 's'}, {COLOR_HIGHLIGHTTEXT, 't'}};
   int i;
+  if (!colors_shown[0]) {
+    /* As the screen keeps them, whatever its depth. */
+    HDC screen = GetDC(NULL), dc = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, 1, 1);
+    HGDIOBJ old = SelectObject(dc, bitmap);
+    for (i = 0; i < COUNT(colors); i++) {
+      SetPixel(dc, 0, 0, GetSysColor(colors[i].index));
+      colors_shown[i] = GetPixel(dc, 0, 0);
+    }
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(NULL, screen);
+  }
   for (i = 0; i < COUNT(colors); i++)
-    if (c == GetSysColor(colors[i].index)) return colors[i].letter;
+    if (c == colors_shown[i]) return colors[i].letter;
   return '?';
 }
 static void pixels(HWND h, int item, int width) {
@@ -424,6 +445,8 @@ static void bare(void) {
     if (k < 3) {
       note("find 39=%d", SendMessageA(h, LB_FINDSTRING, -1, 39));
       note("exact 38=%d", SendMessageA(h, LB_FINDSTRINGEXACT, -1, 38));
+      note("exact 39=%d", SendMessageA(h, LB_FINDSTRINGEXACT, -1, 39));
+      note("exact 0=%d", SendMessageA(h, LB_FINDSTRINGEXACT, -1, 0));
       note("select 37=%d", SendMessageA(h, LB_SELECTSTRING, -1, 37));
       note("none=%d", SendMessageA(h, LB_FINDSTRING, -1, 5));
       note("insert=%d", SendMessageA(h, LB_INSERTSTRING, 1, 99));
@@ -455,7 +478,7 @@ static void others(void) {
   BOOL ok;
   HWND s;
   note("== button and scroll bar");
-  call(fn(286), button, 0, 0, 0, 0, 0);
+  call(fn(567), button, 0, 0, 0, 0, 0);
   __asm {
     push 55
     push parent
@@ -480,12 +503,75 @@ static void others(void) {
   }
   call(fn(609), button, 0, 0, 0, 0, 0);
   note("hwnd=%d", button[8] != 0);
-  call(fn(516), scroll, 0, 0, 0, 0, 0);
+  call(fn(567), scroll, 0, 0, 0, 0, 0);
   s = CreateWindowA("SCROLLBAR", "", WS_CHILD, 0, 0, 40, 10, top, NULL, app,
                     NULL);
   call(fn(6242), scroll, 1, p(s), 0, 0, 0);
   result("~CScrollBar", call(fn(783), scroll, 0, 0, 0, 0, 0) & 0);
   note("hwnd=%d window=%d", scroll[8] != 0, IsWindow(s) != 0);
+}
+static RECT *__fastcall Moved(DWORD *self, DWORD unused, RECT *out, RECT item,
+                              RECT check) {
+  OffsetRect(&check, 1, 2);
+  *out = check;
+  return out;
+}
+/* What a changed check repaints, the edge of its column, a state that the
+   style doesn't have, a search from an item on, a font for a list without
+   strings, and a check at another place. */
+static void more(void) {
+  static int styles[] = {BS_AUTOCHECKBOX, BS_AUTO3STATE};
+  HWND h;
+  RECT r;
+  int i, k, height;
+  note("== more");
+  construct(plain, plainvt);
+  h = make(plain, LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0);
+  height = SendMessageA(h, LB_GETITEMHEIGHT, 0, 0);
+  for (i = 0; i < 4; i++) {
+    PAINTSTRUCT ps;
+    UpdateWindow(h);
+    ValidateRect(h, NULL);
+    if (i < 2) call(fn(5890), plain, 2, 1, i, 0, 0);
+    else call(fn(2615), plain, 2, 1, i & 1, 0, 0);
+    note("update=%d", GetUpdateRect(h, &r, FALSE));
+    rect("update", &r);
+    BeginPaint(h, &ps);
+    note("erase=%d", ps.fErase);
+    EndPaint(h, &ps);
+  }
+  SendMessageA(h, WM_SETREDRAW, FALSE, 0);
+  call(fn(5890), plain, 2, 1, 1, 0, 0);
+  note("no redraw: update=%d", GetUpdateRect(h, &r, FALSE));
+  SendMessageA(h, WM_SETREDRAW, TRUE, 0);
+  for (k = 0; k < 2; k++) {
+    call(fn(5896), plain, 1, styles[k], 0, 0, 0);
+    for (i = 0; i < 5; i++) {
+      call(fn(5890), plain, 2, 0, i, 0, 0);
+      SendMessageA(h, WM_LBUTTONDOWN, 1, 5 | 5 << 16);
+      SendMessageA(h, WM_LBUTTONUP, 0, 5 | 5 << 16);
+      note("style %d: %d -> %d", styles[k], i, call(fn(2937), plain, 1, 0, 0, 0, 0));
+    }
+  }
+  for (i = 0; i < 15; i++) {
+    call(fn(5890), plain, 2, 0, 0, 0, 0);
+    SendMessageA(h, WM_LBUTTONDOWN, 1, i | 5 << 16);
+    SendMessageA(h, WM_LBUTTONUP, 0, i | 5 << 16);
+    note("at %d: %d", i, call(fn(2937), plain, 1, 0, 0, 0, 0));
+  }
+  plainvt[54] = p(Moved);
+  note("moved");
+  pixels(h, 0, 16);
+  call(fn(2446), plain, 0, 0, 0, 0, 0);
+  construct(plain, plainvt);
+  h = make(plain, LBS_OWNERDRAWFIXED, 30);
+  SendMessageA(h, WM_SETFONT, p(GetStockObject(ANSI_VAR_FONT)), 0);
+  note("font: height=%d", SendMessageA(h, LB_GETITEMHEIGHT, 0, 0));
+  SendMessageA(h, LB_SETITEMDATA, 0, 38);
+  for (i = -1; i < 5; i++)
+    note("find 38 after %d=%d exact %d", i, SendMessageA(h, LB_FINDSTRING, i, 38),
+         SendMessageA(h, LB_FINDSTRINGEXACT, i, 38));
+  call(fn(2446), plain, 0, 0, 0, 0, 0);
 }
 /* Windows that CCheckListBox::Create makes, and a click without focus. */
 static void created(void) {
@@ -547,6 +633,7 @@ static BOOL __fastcall init(DWORD *self) {
   several();
   bare();
   others();
+  more();
   call(fn(6320), owner, 0, 0, 0, 0, 0);
   DestroyWindow(top);
   note("done");
