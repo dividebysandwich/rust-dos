@@ -80,6 +80,17 @@ test('a written zip reads back, stored and deflated, with its dates', async () =
   assert.equal(files[2].data.length, 0);
 });
 
+test("a zip's folders come apart from its files", async () => {
+  const zip = await writeZip([
+    { name: 'KEEN/SAVES/', data: new Uint8Array(), time: 1, date: 0x21 },
+    { name: 'KEEN/KEEN4E.EXE', data: bytes('x'), time: 1, date: 0x21 },
+  ]);
+  const folders = [];
+  const files = await unzip(zip, folders);
+  assert.deepEqual(files.map((file) => file.path), ['KEEN/KEEN4E.EXE']);
+  assert.deepEqual(folders, ['KEEN/SAVES/']);
+});
+
 /// An export of `files` and `states` made as the page makes one, read
 /// back as an import reads it.
 async function roundTrip(files, states, games = [], dirs = []) {

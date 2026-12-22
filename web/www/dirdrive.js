@@ -237,6 +237,38 @@ export function serverStamps(files) {
   return stamps;
 }
 
+/// What the browser keeps the changes to the folder `folder` (from the
+/// archive's top, "" for the top) of the archive at `url` by, when
+/// [drives] makes it a drive: as a ?dir= directory's are kept by its
+/// address, with a slash at the end as that has. In lower case, since
+/// [drives] names a folder in any case: a later version of the archive
+/// that spells it another way has the same saves.
+export function archiveFolderScope(url, folder) {
+  const path = folder.toLowerCase();
+  return `${url}#${path}${path ? '/' : ''}`;
+}
+
+/// The archive's size and date of each file in the folder `folder` (as
+/// archiveFolderScope takes it), as serverStamps gives a server
+/// directory's: "size date.time" by its key in the folder. `files` are
+/// the archive's ({data, time, date}) and `paths` their paths from its
+/// top.
+export function folderStamps(files, paths, folder) {
+  const prefix = folder ? `${folder.toLowerCase()}/` : '';
+  const stamps = new Map();
+  paths.forEach((path, i) => {
+    const lower = path.toLowerCase();
+    if (lower.startsWith(prefix)) {
+      const key = indexKey(path.slice(prefix.length));
+      const file = files[i];
+      if (key && !stamps.has(key)) {
+        stamps.set(key, `${file.data.length} ${file.date ?? 0}.${file.time ?? 0}`);
+      }
+    }
+  });
+  return stamps;
+}
+
 /// The keys of the files kept (`records`, {key, base}) whose server copy
 /// changed since they were first changed here: the index (`stamps`, from
 /// serverStamps) gives another size or date for them. A file the server
