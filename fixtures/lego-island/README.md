@@ -72,3 +72,47 @@ before the first stop, and `emulator.log` names the call.
 | 24000 | the same, talking | `e0f5baf2fcb0e92df41f282ff3f38920` |
 | 25000 | the same, just before the click | `b43a7054655f9b4c4802a31523cd3722` |
 | 28000 | the figure in front after it | `e0637d81c963b99e0bd508802e8af90e` |
+
+## Saved player
+
+`saved-player.plan.json` runs version 1.0 of the game twice, one start
+after the other. In the first, the plan skips the films with the space
+bar, opens the registration book and signs in the made-up player BOB.
+Escape and a click on the green brick quit the game, and the space bar
+and Escape skip the credits and the second start's films. In the second
+start the plan opens the book, cuts the speech short with the space bar
+and clicks the place of the saved name's check mark as the book opens.
+
+```powershell
+rust-dos-lock shared --name lego-player -- python fixtures/run.py fixtures/lego-island/saved-player.plan.json --setup twice-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name player --no-state-cache
+```
+
+It uses the software renderer and 40000 cycles.
+`saved-player.files.json` checks the programs, their libraries,
+`REGISTRY.REG` as the game's own installer and configuration program
+left it, set up for the Voodoo3, and that no player is saved yet.
+
+Without the game fix `lego-island-read-twice`, LEGO1.DLL deletes a
+film's read twice, and the game ends with a page fault after the last
+click: the stops from `loaded` on show the DOS prompt. With it, the book
+closes and the player is in the Information Center. A build from before
+the fix refuses the setup's `game_fixes` line, so run it from a copy
+without that line.
+
+The second start's stops count from its change to 640x480. The crash
+depends on the time of the last click to a few tenths of a second, so a
+change to the game's timing can make the scene miss it. A copy of the
+setup with `game_fixes=none` shows whether the scene still gets there.
+
+Pictures with the fix, on the build of 91be1616:
+
+| Stop | Shows | Picture |
+|---|---|---|
+| 32500 | the first start's Information Center | `b43a7054655f9b4c4802a31523cd3722` |
+| 45500 | the book with BOB typed in | `cd241ce8c6acb3df137335746bafb537` |
+| 51500 | BOB signed in | `27eace0ec0dccdc150b0588afe512600` |
+| second+36000 | the second start's Information Center | `b43a7054655f9b4c4802a31523cd3722` |
+| second+41000 | the book, just before the click | `79adef315ca4aeb684439aab0db8cf79` |
+| second+44000 | the book closing | `17ea1fbd34078e8852862b683459b0d6` |
+| second+48000 | the saved player loaded | `7d3105dfeab8df0e2bc79766bbeb0f89` |
+| second+52000 | the same, after the speech | `92f2b19cb9cdffa2fa554ce474179bd9` |

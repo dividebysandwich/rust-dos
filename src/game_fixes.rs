@@ -39,10 +39,12 @@
 //!   patched, for the 32-bit code a DOS extender reads from the file
 //!   itself, such as Rebel Assault II's launcher under DOS/4GW. The file
 //!   on the disk isn't changed.
-//! - [`Kind::Win32ProgramAtLoad`]: a Win32 program by name and size whose
-//!   file is patched as the built-in Windows loads it, such as Test Drive
-//!   4's. Windows booted from a disk image loads its programs itself, and
-//!   they run as they are.
+//! - [`Kind::Win32ProgramAtLoad`]: a Win32 program, or a DLL that comes
+//!   with one, by name and size whose file is patched as the built-in
+//!   Windows loads it, such as Test Drive 4's. A DLL of that name that the
+//!   fix isn't for gets a line in the log (`library_misses`). Windows
+//!   booted from a disk image loads its programs itself, and they run as
+//!   they are.
 //! - [`Kind::Win32ProgramAfterDecrypt`]: a Win32 program by name and size
 //!   whose code a copy protection decrypts in memory after it starts, such
 //!   as Carmageddon II's under SafeDisc, so the file holds no code to
@@ -91,6 +93,7 @@
 //! runs it (`tests/program/game_fixes_tests.rs`,
 //! `tests/dos/exec_tests.rs` for a program skipped at EXEC,
 //! `tests/win32/win32_tests.rs` for a Win32 program,
+//! `tests/win32/win32_library_fix_tests.rs` for a DLL,
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
 //! and a line in CONFIGURATION.md's list of game fixes.
@@ -177,10 +180,11 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
-    /// A Win32 program whose file is patched as the built-in Windows
-    /// loads it: its file name, the file's size, and its code, by RVA.
-    /// Only a file of that size where every piece is as the game shipped
-    /// it is patched.
+    /// A Win32 program, or a DLL that comes with one, whose file is
+    /// patched as the built-in Windows loads it: its file name, the
+    /// file's size, and its code, by RVA. Only a file of that size where
+    /// every piece is as the game shipped it is patched. A DLL loaded as
+    /// data (LOAD_LIBRARY_AS_DATAFILE), whose code doesn't run, isn't.
     Win32ProgramAtLoad {
         program: &'static str,
         size: usize,
@@ -1768,6 +1772,68 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// LEGO Island's film streaming, in LEGO1.DLL. A thread of its own reads
+/// the films from the disc. To take the first read off its list, it locks
+/// the list, looks at the read, unlocks the list and locks it again. When
+/// the list is empty by then, it goes on to its end, which puts the read
+/// it looked at, if it isn't NULL, on the list of those to delete. But
+/// the list is only empty then because the main thread has stopped the
+/// film in between, taken every read off and put them on that list
+/// itself. The read is there twice, the next tick deletes it twice, and
+/// the second time calls through freed memory: a click on a saved
+/// player's name as the registration book has just opened can stop the
+/// game with a page fault.
+///
+/// The fix makes the jump for the empty list, at D144Bh, skip the end's
+/// delete (D1538h to D1549h), as it does when there was no read to look
+/// at.
+///
+/// Offsets are RVAs. For version 1.0, on the CD with files of 8 August
+/// 1997: LEGO1.DLL of 1134080 bytes, SHA-256
+/// f840e37276b11ad86a5f63de57725b58cd356938bdab7109d0e9ef18276f0ab0. The
+/// first check is its version resource, which says 1.0.0.0. The later
+/// version 1.1, with files of 8 September 1997, wasn't at hand and stays
+/// as it is.
+const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
+    checks: &[
+        Bytes {
+            at: 0x10_D478,
+            bytes: &[
+                0xBD, 0x04, 0xEF, 0xFE, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+                0x00, 0x00,
+            ],
+        },
+        // Under the second lock: the list's count is 0, unlock.
+        Bytes {
+            at: 0xD_1439,
+            bytes: &[
+                0x83, 0x78, 0x5C, 0x00, 0x75, 0x11, 0xC7, 0x45, 0xFC, 0xFF, 0xFF, 0xFF, 0xFF, 0xE8,
+                0x11, 0x01, 0x00, 0x00,
+            ],
+        },
+        // The end: is there a read to delete?
+        Bytes {
+            at: 0xD_1538,
+            bytes: &[0x83, 0x7D, 0xEC, 0x00, 0x74, 0x0C],
+        },
+        // What follows the delete.
+        Bytes {
+            at: 0xD_154A,
+            bytes: &[0x6A, 0x00, 0x8B, 0x4D, 0xF0, 0x83, 0xC1, 0x10],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // jmp D1538h becomes jmp D154Ah.
+        Bytes {
+            at: 0xD_144B,
+            bytes: &[0xE9, 0xE8, 0x00, 0x00, 0x00],
+        },
+        &[0xE9, 0xFA, 0x00, 0x00, 0x00],
+    )],
+    data: &[],
+};
+
 /// Ishar 3: The Seven Gates of Infinity's disk-speed benchmark in
 /// `START.EXE` (GOG `1.00 GOG v2`, 110,467 bytes, SHA-256
 /// `640db4e99841b7786c34e611193bca4327881218103667876f3274b3e1d7f393`).
@@ -2100,6 +2166,16 @@ pub const FIXES: &[Fix] = &[
             program: "STRAT.EXE",
             size: 2_009_088,
             code: &STRATOSPHERE_KEY_PRESSES,
+        },
+    },
+    Fix {
+        name: "lego-island-read-twice",
+        game: "LEGO Island",
+        reason: "a click on a saved player as the book opens can stop it with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "LEGO1.DLL",
+            size: 1_134_080,
+            code: &LEGO_ISLAND_READ_TWICE,
         },
     },
     Fix {
@@ -2600,10 +2676,10 @@ pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     }
 }
 
-/// The fix for the Win32 program file `bytes` that the built-in Windows
-/// loads from `path`, and the file as the fix patches it: `enabled` says
-/// whether a fix applies. None when no fix is for the program, or its
-/// file isn't as the game shipped it.
+/// The fix for the Win32 program or DLL file `bytes` that the built-in
+/// Windows loads from `path`, and the file as the fix patches it:
+/// `enabled` says whether a fix applies. None when no fix is for the file,
+/// or it isn't as the game shipped it.
 pub fn patch_win32(
     path: &str,
     bytes: &[u8],
@@ -2638,6 +2714,30 @@ pub fn patch_win32(
         }
         Some((fix, patched))
     })
+}
+
+/// The fixes that `enabled` lets through and that are for a DLL of this
+/// name, when none of them patches the DLL file `bytes` that the built-in
+/// Windows loads from `path`: it is another version of it. Unlike a
+/// program's (`listed_misses`), a DLL's misses are found without a
+/// `game_fixes` list, since a DLL's name says which game it is more often
+/// than one such as 3.EXE.
+pub fn library_misses(
+    path: &str,
+    bytes: &[u8],
+    enabled: impl Fn(&Fix) -> bool,
+) -> Vec<&'static Fix> {
+    let named = |fix: &&'static Fix| match fix.kind {
+        Kind::Win32ProgramAtLoad { program, .. } => {
+            enabled(fix) && is_program(path, program, None, &|_| false)
+        }
+        _ => false,
+    };
+    let fixes: Vec<_> = FIXES.iter().filter(named).collect();
+    if fixes.is_empty() || patch_win32(path, bytes, enabled).is_some() {
+        return Vec::new();
+    }
+    fixes
 }
 
 /// The fix of [`Kind::Win32ProgramAfterDecrypt`] for the Win32 program file

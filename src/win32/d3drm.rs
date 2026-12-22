@@ -1442,7 +1442,11 @@ const REFS: u32 = com::HEADER;
 
 /// The place of this DLL in `stubs::DLLS`.
 fn dll_index() -> usize {
-    super::stubs::find_dll(DLL.name).expect("D3DRM.DLL is a built-in DLL")
+    // Every method asks for it, for each object it looks up.
+    static INDEX: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *INDEX.get_or_init(|| {
+        super::stubs::find_dll(DLL.name).expect("D3DRM.DLL is a built-in DLL")
+    })
 }
 
 // The methods not written yet. Each returns an HRESULT, so from guest code

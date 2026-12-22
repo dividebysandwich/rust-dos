@@ -14437,6 +14437,90 @@ fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
     );
 }
 
+/// RPCRT4's UuidEqual says TRUE for two UUIDs with the same bytes and
+/// FALSE when a byte differs, with a NULL pointer the nil UUID, and
+/// writes RPC_S_OK at its status pointer each time. It writes the status
+/// before it compares, so a status inside one of two equal UUIDs makes
+/// them differ, and it reads nothing after the first byte that differs,
+/// so a UUID may run off the end of its memory there. As Windows 98 SE's
+/// does (fixtures/probe-uuid-equal). Impossible Creatures calls it as it
+/// starts (#4927).
+#[test]
+fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
+    let imports: &[(&str, &[&str])] = &[
+        ("RPCRT4.DLL", &["UuidEqual"]),
+        ("KERNEL32.DLL", &["VirtualAlloc"]),
+    ];
+    const A: u32 = 0x40;
+    const SAME: u32 = 0x50;
+    const COPY: u32 = 0x60;
+    const OTHER: u32 = 0x70;
+    const NIL: u32 = 0x80;
+    const STATUS: u32 = 0x90;
+    let uuid: [u8; 16] = std::array::from_fn(|i| i as u8 + 1);
+    let mut data = vec![0u8; 0xA0];
+    put(&mut data, A as usize, &uuid);
+    put(&mut data, SAME as usize, &uuid);
+    put(&mut data, COPY as usize, &uuid);
+    put(&mut data, OTHER as usize, &uuid);
+    data[OTHER as usize + 15] ^= 0x80;
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        let at = |offset: u32| if offset == 0 { 0 } else { l.at(offset) as i32 };
+        let cases = [
+            (A, SAME, 1),
+            (A, OTHER, 0),
+            (0, NIL, 1),
+            (NIL, 0, 1),
+            (0, 0, 1),
+            (0, A, 0),
+            (A, 0, 0),
+        ];
+        for (bit, (first, second, expected)) in cases.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(STATUS)), -1)?;
+            a.push(l.at(STATUS) as i32)?;
+            a.push(at(second))?;
+            a.push(at(first))?;
+            a.call(l.import(0))?;
+            // The answer, and the status 0.
+            a.xor(eax, expected)?;
+            a.or(eax, dword_ptr(l.at(STATUS)))?;
+            check(a, false, bit as u32)?;
+        }
+        // The status over the first four bytes of a UUID.
+        a.push(l.at(COPY) as i32)?;
+        a.push(l.at(COPY) as i32)?;
+        a.push(l.at(A) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        // A UUID with one byte, which differs, before the end of a page
+        // that nothing follows.
+        a.push(4)?;
+        a.push(0x3000)?;
+        a.push(0x1000)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.add(eax, 0xFFF)?;
+        a.push(l.at(STATUS) as i32)?;
+        a.push(l.at(A) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        // FALSE from both.
+        a.or(eax, esi)?;
+        check(a, false, 7)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let (code, text) = run_files("uuid_equal", &[("T.EXE", exe)]);
+    assert_eq!(
+        code,
+        0xFF,
+        "the checks that failed: {:08b} {text}",
+        !code
+    );
+}
+
 /// GetThreadContext writes the parts of the CONTEXT its flags name and
 /// nothing else. SafeDisc 1's loader keeps a CONTEXT of Windows 98's
 /// headers, 0CCh bytes, with its own pointers after it, and asks for the
@@ -24965,6 +25049,149 @@ fn restarts_windows() -> Vec<u8> {
         a.call(f("ExitProcess"))?;
         a.int3()
     })
+}
+
+#[test]
+fn a_sorted_owner_drawn_list_asks_its_owner_in_the_order_of_windows_98() {
+    // As Windows 98 SE does (fixtures/probe-listbox-owner). For a new
+    // item, WM_COMPAREITEM has the list's item first and the new one, with
+    // index -1, second, and the list gets no LB_INSERTSTRING. An exact
+    // search has what it looks for first. WM_DELETEITEM comes only for
+    // items whose data isn't 0. In an LBS_MULTIPLESEL list the space bar
+    // sends LBN_SELCHANGE.
+    const WM_COMPAREITEM: i32 = 0x0039;
+    const WM_DELETEITEM: i32 = 0x002D;
+    const WM_COMMAND: i32 = 0x0111;
+    const WM_KEYDOWN: i32 = 0x0100;
+    const VK_SPACE: i32 = 0x20;
+    const LB_ADDSTRING: i32 = 0x0180;
+    const LB_INSERTSTRING: i32 = 0x0181;
+    const LB_DELETESTRING: i32 = 0x0182;
+    const LB_RESETCONTENT: i32 = 0x0184;
+    const LB_GETITEMDATA: i32 = 0x0199;
+    const LB_SETITEMDATA: i32 = 0x019A;
+    const LB_FINDSTRINGEXACT: i32 = 0x01A2;
+    const LBS_NOTIFY: i32 = 1;
+    const LBS_SORT: i32 = 2;
+    const LBS_MULTIPLESEL: i32 = 8;
+    const LBS_OWNERDRAWFIXED: i32 = 0x10;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const GWL_WNDPROC: i32 = -4;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "SendMessageA",
+        "SetWindowLongA",
+        "CallWindowProcA",
+    ];
+    // The last digits of the first items' indices at 0xA0 and of the
+    // second ones' at 0xA4, the WM_DELETEITEMs at 0xA8, the
+    // LB_INSERTSTRINGs at 0xAC, the LBN_SELCHANGEs at 0xB0 and the list's
+    // former procedure at 0xB4.
+    let data = session_data(&[(0x10, "Owner"), (0x20, "LISTBOX")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_COMPAREITEM)?;
+            a.jne(other)?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            for (index, log) in [(12, 0xA0), (20, 0xA4)] {
+                a.mov(eax, dword_ptr(ecx + index))?;
+                a.and(eax, 15)?;
+                a.shl(dword_ptr(l.at(log)), 4)?;
+                a.or(dword_ptr(l.at(log)), eax)?;
+            }
+            a.mov(eax, dword_ptr(ecx + 16))?;
+            a.sub(eax, dword_ptr(ecx + 24))?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_DELETEITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA8)))?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_COMMAND)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xB0)))?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        a.mov(esi, eax)?;
+        // CreateWindowExA(0, "LISTBOX", 0, style, 0, 0, 50, 50, owner, 0,
+        // 0, 0).
+        let make = |a: &mut CodeAssembler, style: i32| {
+            push_args(a, &[0, 0, 0])?;
+            a.push(esi)?;
+            push_args(
+                a,
+                &[0, l.at(0x20) as i32, 0, WS_CHILD | style, 0, 0, 50, 50],
+            )?;
+            a.call(f("CreateWindowExA"))?;
+            a.mov(edi, eax)
+        };
+        let send = |a: &mut CodeAssembler, message: i32, wp: i32, lp: i32| {
+            push_args(a, &[message, wp, lp])?;
+            a.push(edi)?;
+            a.call(f("SendMessageA"))
+        };
+        make(a, LBS_OWNERDRAWFIXED | LBS_SORT)?;
+        let mut hooked = a.create_label();
+        let mut pass = a.create_label();
+        a.call(hooked)?;
+        a.cmp(dword_ptr(esp + 8), LB_INSERTSTRING)?;
+        a.jne(pass)?;
+        a.inc(dword_ptr(l.at(0xAC)))?;
+        a.set_label(&mut pass)?;
+        for _ in 0..4 {
+            a.push(dword_ptr(esp + 16))?;
+        }
+        a.push(dword_ptr(l.at(0xB4)))?;
+        a.call(f("CallWindowProcA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut hooked)?;
+        a.push(GWL_WNDPROC)?;
+        a.push(edi)?;
+        a.call(f("SetWindowLongA"))?;
+        a.mov(dword_ptr(l.at(0xB4)), eax)?;
+        a.xor(ebx, ebx)?;
+        for data in [5, 3, 4] {
+            send(a, LB_ADDSTRING, 0, data)?;
+        }
+        send(a, LB_FINDSTRINGEXACT, 0, 4)?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 0)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0x001F)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(0xA4)), 0xFFF1)?;
+        bit_if(a, eq, 2)?;
+        send(a, LB_GETITEMDATA, 0, 0)?;
+        a.cmp(eax, 3)?;
+        bit_if(a, eq, 3)?;
+        send(a, LB_GETITEMDATA, 2, 0)?;
+        a.cmp(eax, 5)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0xAC)), 0)?;
+        bit_if(a, eq, 5)?;
+        send(a, LB_SETITEMDATA, 0, 0)?;
+        send(a, LB_DELETESTRING, 0, 0)?;
+        send(a, LB_RESETCONTENT, 0, 0)?;
+        a.cmp(dword_ptr(l.at(0xA8)), 2)?;
+        bit_if(a, eq, 6)?;
+        make(a, LBS_OWNERDRAWFIXED | LBS_MULTIPLESEL | LBS_NOTIFY)?;
+        send(a, LB_ADDSTRING, 0, 1)?;
+        send(a, WM_KEYDOWN, VK_SPACE, 0)?;
+        a.cmp(dword_ptr(l.at(0xB0)), 1)?;
+        bit_if(a, eq, 7)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("sorted_owner_list", &[("T.EXE", exe)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 #[test]

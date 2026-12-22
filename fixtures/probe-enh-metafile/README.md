@@ -1239,8 +1239,7 @@ Windows 98 SE. Its log matches this one except where the emulator's GDI
 draws differently from before #4241, or where Windows 98 SE gave no
 answer to go by:
 
-- a pixel more or less at the edges of a star, polygon, ellipse,
-  rounded rectangle, arc, pie, chord, Bézier curve, stroked path and
+- a pixel more or less at the edges of a Bézier curve, stroked path and
   wide-pen line (#4571);
 - `WidenPath`'s outline: the emulator's points are its own (200 for a
   line where Windows 98 SE has 8), and the pixels it fills are within
@@ -1259,9 +1258,9 @@ answer to go by:
   at another size, which the emulator makes by dropping rows and
   columns where Windows 98 SE averages them, on the 24- and 32-bit
   desktops blending the neighbours (#4574);
-- elliptic and round-rectangle regions, and `OffsetRgn` of them
-  (#4616), and a rectangle `OffsetRgn` wraps inside out,
-  which the emulator's region drops (#4623);
+- which sizes of elliptic and round-rectangle regions can't be made, and
+  their sizes past 16 bits (#4616), and a rectangle `OffsetRgn` wraps
+  inside out, which the emulator's region drops (#4623);
 - `StretchDIBits` to a destination stretched too far or past 16 bits,
   which Windows 98 SE refuses and the emulator draws, and the row a
   mirrored shrink of 2 rows to 1 shows ("8 by 65535") (#4617);

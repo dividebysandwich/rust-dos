@@ -1526,6 +1526,67 @@ EndModalLoop in OnInitDialog
   dialog PostNcDestroy hwnd=0
 DoModal=6 last=0
 enabled=1 active=1
+== a modal dialog ended twice
+EndDialog twice
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  dialog EndModalLoop 7
+  after 2645(7): flags=0 result=7
+  after 2645(9): flags=0 result=7
+  dialog PostNcDestroy hwnd=0
+DoModal=7 last=0
+result=7 enabled=1
+EndModalLoop, EndDialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  after 2648(7): flags=0 result=7
+  after 2645(9): flags=0 result=7
+  dialog PostNcDestroy hwnd=0
+DoModal=7 last=0
+result=7 enabled=1
+EndDialog, EndModalLoop
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  dialog EndModalLoop 7
+  after 2645(7): flags=0 result=7
+  after 2648(9): flags=0 result=9
+  dialog PostNcDestroy hwnd=0
+DoModal=9 last=0
+result=9 enabled=1
+EndDialog(-1), EndDialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  dialog EndModalLoop -1
+  after 2645(-1): flags=0 result=-1
+  after 2645(9): flags=0 result=-1
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+result=-1 enabled=1
+EndDialog twice in the loop
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  flags=18
+  dialog EndModalLoop 7
+  after 2645(7): flags=8 result=7
+  dialog EndModalLoop 9
+  after 2645(9): flags=8 result=9
+  dialog OnWndMsg 40b 0=0 res=0
+  dialog DefWindowProc 40b
+  dialog PostNcDestroy hwnd=0
+DoModal=9 last=0
+result=9 enabled=1
 == WM_QUIT and a modal dialog
 DoModal, WM_QUIT never
   dialog PreSubclassWindow hwnd=1
