@@ -38,11 +38,10 @@ another install can give other results.
 - **What it reaches:** the Collective Studios logo at 30 s, the intro's
   station from 60 s on. The card counts 197,173 triangles by 60 s and
   900,052 by 120 s (`video.voodoo.triangles`).
-- **Limits:** a deterministic run draws the card in software, with the
-  OpenGL renderer drawing beside it: `gpu_only_jobs` and
-  `gpu_read_backs` stay 0. So the scene shows that a change leaves the
-  emulated machine as it was, and doesn't run the renderer's own paths
-  that only a live run takes (#3128).
+- **Limits:** with `opengl`, the host's GPU draws, so its pictures
+  compare only between runs on one host. Builds before #PRNUM drew the
+  card in software beside it, with `gpu_only_jobs` and `gpu_read_backs`
+  0, and the results below, pictures included, are of such builds.
 
 ### Results
 

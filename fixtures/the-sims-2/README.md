@@ -29,11 +29,11 @@ reads, as the option does.
   180 s it holds the right arrow for 1.5 s, which moves the camera over
   the trees east of the town. Stops at 20, 40, 60, 80, 100, 130, 160,
   170, 180, 185 and 190 s.
-- **Setups:** `software.conf` and `opengl.conf`, the same settings: the
-  built-in Windows 98 SE, a ToadForce, `pentium_iii`, 256 MB. The
-  `software` setup draws the ToadForce in software and `opengl` with
-  the OpenGL renderer, which each checks at every stop. 300000 cycles,
-  from 2004-09-15 12:00:00.
+- **Setups:** `software.conf` and `opengl.conf`, the same but for the
+  `renderer`: the built-in Windows 98 SE, a ToadForce, `pentium_iii`, 256
+  MB. The `software` setup draws the ToadForce in software and `opengl` with
+  the OpenGL renderer, which each checks at every stop. 300000 cycles, from
+  2004-09-15 12:00:00.
 - **What it reaches:** the neighborhood view, whose terrain is drawn in
   passes at an equal depth test, with texture matrices, and whose
   trees and houses have shadows of `A8` textures (#3156).

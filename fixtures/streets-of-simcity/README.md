@@ -74,12 +74,12 @@ blits of the game's start take about 12.5 ms on the branch),
   (garage), 140 s (the drive's start) and every 5 s to 170 s while
   the car drives.
 - **Setups:** `voodoo3`, as the menu scene's, drawn in software; and
-  `voodoo3gl`, the same with `renderer=opengl`, where the OpenGL
-  renderer records the card's drawing in a deterministic run too
-  (`video.voodoo.opengl` is true at every stop). The pictures of both
-  come from the card's own rasterizer, and the drawing reads nothing
-  back from the GPU (`video.voodoo.gpu_read_backs` stays 0). 150000
-  cycles, from 1999-06-01 12:00:00.
+  `voodoo3gl`, the same with `renderer=opengl`, drawn by the host's
+  GPU (`video.voodoo.opengl` is true at every stop), whose pictures
+  compare only between runs on one host. In builds before #PRNUM the
+  pictures of both came from the card's own rasterizer, and
+  `video.voodoo.gpu_read_backs` stayed 0. 150000 cycles, from
+  1999-06-01 12:00:00.
 - **What it reaches:** the drive draws its 3D view with Direct3D on
   the Voodoo3 and its dashboard with writes to the linear frame buffer
   through the pixel pipeline, about 200 frames in the first 5 s of
