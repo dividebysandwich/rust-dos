@@ -2305,7 +2305,9 @@ pub(crate) mod tests {
     fn gpu_reads_of_two_buffers_in_turn_turn_them_hot() {
         // A program that reads one buffer, draws into another and reads
         // that, over and over in one frame, waits each time: from the
-        // second wait on the buffers turn hot, whichever they are.
+        // second wait on the buffers turn hot, whichever they are. The
+        // software rasterizer gets the rows it lacks once, and nothing
+        // is read back after that.
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         draw_frame(&mut v, A);
@@ -2316,13 +2318,13 @@ pub(crate) mod tests {
         }
         log.borrow_mut().clear();
         let before = gpu_only(&v);
-        for buffer in [B, A, B, A] {
+        for buffer in [B, A, B, A, B, A] {
             draw_picture(&mut v, buffer);
             v.banshee_linear_load(buffer, 2);
         }
         assert_eq!(gpu_only(&v), before, "drawn in software");
-        let colour = |r: &String| r.starts_with("read Some");
-        assert!(!reads(&log).iter().any(colour), "{:?}", reads(&log));
+        let rest = |buffer: u32| format!("read {:?} 32..64", Some(buffer / 2));
+        assert_eq!(reads(&log), ["read None 0..64".to_string(), rest(B), rest(A)]);
     }
 
     #[test]
@@ -3022,13 +3024,15 @@ pub(crate) mod tests {
             v.take_mirror();
             blit_2d(&mut v, false, (0, 0), (640, 64));
             if gpu_only(&v) > before {
-                trials.push(frame / HOT_FRAMES);
+                trials.push(frame);
                 assert_eq!(desktop(&v, 320, 30), 0x1234, "frame {frame}");
             } else {
                 assert_eq!(desktop(&v, 320, 30), software, "frame {frame}");
             }
         }
-        assert_eq!(trials, [1, 3, 7, 15, 23]);
+        let apart: Vec<u32> = trials.windows(2).map(|t| t[1] - t[0]).collect();
+        assert!(trials[0] <= HOT_FRAMES, "{trials:?}");
+        assert_eq!(apart, [2, 4, 8, 8].map(|periods| periods * HOT_FRAMES));
         let gpu_frames = (0..16 * HOT_FRAMES).filter(|_| {
             let before = gpu_only(&v);
             draw_frame(&mut v, A);

@@ -1799,8 +1799,12 @@ mod tests {
         assert_eq!(reads, 0, "{:?}", log.borrow());
         for _ in 0..3 * HOT_FRAMES {
             v.take_mirror();
+            let jobs = gpu_only(&v);
             fill(&mut v, 0x00F8_0000);
-            assert_eq!(v.lfb_read(100 << 9 | 5) & 0xFFFF, 0xF800);
+            // In the frame it tries, the renderer's pixels (`Renderer`).
+            let software = gpu_only(&v) == jobs;
+            let pixel = v.lfb_read(100 << 9 | 5) & 0xFFFF;
+            assert_eq!(pixel == 0xF800, software, "{pixel:04X}");
         }
         assert_eq!(gpu_only(&v), before + 2, "software but for two frames");
         let before = gpu_only(&v);
