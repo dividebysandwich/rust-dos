@@ -109,8 +109,9 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
   middle of the screen.
 - The hidden button gets messages of USER32's with other numbers: 102h
   for Dh, 407h for F7h, and no F4h.
-- The two WM_KICKIDLE messages (36Ah) and the WM_FONTCHANGE that wait on
-  Windows when the message loop starts aren't there.
+- The two WM_KICKIDLE messages (36Ah) that wait on Windows when the message
+  loop starts aren't there, nor is the WM_FONTCHANGE that comes in some
+  runs.
 - USER32's WinHelp returns 0 for a help file that doesn't exist. Windows
   starts its viewer, which then reports it.
 
