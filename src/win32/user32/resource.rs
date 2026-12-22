@@ -1535,7 +1535,7 @@ pub fn copy_bitmap(cpu: &mut Cpu, handle: u32) -> u32 {
     };
     for y in 0..b.height {
         for x in 0..b.width {
-            let v = dst.value_of(src.color_of(src.get(x, y)));
+            let v = dst.value_from(&src, src.get(x, y));
             dst.put(x, y, v);
         }
     }

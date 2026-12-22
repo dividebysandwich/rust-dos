@@ -766,8 +766,11 @@ fn header(cpu: &mut Cpu, handle: u32) -> Option<Bitmap> {
     gdi(cpu).bitmap(handle).map(|b| b.clone_header())
 }
 
-/// GetBitmapBits(bitmap, count, bits): its rows, top first, each a whole
-/// number of words.
+/// GetBitmapBits(bitmap, count, bits): the first `count` bytes of its
+/// rows, top first, each a whole number of words, and how many. Windows
+/// 98 SE stops within a row, gives 0 with ERROR_INVALID_PARAMETER for a
+/// count of 0 or less, and 0 without a buffer
+/// (fixtures/probe-dib-to-16bit).
 pub fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, count, out) = (args[0], args[1] as usize, args[2]);
     // In Windows 3.1's GDI heap, the bitmap's own bits, at the size it was
@@ -787,25 +790,30 @@ pub fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
-    let stride = surface::ddb_stride(b.width, b.bpp as u32);
-    let total = stride * b.height as usize;
-    if out == 0 {
-        return Some(total as u32);
+    if args[1] as i32 <= 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
     }
+    if out == 0 {
+        return Some(0);
+    }
+    let stride = surface::ddb_stride(b.width, b.bpp as u32);
+    let count = count.min(stride * b.height as usize);
     let Some(s) = bitmap_surface(cpu, handle) else {
         return Some(0);
     };
-    let rows = (count / stride.max(1)).min(b.height as usize);
-    let mut data = Vec::with_capacity(rows * stride);
-    for y in 0..rows {
+    let mut data = Vec::with_capacity(count);
+    for y in 0..count.div_ceil(stride.max(1)) {
         let start = y * s.stride;
-        data.extend_from_slice(&s.data[start..start + stride]);
+        let part = stride.min(count - data.len());
+        data.extend_from_slice(&s.data[start..start + part]);
     }
     cpu.bus.guest_write_bytes(out, &data);
     Some(data.len() as u32)
 }
 
-/// SetBitmapBits(bitmap, count, bits).
+/// SetBitmapBits(bitmap, count, bits): the first `count` bytes of its
+/// rows, as GetBitmapBits.
 pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, count, at) = (args[0], args[1] as usize, args[2]);
     // In Windows 3.1's GDI heap, the bitmap's own bits, at the size it was
@@ -829,6 +837,10 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
+    if args[1] as i32 <= 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
     let stride = surface::ddb_stride(b.width, b.bpp as u32);
     let Some(mut s) = bitmap_surface(cpu, handle) else {
         return Some(0);
@@ -1150,7 +1162,6 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 dib.put(x, 0, high_color_index(v, x, bpp));
                 continue;
             }
-            let color = src.color_of(v);
             let same = bpp == bitmap_bpp
                 && if bpp > 8 {
                     src.masks == dib.masks
@@ -1160,7 +1171,7 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let nv = if same || (bpp == 1 && src.mono) {
                 v
             } else {
-                dib.value_of(color)
+                dib.value_from(&src, v)
             };
             dib.put(x, 0, nv);
         }
@@ -2493,7 +2504,7 @@ pub fn pattern_of(cpu: &mut Cpu, handle: u32) -> Option<Pattern> {
     for y in 0..h {
         for x in 0..w {
             let v = s.get(x, y);
-            pixels.push(if mono { v } else { s.color_of(v) });
+            pixels.push(if mono { v } else { s.pattern_color(v) });
         }
     }
     Some(Pattern {
@@ -2515,7 +2526,7 @@ pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Patte
         // The pattern's rows from the image's top.
         let row = s.height - h + y;
         for x in 0..w {
-            pixels.push(s.color_of(s.get(x, row.max(0))));
+            pixels.push(s.pattern_color(s.get(x, row.max(0))));
         }
     }
     Some(Pattern {
