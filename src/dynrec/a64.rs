@@ -4660,6 +4660,7 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_cs] ; cmp w2, w3 ; b.ne =>stub);
         self.field(Access::Ldr32, 2, layout::A20_MASK);
         dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_a20] ; cmp w2, w3 ; b.ne =>stub);
+        let go = self.ops.new_dynamic_label();
         self.field(Access::Ldr32, 2, layout::CR0);
         dynasm!(self.ops
             ; .arch aarch64
@@ -4670,7 +4671,6 @@ impl Gen<'_> {
             ; cbz w2, =>go
         );
         let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-        let go = self.ops.new_dynamic_label();
         self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
         dynasm!(self.ops
             ; .arch aarch64
