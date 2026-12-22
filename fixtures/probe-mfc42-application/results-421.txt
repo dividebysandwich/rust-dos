@@ -511,5 +511,9 @@ Delete=0 last=4242
 auto delete=1
   deleted flags=1
 Delete=0 last=4242
+== an object of unclear memory
+constructed: m_msgCur 0 77
+InitInstance: m_msgCur 0 77
+AfxWinMain=77
 WinHelp(HELP_CONTEXT)=1
 done

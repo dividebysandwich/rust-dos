@@ -4088,7 +4088,7 @@ fn mfc42_creation_attaches_the_window_and_replaces_the_former_procedure() {
     assert_eq!(run("mfc42_creation", None, &[], exe), 41);
 }
 
-/// ExitInstance returns the wParam of the thread's last message, which the
+/// ExitInstance returns the wParam of the application's m_msgCur, which the
 /// program's own loop may have put there (fixtures/probe-mfc42-application).
 /// Combat Flight Simulator does so, and ended with 1 after a mission.
 #[test]

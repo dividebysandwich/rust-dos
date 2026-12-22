@@ -461,6 +461,26 @@ static void exits(DWORD code) {
   while (GetMessageA((MSG *)&object[13], NULL, 0, 0)) ;
   note("m_msgCur: %d", call(fn(2725), object, 0, 0, 0, 0, 0));
 }
+/* An object whose memory isn't clear, and an InitInstance that pumps no
+   message and returns FALSE. */
+static BOOL __fastcall none(DWORD *self) {
+  note("InitInstance: m_msgCur %x %x", self[14], self[15]);
+  return FALSE;
+}
+static void unclear(char *cmd) {
+  static DWORD second[256], table[41];
+  int i;
+  note("== an object of unclear memory");
+  for (i = 0; i < 256; i++) second[i] = 0x77;
+  call(fn(561), second, 1, 0, 0, 0, 0);
+  note("constructed: m_msgCur %x %x", second[14], second[15]);
+  for (i = 0; i < 41; i++) table[i] = ((DWORD *)second[0])[i];
+  table[22] = p(none);
+  second[0] = p(table);
+  note("AfxWinMain=%x",
+       ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(app, 0, cmd,
+                                                                  7));
+}
 void start(void) {
   DWORD i;
   char cmd[] = "prb", path[MAX_PATH];
@@ -480,6 +500,7 @@ void start(void) {
                                                                    7));
   /* The new application takes the place of the first. */
   deletes();
+  unclear(cmd);
   note("WinHelp(HELP_CONTEXT)=%d", WinHelpA(top, "C:\\NONE.HLP", HELP_CONTEXT, 5));
   note("done");
   CloseHandle(file);

@@ -1416,9 +1416,8 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn init_application(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
 }
-/// CWinApp::ExitInstance: the wParam of the thread's last message, which a
-/// message loop of the program's own may have put there
-/// (fixtures/probe-mfc42-application).
+/// CWinApp::ExitInstance: m_msgCur's wParam, which a message loop of the
+/// program's own may have put there (fixtures/probe-mfc42-application).
 fn exit_instance(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let thread = cpu.ecx();
     Some(get(cpu, thread.wrapping_add(LAST_MESSAGE + 8)))
