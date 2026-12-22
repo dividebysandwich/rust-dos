@@ -332,8 +332,9 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 
 // The caption is the application's name, or the program's path without an
 // application. One that has no name yet, before AfxWinMain gives it one,
-// passes none on, and MessageBox titles the box itself. A type without an icon gets the exclamation mark,
-// except for Abort, Retry, Ignore and for Retry, Cancel.
+// passes none on, and MessageBox titles the box itself. A type without an
+// icon gets the exclamation mark, except for Abort, Retry, Ignore and for
+// Retry, Cancel.
 fn show_box(cpu: &mut Cpu, t: &mut Task) -> Next {
     let app = t.var(5);
     let caption = if app == 0 {

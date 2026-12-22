@@ -2778,6 +2778,7 @@ fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
     let obj = cpu.ecx();
     // A graphics object takes another handle than the one it holds, which
     // stays mapped to it and isn't deleted (fixtures/probe-mfc42-file-table).
+    // A device context's wrapper wasn't asked, and refuses.
     let held = map == DCS && get(cpu, obj.wrapping_add(4)) != 0;
     if handle == 0 || held {
         return Some(0);
