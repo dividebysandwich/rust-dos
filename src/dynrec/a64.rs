@@ -2432,11 +2432,14 @@ impl Gen<'_> {
             }
             Uop::BailAcrossPages { t } => {
                 let at = self.ops.new_dynamic_label();
+                // (TBZ reaches only 32 KB, and `at` is after the whole
+                // block, with the slow paths of the instructions before.)
                 dynasm!(self.ops
                     ; .arch aarch64
                     ; tst X(r(t)), NOT_RAM
                     ; b.eq >within
-                    ; tbz X(r(t)), DEV_BIT as u32, =>at
+                    ; tst X(r(t)), 1u64 << DEV_BIT
+                    ; b.eq =>at
                     ; within:
                 );
                 let end = self.end();

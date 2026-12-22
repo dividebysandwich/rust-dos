@@ -6407,6 +6407,52 @@ fn fild_and_fistp_of_qwords_copy_them_in_translated_code() {
     }
 }
 
+/// An unrolled copy of 256 bytes with FILD and FISTP of qwords: a block of
+/// 64 instructions, the most there are in one. On ARM64 its slow paths take
+/// more than the 32 KB a TBZ reaches, so a FISTP late in it that goes to its
+/// handler's call with one can't be translated (dynasm's "Impossible
+/// relocation").
+#[test]
+fn a_full_block_of_qword_copies_is_translated() {
+    const PAIRS: u32 = 32;
+    let (input, output) = (DATA, DATA + 0x8000);
+    let value = |i: u32| QWORDS[i as usize % QWORDS.len()] as u64;
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..PAIRS {
+            rig.write32(input + 8 * i, value(i) as u32);
+            rig.write32(input + 8 * i + 4, (value(i) >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, 16u32)?;
+                a.set_label(&mut again)?;
+                for i in 0..PAIRS {
+                    a.fild(qword_ptr(esi + 8 * i))?;
+                    a.fistp(qword_ptr(edi + 8 * i))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    for i in 0..PAIRS {
+        let at = output + 8 * i;
+        let got = b.read32(at) as u64 | (b.read32(at + 4) as u64) << 32;
+        assert_eq!(got, value(i), "qword {i}");
+    }
+    if AVAILABLE {
+        let fistp = handled(&b, iced_x86::Mnemonic::Fistp);
+        assert_eq!(fistp, 0, "{:?}", stats);
+    }
+}
+
 /// 80-bit values for FISTP of a qword: (sign << 15 | exponent,
 /// significand).
 const EXTENDED_TO_INT: [(u16, u64); 20] = [
