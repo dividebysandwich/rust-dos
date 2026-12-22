@@ -110,6 +110,7 @@ static void __fastcall update(DWORD *self, DWORD unused, DWORD *ui) {
 static BOOL __fastcall update_range(DWORD *self, DWORD unused, DWORD *ui,
                                     UINT id) {
   note("  %s ON_UPDATE_RANGE id=%x same=%d", who(self), id, ui[1] == id);
+  if (disable == 4) ui[7] = 1;
   return 0;
 }
 static void __fastcall changed(DWORD *self) {
@@ -172,6 +173,7 @@ static BOOL __fastcall OnCmdMsg(DWORD *self, DWORD unused, UINT id, int code,
   return r;
 }
 static void set_text(DWORD *self) {
+  if (self != dlg) return;
   static HWND edit;
   if (!GetDlgItem((HWND)self[8], 7))
     edit = CreateWindowA("EDIT", "", WS_CHILD | WS_VISIBLE, 0, 0, 50, 20,
@@ -188,6 +190,14 @@ static void __fastcall DoDataExchange(DWORD *self, DWORD unused, DWORD *dx) {
   send_to("  own notification", (HWND)self[8], WM_COMMAND, 9, p(control));
   send_to("  own menu", (HWND)self[8], WM_COMMAND, 9, 0);
   send_to("  other window", top, WM_COMMAND, 9, p(control));
+  if (self == dlg) {
+    /* Another window's exchange inside this one, and after it. */
+    call(fn(6334), window, 1, 0, 0, 0, 0);
+    send_to("  own after", (HWND)self[8], WM_COMMAND, 9, p(control));
+    send_to("  other after", top, WM_COMMAND, 9, p(control));
+  } else {
+    send_to("  outer", (HWND)dlg[8], WM_COMMAND, 9, p(control));
+  }
   note("  %s exchanged", who(self));
 }
 static BOOL __fastcall OnInitDialog(DWORD *self) {
@@ -286,6 +296,134 @@ static void from_parent(void) {
   d[2] = p(control);
   send_to("compare", top, WM_COMPAREITEM, 507, p(d));
 }
+/* A list box's stock key methods, and a control found by an ID that more
+   than one window has. */
+static void keys(void) {
+  DWORD own44 = childvt[44], old52 = childvt[52], old53 = childvt[53];
+  int i;
+  note("== keys");
+  for (i = 0; i < 2; i++) {
+    note("stock %d=%d", i,
+         call(fn(i ? 1771 : 6366), child, 2, 65, 3, 0, 0));
+    childvt[52 + i] = fn(i ? 1771 : 6366);
+  }
+  childvt[44] = fn(4401);
+  child_map[1] = p(no_entries);
+  for (i = 0; i < 2; i++) {
+    LRESULT res = 5;
+    DWORD r = call(fn(4401), child, 4, i ? WM_CHARTOITEM : WM_VKEYTOITEM,
+                   MAKELONG(65, 3), p(control), p(&res));
+    note("list %d=%d res=%d", i, r, res);
+    send_to("from the parent", top, i ? WM_CHARTOITEM : WM_VKEYTOITEM,
+            MAKELONG(65, 3), p(control));
+  }
+  childvt[44] = own44;
+  childvt[52] = old52;
+  childvt[53] = old53;
+  child_map[1] = p(child_entries);
+}
+static DWORD twin[4][64], twinvt[64];
+static BOOL __fastcall twin_notify(DWORD *self, DWORD unused, UINT msg,
+                                   WPARAM w, LPARAM l, LRESULT *res) {
+  int i;
+  for (i = 0; i < 4; i++)
+    if (self == twin[i]) note("  twin %d gets %x", i, msg);
+  return TRUE;
+}
+static void same_ids(void) {
+  /* 0 is in an earlier sibling, 1 a child, 2 in that child, and 3 a later
+     sibling. Each bit of a case says which one has an object. */
+  HWND outer, h[4];
+  DWORD d[12];
+  int k, i;
+  note("== same IDs");
+  outer = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, top, (HMENU)800,
+                        app, NULL);
+  h[0] = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, outer, (HMENU)700,
+                       app, NULL);
+  h[1] = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, top, (HMENU)700,
+                       app, NULL);
+  h[2] = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, h[1], (HMENU)700,
+                       app, NULL);
+  h[3] = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, top, (HMENU)700,
+                       app, NULL);
+  for (k = 0; k < 16; k++) {
+    note("objects %x", k);
+    for (i = 0; i < 4; i++) {
+      call(fn(567), twin[i], 0, 0, 0, 0, 0);
+      if (!twinvt[0]) {
+        int j;
+        for (j = 0; j < 48; j++) twinvt[j] = ((DWORD *)twin[i][0])[j];
+        twinvt[44] = p(twin_notify);
+      }
+      twin[i][0] = p(twinvt);
+      if (k & 1 << i) call(fn(6242), twin[i], 1, p(h[i]), 0, 0, 0);
+    }
+    clear(d, sizeof d);
+    d[0] = ODT_LISTBOX;
+    d[1] = 700;
+    send_to("measure", top, WM_MEASUREITEM, 700, p(d));
+    for (i = 0; i < 4; i++)
+      if (k & 1 << i) call(fn(6320), twin[i], 0, 0, 0, 0, 0);
+  }
+  DestroyWindow(outer);
+  DestroyWindow(h[1]);
+  DestroyWindow(h[3]);
+}
+/* Messages that nothing takes, over a procedure that returns 5. */
+static LRESULT CALLBACK five_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  if (msg == WM_HSCROLL || msg == WM_VSCROLL || msg == WM_PARENTNOTIFY ||
+      msg == WM_CHARTOITEM || msg == WM_VKEYTOITEM) {
+    note("  procedure %x", msg);
+    return 5;
+  }
+  return DefWindowProcA(h, msg, w, l);
+}
+static void declined(void) {
+  static UINT msgs[] = {WM_HSCROLL, WM_VSCROLL, WM_PARENTNOTIFY, WM_CHARTOITEM,
+                        WM_VKEYTOITEM};
+  static DWORD five[64];
+  WNDCLASSA wc;
+  HWND h, c;
+  int i, k;
+  note("== declined");
+  clear(&wc, sizeof wc);
+  wc.lpfnWndProc = five_proc;
+  wc.hInstance = app;
+  wc.lpszClassName = "Five";
+  RegisterClassA(&wc);
+  h = CreateWindowA("Five", "", WS_POPUP, 0, 0, 90, 90, NULL, NULL, app, NULL);
+  c = CreateWindowA("STATIC", "", WS_CHILD | WS_VISIBLE, 0, 0, 9, 9, h,
+                    (HMENU)9, app, NULL);
+  call(fn(567), five, 0, 0, 0, 0, 0);
+  call(fn(6242), five, 1, p(h), 0, 0, 0);
+  call(fn(567), twin[0], 0, 0, 0, 0, 0);
+  for (k = 0; k < 3; k++) {
+    if (k == 2) call(fn(6242), twin[0], 1, p(c), 0, 0, 0);
+    note("control kind %d", k);
+    for (i = 0; i < 5; i++)
+      send_to("message", h, msgs[i], MAKELONG(WM_CREATE, 9), k ? p(c) : 0);
+  }
+  send_to("other word", h, WM_PARENTNOTIFY, MAKELONG(WM_LBUTTONDOWN, 9), 0);
+  DestroyWindow(h);
+}
+/* The update's m_bContinueRouting after the handlers. */
+static void continued(void) {
+  DWORD ui[16], k;
+  note("== continued");
+  for (k = 0; k < 3; k++) {
+    int id = k == 2 ? 703 : 701;
+    clear(ui, sizeof ui);
+    ui[0] = p(ui + 12);
+    ui[1] = id;
+    disable = k ? 4 : 5;
+    ui[7] = k == 1;
+    note("kind %d: OnCmdMsg=%d", k,
+         call(fn(4424), window, 4, id, -1, p(ui), 0));
+    note("  routing=%d", ui[7]);
+  }
+  disable = 0;
+}
 static void commands(void) {
   int i;
   note("== extended commands");
@@ -331,6 +469,12 @@ static void windowless(void) {
   derive(late, latevt, 54);
   note("OnCmdMsg=%d", call(fn(4425), late, 4, 0x8001, 0, 0, 0));
 }
+static DWORD WINAPI raw_worker(void *unused) {
+  note("CreateThread");
+  windowless();
+  tests = 2000;
+  return 0;
+}
 static UINT __cdecl worker(void *unused) {
   int i;
   for (i = 0; thread_vt[5] == 0 && i < 200; i++) Sleep(10);
@@ -374,6 +518,7 @@ static BOOL __fastcall init(DWORD *self) {
   call(fn(567), grand, 0, 0, 0, 0, 0);
   stock_map = call(fn(3402), window, 0, 0, 0, 0, 0);
   derive(window, windowvt, 48);
+  windowvt[35] = p(DoDataExchange);
   derive(child, childvt, 48);
   derive(grand, grandvt, 48);
   map[0] = child_map[0] = p(window_map);
@@ -384,6 +529,10 @@ static BOOL __fastcall init(DWORD *self) {
   call(fn(6242), grand, 1, p(inner), 0, 0, 0);
   reflect();
   from_parent();
+  keys();
+  same_ids();
+  declined();
+  continued();
   commands();
   note("== exchange");
   call(fn(324), dlg, 2, 101, 0, 0, 0);
@@ -419,6 +568,8 @@ static BOOL __fastcall init(DWORD *self) {
     while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessageA(&msg);
     Sleep(10);
   }
+  CreateThread(NULL, 0, raw_worker, NULL, 0, &v);
+  for (i = 0; i < 500 && tests != 2000; i++) Sleep(10);
   note("done");
   return FALSE;
 }

@@ -144,7 +144,7 @@ static BYTE sigs[][2] = {
     {25, 3}, {26, 2}, {27, 2}, {28, 3}, {29, 3}, {30, 2}, {31, 1}, {32, 2},
     {33, 2}, {34, 2}, {35, 0}, {36, 1}, {37, 2}, {38, 0}, {39, 0}, {40, 0},
     {41, 0}, {42, 1}, {43, 2}, {44, 1}, {45, 2}, {46, 4}, {47, 2}, {48, 3},
-    {49, 3}, {50, 0}, {77, 0}};
+    {49, 3}, {50, 0}, {51, 0}, {77, 0}};
 #define COUNT (sizeof sigs / sizeof sigs[0])
 
 static void run(char *title, WPARAM w, LPARAM l) {
@@ -162,6 +162,14 @@ static void run(char *title, WPARAM w, LPARAM l) {
     note("%d: calls=%d%s -> %x last=%d,%d", sigs[i][0], calls, text, r,
          incoming, last);
   }
+}
+static WNDPROC former;
+static LRESULT CALLBACK nine(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  if (msg >= WM_USER) {
+    note("  procedure %d", msg - WM_USER - 0x100);
+    return 9;
+  }
+  return CallWindowProcA(former, h, msg, w, l);
 }
 static BOOL __fastcall init(DWORD *self) {
   int i, k;
@@ -207,6 +215,19 @@ static BOOL __fastcall init(DWORD *self) {
     last = GetLastError();
     note("unmapped %x=%d last=%d", msg, r, last);
   }
+  /* The ones that call no handler, over a procedure that returns 9. */
+  former = (WNDPROC)window[11];
+  window[11] = p(nine);
+  for (i = 0; i < COUNT; i++) {
+    static BYTE none[] = {38, 39, 40, 41, 50, 51, 77};
+    for (k = 0; k < sizeof none; k++)
+      if (sigs[i][0] == none[k])
+        note("%d over the procedure: %d", none[k],
+             SendMessageA(target, WM_USER + 0x100 + none[k], 1, 1));
+  }
+  note("no entry over the procedure: %d",
+       SendMessageA(target, WM_USER + 0x300, 1, 1));
+  window[11] = p(former);
   note("done");
   return FALSE;
 }

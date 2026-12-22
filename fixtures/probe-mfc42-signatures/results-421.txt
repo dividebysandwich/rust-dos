@@ -49,6 +49,7 @@ subclass=1
 48: calls=1 lo(wp) hi(wp) lp -> 0 last=0,0
 49: calls=1 wp short lo(lp) short hi(lp) -> 0 last=0,0
 50: calls=0 -> 0 last=0,0
+51: calls=0 -> 0 last=0,0
 77: calls=0 -> 0 last=0,0
 == small
 1: calls=1 object(wp) -> 15b last=0,0
@@ -99,6 +100,7 @@ subclass=1
 48: calls=1 lo(wp) hi(wp) lp -> 0 last=0,0
 49: calls=1 wp lo(lp) hi(lp) -> 0 last=0,0
 50: calls=0 -> 0 last=0,0
+51: calls=0 -> 0 last=0,0
 77: calls=0 -> 0 last=0,0
 == zero
 1: calls=1 wp -> 15b last=0,0
@@ -149,6 +151,7 @@ subclass=1
 48: calls=1 wp wp wp -> 0 last=0,0
 49: calls=1 wp wp wp -> 0 last=0,0
 50: calls=0 -> 0 last=0,0
+51: calls=0 -> 0 last=0,0
 77: calls=0 -> 0 last=0,0
 == own window
 1: calls=1 object(wp) -> 15b last=0,0
@@ -199,10 +202,20 @@ subclass=1
 48: calls=1 wp hi(wp) wp -> 0 last=0,0
 49: calls=1 wp wp hi(wp) -> 0 last=0,0
 50: calls=0 -> 0 last=0,0
+51: calls=0 -> 0 last=0,0
 77: calls=0 -> 0 last=0,0
 == scroll
 bar=0 calls=1 lo(wp) hi(wp) lp
 bar=1 calls=1 lo(wp) hi(wp) CWnd(lp)
 unmapped 700=0 last=0
 unmapped e=6 last=0
+38 over the procedure: 0
+39 over the procedure: 0
+40 over the procedure: 0
+41 over the procedure: 0
+50 over the procedure: 0
+51 over the procedure: 0
+77 over the procedure: 0
+  procedure 512
+no entry over the procedure: 9
 done

@@ -171,6 +171,143 @@ compare
   child reflected wp=1fb lp=1
   child stock=1
 result=0
+== keys
+stock 0=0
+stock 1=0
+list 0=1 res=0
+from the parent
+result=-1
+list 1=1 res=0
+from the parent
+result=-1
+== same IDs
+objects 0
+measure
+result=1
+objects 1
+measure
+  twin 0 gets 2c
+result=1
+objects 2
+measure
+  twin 1 gets 2c
+result=1
+objects 3
+measure
+  twin 1 gets 2c
+result=1
+objects 4
+measure
+  twin 2 gets 2c
+result=1
+objects 5
+measure
+  twin 2 gets 2c
+result=1
+objects 6
+measure
+  twin 2 gets 2c
+result=1
+objects 7
+measure
+  twin 2 gets 2c
+result=1
+objects 8
+measure
+result=1
+objects 9
+measure
+  twin 0 gets 2c
+result=1
+objects a
+measure
+  twin 1 gets 2c
+result=1
+objects b
+measure
+  twin 1 gets 2c
+result=1
+objects c
+measure
+  twin 2 gets 2c
+result=1
+objects d
+measure
+  twin 2 gets 2c
+result=1
+objects e
+measure
+  twin 2 gets 2c
+result=1
+objects f
+measure
+  twin 2 gets 2c
+result=1
+== declined
+  procedure 210
+control kind 0
+message
+  procedure 114
+result=0
+message
+  procedure 115
+result=0
+message
+  procedure 210
+result=0
+message
+  procedure 2f
+result=5
+message
+  procedure 2e
+result=5
+control kind 1
+message
+  procedure 114
+result=0
+message
+  procedure 115
+result=0
+message
+  procedure 210
+result=0
+message
+  procedure 2f
+result=5
+message
+  procedure 2e
+result=5
+control kind 2
+message
+  procedure 114
+result=0
+message
+  procedure 115
+result=0
+message
+  procedure 210
+result=0
+message
+  procedure 2f
+result=5
+message
+  procedure 2e
+result=5
+other word
+  procedure 210
+result=0
+== continued
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+kind 0: OnCmdMsg=1
+  routing=0
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=1 max=0 parent=0
+kind 1: OnCmdMsg=0
+  routing=0
+  window ON_UPDATE_RANGE id=2bf same=1
+kind 2: OnCmdMsg=0
+  routing=0
 == extended commands
   window ON_COMMAND_EX id=2bc
 OnCmdMsg=0
@@ -326,6 +463,32 @@ result=0
   window OnCmdMsg id=9 code=0 extra=0
   window OnCmdMsg=0
 result=0
+  window DoDataExchange save=0
+  own notification
+result=1
+  own menu
+  window OnCmdMsg id=9 code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  other window
+result=1
+  outer
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  window exchanged
+  own after
+result=1
+  other after
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
   dialog exchanged
   set after
   dialog OnCmdMsg id=7 code=400 extra=0
@@ -343,6 +506,32 @@ result=1
   dialog OnCmdMsg=0
 result=0
   other window
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  window DoDataExchange save=0
+  own notification
+result=1
+  own menu
+  window OnCmdMsg id=9 code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  other window
+result=1
+  outer
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  window exchanged
+  own after
+result=1
+  other after
   child OnChildNotify 111 wp=9 res=0
   child stock=0
   window OnCmdMsg id=9 code=0 extra=0
@@ -396,5 +585,9 @@ resume=1
 worker
   thread OnCmdMsg id=8001 code=0 extra=0
   thread OnCmdMsg=0
+OnCmdMsg=0
+CreateThread
+  application OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg=0
 OnCmdMsg=0
 done

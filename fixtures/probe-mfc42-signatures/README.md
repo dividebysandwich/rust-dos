@@ -25,8 +25,8 @@ handlers return 15Bh.
   DLL follows 6.00.
 - 1 to 11, 33 to 35, 42, 45 and 46 return the handler's value. 32 and 43
   return 1 and the others 0.
-- 49 is the last number. 38 to 41, and the numbers past it, end the
-  message with 0 and call no handler.
+- 49 is the last number. 38 to 41, and 50, 51 and 77, end the message
+  with 0. Neither a handler nor the window's own procedure gets it.
 - Last error is 0 when the handler starts, and after a message that no
   map has too.
 

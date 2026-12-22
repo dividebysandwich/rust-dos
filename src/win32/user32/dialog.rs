@@ -281,7 +281,7 @@ fn usable(state: &State, hwnd: u32) -> bool {
     style(state, hwnd) & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE
 }
 
-fn children(state: &State, hwnd: u32) -> Vec<u32> {
+pub(crate) fn children(state: &State, hwnd: u32) -> Vec<u32> {
     state
         .window(hwnd)
         .map(|w| w.children.clone())
@@ -366,7 +366,7 @@ fn dlg_item(state: &State, dlg: u32, id: u32) -> u32 {
 
 /// DIALOG_IdToHwnd: the descendant with the id, a child first. A
 /// property sheet's default button can be on one of its pages.
-pub(crate) fn id_to_hwnd(state: &State, dlg: u32, id: u32) -> u32 {
+fn id_to_hwnd(state: &State, dlg: u32, id: u32) -> u32 {
     let mut list = Vec::new();
     descendants(state, dlg, &mut list);
     list.into_iter()

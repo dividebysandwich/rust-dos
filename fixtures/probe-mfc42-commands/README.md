@@ -11,10 +11,19 @@ with CWnd objects whose maps and overrides write what runs. It extends
   result. An `_EX` handler of a reflected WM_COMMAND says itself whether
   it took it, and the result is then 1.
 - **From the parent**, WM_CHARTOITEM and WM_VKEYTOITEM pass on the
-  control's result. WM_HSCROLL, WM_VSCROLL and WM_PARENTNOTIFY return 0,
-  and the last is offered only for WM_CREATE and WM_DESTROY.
+  control's result. If the control declines, or there is none, the
+  window's own procedure gets the message. WM_HSCROLL, WM_VSCROLL and
+  WM_PARENTNOTIFY then still return 0, and the two for keys what the
+  procedure returned. WM_PARENTNOTIFY is offered only for WM_CREATE and
+  WM_DESTROY.
+- **CListBox::VKeyToItem (6366) and CharToItem (1771)** give the list's
+  own procedure the message that its parent is handling, which answers
+  -1. Outside a message they return 0.
 - **WM_MEASUREITEM** finds the control by MEASUREITEMSTRUCT's CtlID,
-  among all descendants, whatever wParam says.
+  whatever wParam says. With one ID on several windows, a descendant of
+  the first direct child with it wins, then that child, then the
+  descendants of the other children. Windows without an object don't
+  count, and a second direct child with the ID is never found.
 - **ODT_MENU** keeps WM_DRAWITEM and WM_MEASUREITEM from the control.
   WM_DELETEITEM and WM_COMPAREITEM go by the window handle alone.
 - **ON_COMMAND_EX (signature 2)** gets the ID, and OnCmdMsg returns its
@@ -23,14 +32,17 @@ with CWnd objects whose maps and overrides write what runs. It extends
   the ID and zeros. The handlers have signature 44, or 45 with the ID.
   A handler, or an OnCmdMsg override, that disables it ends the command:
   the handler doesn't run and WM_COMMAND returns 1. Setting
-  m_bContinueRouting makes OnCmdMsg return 0. A control's command asks
-  for no update.
-- **During UpdateData** a notification of the window's own controls is
-  dropped: neither the control nor OnCmdMsg sees it, and WM_COMMAND
-  returns 1. Menu commands and other windows' notifications run.
+  m_bContinueRouting makes OnCmdMsg return 0, and OnCmdMsg clears it. A
+  control's command asks for no update.
+- **During UpdateData (6334)** a notification of the window's own controls
+  is dropped: neither the control nor OnCmdMsg sees it, and WM_COMMAND
+  returns 1. Menu commands and other windows' notifications run. During an
+  exchange inside another one, only the inner window's notifications are
+  dropped.
 - **CDialog::OnCmdMsg (4425)** goes to the owner if that has an object,
   then to the object of the current thread: the application's on the
-  main thread, and the one that AfxBeginThread returned on a worker.
+  main thread and on a thread of CreateThread, and the one that
+  AfxBeginThread returned on its worker.
 
 ## Running it
 

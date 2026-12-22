@@ -169,19 +169,40 @@ fn is_plain_reflected(msg: u32) -> bool {
     )
 }
 
-/// Whether CWnd's own handler of a message offers it to the control `lp`
+/// Whether CWnd's own handler of a message offers it to a control
 /// first. Those of colors and items have functions of their own.
-pub(super) fn offers_to_child(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> bool {
-    let offered = match msg {
-        WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL => true,
-        WM_PARENTNOTIFY => matches!(wp & 0xffff, WM_CREATE | WM_DESTROY),
-        _ => false,
-    };
-    if !offered {
-        return false;
+pub(super) fn offers_to_child(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL | WM_PARENTNOTIFY
+    )
+}
+
+/// The control that the message is offered to. WM_PARENTNOTIFY has one
+/// only for a window that comes or goes.
+pub(super) fn offered_child(msg: u32, wp: u32, lp: u32) -> u32 {
+    if msg == WM_PARENTNOTIFY && !matches!(wp & 0xffff, WM_CREATE | WM_DESTROY) {
+        return 0;
     }
-    let child = wrapper(cpu, lp);
-    child != 0 && slot(cpu, child, 44) != 0 && address(cpu, "CWnd_OnChildMessage") != 0
+    lp
+}
+
+/// CListBox's VKeyToItem and CharToItem: the list's own procedure gets
+/// the message that its parent is handling.
+pub(super) fn key_to_item(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let message =
+        task::current_scratch(cpu, task::MFC42, |_, vars| vars.first() == Some(&ATTACHED));
+    let Some(at) = message else {
+        return Some(0);
+    };
+    let [msg, wp, lp] = [0, 4, 8].map(|i| get(cpu, at + i));
+    let window = hwnd(cpu, obj);
+    let old = get(cpu, obj.wrapping_add(44));
+    if window == 0 || old == 0 {
+        return Some(0);
+    }
+    user32::message::call_window_proc(cpu, &[old, window, msg, wp, lp])
 }
 
 pub(super) fn on_child_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -205,6 +226,31 @@ fn exchanging(cpu: &mut Cpu, obj: u32) -> bool {
     });
     // CDataExchange's second field is the window.
     data.is_some_and(|at| get(cpu, at + 4) == obj)
+}
+
+/// The control that a measuring request names by its ID: a direct child
+/// first, but one of that child's own descendants before it. Only a
+/// window with an object counts. The search then goes into each child,
+/// without asking for the ID of any but the first with it.
+fn measured_control(cpu: &mut Cpu, parent: u32, id: u32) -> u32 {
+    let named = user32::dialog::get_dlg_item(cpu, &[parent, id]).unwrap_or(0);
+    if named != 0 {
+        let inner = measured_control(cpu, named, id);
+        if inner != 0 {
+            return inner;
+        }
+        if wrapper(cpu, named) != 0 {
+            return named;
+        }
+    }
+    let children = user32::dialog::children(user32::user(cpu), parent);
+    for child in children {
+        let found = measured_control(cpu, child, id);
+        if found != 0 {
+            return found;
+        }
+    }
+    0
 }
 
 /// The message that the parent's WindowProc is handling, which a handler
@@ -359,6 +405,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             put(cpu, t.scratch, 0);
             // Only the two for keys have a result.
             let keys = matches!(msg, WM_CHARTOITEM | WM_VKEYTOITEM);
+            t.set(3, u32::from(keys));
             let result = if keys { t.scratch } else { 0 };
             let child = wrapper(cpu, t.var(2));
             match notify_child(cpu, child, &[msg, wp, lp, result], 1) {
@@ -368,6 +415,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (CHILD_MESSAGE, 1) if value != 0 => Next::Done(get(cpu, t.scratch)),
         (CHILD_MESSAGE, 1) => default(cpu, obj, 2),
+        (CHILD_MESSAGE, 2) if t.var(3) == 0 => Next::Done(0),
         (CTL_COLOR, 0) => {
             let Some([msg, wp, lp]) = last_message(cpu, obj) else {
                 return Next::Done(0);
@@ -397,7 +445,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // MEASUREITEMSTRUCT's CtlID, whatever wParam says.
                     let parent = hwnd(cpu, obj);
                     let id = get(cpu, item.wrapping_add(4));
-                    user32::dialog::id_to_hwnd(user32::user(cpu), parent, id)
+                    measured_control(cpu, parent, id)
                 }
             };
             put(cpu, t.scratch, 0);

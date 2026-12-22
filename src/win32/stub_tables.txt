@@ -7055,6 +7055,9 @@ CWinApp_OnAppExit
 CWnd_OnChildMessage
 CTestCmdUI_Enable
 CTestCmdUI_Ignore
+CListBox_VKeyToItem
+CListBox_CharToItem
+CWnd_UpdateData
 CListBox_OnChildNotify
 CDragListBox_OnChildNotify
 CHeaderCtrl_OnChildNotify

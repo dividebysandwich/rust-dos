@@ -522,7 +522,8 @@ against that DLL's results in `undname_vc6.txt`).
   OnChildNotify, then calls virtual OnCmdMsg with the command.
   CDialog::OnCmdMsg passes a command with an ID from 8000h to EFFFh that
   its own maps lack to the parent or owner, then to the application, whose
-  stock map has ID_APP_EXIT. The control's notifications are dropped while
+  stock map has ID_APP_EXIT, or on a worker thread to the object that
+  AfxBeginThread returned. The control's notifications are dropped while
   UpdateData runs, and a menu command that its update handler disables
   doesn't run. Colors, scrolling, and the messages of owner-drawn items
   also go to the control first (`mfc42/messages.rs`). PostNcDestroy is

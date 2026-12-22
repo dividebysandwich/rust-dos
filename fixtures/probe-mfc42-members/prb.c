@@ -60,17 +60,19 @@ static void result(char *name, DWORD value) {
 }
 static DWORD virt(DWORD *self, int slot) { return ((DWORD *)self[0])[slot]; }
 
-static BOOL own_text;
+/* 1 or 2: write a letter and return 0 or 1. */
+static int own_text;
 static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
   if (msg == WM_STYLECHANGING || msg == WM_STYLECHANGED)
     note("  %x index=%d old=%x new=%x", msg, w, ((STYLESTRUCT *)l)->styleOld,
          ((STYLESTRUCT *)l)->styleNew);
   if (msg == WM_GETTEXT) {
-    note("  WM_GETTEXT size=%d buffer=%d", w, l != 0);
+    note("  WM_GETTEXT size=%d buffer=%d first=%d", w, l != 0,
+         l ? *(char *)l : -1);
     /* The program's own answer, without a NUL. */
     if (own_text) {
       *(char *)l = 'X';
-      return 1;
+      return own_text - 1;
     }
   }
   if (msg == WM_WINDOWPOSCHANGING)
@@ -168,16 +170,17 @@ static void texts(void) {
     note("  sent %d %d=%d [%s]", i & 1, i < 2 ? 0 : 5, r, buffer);
     if (i & 1) DestroyWindow(w);
   }
-  own_text = TRUE;
-  for (i = 0; i < 3; i++) {
-    static int counts[] = {5, 1, 0};
+  for (i = 0; i < 6; i++) {
+    static int counts[] = {5, 1, 0, 5, 1, 0};
     HWND w = make("StyleTest", 0, 4);
     lstrcpyA(buffer, "untouched");
+    own_text = i < 3 ? 2 : 1;
     r = GetWindowTextA(w, buffer, counts[i]);
     note("  own answer %d=%d [%s]", counts[i], r, buffer);
+    own_text = 0;
     DestroyWindow(w);
   }
-  own_text = FALSE;
+  own_text = 0;
   {
     int(WINAPI * internal)(HWND, char *, int) =
         (void *)GetProcAddress(GetModuleHandleA("USER32"), "InternalGetWindowText");

@@ -562,6 +562,9 @@ static APIS: &[Api] = &[
     api("CWnd_OnChildMessage", 0, 1, messages::on_child_message),
     api("CTestCmdUI_Enable", 0, 1, messages::enable_command),
     api("CTestCmdUI_Ignore", 0, 1, |_, _| Some(0)),
+    api("CListBox_VKeyToItem", 6366, 2, messages::key_to_item),
+    api("CListBox_CharToItem", 1771, 2, messages::key_to_item),
+    api("CWnd_UpdateData", 6334, 1, update_data),
     api("CListBox_OnChildNotify", 4401, 4, messages::list_notify),
     // Its own part, dragging, has no counterpart here yet.
     api("CDragListBox_OnChildNotify", 4399, 4, messages::list_notify),
@@ -1242,6 +1245,13 @@ fn keep_exit_code(cpu: &mut Cpu, window: u32) {
 }
 fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 0], 16)
+}
+/// CWnd::UpdateData(save). The mark in the last variable keeps the
+/// dialog open, where OnOK's exchange ends it.
+const ONLY_EXCHANGE: usize = 8;
+fn update_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let vars = vec![EXCHANGE, cpu.ecx(), args[0], 0, 0, 0, 0, 0, 1];
+    task::start(cpu, task::MFC42, vars, 16)
 }
 fn on_ok(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 1], 16)
@@ -3618,10 +3628,11 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         cpu.set_ecx(obj);
         return Next::call(target, &[wp, lp], step);
     }
-    if messages::offers_to_child(cpu, msg, wp, lp) {
+    if messages::offers_to_child(msg) && address(cpu, "CWnd_OnChildMessage") != 0 {
         let target = address(cpu, "CWnd_OnChildMessage");
         cpu.set_ecx(obj);
-        return Next::call(target, &[lp], 2);
+        let child = messages::offered_child(msg, wp, lp);
+        return Next::call(target, &[child], 2);
     }
     // The parent reflects the request to the child wrapper. The
     // LRESULT pointer is null. See fixtures/probe-mfc42-owner-button.
@@ -4203,6 +4214,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             put(cpu, t.scratch, t.var(2));
             put(cpu, t.scratch + 4, obj);
             member(cpu, obj, 35, &[t.scratch], 1)
+        }
+        (EXCHANGE, 1) if t.var(ONLY_EXCHANGE) != 0 => {
+            super::set_last_error(cpu, 0);
+            Next::Done(1)
         }
         (EXCHANGE, 1) if t.var(2) != 0 => {
             let window = finish_modal(cpu, obj, 1);
