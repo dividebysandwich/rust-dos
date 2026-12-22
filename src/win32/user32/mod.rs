@@ -851,7 +851,7 @@ static APIS: &[Api] = &[
     stdcall("GetPropW", 308, 2, not_implemented),
     stdcall("SetPropW", 548, 3, not_implemented),
     stdcall("RemovePropW", 491, 2, not_implemented),
-    stdcall("InternalGetWindowText", 368, 3, window::get_window_text),
+    stdcall("InternalGetWindowText", 368, 3, not_implemented),
     // Messages.
     stdcall("SendMessageA", 503, 4, message::send_message),
     stdcall("PostMessageA", 463, 4, message::post_message),

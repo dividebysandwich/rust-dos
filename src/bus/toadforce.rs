@@ -911,10 +911,17 @@ impl Bus {
 #[cfg(test)]
 mod tests {
     use crate::cpu::Cpu;
+    use crate::deterministic::{Deterministic, default_start};
+    use crate::exec::NoHook;
     use crate::toadforce::command::encode;
     use crate::toadforce::format::{Format, Rect, Surface};
+    use crate::toadforce::gpu::{Batch, Clear, Decline, Host, Pages};
+    use crate::toadforce::level1::{self, Target};
+    use crate::toadforce::raster::pipeline::DrawState;
     use crate::toadforce::regs;
     use crate::video::adapter::{Adapter, VideoSetup};
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     const BACK: u32 = 2 << 20;
 
@@ -1026,5 +1033,117 @@ mod tests {
         bus.sync_display();
         assert_eq!(shown(bus), (BACK as u64, 0x0000_FF00));
         assert_eq!(bus.toadforce_register(regs::MODE_START), BACK);
+    }
+
+    /// A host renderer that takes a `CLEAR` and nothing else. It counts
+    /// the surfaces read back, whose first pixel it gives as green.
+    struct ClearsOnly(Rc<Cell<u32>>);
+
+    impl Host for ClearsOnly {
+        fn name(&self) -> &str {
+            "clears only"
+        }
+
+        fn declines(&self, _: &DrawState) -> Option<Decline> {
+            Some(Decline::NoHost)
+        }
+
+        fn draw(&mut self, _: &Batch, _: &[u8], _: &Pages) -> Vec<Surface> {
+            Vec::new()
+        }
+
+        fn clear(&mut self, clear: &Clear, _: &[u8], _: &Pages) -> Option<Surface> {
+            Some(clear.surface)
+        }
+
+        fn fill(&mut self, _: &Surface, _: &Rect, _: u32, _: &[u8], _: &Pages) -> Option<Surface> {
+            None
+        }
+
+        fn blt(
+            &mut self,
+            _: &Surface,
+            _: &Rect,
+            _: &Surface,
+            _: &Rect,
+            _: Option<u32>,
+            _: &[u8],
+            _: &Pages,
+        ) -> Option<Surface> {
+            None
+        }
+
+        fn write(&mut self, _: &Surface, _: &[Rect], _: &[u8]) -> bool {
+            false
+        }
+
+        fn read_back(&mut self, surface: &Surface, memory: &mut [u8], _: Option<&Pages>) -> bool {
+            self.0.set(self.0.get() + 1);
+            let at = surface.offset as usize;
+            memory[at..at + 4].copy_from_slice(&0x0000_FF00u32.to_le_bytes());
+            true
+        }
+
+        fn read_back_rows(&mut self, _: &Surface, _: (u32, u32), _: &mut [u8]) -> bool {
+            false
+        }
+
+        fn submit(&mut self) {}
+
+        fn forget(&mut self) {}
+    }
+
+    #[test]
+    fn a_deterministic_run_reads_the_picture_back_only_when_asked() {
+        // It latches the display every emulated millisecond. Read back
+        // there, the picture would come from the GPU for every frame a
+        // game shows, as it doesn't in play.
+        const MS: u64 = 1_000_000;
+        let mut mode = Deterministic::new(default_start());
+        let mut cpu = machine();
+        let read_backs = Rc::new(Cell::new(0));
+        let host = ClearsOnly(Rc::clone(&read_backs));
+        cpu.bus.toadforce_set_host(Some(Box::new(host)));
+        // The level that has `CLEAR`.
+        cpu.bus.toadforce_register_write(regs::LEVEL, 1);
+        let colour = Surface {
+            offset: 0,
+            pitch: 640 * 4,
+            width: 640,
+            height: 480,
+            format: Format::X8R8G8B8,
+        };
+        let target = Target {
+            colour,
+            depth: None,
+        };
+        let mut words = Vec::new();
+        level1::encode::render_target(&mut words, Some(&target));
+        level1::encode::clear(&mut words, level1::CLEAR_COLOUR, 0x0000_FF00, 0.0, 0, &[]);
+        cpu.bus.toadforce_submit(&words);
+        cpu.bus.toadforce_flush();
+        assert!(cpu.bus.toadforce_ahead());
+
+        for _ in 0..3 {
+            let clock = &mut cpu.bus.clock;
+            let end = clock.icount_at_ns((clock.now_ns() / MS + 1) * MS);
+            // The last instruction of the millisecond.
+            clock.icount = end - 1;
+            let (_, reached) = mode.step(&mut cpu, &mut NoHook, false, end);
+            assert!(reached.is_some());
+        }
+        assert_eq!(read_backs.get(), 0);
+        assert!(cpu.bus.toadforce_ahead());
+
+        // The window's frames, which may read it back, end at the same
+        // emulated time however far the host's clock would run them.
+        let clock = &cpu.bus.clock;
+        let end = |ms: u64| mode.frame_end(&cpu, clock.icount_at_ns(clock.now_ns() + ms * MS));
+        assert_eq!(end(16), end(41));
+
+        // A hash is of the picture, which card memory gets for it.
+        let frame = crate::scenario::frame(&mut cpu.bus);
+        assert_eq!(read_backs.get(), 1);
+        assert_eq!(frame.rgba[..3], [0, 255, 0]);
     }
 }

@@ -16,7 +16,7 @@ fn table() -> u32 {
 
 /// CFile's virtual table.
 fn file_table() -> u32 {
-    stubs::var_address(index(), 36)
+    stubs::var_address(index(), 37)
 }
 
 /// CFile's virtual methods by slot, of those that are built in: the

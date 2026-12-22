@@ -494,9 +494,9 @@ paragraphs after this list say. For each one:
      for timing. Otherwise follow "Timing runs" there for the timings
      the change needs. Give the verdict and pairs for any timing.
      `AGENTS.md`'s "Checks in proportion to the change" says which
-     comparisons each change needs. Its "Comparing what two builds
-     draw" also covers paths that can't run deterministically, such
-     as the Voodoo cards' OpenGL drawing.
+     comparisons each change needs. For what the 3D cards draw with
+     OpenGL, "OpenGL in a deterministic run" in
+     `docs/comparing-builds.md` says what to set and compare.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit

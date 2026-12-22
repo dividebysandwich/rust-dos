@@ -12,10 +12,10 @@ use super::{
     string_bytes, stubs,
 };
 
-pub(super) const REPORT: u32 = 70;
-pub(super) const BOX: u32 = 71;
+pub(super) const REPORT: u32 = 72;
+pub(super) const BOX: u32 = 73;
 
-const TABLES: usize = 35;
+const TABLES: usize = 36;
 const SLOTS: u32 = 7;
 const MESSAGE_SLOT: u32 = 5;
 const BOX_SLOT: u32 = 37;

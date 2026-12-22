@@ -91,7 +91,7 @@
 //!   has the surface shown (`Gpu::shows`), and draws the window from
 //!   the host's copy when it has. The surface stays ahead. A frame
 //!   somebody needs in card memory (a screenshot, a recording, the
-//!   debugger, a deterministic run) is read back as before.
+//!   debugger) is read back as before.
 //! - **A texture that is a surface.** A draw may sample a texture one
 //!   of whose images is a surface that is ahead (`image_of`): a render
 //!   target sampled, or the face of a cube map drawn into. The card

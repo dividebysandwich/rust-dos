@@ -105,12 +105,13 @@ Columns:
   Direct3D and OpenGL calls and states. A run that doesn't show it only
   shows that nothing else moved, and doesn't count toward a tier.
 - **Det.**: whether a `--deterministic` run reaches the code. "GL env"
-  means the ToadForce's OpenGL renderer, which draws in a deterministic
-  run only with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (check
-  `renderer` in `/api/status`). The Voodoo cards' OpenGL path never
-  runs in deterministic mode, and `cycles=auto` and `max` pick their
-  speed from the host: those take the form for runs that can't be
-  deterministic ("Deterministic comparisons" in
+  means a card's OpenGL renderer, which draws in a deterministic run
+  with `renderer=opengl` (check `renderer` in `/api/status`). A "no"
+  beside a Voodoo card's OpenGL counters is from builds whose
+  deterministic runs kept its 2D operations and reads on the CPU: they
+  run there now. `cycles=auto` and `max` pick their speed from the
+  host, and take the form for runs that can't be deterministic
+  ("Deterministic comparisons" in
   [comparing-builds.md](comparing-builds.md)).
 
 Under each table, "Doesn't reach" names programs a check ran and found
@@ -380,10 +381,10 @@ the built-in DLLs.
 | | Biosys, the stream (#2255) | | as above | no |
 | | Quake II 3.20, `+map demo1.dm2`, `vid_ref gl` through the built-in OPENGL32 on a Voodoo3, `cycles=auto`, default renderer (#2935) | 10.1 million triangles to 70 s; 46 to 60 fps with OpenGL, 34 to 60 with software | `/api/status` `video.voodoo.renderer`, `video.voodoo.triangles` | no |
 | | Demolition Racer, a race through the Voodoo3 HAL at 800x600, `cycles=auto`, default renderer (#2935) | 2.9 million triangles and 484 GPU read-backs to 190 s. The weather is random and sets the load: clear 41 to 60 fps with OpenGL, 26 to 58 with software; heavy rain 11 to 23 with either | as above; `gpu_read_backs` | no |
-| | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json`, `game.conf` with `renderer=opengl` added, hidden window, 150000 (#3105) | the window's OpenGL path at every frame, in a deterministic run too, with its pictures from card memory there; 5,540,197 triangles to 70 s. The menu's triangles are all the GPU's (`gpu_only_jobs` equal to `triangles`, 135,934 to 20 s in a live run) | `/api/status` `video.voodoo.opengl`, `gpu_only_jobs` | yes, with `renderer=opengl` |
+| | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json`, `game.conf` with `renderer=opengl` added, hidden window, 150000 (#3105) | the window's OpenGL path at every frame, in a deterministic run too; 5,540,197 triangles to 70 s. The menu's triangles are all the GPU's (`gpu_only_jobs` equal to `triangles`, 135,934 to 20 s in a live run) | `/api/status` `video.voodoo.opengl`, `gpu_only_jobs` | yes, with `renderer=opengl` |
 | | Redguard `fixtures/elder-scrolls-redguard/ship-fight.plan.json`, `game.conf` with `renderer=opengl` added, hidden window, 300000 (#3105) | the add-on Voodoo's OpenGL path in the window at every frame, deterministic; 3,064,225 triangles to 110 s | `/api/status` `video.voodoo.opengl`, `video.voodoo.triangles` | yes, with `renderer=opengl` |
-| | Star Trek Deep Space Nine: The Fallen's intro, `fixtures/star-trek-ds9-the-fallen/intro.plan.json`, `opengl.conf`, live at 150000 (#3105, #3128) | Direct3D on the Voodoo3 HAL at 1024x768x32, drawn through a 16-bit shadow that is loaded and stored on the GPU (`Command::Load`, `Convert::WidenChanged`); 2,574,587 GPU-only jobs and no read-backs to 99 s at `cycles=max`. Deterministic runs draw it in software | `/api/status` `gpu_only_jobs`, `gpu_read_backs`, `gpu_2d.blits` | no |
-| | Shipwreckers!, live (not deterministic, which draws in software), sailing in the first harbour, Voodoo3, `renderer=opengl` (#2999) | no depth buffer: auxBufferAddr and auxBufferStride left at 0, and a buffer cleared with colBufferStride 0 before it draws there 640 pixels a row. On main no job went to the renderer alone | `/api/status` `video.voodoo.triangles`, `gpu_only_jobs`, `gpu_read_backs` | no |
+| | Star Trek Deep Space Nine: The Fallen's intro, `fixtures/star-trek-ds9-the-fallen/intro.plan.json`, `opengl.conf`, live at 150000 (#3105, #3128) | Direct3D on the Voodoo3 HAL at 1024x768x32, drawn through a 16-bit shadow that is loaded and stored on the GPU (`Command::Load`, `Convert::WidenChanged`); 2,574,587 GPU-only jobs and no read-backs to 99 s at `cycles=max` | `/api/status` `gpu_only_jobs`, `gpu_read_backs`, `gpu_2d.blits` | no |
+| | Shipwreckers!, live, sailing in the first harbour, Voodoo3, `renderer=opengl` (#2999) | no depth buffer: auxBufferAddr and auxBufferStride left at 0, and a buffer cleared with colBufferStride 0 before it draws there 640 pixels a row. On main no job went to the renderer alone | `/api/status` `video.voodoo.triangles`, `gpu_only_jobs`, `gpu_read_backs` | no |
 | | MageSlayer, live, the demos in `D3D 640x480x16`, Voodoo3, `renderer=opengl` (#2999) | the Direct3D HAL with a depth buffer, swapping between two buffers: 416,214 triangles and 417,408 `gpu_only_jobs` on main | as above | no |
 | | Streets of SimCity `fixtures/streets-of-simcity/drive.plan.json`, setup `voodoo3gl`, 150000 (#3305) | the dashboard: writes to the linear frame buffer through the pixel pipeline that read no buffer (no depth test, no blending), one pixel a write through built-in Glide's `grLfbWriteRegion`, between the triangles of every frame; on main a whole read-back of the colour and depth buffers before each run of them | `/api/status` `video.voodoo.gpu_read_backs` | yes, with `renderer=opengl` |
 | | Sub Culture (`SC3DFX.EXE`, 1.16), from power-on: Esc at 15 and 19 s, NEW GAME at 22 s, the first mission from 25 s; Voodoo3, `renderer=opengl`, 150000 (#3305) | writes to the linear frame buffer through the pixel pipeline that read the colour and depth buffers, in the Criterion logo, the menus and every frame of the game: on main 180 whole read-backs a second in the game, 2,888 (1.17 million rows) by 36 s in a live run | `/api/status` `video.voodoo.gpu_read_backs`, `gpu_partial_reads`, `gpu_read_rows` | yes, with `renderer=opengl` |
@@ -482,7 +483,7 @@ Doesn't reach:
 | Direct3D through the ToadForce, software renderer | Project IGI `m1-play-tf.plan.json` | 3,306,112 draws and 39,614,182 primitives over the plan | `/api/status` `video.toadforce.commands` (`draws`, `transformed`, `primitives`) and `renderer` `software` | yes |
 | | Black & White `prologue` (#2259, #2247) | 1,947,054 draws, 19,789,735 primitives | as above | yes |
 | | MDK2 `demo` | 5,931,511 primitives, through OPENGL32 | as above | yes |
-| | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic, so drawn in software | as above | yes |
+| | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic with `renderer=auto`, so drawn in software | as above | yes |
 | | Nocturne `volume1-hq` | 1,270,063 primitives, 32-bit (A8R8G8B8) textures, depth fills | as above | yes |
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
 | Direct3D 8 and 9 device calls (`src/win32/d3d8`) | The Sims 2 Body Shop `fixtures/the-sims-2-body-shop/build-sims.plan.json` (#2928) | Direct3D 9, tens of thousands of device calls a second: 2,516,755 draws by 640 s | `video.toadforce.commands` (`draws`) | yes |
@@ -528,7 +529,7 @@ Doesn't reach:
 - Card-transformed depth (#2247): Nocturne, Myth II, Black & White, Max
   Payne, MDK2 have no such draws.
 - The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`
-  without `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (`host.counts` null).
+  without `renderer=opengl` (`host.counts` null).
 - OPENGL32's draws from arrays (#2374): none counted in MDK2's `demo`,
   GLQuake 0.95's `timedemo demo1` on the ToadForce, and Oni's training
   and fight in the warehouse.
@@ -603,6 +604,8 @@ Doesn't reach:
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
 | MFC42 modal dialogs | LEGO Island CONFIG.EXE, `fixtures/lego-island-portable/music.plan.json`, voodoo3, 30000 (#4816) | Toggle Music, accept, then cancel on the second launch. Both runs close via OnCancel and exit zero. | Two `[W32] MFC42.CDialog_OnCancel` calls in emulator.log | yes |
+| MFC42 reflected messages, a list box of a derived class | Infestation SelDisp.exe, `fixtures/infestation/display.plan.json`, voodoo3 | The list box's table holds MFC42's own methods. One that is missing ends the program with code FF before the first picture. | `[W32]` `MFC42.CListBox_OnChildNotify` in emulator.log | yes |
+| MFC42 modeless dialogs, command routing and reflected messages | Combat Flight Simulator without its MFC42.DLL, `fixtures/combat-flight-simulator-portable/free-flight.plan.json`, voodoo3, 30000 | Free Flight, a take-off, back to the menu and Exit with code 00. The game draws its buttons and list itself. | `[W32]` `MFC42.CWnd_OnCommand` and `MFC42.CDialog_OnCtlColor` in emulator.log | yes |
 | Palettes | Metal Marines (intro and command info), 100000, `cpu=pentium` (#2139) | 301 foreground `RealizePalette` calls | `[W32]`/`[W16]` `SelectPalette(..., 0)` then `RealizePalette` | yes |
 | | Memphis Math (title, log-in, Objective Selection, path screen), `windows_color_depth=8`, 100000 (#2139) | 175 | as above | yes |
 | | This Means War! (#2045, #2024) | | as above | yes |
@@ -1094,16 +1097,15 @@ reach the helicopter ride.
 The tiers are AGENTS.md's. For each, the rows above that a change in
 that tier usually touches.
 
-- **Tier 1** (two to four other programs): "CPU, timing and memory"
-  (all of it), "Display cards" and "ToadForce" (a card's setup, its
-  common draw path, its renderer), the Sound Blaster, OPL and GUS rows
-  (the game suite covers them), and "DOS and Win32 file calls". Runs
-  are deterministic where the row's Det. column allows: a change to
-  the ToadForce's OpenGL renderer is compared in GL env. A change to
-  the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. "What each
-  kind of change shows" in [comparing-builds.md](comparing-builds.md)
-  says which programs to time, and when.
+- **Tier 1** (two to four other programs): "CPU, timing and memory" (all of
+  it), "Display cards" and "ToadForce" (a card's setup, its common draw
+  path, its renderer), the Sound Blaster, OPL and GUS rows (the game suite
+  covers them), and "DOS and Win32 file calls". Runs are deterministic where
+  the row's Det. column allows: a change to a card's OpenGL renderer is
+  compared with `renderer=opengl`. A change to `cycles=auto` or `max` takes
+  the form for runs that can't be deterministic, as a heavy run. "What each
+  kind of change shows" in [comparing-builds.md](comparing-builds.md) says
+  which programs to time, and when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,
@@ -1256,6 +1258,7 @@ totals.
 | Civilization 474.03 | [README](../fixtures/civilization/README.md) | [`new-game.plan.json`](../fixtures/civilization/new-game.plan.json), [`cd-save.plan.json`](../fixtures/civilization/cd-save.plan.json) | [`svga.conf`](../fixtures/civilization/svga.conf), [`cd.conf`](../fixtures/civilization/cd.conf) | [`files.json`](../fixtures/civilization/files.json), [`cd-save.files.json`](../fixtures/civilization/cd-save.files.json) |
 | Civilization II (CD) | [README](../fixtures/civilization-2/README.md) | [`civilopedia.plan.json`](../fixtures/civilization-2/civilopedia.plan.json) | [`game.conf`](../fixtures/civilization-2/game.conf) | [`files.json`](../fixtures/civilization-2/files.json) |
 | Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
+| Colin McRae Rally (1998) | [README](../fixtures/colin-mcrae-rally/README.md) | [`film.plan.json`](../fixtures/colin-mcrae-rally/film.plan.json) | [`voodoo3.conf`](../fixtures/colin-mcrae-rally/voodoo3.conf) | [`files.json`](../fixtures/colin-mcrae-rally/files.json) |
 | Crystals of Arborea (1990, GOG) | [README](../fixtures/crystals-of-arborea/README.md) | [`start.plan.json`](../fixtures/crystals-of-arborea/start.plan.json) | [`dos.conf`](../fixtures/crystals-of-arborea/dos.conf) | [`files.json`](../fixtures/crystals-of-arborea/files.json) |
 | Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |
 | Deadlock II: Shrine Wars 1.0 (CD) | [README](../fixtures/deadlock-2/README.md) | [`tutorial-chat.plan.json`](../fixtures/deadlock-2/tutorial-chat.plan.json) | [`voodoo3.conf`](../fixtures/deadlock-2/voodoo3.conf) | [`files.json`](../fixtures/deadlock-2/files.json) |

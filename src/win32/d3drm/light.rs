@@ -80,7 +80,7 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-fn increment(cpu: &mut Cpu, base: u32) -> u32 {
+pub(super) fn increment(cpu: &mut Cpu, base: u32) -> u32 {
     let count = cpu.bus.guest_read_32(base + REFS).wrapping_add(1);
     cpu.bus.guest_write_32(base + REFS, count);
     count
@@ -90,6 +90,11 @@ fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
     let remaining = cpu.bus.guest_read_32(base + REFS).saturating_sub(1);
     cpu.bus.guest_write_32(base + REFS, remaining);
     if remaining == 0 {
+        // The frame's reference went to a Release too many. Without
+        // this, the list would lead to a freed block.
+        if cpu.bus.guest_read_32(base + FRAME) != 0 {
+            unlink(cpu, base);
+        }
         let root = cpu.bus.guest_read_32(base + ROOT);
         super::release(cpu, &[root]);
         for i in 1..VIEWS {
@@ -100,12 +105,31 @@ fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
     remaining
 }
 
+/// `frame::hold` of a light, and its root's pages.
+pub(super) fn hold(cpu: &mut Cpu, base: u32) -> bool {
+    if object(cpu, base) != Some(base) {
+        return false;
+    }
+    if cpu.bus.guest_probe(base, SIZE as usize, true) {
+        let root = cpu.bus.guest_read_32(base + ROOT);
+        super::reach(cpu, root);
+    }
+    !cpu.bus.guest_faulted()
+}
+
 pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(object(cpu, args[0]).map_or(0, |base| increment(cpu, base)))
 }
 
 pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(object(cpu, args[0]).map_or(0, |base| decrement(cpu, base)))
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    reach(cpu);
+    if !hold(cpu, base) {
+        return None;
+    }
+    Some(decrement(cpu, base))
 }
 
 pub(super) fn color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -128,27 +152,43 @@ pub(super) fn attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     let Some(light) = object(cpu, args[1]) else {
-        return Some(D3DRMERR_BADVALUE);
+        return Some(if args[1] == 0 {
+            D3DRMERR_BADVALUE
+        } else {
+            super::BAD_TYPE
+        });
     };
     let list = attached();
     if !cpu.bus.guest_probe(light, SIZE as usize, true) || !cpu.bus.guest_probe(list, 4, true) {
         return Some(D3DRMERR_BADVALUE);
     }
     // A repeat keeps a single reference. A transfer changes which
-    // frame will release that reference.
+    // frame will release that reference. Both put the light last.
     if cpu.bus.guest_read_32(light + FRAME) == 0 {
-        let next = cpu.bus.guest_read_32(list);
         increment(cpu, light);
-        cpu.bus.guest_write_32(light + NEXT, next);
-        cpu.bus.guest_write_32(list, light);
+    } else {
+        unlink(cpu, light);
     }
+    let next = cpu.bus.guest_read_32(list);
+    cpu.bus.guest_write_32(light + NEXT, next);
+    cpu.bus.guest_write_32(list, light);
     cpu.bus.guest_write_32(light + FRAME, frame);
     Some(0)
 }
 
-pub(super) fn drop_frame(cpu: &mut Cpu, frame: u32) {
-    let mut link = attached();
+/// Bring in the attached lights and their roots (`frame::reach`).
+pub(super) fn reach(cpu: &mut Cpu) {
+    for light in all(cpu) {
+        let root = cpu.bus.guest_read_32(light + ROOT);
+        super::reach(cpu, root);
+    }
+}
+
+/// The lights with a frame, the last added first.
+fn all(cpu: &mut Cpu) -> Vec<u32> {
+    let mut list = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut link = attached();
     while cpu.bus.guest_probe(link, 4, true) {
         let light = cpu.bus.guest_read_32(link);
         if light == 0
@@ -158,14 +198,62 @@ pub(super) fn drop_frame(cpu: &mut Cpu, frame: u32) {
         {
             break;
         }
-        if cpu.bus.guest_read_32(light + FRAME) == frame {
-            let next = cpu.bus.guest_read_32(light + NEXT);
-            cpu.bus.guest_write_32(link, next);
-            cpu.bus.guest_write_32(light + NEXT, 0);
-            cpu.bus.guest_write_32(light + FRAME, 0);
-            decrement(cpu, light);
+        list.push(light);
+        link = light + NEXT;
+    }
+    list
+}
+
+fn unlink(cpu: &mut Cpu, light: u32) {
+    let list = all(cpu);
+    if let Some(i) = list.iter().position(|&at| at == light) {
+        let before = if i == 0 {
+            attached()
         } else {
-            link = light + NEXT;
-        }
+            list[i - 1] + NEXT
+        };
+        let next = cpu.bus.guest_read_32(light + NEXT);
+        cpu.bus.guest_write_32(before, next);
+    }
+    cpu.bus.guest_write_32(light + NEXT, 0);
+    cpu.bus.guest_write_32(light + FRAME, 0);
+}
+
+/// A frame's lights in the order it got them.
+pub(super) fn lights_of(cpu: &mut Cpu, frame: u32) -> Vec<u32> {
+    let mut list = all(cpu);
+    list.retain(|&light| cpu.bus.guest_read_32(light + FRAME) == frame);
+    list.reverse();
+    list
+}
+
+/// Frame_DeleteLight(light).
+pub(super) fn detach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, frame)) = super::frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(light) = object(cpu, args[1]) else {
+        return Some(if args[1] == 0 {
+            D3DRMERR_BADVALUE
+        } else {
+            super::BAD_TYPE
+        });
+    };
+    if cpu.bus.guest_read_32(light + FRAME) != frame {
+        return Some(super::NOT_FOUND);
+    }
+    reach(cpu);
+    if !hold(cpu, light) {
+        return None;
+    }
+    unlink(cpu, light);
+    decrement(cpu, light);
+    Some(0)
+}
+
+pub(super) fn drop_frame(cpu: &mut Cpu, frame: u32) {
+    for light in lights_of(cpu, frame) {
+        unlink(cpu, light);
+        decrement(cpu, light);
     }
 }

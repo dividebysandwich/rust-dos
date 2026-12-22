@@ -211,6 +211,23 @@ each child. When the parent dies, a surviving child becomes the scene
 root for its descendants. GetScene walks the parent links. See
 `fixtures/probe-d3drm-frames`.
 
+What a frame holds beyond its links and its matrix (colors, material
+mode, visuals, the place in the scene that Windows worked out last) and
+a viewport's projection are in the process's host state,
+`d3drm/scene.rs`, by the object's address. A viewport looks from the
+last place worked out for its camera, which a later change of the
+matrix doesn't move by itself. See `fixtures/probe-d3drm-scene`.
+
+The frame views share a local transform. Frame3 can read the world
+transform or specify a reference frame. A child that outlives its
+parent keeps its world transform. Like Windows, the built-in works out
+the child's local matrix again from that and the parent's last world
+transform, so a parent with a collapsed axis flattens the child too.
+Before changing a frame, reserve guest heap storage for it and its
+descendants, starting at the leaves. New children of a frame with
+storage also get their blocks before attachment. Release can then
+detach even a deep hierarchy without allocating guest memory.
+
 CreateLight and CreateLightRGB return a light with one count shared by
 all its interfaces. A frame retains each light once. Adding it to a
 different frame transfers that reference. The list links live in the
@@ -514,6 +531,22 @@ against that DLL's results in `undname_vc6.txt`).
   (no arguments). The stock entries call virtual OnOK or OnCancel.
   Ordinal 4234 exports the same map that a stock CDialog returns
   from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+
+  Both kinds of dialog subclass their window at WM_INITDIALOG. From then
+  on the object's WindowProc sees each message before DefDlgProc. Earlier
+  messages, such as WM_CREATE, pass the object by. WM_COMMAND goes to
+  virtual OnCommand. It offers the notification to the control's
+  OnChildNotify, then calls virtual OnCmdMsg with the command.
+  CDialog::OnCmdMsg passes a command with an ID from 8000h to EFFFh that
+  its own maps lack to the parent or owner, then to the application, whose
+  stock map has ID_APP_EXIT, or on a worker thread to the object that
+  AfxBeginThread returned. The control's notifications are dropped while
+  UpdateData runs, and a menu command that its update handler disables
+  doesn't run. Colors, scrolling, and the messages of owner-drawn items
+  also go to the control first (`mfc42/messages.rs`). PostNcDestroy is
+  called last, once the object no longer holds a window. See
+  `fixtures/probe-mfc42-routing` and `fixtures/probe-mfc42-commands`.
+
   SetWindowPos accepts the four z-order objects exported by ordinal,
   including the one LEGO Island uses to size its configuration dialog.
 
@@ -531,9 +564,10 @@ against that DLL's results in `undname_vc6.txt`).
   message handlers until PumpMessage sees WM_QUIT. The application and
   its windows can inspect messages before USER32 dispatches them. A
   creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
-  looks up handlers in the derived class's message map. The supported
-  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
-  chains, accelerator tables and tooltips are outside this subset.
+  looks up handlers in the derived class's message map, then in its base
+  classes' maps. `mapped_message` has every signature, as
+  `fixtures/probe-mfc42-signatures` measured them. Accelerator tables and
+  tooltips are outside this subset.
 
   Nested window creation shares the thread's creation hook. Child
   centering uses parent client coordinates. The drawing wrappers expose

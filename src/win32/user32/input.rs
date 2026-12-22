@@ -826,21 +826,65 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
     let Some(tid) = state.window(target).map(|w| w.tid) else {
         return;
     };
-    push_input(
-        state,
-        tid,
-        Msg {
-            hwnd: target,
-            message,
-            wparam: vk as u32,
-            lparam,
-            time,
-            x: cursor.0,
-            y: cursor.1,
-            ..Msg::default()
-        },
-        QS_KEY,
-    );
+    let msg = Msg {
+        hwnd: target,
+        message,
+        wparam: vk as u32,
+        lparam,
+        time,
+        x: cursor.0,
+        y: cursor.1,
+        ..Msg::default()
+    };
+    queue_input(cpu, tid, msg, QS_KEY);
+}
+
+/// The devices' message `msg` goes to the thread `tid`'s queue. One for a
+/// DirectShow film that covers the screen goes to the film's message
+/// drain at once: on Windows the film's window has a thread of its own,
+/// which passes it on also while the program takes only its own window's
+/// messages, or none. That thread shares its input state with the
+/// program's while the film's window has an owner, so GetKeyState follows
+/// only then (cases S and T of fixtures/probe-dshow-full-screen).
+fn queue_input(cpu: &mut Cpu, tid: u32, msg: Msg, bit: u32) {
+    if let Some((drain, shared)) = crate::win32::dshow::graph::covering_drain(cpu, msg.hwnd) {
+        // The film's process took the key or button press: a new program
+        // loses its permission to come in front. That is inferred from
+        // other windows' input (`push_input`, message::input_taken), and
+        // wasn't probed over a film.
+        if message::is_input(msg.message) {
+            let pid = user(cpu).window(msg.hwnd).map_or(0, |w| w.pid);
+            let input = &mut user(cpu).input;
+            input.launched.clear();
+            input.last_input = pid;
+        }
+        if shared {
+            message_taken(user(cpu), &msg);
+        }
+        // The film's window hides the pointer again as the mouse moves,
+        // when the program had set a cursor (case AJ).
+        if msg.message == WM_MOUSEMOVE {
+            super::cursor::set(cpu, 0);
+        }
+        message::post_message(cpu, &[drain, msg.message, msg.wparam, msg.lparam]);
+        // The film's thread translates its keys, so the drain gets the
+        // character too.
+        if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
+            let input = &user(cpu).input;
+            let mut keys = input.keys.clone();
+            if !shared {
+                // The keys that are down, which the program's own state
+                // doesn't follow, with that state's locks.
+                keys.resize(256, 0);
+                for (key, now) in keys.iter_mut().zip(&input.async_keys) {
+                    *key = *key & 1 | now & 0x80;
+                }
+            }
+            post_character(cpu, Msg { hwnd: drain, ..msg }, &keys);
+        }
+        return;
+    }
+    push_input(user(cpu), tid, msg, bit);
 }
 
 fn push_input(state: &mut State, tid: u32, msg: Msg, bit: u32) {
@@ -1151,21 +1195,17 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     } else {
         QS_MOUSEBUTTON
     };
-    push_input(
-        state,
-        tid,
-        Msg {
-            hwnd,
-            message,
-            wparam,
-            lparam,
-            time,
-            x,
-            y,
-            ..Msg::default()
-        },
-        bit,
-    );
+    let msg = Msg {
+        hwnd,
+        message,
+        wparam,
+        lparam,
+        time,
+        x,
+        y,
+        ..Msg::default()
+    };
+    queue_input(cpu, tid, msg, bit);
 }
 
 /// What part of `hwnd` the screen point (`x`, `y`) is in, as
@@ -3548,12 +3588,19 @@ pub fn translate_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => return Some(FALSE),
     }
     let keys = user(cpu).input.keys.clone();
+    post_character(cpu, m, &keys);
+    Some(TRUE)
+}
+
+/// Post the character that the key press `m` types with the key state
+/// `keys`, if it types one, to the window of `m`.
+fn post_character(cpu: &mut Cpu, m: Msg, keys: &[u8]) {
     let get = |v: usize| keys.get(v).copied().unwrap_or(0);
     let Some(c) = char_of(m.wparam as usize & 0xFF, &get) else {
-        return Some(TRUE);
+        return;
     };
     let Some(tid) = user(cpu).window(m.hwnd).map(|w| w.tid) else {
-        return Some(TRUE);
+        return;
     };
     let message = if m.message == WM_KEYDOWN {
         WM_CHAR
@@ -3569,7 +3616,6 @@ pub fn translate_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             ..m
         },
     );
-    Some(TRUE)
 }
 
 /// GetKeyboardLayout(tid), ActivateKeyboardLayout and
@@ -3659,7 +3705,7 @@ fn synthetic_key(
         y: cursor.1,
         ..Msg::default()
     };
-    push_input(state, tid, msg, QS_KEY);
+    queue_input(cpu, tid, msg, QS_KEY);
 }
 
 /// SendInput(count, inputs, size): each INPUT as mouse_event or
