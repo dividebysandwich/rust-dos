@@ -5,7 +5,7 @@
 //! `Buffer::pos`) and its rate put it at the emulated time
 //! (`device::position`), counted on past its end as it loops: the
 //! notifications whose positions it passed since it was last seen
-//! (`Buffer::seen`) fire when it is next seen (`settle`), and a buffer
+//! (`Buffer::seen`) fire when it is next seen (`settle_at`), and a buffer
 //! that doesn't loop stops there when it played to its end.
 
 use super::device::{self, Format, Reader};
@@ -907,15 +907,17 @@ fn settle_now(cpu: &mut Cpu, id: u32) {
     }
 }
 
-/// The buffer `id` is seen now: the events of the notifications whose
+/// `settle_at` of the buffer `id`, if there is one.
+fn settle(cpu: &mut Cpu, id: u32) -> bool {
+    state(cpu).buffer(id).is_some_and(|i| settle_at(cpu, i))
+}
+
+/// The buffer at `i` is seen now: the events of the notifications whose
 /// positions it passed are set, and if it played to its end without a
-/// loop it stops there, at its start. Whether it set events.
-pub fn settle(cpu: &mut Cpu, id: u32) -> bool {
+/// loop it stops there, at its start. Whether it set events or stopped.
+pub fn settle_at(cpu: &mut Cpu, i: usize) -> bool {
     let now = cpu.bus.clock.now_ticks();
     let ds = state(cpu);
-    let Some(i) = ds.buffer(id) else {
-        return false;
-    };
     let format = bus_format(ds, &ds.buffers[i]);
     let b = &mut ds.buffers[i];
     if !b.playing {
