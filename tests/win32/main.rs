@@ -15,12 +15,23 @@ mod win16;
 use rust_dos::cpu::Cpu;
 
 /// What the program that just ended was stopped for, if it was: it called
-/// a function the built-in Windows doesn't have, or nothing took its
-/// exception.
+/// a function the built-in Windows doesn't have, nothing took its
+/// exception, or the entry point of a DLL it imports failed. A fault in a
+/// 16-bit task ends it with 0xFF too, but only the log says so, and this
+/// doesn't see it: a test of 16-bit code has to expect another code.
 fn stopped_for(cpu: &Cpu) -> Option<String> {
-    let said = String::from_utf8_lossy(&cpu.host_console.as_ref()?.stderr).into_owned();
-    let stopped =
-        said.contains("which the built-in Windows doesn't have yet") || said.contains(" ended: ");
+    const SAID: [&str; 3] = [
+        "which the built-in Windows doesn't have yet",
+        " ended: ",
+        "Initialization of the dynamic link library ",
+    ];
+    // Without the console, no stop would ever be found.
+    let console = cpu
+        .host_console
+        .as_ref()
+        .expect("a machine that keeps what the program prints");
+    let said = String::from_utf8_lossy(&console.stderr).into_owned();
+    let stopped = SAID.iter().any(|message| said.contains(message));
     (cpu.errorlevel == 0xFF && stopped).then_some(said)
 }
 

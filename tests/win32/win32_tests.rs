@@ -206,9 +206,14 @@ fn run(test: &str, program: Vec<u8>) -> (u8, String) {
 
 /// Run `program`, which has to be stopped: what it printed.
 fn run_stopped(test: &str, program: Vec<u8>) -> String {
-    let mut cpu = machine(test, program);
+    run_files_stopped(test, &[("T.EXE", program)])
+}
+
+/// `run_stopped`, for T.EXE from a folder with `files`.
+fn run_files_stopped(test: &str, files: &[(&str, Vec<u8>)]) -> String {
+    let mut cpu = machine_with(test, files);
     assert!(
-        run_to_any_end(&mut cpu, 200),
+        run_to_any_end(&mut cpu, 400),
         "the program didn't end: {:?}",
         printed(&cpu)
     );
@@ -1147,8 +1152,9 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
         (0xA1, false) | (0xA2, true) => Carma2Toggle::Watched,
         (0x0A, _) => Carma2Toggle::NoCar,
         (0x0C, _) => Carma2Toggle::Unwatched,
-        (0xFF, _) => Carma2Toggle::Fault,
-        (other, _) => panic!("{run:?} ended with {other:02X}"),
+        // The read through the null pointer, and no other stop.
+        (0xFF, _) if printed(&cpu).contains("page fault") => Carma2Toggle::Fault,
+        (other, _) => panic!("{run:?} ended with {other:02X}: {}", printed(&cpu)),
     }
 }
 
@@ -15973,8 +15979,8 @@ fn a_dll_whose_entry_point_fails_is_not_loaded() {
         a.ret()
     };
     let exe = module_image(BASE, None, imports, &[0; 4], &[("", &main)], &[]);
-    let (code, text) = run_files("dll_fails_static", &[("T.EXE", exe), ("C.DLL", dll_c())]);
-    assert_eq!(code, 0xFF);
+    let files = [("T.EXE", exe), ("C.DLL", dll_c())];
+    let text = run_files_stopped("dll_fails_static", &files);
     assert!(
         text.contains("Initialization of the dynamic link library C:\\C.DLL failed"),
         "{}",
@@ -21518,7 +21524,8 @@ fn a_catch_all_takes_a_fault_the_translator_returned_from() {
 /// numbers for the programs that use them.
 #[test]
 fn a_function_built_with_ehs_does_not_translate() {
-    run_stopped("msvcrt_se_translator_ehs", translator_program(true, true));
+    let text = run_stopped("msvcrt_se_translator_ehs", translator_program(true, true));
+    assert!(text.contains("page fault"), "{text}");
 }
 
 /// What a translator of `nested_frames_program` does: throws (char *)0x55,
