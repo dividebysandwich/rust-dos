@@ -128,14 +128,17 @@ Enter picks the file, Del goes back to none.
 
 The folder with the Roland MT-32's (or CM-32L's) ROM files, which the
 MT-32 needs and which don't come with Rust-DOS: a control ROM and a PCM
-ROM of the same model, unpacked. Any file names work. Enter picks the
-folder; **default** looks in `mt32-roms` in Rust-DOS's own folder, then
-in DOSBox Staging's:
+ROM of the same model. Any file names work, but zip archives and
+subfolders aren't searched. Enter picks the folder; **default** looks in
+`mt32-roms` in Rust-DOS's own folder, then in DOSBox Staging's:
 
 - Windows: `%APPDATA%\rust-dos\mt32-roms`
 - Linux: `~/.config/rust-dos/mt32-roms`
+- Linux, the Flatpak: `mt32-roms` in
+  `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos`
 - macOS: `~/Library/Application Support/rust-dos/mt32-roms`
 - portable mode: `mt32-roms` in the portable data folder
+- with a `rust-dos.conf` beside the program: `mt32-roms` beside it too
 
 What was found is in brackets:
 

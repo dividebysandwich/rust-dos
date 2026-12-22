@@ -91,9 +91,16 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
             s.midiport
         )
     };
-    if !changed(&midi) {
-        return warnings;
+    if changed(&midi) {
+        warnings.extend(start_midi(cpu, &sound));
     }
+    warnings
+}
+
+/// Give the MPU-401 the synthesizer `sound` asks for, in place of the one
+/// it has. Returns the problems.
+fn start_midi(cpu: &mut Cpu, sound: &SoundConfig) -> Vec<String> {
+    let mut warnings = Vec::new();
     cpu.bus.mpu.remove_synth();
     let soundfont = match sound.midisynth {
         MidiSynth::SoundFont => true,
@@ -101,7 +108,7 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
         MidiSynth::Gus | MidiSynth::Mt32 | MidiSynth::Sc55 | MidiSynth::Host | MidiSynth::None => false,
     };
     if sound.midisynth == MidiSynth::Mt32 {
-        match start_mt32(cpu, &sound) {
+        match start_mt32(cpu, sound) {
             Ok(what) => cpu.bus.log_string(&format!("[CONFIG] MIDI on the {}", what)),
             Err(e) => warnings.push(format!("midisynth=mt32: {}", e)),
         }
@@ -114,7 +121,7 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
             Err(e) => warnings.push(format!("midisynth=sc55: {}", e)),
         }
     } else if sound.midisynth == MidiSynth::Host {
-        match start_host(cpu, &sound) {
+        match start_host(cpu, sound) {
             Ok(name) => cpu.bus.log_string(&format!("[CONFIG] MIDI out of the host's port {}", name)),
             Err(e) => warnings.push(format!("midisynth=host: {}", e)),
         }
@@ -160,10 +167,11 @@ pub struct Mt32Music {
 }
 
 impl Mt32Music {
-    /// What plays the MT-32's music in its place, the first time the
-    /// program started from the prompt sends some. A port of the host may
-    /// well have an MT-32 behind it, so it isn't told.
-    pub fn poll(&mut self, cpu: &mut Cpu) -> Option<&'static str> {
+    /// Look at what programs sent, each frame. Returns a title and a line
+    /// that say what plays the MT-32's music in its place, the first time
+    /// the program started from the prompt sends some. A port of the host
+    /// may well have an MT-32 behind it, so that isn't told.
+    pub fn poll(&mut self, cpu: &mut Cpu) -> Option<(String, &'static str)> {
         let news = cpu.bus.mpu.take_news();
         if cpu.shell_idle() {
             self.told = false;
@@ -178,7 +186,9 @@ impl Mt32Music {
             _ => return None,
         };
         self.told = true;
-        Some(synth)
+        let title = format!("Roland MT-32 music, playing on {}", synth);
+        cpu.bus.log_string(&format!("[MIDI] {}", title));
+        Some((title, "For the original sound, choose MT-32 in the Sound settings"))
     }
 }
 
@@ -203,7 +213,7 @@ fn started_for_mt32(cpu: &mut Cpu) -> bool {
 /// What to tell the player when the module `sound` asks for doesn't play,
 /// so that a game set up for it is silent: the reason is in the log, which
 /// a player of a game that starts by itself doesn't see.
-pub fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
+fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
     let playing = cpu.bus.mpu.synth_name();
     match sound.midisynth {
         MidiSynth::Mt32 if playing != "mt32" => {
@@ -213,6 +223,63 @@ pub fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
             Some("The Sound Canvas can't play: no MIDI music (see Sound in the settings)")
         }
         _ => None,
+    }
+}
+
+/// Whether the ROMs of the module `sound` asks for are there.
+fn module_found(sound: &SoundConfig) -> bool {
+    match sound.midisynth {
+        #[cfg(not(target_arch = "wasm32"))]
+        MidiSynth::Mt32 => {
+            let (roms, lib) = (sound.mt32roms.as_deref(), sound.mt32lib.as_deref());
+            crate::mt32::find(roms, sound.mt32model, lib).is_ok()
+        }
+        MidiSynth::Sc55 => {
+            crate::sc55::rom::find(sound.sc55roms.as_deref(), &sound.sc55model).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Watches for a module that can't play (`silent_module`), for a frontend
+/// to tell the player once. A player who then puts the ROMs in the folder
+/// the settings window names changes no setting, so the module is tried
+/// again as the window closes.
+#[derive(Default)]
+pub struct SilentModule {
+    /// What the player was told, for as long as it holds.
+    told: Option<&'static str>,
+    /// Whether the settings window was open the last time.
+    window: bool,
+}
+
+impl SilentModule {
+    /// Look at the module, each frame: `sound` is what the machine has,
+    /// and `window` whether the settings window is open, which the message
+    /// waits for. Returns what to tell the player.
+    pub fn poll(
+        &mut self,
+        cpu: &mut Cpu,
+        sound: &SoundConfig,
+        window: bool,
+    ) -> Option<&'static str> {
+        let was_open = std::mem::replace(&mut self.window, window);
+        if window {
+            return None;
+        }
+        if was_open && silent_module(cpu, sound).is_some() && module_found(sound) {
+            for warning in start_midi(cpu, sound) {
+                cpu.bus.log_string(&format!("[CONFIG] Warning: {}", warning));
+            }
+            // A program that runs has set the module up already.
+            cpu.bus.mpu.after_load();
+        }
+        let silent = silent_module(cpu, sound);
+        if silent == self.told {
+            return None;
+        }
+        self.told = silent;
+        silent
     }
 }
 
@@ -255,4 +322,91 @@ fn start_host(cpu: &mut Cpu, sound: &SoundConfig) -> Result<String, String> {
 #[cfg(not(all(feature = "hostmidi", not(target_arch = "wasm32"))))]
 fn start_host(_: &mut Cpu, _: &SoundConfig) -> Result<String, String> {
     Err("this build has no MIDI out of the host (the `hostmidi` feature)".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A machine with a program running, as DOS leaves it: its name in
+    /// the memory block before its PSP, and its command line.
+    fn running(name: &str, arguments: &str, root: &std::path::Path) -> Box<Cpu> {
+        let mut cpu = Cpu::new(root.to_path_buf());
+        apply_config(&mut cpu, &SoundConfig::default(), None);
+        cpu.current_psp = 0x2000;
+        crate::mcb::name_program(&mut cpu.bus, 0x2000, name);
+        cpu.set_command_tail(0x2000, arguments);
+        cpu
+    }
+
+    /// The floppy versions of The Secret of Monkey Island send an MT-32
+    /// nothing but notes, so only how it was started tells. It is told
+    /// once, and not with AdLib's music, the CD version or another game.
+    #[test]
+    fn monkey_island_started_for_an_mt32_is_told_once() {
+        let floppy = crate::test_dir::path("mt32-music-floppy");
+        let cd = crate::test_dir::path("mt32-music-cd");
+        std::fs::create_dir_all(&floppy).unwrap();
+        std::fs::create_dir_all(&cd).unwrap();
+        std::fs::write(floppy.join("000.LFL"), b"index").unwrap();
+        let told = |name, arguments, root| {
+            let mut cpu = running(name, arguments, root);
+            let mut music = Mt32Music::default();
+            assert_eq!(music.poll(&mut cpu), None, "{} sent nothing yet", name);
+            [0; 2].map(|_| {
+                cpu.bus.mpu.write_data(0xB0);
+                music.poll(&mut cpu).map(|(title, _)| title)
+            })
+        };
+        let title = "Roland MT-32 music, playing on the Ultrasound patches";
+        let once = [Some(title.to_string()), None];
+        assert_eq!(told("MONKEY.EXE", "r", &floppy), once);
+        assert_eq!(told("MONKEY.EXE", "e R", &floppy), once);
+        assert_eq!(told("MONKEY.EXE", "a", &floppy), [None, None]);
+        assert_eq!(told("MONKEY.EXE", "r", &cd), [None, None]);
+        assert_eq!(told("OTHER.EXE", "r", &floppy), [None, None]);
+    }
+
+    /// A game that starts from the window's launch choices starts after
+    /// the window was open: the message waits for it to close, comes once,
+    /// and comes again only after another synthesizer. The library isn't
+    /// there on any computer, whether it has munt and ROMs or not.
+    #[test]
+    fn a_silent_module_is_told_once_the_window_is_closed() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let silent = SoundConfig {
+            midisynth: MidiSynth::Mt32,
+            mt32lib: Some(std::path::PathBuf::from("no-such-munt")),
+            ..SoundConfig::default()
+        };
+        let other = SoundConfig {
+            midisynth: MidiSynth::None,
+            ..SoundConfig::default()
+        };
+        let mut watch = SilentModule::default();
+        assert_eq!(
+            watch.poll(&mut cpu, &silent, true),
+            None,
+            "the window is open"
+        );
+        let told = watch.poll(&mut cpu, &silent, false);
+        assert!(
+            told.is_some_and(|text| text.contains("MT-32")),
+            "{:?}",
+            told
+        );
+        assert_eq!(watch.poll(&mut cpu, &silent, false), None, "told already");
+        assert_eq!(watch.poll(&mut cpu, &silent, true), None);
+        assert_eq!(
+            watch.poll(&mut cpu, &silent, false),
+            None,
+            "told before the window opened"
+        );
+        assert_eq!(watch.poll(&mut cpu, &other, false), None);
+        assert_eq!(
+            watch.poll(&mut cpu, &silent, false),
+            told,
+            "asked for again"
+        );
+    }
 }

@@ -563,13 +563,17 @@ notices that, once each time the game starts.
 The MT-32's ROMs don't come with Rust-DOS: a control ROM (64 or 128 KB)
 and a PCM ROM (512 KB, or 1 MB for the CM-32L) of the same model. Unpack
 them into one of these folders, which you may have to make. The files'
-names don't matter:
+names don't matter, but zip archives and subfolders aren't searched:
 
 - Windows: `%APPDATA%\rust-dos\mt32-roms`
 - Linux: `~/.config/rust-dos/mt32-roms`
+- Linux, the Flatpak: `mt32-roms` in
+  `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos`
 - macOS: `~/Library/Application Support/rust-dos/mt32-roms`
 - in [portable mode](CONFIGURATION.md#portable-mode): `mt32-roms` in the
   portable data folder
+- with a `rust-dos.conf` beside the Rust-DOS program: `mt32-roms` beside
+  it too
 
 Or pick any folder at *MT-32 ROMs* on the settings window's Sound page.
 That row shows `(MT-32)` or `(CM-32L)` once the ROMs are found, and

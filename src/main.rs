@@ -623,8 +623,9 @@ fn main() -> Result<ExitCode, String> {
     // save is being written, which the message stays up for.
     let mut slot_job: Option<SlotJob> = None;
     let mut slot_writing = false;
-    // What the player was told of a MIDI module that can't play.
-    let mut silent_told = None;
+    // Tells the player of a MIDI module that can't play, and of music for
+    // an MT-32 on something else.
+    let mut silent_module = rust_dos::sound::SilentModule::default();
     let mut mt32_music = rust_dos::sound::Mt32Music::default();
     macro_rules! capture_mouse {
         ($on:expr) => {{
@@ -2938,26 +2939,16 @@ fn main() -> Result<ExitCode, String> {
         }
 
         // A module whose ROMs are missing leaves the game silent: say so
-        // once, at the start or when a profile or CONFIG -SET asks for it.
-        // The settings window has its own line for it.
-        let silent = rust_dos::sound::silent_module(&cpu, &machine.sound);
-        if silent != silent_told {
-            silent_told = silent;
-            if let Some(message) = silent.filter(|_| !ui.is_open()) {
-                osd.show_next(message);
-            }
+        // once, at the start or when a profile or CONFIG -SET asks for it,
+        // after what they had to say themselves, which may be an error.
+        if let Some(message) = silent_module.poll(&mut cpu, &machine.sound, ui.is_open()) {
+            osd.show_after(message);
         }
 
         // Music for an MT-32 on another synthesizer: only a hint, as it
         // may be what the player wants.
-        if let Some(synth) = mt32_music.poll(&mut cpu) {
-            let title = format!("Roland MT-32 music, playing on {}", synth);
-            cpu.bus.log_string(&format!("[MIDI] {}", title));
-            osd.notify_for(
-                title,
-                "For the original sound, choose MT-32 in the Sound settings",
-                std::time::Duration::from_secs(5),
-            );
+        if let Some((title, detail)) = mt32_music.poll(&mut cpu) {
+            osd.notify_for(title, detail, std::time::Duration::from_secs(5));
         }
 
         // Update Audio
