@@ -2798,9 +2798,10 @@ linear address in one process (`lin:0040212B@FFFEE7A7`); see
   second) stays near 1, `frame.fps` is the frames the program draws a second
   (the top-level `fps` counts the window's frames; a frame is a retrace
   after which the picture changed: the program's own drawing, a page flip, a
-  3dfx buffer swap, a blit or flip of DirectDraw's primary surface, or GDI's
-  drawing that changed pixels on the screen, so a repaint of the same pixels
-  counts as none), and `cpu_use` is the percent of the wall time the
+  blit to DirectDraw's primary surface, or GDI's drawing that changed pixels
+  on the screen, so a repaint of the same pixels counts as none; each 3dfx
+  buffer swap is one too, and on a Banshee, Voodoo3 or ToadForce each flip of
+  DirectDraw's primary surface, also when two come before one retrace), and `cpu_use` is the percent of the wall time the
   emulator's main thread works (running the machine and drawing the
   picture), so 100 minus it is that thread's time to spare, on one host
   core. `audio_driver` is what played the sound during the run. Its
