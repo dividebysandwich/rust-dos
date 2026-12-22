@@ -1491,10 +1491,10 @@ fn seg_field(seg: Seg, field: usize) -> i32 {
 enum Slow {
     /// A memory operand the inline checks didn't take: from `at`, through
     /// `jit_memref`; from `dev`, an operand that isn't plain RAM, with its
-    /// physical address in `addr` (`Thunk::Dev`), or with its linear
-    /// address in EAX for one of the TLB's `thunk`s: if it is within one
-    /// page (one the TLB holds), its handle is that address with
-    /// `DEV_BIT`, else it takes `jit_memref` too.
+    /// address in `addr`: the physical one for `Thunk::Dev`, the linear
+    /// one for the TLB's `thunk`s. If it is within one page (one the TLB
+    /// holds), its handle is its physical address with `DEV_BIT`, else it
+    /// takes `jit_memref` too.
     MemRef { at: DynamicLabel, dev: DynamicLabel, back: DynamicLabel, t: T, desc: u32, fail: DynamicLabel, addr: u8, thunk: Thunk },
     Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8 },
     /// Where a memory reference's slow paths come back to before a load or
