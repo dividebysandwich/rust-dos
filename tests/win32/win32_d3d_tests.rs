@@ -7588,6 +7588,75 @@ fn a_retained_material_gives_a_group_a_highlight() {
     assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0], "{seen:X?}");
 }
 
+// A group that is out of the view isn't lit or sent, which a program must
+// not notice: the device has its states and counts its vertices, and with
+// clipping off, a group past the far plane is drawn.
+#[test]
+fn a_retained_group_out_of_the_view_leaves_its_states() {
+    const MATERIAL: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa10;
+    const COUNTS: u32 = 0xa40;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    const WRAPU: u32 = 5;
+    const SPECULARENABLE: u32 = 29;
+    const CLIPPING: u32 = 136;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // The square at `z`, with sides of twice `half`.
+        let move_to = |a: &mut CodeAssembler, c: &mut Calls, z: f32, half: f32| {
+            for (i, (x, y)) in [(-1., 1.), (1., 1.), (1., -1.), (-1., -1.)].iter().enumerate() {
+                for (k, v) in [x * half, y * half, z].into_iter().enumerate() {
+                    let at = RM_VERTICES + 36 * i as u32 + 4 * k as u32;
+                    a.mov(dword_ptr(l.at(at)), v.to_bits())?;
+                }
+            }
+            let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
+            c.com(a, l, RM_MESH, 15, &args)
+        };
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        // Behind the camera, with a material and wrapping.
+        c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(1)])?;
+        move_to(a, c, -10.0, 1.0)?;
+        for at in [COUNTS, COUNTS + 24] {
+            a.mov(dword_ptr(l.at(at)), 24)?;
+        }
+        c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS + 24)])?;
+        for (i, state) in [WRAPU, SPECULARENABLE].into_iter().enumerate() {
+            let args = [Arg::I(state), Arg::At(STATES + 4 * i as u32)];
+            c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+        }
+        // Past the far plane, which is at 100, then without clipping.
+        move_to(a, c, 200.0, 32.0)?;
+        retained_look(a, l, c, SEEN + 8)?;
+        let args = [Arg::I(CLIPPING), Arg::I(0)];
+        c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        retained_look(a, l, c, SEEN + 12)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_out_of_view", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let states = [0, 4].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [1, 1], "wrapping and highlights");
+    let counted = |at: u32| peek(&cpu, base + COUNTS + at);
+    assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
+    assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
+    assert_ne!(seen[0], 0);
+    assert_ne!(seen[3], 0, "without clipping");
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-objects/objects-win98se.txt,
 // "textured, no material": a texel of the palette color (128, 64, 0) under
 // four fifths of white, which is 102, 51 and 0. The Voodoo3 cuts that to
