@@ -2328,12 +2328,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn gpu_reads_of_a_buffer_leave_the_depth_buffer_its_memory() {
+    fn gpu_reads_of_a_buffer_over_the_depth_buffer_turn_it_hot() {
         // A window's buffer of 64 rows on a desktop of 128, with the
-        // depth buffer right after them, both cleared by the GPU: the
-        // rows the desktop has below the window's are the depth buffer's,
-        // and a read back of the whole colour buffer (`MANY_READS`)
-        // leaves them alone.
+        // depth buffer right after them, both cleared by the GPU: as the
+        // recording sees them, the two share memory. The first read hands
+        // the drawing to software, which keeps them apart.
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         v.banshee.as_mut().unwrap().crtc[0x12] = 127;
@@ -2342,15 +2341,11 @@ pub(crate) mod tests {
         reg3d(&mut v, AUX_BUFFER_ADDR, A + 64 * 1280);
         reg3d(&mut v, COL_BUFFER_ADDR, A);
         reg3d(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 10);
-        reg3d(&mut v, FASTFILL_CMD, 0);
-        assert_eq!(gpu_only(&v), 1);
-        log.borrow_mut().clear();
-        for y in 0..5 {
-            v.banshee_linear_load(A + y * 1280, 2);
+        for _ in 0..3 {
+            reg3d(&mut v, FASTFILL_CMD, 0);
+            v.banshee_linear_load(A, 2);
+            assert_eq!(gpu_only(&v), 1, "the first alone");
         }
-        let key = Some(A / 2);
-        let expected = ["0..1", "1..2", "2..64"].map(|rows| format!("read {key:?} {rows}"));
-        assert_eq!(reads(&log), expected);
     }
 
     #[test]

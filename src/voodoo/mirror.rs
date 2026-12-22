@@ -270,16 +270,23 @@ impl LayoutKey {
         self.colors().chain(aux).map(|b| b.span(self.height))
     }
 
-    /// The bytes of `buffer`'s rows, up to where the next buffer starts:
-    /// the rows are as many as the desktop has, so those of a window's
-    /// smaller buffer can reach into the auxiliary buffer after it. The
-    /// program may have left that at an old address, within a buffer it
-    /// draws into, so what it asks for can lie past these bytes.
-    pub fn own_bytes(&self, buffer: &BufferKey) -> (u32, u32) {
-        let (start, end) = row_bytes(buffer.at / 2, buffer.stride, (0, self.height));
-        let next = self.buffers().map(|(base, ..)| base * 2);
-        let next = next.filter(|&at| at > start).min();
-        (start, next.map_or(end, |at| end.min(at)))
+    /// The bytes of `buffer`'s rows.
+    pub fn bytes(&self, buffer: &BufferKey) -> (u32, u32) {
+        row_bytes(buffer.at / 2, buffer.stride, (0, self.height))
+    }
+
+    /// Whether the auxiliary buffer shares bytes with a colour buffer.
+    /// The rows are as many as the desktop has, so those of a window's
+    /// smaller buffer can reach into the auxiliary buffer after it, and
+    /// the program may have left that at an old address, within a buffer
+    /// it draws into. What such bytes hold can't be told.
+    pub fn aux_overlaps(&self) -> bool {
+        let (first, last) = self.aux.span(self.height);
+        self.aux.is_some()
+            && self
+                .colors()
+                .map(|b| b.span(self.height))
+                .any(|(start, end)| start < last && first < end)
     }
 
     /// The buffers' rows that bytes `start..end` of the frame buffer may

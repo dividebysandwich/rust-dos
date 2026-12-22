@@ -799,6 +799,12 @@ impl Voodoo {
         let Some(key) = self.mirror_layout() else {
             return (asked, true);
         };
+        // Where the depth buffer shares bytes with a colour buffer, what
+        // the GPU has could go into the wrong one (#4964): the first wait
+        // hands the drawing to software, for as long as the program reads.
+        if key.aux_overlaps() {
+            return (asked, true);
+        }
         let gpu = &mut *self.gpu.borrow_mut();
         let waits = &mut gpu.waits;
         let rows = key.rows_in(start, end);
@@ -813,7 +819,7 @@ impl Voodoo {
             }
             return (asked, true);
         };
-        let (at, (first, last)) = (buffer.at, key.own_bytes(buffer));
+        let (at, (first, last)) = (buffer.at, key.bytes(buffer));
         let more = !waits.drawn && waits.buffer == Some(at);
         waits.reads = if more { waits.reads + 1 } else { 1 };
         waits.rows += bottom - top;
@@ -1221,7 +1227,7 @@ impl Voodoo {
         };
         if !gpu.tracker.aux_hot(&key) && gpu.waits.cool() {
             for b in key.colors() {
-                let (start, end) = key.own_bytes(b);
+                let (start, end) = key.bytes(b);
                 gpu.tracker.cool_in(start, end);
             }
         }
