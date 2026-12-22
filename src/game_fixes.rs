@@ -1772,6 +1772,68 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// LEGO Island's film streaming, in LEGO1.DLL. A thread of its own reads
+/// the films from the disc. To take the first read off its list, it locks
+/// the list, looks at the read, unlocks the list and locks it again. When
+/// the list is empty by then, it goes on to its end, which puts the read
+/// it looked at, if it isn't NULL, on the list of those to delete. But
+/// the list is only empty then because the main thread has stopped the
+/// film in between, taken every read off and put them on that list
+/// itself. The read is there twice, the next tick deletes it twice, and
+/// the second time calls through freed memory: a click on a saved
+/// player's name as the registration book has just opened can stop the
+/// game with a page fault.
+///
+/// The fix makes the jump for the empty list, at D144Bh, skip the end's
+/// delete (D1538h to D1549h), as it does when there was no read to look
+/// at.
+///
+/// Offsets are RVAs. For version 1.0, on the CD with files of 8 August
+/// 1997: LEGO1.DLL of 1134080 bytes, SHA-256
+/// f840e37276b11ad86a5f63de57725b58cd356938bdab7109d0e9ef18276f0ab0. The
+/// first check is its version resource, which says 1.0.0.0. The later
+/// version 1.1, with files of 8 September 1997, wasn't at hand and stays
+/// as it is.
+const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
+    checks: &[
+        Bytes {
+            at: 0x10_D478,
+            bytes: &[
+                0xBD, 0x04, 0xEF, 0xFE, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+                0x00, 0x00,
+            ],
+        },
+        // Under the second lock: the list's count is 0, unlock.
+        Bytes {
+            at: 0xD_1439,
+            bytes: &[
+                0x83, 0x78, 0x5C, 0x00, 0x75, 0x11, 0xC7, 0x45, 0xFC, 0xFF, 0xFF, 0xFF, 0xFF, 0xE8,
+                0x11, 0x01, 0x00, 0x00,
+            ],
+        },
+        // The end: is there a read to delete?
+        Bytes {
+            at: 0xD_1538,
+            bytes: &[0x83, 0x7D, 0xEC, 0x00, 0x74, 0x0C],
+        },
+        // What follows the delete.
+        Bytes {
+            at: 0xD_154A,
+            bytes: &[0x6A, 0x00, 0x8B, 0x4D, 0xF0, 0x83, 0xC1, 0x10],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // jmp D1538h becomes jmp D154Ah.
+        Bytes {
+            at: 0xD_144B,
+            bytes: &[0xE9, 0xE8, 0x00, 0x00, 0x00],
+        },
+        &[0xE9, 0xFA, 0x00, 0x00, 0x00],
+    )],
+    data: &[],
+};
+
 /// Ishar 3: The Seven Gates of Infinity's disk-speed benchmark in
 /// `START.EXE` (GOG `1.00 GOG v2`, 110,467 bytes, SHA-256
 /// `640db4e99841b7786c34e611193bca4327881218103667876f3274b3e1d7f393`).
@@ -2104,6 +2166,16 @@ pub const FIXES: &[Fix] = &[
             program: "STRAT.EXE",
             size: 2_009_088,
             code: &STRATOSPHERE_KEY_PRESSES,
+        },
+    },
+    Fix {
+        name: "lego-island-read-twice",
+        game: "LEGO Island",
+        reason: "a click on a saved player as the book opens can stop it with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "LEGO1.DLL",
+            size: 1_134_080,
+            code: &LEGO_ISLAND_READ_TWICE,
         },
     },
     Fix {

@@ -72,3 +72,28 @@ before the first stop, and `emulator.log` names the call.
 | 24000 | the same, talking | `e0f5baf2fcb0e92df41f282ff3f38920` |
 | 25000 | the same, just before the click | `b43a7054655f9b4c4802a31523cd3722` |
 | 28000 | the figure in front after it | `e0637d81c963b99e0bd508802e8af90e` |
+
+## Saved player
+
+`saved-player.plan.json` runs the game twice, one start after the other.
+In the first, the plan skips the films with the space bar, opens the
+registration book and signs in the made-up player BOB. Escape and a
+click on the green brick quit the game, and the space bar and Escape
+skip the credits and the second start's films. In the second start the
+plan opens the book, cuts the speech short with the space bar and clicks
+the saved name as soon as it is there.
+
+```powershell
+rust-dos-lock shared --name lego-player -- python fixtures/run.py fixtures/lego-island/saved-player.plan.json --setup twice-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name player --no-state-cache
+```
+
+It uses the software renderer and 40000 cycles. The installation must
+hold no saved player, which `saved-player.files.json` checks. Without
+the game fix `lego-island-read-twice`, LEGO1.DLL deletes a film's read
+twice and the game ends with a page fault after the last click. With it,
+the book closes and the player is back in the Information Center.
+
+The crash depends on the time of the last click to a few tenths of a
+second, so a change to the game's timing can make the scene miss it. A
+copy of the setup with `game_fixes=false` shows whether the scene still
+gets there.

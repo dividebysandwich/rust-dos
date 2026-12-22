@@ -171,3 +171,41 @@ fn another_version_of_a_dll_is_left_as_it_is() {
         assert!(lines[0].contains("isn't the version"), "{lines:?}");
     }
 }
+
+/// LEGO Island's reading thread, from the second lock of its list on,
+/// with the list empty: whether it still deletes the read it looked at
+/// under the first.
+fn lego_island_deletes_the_read(fixes: bool) -> bool {
+    const NAME: &str = "lego-island-read-twice";
+    let (name, ..) = fix(NAME);
+    // The function's frame: the thread's object at EBP-10h, whose count
+    // of reads at +5Ch is 0, and the read at EBP-14h.
+    let take = |a: &mut CodeAssembler| {
+        a.push(ebp)?;
+        a.mov(ebp, esp)?;
+        a.sub(esp, 0xA0)?;
+        a.lea(eax, dword_ptr(ebp - 0x90))?;
+        a.mov(dword_ptr(eax + 0x5C), 0)?;
+        a.mov(dword_ptr(ebp - 0x10), eax)?;
+        a.mov(dword_ptr(ebp - 0x14), 1)?;
+        a.jmp(u64::from(LIBRARY) + 0xD_1439)
+    };
+    let more: &[(usize, &[u8])] = &[
+        // With a read in the list: hlt.
+        (0xD_1450, &[0xF4]),
+        // The delete: mov eax,1 / leave / ret.
+        (0xD_153E, &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xC9, 0xC3]),
+        // After what follows it: xor eax,eax / leave / ret.
+        (0xD_1552, &[0x31, 0xC0, 0xC9, 0xC3]),
+        // Unlock: ret.
+        (0xD_155C, &[0xC3]),
+    ];
+    let test = format!("lego_island_read_twice_{fixes}");
+    run(&test, name, library(NAME, take, more), fixes).0 == 1
+}
+
+#[test]
+fn lego_island_s_reader_leaves_a_read_it_no_longer_has() {
+    assert!(lego_island_deletes_the_read(false));
+    assert!(!lego_island_deletes_the_read(true));
+}
