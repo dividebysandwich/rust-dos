@@ -4281,6 +4281,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::Done(0)
         }
         (MODELESS, 0) => {
+            // Tells step 1 that the flag was set: in a state that an older
+            // build saved it wasn't.
+            t.set(5, 1);
             let flags = get(cpu, obj.wrapping_add(40));
             put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
             put(cpu, obj.wrapping_add(48), u32::MAX);
@@ -4292,7 +4295,11 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         // OnInitDialog has ended the dialog (fixtures/probe-mfc42-exchange).
-        (MODELESS, 1) if value != 0 && get(cpu, obj.wrapping_add(40)) & CONTINUE_MODAL == 0 => {
+        (MODELESS, 1)
+            if value != 0
+                && t.var(5) != 0
+                && get(cpu, obj.wrapping_add(40)) & CONTINUE_MODAL == 0 =>
+        {
             Next::call(user32::address_of(cpu, "DestroyWindow"), &[value], 2)
         }
         (MODELESS, 1) => Next::Done(u32::from(value != 0)),
@@ -4338,12 +4345,13 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
             let flags = get(cpu, obj.wrapping_add(40));
-            if flags & CONTINUE_MODAL != 0 {
+            let window = hwnd(cpu, obj);
+            // Create's dialog has no loop (fixtures/probe-mfc42-exchange).
+            if flags & CONTINUE_MODAL != 0 && modal_dialog(cpu, window).is_some() {
                 put(cpu, obj.wrapping_add(40), flags | MODAL_LOOP);
             }
             // An unpositioned top-level dialog is centered after its
             // InitDialog override, before the first queued command.
-            let window = hwnd(cpu, obj);
             let area = user32::sysparams::work_area(cpu);
             let Some(w) = user32::user(cpu).window(window) else {
                 return Next::Done(value);

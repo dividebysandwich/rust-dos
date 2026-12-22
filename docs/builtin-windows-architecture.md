@@ -569,12 +569,11 @@ against that DLL's results in `undname_vc6.txt`).
   control the focus and leaves DoDataExchange, as CDataExchange::Fail
   does without the box. UpdateData then returns FALSE, and a dialog whose
   first exchange fails closes with -1, or Create returns FALSE
-  (`mfc42/exchange.rs`). The
-  application destroys its CDialog only after DoModal returns. Destroying
-  a still-attached dialog, validation across guest exception handlers and
-  allocation failure through CMemoryException are unsupported. Dialog
-  templates and strings that the application lacks come from the
-  registered extension libraries.
+  (`mfc42/exchange.rs`). The application destroys its CDialog only after
+  DoModal returns. Destroying a still-attached dialog, validation across
+  guest exception handlers and allocation failure through
+  CMemoryException are unsupported. Dialog templates and strings that the
+  application lacks come from the registered extension libraries.
 
   CImageList and CListCtrl use COMCTL32's image lists and list view
   (`mfc42/lists.rs`). At WM_NCDESTROY, CListCtrl takes away the image

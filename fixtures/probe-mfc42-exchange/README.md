@@ -36,8 +36,9 @@ Windows 98 SE in 86Box. They differ in the version line only.
   Spaces and tabs may surround the number, and line ends may come before
   it. A zero is taken only when a "0" is the first character after spaces
   and tabs, so "-0", "+0" and a zero after a line end are refused. So are
-  an empty text and anything after the number. A number that is too large becomes the largest or the
-  smallest int. A refused text leaves the variable alone.
+  an empty text and anything after the number. A number that is too large
+  becomes the largest or the smallest int. A refused text leaves the
+  variable alone.
 - **Loading** sets the control's text only when it differs, in case too,
   so an equal text leaves the selection and sends no EN_CHANGE.
 - Both keep the control in the CDataExchange (offset 8) and mark it as an

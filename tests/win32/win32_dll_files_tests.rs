@@ -3818,6 +3818,42 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
             a.call(eax)?;
             a.cmp(eax, 73)?;
             a.jne(failed)?;
+
+            // Create destroys a dialog that its OnInitDialog ends, and
+            // returns FALSE. One that stays has the flag 10h and -1 as its
+            // result (fixtures/probe-mfc42-exchange).
+            resolve(a, 2645)?;
+            a.mov(dword_ptr(esi + 308), eax)?;
+            for (ends, flags, result) in [(true, 0, 7), (false, 0x10, -1)] {
+                let mut ready = a.create_label();
+                a.call(ready)?;
+                if ends {
+                    a.push(7)?;
+                    a.call(dword_ptr(ecx + 308))?;
+                }
+                a.mov(eax, 1)?;
+                a.ret()?;
+                a.set_label(&mut ready)?;
+                a.mov(eax, dword_ptr(esi))?;
+                a.pop(dword_ptr(eax + 49 * 4))?;
+                resolve(a, 2086)?;
+                a.push(0)?;
+                a.push(30102)?;
+                a.mov(ecx, esi)?;
+                a.call(eax)?;
+                a.cmp(eax, i32::from(!ends))?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 40), flags)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 48), result)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 32), 0)?;
+                if ends {
+                    a.jne(failed)?;
+                } else {
+                    a.je(failed)?;
+                }
+            }
             resolve(a, 641)?;
             a.mov(ecx, esi)?;
             a.call(eax)?;
