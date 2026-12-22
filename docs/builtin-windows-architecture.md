@@ -241,8 +241,8 @@ links. The viewport interfaces share one reference count and one
 application value. See `fixtures/probe-d3drm-device` and
 `fixtures/probe-d3drm-viewport`.
 
-A mesh or a texture is a block of interfaces in guest memory. Its
-reference count, groups, vertices and callbacks are host state
+A mesh, a texture or a material is a block of interfaces in guest
+memory. Its reference count, groups, vertices and callbacks are host state
 (`d3drm/visual.rs`). When its last reference goes, a task runs the
 program's destroy callbacks before the block is freed. A viewport's
 Render (`d3drm/render.rs`) lights the vertices itself and draws the
@@ -250,9 +250,14 @@ groups through the program's immediate-mode device, whose transforms,
 viewport and texture it puts back, which is rust-dos's choice. The render
 states stay as the probe's log has them. A texture's pixels go into a
 DirectDraw surface when it is first drawn, after Changed, and when the
-texture quality starts or stops to want mipmaps. Fog, materials, Pick and
-update callbacks still report missing calls. See
-`fixtures/probe-d3drm-meshes` and `fixtures/probe-d3drm-render`.
+texture quality starts or stops to want mipmaps. They come from the
+program's image, or from the surface that the texture was made from and
+holds references of. A material's highlight goes into the vertices'
+specular color (`d3drm/material.rs` has the object). Pick
+(`d3drm/pick.rs`) looks for the point in the scene itself and draws
+nothing. Fog and update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
+`fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
@@ -569,13 +574,19 @@ against that DLL's results in `undname_vc6.txt`).
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
-  A direct call to CDataExchange::Fail from DoDataExchange without a
-  prepared control rejects the edit without closing the dialog. The
-  application destroys its CDialog only after DoModal returns. Destroying
-  a still-attached dialog, restoring focus to a prepared edit, validation
-  across guest exception handlers and allocation failure through
+  A value that DDX_Text or a DDV check refuses shows a box, gives its
+  control the focus and leaves DoDataExchange, as CDataExchange::Fail
+  does without the box. UpdateData then returns FALSE, and a dialog whose
+  first exchange fails closes with -1, or Create returns FALSE
+  (`mfc42/exchange.rs`). The application destroys its CDialog only after
+  DoModal returns. Destroying a still-attached dialog, validation across
+  guest exception handlers and allocation failure through
   CMemoryException are unsupported. Dialog templates and strings that the
   application lacks come from the registered extension libraries.
+
+  CImageList and CListCtrl use COMCTL32's image lists and list view
+  (`mfc42/lists.rs`). At WM_NCDESTROY, CListCtrl takes away the image
+  lists that CImageList objects have, before the control destroys its own.
 
   When InitInstance succeeds, Run invokes the application's idle and
   message handlers until PumpMessage sees WM_QUIT. The application and
@@ -683,7 +694,10 @@ All output goes through the emulated video hardware (`screen.rs`):
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
   with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. The System font's 16-pixel size, VGASYS.FON's, is
+  wide as its glyph there. Its sizes over 8 points are drawn from the
+  outlines of the bundled Liberation Sans, one bit a pixel, with columns
+  beside the stems dropped or doubled where Windows' width differs
+  (`gdi32/sans.rs`). The System font's 16-pixel size, VGASYS.FON's, is
   drawn with the glyphs of Wine's System font (`gdi32/system16.rs`, from
   `tools/gen_system_glyphs.py`), which has VGASYS.FON's widths. The
   characters code page 437 lacks (Central European, Cyrillic, Greek, Turkish

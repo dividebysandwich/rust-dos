@@ -118,7 +118,7 @@ impl DebugHub {
                 "until_wait": self.wait_stop.as_ref().map(|s| s.label().to_string()),
             })),
             // What `cycles=auto` goes by, counted since start: emulated
-            // time, the frames the program drew (at most one a retrace),
+            // time, the frames the program drew (`Bus::frames_drawn`),
             // its bursts of writes to video memory the size of a frame,
             // the smaller ones that reach across the screen (copies of
             // what changed) and of those the ones that redraw one window,

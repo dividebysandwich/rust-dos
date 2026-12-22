@@ -626,7 +626,11 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if looping != 0 && slot(cpu, obj, END_MODAL_LOOP) != 0 {
                 return member(cpu, obj, END_MODAL_LOOP, &[t.var(2)], 1);
             }
-            finish_modal(cpu, obj, t.var(2));
+            // Without either flag the result stays
+            // (fixtures/probe-mfc42-exchange).
+            if looping != 0 {
+                finish_modal(cpu, obj, t.var(2));
+            }
             close_dialog(cpu, t)
         }
         (END_DIALOG, 1) => close_dialog(cpu, t),
@@ -682,8 +686,16 @@ fn give_back(cpu: &mut Cpu, obj: u32, window: u32) {
 fn close_dialog(cpu: &mut Cpu, t: &Task) -> Next {
     let window = hwnd(cpu, t.var(1));
     set_last_error(cpu, 0);
+    // DoModal answers m_nModalResult. EndDialog sets it while the dialog's
+    // loop runs or is to come, and EndModalLoop always
+    // (fixtures/probe-mfc42-window-slots).
+    let result = if is_modal(cpu, t.var(1)) {
+        get(cpu, t.var(1).wrapping_add(48))
+    } else {
+        t.var(2)
+    };
     let target = user32::address_of(cpu, "EndDialog");
-    Next::call(target, &[window, t.var(2)], 2)
+    Next::call(target, &[window, result], 2)
 }
 
 /// CWnd::OnParentNotify(message, child).

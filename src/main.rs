@@ -490,6 +490,9 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    if det.is_none() {
+        pacer.show_each_frame();
+    }
     // `--unpaced` (which needs `--deterministic`): a tick of emulated time
     // a host frame, as fast as the host goes.
     if args.unpaced {
@@ -3024,6 +3027,10 @@ fn main() -> Result<ExitCode, String> {
             Zone::FrameCompose
         });
         display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer());
+        // What the GPU was given of the program's drawing since the last
+        // frame comes with the time that the machine ran, not with the
+        // picture.
+        let mut cards_drew = cpu.bus.host_frames.lap(Phase::Video);
         // A ToadForce's picture from the OpenGL renderer's own copy of
         // the surface shown, with nothing read back, unless something
         // looks at the frame in memory: screenshots, recordings,
@@ -3038,8 +3045,10 @@ fn main() -> Result<ExitCode, String> {
             || settings.monochrome.phosphor().is_some();
         let toadforce_gl = display.show_toadforce(&mut cpu.bus, !toadforce_memory);
         cpu.bus.sync_display();
+        cpu.bus.host_frames.lap(Phase::Video);
         let voodoo_gl =
             display.run_voodoo(&mut cpu.bus, settings.voodoo_renderer(), &settings.voodoo);
+        cards_drew += cpu.bus.host_frames.lap(Phase::Video);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut cpu.bus.voodoo
@@ -3416,6 +3425,11 @@ fn main() -> Result<ExitCode, String> {
         cpu.bus.host_frames.lap(Phase::Present);
         profile::set_host(Zone::Frontend);
         let overhead = frame_start.elapsed().saturating_sub(exec_time + waited);
+        pacer.frame_took(
+            &cpu.bus.clock,
+            exec_time + cards_drew,
+            overhead.saturating_sub(cards_drew),
+        );
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);
         }

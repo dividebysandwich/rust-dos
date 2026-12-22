@@ -60,7 +60,8 @@ Light:
   are across the cone, 0.4 and 0.5 for a new light. Its range is 256 and
   its attenuations are 1, 0 and 0. A penumbra smaller than the umbra
   takes the umbra along.
-- Lights add up to 1 at most, before the group's color multiplies them.
+- Ambient lights add up to 1 at most, before the group's color multiplies
+  them. Others go past it (`fixtures/probe-d3drm-objects`).
   Three quarters of white give 192 at least. The cosine of 10 degrees
   gives 251 at most, so a product is rounded to the nearest, and a
   light's color isn't.
@@ -96,10 +97,10 @@ Color and texture:
   pixels wide.
 - Texture qualities 1, 3 and 5 filter between pixels when they magnify,
   0, 2 and 4 don't.
-- A texture among a frame's visuals is a rectangle that doesn't turn with
-  the frame, 1 by 1 in the scene or as SetDecalSize says. The pixel of
-  SetDecalOrigin is at the frame's place, the top left one at first.
-  Without SetDecalScale it is smaller than 70 pixels.
+- A texture among a frame's visuals is a rectangle, 1 by 1 in the scene or
+  as SetDecalSize says. The pixel of SetDecalOrigin is at the frame's
+  place, the top left one at first. Without SetDecalScale it reaches less
+  than 70 pixels from that pixel.
 - Frame3's GetTexture gives the texture's third interface.
 
 Shape:
@@ -113,7 +114,8 @@ itself as the reference gives 0x88760316. GetName of a mesh without a name
 gives an empty string and the size 0, and 0x80070057 without a size.
 
 AddUpdateCallback's function runs in Update with rectangles of what was
-drawn. Pick lists the near square first.
+drawn. Pick lists the near square first. `fixtures/probe-d3drm-objects`
+has more on Pick and on materials.
 
 The logs don't settle these, and rust-dos made a choice: wireframe and
 points, texture qualities that shrink a picture, whether Changed with only
@@ -121,8 +123,8 @@ the palette counts for a later change of the quality, whether textures
 share a palette by their image or by something wider, the steps of a
 light's color between quarters, whether a larger umbra takes the penumbra
 along, and whether a light ends at its range. For a decal they don't tell
-how large it is without SetDecalScale, whether it turns with the camera,
-what light does to it, and which render states it leaves.
+how large it is without SetDecalScale, whether it turns with its frame or
+with the camera, what light does to it, and which render states it leaves.
 
-rust-dos doesn't have Pick, fog, group materials, update callbacks and
-the background image in Clear yet.
+rust-dos doesn't have fog, update callbacks and the background image in
+Clear yet.

@@ -2019,11 +2019,16 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         EM_GETLINE => return Some(get_line(cpu, &c, wp as i32, lp)),
         EM_LIMITTEXT => {
-            let mut limit = if wp == 0 { u32::MAX } else { wp };
-            if !c.e.ml() {
-                limit = limit.min(0x7FFF_FFFE);
-            }
-            c.e.limit = limit;
+            // Windows 98's edit controls take the low 16 bits, and a rich
+            // edit all of them (fixtures/probe-mfc42-exchange).
+            let (asked, most) = if c.e.flags & EF_RICH != 0 {
+                (wp, 0x1_0000)
+            } else if c.e.ml() {
+                (wp & 0xFFFF, 0xFFFF)
+            } else {
+                ((wp & 0xFFFF).min(0x7FFE), 0x7FFE)
+            };
+            c.e.limit = if asked == 0 { most } else { asked };
             0
         }
         EM_CANUNDO => return Some(c.e.can_undo() as u32),
@@ -3110,6 +3115,14 @@ pub fn selects_all(cpu: &mut Cpu, hwnd: u32) -> bool {
         let e = &w.control.edit;
         let (s, t) = order(e.sel_start, e.sel_end);
         s == 0 && t as usize >= e.len()
+    })
+}
+
+/// Where the selection of the edit `hwnd` ends.
+pub fn selection_end(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    user(cpu).window(hwnd).map_or(0, |w| {
+        let e = &w.control.edit;
+        order(e.sel_start, e.sel_end).1
     })
 }
 
