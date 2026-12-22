@@ -13,37 +13,35 @@ machine code as a build without the profiler (see [Cost](#cost)).
 
 ## OpenGL first
 
-Profile, optimize and time a 3D program with the OpenGL renderer on the
-host's GPU, unless the user or the issue asks for another one. OpenGL is
-what `renderer=auto` picks wherever the host has it, so it is what
-players run. The software renderer's profile says nothing about the cost
-of OpenGL's drawing, and work on it comes second.
+Profile, optimize and time a program that uses a 3dfx card or the
+ToadForce with the OpenGL renderer on the host's GPU, unless the change
+is about the software renderer or the user asks for it. OpenGL is what
+`renderer=auto` picks wherever the window has it, so it is what players
+run. The software renderer's profile says nothing about the cost of
+OpenGL's drawing. The other cards, such as the S3 ViRGE, are always
+drawn on the CPU.
 
-- Leave `SDL_VIDEO_DRIVER` unset and pass `--hidden`, or open a window.
-  With the dummy video driver, and for the Voodoo cards with
-  `--deterministic`, the software renderer draws. The ToadForce draws
-  with OpenGL in a deterministic run only with
-  `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`.
-- Before you read a profile, check that `renderer` for the card under
-  `video` in `/api/status` says OpenGL (`voodoo_renderer` in `/api/stats`
-  says `opengl`), and that the log's `[DISPLAY]` line names the GPU and
-  not a software OpenGL.
-- Accept that the runs deviate. Don't go back to the software renderer
-  because it repeats exactly. Fix `cycles`, send the input at the same
-  points of the program, profile each build several times, and compare
-  the cost per frame, draw or triangle. A difference counts once it is
-  larger than the one between two runs of the same build.
-- The profile samples the emulation thread. Time the GPU or the driver's
-  own threads take shows there only as waiting, so look at the renderer's
-  counts under `video` in `/api/status` too: draws, batches, uploads and
-  read-backs.
-- Profile the scenes that are heavy in play, such as a fight with enemies
-  around, and use a quiet scene of the same program as the control.
-
-Software comes first where the change or the report is about it, or where
-the host has no OpenGL that the renderer can use. Comparing what two
-builds draw keeps its own rules: see "Deterministic comparisons" in
-[comparing-builds.md](comparing-builds.md).
+- Pass `--hidden --mute` and leave `SDL_VIDEO_DRIVER` unset, or open a
+  window. SDL's dummy video driver has no OpenGL.
+- Pass `--deterministic` with a fixed `--cycles`, so that main and a
+  branch replay the same scene, a fight included, with the same
+  instructions and triangles ("OpenGL in a deterministic run" in
+  [comparing-builds.md](comparing-builds.md)).
+- Before you read a profile, check that OpenGL draws: `renderer` under
+  `video.voodoo` in `/api/status` is `opengl`, or under
+  `video.toadforce` it is `OpenGL`. The log's `[DISPLAY]` line names the
+  GPU. If it names a software OpenGL, the profile doesn't count.
+- The profile samples the emulation thread, so the time the GPU and the
+  driver's own threads take shows only as waiting. Look at the
+  renderer's counts too. For a 3dfx card they are in `video.voodoo`,
+  such as `triangles` and `gpu_read_backs`. For the ToadForce they are
+  in `video.toadforce.host`, such as `read_backs`, `declined_draws` and
+  `counts`.
+- Leave out of the profiled window what asks for a picture, such as a
+  screenshot: with OpenGL it is read back from the GPU.
+- Profile the scenes that are heavy in play, such as a fight with
+  enemies around, and use a quiet scene of the same program as the
+  control.
 
 ## Starting a profile
 
