@@ -41,10 +41,11 @@ pub const EXIT_WATCHED: u32 = 11;
 /// it.
 pub const EXIT_AFTER: u32 = 12;
 /// The instruction starts in the page's last 15 bytes, and with paging the
-/// TLB doesn't hold the next page, which the interpreter's fetch looks up
-/// (and may walk the page tables for), or one that runs on into that page
-/// finds it mapped elsewhere or its bytes there written to: the
-/// instruction didn't run (see `BlockData::in_tail`, `BlockData::crosses`).
+/// TLB doesn't hold its page or the next one, which the interpreter's
+/// fetch looks up (and may walk the page tables for), or has its page
+/// elsewhere now, or an instruction that runs on into the next page finds
+/// that mapped elsewhere or its bytes there written to: the instruction
+/// didn't run (see `BlockData::in_tail`, `BlockData::crosses`).
 pub const EXIT_NEXT_PAGE: u32 = 13;
 /// Done, EIP set, but the block loaded a segment register that is no
 /// longer flat or plain as the blocks it links to were translated for

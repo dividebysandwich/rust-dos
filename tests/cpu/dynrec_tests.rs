@@ -5076,6 +5076,55 @@ fn code_in_its_pages_tail_looks_its_own_page_up_as_the_fetch_would() {
     assert_eq!(b.cpu.ecx(), 0);
 }
 
+/// A block changes its own page's table entry, without a flush, and has the
+/// TLB lose the page and get it again: the new one, whose code decrements
+/// where the old one's increments. The interpreter goes on with the old
+/// page's code up to the last 15 bytes, and looks the page up there.
+#[test]
+fn code_in_its_pages_tail_follows_the_pages_remapping() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x32000);
+        rig.load(0x32000, &asm32(0x32000, |a| {
+            a.mov(ecx, 60u32)?;
+            a.xor(edx, edx)?;
+            a.add(ebx, dword_ptr(0x31000))?;
+            a.jmp(0x30FC0u64)
+        }));
+        for (page, down) in [(0x30000, false), (0x50000, true)] {
+            let code = asm32(0x30FC0, |a| {
+                a.mov(dword_ptr(0x81000 + 4 * 0x30), 0x50003u32)?;
+                a.add(ebx, dword_ptr(0x43_0000))?;
+                a.add(ebx, dword_ptr(0x30100))?;
+                for _ in 0x30FD6..0x30FF9 {
+                    if down { a.dec(edx)? } else { a.inc(edx)? }
+                }
+                a.jmp(0x32800u64)
+            });
+            assert_eq!(code.len(), 0x3E);
+            rig.load(page + 0xFC0, &code);
+        }
+        rig.load(0x32800, &asm32(0x32800, |a| {
+            // The old page again, and a loop where batches end.
+            a.mov(dword_ptr(0x81000 + 4 * 0x30), 0x30003u32)?;
+            a.mov(eax, cr3)?;
+            a.mov(cr3, eax)?;
+            a.mov(esi, 700u32)?;
+            let mut wait = a.create_label();
+            a.set_label(&mut wait)?;
+            a.add(edi, esi)?;
+            a.dec(esi)?;
+            a.jnz(wait)?;
+            a.add(ebx, dword_ptr(0x31000))?;
+            a.dec(ecx)?;
+            a.jnz(0x30FC0u64)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    // 27 up to 30FF0h, and 8 down after it.
+    assert_eq!(b.cpu.edx(), 60 * (27 - 8));
+}
+
 #[test]
 fn links_to_another_page_follow_its_remapping() {
     assert_eq!(remapped_callee(true), 50 + 5000);

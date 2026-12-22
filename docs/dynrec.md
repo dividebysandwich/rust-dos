@@ -68,8 +68,8 @@ the instruction's page up again, and the next page in case it runs on
 into it, which with paging may walk the page tables (setting their
 Accessed bits and filling the TLB). With paging on, the code leaves the
 block before such an instruction (`EXIT_NEXT_PAGE`) unless the TLB holds
-both pages, where the lookups change nothing, and the interpreter runs
-it. Code at the end of a page then runs in blocks and their links rather
+both pages, and its own where the block's bytes were read from. The
+lookups change nothing then. Otherwise the interpreter runs it. Code at the end of a page then runs in blocks and their links rather
 than in the interpreter, where DOS extenders map a program's pages apart
 from each other in physical memory, as through VCPI, and a function that
 returns to a place in the tail returns through a link. Blocks aren't
@@ -710,7 +710,8 @@ takes more care:
 
 - **Within the block's page.** The link is taken as it is. The page's
   translation, CS, CPL and A20 only change through instructions that end
-  a block without a link, so the next block is where it was.
+  a block without a link, so the next block is where it was. (One that
+  starts in the page's last 15 bytes checks that by itself, above.)
 - **To another page, and returns.** The link keeps a `Guard`: the CS base,
   the A20 gate and paging when it was made, with paging the target page's
   physical page in the TLB, and for a return its target EIP. The code

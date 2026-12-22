@@ -855,7 +855,13 @@ enum Slow {
     /// made, `jit_fetch` looks the page up and the guard checks again from
     /// `back`, or a return within the page the code runs in goes on from
     /// `go`, else the link's `stub`. X1 is the block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, go: DynamicLabel, stub: DynamicLabel, slot: usize },
+    Fetch {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        go: DynamicLabel,
+        stub: DynamicLabel,
+        slot: usize,
+    },
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.

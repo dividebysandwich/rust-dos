@@ -1538,7 +1538,13 @@ enum Slow {
     /// made, `jit_fetch` looks the page up and the guard checks again from
     /// `back`, or a return within the page the code runs in goes on from
     /// `go`, else the link's `stub`. RDX is the block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, go: DynamicLabel, stub: DynamicLabel, slot: usize },
+    Fetch {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        go: DynamicLabel,
+        stub: DynamicLabel,
+        slot: usize,
+    },
     /// The instruction is done and stops the block after it with `code`:
     /// EIP on `next`.
     After { at: DynamicLabel, next: u32, code: u32, fail: DynamicLabel },
@@ -1716,8 +1722,9 @@ pub struct Code {
 /// read the time from it; the count of executed instructions is only
 /// brought up to date where the code returns.
 /// Blocks go on into the last 15 bytes of their page (see
-/// `BlockData::in_tail`), with paging checking the TLB holds the next page,
-/// and their last instruction may run on into it (`BlockData::crosses`).
+/// `BlockData::in_tail`), with paging checking the TLB holds their page and
+/// the next one, and their last instruction may run on into that
+/// (`BlockData::crosses`).
 pub const TAIL: bool = true;
 /// It has the operations of segment loads, port I/O and STI.
 pub const SYSTEM: bool = true;
@@ -2035,7 +2042,9 @@ impl Gen<'_> {
     /// the next one (the linear address of CS:EIP's page + 1000h): the
     /// interpreter's fetch looks both up, and may walk the page tables for
     /// them, for such an instruction. Where the TLB holds them, the lookups
-    /// change nothing.
+    /// change nothing. It also leaves where the TLB now has its page
+    /// elsewhere than the block's bytes were read from: the fetch, no
+    /// longer in the window, finds other bytes there.
     ///
     /// An instruction that runs on into the next page (`BlockData::crosses`)
     /// also leaves where the TLB maps that page elsewhere than its bytes
@@ -2055,6 +2064,7 @@ impl Gen<'_> {
             let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as i32 } else { 0 };
             let entry = set * TLB_ENTRY;
             let tag = entry + layout::TLB_READ_TAG as i32;
+            let own = (data.phys & !0xFFF) as i32;
             dynasm!(self.ops
                 ; .arch x64
                 ; mov eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_BASE)]
@@ -2065,6 +2075,8 @@ impl Gen<'_> {
                 ; shl edx, TLB_ENTRY_SHIFT
                 ; inc eax
                 ; cmp eax, DWORD [rbx + rdx + TLB + tag]
+                ; jne =>at
+                ; cmp DWORD [rbx + rdx + TLB + entry + layout::TLB_PHYS as i32], own
                 ; jne =>at
                 // (EAX is the next page's number, but at the top of memory.)
                 ; and eax, 0xF_FFFF
@@ -2270,6 +2282,8 @@ impl Gen<'_> {
                         ; mov rax, QWORD [rdx + DATA_LINKS + off]
                         ; cmp rax, QWORD [rdx + DATA_STUBS + off]
                         ; je =>stub
+                        // (Twice, for the stack's alignment.)
+                        ; push rdx
                         ; push rdx
                     );
                     self.save_for_call();
@@ -2283,6 +2297,7 @@ impl Gen<'_> {
                     self.restore_after_call();
                     dynasm!(self.ops
                         ; .arch x64
+                        ; pop rdx
                         ; pop rdx
                         ; cmp eax, FETCH_CHECK as i32
                         ; je =>back
