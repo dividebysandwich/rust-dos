@@ -8279,6 +8279,91 @@ fn fpu_registers_known_as_doubles_are_forgotten_by_faults_tasks_and_entries() {
 }
 
 #[test]
+fn fpu_code_runs_under_every_stack_top() {
+    // A function of x87 code called with each number of registers already
+    // on the stack, in turn: its block, translated for the first stack
+    // top, meets all the others. Within it two ways to one place leave
+    // different stack tops, and what a handler and the status word leave
+    // comes from the top too.
+    let (input, output) = (DATA, DATA + 0x1000);
+    let (mut a, mut b) = twins(|rig| {
+        for (i, v) in [1.5f64, -2.25, 1e10, 0.1].into_iter().enumerate() {
+            rig.write32(input + 8 * i as u32, v.to_bits() as u32);
+            rig.write32(input + 8 * i as u32 + 4, (v.to_bits() >> 32) as u32);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            let (mut top, mut fill, mut filled) = (a.create_label(), a.create_label(), a.create_label());
+            let (mut f, mut one, mut both) = (a.create_label(), a.create_label(), a.create_label());
+            a.mov(edi, output)?;
+            a.xor(ebx, ebx)?;
+            a.set_label(&mut top)?;
+            a.fninit()?;
+            a.mov(ecx, ebx)?;
+            a.and(ecx, 3)?;
+            a.set_label(&mut fill)?;
+            a.test(ecx, ecx)?;
+            a.jz(filled)?;
+            a.fld1()?;
+            a.dec(ecx)?;
+            a.jmp(fill)?;
+            a.set_label(&mut filled)?;
+            a.call(f)?;
+            a.add(edi, 64)?;
+            a.inc(ebx)?;
+            a.cmp(ebx, 64)?;
+            a.jb(top)?;
+            a.hlt()?;
+
+            a.set_label(&mut f)?;
+            a.fld(qword_ptr(input))?;
+            a.fld(qword_ptr(input + 8))?;
+            a.fld(st1)?;
+            a.fmul(qword_ptr(input + 24))?;
+            a.fxch(st0, st2)?;
+            a.fadd_2(st0, st1)?;
+            a.fstp(qword_ptr(edi))?;
+            a.fnstsw(ax)?;
+            a.mov(word_ptr(edi + 8), ax)?;
+            a.fcom(st0, st1)?;
+            a.fnstsw(ax)?;
+            a.mov(word_ptr(edi + 10), ax)?;
+            // One way here pushes, the other doesn't.
+            a.test(ebx, 4)?;
+            a.jz(one)?;
+            a.fld(qword_ptr(input + 16))?;
+            a.set_label(&mut one)?;
+            a.fst(qword_ptr(edi + 16))?;
+            a.faddp(st1, st0)?;
+            a.fst(qword_ptr(edi + 24))?;
+            a.test(ebx, 8)?;
+            a.jz(both)?;
+            // A handler that moves the top, and MMX's.
+            a.fincstp()?;
+            a.fdecstp()?;
+            a.fsincos()?;
+            a.fxch(st0, st1)?;
+            a.fsubp(st1, st0)?;
+            a.set_label(&mut both)?;
+            a.fild(qword_ptr(input))?;
+            a.fsubrp(st1, st0)?;
+            a.fstp(tword_ptr(edi + 32))?;
+            a.fnstenv(ptr(input + 0x100))?;
+            a.mov(eax, dword_ptr(input + 0x104))?;
+            a.mov(dword_ptr(edi + 44), eax)?;
+            a.mov(eax, dword_ptr(input + 0x108))?;
+            a.mov(dword_ptr(edi + 48), eax)?;
+            a.ret()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 64);
+    // The stack tops the function ran with: 8 less two (three pushed, one popped)
+    // and what was on the stack.
+    let tops: Vec<u32> = (0..4).map(|i| b.read32(output + 64 * i + 8) >> 11 & 7).collect();
+    assert_eq!(tops, [6, 5, 4, 3]);
+}
+
+#[test]
 fn fpu_doubles_in_memory_run_as_their_handlers() {
     // Every pair of `DOUBLES` through the m64 forms, then operands the
     // handlers take: one across a page, one in the video memory.

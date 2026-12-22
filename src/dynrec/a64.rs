@@ -1004,6 +1004,8 @@ pub const FPU: bool = true;
 /// Not those of MMX and SSE instructions, which go through their
 /// handlers.
 pub const SIMD: bool = false;
+/// Nor are its blocks for one stack top of the FPU.
+pub const KNOWN_TOP: bool = false;
 
 pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: super::Env) -> Code {
     let mut ops = Asm::new(0);

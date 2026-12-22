@@ -173,6 +173,10 @@ pub struct BlockData {
     /// (`cpu::program_386_code`): its translation counts them in
     /// `Cpu::code386`, and so does `jit_revalidate`.
     pub sized386: u32,
+    /// The FPU's stack top the block was translated for (x86-64): with
+    /// another one, its code leaves before it runs anything (`EXIT_TOP`),
+    /// and the engine translates it for every stack top.
+    pub fpu_top: Option<u8>,
 }
 
 impl BlockData {
@@ -621,6 +625,7 @@ impl Decoded {
             watched: watched.into_boxed_slice(),
             live_imms: Box::new([]),
             sized386: 0,
+            fpu_top: None,
         };
         data.note_gens(page_gen);
         data

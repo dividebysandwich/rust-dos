@@ -67,6 +67,10 @@ pub fn usable() -> bool {
 /// Most instructions in a block.
 #[cfg(dynrec)]
 pub(crate) const MAX_BLOCK: usize = 64;
+/// The FPU instructions a block has at least to be translated for one
+/// stack top (`block::BlockData::fpu_top`), which it checks as it starts.
+#[cfg(dynrec)]
+const KNOWN_TOP_USES: usize = 3;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
@@ -544,6 +548,9 @@ mod engine {
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
         starts: HashMap<u32, Starts>,
+        /// The keys of blocks that ran with several stack tops of the FPU
+        /// (`EXIT_TOP`): they aren't translated for one.
+        any_top: std::collections::HashSet<Key, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The timer deadline a block didn't fit before: the interpreter
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
@@ -593,6 +600,7 @@ mod engine {
                 returns,
                 return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
+                any_top: Default::default(),
                 starts: HashMap::new(),
                 stepping_to: None,
                 model,
@@ -613,6 +621,7 @@ mod engine {
             self.returns.fill(Return::NONE);
             self.return_blocks.fill(0);
             self.pokes.clear();
+            self.any_top.clear();
             self.mem.clear();
             stats.flushes += 1;
             stats.live_blocks = 0;
@@ -761,6 +770,18 @@ mod engine {
                     .collect();
                 if live.contains(&true) {
                     data.live_imms = live.into_boxed_slice();
+                }
+            }
+            // A block with several FPU instructions is translated for the
+            // stack top as it is now, unless it ran with others before: a
+            // check as it starts, instead of a load of the stack top and
+            // the registers' numbers worked out for each.
+            // (Not 16-bit code, which another translation would count again
+            // in `Cpu::code386`.)
+            if backend::KNOWN_TOP && at.code32 && !self.any_top.contains(&key) {
+                let fpu = |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
+                if items.iter().flatten().filter(fpu).count() >= KNOWN_TOP_USES {
+                    data.fpu_top = Some(cpu.fpu_top as u8 & 7);
                 }
             }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
@@ -1185,7 +1206,11 @@ mod engine {
                         // TLB (or paging off) just now.
                         if none_ran { Run::Interpret } else { Run::Ran { page } }
                     }
-                    EXIT_STALE => {
+                    EXIT_STALE | EXIT_TOP => {
+                        if kind == EXIT_TOP {
+                            let block = self.blocks[exited as usize].as_ref().unwrap();
+                            self.any_top.insert(block.key);
+                        }
                         stats.stale += 1;
                         if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
                             page.stale += 1;

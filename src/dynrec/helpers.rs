@@ -57,6 +57,10 @@ pub const EXIT_ENV: u32 = 14;
 /// (`far_goes_on`): the engine goes on in the block for them where it can
 /// find it without the execution loop's fetch.
 pub const EXIT_FAR_ENV: u32 = 15;
+/// The FPU's stack top isn't the one the block was translated for
+/// (`BlockData::fpu_top`); nothing ran.
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub const EXIT_TOP: u32 = 16;
 /// With EXIT_FAULT, EXIT_GP0, EXIT_DE, EXIT_SMC and EXIT_WATCHED: the
 /// guest's arithmetic flags are in the context's `flags`, not yet in the
 /// CPU.
