@@ -578,9 +578,11 @@ impl Run {
         // device's current states.
         let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap_or_default();
         let (id, version, flags, viewport) = (self.id, self.version, self.flags, self.viewport);
-        let Some(setup) = setup_in(cpu, Pass::Draw, id, version, &layout, flags, viewport) else {
+        let Some(mut setup) = setup_in(cpu, Pass::Draw, id, version, &layout, flags, viewport)
+        else {
             return;
         };
+        setup.restrict_affine(&prims);
         super::draw::draw_processed(cpu, self.id, &setup, &self.vertices, &prims);
     }
 }

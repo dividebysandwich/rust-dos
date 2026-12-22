@@ -86,6 +86,8 @@ impl ConfigUi {
             self.draw_phonebook(&mut g, content.clone());
         } else if self.almanac.is_some() {
             self.draw_almanac(&mut g, content.clone());
+        } else if self.disc_game.is_some() {
+            self.draw_disc_game(&mut g, content.clone());
         } else if self.confirm_sc55.is_some() {
             self.draw_sc55_question(&mut g, content.clone());
         } else if self.confirm_glide.is_some() {
@@ -734,6 +736,8 @@ impl ConfigUi {
             Some("phonebook")
         } else if self.almanac.is_some() {
             Some("almanac")
+        } else if self.disc_game.is_some() {
+            Some("disc-game")
         } else {
             None
         };
@@ -877,6 +881,8 @@ impl ConfigUi {
             self.phone_hints()
         } else if self.almanac.is_some() {
             self.almanac_hints()
+        } else if self.disc_game.is_some() {
+            self.disc_game_hints()
         } else if self.confirm_launch.is_some() {
             vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if self.confirm_delete.is_some() {
