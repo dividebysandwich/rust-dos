@@ -3,7 +3,7 @@
 
 use super::super::{fatal, kernel32, seh};
 use super::exceptions::{self, Kind};
-use super::{Cpu, address, assign, empty, get, index, msvcrt, put, release, stubs};
+use super::{Cpu, address, assign, empty, get, index, msvcrt, process, put, release, stubs};
 
 pub(super) fn kernel(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
     let api = kernel32::DLL.apis.iter().find(|a| a.name == name)?;
@@ -14,8 +14,27 @@ fn table() -> u32 {
     stubs::var_address(index(), 26)
 }
 
+/// CFile's virtual table.
+fn file_table() -> u32 {
+    stubs::var_address(index(), 36)
+}
+
+/// CFile's virtual methods by slot, of those that are built in: the
+/// others are GetPosition, GetFileName and more (see
+/// fixtures/probe-mfc42-file-table).
+const METHODS: [(u32, &str); 6] = [
+    (0, "FileClass"),
+    (1, "DeleteCFile"),
+    (10, "CFile_Open"),
+    (14, "CFile_GetLength"),
+    (16, "CFile_Write"),
+    (21, "CFile_Close"),
+];
+
 pub(super) fn is_disk(cpu: &mut Cpu, file: u32) -> bool {
-    file != 0 && get(cpu, file) == table()
+    // A file of an older saved machine has its table before the throw
+    // record.
+    file != 0 && [file_table(), table()].contains(&get(cpu, file))
 }
 
 // MFC throws a pointer. The catch owns the exception object, while
@@ -121,9 +140,11 @@ fn open_mode(mode: u32) -> (u32, u32, u32) {
 // CFile(): no handle, and an empty name.
 pub(super) fn construct(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let file = cpu.ecx();
-    let class = address(cpu, "FileClass");
-    put(cpu, table(), class);
-    put(cpu, file, table());
+    for (slot, name) in METHODS {
+        let method = address(cpu, name);
+        put(cpu, file_table() + slot * 4, method);
+    }
+    put(cpu, file, file_table());
     put(cpu, file + 4, u32::MAX);
     put(cpu, file + 8, 0);
     let nil = empty(cpu);
@@ -163,6 +184,11 @@ fn open_file(cpu: &mut Cpu, file: u32, passed: u32, mode: u32) -> Option<Result<
     let handle = kernel(cpu, "CreateFileA", &args)?;
     if handle == u32::MAX {
         return Some(Err(kernel(cpu, "GetLastError", &[])?));
+    }
+    // modeNoInherit: a child process doesn't get the handle
+    // (fixtures/probe-mfc42-file-table).
+    if mode & 0x80 != 0 {
+        process(cpu).handles.exclude_from_inheritance(handle);
     }
     put(cpu, file + 4, handle);
     put(cpu, file + 8, 1);
@@ -228,6 +254,17 @@ pub(super) fn close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return None;
     }
     Some(0)
+}
+
+// The destructor a program calls through the table, with 1 to free the
+// object too.
+pub(super) fn delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let file = cpu.ecx();
+    close(cpu, &[])?;
+    if args[0] & 1 != 0 {
+        msvcrt::heap_free(cpu, file);
+    }
+    Some(file)
 }
 
 fn transfer(cpu: &mut Cpu, f: u32, op: &str, data: u32, n: u32) -> Option<u32> {

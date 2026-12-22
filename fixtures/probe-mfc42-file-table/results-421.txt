@@ -1,0 +1,51 @@
+version 4.21.0.7022
+CFile's virtual table: ordinal@slot
+ 3614@0 3507@5 3176@6 3183@7 3180@8 5978@9 5186@10 2601@11 5773@12 6010@13 3318@14 5442@15 6385@16 4177@17 6312@18 958@19 2803@20 1979@21 2917@22
+deleted through slot 1
+ opened=1
+ returned the file=1
+ handle still open=0
+a child process that inherits handles
+ mode 40: the child can use the handle=1
+ mode c0: the child can use the handle=0
+FindOneOf in code page 932: 0
+ text 0 set 0: 3
+ text 0 set 1: 0
+ text 0 set 2: 2
+ text 1 set 0: -1
+ text 1 set 1: 0
+ text 1 set 2: 2
+ text 2 set 0: -1
+ text 2 set 1: 2
+ text 2 set 2: 1
+ text 3 set 0: -1
+ text 3 set 1: 2
+ text 3 set 2: -1
+strings of an extension library
+ LoadString before=0 empty=1
+ LoadString after=1 the library's=1
+ Format's text is there=1
+ LoadString of the program's own=1 [alpha]
+AfxMessageBox without a main window
+ no window
+  owner none=1 first=1 second=1, enabled first=0 second=0
+  returned 1, enabled after it first=0 second=0
+ a window, active
+  owner none=0 first=1 second=0, enabled first=0 second=0
+  returned 1, enabled after it first=1 second=0
+ two windows, the first active
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+ two windows, the second active
+  owner none=0 first=0 second=1, enabled first=1 second=0
+  returned 1, enabled after it first=1 second=1
+ the second owned by the first and active
+  owner none=0 first=0 second=1, enabled first=0 second=0
+  returned 1, enabled after it first=1 second=1
+ the second owned by the first, the first active
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+ the second a child of the first, with the focus
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+done

@@ -2583,6 +2583,76 @@ fn mfc42_reports_a_failed_open_through_the_application() {
     assert_eq!(run("mfc42_reports", None, &[], exe), 255);
 }
 
+/// A program that made a CFile with new deletes it through its table.
+#[test]
+fn mfc42_deletes_a_file_through_its_table() {
+    let exe = mfc42_program(|a, l| {
+        mfc42_call(a, l, 823, 0, &[16])?;
+        a.add(esp, 4)?;
+        a.mov(esi, eax)?;
+        a.push(354)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        // Open for writing with create, then write and take the length,
+        // in the slots of fixtures/probe-mfc42-file-table.
+        let mut slot = |slot: i32, args: &[u32]| {
+            for &arg in args.iter().rev() {
+                a.push(arg as i32)?;
+            }
+            a.mov(ecx, esi)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.call(dword_ptr(eax + 4 * slot))
+        };
+        slot(10, &[l.at(0x30), 0x1001, 0])?;
+        slot(16, &[l.at(0x10), 6])?;
+        slot(14, &[])?;
+        a.cmp(eax, 6)?;
+        check(a, false, 0)?;
+        a.mov(eax, dword_ptr(esi))?;
+        a.mov(ecx, esi)?;
+        a.push(1)?;
+        a.call(dword_ptr(eax + 4))?;
+        a.cmp(eax, esi)?;
+        check(a, false, 1)
+    });
+    assert_eq!(run("mfc42_delete_file", None, &[], exe), 3);
+}
+
+/// FindOneOf doesn't take the second byte of a double-byte character for
+/// a character (fixtures/probe-mfc42-file-table).
+#[test]
+fn mfc42_find_one_of_skips_second_bytes() {
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0, b"MFC42.DLL");
+    // 81h 5Ch is one character of code page 932.
+    put(&mut data, 0x10, b"\x81\\b\\");
+    put(&mut data, 0x20, b"\\");
+    let exe = program(
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("MSVCRT.DLL", &["_setmbcp"]),
+        ],
+        &data,
+        |a, l| {
+            call(a, l.import("_setmbcp"), &[932])?;
+            a.add(esp, 4)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let text = l.at(0x100);
+            mfc42_call(a, l, 537, text, &[l.at(0x10)])?;
+            mfc42_call(a, l, 2784, text, &[l.at(0x20)])?;
+            a.push(eax)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_find_one_of", None, &[], exe), 3);
+}
+
 /// As in fixtures/probe-mfc42-container, a null argument restores the
 /// original default manager after the application supplied its own.
 #[test]
@@ -2854,6 +2924,11 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     dialog[14] = 80;
     dialog[16] = 40;
     dll.resource(5, 30102, 0x409, &dialog);
+    // String 48, the first of the sixteen in block 4.
+    let mut strings = vec![3, 0];
+    strings.extend("%d!".bytes().flat_map(|b| [b, 0]));
+    strings.resize(strings.len() + 15 * 2, 0);
+    dll.resource(6, 4, 0x409, &strings);
     let dll = dll.build();
     let exe = program(
         &[
@@ -2955,6 +3030,26 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.cmp(eax, dword_ptr(ebp + 8))?;
                 a.jne(failed)?;
             }
+
+            // CString::Format with an ID finds its text in RES.DLL,
+            // which the program doesn't have.
+            a.push(0)?;
+            a.mov(ebx, esp)?;
+            resolve(a, 540)?;
+            a.mov(ecx, ebx)?;
+            a.call(eax)?;
+            resolve(a, 2817)?;
+            a.push(7)?;
+            a.push(48)?;
+            a.push(ebx)?;
+            a.call(eax)?;
+            a.add(esp, 12)?;
+            a.mov(eax, dword_ptr(ebx))?;
+            a.cmp(dword_ptr(eax - 8), 2)?;
+            a.jne(failed)?;
+            // "7!"
+            a.cmp(word_ptr(eax), 0x2137)?;
+            a.jne(failed)?;
 
             // DoModal must find the template in RES.DLL, even though
             // the registered library's instance is a different DLL.

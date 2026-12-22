@@ -78,8 +78,10 @@ CArchiveException, CException and CFileException.
   DEFAULT_CHARSET, and the face is cut to 31 characters.
 
 Windows 98's GetHandleInformation fails, so the log can't show whether
-mode 80h (modeNoInherit) keeps the handle from being inherited. The
-built-in MFC42 ignores the bit.
+mode 80h (modeNoInherit) keeps the handle from being inherited.
+`fixtures/probe-mfc42-file-table` does, and also asks about CFile's
+virtual table, FindOneOf in a double-byte code page, strings of an
+extension library and a message box without a main window.
 
 Not asked: `Mid` with a start and a count whose sum passes 7FFFFFFFh,
 where 6.00 throws and the built-in MFC42 takes the rest of the string.

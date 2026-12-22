@@ -523,8 +523,9 @@ against that DLL's results in `undname_vc6.txt`).
   prepared control rejects the edit without closing the dialog. The
   application destroys its CDialog only after DoModal returns. Destroying
   a still-attached dialog, restoring focus to a prepared edit, validation
-  across guest exception handlers, allocation failure through
-  CMemoryException and extension DLL resource chains are unsupported.
+  across guest exception handlers and allocation failure through
+  CMemoryException are unsupported. Dialog templates and strings that the
+  application lacks come from the registered extension libraries.
 
   When InitInstance succeeds, Run invokes the application's idle and
   message handlers until PumpMessage sees WM_QUIT. The application and

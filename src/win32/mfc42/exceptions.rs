@@ -8,8 +8,8 @@ use super::super::user32;
 use super::super::user32::window as win;
 use super::disk::kernel;
 use super::{
-    APP_NAME, Cpu, WS_CHILD, address, get, hwnd, index, member, put, resource, state, string_bytes,
-    stubs,
+    APP_NAME, Cpu, WS_CHILD, address, get, hwnd, index, member, put, resource_text, state,
+    string_bytes, stubs,
 };
 
 pub(super) const REPORT: u32 = 70;
@@ -235,9 +235,7 @@ fn general_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
     if id == 0 {
         return Some(b"There is no description of this error.".to_vec());
     }
-    let module = resource(cpu, &[])?;
-    let units = user32::resource::string_units(cpu, module, id)?.unwrap_or_default();
-    Some(super::super::nls::ansi(cpu).encode(&units))
+    resource_text(cpu, id)
 }
 
 // The program's CWinApp can answer in place of the message box.
@@ -270,7 +268,8 @@ pub(super) fn do_message_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vars, 260)
 }
 
-// The active popup of the main window's top-level parent owns the box.
+// The active popup of the main window's top-level parent owns the box,
+// or without a main window, that of the active window.
 // That parent is disabled while the box is up, if it was enabled and
 // isn't the owner itself, which MessageBox disables.
 pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -289,6 +288,9 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 get(cpu, app.wrapping_add(32))
             };
             let mut top = hwnd(cpu, main);
+            if top == 0 {
+                top = user32::input::get_active_window(cpu, &[]).unwrap_or(0);
+            }
             while let Some(w) = user32::user(cpu).window(top)
                 && w.style & WS_CHILD != 0
                 && w.parent != 0

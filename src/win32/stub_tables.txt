@@ -7052,6 +7052,7 @@ CWinApp_DoMessageBox
 CFile_default_ctor
 CFile_Open
 CFont_CreatePointFont
+DeleteCFile
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
@@ -8847,3 +8848,4 @@ CException_class 40
 CFileException_class 40
 CArchiveException_class 48
 ExceptionTables 84
+CFileTable 92

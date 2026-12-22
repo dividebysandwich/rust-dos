@@ -92,6 +92,11 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: 84,
         },
+        Var {
+            name: "CFileTable",
+            ordinal: 0,
+            size: 92,
+        },
     ],
     init: Some(init),
     term: None,
@@ -560,6 +565,7 @@ static APIS: &[Api] = &[
     api("CFile_default_ctor", 354, 0, disk::construct),
     api("CFile_Open", 5186, 3, disk::open_method),
     api("CFont_CreatePointFont", 2243, 3, fonts::create_point_font),
+    api("DeleteCFile", 0, 1, disk::delete),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -913,9 +919,15 @@ fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
     Some((current, false))
 }
 
-fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let s = module_state(cpu, &[])?;
-    Some(get(cpu, s + 12))
+// The text of a string resource, in the ANSI code page, or an empty one
+// where there is none. An extension library's strings are found as its
+// dialogs are: Combat Flight Simulator's OPTIONS.DLL formats a string
+// that only its own table has.
+fn resource_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
+    const RT_STRING: u32 = 6;
+    let (module, _) = resource_lookup(cpu, &[(id >> 4) + 1, RT_STRING])?;
+    let units = user32::resource::string_units(cpu, module, id)?.unwrap_or_default();
+    Some(super::nls::ansi(cpu).encode(&units))
 }
 fn enable_controls(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     put(cpu, state() + 0x1114, 1);
@@ -1737,9 +1749,7 @@ fn string_assign(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     assign(cpu, cpu.ecx(), &bytes)
 }
 fn load_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = resource(cpu, &[])?;
-    let units = user32::resource::string_units(cpu, module, args[0])?.unwrap_or_default();
-    let text = super::nls::ansi(cpu).encode(&units);
+    let text = resource_text(cpu, args[0])?;
     assign(cpu, cpu.ecx(), &text)?;
     Some(u32::from(!text.is_empty()))
 }

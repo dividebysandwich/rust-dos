@@ -2,7 +2,7 @@
 //! with its text in a string resource. See
 //! fixtures/probe-mfc42-exceptions for the Windows 98 SE observations.
 
-use super::{Cpu, assign, empty, get, msvcrt, put, resource, share, string_bytes, user32};
+use super::{Cpu, assign, empty, get, msvcrt, put, resource_text, share, string_bytes};
 
 // The result is a new CString at `dest`, a hidden first argument. A
 // slice that holds the whole string shares its buffer.
@@ -39,20 +39,18 @@ pub(super) fn mid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     slice(cpu, args[0], first, count)
 }
 
-// The index of the first of the characters, up to the text's first NUL.
+// The byte offset of the first of the characters, up to the text's first
+// NUL. As for Find(char), a double-byte character's second byte isn't a
+// character of its own (fixtures/probe-mfc42-file-table).
 pub(super) fn find_one_of(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = get(cpu, cpu.ecx());
-    let text = msvcrt::cstr(cpu, data)?;
-    let set = msvcrt::cstr(cpu, args[0])?;
-    let found = text.iter().position(|b| set.contains(b));
-    Some(found.map_or(u32::MAX, |i| i as u32))
+    let found = msvcrt::mbspbrk(cpu, &[data, args[0]])?;
+    Some(if found == 0 { u32::MAX } else { found - data })
 }
 
 // Format(id, ...) takes this on the stack. An absent text formats as an
 // empty one.
 pub(super) fn format_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = resource(cpu, &[])?;
-    let text = user32::resource::string_units(cpu, module, args[1])?.unwrap_or_default();
-    let format = super::super::nls::ansi(cpu).encode(&text);
+    let format = resource_text(cpu, args[1])?;
     super::format_bytes(cpu, args[0], &format)
 }
