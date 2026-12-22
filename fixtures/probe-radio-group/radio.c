@@ -44,10 +44,11 @@ static void make(HWND top, DWORD kind, DWORD first) {
 static WNDPROC old;
 static int logging;
 
-/* Messages until a click counts as endless: the probe says so and ends. */
+/* Messages until a click counts as endless. The clicked button is then
+ * enabled and shown, which lets the click end. */
 static int left;
-/* A button that says it isn't a radio button. */
-static HWND denies;
+/* A button that says it isn't a radio button, and one that says it is. */
+static HWND denies, claims;
 
 /* The messages of a click, in the order the windows get them. */
 static LRESULT CALLBACK button_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -61,11 +62,13 @@ static LRESULT CALLBACK button_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
               (int)w);
     line(s);
     if (left && --left == 0) {
-      line("still going round\r\ndone\r\n");
-      ExitProcess(0);
+      line("  still going round, 103 is enabled and shown again\r\n");
+      EnableWindow(b[2], TRUE);
+      ShowWindow(b[2], SW_SHOW);
     }
   }
   if (h == denies && m == WM_GETDLGCODE) return DLGC_WANTARROWS;
+  if (h == claims && m == WM_GETDLGCODE) return DLGC_RADIOBUTTON;
   return CallWindowProcA(old, h, m, w, l);
 }
 
@@ -129,28 +132,41 @@ static void mixed(HWND top) {
   show("BM_CLICK on 105");
 }
 
-/* Clicks that the parts above leave open. The last may never end. */
-static void odd(HWND top) {
+/* What the parts above leave open, each with the messages of a click on
+ * 103 while 101 is checked. */
+static void odd(HWND top, const char *what, int kind) {
   int i;
   make(top, BS_AUTORADIOBUTTON, 0);
+  if (kind == 1) {
+    /* 105 is a push button that answers as a radio button. */
+    DestroyWindow(b[5]);
+    DestroyWindow(b[4]);
+    b[4] = CreateWindowA("BUTTON", "b", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                         10, 60, 80, 20, top, (HMENU)105, GetModuleHandleA(0), 0);
+    b[5] = CreateWindowA("BUTTON", "b", WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON,
+                         100, 60, 80, 20, top, (HMENU)106, GetModuleHandleA(0), 0);
+    claims = b[4];
+  }
   for (i = 0; i < 6; i++)
     old = (WNDPROC)SetWindowLongA(b[i], GWL_WNDPROC, (LONG)button_proc);
   SendMessageA(b[0], BM_SETCHECK, 1, 0);
-  denies = b[2];
-  line("BM_CLICK on 103, whose WM_GETDLGCODE gives 1:\r\n");
-  logging = 1;
-  SendMessageA(b[2], BM_CLICK, 0, 0);
-  logging = 0;
-  show("after it");
-  denies = 0;
-  SendMessageA(b[0], BM_SETCHECK, 1, 0);
-  EnableWindow(b[2], FALSE);
-  line("BM_CLICK on 103, disabled:\r\n");
+  if (kind == 0) denies = b[2];
+  if (kind == 2) SetFocus(b[2]);
+  if (kind == 3) EnableWindow(b[2], FALSE);
+  if (kind == 4) ShowWindow(b[2], SW_HIDE);
+  line(what);
   logging = 1;
   left = 40;
-  SendMessageA(b[2], BM_CLICK, 0, 0);
-  logging = 0;
+  if (kind == 2) {
+    SendMessageA(b[2], WM_KEYDOWN, VK_SPACE, 0x00390001);
+    SendMessageA(b[2], WM_KEYUP, VK_SPACE, 0xC0390001);
+  } else {
+    SendMessageA(b[2], BM_CLICK, 0, 0);
+  }
+  logging = left = 0;
   show("after it");
+  denies = claims = 0;
+  for (i = 0; i < 6; i++) DestroyWindow(b[i]);
 }
 
 static void steps(HWND top) {
@@ -198,7 +214,11 @@ static BOOL CALLBACK dialog(HWND d, UINT m, WPARAM w, LPARAM l) {
     steps(d);
     order(d);
     for (i = 0; i < 6; i++) DestroyWindow(b[i]);
-    odd(d);
+    odd(d, "BM_CLICK on 103, whose WM_GETDLGCODE gives 1:\r\n", 0);
+    odd(d, "BM_CLICK on 103, 105 a push button that gives 40:\r\n", 1);
+    odd(d, "the space bar on 103:\r\n", 2);
+    odd(d, "BM_CLICK on 103, disabled:\r\n", 3);
+    odd(d, "BM_CLICK on 103, hidden:\r\n", 4);
     EndDialog(d, 0);
     return TRUE;
   }

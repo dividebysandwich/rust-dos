@@ -17,8 +17,15 @@ i686-w64-mingw32-gcc-win32 -O1 -mwindows -Wall -o radio.exe radio.c
 
 and run with `tools/guest_probe.py --kind windows`, with `--put` for the
 program, `--run` and `--log 'C:\RADIO.TXT'`. The first line of the log is
-`GetVersion`'s result. The clicks with messages were made in the plain
-window without `WS_GROUP` and in the dialog box on the screen.
+`GetVersion`'s result.
+
+`radio16.c` is a smaller 16-bit program with four buttons in one run, and
+`results16-win98se-86box.txt` its log (`C:\RADIO16.TXT`) from the same
+system. It was built with Open Watcom:
+
+```sh
+wcl -zq -bt=windows -l=windows -ms -zW -fe=radio16.exe radio16.c
+```
 
 ## Results
 
@@ -27,13 +34,15 @@ window without `WS_GROUP` and in the dialog box on the screen.
   `CheckDlgButton` and `CheckRadioButton` do the same: three calls of
   `CheckRadioButton` for three pairs leave three buttons checked.
 - `BM_CLICK` on an automatic radio button goes once around the group,
-  from the button itself on. Each window gets `WM_GETDLGCODE`, and each
-  radio button then `BM_SETCHECK`, with 1 for the clicked one and 0 for
-  the others. The parent gets `WM_COMMAND` after all of them. A button
-  that was checked already does the same.
+  from the button itself on. Each window gets `WM_GETDLGCODE`. One whose
+  answer has `DLGC_RADIOBUTTON` then gets `BM_SETCHECK`, with 1 for the
+  clicked button and 0 for the others. The parent gets `WM_COMMAND` after
+  all of them. A button that was checked already does the same, and so
+  does the space bar.
 - That unchecks the plain radio buttons (`BS_RADIOBUTTON`) of the group
-  too. Check boxes and push buttons in it get no `BM_SETCHECK`. A radio
-  button that is disabled or hidden keeps its check.
+  too. Check boxes and push buttons in it get no `BM_SETCHECK`, unless
+  they answer with `DLGC_RADIOBUTTON`. The others that are disabled or
+  hidden aren't asked and keep their check.
 - The group ends before the next `WS_GROUP`. When the only `WS_GROUP` is
   on the last button, the group goes from there on to the first ones, so
   a click on the third unchecks the last.
@@ -46,6 +55,11 @@ window without `WS_GROUP` and in the dialog box on the screen.
 - A clicked button that answers `WM_GETDLGCODE` without
   `DLGC_RADIOBUTTON` gets no `BM_SETCHECK`, while the others lose their
   check.
-- A click on a disabled button goes round the group without an end, as
-  the walk never comes back to it. The probe stops itself there after 40
-  messages. rust-dos goes round once and sends `WM_COMMAND`.
+- A click on a disabled or hidden button goes round the others without
+  an end, as the walk never comes back to it. The probe enables and shows
+  the button after 40 messages, and the click then ends there. rust-dos
+  goes round once and sends `WM_COMMAND`.
+- In the 16-bit program, `CheckRadioButton`, `BM_SETCHECK` and a click
+  with the mouse's messages do the same.
+
+rust-dos writes the same two logs, apart from the endless rounds.
