@@ -4813,7 +4813,9 @@ impl Gen<'_> {
         // limit and type, as `seg_linear` checks them (a byte is its own
         // last byte, which can't wrap around), and its base; a plain
         // segment's offsets start at 0, and it may be read and written.
-        let addr = if flat && !paging && a20 {
+        // (With paging on, a flat segment's lookup in the TLB works on t's own
+        // register too, which keeps the offset until the lookup has hit.)
+        let addr = if flat && a20 {
             t_
         } else {
             if flat {
@@ -4877,26 +4879,28 @@ impl Gen<'_> {
             // isn't plain RAM. The entry's delta takes the address to RAM.
             let jit_tag = (if write { layout::TLB_JIT_WRITE } else { layout::TLB_JIT_READ }) as i32;
             if size > 1 {
-                dynasm!(self.ops ; .arch x64 ; lea ecx, [rax + last]);
+                dynasm!(self.ops ; .arch x64 ; lea ecx, [Rq(addr) + last]);
             } else {
-                dynasm!(self.ops ; .arch x64 ; mov ecx, eax);
+                dynasm!(self.ops ; .arch x64 ; mov ecx, Rd(addr));
             }
             dynasm!(self.ops
                 ; .arch x64
                 ; and ecx, !0xFFF
-                ; mov edx, eax
+                ; mov edx, Rd(addr)
                 ; shr edx, 12 - TLB_ENTRY_SHIFT
                 ; and edx, ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as i32
                 ; cmp ecx, DWORD [rbx + rdx + TLB + entry + jit_tag]
                 ; jne =>dev
-                ; add eax, DWORD [rbx + rdx + TLB + entry + layout::TLB_JIT_DELTA as i32]
-                ; mov Rd(t_), eax
+                ; add Rd(addr), DWORD [rbx + rdx + TLB + entry + layout::TLB_JIT_DELTA as i32]
             );
+            if addr != t_ {
+                dynasm!(self.ops ; .arch x64 ; mov Rd(t_), eax);
+            }
             self.ram_back = Some((t, back));
             let desc = memref_desc(seg, size, write, slot);
             let fail = self.fail();
             let thunk = Thunk::dev_tlb(set != 0, write);
-            self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr: RAX, thunk });
+            self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk });
             return;
         }
         if paging || !a20 {
