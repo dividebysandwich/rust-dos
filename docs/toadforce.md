@@ -911,15 +911,15 @@ interleaved rows, so the picture doesn't depend on the thread count. It is
 what `renderer=software`, the tests, the web build, and hosts without
 OpenGL 3.2 use.
 
-It is slow next to a GPU, and the card's definition accepts that (rule
-7), but speed work on it is still wanted: every check that has to give
-the same pictures on every host waits for it. Each pixel runs up to eight stages and four
-texture samples on the processor, with transform and lighting for every
-vertex before it, on threads the emulated machine also needs. The aim
-is at least a 640x480 game with one or two textures playable on it. A
-game at 1024x768 with four textures, or one that leans on hardware T&L
-for its vertex counts, doesn't reach full speed, and a user with such a
-game needs a host with OpenGL 3.2.
+It is slow next to a GPU, and the card's definition accepts that (rule 7),
+but speed work on it is still wanted: every check that has to give the same
+pictures on every host waits for it. Each pixel runs up to eight stages and
+four texture samples on the processor, with transform and lighting for every
+vertex before it, on threads the emulated machine also needs. The aim is at
+least a 640x480 game with one or two textures playable on it. A game at
+1024x768 with four textures, or one that leans on hardware T&L for its
+vertex counts, doesn't reach full speed, and a user with such a game needs a
+host with OpenGL 3.2.
 
 A change for speed here keeps every pixel. A chunk's steps go over its
 pixels from the first live one to the last, and the sample step works
