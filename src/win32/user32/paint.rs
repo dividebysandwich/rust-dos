@@ -3064,7 +3064,14 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
         sum.map(|s| s / 4)
     };
     let shift = i32::from(depth == 8 && is_98);
-    let mut small = Surface::memory(16, 16, 32, Vec::new(), default_masks(32));
+    // With 256 colours the copy keeps the static colours' own indices: the
+    // blit would match a deeper copy to the 16 VGA colours alone.
+    let table = gdi32::static_colors();
+    let mut small = if depth == 8 {
+        Surface::memory(16, 16, 8, table.to_vec(), default_masks(8))
+    } else {
+        Surface::memory(16, 16, 32, Vec::new(), default_masks(32))
+    };
     for y in 0..16 {
         for x in 0..16 {
             let c = match (x - shift, y) {
@@ -3072,19 +3079,18 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
                 (-1, y) => average(15, y + 1),
                 (x, y) => average(x, y),
             };
-            let c = if depth == 8 {
+            let value = if depth == 8 {
                 let rgb = c.map(|v| v / 51 * 51);
-                let table = gdi32::static_colors();
-                table[nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16) as usize]
+                nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16)
             } else {
                 // A 5 or 6-bit channel rounds up, except next to 0.
                 let round = |v: u32, lacks: u32| match (v >> lacks, lacks) {
                     (0, _) | (_, 0) => v >> lacks << lacks,
                     (level, _) => ((level + 1) << lacks).min(0xFF),
                 };
-                round(c[0], lacks[0]) | round(c[1], lacks[1]) << 8 | round(c[2], lacks[2]) << 16
+                let [r, g, b] = [0, 1, 2].map(|i| round(c[i], lacks[i]));
+                small.value_of(r | g << 8 | b << 16)
             };
-            let value = small.value_of(c);
             small.put(x, y, value);
         }
     }
@@ -3134,7 +3140,8 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
             drawn: None,
         };
         let from = Some((source, (0, 0, 16, 16)));
-        draw::blit_from(cpu, hdc, (x, y, x + 16, y + 16), from, SRCINVERT);
+        let to = (x, y, x.wrapping_add(16), y.wrapping_add(16));
+        draw::blit_from(cpu, hdc, to, from, SRCINVERT);
     } else {
         blt(cpu, 32, SRCINVERT);
     }

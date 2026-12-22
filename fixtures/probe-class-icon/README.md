@@ -17,8 +17,9 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
 - **A group with a 16 by 16 image** (icon 5): the caption shows that
   image, at all depths.
 - **A group with a 32 by 32 image alone** (icons 1 to 3): each pixel is the
-  average of a 2 by 2 block of the image's own colours, rounded down. On Windows 98 SE the first row
-  is the average of the block's lower row alone.
+  average of a 2 by 2 block of the image's own colours, rounded down. On
+  Windows 98 SE the first row is the average of the block's lower row
+  alone.
   - At 24 and 32 bits that is the pixel.
   - At 16 bits a channel's level is the average's, plus 1 unless the
     level is 0, up to the highest.

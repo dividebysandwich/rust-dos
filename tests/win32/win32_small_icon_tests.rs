@@ -204,8 +204,8 @@ fn program(images: &[(u8, Vec<u8>)]) -> Vec<u8> {
     b.build()
 }
 
-/// `rows` with the bits that a pixel of `bits` has. The drivers of the log
-/// fill the others with 0, and rust-dos's GetPixel repeats the highest.
+/// `rows` with only the bits that a pixel of `bits` has. GetPixel fills the
+/// others in one way in the log's drivers and in another in rust-dos.
 fn levels(rows: &[String], bits: u32) -> Vec<String> {
     let kept = if bits == 16 { 0xF8_FCF8 } else { 0xFF_FFFF };
     let level = |c| format!("{:06x}", u32::from_str_radix(c, 16).unwrap() & kept);
