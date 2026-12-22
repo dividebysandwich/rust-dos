@@ -154,10 +154,45 @@ pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(increment(cpu, base))
 }
 
+// A missing page runs the whole call again, and what it wrote and
+// freed by then isn't undone. So bring in every page the release of a
+// frame touches before it changes anything: the frames that go with it,
+// their children, the matrices, the lights and the roots.
+fn reach(cpu: &mut Cpu, base: u32) -> bool {
+    let mut pending = vec![base];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = pending.pop() {
+        if !seen.insert(node) || !cpu.bus.guest_probe(node, SIZE as usize, true) {
+            continue;
+        }
+        transform::reach(cpu, node);
+        if cpu.bus.guest_read_32(node + REFS) > 1 {
+            continue;
+        }
+        let owner = cpu.bus.guest_read_32(node + OWNER);
+        super::reach(cpu, owner);
+        let mut child = cpu.bus.guest_read_32(node + CHILD);
+        while child != 0 && !seen.contains(&child) && !cpu.bus.guest_faulted() {
+            pending.push(child);
+            child = cpu.bus.guest_read_32(child + NEXT);
+        }
+    }
+    let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
+    if cpu.bus.guest_probe(slot, 8, true) {
+        let shared = cpu.bus.guest_read_32(slot);
+        super::reach(cpu, shared);
+    }
+    super::light::reach(cpu);
+    !cpu.bus.guest_faulted()
+}
+
 pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
+    if !reach(cpu, base) {
+        return None;
+    }
     let mut pending = vec![base];
     let mut result = 0;
     // A parent owns its children. Release deep trees iteratively.

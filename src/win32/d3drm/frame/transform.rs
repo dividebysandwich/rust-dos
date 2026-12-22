@@ -137,6 +137,13 @@ fn prepare(cpu: &mut Cpu, base: u32) -> bool {
     !cpu.bus.guest_faulted() && order.into_iter().rev().all(|node| reserve(cpu, node))
 }
 
+/// Bring in a frame's matrices (`frame::reach`).
+pub(super) fn reach(cpu: &mut Cpu, base: u32) {
+    if let Some(block) = storage(cpu, base) {
+        cpu.bus.guest_probe(block, 2 * BYTES, true);
+    }
+}
+
 pub(super) fn free(cpu: &mut Cpu, base: u32) {
     if let Some(block) = storage(cpu, base) {
         with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
