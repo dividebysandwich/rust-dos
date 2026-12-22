@@ -211,6 +211,11 @@ each child. When the parent dies, a surviving child becomes the scene
 root for its descendants. GetScene walks the parent links. See
 `fixtures/probe-d3drm-frames`.
 
+The frame views share a local transform. Frame3 can read the world
+transform or specify a reference frame. A surviving child keeps both
+its local and its composed transform when its parent is released.
+Transform storage is allocated in the guest heap on demand.
+
 CreateLight and CreateLightRGB return a light with one count shared by
 all its interfaces. A frame retains each light once. Adding it to a
 different frame transfers that reference. The list links live in the

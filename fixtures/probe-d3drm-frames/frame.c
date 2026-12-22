@@ -63,7 +63,9 @@ static void refs(char *tag, Object *first) {
   first->v->add(first);
   line("%s first=%u", tag, first->v->drop(first));
 }
-#ifdef FRAME_LIGHT
+#ifdef FRAME_TRANSFORM
+#include "transform.h"
+#elif defined(FRAME_LIGHT)
 #include "light.h"
 #else
 static void exercise(Object *first, Object *from, int index) {
@@ -150,7 +152,7 @@ void start(void) {
   cross_root(create,a,0);
   cross_root(create,a,1);
 #endif
-#ifndef FRAME_LIGHT
+#if !defined(FRAME_LIGHT) && !defined(FRAME_TRANSFORM)
   {
     Frame create_frame = (Frame)((void **)a->v)[4];
     Object *one, *two, *child, *sibling;

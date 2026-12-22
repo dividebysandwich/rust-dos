@@ -1,6 +1,8 @@
 //! Retained Mode frame ownership on Windows 98 SE.
 //! See fixtures/probe-d3drm-frames for the interface and lifetime tests.
 
+pub(super) mod transform;
+
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 
@@ -64,8 +66,12 @@ fn drop_owner(cpu: &mut Cpu, first: u32) {
 }
 
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
-    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
-    (vt >= FIRST && vt < FIRST + VIEWS as usize).then_some((vt, id))
+    let (vt, _) = com::interface_of(cpu, dll_index(), this)?;
+    if !(FIRST..FIRST + VIEWS as usize).contains(&vt) {
+        return None;
+    }
+    let base = this.checked_sub((vt - FIRST) as u32 * com::HEADER)?;
+    Some((vt, base))
 }
 
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -162,12 +168,14 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let mut child = cpu.bus.guest_read_32(node + CHILD);
         while child != 0 && cpu.bus.guest_read_32(child + PARENT) == node {
+            transform::detach(cpu, child, node);
             cpu.bus.guest_write_32(child + PARENT, 0);
             pending.push(child);
             let next = cpu.bus.guest_read_32(child + NEXT);
             cpu.bus.guest_write_32(child + NEXT, 0);
             child = next;
         }
+        transform::free(cpu, node);
         super::light::drop_frame(cpu, node);
         let owner = cpu.bus.guest_read_32(node + OWNER);
         drop_owner(cpu, owner);

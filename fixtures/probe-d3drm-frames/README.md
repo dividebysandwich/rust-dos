@@ -114,3 +114,39 @@ only that frame listing it. Attachment leaves root counts at four and
 two. Releasing the first frame first leaves two references to the light.
 Releasing the destination first leaves one. After both frames release,
 the light still holds its creating root until its own last release.
+
+## Frame transforms
+
+Use `CL=/arch:IA32 /DFRAME_TRANSFORM` for `transform-win98se.txt`. Add
+`/DFRAME_RELATIVE` for `relative-win98se.txt` or `/DFRAME_CHAIN` for
+`chain-win98se.txt`. Use the same Windows 98 SE DirectX 6.1 and Voodoo3
+setup described above. Each run repeats the calls through all three
+root versions. Each successful read prints four rows of float bits.
+
+For the ABI see MinGW-w64's d3drmobj.h identified above, interface
+methods AddTransform (slot 14) and GetTransform (slot 29). Frame3
+takes a reference frame before the output matrix. D3DRMCOMBINETYPE
+is in `mingw-w64-headers/include/d3drmdef.h`, Git blob
+`aa77c2c5a730a8ebce7e7a617176aadb7f76ec5a`.
+
+The initial matrix is identity. With row vectors, REPLACE (0) sets
+the local matrix. BEFORE (1) puts the input on its left, AFTER (2) on
+its right. Scaling the translated frame by (2, 3, 4) leaves (3, -4, 5)
+for BEFORE and gives (6, -12, 20) for AFTER.
+
+Frame and Frame2 return the local matrix. Frame3 with no reference
+returns the world matrix. With the parent as reference it returns the
+local matrix. With the frame itself it returns 0x88760316. For the
+other tested references the result is the inverse of the reference's
+world matrix times the target's world matrix. The sibling, grandparent
+and separate tree cases distinguish this order. The matrices here
+are nonsingular affine transforms.
+
+The chain changes a parent's transform after reading one branch but
+before reading the other. When the parent dies, both surviving children
+keep their composed world matrices. The local matrix is still available
+through Frame. A new REPLACE on a detached frame sets its world matrix.
+
+For a restore check, add `/DFRAME_RESTORE` to the basic transform
+build. The first run through the helper waits ten seconds before the
+default read, then ten more after replacing both frame matrices.

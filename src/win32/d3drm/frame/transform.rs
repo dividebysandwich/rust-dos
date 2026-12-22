@@ -1,0 +1,197 @@
+//! Row-vector transforms measured by fixtures/probe-d3drm-frames.
+//! All three frame views share local coordinates. The third view
+//! also exposes the frame's position in the scene.
+
+use super::{Cpu, PARENT, VIEWS, com, object};
+use crate::win32::d3drm::{read_floats, write_floats};
+use crate::win32::with_process;
+
+type Matrix = [f32; 16];
+const BYTES: usize = size_of::<Matrix>();
+const BAD_VALUE: u32 = 0x8876_0316;
+#[rustfmt::skip]
+const IDENTITY: Matrix = [
+    1., 0., 0., 0.,
+    0., 1., 0., 0.,
+    0., 0., 1., 0.,
+    0., 0., 0., 1.,
+];
+
+fn product(a: Matrix, b: Matrix) -> Matrix {
+    std::array::from_fn(|i| {
+        let r = i & !3;
+        let c = i & 3;
+        a[r] * b[c] + a[r + 1] * b[c + 4] + a[r + 2] * b[c + 8] + a[r + 3] * b[c + 12]
+    })
+}
+
+// Invert the linear part, then undo the translation in that basis.
+fn inverse(m: Matrix) -> Option<Matrix> {
+    let mut inv = IDENTITY;
+    for r in 0..3 {
+        for c in 0..3 {
+            let a = 4 * ((c + 1) % 3);
+            let b = 4 * ((c + 2) % 3);
+            let x = (r + 1) % 3;
+            let y = (r + 2) % 3;
+            inv[4 * r + c] = m[a + x] * m[b + y] - m[a + y] * m[b + x];
+        }
+    }
+    let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8];
+    if det == 0.0 {
+        return None;
+    }
+    for entry in &mut inv[..12] {
+        *entry /= det;
+    }
+    for i in 0..3 {
+        inv[12 + i] = -(m[12] * inv[i] + m[13] * inv[4 + i] + m[14] * inv[8 + i]);
+    }
+    Some(inv)
+}
+
+// An untouched frame (including a saved one) has its own address
+// in the shared object id. As with viewport distances, switch the
+// id to a guest heap allocation only when the frame needs storage.
+fn storage(cpu: &mut Cpu, base: u32) -> Option<u32> {
+    let id = cpu.bus.guest_read_32(base + 4);
+    (id != base && id != 0).then_some(id)
+}
+
+fn read(cpu: &mut Cpu, base: u32, detached: bool) -> Option<Matrix> {
+    let Some(block) = storage(cpu, base) else {
+        return (!cpu.bus.guest_faulted()).then_some(IDENTITY);
+    };
+    read_floats(
+        cpu,
+        block.wrapping_add(if detached { BYTES as u32 } else { 0 }),
+    )
+}
+
+fn store(cpu: &mut Cpu, base: u32, local: Matrix, world: Matrix) -> bool {
+    if !cpu
+        .bus
+        .guest_probe(base, (VIEWS * com::HEADER) as usize, true)
+    {
+        return false;
+    }
+    let prior = storage(cpu, base);
+    let Some(block) = prior.or_else(|| {
+        with_process(cpu, |p, bus| {
+            p.heap.alloc(&mut p.memory, bus, (2 * BYTES) as u32)
+        })
+    }) else {
+        return false;
+    };
+    if !cpu.bus.guest_probe(block, 2 * BYTES, true) {
+        if prior.is_none() {
+            with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+        }
+        return false;
+    }
+    write_floats(cpu, block, &local);
+    write_floats(cpu, block + BYTES as u32, &world);
+    if prior.is_none() {
+        for i in 0..VIEWS {
+            cpu.bus.guest_write_32(base + i * com::HEADER + 4, block);
+        }
+    }
+    true
+}
+
+pub(super) fn free(cpu: &mut Cpu, base: u32) {
+    if let Some(block) = storage(cpu, base) {
+        with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+    }
+}
+
+// A surviving child keeps both its old world transform (Frame3)
+// and its local transform (Frame and Frame2) until the next update.
+pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
+    if storage(cpu, parent).is_none() {
+        return;
+    }
+    if let (Some(local), Some(above)) = (read(cpu, child, false), read(cpu, parent, true)) {
+        store(cpu, child, local, product(local, above));
+    }
+}
+
+fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
+    let mut chain = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        if !seen.insert(at) {
+            return None;
+        }
+        let parent = cpu.bus.guest_read_32(at + PARENT);
+        if parent == 0 {
+            break;
+        }
+        chain.push(read(cpu, at, false)?);
+        at = object(cpu, parent)?.1;
+    }
+    let root = read(cpu, at, true)?;
+    Some(
+        chain
+            .into_iter()
+            .rev()
+            .fold(root, |above, local| product(local, above)),
+    )
+}
+
+pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    if args[2] == 0 || !cpu.bus.guest_probe(args[2], BYTES, false) {
+        return Some(BAD_VALUE);
+    }
+    let matrix = read_floats(cpu, args[2])?;
+    let next = match args[1] {
+        0 => matrix,
+        1 => product(matrix, read(cpu, base, false)?),
+        2 => product(read(cpu, base, false)?, matrix),
+        _ => return Some(BAD_VALUE),
+    };
+    Some(if store(cpu, base, next, next) {
+        0
+    } else {
+        com::E_OUTOFMEMORY
+    })
+}
+
+pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    let out = *args.last()?;
+    if out == 0 || !cpu.bus.guest_probe(out, BYTES, true) {
+        return Some(BAD_VALUE);
+    }
+    let result = match args {
+        [_, _] => read(cpu, base, false),
+        [_, 0, _] => world(cpu, base),
+        [_, reference, _] => {
+            let Some((_, other)) = object(cpu, *reference) else {
+                return Some(BAD_VALUE);
+            };
+            if other == base {
+                return Some(BAD_VALUE);
+            }
+            if other == cpu.bus.guest_read_32(base + PARENT) {
+                read(cpu, base, false)
+            } else {
+                let Some(inv) = world(cpu, other).and_then(inverse) else {
+                    return Some(BAD_VALUE);
+                };
+                world(cpu, base).map(|m| product(inv, m))
+            }
+        }
+        _ => None,
+    };
+    let Some(matrix) = result else {
+        return Some(BAD_VALUE);
+    };
+    write_floats(cpu, out, &matrix);
+    Some(0)
+}
