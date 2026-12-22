@@ -16,6 +16,7 @@ const CORE_VERSION: u16 = 11;
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
 const PANNING_VERSION: u16 = 1;
+const MODE_SWITCH_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
 /// right OPL2 of a dual OPL2 (`Opl::save_right`): on a machine with one,
@@ -524,6 +525,11 @@ impl Bus {
         // The panning the display latched, in a section of its own so
         // states saved before it load.
         w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
+        // A mode change through the registers is pending until the
+        // next retrace. Leave settled states in their original layout.
+        if vga.mode_switched {
+            w.section(b"VMSW", MODE_SWITCH_VERSION, |_| {});
+        }
         // That plane 2 holds the text modes' font, in a section only when
         // it does, so states saved before it load with the ROM's fonts.
         if vga.font_loaded {
@@ -1021,6 +1027,12 @@ impl Bus {
             vga.load_panning(&mut r.section(b"PANL", PANNING_VERSION)?)?;
         } else {
             vga.panning_from_register();
+        }
+        // Older saves have no pending switch. In particular, a switch
+        // queued on the machine being replaced must not survive a load.
+        vga.mode_switched = r.next_is(b"VMSW");
+        if vga.mode_switched && !r.section(b"VMSW", MODE_SWITCH_VERSION)?.is_empty() {
+            return Err(StateError::Invalid("extra VGA mode switch data".into()));
         }
         vga.font_loaded = r.next_is(b"FONT");
         if vga.font_loaded {

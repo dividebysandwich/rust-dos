@@ -1578,7 +1578,7 @@ crate::state_fields!(VgaCard {
     adapter, composite, switches, mono_monitor,
     // Worked out again after a load (`after_load`).
     timing_cache, composite_decoder, dirty, dirty_y_min, dirty_y_max,
-    // Settled at the next retrace.
+    // Pending until retrace, saved separately in bus::state (VMSW).
     mode_switched,
     // The front end's count.
     resyncs,

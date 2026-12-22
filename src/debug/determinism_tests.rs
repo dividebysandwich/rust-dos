@@ -1298,6 +1298,8 @@ enum Extra {
     /// end. While it waits, the debugger's hook looks at every
     /// instruction, which runs the machine on the interpreter.
     Wait,
+    /// Stop once more before the display latches a register change.
+    PendingMode,
 }
 
 /// Run the script in `frames`, as the main loop runs the machine in
@@ -1406,6 +1408,17 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
         );
         let stop = super::profile::Control { enabled: Some(false), ..Default::default() };
         reply(&mut cpu, &mut hub, Cmd::ProfileControl(stop));
+    }
+    if extra == Extra::PendingMode {
+        // The regular stops are after the display has settled. Toggle
+        // 256 colours through Graphics Mode and save before retrace.
+        assert!(snapshots.last().unwrap().part("VMSW").is_none());
+        cpu.bus.io_write(0x3CE, 5);
+        let graphics = cpu.bus.io_read(0x3CF);
+        cpu.bus.io_write(0x3CF, graphics ^ 0x40);
+        let pending = Snapshot::of(&cpu, &picture, &sound);
+        assert!(pending.part("VMSW").is_some());
+        snapshots.push(pending);
     }
     snapshots
 }
@@ -1689,7 +1702,12 @@ fn saved_bus_fields() -> Vec<String> {
 /// run fails here.
 #[test]
 fn the_run_reaches_every_part_of_the_machine() {
-    let snapshots = run("coverage", Frames::new(16, 25, 0xC0FE), Leak::None, Extra::None);
+    let snapshots = run(
+        "coverage",
+        Frames::new(16, 25, 0xC0FE),
+        Leak::None,
+        Extra::PendingMode,
+    );
     let (prompt, during) = snapshots.split_first().unwrap();
     let parts: BTreeSet<&str> = snapshots.iter().flat_map(|s| s.parts.iter().map(|(n, _)| n.as_str())).collect();
     let sections: BTreeSet<&str> = parts.iter().map(|p| p.split('.').next().unwrap()).collect();
