@@ -7,8 +7,9 @@
 //! #5000). SetScrollInfo with SIF_DISABLENOSCROLL and a page as large as
 //! the range disables the control, which loses the focus, and a larger
 //! range enables it. The program is a PE file made with rust-dos-pe's
-//! builder, its code assembled with iced. It sets a bit of its exit code
-//! for each check that passes.
+//! builder, its code assembled with iced. It has a bit for each check that
+//! passes, more than an errorlevel holds, so it runs twice: its exit code
+//! is the low 8 bits, then the rest.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -46,7 +47,7 @@ const NAME: u32 = 0x00;
 const POINT: u32 = 0x10;
 const INFO: u32 = 0x20;
 
-/// The bits of the exit code: the caret starts two pixels inside the
+/// The bits of the checks: the caret starts two pixels inside the
 /// thumb; it inverts every second pixel; it moves with the thumb; it stays
 /// where a change without a redraw leaves it; once it is hidden, the
 /// shaft is clean where the thumb was first; it moves as the control gets
@@ -68,8 +69,9 @@ const ALL: u32 =
     PLACED | GREY | MOVED | KEPT | CLEAN | RESIZED | TOLD | DISABLED | PLACED_FIRST | ENABLED | CUT;
 
 /// The program: a vertical control of 16 by 200 pixels at the desktop's
-/// corner, with its thumb at 16 for the position 0 and at 92 for 50.
-fn program() -> Vec<u8> {
+/// corner, with its thumb at 16 for the position 0 and at 92 for 50. It
+/// exits with the bits from `shift` up.
+fn program(shift: u32) -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[NAME as usize..][..10].copy_from_slice(b"SCROLLBAR\0");
     // SIF_PAGE and SIF_DISABLENOSCROLL, with a page of 200.
@@ -179,6 +181,7 @@ fn program() -> Vec<u8> {
         a.jne(past)?;
         a.or(ebx, CUT as i32)?;
         a.set_label(&mut past)?;
+        a.shr(ebx, shift)?;
         a.push(ebx)?;
         a.call(import("ExitProcess"))
     };
@@ -192,10 +195,16 @@ fn program() -> Vec<u8> {
 
 #[test]
 fn a_scroll_bars_caret_moves_with_its_thumb() {
-    let dir = PathBuf::from("target/test_win32_scrollbar_caret");
+    let bits = u32::from(run(0)) | u32::from(run(8)) << 8;
+    assert_eq!(bits, ALL, "{bits:#013b}");
+}
+
+/// The errorlevel that the program for `shift` ends with.
+fn run(shift: u32) -> u8 {
+    let dir = PathBuf::from(format!("target/test_win32_scrollbar_caret{shift}"));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("T.EXE"), program()).unwrap();
+    fs::write(dir.join("T.EXE"), program(shift)).unwrap();
     let mut cpu = Cpu::new(dir);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
@@ -204,8 +213,7 @@ fn a_scroll_bars_caret_moves_with_its_thumb() {
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            assert_eq!(cpu.errorlevel as u32, ALL);
-            return;
+            return cpu.errorlevel;
         }
     }
     panic!("the program didn't end");
