@@ -6366,6 +6366,27 @@ fn retained_viewport_owns_camera_but_not_device() {
 // its parent went is Windows' own rounding, and a collapsed parent
 // leaves the child flat.
 #[test]
+fn releasing_a_retained_frame_ends_after_its_child_was_released_too_often() {
+    const PARENT: u32 = 0x54;
+    const CHILD: u32 = 0x58;
+    const REUSED: u32 = 0x5c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        // The new child takes the freed one's place in memory, so the
+        // parent's list goes round.
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(REUSED)])?;
+        c.com(a, l, PARENT, 2, &[])
+    });
+    let mut cpu = machine("retained_overrelease", exe);
+    run_until_done(&mut cpu, base);
+    assert_eq!(peek(&cpu, base + CHILD), peek(&cpu, base + REUSED));
+    assert_eq!(results(&cpu, base, 16)[15], 0);
+}
+
+#[test]
 fn retained_frames_combine_and_outlive_transforms_like_windows() {
     const A: u32 = 0x54;
     const B: u32 = 0x58;
@@ -6392,6 +6413,8 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
     let diagonal = |x, y, z, at| affine([[x, 0., 0.], [0., y, 0.], [0., 0., z], at]);
     let mut project = diagonal(1., 1., 1., [3., -4., 5.]);
     project[3] = 1f32.to_bits();
+    let mut signed = diagonal(1., 1., 1., [0.; 3]);
+    signed[11] = (-0f32).to_bits();
     let matrices = [
         diagonal(2., 3., 4., [3., -4., 5.]),
         diagonal(2., 3., 4., [0.; 3]),
@@ -6400,10 +6423,11 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
         affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0., 0., 1.], [7., -2., 1.]]),
         diagonal(1., 1., 0., [0.; 3]),
         project,
+        signed,
     ];
     let matrix = |i: u32| Arg::At(MATRICES + 64 * i);
-    let [scale_move, scale, shift, turn, tilt, flat, project] =
-        [0, 1, 2, 3, 4, 5, 6].map(|i| move || matrix(i));
+    let [scale_move, scale, shift, turn, tilt, flat, project, signed] =
+        [0, 1, 2, 3, 4, 5, 6, 7].map(|i| move || matrix(i));
 
     let (exe, base) = retained_program(|a, l, c| {
         let frame3 = [0xff6b_7f70u32, 0x11d1_a40e, 0x0000_f991, 0x668e_75f8];
@@ -6442,16 +6466,19 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
         c.com(a, l, F, GET, &[Arg::At(READS + 192)])?;
         // 25: Frame3 wants an output, unlike Frame above.
         c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::I(0)])?;
-        // 26 to 28: a combine value beyond AFTER moves D, which outlived
+        // 26 to 28: a combine value of 3 moves D, which outlived
         // its parent, to its local matrix (outlived-win98se.txt).
         c.com(a, l, D, ADD, &[Arg::I(3), scale()])?;
         c.com(a, l, D, QUERY_INTERFACE, &[Arg::At(IID_FRAME3), Arg::At(WORLD)])?;
-        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::At(READS + 256)])
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::At(READS + 256)])?;
+        // 29 to 30: a negative zero in the last column.
+        c.com(a, l, D, ADD, &[Arg::I(0), signed()])?;
+        c.com(a, l, D, GET, &[Arg::At(READS + 320)])
     });
     let mut cpu = machine("retained_transforms", exe);
     run_until_done(&mut cpu, base);
-    let r = results(&cpu, base, 39);
-    let mut expected = [0; 29];
+    let r = results(&cpu, base, 41);
+    let mut expected = [0; 31];
     expected[8] = BAD_VALUE;
     expected[25] = E_INVALIDARG;
     assert_eq!(&r[10..], &expected, "{r:X?}");
@@ -6472,6 +6499,7 @@ fn retained_frames_combine_and_outlive_transforms_like_windows() {
         0x40e0_0000, 0xc000_0001, 0x3f80_0000, 0x3f80_0000,
     ]);
     assert_eq!(read(4), read(2));
+    assert_eq!(read(5), diagonal(1., 1., 1., [0.; 3]));
     let flattened =
         affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0.; 3], [7., -2., 0.]]);
     assert_eq!(read(3).map(f32::from_bits), flattened.map(f32::from_bits));

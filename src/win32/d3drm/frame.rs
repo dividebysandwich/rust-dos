@@ -172,10 +172,12 @@ fn reach(cpu: &mut Cpu, base: u32) -> bool {
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
         // Follow only the links that release does: a program that
-        // released a child once too often leaves one to a freed block.
+        // released a child once too often leaves one to a freed block, or
+        // a list that goes round.
+        let mut listed = std::collections::HashSet::new();
         let mut child = cpu.bus.guest_read_32(node + CHILD);
         while child != 0
-            && !seen.contains(&child)
+            && listed.insert(child)
             && cpu.bus.guest_read_32(child + PARENT) == node
         {
             pending.push(child);
