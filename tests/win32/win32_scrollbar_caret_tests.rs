@@ -32,6 +32,7 @@ const USER32: &[&str] = &[
     "SetScrollInfo",
     "GetFocus",
     "IsWindowEnabled",
+    "GetScrollPos",
 ];
 const GDI32: &[&str] = &["GetPixel"];
 
@@ -50,8 +51,8 @@ const INFO: u32 = 0x20;
 /// where a change without a redraw leaves it; once it is hidden, the
 /// shaft is clean where the thumb was first; it moves as the control gets
 /// shorter; its place is still told without the focus; a page as large as
-/// the range takes the focus and the caret to the bar's start; and a
-/// larger range enables the control.
+/// the range takes the focus and the caret to the bar's start; a larger
+/// range enables the control; and a small one cuts the position.
 const PLACED: u32 = 1;
 const GREY: u32 = 2;
 const MOVED: u32 = 4;
@@ -62,8 +63,9 @@ const TOLD: u32 = 64;
 const DISABLED: u32 = 128;
 const PLACED_FIRST: u32 = 256;
 const ENABLED: u32 = 512;
+const CUT: u32 = 1024;
 const ALL: u32 =
-    PLACED | GREY | MOVED | KEPT | CLEAN | RESIZED | TOLD | DISABLED | PLACED_FIRST | ENABLED;
+    PLACED | GREY | MOVED | KEPT | CLEAN | RESIZED | TOLD | DISABLED | PLACED_FIRST | ENABLED | CUT;
 
 /// The program: a vertical control of 16 by 200 pixels at the desktop's
 /// corner, with its thumb at 16 for the position 0 and at 92 for 50.
@@ -169,6 +171,14 @@ fn program() -> Vec<u8> {
         a.je(off)?;
         a.or(ebx, ENABLED as i32)?;
         a.set_label(&mut off)?;
+        call(&mut a, "SetScrollPos", esi, &[SB_CTL, 90, 1])?;
+        call(&mut a, "SetScrollRange", esi, &[SB_CTL, 0, 0, 1])?;
+        call(&mut a, "GetScrollPos", esi, &[SB_CTL])?;
+        let mut past = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(past)?;
+        a.or(ebx, CUT as i32)?;
+        a.set_label(&mut past)?;
         a.push(ebx)?;
         a.call(import("ExitProcess"))
     };

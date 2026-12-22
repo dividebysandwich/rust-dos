@@ -1152,10 +1152,10 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if let Some(mut si) = info(cpu, hwnd, SB_CTL, false) {
                 si.min = wp as i32;
                 si.max = lp as i32;
-                si.pos = si.pos.min(si.max).max(si.min);
+                let top = si.max.saturating_sub((si.page - 1).max(0));
+                si.pos = si.pos.min(top).max(si.min);
                 // A range that the thumb can move in enables a control.
-                let page = (si.page - 1).max(0);
-                let enable = si.flags != ESB_ENABLE_BOTH && si.min < si.max.saturating_sub(page);
+                let enable = si.flags != ESB_ENABLE_BOTH && si.min < top;
                 if enable {
                     si.flags = ESB_ENABLE_BOTH;
                 }
@@ -1422,7 +1422,18 @@ fn track_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if !state.is_window(hwnd) {
                 return Next::call(address_of(cpu, "ReleaseCapture"), &[], 99);
             }
-            if t.var(T_MSG) == WM_LBUTTONUP || state.input.capture != hwnd {
+            if t.var(T_MSG) == WM_LBUTTONUP {
+                return Next::Done(0);
+            }
+            if state.input.capture != hwnd {
+                // The program took the capture, or disabled the control:
+                // nothing is held any more.
+                if let Some(mut si) = info(cpu, hwnd, bar, false) {
+                    si.pressed = HIT_NOWHERE;
+                    si.dragging = false;
+                    store(cpu, hwnd, bar, si);
+                }
+                message::kill_system_timer(cpu, &[hwnd, SCROLL_TIMER]);
                 return Next::Done(0);
             }
             Next::call(address_of(cpu, "GetMessageA"), &[t.scratch, 0, 0, 0], S_GOT)
