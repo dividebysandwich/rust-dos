@@ -6453,6 +6453,47 @@ fn a_full_block_of_qword_copies_is_translated() {
     }
 }
 
+/// The same for a block of FCOMPs, whose way to the handler is after the
+/// whole block too: equal doubles, and one NaN at the end, whose compare
+/// its handler runs.
+#[test]
+fn a_full_block_of_compares_is_translated() {
+    const PAIRS: u32 = 31;
+    let input = DATA;
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..PAIRS {
+            let v = if i == PAIRS - 1 { f64::NAN } else { i as f64 + 0.5 };
+            rig.write32(input + 8 * i, v.to_bits() as u32);
+            rig.write32(input + 8 * i + 4, (v.to_bits() >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(ecx, 16u32)?;
+                a.set_label(&mut again)?;
+                for i in 0..PAIRS {
+                    a.fld(qword_ptr(esi + 8 * i))?;
+                    a.fcomp(qword_ptr(esi + 8 * i))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.fnstsw(ax)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    // Unordered.
+    assert_eq!(b.cpu.eax() & 0x4500, 0x4500);
+    if AVAILABLE {
+        let fcomp = handled(&b, iced_x86::Mnemonic::Fcomp);
+        assert_eq!(fcomp, 16, "{:?}", stats);
+    }
+}
+
 /// 80-bit values for FISTP of a qword: (sign << 15 | exponent,
 /// significand).
 const EXTENDED_TO_INT: [(u16, u64); 20] = [
