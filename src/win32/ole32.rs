@@ -1229,6 +1229,10 @@ pub(super) fn uuid_from_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(super) fn uuid_equal(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let bus = &mut cpu.bus;
     let (first, second) = (args[0], args[1]);
+    // A status that can't be written whole keeps its bytes.
+    if !bus.guest_probe(args[2], 4, true) {
+        return None;
+    }
     bus.guest_write_32(args[2], RPC_S_OK);
     let equal = if first == 0 || second == 0 {
         let uuid = first | second;

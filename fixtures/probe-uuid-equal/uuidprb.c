@@ -125,6 +125,12 @@ static int __stdcall store(UUID *a, UUID *b, RPC_STATUS *status)
     return 0;
 }
 
+/* A plain read of four bytes, for the same purpose. */
+static int __stdcall load(UUID *a, UUID *b, RPC_STATUS *status)
+{
+    return *(volatile DWORD *)a;
+}
+
 /* A page of committed memory with nothing after it. */
 static BYTE *page_alone(void)
 {
@@ -134,11 +140,11 @@ static BYTE *page_alone(void)
 
 void start(void)
 {
-    int i, j;
+    int i, j, k;
     char what[80];
     BYTE *page, *other;
     DWORD old;
-    UUID a, b, nil;
+    UUID a, b, c, nil;
     OSVERSIONINFOA version;
     HMODULE rpc = LoadLibraryA("RPCRT4.DLL");
 
@@ -154,6 +160,8 @@ void start(void)
 
     memset(&nil, 0, sizeof nil);
     a = one;
+    c = one;
+    c.Data4[7] ^= 0x80;
     b = one;
     test("the same pointer twice", &a, &a);
     test("two equal UUIDs", &a, &b);
@@ -251,15 +259,30 @@ void start(void)
             call(&a, &b, (RPC_STATUS *)cut);
             equal = (EQUAL)GetProcAddress(rpc, "UuidEqual");
             put("%s, %d bytes of the status writable: exception %08lX, %s the status + %ld, "
-                "the bytes hold %02X\r\n",
+                "the bytes hold",
                 j ? "a store" : "equal", i, code, access == 1 ? "writing" : "reading",
-                address - (DWORD)cut, cut[0]);
+                address - (DWORD)cut);
+            for (k = 0; k < i; k++) put(" %02X", cut[k]);
+            put("\r\n");
         }
+        equal = load;
+        call((UUID *)cut, 0, 0);
+        equal = (EQUAL)GetProcAddress(rpc, "UuidEqual");
+        put("a read of 4 bytes, %d of them readable: exception %08lX, %s its start + %ld\r\n", i,
+            code, access == 1 ? "writing" : "reading", address - (DWORD)cut);
     }
     if (page && VirtualProtect(page, 0x1000, PAGE_READONLY, &old)) {
-        call(&a, &b, (RPC_STATUS *)page);
-        put("equal, read-only status: exception %08lX, %s the status + %ld\r\n", code,
-            access == 1 ? "writing" : "reading", address - (DWORD)page);
+        for (i = 0; i < 4; i++) {
+            static const char *const names[4] = {"equal", "different", "NULL and NULL",
+                                                 "NULL and a UUID"};
+            UUID *first = i < 2 ? &a : 0, *second = i == 0 ? &b : i == 2 ? 0 : &c;
+            call(first, second, (RPC_STATUS *)page);
+            put("%s, read-only status: exception %08lX, %s the status + %ld\r\n", names[i], code,
+                access == 1 ? "writing" : "reading", address - (DWORD)page);
+            call(first, second, 0);
+            put("%s, no status: exception %08lX, %s %08lX\r\n", names[i], code,
+                access == 1 ? "writing" : "reading", address);
+        }
     }
     put("done\r\n");
     CloseHandle(out);
