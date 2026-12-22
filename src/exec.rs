@@ -1174,8 +1174,8 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         // No block runs here (or none fits before the timer event, which
         // the interpreter then runs up to): the interpreter goes on through
         // the simple instructions after this one, as on its own, unless
-        // the hook has to see one of them.
-        Run::Interpret if !single && !(HOT && fetch.dynrec.stops()) => execute_at::<false, true, PROF>(cpu, fetch, hook, at),
+        // a hook has to see one of them, or the HLT that ends them.
+        Run::Interpret if !single && !HOT => execute_at::<false, true, PROF>(cpu, fetch, hook, at),
         Run::Interpret => execute_at::<false, false, PROF>(cpu, fetch, hook, at),
         Run::Ran { page } => {
             fetch.window.moved(page, window);

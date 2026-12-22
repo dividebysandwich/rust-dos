@@ -298,11 +298,6 @@ impl DynState {
         self.stop_offsets = offsets;
     }
 
-    /// Whether `stop_at` set any.
-    pub fn stops(&self) -> bool {
-        !self.stop_offsets.is_empty()
-    }
-
     /// Forget all translated code.
     pub fn flush(&mut self) {
         #[cfg(dynrec)]
