@@ -113,6 +113,20 @@ pub fn runs_for(state: &super::State, tid: u32, pid: u32, kind: i32) -> bool {
     !state.in_hooks.contains(&(tid, kind)) && !chain_of(state, tid, pid, kind).is_empty()
 }
 
+/// Let the hooks of `kind` that the running thread is in be called again.
+/// Whether it was in any. `enter` ends that.
+pub fn leave(cpu: &mut Cpu, kind: i32) -> bool {
+    let entry = (current_tid(cpu), kind);
+    let in_hooks = &mut user(cpu).in_hooks;
+    let last = in_hooks.iter().rposition(|&e| e == entry);
+    last.map(|i| in_hooks.remove(i)).is_some()
+}
+
+pub fn enter(cpu: &mut Cpu, kind: i32) {
+    let entry = (current_tid(cpu), kind);
+    user(cpu).in_hooks.push(entry);
+}
+
 /// The first hook of `kind` that would run for the running thread now.
 /// None while the thread is in hooks of `kind`, which aren't called
 /// again for it meanwhile.

@@ -88,8 +88,8 @@ part of it.
 - Slot 1 of the stock tables is empty, so the last release of a CCmdTarget
   or CWinApp that has no destructor of its own does nothing. The probe
   doesn't log this.
-- PostNcDestroy (5241) is in slot 43 only. Slot 22, which has the same
-  function in Windows, is empty.
+- PostNcDestroy (5241) is in slot 43 only. Slot 22 has the same function
+  in Windows, and a stub of its own here (5277).
 
 ## Running it
 
