@@ -287,6 +287,14 @@ the program's own strings
  a control that isn't there
    box type=30 help=0 empty=0 holds 3=0 10=0, focus one=1 two=0
    UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-2
+CDialog::DoModal (2514), closed by a posted IDCANCEL
+ a control that is there
+  OnInitDialog=1 reached=2
+  DoModal=2
+ a control that isn't there
+   box type=30 help=0 empty=0 holds 3=0 10=0, focus one=0 two=0
+  OnInitDialog=0 reached=0
+  DoModal=-1
 rich edit: RICHED32 loaded before=0
  Create=1 last=0 RICHED32 loaded=1 window=1
  class [RICHEDIT] style=50000004 ex=0 id=1003 parent=1 at 10,20,110,80 text length=0

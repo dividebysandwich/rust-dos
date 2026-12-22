@@ -12,6 +12,9 @@ pub(super) const REFUSE: u32 = 79;
 pub(super) const MESSAGE: u32 = 80;
 pub(super) const RICH: u32 = 81;
 
+/// The step of an EXCHANGE task whose DoDataExchange was left.
+pub(super) const FAILED: u16 = 3;
+
 // CDataExchange: whether it saves into the variables, the dialog, the last
 // control that was asked for, and whether that is an edit control.
 const DIALOG: u32 = 4;
@@ -310,7 +313,7 @@ fn box_text(cpu: &mut Cpu, id: u32, numbers: [u32; 2]) -> Option<Vec<u8>> {
 /// The direct callback has no guest frame to unwind in this case.
 /// Do not skip a guest exception handler or another system callback.
 fn unwind(cpu: &mut Cpu, dx: u32) -> Next {
-    if let Some(t) = task::callback_task(cpu, task::MFC42)
+    if let Some(mut t) = task::callback_task(cpu, task::MFC42)
         && t.var(0) == EXCHANGE
         && t.step == 1
         && t.scratch == dx
@@ -323,7 +326,10 @@ fn unwind(cpu: &mut Cpu, dx: u32) -> Next {
         cpu.set_ebp(t.var(6));
         set_last_error(cpu, 0);
         call::unwound_to(cpu, t.resume.1);
-        call::finish(cpu, t.resume, 0);
+        // Where the stack was when DoDataExchange was called.
+        cpu.set_esp(t.scratch);
+        t.step = FAILED;
+        task::go_on(cpu, t, 0);
     } else {
         super::super::fatal(cpu, "MFC42 validation with a guest exception handler", None);
     }

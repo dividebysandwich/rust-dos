@@ -4446,6 +4446,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let window = finish_modal(cpu, obj, 1);
             Next::call(user32::address_of(cpu, "EndDialog"), &[window, 1], 2)
         }
+        // A dialog whose first exchange fails closes with -1
+        // (fixtures/probe-mfc42-exchange).
+        (EXCHANGE, exchange::FAILED) if t.var(2) == 0 && t.var(ONLY_EXCHANGE) == 0 => {
+            let window = finish_modal(cpu, obj, u32::MAX);
+            let end = user32::address_of(cpu, "EndDialog");
+            Next::call(end, &[window, u32::MAX], exchange::FAILED + 1)
+        }
+        (EXCHANGE, exchange::FAILED..) => Next::Done(0),
         (EXCHANGE, _) => Next::Done(1),
         (LIST | COMBO_TEXT, 0) => {
             let window = hwnd(cpu, obj);

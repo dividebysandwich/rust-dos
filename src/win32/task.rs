@@ -420,6 +420,16 @@ pub fn returned(cpu: &mut Cpu, value: u32, call: Call) {
     }
 }
 
+/// Goes on with `task` at its step, once the program's function that it
+/// called has been left without a return, as an exception does. The calls
+/// inside that function are gone already (`call::unwound_to`).
+pub fn go_on(cpu: &mut Cpu, task: Task, value: u32) {
+    let resume = task.resume;
+    if let Some(v) = run(cpu, task, resume, value) {
+        call::finish(cpu, resume, v);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

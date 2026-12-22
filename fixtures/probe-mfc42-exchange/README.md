@@ -14,7 +14,8 @@ its own. It logs:
 - DDV_MaxChars (2289) and DDV_MinMaxInt (2294);
 - CDataExchange::Fail (2737), and what DDX_Control (2302) leaves in the
   CDataExchange;
-- controls that aren't there;
+- controls that aren't there, also when CDialog::OnInitDialog (4710)
+  loads a modal dialog;
 - CRichEditCtrl's Create (2111), SetSel (6134), SetSelectionCharFormat
   (6136), SetParaFormat (6070) and destructor (781), with the messages
   that reach the control.
@@ -52,6 +53,8 @@ Windows 98 SE in 86Box. They differ in the version line only.
   without a last control, it leaves the focus alone.
 - **A control that isn't there** gives a box of type 30h with the help
   context 0, also when loading. The focus stays, and UpdateData returns 0.
+  When that happens in CDialog::OnInitDialog, it returns 0 and the dialog
+  closes with -1.
 - **CRichEditCtrl::Create** loads RICHED32.DLL and makes a RICHEDIT window
   with the style as it is given. It works without a parent.
 - **SetSel** sends EM_EXSETSEL, which answers with the selection's end.

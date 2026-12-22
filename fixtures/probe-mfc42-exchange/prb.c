@@ -494,6 +494,34 @@ static void own_strings(void)
     update(NO_CONTROL, TRUE);
 }
 
+/* OnInitDialog of a CDialog with a control that isn't there. */
+static DWORD __fastcall own_init(DWORD *self)
+{
+    DWORD got;
+    PostMessageA((HWND)self[8], WM_COMMAND, IDCANCEL, 0);
+    reached = 0;
+    got = call0(4710, self);
+    line("  OnInitDialog=%d reached=%d", got, reached);
+    return got;
+}
+static void dialogs(void)
+{
+    static DWORD dialog[64], table[64];
+    int i;
+    line("CDialog::DoModal (2514), closed by a posted IDCANCEL");
+    for (what = GET_INT; what >= 0; what = what == GET_INT ? NO_CONTROL : -1) {
+        call2(324, dialog, 101, 0);
+        for (i = 0; i < 60; i++)
+            table[i] = ((DWORD *)dialog[0])[i];
+        table[35] = P(exchange);
+        table[49] = P(own_init);
+        dialog[0] = P(table);
+        line(what == GET_INT ? " a control that is there" : " a control that isn't there");
+        line("  DoModal=%d", call0(2514, dialog));
+        call0(641, dialog);
+    }
+}
+
 static DWORD __fastcall instance(void *self)
 {
     static WNDCLASSA wc;
@@ -527,6 +555,7 @@ static DWORD __fastcall instance(void *self)
     order();
     state[3] = P(GetModuleHandleA(0));
     own_strings();
+    dialogs();
     call0(2463, dlg);
     rich_edit();
     line("done");
