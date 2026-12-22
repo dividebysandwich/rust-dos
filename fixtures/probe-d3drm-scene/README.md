@@ -107,9 +107,13 @@ Viewports:
   CreateFrame, AddVisual and AddLight on the camera don't, nor do
   SetCamera, SetFront, ForceUpdate, Render of another scene, a move of
   the parent, or a read of the parent or of a frame beside it.
-- When a parent that moved is brought up to date, a camera right under it
-  follows. So a camera that didn't move itself sees its parent's last
-  move but one. rust-dos moves everything under the parent along.
+- Another AddTransform of a parent that moved brings a camera right under
+  it to the parent's place before that change. So a camera that didn't
+  move itself sees its parent's last move but one. The logs show this for
+  AddTransform only: each time they read a parent or a frame beside the
+  camera, the parent had no change pending. rust-dos also moves the
+  camera when a parent that moved, or a frame beside the camera, is read,
+  and it moves everything under the parent along.
 - Transform with a camera whose axes are collapsed sees the scene as from
   the scene's origin. InverseTransform gives the camera's place.
 
