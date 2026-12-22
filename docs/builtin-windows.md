@@ -425,10 +425,12 @@ scales the dialog and its controls with the selected font.
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. Its larger sizes are drawn from the
-outlines of Liberation Sans. The other raster fonts are the VGA's ROM glyphs,
-scaled, with each character of the dialog fonts as wide as in Windows 98's.
-Text still looks different, so some lines wrap or are cut where Windows 98's
-aren't, and characters the built-in fonts lack show as `?`.
+outlines of Liberation Sans, and MS Serif's of Liberation Serif. Small Fonts
+and MS Serif up to 8 points have glyphs drawn for them. The other raster
+fonts are the VGA's ROM glyphs, scaled. Each character of the dialog fonts,
+MS Serif and Small Fonts is as wide as in Windows 98's. Text still looks
+different, so some lines wrap or are cut where Windows 98's aren't, and
+characters the built-in fonts lack show as `?`.
 Raster fonts a program adds from its own .FON or .FNT files with
 `AddFontResource` are drawn with their own glyphs; its TrueType fonts get a
 built-in face.
