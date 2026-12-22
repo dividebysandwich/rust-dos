@@ -43,6 +43,16 @@ fn change(kind: u32, a: u32, b: u32, data: Vec<u32>) -> Change {
     Change { kind, a, b, data }
 }
 
+/// The change that sets a render state.
+pub fn render_change(state: u32, value: u32) -> Change {
+    change(CHANGE_RENDER, state, 0, vec![value])
+}
+
+/// The change that sets a texture stage's state.
+pub fn stage_change(stage: u32, state: u32, value: u32) -> Change {
+    change(CHANGE_STAGE, stage, state, vec![value])
+}
+
 /// Make the change, or record it if a state block is being recorded.
 pub fn set(cpu: &mut Cpu, id: u32, c: Change) {
     let Some(d) = get(cpu, id) else {
