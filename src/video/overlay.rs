@@ -13,7 +13,18 @@ use crate::win32::user32::cursor::{self, CursorImage, PIXEL_SET, PIXEL_XOR};
 /// cursor while Windows shows it over `frame`, which is the picture of
 /// `bus`'s current video mode.
 pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
-    if let Some((image, rect)) = windows_cursor(frame, bus) {
+    draw_cursors_with_pointer(frame, bus, cursor_visible, true);
+}
+
+/// A touchscreen can omit the pointer without hiding the blinking
+/// text caret or changing what the guest sees.
+pub fn draw_cursors_with_pointer(
+    frame: &mut Frame,
+    bus: &Bus,
+    cursor_visible: bool,
+    show_pointer: bool,
+) {
+    if show_pointer && let Some((image, rect)) = windows_cursor(frame, bus) {
         draw_windows_cursor(frame, image, rect);
     }
     // The 3dfx card's picture has neither of the others.
@@ -24,7 +35,7 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
     // The mouse's software cursor changes the cell in text memory, which
     // the CRTC's cursor still shows over, so it goes first. Its hardware
     // cursor is the CRTC's, which then isn't the BIOS's.
-    let mouse_text = mouse_text_cell(bus);
+    let mouse_text = if show_pointer { mouse_text_cell(bus) } else { None };
     if let Some((cell, shape)) = mouse_text {
         draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
     }
@@ -39,7 +50,7 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
             }
         }
     }
-    if mouse_text.is_none()
+    if show_pointer && mouse_text.is_none()
         && let Some(mouse) = mouse_cursor(frame, bus)
     {
         match mouse.shape {

@@ -19,6 +19,7 @@ use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PA
 use rust_dos::keyboard;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
+use rust_dos::mouse::{BUTTON_LEFT, BUTTON_RIGHT};
 use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::wants_opengl;
 use rust_dos::stats::{FrameTimes, Stats};
@@ -145,6 +146,7 @@ pub struct Core {
     pub ports: [u32; 2],
     pads: [u16; 2],
     mouse_buttons: u8,
+    touch: Touch,
     pointer_down: bool,
     exit_sent: bool,
 }
@@ -304,6 +306,7 @@ impl Core {
             ports: [DEVICE_GAMEPORT; 2],
             pads: [0; 2],
             mouse_buttons: 0,
+            touch: Touch::Idle,
             pointer_down: false,
             exit_sent: false,
         });
@@ -661,7 +664,12 @@ impl Core {
             }
         }
         self.screen.clone_from(&self.picture);
-        video::overlay::draw_cursors(&mut self.screen, bus, self.cursor_visible);
+        video::overlay::draw_cursors_with_pointer(
+            &mut self.screen,
+            bus,
+            self.cursor_visible,
+            self.m.options.get("direct_touch") != Some("hidden") || self.ui.is_open(),
+        );
         video::mono::apply(&mut self.screen, self.m.settings.monochrome);
         if self.ui.is_open() {
             self.ui.set_mixer_status(bus.mixer.muted, bus.mixer.take_peaks());
@@ -954,6 +962,7 @@ impl Core {
             }
         }
         self.mouse_buttons = 0;
+        self.touch = Touch::Idle;
         self.wheel_view = None;
     }
 
@@ -1198,6 +1207,23 @@ impl Core {
                 buttons &= !1;
             }
         }
+        let direct = matches!(self.m.options.get("direct_touch"), Some("on" | "hidden"));
+        if direct && !self.ui.is_open() {
+            // Frontends can report the same tap as a delayed mouse click.
+            // Take only the pointer, even on frames after lift-off.
+            dx = 0.0;
+            dy = 0.0;
+            let contact = (touched && !self.osk_click).then(|| {
+                (
+                    pointer(RETRO_DEVICE_ID_POINTER_X),
+                    pointer(RETRO_DEVICE_ID_POINTER_Y),
+                )
+            });
+            let second = cb.input(0, RETRO_DEVICE_POINTER, 1, RETRO_DEVICE_ID_POINTER_PRESSED);
+            buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, contact, touch_began, second != 0);
+        } else {
+            self.touch = Touch::Idle;
+        }
         let before = std::mem::replace(&mut self.mouse_buttons, buttons);
 
         if self.ui.is_open() {
@@ -1267,6 +1293,61 @@ impl Core {
     }
 }
 
+enum Touch {
+    Idle,
+    Pending(u8),
+    Held(u8),
+}
+
+impl Touch {
+    fn poll(
+        &mut self,
+        bus: &mut rust_dos::bus::Bus,
+        frame: &Frame,
+        contact: Option<(i32, i32)>,
+        began: bool,
+        second: bool,
+    ) -> u8 {
+        let Some(at) = contact else {
+            // A short tap needs one frame down before the release.
+            let tap = matches!(self, Self::Pending(_));
+            *self = Self::Idle;
+            return if tap { BUTTON_LEFT } else { 0 };
+        };
+        if began && bus.mouse.buttons == 0 && let Some(pixel) = touch_position(frame, at) {
+            // Never move a held button, even when the fingers swap slots.
+            let (x, y) = video::overlay::frame_to_mouse(bus, frame, pixel);
+            bus.mouse.set_position(x, y);
+            // Give the second finger six polls (100 ms at 60 Hz) before
+            // committing to a left hold. No left press precedes a right one.
+            *self = Self::Pending(6);
+        }
+        match *self {
+            Self::Idle => return 0,
+            Self::Held(button) => return button,
+            Self::Pending(_) if second => *self = Self::Held(BUTTON_RIGHT),
+            Self::Pending(0) => *self = Self::Held(BUTTON_LEFT),
+            Self::Pending(n) => {
+                *self = Self::Pending(n - 1);
+                return 0;
+            }
+        }
+        if second { BUTTON_RIGHT } else { BUTTON_LEFT }
+    }
+}
+
+/// Libretro reports -32768 outside the viewport. Both endpoints of
+/// the range inside it are valid pixels.
+fn touch_position(frame: &Frame, (x, y): (i32, i32)) -> Option<(i32, i32)> {
+    let pixel = |v: i32, size: u32| {
+        if size == 0 || !(-32767..=32767).contains(&v) {
+            return None;
+        }
+        Some(((v + 32767) * size as i32 / 65534).min(size as i32 - 1))
+    };
+    Some((pixel(x, frame.width)?, pixel(y, frame.height)?))
+}
+
 /// A port's RetroPad buttons (bits by `RETRO_DEVICE_ID_JOYPAD_*`) and
 /// sticks as a host gamepad, its buttons in `padmap::INPUTS`' order.
 fn pad_snapshot(buttons: u16, axes: [f32; 4]) -> rust_dos::padmap::PadSnapshot {
@@ -1276,4 +1357,70 @@ fn pad_snapshot(buttons: u16, axes: [f32; 4]) -> rust_dos::padmap::PadSnapshot {
         .filter(|(_, id)| buttons & (1 << **id) != 0)
         .fold(0u32, |b, (i, _)| b | 1 << i);
     rust_dos::padmap::PadSnapshot { buttons: mapped, axes, triggers: [0.0; 2] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn touch_does_not_drag_or_pick_up_a_contact_from_outside() {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let frame = Frame::new(640, 480);
+        bus.mouse.reset(640, 480);
+        bus.mouse.set_position(100, 100);
+        let origin = Some((-32767, -32767));
+        let far = Some((32000, 32000));
+        let mut touch = Touch::Idle;
+        assert_eq!(touch.poll(bus, &frame, origin, true, false), 0);
+        for _ in 0..6 {
+            touch.poll(bus, &frame, far, false, false);
+        }
+        assert_eq!(touch.poll(bus, &frame, far, false, false), BUTTON_LEFT);
+        bus.mouse.button_down(0);
+        assert_eq!(touch.poll(bus, &frame, far, false, true), BUTTON_LEFT);
+        assert_eq!(touch.poll(bus, &frame, None, false, false), 0);
+        bus.mouse.button_up(0);
+        assert_eq!((bus.mouse.press_x[0], bus.mouse.press_y[0]), (0, 0));
+        assert_eq!((bus.mouse.release_x[0], bus.mouse.release_y[0]), (0, 0));
+        assert_eq!(touch.poll(bus, &frame, Some((-32768, 0)), true, false), 0);
+        assert_eq!(touch.poll(bus, &frame, far, false, true), 0);
+        bus.mouse.button_down(0);
+        assert_eq!(touch.poll(bus, &frame, far, true, false), 0);
+        assert_eq!((bus.mouse.x, bus.mouse.y), (0, 0));
+    }
+
+    #[test]
+    fn touch_with_a_second_finger_never_presses_left() {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let frame = Frame::new(640, 480);
+        let at = Some((-32767, -32767));
+        let mut touch = Touch::Idle;
+        for simultaneous in [false, true] {
+            if !simultaneous {
+                assert_eq!(touch.poll(bus, &frame, at, true, false), 0);
+                assert_eq!(touch.poll(bus, &frame, at, false, false), 0);
+            }
+            assert_eq!(touch.poll(bus, &frame, at, simultaneous, true), BUTTON_RIGHT);
+            let other = Some((30000, 30000));
+            assert_eq!(touch.poll(bus, &frame, other, false, false), BUTTON_RIGHT);
+            assert_eq!((bus.mouse.x, bus.mouse.y), (0, 0));
+            assert_eq!(touch.poll(bus, &frame, None, false, false), 0);
+        }
+        assert_eq!(touch.poll(bus, &frame, at, true, false), 0);
+        assert_eq!(touch.poll(bus, &frame, None, false, false), BUTTON_LEFT);
+        assert_eq!(touch.poll(bus, &frame, None, false, false), 0);
+    }
+
+    #[test]
+    fn touch_reaches_the_last_pixel_but_not_the_border_outside() {
+        let frame = Frame::new(640, 480);
+        assert_eq!(touch_position(&frame, (-32767, 32767)), Some((0, 479)));
+        assert_eq!(touch_position(&frame, (32767, 0)), Some((639, 240)));
+        assert_eq!(touch_position(&frame, (-32768, 0)), None);
+        assert_eq!(touch_position(&frame, (0, -32768)), None);
+        assert_eq!(touch_position(&Frame::new(0, 0), (0, 0)), None);
+    }
 }
