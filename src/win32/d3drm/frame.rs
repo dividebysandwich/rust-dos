@@ -94,13 +94,17 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = com::new_interface(cpu, dll_index(), FIRST, 0, SIZE - com::HEADER) else {
         return Some(E_OUTOFMEMORY);
     };
-    retain_owner(cpu, owner);
     for i in 0..VIEWS {
         let at = base + i * com::HEADER;
         cpu.bus
             .guest_write_32(at, stubs::vtable_address(dll_index(), FIRST + i as usize));
         cpu.bus.guest_write_32(at + 4, base);
     }
+    if parent != 0 && !transform::prepare_child(cpu, parent, base) {
+        com::free_interface(cpu, base);
+        return Some(E_OUTOFMEMORY);
+    }
+    retain_owner(cpu, owner);
     cpu.bus.guest_write_32(base + OWNER, owner);
     cpu.bus
         .guest_write_32(base + REFS, if parent == 0 { 1 } else { 2 });

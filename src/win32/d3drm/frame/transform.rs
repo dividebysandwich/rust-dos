@@ -2,7 +2,7 @@
 //! All three frame views share local coordinates. The third view
 //! also exposes the frame's position in the scene.
 
-use super::{Cpu, PARENT, VIEWS, com, object};
+use super::{CHILD, Cpu, NEXT, PARENT, VIEWS, com, object};
 use crate::win32::d3drm::{read_floats, write_floats};
 use crate::win32::with_process;
 
@@ -68,35 +68,66 @@ fn read(cpu: &mut Cpu, base: u32, detached: bool) -> Option<Matrix> {
     )
 }
 
-fn store(cpu: &mut Cpu, base: u32, local: Matrix, world: Matrix) -> bool {
+// A frame with a block always has blocks throughout its subtree.
+// Release cannot report allocation failure, even when the last
+// reference to an intermediate frame goes with its parent.
+fn reserve(cpu: &mut Cpu, base: u32) -> bool {
     if !cpu
         .bus
         .guest_probe(base, (VIEWS * com::HEADER) as usize, true)
     {
         return false;
     }
-    let prior = storage(cpu, base);
-    let Some(block) = prior.or_else(|| {
-        with_process(cpu, |p, bus| {
-            p.heap.alloc(&mut p.memory, bus, (2 * BYTES) as u32)
-        })
+    let Some(block) = with_process(cpu, |p, bus| {
+        p.heap.alloc(&mut p.memory, bus, (2 * BYTES) as u32)
     }) else {
         return false;
     };
     if !cpu.bus.guest_probe(block, 2 * BYTES, true) {
-        if prior.is_none() {
-            with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
-        }
+        with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
         return false;
     }
-    write_floats(cpu, block, &local);
-    write_floats(cpu, block + BYTES as u32, &world);
-    if prior.is_none() {
-        for i in 0..VIEWS {
-            cpu.bus.guest_write_32(base + i * com::HEADER + 4, block);
-        }
+    write_floats(cpu, block, &IDENTITY);
+    write_floats(cpu, block + BYTES as u32, &IDENTITY);
+    for i in 0..VIEWS {
+        cpu.bus.guest_write_32(base + i * com::HEADER + 4, block);
     }
     true
+}
+
+pub(super) fn prepare_child(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
+    let needs_block = storage(cpu, parent).is_some();
+    !cpu.bus.guest_faulted() && (!needs_block || reserve(cpu, child))
+}
+
+// This also covers a tree created in an older saved process. Publish
+// identity blocks from the leaves up, so a failed setter changes no
+// matrix and completed subtrees can be reused on the next attempt.
+fn prepare(cpu: &mut Cpu, base: u32) -> bool {
+    if let Some(block) = storage(cpu, base) {
+        return cpu.bus.guest_probe(block, 2 * BYTES, true);
+    }
+    let mut order = vec![base];
+    let mut seen = std::collections::HashSet::from([base]);
+    let mut i = 0;
+    while i < order.len() {
+        let parent = order[i];
+        let mut child = cpu.bus.guest_read_32(parent + CHILD);
+        while child != 0 {
+            if !seen.insert(child)
+                || object(cpu, child).map(|p| p.1) != Some(child)
+                || cpu.bus.guest_read_32(child + PARENT) != parent
+            {
+                return false;
+            }
+            if storage(cpu, child).is_none() {
+                order.push(child);
+            }
+            child = cpu.bus.guest_read_32(child + NEXT);
+        }
+        i += 1;
+    }
+    !cpu.bus.guest_faulted() && order.into_iter().rev().all(|node| reserve(cpu, node))
 }
 
 pub(super) fn free(cpu: &mut Cpu, base: u32) {
@@ -108,11 +139,11 @@ pub(super) fn free(cpu: &mut Cpu, base: u32) {
 // A surviving child keeps both its old world transform (Frame3)
 // and its local transform (Frame and Frame2) until the next update.
 pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
-    if storage(cpu, parent).is_none() {
+    let Some(block) = storage(cpu, child) else {
         return;
-    }
+    };
     if let (Some(local), Some(above)) = (read(cpu, child, false), read(cpu, parent, true)) {
-        store(cpu, child, local, product(local, above));
+        write_floats(cpu, block + BYTES as u32, &product(local, above));
     }
 }
 
@@ -153,11 +184,13 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         2 => product(read(cpu, base, false)?, matrix),
         _ => return Some(BAD_VALUE),
     };
-    Some(if store(cpu, base, next, next) {
-        0
-    } else {
-        com::E_OUTOFMEMORY
-    })
+    if !prepare(cpu, base) {
+        return Some(com::E_OUTOFMEMORY);
+    }
+    let block = storage(cpu, base)?;
+    write_floats(cpu, block, &next);
+    write_floats(cpu, block + BYTES as u32, &next);
+    Some(0)
 }
 
 pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

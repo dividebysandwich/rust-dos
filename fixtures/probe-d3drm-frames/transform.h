@@ -62,6 +62,35 @@ static void exercise(Object *first,Object *from,int version) {
   c->v->drop(c);
   b->v->drop(b);
   d->v->drop(d);
+
+  /* Leave the children untouched and release the intermediate first.
+     The last child is created after the root already has a matrix. */
+  if (make(from,NULL,&a) || !a || make(from,a,&b) || !b ||
+      make(from,b,&c) || !c) ExitProcess(13);
+  apply(a,0,move);
+  if (make(from,a,&d) || !d) ExitProcess(14);
+  f[1]=view(a,1);
+  f[2]=view(a,2);
+  apply(f[1],1,scale);
+  apply(f[2],2,turn);
+  f[1]->v->drop(f[1]);
+  f[2]->v->drop(f[2]);
+  leaf=view(c,2);
+  other=view(d,2);
+  local=view(c,0);
+  readback("deep",leaf,3,NULL);
+  readback("late",other,3,NULL);
+  readback("deep-local",local,1,NULL);
+  line("drop intermediate=%u",b->v->drop(b));
+  line("drop root=%u",a->v->drop(a));
+  readback("deep-detached",leaf,3,NULL);
+  readback("late-detached",other,3,NULL);
+  readback("deep-local-detached",local,1,NULL);
+  local->v->drop(local);
+  leaf->v->drop(leaf);
+  other->v->drop(other);
+  c->v->drop(c);
+  d->v->drop(d);
 }
 #elif defined(FRAME_RELATIVE)
 static void exercise(Object *first,Object *from,int version) {

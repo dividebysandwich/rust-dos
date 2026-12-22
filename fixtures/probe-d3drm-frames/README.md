@@ -147,6 +147,14 @@ before reading the other. When the parent dies, both surviving children
 keep their composed world matrices. The local matrix is still available
 through Frame. A new REPLACE on a detached frame sets its world matrix.
 
+A second chain leaves both the grandchild and a later child untouched.
+It releases the intermediate first, then the root. Both survivors
+retain the composed world matrix. Compare local matrices numerically.
+The detached grandchild has a Y translation of 0x33000000 (about
+0.00000003) where it started at zero. In the relative case, one
+detached local element changes from positive zero to negative zero.
+The observations do not establish an exact rounding rule.
+
 For a restore check, add `/DFRAME_RESTORE` to the basic transform
 build. The first run through the helper waits ten seconds before the
 default read, then ten more after replacing both frame matrices.

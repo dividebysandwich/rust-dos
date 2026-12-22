@@ -214,7 +214,10 @@ root for its descendants. GetScene walks the parent links. See
 The frame views share a local transform. Frame3 can read the world
 transform or specify a reference frame. A surviving child keeps both
 its local and its composed transform when its parent is released.
-Transform storage is allocated in the guest heap on demand.
+Before changing a frame, reserve guest heap storage for it and its
+descendants, starting at the leaves. New children of a frame with
+storage also get their blocks before attachment. Release can then
+detach even a deep hierarchy without allocating guest memory.
 
 CreateLight and CreateLightRGB return a light with one count shared by
 all its interfaces. A frame retains each light once. Adding it to a
