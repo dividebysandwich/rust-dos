@@ -319,6 +319,13 @@ It writes new lines only after checking that no entry has moved:
 RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
 ```
 
+A DLL's COM vtables follow its stubs, so a function added to a DLL that
+has some moves them, while the objects of older saved states point at
+the old place. The table test doesn't see that. Such a change also adds
+the counts of functions and vtables before it to `stubs::legacy_layouts`,
+which puts the new stub after the vtables, and the DLL to the list in
+`stub_tables::mend_process` that gives older images the stub.
+
 CI runs these tests in the Linux AArch64 job's early **Check the built-in
 function tables** step. Let that step check routine changes. It names
 missing snapshot lines and misplaced, removed or resized entries in the
