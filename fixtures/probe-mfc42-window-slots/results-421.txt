@@ -363,6 +363,7 @@ template 106: 0
   dialog -> 110 hwnd=1
   dialog PreInitDialog hwnd=1
   dialog DefWindowProc 110
+  at origin=0 visible=0 owner=1 minimized=0 hidden=1
   dialog OnInitDialog flags=10
   stock ContinueModal=10
   dialog DoDataExchange save=0 self=1 last=0
@@ -372,6 +373,7 @@ template 106: 0
   dialog DefWindowProc 400
 create=1 last=0
 hwnd=1 flags=10
+  at origin=0 visible=0 owner=1 minimized=0 hidden=1
   dialog -> 2 hwnd=1
   dialog DefWindowProc 2
   dialog OnWndMsg 2 0=1 res=0
@@ -422,6 +424,7 @@ hwnd=0 flags=10
   dialog -> 110 hwnd=1
   dialog PreInitDialog hwnd=1
   dialog DefWindowProc 110
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
   dialog OnInitDialog flags=10
   stock ContinueModal=10
   dialog DoDataExchange save=0 self=1 last=0
@@ -621,6 +624,7 @@ and then not refused
   dialog -> 110 hwnd=1
   dialog PreInitDialog hwnd=1
   dialog DefWindowProc 110
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
   dialog OnInitDialog flags=10
   stock ContinueModal=10
   dialog DoDataExchange save=0 self=1 last=0
@@ -631,6 +635,7 @@ and then not refused
   dialog DefWindowProc 400
 create=1 last=0
 hwnd=1 flags=10
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
   dialog -> 2 hwnd=1
   dialog DefWindowProc 2
   dialog OnWndMsg 2 0=1 res=0
@@ -656,6 +661,7 @@ hwnd=1 flags=10
   dialog -> 110 hwnd=1
   dialog PreInitDialog hwnd=1
   dialog DefWindowProc 110
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
   dialog OnInitDialog flags=10
   stock ContinueModal=10
   dialog DoDataExchange save=0 self=1 last=0
