@@ -29,21 +29,17 @@ pub mod readback;
 /// the ToadForce's (`renderer`, and the old `voodoo_renderer` and
 /// `toadforce_renderer` lines).
 ///
-/// The cards differ in a deterministic run. A 3dfx card follows
-/// `wants_opengl` and `resolve`, where `opengl` still draws the window's
-/// picture with OpenGL. A ToadForce draws a deterministic run in
-/// software whatever the setting (`Display::run_toadforce`), unless
-/// `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set, so `wants_opengl` and
-/// `resolve` don't give its renderer.
+/// In a deterministic run `auto` is the card's own rasterizer, whose
+/// pictures are the same on every host, and `opengl` draws as in any
+/// other run (`wants_opengl`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Renderer {
     /// The host's OpenGL where the window has it, outside deterministic
     /// runs, and the card's own rasterizer elsewhere (`resolve`).
     #[default]
     Auto,
-    /// The host's OpenGL; where there is none, the log says so and the
-    /// card's own rasterizer draws. A deterministic run draws a
-    /// ToadForce in software all the same.
+    /// The host's OpenGL, in deterministic runs too; where there is none,
+    /// the log says so and the card's own rasterizer draws.
     OpenGl,
     /// The card's own rasterizer, on the processor.
     Software,
@@ -69,11 +65,13 @@ impl Renderer {
         }
     }
 
-    /// Whether OpenGL is asked to draw a 3dfx card in a run that is
+    /// Whether OpenGL is asked to draw a card in a run that is
     /// `deterministic` or not. `auto` leaves a deterministic run to the
-    /// rasterizer, whose pictures don't depend on the host's GPU;
-    /// `opengl` draws the window's picture with OpenGL there too, while
-    /// the debugger's pictures come from the rasterizer.
+    /// rasterizer, whose pictures don't depend on the host's GPU. With
+    /// `opengl` such a run draws, does its 2D operations and answers
+    /// reads of the card's memory as a player's run does. The program
+    /// executes the same instructions each time as long as it doesn't
+    /// act on pixels it reads back that the GPU draws differently.
     pub fn wants_opengl(self, deterministic: bool) -> bool {
         match self {
             Self::Auto => !deterministic,
@@ -82,7 +80,7 @@ impl Renderer {
         }
     }
 
-    /// What draws a 3dfx card, `OpenGl` or `Software`, where the window
+    /// What draws a card, `OpenGl` or `Software`, where the window
     /// has OpenGL 3 or OpenGL ES 3.0 (`window_gl`) or hasn't, in a run
     /// that is `deterministic` or not.
     pub fn resolve(self, window_gl: bool, deterministic: bool) -> Self {

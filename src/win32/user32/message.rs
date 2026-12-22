@@ -2692,9 +2692,9 @@ fn drop_input(cpu: &mut Cpu, tid: u32, m: &Msg, read: bool) {
 
 /// A message GetMessageA or PeekMessageA found where `taken` says and
 /// returns: it goes to the program's MSG, the queue keeps its time and
-/// place, and a mouse message sets the cursor and may activate the window
-/// clicked. What comes next, if it calls into the program; otherwise the
-/// task goes on at the step this sets.
+/// place, and a mouse message of the devices sets the cursor and may
+/// activate the window clicked. What comes next, if it calls into the
+/// program; otherwise the task goes on at the step this sets.
 fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option<Next> {
     write_words(cpu, t.var(GET_MSG), &m.words());
     let flags = t.var(GET_FLAGS);
@@ -2736,7 +2736,13 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
         TRUE
     };
     t.set(GET_RESULT, result);
-    let cursor = super::input::sets_cursor(cpu, m).filter(|_| remove);
+    // A mouse message that was posted sets no cursor and activates
+    // nothing: on Windows 98 SE a window that a film's window posts its
+    // mouse messages to gets no WM_SETCURSOR, WM_MOUSEACTIVATE or
+    // WM_ACTIVATE with them (fixtures/probe-dshow-full-screen, cases H
+    // and J).
+    let from_mouse = remove && matches!(taken, Taken::Input(_));
+    let cursor = super::input::sets_cursor(cpu, m).filter(|_| from_mouse);
     let (hwnd, lp) = cursor.unwrap_or((0, 0));
     t.set(GET_CURSOR_HWND, hwnd);
     t.set(GET_CURSOR_LP, lp);
@@ -2744,7 +2750,7 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     // WM_MOUSEACTIVATE asks the window under the cursor whether it
     // activates its top-level window, and whether the click is still
     // delivered.
-    if remove && let Some((top, lp)) = super::input::click_activates(cpu, m) {
+    if from_mouse && let Some((top, lp)) = super::input::click_activates(cpu, m) {
         t.set(GET_ACTIVATE, top);
         return Some(super::window::send(
             cpu,
@@ -3105,6 +3111,19 @@ pub fn in_send_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         .queue(tid)
         .is_some_and(|q| q.in_send.last().is_some_and(Option::is_some));
     Some(in_send as u32)
+}
+
+/// Whether the window procedure that runs got its message from
+/// DispatchMessageA, also where a subclass handed it on with
+/// CallWindowProcA. False for a message sent with SendMessageA, by this
+/// thread too, which InSendMessage doesn't tell.
+pub fn dispatching(cpu: &Cpu) -> bool {
+    let from = task::innermost(cpu, |kind, vars| match kind {
+        TASK_SEND => true,
+        TASK_DISPATCH => vars.first() == Some(&DISPATCH_NORMAL),
+        _ => false,
+    });
+    from == Some(TASK_DISPATCH)
 }
 
 /// ReplyMessage(result): the sender gets `result` now, and the window

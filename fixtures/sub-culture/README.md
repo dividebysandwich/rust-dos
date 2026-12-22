@@ -38,21 +38,16 @@ give other results.
   with OpenGL, `pentium_ii`, 128 MB, the install as C: with an overlay,
   and the disc as D:. 150000 cycles, from 1999-06-01 12:00:00. The
   renderer is checked, and the Voodoo's counters saved, at every stop.
-- **What it reaches:** Glide through the Voodoo3: triangles in the
-  logos and the mission, and writes to the linear frame buffer through
-  the pixel pipeline (`grLfbLock` with the pipeline on) in the Criterion
-  logo, the menus and every frame of the mission. In a live run with
-  OpenGL these writes read the colour and depth buffers back from the
-  GPU (#3305), which `gpu_read_backs`, `gpu_partial_reads` and
-  `gpu_read_rows` count.
-- **Limits:** with `--deterministic`, OpenGL draws what the card
-  records (`video.voodoo.opengl` is true at every stop), but the card
-  has no link to the GPU: the pixel pipeline's writes read the buffers
-  in the card's memory, which its own rasteriser draws, and the
-  pictures come from that memory. So the read-back counters in the
-  answers stay 0 here. The scene gives the path's pictures, and a count
-  of the read-backs needs a live run at the same settings ("Checks that
-  can't be deterministic" in `docs/test-resources.md`). The Esc at 15 s
+- **What it reaches:** Glide through the Voodoo3: triangles in the logos and
+  the mission, and writes to the linear frame buffer through the pixel
+  pipeline (`grLfbLock` with the pipeline on) in the Criterion logo, the
+  menus and every frame of the mission. With OpenGL these writes read the
+  colour and depth buffers back from the GPU (#3305), which
+  `gpu_read_backs`, `gpu_partial_reads` and `gpu_read_rows` count.
+- **Limits:** the host's GPU draws, so the pictures and the read-back
+  counters compare only between runs on one host. In builds before
+  #4948 the card's own rasteriser kept its memory and the pictures in
+  this run, and the counters stayed 0. The Esc at 15 s
   is at a fixed time, which the intro film takes whenever it plays: a
   build that starts or ends the film several seconds away from that
   time sends it elsewhere. The mission's pictures are of the start of

@@ -339,6 +339,17 @@ pub fn current_vars(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Opti
         .map(|(_, vars)| vars.to_vec())
 }
 
+/// The kind of the innermost task on this thread, of any kind, that
+/// `test` holds for, given its kind and its variables.
+pub(crate) fn innermost(cpu: &Cpu, test: impl Fn(u16, &[u32]) -> bool) -> Option<u16> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread.calls.iter().rev().find_map(|c| {
+        let kind = *c.data.first()? as u16;
+        let vars = c.data.get(2..).unwrap_or_default();
+        (c.then == call::TASK && test(kind, vars)).then_some(kind)
+    })
+}
+
 /// Whether a thread of the running process is in a task `kind` whose
 /// variables `test` holds for: one whose call into the program hasn't
 /// returned. A task whose thread ended, or which the program left by an

@@ -1112,8 +1112,15 @@ fn sys_key_down(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
         let alt = matches!(wp, VK_MENU | VK_LMENU | VK_RMENU);
         input.menu_keys = (alt && input.menu_keys & 1 == 0) as u32;
         if wp == VK_F4 {
-            let top = user(cpu).top_level(hwnd);
-            if super::class::style_of(user(cpu), top) & super::class::CS_NOCLOSE == 0 {
+            // The thread's active window closes, whichever window got the
+            // key, unless its class has CS_NOCLOSE. Without an active
+            // window nothing does (sys_keys in
+            // fixtures/probe-dshow-full-screen).
+            let state = user(cpu);
+            let top = state.activation(state.window_queue(hwnd)).active;
+            if top != 0
+                && super::class::style_of(user(cpu), top) & super::class::CS_NOCLOSE == 0
+            {
                 super::message::post_message(cpu, &[top, WM_SYSCOMMAND, SC_CLOSE, 0]);
             }
         }
