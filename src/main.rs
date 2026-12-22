@@ -2548,8 +2548,11 @@ fn main() -> Result<ExitCode, String> {
                 });
             }
         } else if !waiting {
-            // The batch runs a millisecond of emulated time at a time, and
-            // hands over its sound in between when it takes the host long.
+            // The batch runs a millisecond of emulated time at a time, or
+            // `idle::LEAST_SLICE` if that is more, and hands over its sound
+            // in between when it takes the host long. Each stop also ends
+            // what the idle skip has proven, so a program found waiting
+            // runs on to the batch's end: the host hardly works meanwhile.
             // A game's achievements are checked every 1/60 s of emulated
             // time, as in the emulators the sets are made with, fast
             // forwarding or not: the batch runs to each check. The frame
@@ -2565,17 +2568,27 @@ fn main() -> Result<ExitCode, String> {
                 speed = cpu.bus.clock.cycles_per_ms();
                 batch_end = cpu.bus.clock.icount_at(end_ticks);
             }
+            let mut waits = false;
             loop {
                 let mut end = batch_end;
-                if early {
-                    end = end.min(cpu.bus.clock.icount + cpu.bus.clock.cycles_per_ms() as u64);
+                if early && !waits {
+                    let ms = cpu.bus.clock.cycles_per_ms() as u64;
+                    let slice = ms.max(rust_dos::idle::LEAST_SLICE);
+                    end = end.min(cpu.bus.clock.icount + slice);
                 }
+                let clock = &cpu.bus.clock;
+                let from = (clock.icount, clock.idle, clock.disk_wait);
                 if checking {
                     cpu.bus.start_batch(end.min(cpu.bus.clock.icount_at(next_check)));
                 } else {
                     cpu.bus.go_on_batch(end);
                 }
                 let reason = exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
+                // The time a disk takes isn't the program's waiting.
+                let clock = &cpu.bus.clock;
+                let disk = clock.disk_wait.saturating_sub(from.2);
+                let idle = clock.idle.saturating_sub(from.1).saturating_sub(disk);
+                waits = idle > clock.icount.saturating_sub(from.0) / 2;
                 let now = cpu.bus.clock.now_ticks();
                 if checking && now >= next_check {
                     achievements.do_frame(cpu.bus.ram(), cpu.bus.boot.is_some());
