@@ -73,6 +73,7 @@ struct Shown {
     place: Matrix,
     color: u32,
     surface: u32,
+    /// The mesh, or a texture that is a visual itself.
     mesh: u32,
     group: usize,
 }
@@ -97,16 +98,17 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Render brings every place in the scene up to date.
     let root = frame::top(cpu, top);
-    let all = tree(cpu, root);
+    let all = tree::<true>(cpu, root);
     for &(node, _) in &all {
         frame::transform::refresh(cpu, node);
     }
     let view = viewport::view_of(cpu, at)?;
     // The lights of the whole scene count, also when only a part of it
-    // is drawn.
+    // is drawn, but not those of a frame that is there as a visual.
     let mut lamps = Vec::new();
-    let there = places(cpu, &all, IDENTITY)?;
-    for (&(node, _), place) in all.iter().zip(&there) {
+    let lit = tree::<false>(cpu, root);
+    let there = places(cpu, &lit, IDENTITY)?;
+    for (&(node, _), place) in lit.iter().zip(&there) {
         for lamp in light::lights_of(cpu, node) {
             let (kind, color) = light::kind_and_color(cpu, lamp);
             let cone = light::cone(cpu, lamp);
@@ -123,7 +125,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0 => IDENTITY,
         parent => frame::transform::camera(cpu, parent).0,
     };
-    let order = tree(cpu, top);
+    let order = tree::<true>(cpu, top);
     let places = places(cpu, &order, above)?;
     let mut shown = Vec::new();
     for (&(node, above), &place) in order.iter().zip(&places) {
@@ -133,6 +135,17 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let own = material(cpu, &order, node, above);
         for at in visuals {
+            if scene::state(cpu, |s| s.textures.contains_key(&at)) {
+                let surface = texture_surface(cpu, &view, at);
+                shown.push(Shown {
+                    place,
+                    color: u32::MAX,
+                    surface,
+                    mesh: at,
+                    group: 0,
+                });
+                continue;
+            }
             let groups: Vec<(u32, u32)> = scene::state(cpu, |s| {
                 let groups = s.meshes.get(&at).map(|mesh| mesh.groups.iter());
                 let groups = groups.into_iter().flatten();
@@ -157,6 +170,10 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let saved = begin(cpu, &view);
     for shown in &shown {
+        if let Some(texture) = scene::state(cpu, |s| s.textures.get(&shown.mesh).cloned()) {
+            draw_decal(cpu, &view, shown, &texture);
+            continue;
+        }
         // The group is out of its mesh while it is drawn, which saves a
         // copy of its vertices.
         let swap = |cpu: &mut Cpu, group: &mut Group| {
@@ -176,10 +193,10 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// A frame and all it shows: the frames under it, its frames among the
-/// visuals, and what those show. Each has the index of the one above. A
+/// A frame and all it shows: the frames under it and, with `VISUALS`, the
+/// frames among its visuals, and what those show. Each has the index of the one above. A
 /// frame can be there more than once, but not under itself.
-fn tree(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>)> {
+fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>)> {
     let mut order = vec![(top, None)];
     let mut i = 0;
     while i < order.len() && order.len() < 1 << 16 {
@@ -187,7 +204,12 @@ fn tree(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>)> {
         for child in frame::children(cpu, node) {
             order.push((child, Some(i)));
         }
-        for child in scene::visual_frames(cpu, node) {
+        let shown = if VISUALS {
+            scene::visual_frames(cpu, node)
+        } else {
+            Vec::new()
+        };
+        for child in shown {
             let mut up = Some(i);
             while let Some(at) = up
                 && order[at].0 != child
@@ -243,11 +265,9 @@ struct Saved {
     in_scene: bool,
 }
 
-/// The render states a render leaves on the device. They agree with the
-/// probe's log, where only 4, 27, 29 and 41 change, and 4 was read after a
-/// group with the mapping 4 only.
-const STATES: [(u32, u32); 12] = [
-    (d3d::RS_TEXTUREPERSPECTIVE, 1),
+/// The render states that every render leaves on the device, as the
+/// probe's log has them.
+const STATES: [(u32, u32); 11] = [
     (d3d::RS_ZENABLE, 1),
     (d3d::RS_ZWRITEENABLE, 1),
     (d3d::RS_SRCBLEND, 2),
@@ -357,30 +377,59 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
         })
         .collect();
     let order = triangles(group);
+    // Mode 0 draws every group solid. The others blend one by its alpha.
+    let through = view.mode != 0 && color >> 24 != 0xff;
+    let look = Look {
+        surface: *surface,
+        through,
+        mapping: group.mapping,
+        quality: group.quality,
+    };
+    send(cpu, view, &vertices, &order, look);
+}
+
+/// How triangles are drawn.
+struct Look {
+    surface: u32,
+    /// Blended by their alpha.
+    through: bool,
+    /// The group's D3DRMMAPPING and quality.
+    mapping: u32,
+    quality: u32,
+}
+
+/// Draw triangles whose vertices are in the space that the device's view
+/// matrix takes.
+fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Look) {
     if order.is_empty() {
         return;
     }
-    states::set_stage_texture(cpu, view.device, 0, *surface);
-    let filter = view.quality + 1;
-    // Mode 0 draws every group solid. 1 to 3 blend one by its alpha.
-    let through = view.mode & 3 != 0 && color >> 24 != 0xff;
-    let fill = match group.quality & FILL {
+    states::set_stage_texture(cpu, view.device, 0, look.surface);
+    // D3DRMTEXTUREQUALITY as D3DTEXTUREFILTER.
+    let filter = view.quality.min(5) + 1;
+    let fill = match look.quality & FILL {
         0 => 1,
         0x40 => 2,
         _ => 3,
     };
-    let shade = if group.quality & SHADE == 0 { 1 } else { 2 };
+    let shade = if look.quality & SHADE == 0 { 1 } else { 2 };
     for (state, value) in [
+        (d3d::RS_TEXTUREPERSPECTIVE, look.mapping >> 2 & 1),
         (d3d::RS_TEXTUREMAG, filter),
         (d3d::RS_TEXTUREMIN, filter),
         (d3d::RS_FILLMODE, fill),
         (d3d::RS_SHADEMODE, shade),
-        (d3d::RS_WRAPU, group.mapping & 1),
-        (d3d::RS_WRAPV, group.mapping >> 1 & 1),
-        (d3d::RS_SRCBLEND, if through { 5 } else { 2 }),
-        (d3d::RS_DESTBLEND, if through { 6 } else { 1 }),
+        (d3d::RS_WRAPU, look.mapping & 1),
+        (d3d::RS_WRAPV, look.mapping >> 1 & 1),
+        (d3d::RS_SRCBLEND, if look.through { 5 } else { 2 }),
+        (d3d::RS_DESTBLEND, if look.through { 6 } else { 1 }),
     ] {
         set_state(cpu, view.device, state, value);
+    }
+    if matches!(filter, 4 | 6) {
+        // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
+        let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
+        states::set(cpu, view.device, linear);
     }
     if let Some(d) = d3d::get(cpu, view.device) {
         d.transforms[1] = IDENTITY;
@@ -390,22 +439,65 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
         return;
     };
     let kind = pipeline::TRIANGLELIST;
-    let _ = draw::draw(
-        cpu,
-        view.device,
-        2,
-        &layout,
-        kind,
-        &vertices,
-        Some(&order),
-        0,
-    );
+    let _ = draw::draw(cpu, view.device, 2, &layout, kind, vertices, Some(order), 0);
 }
 
-/// A channel of a group's color under that much light, rounded up, which
-/// every lit color of the logs agrees with.
+/// D3DRMMAP_PERSPCORRECT.
+const PERSPECTIVE: u32 = 4;
+
+/// A texture among a frame's visuals: a rectangle that faces the camera at
+/// the frame's place, without light. The texel of SetDecalOrigin is at that
+/// place. The size counts in the scene, or in pixels without
+/// SetDecalScale. The log can't tell whether pixels are of that size or of
+/// the image's.
+fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
+    if shown.surface == 0 {
+        return;
+    }
+    let place = &shown.place;
+    let at = frame::transform::moved([place[12], place[13], place[14]], &view.view);
+    let lens = &view.projection;
+    let [mut width, mut height] = texture.decal_size;
+    if texture.decal_scale == 0 {
+        let w = at[2] * lens[11] + lens[15];
+        width *= 2.0 * w / (lens[0].abs() * view.area[2] as f32);
+        height *= 2.0 * w / (lens[5].abs() * view.area[3] as f32);
+    }
+    let image = [0, 4].map(|i| cpu.bus.guest_read_32(texture.image + i).max(1) as f32);
+    let origin = texture.decal_origin.map(|v| v as i32 as f32);
+    let left = at[0] - origin[0] / image[0] * width;
+    let top = at[1] + origin[1] / image[1] * height;
+    let corner = |u: f32, v: f32| {
+        let mut tex = [[0.0; 4]; 8];
+        tex[0] = [u, v, 0.0, 1.0];
+        Vertex {
+            position: [left + u * width, top - v * height, at[2], 1.0],
+            diffuse: Some(u32::MAX),
+            tex,
+            ..Vertex::default()
+        }
+    };
+    let vertices = [(0., 0.), (1., 0.), (1., 1.), (0., 1.)].map(|(u, v)| corner(u, v));
+    let set_view = |cpu: &mut Cpu, matrix: Matrix| {
+        if let Some(d) = d3d::get(cpu, view.device) {
+            d.transforms[2] = matrix;
+        }
+    };
+    set_view(cpu, IDENTITY);
+    let look = Look {
+        surface: shown.surface,
+        through: false,
+        mapping: PERSPECTIVE,
+        quality: visual::GOURAUD,
+    };
+    send(cpu, view, &vertices, &[0, 1, 2, 0, 2, 3], look);
+    set_view(cpu, view.view);
+}
+
+/// A channel of a group's color under that much light, which every lit
+/// color of the logs agrees with.
 fn channel(color: f32, light: f32) -> u32 {
-    (color * light - 1e-3).ceil().min(255.0) as u32
+    (color * light).round().min(255.0) as u32
 }
 
 const FVF_TEX1: u32 = 0x100;
@@ -461,17 +553,16 @@ fn normal(v: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// A normal of the frame in the scene. Its length counts. The log shows
-/// that a frame's scale of a half doesn't.
+/// A normal of the frame in the scene. Its length counts, the frame's
+/// scale doesn't.
 fn turned(n: [f32; 3], place: &Matrix) -> [f32; 3] {
     let axes = [0, 4, 8].map(|i| normal([place[i], place[i + 1], place[i + 2]]));
     std::array::from_fn(|c| n[0] * axes[0][c] + n[1] * axes[1][c] + n[2] * axes[2][c])
 }
 
 /// How much of a spot light is left at an angle of this cosine from its
-/// middle: all inside the umbra, nothing outside the penumbra, and
-/// evenly less between them. The logs only show that a new light leaves a
-/// corner at 23 degrees black, so the rest is a choice of rust-dos.
+/// middle: all inside the umbra, nothing outside the penumbra, and less
+/// between them in step with the cosine. The angles are across the cone.
 fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
     let [inner, outer] = angles.map(|a| (a / 2.0).cos());
     if cosine >= inner {
@@ -484,9 +575,9 @@ fn cone(cosine: f32, angles: [f32; 2]) -> f32 {
 }
 
 /// How much of each channel the lights give a vertex, 1 at most. The
-/// vertex belongs to a frame at `origin`: a parallel point light doesn't
-/// shine when it is there itself. That it shines the way from the light
-/// to there otherwise isn't in the logs.
+/// vertex belongs to a frame at `origin`: a parallel point light shines on
+/// all of it the way from the light to there, and not at all when it is
+/// there itself.
 fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3]) -> [f32; 3] {
     let mut sum = [0.0f32; 3];
     for lamp in lamps {
@@ -510,32 +601,39 @@ fn shine(lamps: &[Lamp], at: [f32; 3], normal_there: [f32; 3], origin: [f32; 3])
     sum.map(|v| v.min(1.0))
 }
 
-/// The DirectDraw texture with the pixels of the texture `at`, made from
-/// the program's image when it is first drawn and after Changed: its
-/// interface, or 0 without one.
+/// The DirectDraw texture with the pixels of the texture `at`: its
+/// interface, or 0 without one. It is made when the texture is first
+/// drawn, and again when the texture quality starts or stops to want
+/// mipmaps. Changed gives it new pixels.
 fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
-    let device = view.device;
-    let Some(mut texture) = scene::state(cpu, |s| s.textures.get(&at).cloned()) else {
+    let Some(texture) = scene::state(cpu, |s| s.textures.get(&at).cloned()) else {
         return 0;
     };
     let kept = *texture.surface;
-    // The first draw with a quality that wants mipmaps takes up the
-    // image's palette again.
-    let again = view.quality >= 2 && !*texture.mipmapped;
-    if again {
-        texture.palette.clear();
-    }
-    let lost = match ddraw::this(cpu, kept) {
+    let old = ddraw::this(cpu, kept);
+    let lost = match old {
         Some((_, id)) => surface::lost(cpu, id),
         None => true,
     };
-    if kept != 0 && !lost && !again && !*texture.stale {
+    let mips = view.quality >= 2;
+    let anew = kept == 0 || mips != *texture.mipmapped;
+    if !lost && !anew && !*texture.stale {
         return kept;
     }
-    let Some((width, height, pixels, colors)) = picture(cpu, &texture) else {
+    // A surface keeps the palette it was made with. One with mipmaps takes
+    // the program's, another the one of the last Changed, if there is one.
+    let taken = visual::taken_palette(cpu, texture.image);
+    let colors = match taken {
+        _ if !anew => texture.palette.0.clone(),
+        Some(colors) if !mips => colors,
+        _ => match read_palette(cpu, texture.image) {
+            Some(colors) => colors,
+            None => return 0,
+        },
+    };
+    let Some((width, height, pixels)) = picture(cpu, texture.image, &colors) else {
         return 0;
     };
-    let old = ddraw::this(cpu, kept);
     // The program can have changed the image's size.
     let fits = !lost
         && old.is_some_and(|(_, id)| {
@@ -544,11 +642,11 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
         });
     let (interface, id) = match old {
         Some((_, id)) if fits => (kept, id),
-        old => {
+        _ => {
             if old.is_some() {
                 ddraw::release(cpu, kept);
             }
-            let Some(made) = make_surface(cpu, device, width, height) else {
+            let Some(made) = make_surface(cpu, view.device, width, height) else {
                 scene::state(cpu, |s| {
                     if let Some(t) = s.textures.get_mut(&at) {
                         *t.surface = 0;
@@ -559,14 +657,14 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             made
         }
     };
-    // The color key is taken when the surface is made, as the palette is.
-    if !fits
-        && texture.transparent != 0
-        && let Some(s) = ddraw::state(cpu).surface_mut(id)
-    {
-        let key = u32::from(rgb565(texture.transparent_color));
-        s.keys[surface::KEY_SRC_BLT] = (key, key);
-        s.key_set |= 1 << surface::KEY_SRC_BLT;
+    // SetDecalTransparency shows with the next pixels.
+    if let Some(s) = ddraw::state(cpu).surface_mut(id) {
+        s.key_set &= !(1 << surface::KEY_SRC_BLT);
+        if texture.transparent != 0 {
+            let key = u32::from(rgb565(texture.transparent_color));
+            s.keys[surface::KEY_SRC_BLT] = (key, key);
+            s.key_set |= 1 << surface::KEY_SRC_BLT;
+        }
     }
     let Some(s) = ddraw::state(cpu).surface(id).cloned() else {
         return 0;
@@ -580,11 +678,14 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     surface::changed(cpu, id);
     // The call runs again after a missing page and writes the rest.
     let partly = cpu.bus.guest_faulted();
+    if anew && !partly {
+        visual::take_palette(cpu, texture.image, &colors);
+    }
     scene::state(cpu, |s| {
         if let Some(t) = s.textures.get_mut(&at) {
             *t.surface = interface;
             *t.palette = colors;
-            *t.mipmapped |= again && !partly;
+            *t.mipmapped = mips;
             *t.stale = partly;
         }
     });
@@ -628,18 +729,39 @@ fn rgb565(color: u32) -> u16 {
 /// The largest side of a texture on the card.
 const LARGEST: u32 = 256;
 
-type Picture = (u32, u32, Vec<u16>, Vec<u32>);
+/// The palette of a program's image, or an empty one for an image whose
+/// pixels are colors.
+pub(super) fn read_palette(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
+    if !cpu.bus.guest_probe(at, visual::IMAGE_SIZE, false) {
+        return None;
+    }
+    let mut word = |i: u32| cpu.bus.guest_read_32(at + 4 * i);
+    let [rgb, count, palette] = [5, 13, 14].map(&mut word);
+    if rgb != 0 {
+        return Some(Vec::new());
+    }
+    let count = count.min(256);
+    if !cpu.bus.guest_probe(palette, 4 * count as usize, false) {
+        return None;
+    }
+    let colors = (0..count).map(|i| {
+        let entry = cpu.bus.guest_read_32(palette + 4 * i);
+        (entry & 0xff) << 16 | entry & 0xff00 | entry >> 16 & 0xff
+    });
+    Some(colors.collect())
+}
+
+type Picture = (u32, u32, Vec<u16>);
 
 /// The program's image as 16-bit pixels, with sides that are a power of
-/// two, and the palette it was read with: the texture's, if it has one.
-fn picture(cpu: &mut Cpu, texture: &Texture) -> Option<Picture> {
-    let at = texture.image;
+/// two.
+fn picture(cpu: &mut Cpu, at: u32, colors: &[u32]) -> Option<Picture> {
     if !cpu.bus.guest_probe(at, visual::IMAGE_SIZE, false) {
         return None;
     }
     let mut word = |i: u32| cpu.bus.guest_read_32(at + 4 * i);
     let [w, h, depth, rgb, pitch, buffer] = [0, 1, 4, 5, 6, 7].map(&mut word);
-    let [red, green, blue, count, palette] = [9, 10, 11, 13, 14].map(&mut word);
+    let [red, green, blue] = [9, 10, 11].map(&mut word);
     let bytes = match depth {
         8 => 1,
         16 => 2,
@@ -653,19 +775,6 @@ fn picture(cpu: &mut Cpu, texture: &Texture) -> Option<Picture> {
     let size = pitch.checked_mul(h)?;
     if !cpu.bus.guest_probe(buffer, size as usize, false) {
         return None;
-    }
-    let mut colors = texture.palette.0.clone();
-    if rgb == 0 && colors.is_empty() {
-        let count = count.min(256);
-        if !cpu.bus.guest_probe(palette, 4 * count as usize, false) {
-            return None;
-        }
-        colors = (0..count)
-            .map(|i| {
-                let entry = cpu.bus.guest_read_32(palette + 4 * i);
-                (entry & 0xff) << 16 | entry & 0xff00 | entry >> 16 & 0xff
-            })
-            .collect();
     }
     let side = |n: u32| n.next_power_of_two().min(LARGEST);
     let (width, height) = (side(w), side(h));
@@ -695,22 +804,42 @@ fn picture(cpu: &mut Cpu, texture: &Texture) -> Option<Picture> {
             pixels.push(rgb565(color));
         }
     }
-    Some((width, height, pixels, colors))
+    Some((width, height, pixels))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::channel;
+    use super::super::light::step;
+    use super::{channel, cone};
 
-    /// The Voodoo3 cuts a color to 5, 6 and 5 bits. Its pixels in
-    /// more-win98se.txt ("ambient changed", c408) and
-    /// render-win98se.txt ("ambient half", 8204) need these at least.
+    /// The Voodoo3 cuts a color to 5, 6 and 5 bits, so its pixels leave
+    /// four values at most for green. These are in more-win98se.txt
+    /// ("ambient changed", c408), render-win98se.txt ("ambient half",
+    /// 8204) and shade-win98se.txt ("spot 0" and "spot 1", with the angle
+    /// from the middle in degrees).
     #[test]
-    fn half_steps_of_a_lit_color_round_up() {
-        assert_eq!(channel(255.0, 0.75), 192);
-        assert_eq!(channel(255.0, 0.5), 128);
-        assert_eq!(channel(127.0, 0.5), 64);
-        assert_eq!(channel(255.0, 1.0), 255);
-        assert_eq!(channel(255.0, 0.0), 0);
+    fn lit_colors_land_in_the_steps_of_the_logs() {
+        assert_eq!(channel(255.0, step(0.75)), 192);
+        assert_eq!(channel(127.0, step(0.5)), 64);
+        assert_eq!(channel(255.0, step(0.5)), 128);
+        assert_eq!(channel(255.0, step(1.0)), 255);
+        let new = [0.4, 0.5];
+        let wide = [0.8, 1.2];
+        for (half, angles, green) in [
+            (1.1213f32, new, 252),
+            (1.2468, new, 248),
+            (1.5030, new, 204),
+            (1.6325, new, 120),
+            (1.7630, new, 28),
+            (1.8947, new, 0),
+            (1.7630, wide, 244),
+            (2.5737, wide, 240),
+            (3.2973, wide, 192),
+            (3.7598, wide, 136),
+        ] {
+            let cosine = 10.0 / (100.0 + 2.0 * half * half).sqrt();
+            let lit = channel(255.0, cosine * cone(cosine, angles));
+            assert_eq!(lit & !3, green, "{half} {angles:?}");
+        }
     }
 }

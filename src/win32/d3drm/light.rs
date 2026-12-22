@@ -57,11 +57,18 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_write_32(base + TYPE, args[1]);
     cpu.bus.guest_write_32(base + COLOR, color);
     if let [_, _, r, g, b, _] = args {
-        let exact = [r, g, b].map(|&word| super::float(word).clamp(0.0, 1.0));
+        let exact = [r, g, b].map(|&word| step(super::float(word)));
         super::scene::state(cpu, |s| s.light_colors.insert(base, exact));
     }
     com::write_out(cpu, out, base);
     Some(0)
+}
+
+/// A channel of a light's color as it lights, in steps of 255. These are
+/// one above those of its D3DCOLOR for some values: three quarters of
+/// white give 192 on Windows 98 SE.
+pub(super) fn step(value: f32) -> f32 {
+    (value * 256.0).floor().clamp(0.0, 255.0) / 255.0
 }
 
 /// A light's D3DRMLIGHTTYPE and its color, each channel from 0 to 1.
@@ -166,7 +173,7 @@ pub(super) fn set_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         &[_, r, g, b] => {
             let [r, g, b] = [r, g, b].map(super::float);
-            let exact = [r, g, b].map(|v| v.clamp(0.0, 1.0));
+            let exact = [r, g, b].map(step);
             super::scene::state(cpu, |s| s.light_colors.insert(base, exact));
             super::color(r, g, b, 1.0)
         }
@@ -183,13 +190,34 @@ pub(super) fn set_cone<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Optio
     };
     let angle = super::float(args[1]);
     super::scene::state(cpu, |s| {
-        s.light_cones.entry(base).or_insert(NEW_CONE)[WHICH] = angle;
+        let cone = s.light_cones.entry(base).or_insert(NEW_CONE);
+        cone[WHICH] = angle;
+        // A smaller penumbra takes the umbra along. That a larger umbra
+        // does the same to the penumbra isn't in the log.
+        if cone[0] > cone[1] {
+            cone[1 - WHICH] = angle;
+        }
     });
     Some(0)
 }
 
-/// A new light's umbra and penumbra, across the whole cone. No log gives
-/// the angles: the light is known not to reach 23 degrees from its middle.
+/// GetUmbra (0) and GetPenumbra (1).
+pub(super) fn angle<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let value = match object(cpu, args[0]) {
+        Some(base) => cone(cpu, base)[WHICH],
+        None => 0.0,
+    };
+    super::ret_float(cpu, value)
+}
+
+/// GetRange and the three attenuations, which nothing can set yet: the
+/// values of a new light.
+pub(super) fn reach_value<const WHOLE: u32>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let there = object(cpu, args[0]).is_some();
+    super::ret_float(cpu, if there { WHOLE as f32 } else { 0.0 })
+}
+
+/// A new light's umbra and penumbra, across the whole cone.
 const NEW_CONE: [f32; 2] = [0.4, 0.5];
 
 pub(super) fn cone(cpu: &mut Cpu, base: u32) -> [f32; 2] {

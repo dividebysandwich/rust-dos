@@ -268,7 +268,7 @@ pub(crate) fn position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Err(error) => return Some(error),
         },
     };
-    if !cpu.bus.guest_probe(args[2], 12, true) {
+    if other == base || !cpu.bus.guest_probe(args[2], 12, true) {
         return Some(BAD_VALUE);
     }
     refresh(cpu, base);

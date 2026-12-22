@@ -6793,6 +6793,119 @@ fn retained_viewport_sees_a_moved_camera_when_windows_does() {
     assert_eq!(seen, [10., 30., 10., 30., 18., 18., 14., 18., 14.]);
 }
 
+/// shade-win98se.txt in fixtures/probe-d3drm-render, "quality 2, red" to
+/// "second, quality 0 again": a surface keeps its palette until the texture
+/// quality starts or stops to want mipmaps.
+#[test]
+fn a_retained_texture_takes_up_a_palette_when_windows_does() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const FIRST: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const SECOND: u32 = 0x6c;
+    const SIZE: u32 = 0x70;
+    const NAME: u32 = 0x74;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const IMAGE: u32 = 0x7b0;
+    const COLORS: u32 = 0x800;
+    const SEEN: u32 = 0xa00;
+    let [red_entry, green_entry, blue_entry, yellow_entry] = [0xff, 0xff00, 0xff_0000, 0xffff];
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+        }
+        // 2 by 2 pixels of 8 bits, all 0, and one color.
+        for (i, word) in [2, 2, 1, 1, 8, 0, 4].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.lea(eax, dword_ptr(l.at(COLORS + 16)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 1)?;
+        a.lea(eax, dword_ptr(l.at(COLORS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        let one = Arg::I(1f32.to_bits());
+        c.com(a, l, ROOT2, 12, &[Arg::I(0), one, one, one, Arg::At(LIGHT)])?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        for texture in [FIRST, SECOND] {
+            c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(texture)])?;
+        }
+        // An object without a name: the size and the first letter.
+        a.mov(dword_ptr(l.at(SIZE)), 4)?;
+        a.mov(dword_ptr(l.at(NAME)), 0x7878_7878)?;
+        c.com(a, l, MESH, 9, &[Arg::At(SIZE), Arg::At(NAME)])?;
+
+        // The texture, its quality, the palette's color, and whether
+        // Changed is called for the pixels and the palette.
+        let steps = [
+            (FIRST, 2, red_entry, None),
+            (FIRST, 2, green_entry, None),
+            (FIRST, 2, green_entry, Some([0, 1])),
+            (FIRST, 2, blue_entry, Some([1, 1])),
+            (FIRST, 0, yellow_entry, None),
+            (FIRST, 0, yellow_entry, Some([1, 1])),
+            (FIRST, 2, yellow_entry, None),
+            (FIRST, 0, yellow_entry, None),
+            (SECOND, 0, red_entry, None),
+            (SECOND, 2, green_entry, None),
+            (SECOND, 0, green_entry, None),
+        ];
+        for (i, (texture, quality, color, changed)) in steps.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COLORS)), color)?;
+            c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(texture)])?;
+            c.com(a, l, WRAPPER, 22, &[Arg::I(quality)])?;
+            if let Some(what) = changed {
+                c.com(a, l, texture, 14, &what.map(Arg::I))?;
+            }
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.imul_3(edx, edx, 40)?;
+            a.add(ecx, edx)?;
+            a.movzx(eax, word_ptr(ecx + 160))?;
+            a.mov(dword_ptr(l.at(SEEN + 4 * i as u32)), eax)?;
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_palette", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + SIZE), 0);
+    assert_eq!(peek(&cpu, base + NAME), 0x7878_7800);
+    let seen: Vec<u32> = (0..11).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let [red, green, blue, yellow] = [0xf800, 0x07e0, 0x001f, 0xffe0];
+    let expected = [
+        red, red, red, red, blue, blue, yellow, yellow, yellow, green, green,
+    ];
+    assert_eq!(seen, expected, "{seen:X?}");
+}
+
 /// The values are those of fixtures/probe-d3drm-meshes: a mesh keeps
 /// its vertices, its copy has its own, both hold their texture, and the
 /// functions for its end are called last to first.

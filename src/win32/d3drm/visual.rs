@@ -83,18 +83,21 @@ pub(super) struct Texture {
     pub image: u32,
     colors: u32,
     shades: u32,
-    decal_size: [f32; 2],
-    decal_origin: [u32; 2],
-    decal_scale: u32,
+    pub decal_size: [f32; 2],
+    pub decal_origin: [u32; 2],
+    pub decal_scale: u32,
     pub transparent: u32,
     pub transparent_color: u32,
     /// The DirectDraw surface with its pixels, once it was drawn, and
     /// the palette they were read with (`render::texture_surface`).
     pub surface: Since<VISUALS_SAVED, u32>,
     pub palette: Since<VISUALS_SAVED, Vec<u32>>,
+    /// The palette that the next surface without mipmaps gets.
+    taken: Since<VISUALS_SAVED, Vec<u32>>,
     /// The program changed the pixels since.
     pub stale: Since<VISUALS_SAVED, bool>,
-    /// It was drawn with a texture quality of 2 or more.
+    /// The surface was made for a texture quality of 2 or more, which
+    /// wants mipmaps.
     pub mipmapped: Since<VISUALS_SAVED, bool>,
 }
 
@@ -126,6 +129,7 @@ crate::state_fields!(Texture {
     transparent_color,
     surface,
     palette,
+    taken,
     stale,
     mipmapped
 });
@@ -396,15 +400,26 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// GetName(size, name): 0 bytes for an object without a name, and none
-/// has one while SetName is missing.
+/// GetName(size, name) of an object without a name, and none has one while
+/// SetName is missing: the size 0 and an empty string.
 pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if object(cpu, args[0]).is_none() {
         return Some(D3DRMERR_BADVALUE);
     }
-    if !com::write_out(cpu, args[1], 0) {
+    if args[1] == 0 {
+        return Some(com::E_INVALIDARG);
+    }
+    if !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(BAD_VALUE);
     }
+    let room = cpu.bus.guest_read_32(args[1]);
+    if args[2] != 0 && room != 0 {
+        if !cpu.bus.guest_probe(args[2], 1, true) {
+            return Some(BAD_VALUE);
+        }
+        cpu.bus.guest_write_8(args[2], 0);
+    }
+    cpu.bus.guest_write_32(args[1], 0);
     Some(0)
 }
 
@@ -550,7 +565,7 @@ fn room(cpu: &mut Cpu, words: usize) -> bool {
 }
 
 /// D3DRMRENDER_GOURAUD: Gouraud shading, lit and solid.
-const GOURAUD: u32 = 0x89;
+pub(super) const GOURAUD: u32 = 0x89;
 /// D3DRMGROUP_ALLGROUPS.
 const ALL_GROUPS: u32 = u32::MAX;
 
@@ -909,11 +924,53 @@ pub(super) fn image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     texture_value(cpu, args, |t| t.image)
 }
 
-/// Changed(pixels, palette): the picture takes up new pixels. It keeps
-/// the palette it was first drawn with until it is drawn with a texture
-/// quality of 2, as on Windows 98 SE.
+/// The palette that the textures of an image share: it was read at the
+/// last Changed or when a surface was made.
+pub(super) fn taken_palette(cpu: &mut Cpu, image: u32) -> Option<Vec<u32>> {
+    scene::state(cpu, |s| {
+        let mut of_image = s.textures.values().filter(|t| t.image == image);
+        of_image
+            .find(|t| !t.taken.is_empty())
+            .map(|t| t.taken.to_vec())
+    })
+}
+
+pub(super) fn take_palette(cpu: &mut Cpu, image: u32, colors: &[u32]) {
+    scene::state(cpu, |s| {
+        for t in s.textures.values_mut().filter(|t| t.image == image) {
+            *t.taken = colors.to_vec();
+        }
+    });
+}
+
+/// Changed(pixels, palette): the picture takes up new pixels. A new palette
+/// waits until the texture quality starts or stops to want mipmaps, as on
+/// Windows 98 SE.
 pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[2] != 0
+        && let Some(image) = with_texture(cpu, args[0], |t| t.image)
+    {
+        let colors = super::render::read_palette(cpu, image);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        take_palette(cpu, image, &colors.unwrap_or_default());
+    }
     set_texture_value(cpu, args, |t| *t.stale |= args[1] != 0)
+}
+
+pub(super) fn set_decal_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let size = [args[1], args[2]].map(super::float);
+    set_texture_value(cpu, args, |t| t.decal_size = size)
+}
+
+/// SetDecalOrigin(x, y), in the image's pixels.
+pub(super) fn set_decal_origin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |t| t.decal_origin = [args[1], args[2]])
+}
+
+pub(super) fn set_decal_scale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_texture_value(cpu, args, |t| t.decal_scale = args[1])
 }
 
 pub(super) fn set_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

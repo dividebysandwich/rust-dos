@@ -249,9 +249,10 @@ Render (`d3drm/render.rs`) lights the vertices itself and draws the
 groups through the program's immediate-mode device, whose transforms,
 viewport and texture it puts back, which is rust-dos's choice. The render
 states stay as the probe's log has them. A texture's pixels go into a
-DirectDraw surface when it is first drawn and after Changed. Fog,
-materials, Pick and update callbacks still report missing calls. See `fixtures/probe-d3drm-meshes` and
-`fixtures/probe-d3drm-render`.
+DirectDraw surface when it is first drawn, after Changed, and when the
+texture quality starts or stops to want mipmaps. Fog, materials, Pick and
+update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes` and `fixtures/probe-d3drm-render`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the

@@ -67,7 +67,8 @@ Textures:
 - A frame holds one reference to its texture and one to the scene's
   background image.
 
-Without a name, GetName gives a size of 0.
+Without a name, GetName gives a size of 0. `shade.c` of
+`fixtures/probe-d3drm-render` asks more of it.
 
 Not in the log: images with `rgb` set and no palette, a name's text,
 GetClassName without a buffer or with a short one, Clone with an outer
