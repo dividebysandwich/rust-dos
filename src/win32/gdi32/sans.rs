@@ -4,12 +4,12 @@
 //!
 //! Windows' SSERIFE.FON and SERIFE.FON have bitmaps for them, which
 //! rust-dos can't ship. The Liberation fonts have the proportions they
-//! have, those of Helvetica and Times, and their instructions give stems
-//! of whole pixels, so filled one bit a pixel their letters read as
-//! Windows' do. Each keeps the width that Windows
-//! gives its character, less a column between characters. Where the outline
-//! is wider or narrower, columns beside the stems go or are doubled, and
-//! the stems of a size are all as wide.
+//! have, those of Helvetica and Times, and their instructions give stems of
+//! whole pixels, so filled one bit a pixel their letters read as Windows'
+//! do. Each keeps the width that Windows gives its character, less a column
+//! between characters. Where the outline is wider or narrower, columns
+//! beside the stems go or are doubled, and the stems of a size are all as
+//! wide.
 
 use super::ttf::{Drawn, Metrics, SizeKey, Ttf};
 
