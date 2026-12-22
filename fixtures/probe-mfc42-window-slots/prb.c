@@ -1,0 +1,565 @@
+#include <windows.h>
+/* The stock methods in the virtual slots of CWnd and CDialog. See
+   README.md. */
+static HMODULE mfc, app;
+static HANDLE file;
+static HWND top;
+static DWORD object[256], methods[41];
+
+static void note(char *format, ...) {
+  char text[400];
+  DWORD n;
+  va_list ap;
+  va_start(ap, format);
+  wvsprintfA(text, format, ap);
+  va_end(ap);
+  lstrcatA(text, "\r\n");
+  WriteFile(file, text, lstrlenA(text), &n, NULL);
+  FlushFileBuffers(file);
+}
+static DWORD fn(WORD n) {
+  DWORD p = (DWORD)GetProcAddress(mfc, MAKEINTRESOURCEA(n));
+  if (!p) {
+    note("no ordinal %d", n);
+    ExitProcess(3);
+  }
+  return p;
+}
+/* Calls a thiscall method with last error 4242 and checks that it pops
+   its arguments. */
+static DWORD call(DWORD target, void *self, int argc, DWORD a, DWORD b,
+                  DWORD c, DWORD d) {
+  DWORD v[4], before, after, result;
+  v[0] = a; v[1] = b; v[2] = c; v[3] = d;
+  SetLastError(4242);
+  __asm {
+    mov before, esp
+    mov ecx, argc
+  next:
+    test ecx, ecx
+    jz go
+    dec ecx
+    push dword ptr v[ecx * 4]
+    jmp next
+  go:
+    mov ecx, self
+    call target
+    mov result, eax
+    mov after, esp
+    mov esp, before
+  }
+  if (before != after) note("unbalanced call");
+  return result;
+}
+#define p(x) ((DWORD)(x))
+/* The result is stored before the error is read, as C may evaluate a
+   call's arguments in either order. */
+static void result(char *name, DWORD value) {
+  DWORD last = GetLastError();
+  note("%s=%d last=%d", name, value, last);
+}
+
+static DWORD window[64], windowvt[64], child[64], childvt[64], dlg[64],
+    dlgvt[64], plain[64], plaindlg[64];
+static DWORD before[64];
+static int quiet, trace, refuse;
+static HWND top_window, control, other;
+static DWORD old, no_entries[1][6];
+/* TOOLINFO of comctl32 4.0. */
+typedef struct {
+  UINT cbSize, uFlags;
+  HWND hwnd;
+  UINT uId;
+  RECT rect;
+  HINSTANCE hinst;
+  char *lpszText;
+} TOOLINFOA_;
+
+static DWORD made[64], madevt[64], late[64], latevt[64];
+static char *who(DWORD *o) {
+  return o == window ? "window" : o == child ? "child" : o == dlg || o == late ? "dialog" : o == made ? "made"
+                                                                  : "other";
+}
+static void clear(void *data, int size) {
+  volatile char *at = data;
+  while (size--) *at++ = 0;
+}
+/* Whether a slot holds an exported method. Different methods with the same
+   code have one address in the real DLL. */
+static void slots(char *name, DWORD *obj, int dialog) {
+  static WORD pairs[][2] = {
+      {5, 4424},  {12, 3402}, {22, 5277}, {23, 2124}, {24, 2446}, {25, 5261},
+      {26, 1727}, {27, 5065}, {28, 3749}, {30, 2055}, {31, 2648}, {32, 4441},
+      {33, 4837}, {34, 3798}, {38, 5290}, {40, 6374}, {41, 5163}, {42, 2385},
+      {43, 5241}, {44, 4407}, {45, 1776}, {46, 4078}};
+  static WORD own[][2] = {{5, 4425},  {12, 3361}, {38, 5280},
+                          {45, 1775}, {48, 2514}, {49, 4710},
+                          {50, 4998}, {51, 4853}, {52, 4376},
+                          {53, 5265}};
+  DWORD *table = (DWORD *)obj[0];
+  int i;
+  for (i = 0; i < sizeof pairs / sizeof pairs[0]; i++)
+    note("%s slot %d is %d=%d", name, pairs[i][0], pairs[i][1],
+         table[pairs[i][0]] == fn(pairs[i][1]));
+  for (i = 0; dialog && i < sizeof own / sizeof own[0]; i++)
+    note("%s slot %d is %d=%d", name, own[i][0], own[i][1],
+         table[own[i][0]] == fn(own[i][1]));
+}
+static void snapshot(DWORD *obj) {
+  int i;
+  for (i = 0; i < 40; i++) before[i] = obj[i];
+}
+static void changes(DWORD *obj) {
+  int i;
+  for (i = 0; i < 40; i++)
+    if (before[i] != obj[i]) note("  field %d: %x -> %x", i, before[i], obj[i]);
+}
+
+/* Overrides that log and call the stock method. */
+#define LOG0(name, slot, ord)                                    \
+  static DWORD __fastcall name(DWORD *self) {                    \
+    DWORD r;                                                     \
+    if (!quiet) note("  %s " #name " hwnd=%d", who(self), self[8] != 0); \
+    r = call(fn(ord), self, 0, 0, 0, 0, 0);                      \
+    return r;                                                    \
+  }
+LOG0(PreSubclassWindow, 22, 5277)
+LOG0(PostNcDestroy, 43, 5241)
+LOG0(PreInitDialog, 53, 5265)
+static DWORD __fastcall CheckAutoCenter(DWORD *self) {
+  DWORD r = call(fn(self == dlg || self == late ? 1775 : 1776), self, 0, 0, 0, 0, 0);
+  if (!quiet) note("  %s CheckAutoCenter=%d", who(self), r);
+  return r;
+}
+static DWORD __fastcall ContinueModal(DWORD *self) {
+  static int times;
+  DWORD r = call(fn(2055), self, 0, 0, 0, 0, 0);
+  if (times++ < 2) note("  %s ContinueModal=%d", who(self), r);
+  return r;
+}
+static DWORD __fastcall EndModalLoop(DWORD *self, DWORD unused, int r) {
+  note("  %s EndModalLoop %d", who(self), r);
+  return call(fn(2648), self, 1, r, 0, 0, 0);
+}
+static DWORD __fastcall PreCreateWindow(DWORD *self, DWORD unused,
+                                        CREATESTRUCTA *cs) {
+  DWORD r = call(fn(5261), self, 1, p(cs), 0, 0, 0);
+  note("  %s PreCreateWindow class=%s=%d style=%x hwnd=%d", who(self),
+       cs->lpszClass ? cs->lpszClass : "null", r, cs->style, self[8] != 0);
+  return refuse ? 0 : r;
+}
+static DWORD __fastcall OnSetFont(DWORD *self, DWORD unused, DWORD *font) {
+  note("  %s OnSetFont font=%d hwnd=%d", who(self), font && font[1] != 0,
+       self[8] != 0);
+  return call(fn(4998), self, 1, p(font), 0, 0, 0);
+}
+static DWORD __fastcall OnNotify(DWORD *self, DWORD unused, WPARAM w, LPARAM l,
+                                 LRESULT *res) {
+  DWORD r = call(fn(4837), self, 3, w, l, p(res), 0);
+  note("  %s OnNotify id=%d code=%d stock=%d res=%d", who(self), w,
+       ((NMHDR *)l)->code, r, *res);
+  return r;
+}
+/* The messages whose order shows when the object gets its window. */
+static BOOL traced(UINT msg) {
+  static UINT msgs[] = {WM_NCCREATE, WM_NCCALCSIZE, WM_CREATE, WM_SETFONT,
+                        WM_INITDIALOG, WM_CLOSE, WM_DESTROY, WM_NCDESTROY};
+  int i;
+  if (msg >= WM_USER || msg == WM_NOTIFY || msg == WM_COMMAND) return TRUE;
+  for (i = 0; trace && i < sizeof msgs / sizeof msgs[0]; i++)
+    if (msgs[i] == msg) return TRUE;
+  return FALSE;
+}
+static DWORD __fastcall OnWndMsg(DWORD *self, DWORD unused, UINT msg, WPARAM w,
+                                 LPARAM l, LRESULT *res) {
+  DWORD r;
+  if (trace && traced(msg))
+    note("  %s -> %x hwnd=%d", who(self), msg, self[8] != 0);
+  r = call(fn(5163), self, 4, msg, w, l, p(res));
+  if (traced(msg))
+    note("  %s OnWndMsg %x %x=%d res=%x", who(self), msg,
+         msg == WM_SETFONT || msg == WM_INITDIALOG || msg == WM_NCCALCSIZE
+             ? w != 0
+             : w,
+         r, res ? *res : 0);
+  return r;
+}
+static DWORD __fastcall DefWindowProc_(DWORD *self, DWORD unused, UINT msg,
+                                       WPARAM w, LPARAM l) {
+  if (traced(msg)) note("  %s DefWindowProc %x", who(self), msg);
+  return call(fn(2385), self, 3, msg, w, l, 0);
+}
+static BOOL __fastcall OnChildNotify(DWORD *self, DWORD unused, UINT msg,
+                                     WPARAM w, LPARAM l, LRESULT *res) {
+  BOOL r = call(fn(4407), self, 4, msg, w, l, p(res));
+  note("  %s OnChildNotify %x res=%d stock=%d", who(self), msg, res != NULL, r);
+  return r;
+}
+static BOOL __fastcall OnCmdMsg(DWORD *self, DWORD unused, UINT id, int code,
+                                void *extra, void *info) {
+  note("  %s OnCmdMsg id=%d code=%x extra=%d", who(self), id, code,
+       extra != NULL);
+  if (HIWORD(code) == WM_NOTIFY && extra)
+    note("    result=%d header=%d", ((DWORD *)extra)[0] != 0,
+         ((DWORD *)extra)[1] != 0);
+  return call(fn(self == dlg || self == late ? 4425 : 4424), self, 4, id, code, p(extra),
+              p(info));
+}
+static void send_notify(char *name, HWND to, HWND from, int id, int code);
+static void __fastcall DoDataExchange(DWORD *self, DWORD unused, DWORD *dx) {
+  note("  %s DoDataExchange save=%d self=%d last=%x", who(self), dx[0],
+       dx[1] == p(self), dx[2]);
+  if (self == window) send_notify("during", top_window, control, 507, 11);
+}
+static void __fastcall on_notify(DWORD *self, DWORD unused, NMHDR *h,
+                                 LRESULT *res) {
+  note("  %s ON_NOTIFY code=%d res=%d", who(self), h->code, *res);
+  *res = 71;
+}
+static BOOL __fastcall on_notify_ex(DWORD *self, DWORD unused, UINT id,
+                                    NMHDR *h, LRESULT *res) {
+  note("  %s ON_NOTIFY_EX id=%d code=%d", who(self), id, h->code);
+  *res = 72;
+  return h->idFrom == 508;
+}
+static void __fastcall on_notify_range(DWORD *self, DWORD unused, UINT id,
+                                       NMHDR *h, LRESULT *res) {
+  note("  %s ON_NOTIFY_RANGE id=%d code=%d", who(self), id, h->code);
+  *res = 73;
+}
+static BOOL __fastcall reflect_ex(DWORD *self, DWORD unused, NMHDR *h,
+                                  LRESULT *res) {
+  note("  %s REFLECT_EX code=%d", who(self), h->code);
+  *res = 74;
+  return h->code == 15;
+}
+static void __fastcall reflect(DWORD *self, DWORD unused, NMHDR *h,
+                               LRESULT *res) {
+  note("  %s REFLECT code=%d", who(self), h->code);
+  *res = 75;
+}
+static LRESULT __fastcall on_private(DWORD *self, DWORD unused, WPARAM w,
+                                     LPARAM l) {
+  return 76;
+}
+static DWORD entries[][6] = {
+    {WM_NOTIFY, 11, 507, 507, 38, p(on_notify)},
+    {WM_NOTIFY, 12, 507, 508, 41, p(on_notify_ex)},
+    {WM_NOTIFY, 13, 500, 520, 40, p(on_notify_range)},
+    {WM_NOTIFY, 0xfffe, 507, 507, 38, p(on_notify)},
+    {WM_USER + 5, 0, 0, 0, 10, p(on_private)},
+    {0}};
+static DWORD child_entries[][6] = {
+    {WM_NOTIFY + 0xbc00, 14, 0, 0, 38, p(reflect)},
+    {WM_NOTIFY + 0xbc00, 15, 0, 0, 39, p(reflect_ex)},
+    {WM_NOTIFY + 0xbc00, 16, 0, 0, 39, p(reflect_ex)},
+    {0}};
+static DWORD map[2], child_map[2], dialog_map[2];
+static DWORD WINAPI window_map(void) { return call(fn(3402), window, 0, 0, 0, 0, 0); }
+static DWORD WINAPI base_dialog_map(void) {
+  return call(fn(3361), plaindlg, 0, 0, 0, 0, 0);
+}
+static DWORD __fastcall get_map(DWORD *self) {
+  return self == child ? p(child_map) : self == dlg || self == late ? p(dialog_map) : p(map);
+}
+static void derive(DWORD *obj, DWORD *vt, int count) {
+  int i;
+  for (i = 0; i < count; i++) vt[i] = ((DWORD *)obj[0])[i];
+  vt[5] = p(OnCmdMsg);
+  vt[12] = p(get_map);
+  vt[22] = p(PreSubclassWindow);
+  vt[25] = p(PreCreateWindow);
+  vt[30] = p(ContinueModal);
+  vt[31] = p(EndModalLoop);
+  vt[33] = p(OnNotify);
+  vt[35] = p(DoDataExchange);
+  vt[41] = p(OnWndMsg);
+  vt[42] = p(DefWindowProc_);
+  vt[43] = p(PostNcDestroy);
+  vt[44] = p(OnChildNotify);
+  vt[45] = p(CheckAutoCenter);
+  obj[0] = p(vt);
+}
+/* CWnd::CreateEx, which takes more arguments than call() passes. */
+static BOOL create(DWORD *self, DWORD *v) {
+  DWORD target = fn(2152);
+  BOOL ok;
+  __asm {
+    mov eax, v
+    mov ecx, 11
+  next:
+    dec ecx
+    push dword ptr [eax + ecx * 4]
+    test ecx, ecx
+    jnz next
+    mov ecx, self
+    call target
+    mov ok, eax
+  }
+  return ok;
+}
+static void send_notify(char *name, HWND to, HWND from, int id, int code) {
+  NMHDR h;
+  LRESULT r;
+  DWORD last;
+  h.hwndFrom = from;
+  h.idFrom = id;
+  h.code = code;
+  note("notify %s id=%d code=%d", name, id, code);
+  SetLastError(4242);
+  r = SendMessageA(to, WM_NOTIFY, id, (LPARAM)&h);
+  last = GetLastError();
+  note("result=%d last=%d", r, last);
+}
+static BOOL __fastcall OnInitDialog(DWORD *self) {
+  note("  dialog OnInitDialog flags=%x", self[10]);
+  note("  stock ContinueModal=%x", call(fn(2055), self, 0, 0, 0, 0, 0));
+  call(fn(4710), self, 0, 0, 0, 0, 0);
+  if (self == dlg) PostMessageA((HWND)self[8], WM_COMMAND, 2, 0);
+  return TRUE;
+}
+static BOOL __fastcall init(DWORD *self) {
+  RECT rc, want;
+  DWORD r, res;
+  int i;
+  MSG msg;
+  CREATESTRUCTA cs;
+  call(fn(567), plain, 0, 0, 0, 0, 0);
+  call(fn(324), plaindlg, 2, 101, 0, 0, 0);
+  slots("CWnd", plain, 0);
+  slots("CDialog", plaindlg, 1);
+
+  note("== subclass");
+  top_window = CreateWindowA("STATIC", "Top", WS_POPUP | WS_CAPTION, 0, 0, 200,
+                             200, NULL, NULL, app, NULL);
+  control = CreateWindowA("BUTTON", "Child", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                          5, 5, 50, 20, top_window, (HMENU)507, app, NULL);
+  other = CreateWindowA("BUTTON", "Other", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                        5, 50, 50, 20, top_window, (HMENU)508, app, NULL);
+  call(fn(567), window, 0, 0, 0, 0, 0);
+  call(fn(567), child, 0, 0, 0, 0, 0);
+  derive(window, windowvt, 48);
+  derive(child, childvt, 48);
+  map[0] = p(window_map);
+  map[1] = p(entries);
+  child_map[0] = p(window_map);
+  child_map[1] = p(child_entries);
+  r = *(DWORD *)call(fn(3798), window, 0, 0, 0, 0, 0);
+  note("super before=%d", r != 0);
+  old = GetWindowLongA(top_window, GWL_WNDPROC);
+  note("subclass=%d", call(fn(6242), window, 1, p(top_window), 0, 0, 0));
+  r = *(DWORD *)call(fn(3798), window, 0, 0, 0, 0, 0);
+  note("super after=%d", r == old);
+  note("subclass=%d", call(fn(6242), child, 1, p(control), 0, 0, 0));
+
+  note("== direct");
+  result("IsFrameWnd", call(fn(4078), window, 0, 0, 0, 0, 0));
+  result("ScrollBar", call(fn(3749), window, 1, SB_HORZ, 0, 0, 0));
+  result("CWnd CheckAutoCenter", call(fn(1776), window, 0, 0, 0, 0, 0));
+  result("ContinueModal", call(fn(2055), window, 0, 0, 0, 0, 0));
+  for (i = 0; i < 2; i++) {
+    SetWindowLongA(top_window, GWL_EXSTYLE, WS_EX_CLIENTEDGE);
+    SetRect(&rc, 10, 10, 110, 110);
+    call(fn(1727), window, 2, p(&rc), i, 0, 0);
+    note("client edge, kind %d: size %d %d", i, rc.right - rc.left,
+         rc.bottom - rc.top);
+    SetWindowLongA(top_window, GWL_EXSTYLE, 0);
+    SetRect(&rc, 10, 10, 110, 110);
+    r = call(fn(1727), window, 2, p(&rc), i, 0, 0);
+    result("CalcWindowRect", 0);
+    want = rc;
+    SetRect(&rc, 10, 10, 110, 110);
+    AdjustWindowRectEx(&rc, GetWindowLongA(top_window, GWL_STYLE), FALSE,
+                       GetWindowLongA(top_window, GWL_EXSTYLE));
+    note("  kind %d as AdjustWindowRectEx=%d size %d %d", i,
+         want.left == rc.left && want.top == rc.top &&
+             want.right == rc.right && want.bottom == rc.bottom,
+         want.right - want.left, want.bottom - want.top);
+  }
+  for (i = 0; i < 5; i++) {
+    static DWORD styles[] = {WS_CHILD, WS_CHILD, WS_POPUP, WS_POPUP,
+                             WS_CHILD | WS_BORDER};
+    clear(&cs, sizeof cs);
+    cs.style = styles[i];
+    cs.lpszClass = i % 3 ? "BUTTON" : NULL;
+    cs.hInstance = app;
+    r = call(fn(5261), plain, 1, p(&cs), 0, 0, 0);
+    result("PreCreateWindow", r);
+    note("  class null=%d style=%x ex=%x", cs.lpszClass == NULL, cs.style,
+         cs.dwExStyle);
+    if (i % 3 == 0 && cs.lpszClass) {
+      WNDCLASSA wc;
+      note("  class [%s] found=%d", cs.lpszClass,
+           GetClassInfoA(app, cs.lpszClass, &wc));
+    }
+  }
+  for (i = 0; i < 3; i++) {
+    static DWORD values[] = {5, 0, 0xffffffff};
+    snapshot(window);
+    call(fn(2648), window, 1, values[i], 0, 0, 0);
+    result("EndModalLoop", 0);
+    changes(window);
+  }
+  /* DefWindowProc runs the window's former procedure. */
+  result("Default length", call(fn(2385), window, 3, WM_GETTEXTLENGTH, 0, 0, 0));
+  result("detached Default", call(fn(2385), plain, 3, WM_GETTEXTLENGTH, 0, 0, 0));
+  for (i = 0; i < 4; i++) {
+    static UINT msgs[] = {WM_USER + 5, WM_USER + 6, WM_GETTEXTLENGTH, WM_NULL};
+    res = 83;
+    r = call(fn(5163), window, 4, msgs[i], 1, 2, i == 3 ? 0 : p(&res));
+    result("OnWndMsg", r);
+    note("  %x res=%d", msgs[i], res);
+  }
+
+  note("== tool hit test");
+  for (i = 0; i < 4; i++) {
+    static int points[][2] = {{10, 10}, {10, 60}, {150, 150}, {500, 500}};
+    TOOLINFOA_ ti;
+    clear(&ti, sizeof ti);
+    ti.cbSize = sizeof ti;
+    r = call(fn(5065), window, 3, points[i][0], points[i][1],
+             i == 1 ? 0 : p(&ti), 0);
+    result("hit", r);
+    note("  hwnd=%d id=%d idIsHwnd=%d flags=%x text=%d rect=%d %d %d %d",
+         ti.hwnd == top_window, ti.uId == 507, ti.uId == p(control), ti.uFlags,
+         ti.lpszText == (char *)-1, ti.rect.left, ti.rect.top, ti.rect.right,
+         ti.rect.bottom);
+  }
+
+  for (i = 0; i < 4; i++) {
+    static char *classes[] = {"STATIC", "BUTTON", "BUTTON", "BUTTON"};
+    static DWORD styles[] = {WS_VISIBLE, 0, WS_VISIBLE | WS_DISABLED, WS_VISIBLE};
+    static int ids[] = {520, 521, 522, 0xffff};
+    TOOLINFOA_ ti;
+    HWND h = CreateWindowA(classes[i], "", WS_CHILD | styles[i], 100, 100, 20,
+                           20, top_window, (HMENU)ids[i], app, NULL);
+    clear(&ti, sizeof ti);
+    ti.cbSize = sizeof ti;
+    ti.uFlags = 0x100;
+    r = call(fn(5065), window, 3, 105, 105, p(&ti), 0);
+    note("hit kind %d=%d flags=%x hwnd=%d", i, r, ti.uFlags, ti.uId == p(h));
+    ti.cbSize = 4;
+    ti.uFlags = 0;
+    r = call(fn(5065), window, 3, 105, 105, p(&ti), 0);
+    note("  size 4: %d flags=%x", r, ti.uFlags);
+    DestroyWindow(h);
+  }
+
+  note("== notifications");
+  for (i = 11; i < 18; i++) send_notify("child", top_window, control, 507, i);
+  for (i = 11; i < 15; i++) send_notify("other", top_window, other, 508, i);
+  send_notify("child", top_window, control, 507, -2);
+  send_notify("mismatch", top_window, control, 508, 12);
+  send_notify("null", top_window, NULL, 507, 11);
+  note("== parent notify");
+  SendMessageA(top_window, WM_PARENTNOTIFY, MAKELONG(WM_CREATE, 507),
+               p(control));
+  SetLastError(4242);
+  call(fn(4881), window, 2, MAKELONG(WM_CREATE, 507), p(control), 0, 0);
+  result("OnParentNotify", 0);
+
+  note("== exchange");
+  for (i = 0; i < 2; i++)
+    result("UpdateData", call(fn(6334), window, 1, i, 0, 0, 0));
+
+  note("== dialog keys");
+  clear(&msg, sizeof msg);
+  msg.hwnd = control;
+  for (i = 0; i < 9; i++) {
+    static UINT messages[] = {WM_KEYDOWN,  WM_KEYDOWN,    WM_CHAR,
+                              WM_MOUSEMOVE, WM_USER + 7,  WM_NCMOUSEMOVE,
+                              WM_PAINT,    0x20a,         WM_SYSKEYDOWN};
+    static WPARAM keys[] = {VK_TAB, VK_F1, 'x', 0, 0, 0, 0, 0, 'q'};
+    note("message %x", messages[i]);
+    msg.message = messages[i];
+    msg.wParam = keys[i];
+    result("IsDialogMessage", call(fn(4047), window, 1, p(&msg), 0, 0, 0));
+    result("dialog PreTranslate", call(fn(5280), window, 1, p(&msg), 0, 0, 0));
+  }
+
+  note("== create");
+  trace = 1;
+  call(fn(567), made, 0, 0, 0, 0, 0);
+  derive(made, madevt, 48);
+  for (i = 0; i < 3; i++) {
+    DWORD v[11];
+    clear(v, sizeof v);
+    v[1] = i ? p("STATIC") : 0;
+    v[2] = p("Made");
+    v[3] = i == 2 ? WS_POPUP : WS_CHILD;
+    v[4] = v[5] = 1;
+    v[6] = v[7] = 30;
+    v[8] = i == 2 ? 0 : p(top_window);
+    note("create %d=%d", i, create(made, v));
+    if (i == 1) note("destroy=%d", DestroyWindow((HWND)made[8]) != 0);
+    else note("destroy=%d", call(fn(2446), made, 0, 0, 0, 0, 0));
+    note("hwnd=%d", made[8] != 0);
+  }
+  for (i = 0; i < 2; i++) {
+    /* PreCreateWindow refuses, then the class isn't there. */
+    DWORD v[11];
+    clear(v, sizeof v);
+    v[1] = p("NoSuchClass");
+    v[3] = WS_CHILD;
+    v[8] = p(top_window);
+    refuse = !i;
+    r = create(made, v);
+    note("refused %d: create=%d hwnd=%d", i, r, made[8] != 0);
+  }
+  refuse = 0;
+  note("== centering");
+  for (i = 101; i < 107; i++) {
+    clear(plaindlg, sizeof plaindlg);
+    call(fn(324), plaindlg, 2, i, 0, 0, 0);
+    note("template %d: %d", i, call(fn(1775), plaindlg, 0, 0, 0, 0, 0));
+  }
+  note("== modeless");
+  call(fn(324), late, 2, 101, 0, 0, 0);
+  derive(late, latevt, 54);
+  dialog_map[0] = p(base_dialog_map);
+  dialog_map[1] = p(no_entries);
+  latevt[49] = p(OnInitDialog);
+  latevt[50] = p(OnSetFont);
+  latevt[53] = p(PreInitDialog);
+  result("create", call(fn(2086), late, 2, 101, 0, 0, 0));
+  note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  call(fn(2446), late, 0, 0, 0, 0, 0);
+  note("hwnd=%d", late[8] != 0);
+  note("a control without a class");
+  result("create", call(fn(2086), late, 2, 107, 0, 0, 0));
+  note("hwnd=%d flags=%x", late[8] != 0, late[10]);
+  note("== modal");
+  call(fn(324), dlg, 2, 101, 0, 0, 0);
+  derive(dlg, dlgvt, 54);
+  dialog_map[0] = p(base_dialog_map);
+  dialog_map[1] = p(no_entries);
+  dlgvt[49] = p(OnInitDialog);
+  dlgvt[50] = p(OnSetFont);
+  dlgvt[53] = p(PreInitDialog);
+  dlg[0] = p(dlgvt);
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  note("flags=%x", dlg[10]);
+  note("a control without a class");
+  dlg[16] = dlg[17] = 107;
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
+  note("done");
+  return FALSE;
+}
+void start(void) {
+  DWORD i;
+  char cmd[] = "prb", path[MAX_PATH];
+  mfc = LoadLibraryA("MFC42.DLL");
+  app = GetModuleHandleA(NULL);
+  if (!mfc || !GetModuleFileNameA(mfc, path, MAX_PATH)) ExitProcess(1);
+  file = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+  if (file == INVALID_HANDLE_VALUE) ExitProcess(2);
+  note("%s", path);
+  call(fn(561), object, 1, 0, 0, 0, 0);
+  for (i = 0; i < 41; i++) methods[i] = ((DWORD *)object[0])[i];
+  methods[22] = p(init);
+  object[0] = p(methods);
+  ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(app, 0, cmd, 7);
+  CloseHandle(file);
+  ExitProcess(0);
+}
