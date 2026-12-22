@@ -97,6 +97,12 @@ pub enum VSrc {
 /// where `known` were before it. The code generators leave out what a
 /// register that isn't stale needs. A register that an operation may leave
 /// with 80 bits of its own, on any of its paths, isn't known after it.
+///
+/// That includes an instruction's handler, where the block goes on after
+/// it (`BailUnlessRam`): it has to leave a double where this says one is.
+/// The handlers of FXCH, FLD ST(i) and FST ST(i) don't, and are reached
+/// only through `FpuGuard`, which ends the block. Those of fast mode's
+/// sums do because `Cpu::set_fpu_fast` throws the blocks away.
 pub fn known_doubles(known: u8, uop: &Uop) -> u8 {
     match *uop {
         Uop::FSet { i, .. } => known | 1 << i,
