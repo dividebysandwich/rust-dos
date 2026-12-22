@@ -139,7 +139,6 @@ impl NoCards {
         _bus: &mut Bus,
         _renderer: Renderer,
         _settings: &VoodooSettings,
-        _deterministic: bool,
         _dir: Option<&std::path::Path>,
     ) -> VoodooRun {
         match *self {}
@@ -149,7 +148,6 @@ impl NoCards {
         &mut self,
         _bus: &mut Bus,
         _renderer: Renderer,
-        _software: bool,
         _dir: Option<&std::path::Path>,
     ) -> bool {
         match *self {}

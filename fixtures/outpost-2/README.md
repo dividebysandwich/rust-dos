@@ -12,8 +12,8 @@ checks `Outpost2.exe`, `OP2Shell.dll`, `helphook.dll`, `Outpost2.hlp`,
 `REGISTRY.REG` and the disc image.
 
 `toadforce.conf`: the built-in Windows 98 SE, a ToadForce,
-`pentium_ii`, 64 MB. The `toadforce` setup draws in software, as a
-deterministic run needs, and checks that at every stop. 150000 cycles,
+`pentium_ii`, 64 MB. The `toadforce` setup draws in software, the
+same on every host, and checks that at every stop. 150000 cycles,
 from 1999-01-01 12:00:00.
 
 The game runs in DirectDraw's exclusive full-screen mode

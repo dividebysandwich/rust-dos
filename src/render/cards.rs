@@ -119,23 +119,22 @@ impl CardsGl {
         voodoo.as_ref().map(|v| (v.scale(), v.samples(), v.anisotropy()))
     }
 
-    /// Where `renderer` asks for OpenGL in a run that is `deterministic`
-    /// or not (`voodoo_on_gl`), draw what the 3dfx card recorded with
-    /// OpenGL. Otherwise, or where OpenGL can't draw it, the card stops
-    /// recording and its own rasteriser draws; the log says why once.
-    /// The renderer's setup is marked in `dir` (None marks none). Called
-    /// every frame, before the frame's picture is made.
+    /// Where `renderer` asks for OpenGL (`voodoo_on_gl`), draw what the
+    /// 3dfx card recorded with OpenGL. Otherwise, or where OpenGL can't
+    /// draw it, the card stops recording and its own rasteriser draws;
+    /// the log says why once. The renderer's setup is marked in `dir`
+    /// (None marks none). Called every frame, before the frame's picture
+    /// is made.
     pub fn run_voodoo(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
         settings: &VoodooSettings,
-        deterministic: bool,
         dir: Option<&Path>,
     ) -> VoodooRun {
         // A frame went by since the renderer was set up.
         self.voodoo_guard = None;
-        let want = voodoo_on_gl(renderer, deterministic);
+        let want = voodoo_on_gl(renderer);
         let Some(card) = bus.voodoo.as_mut() else {
             self.drop_voodoo();
             return VoodooRun::default();
@@ -243,18 +242,16 @@ impl CardsGl {
     }
 
     /// Have OpenGL draw a ToadForce's triangles where `renderer` asks
-    /// for it in a run that is `deterministic` or not
-    /// (`toadforce_on_gl`), or the card's own rasteriser otherwise.
-    /// Called every frame: a new machine's card, or one whose link is to
-    /// a context that is gone, gets the renderer, and a changed setting
-    /// takes effect. The renderer's setup is marked in `dir` (None marks
-    /// none). True if the card's picture now comes from card memory
-    /// again, which the frontend draws all of then.
+    /// for it (`toadforce_on_gl`), or the card's own rasteriser
+    /// otherwise. Called every frame: a new machine's card, or one whose
+    /// link is to a context that is gone, gets the renderer, and a
+    /// changed setting takes effect. The renderer's setup is marked in
+    /// `dir` (None marks none). True if the card's picture now comes from
+    /// card memory again, which the frontend draws all of then.
     pub fn run_toadforce(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
-        deterministic: bool,
         dir: Option<&Path>,
     ) -> bool {
         // A frame went by since the renderer was set up, whatever the
@@ -263,7 +260,7 @@ impl CardsGl {
         if !bus.toadforce() {
             return false;
         }
-        let problem = if toadforce_on_gl(renderer, deterministic) {
+        let problem = if toadforce_on_gl(renderer) {
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }

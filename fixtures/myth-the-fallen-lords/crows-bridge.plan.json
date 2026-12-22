@@ -15,7 +15,6 @@
  "setups": {
   "toadforce": {
    "window": "hidden",
-   "toadforce_gl": true,
    "renderer": [
     "video.toadforce.renderer",
     "OpenGL"

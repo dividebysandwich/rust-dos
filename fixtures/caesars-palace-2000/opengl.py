@@ -80,7 +80,9 @@ def main():
     target.mkdir()
     for folder in ("overlay-C", "capture", "no-roms"):
         (target / folder).mkdir()
-    config = template.replace(original, str(target)).replace(
+    # The menu's configuration has renderer=software.
+    config = template.replace(original, str(target)).replace("renderer=software\n", "")
+    config = config.replace(
         "machine=svga_voodoo3", "machine=svga_voodoo3\nrenderer=opengl\nvoodoo_scale=1"
     )
     (target / "test.conf").write_text(config)

@@ -26,7 +26,7 @@ to a stop and targets the first cargo canister. The plan ends before
 pickup. It doesn't reach save/load, disc 2 or multiplayer.
 
 The setup uses a Pentium II, 128 MB, built-in Windows 98 SE and a
-Voodoo3 with its deterministic software renderer at 150000 cycles.
+Voodoo3 with its software renderer at 150000 cycles.
 The game's 3D Hardware option selects Direct3D. Check the runner's
 `emulator.log` for `IDirect3DDevice_Execute` and the sustained
 `IDirectDraw_GetVerticalBlankStatus` polling at `00506BAE` and

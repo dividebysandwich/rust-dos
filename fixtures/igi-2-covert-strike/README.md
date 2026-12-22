@@ -35,7 +35,7 @@ and both of its data files.
   10 s from 10 s to 200 s, and at 45 s and 80.5 s.
 - **Setup:** `toadforce.conf`, the `svga_toadforce` machine with a
   Pentium III, 256 MB, the built-in Windows 98 SE at 800x600. The
-  ToadForce draws in software, as it does in a deterministic run.
+  ToadForce draws in software, as the run's window has no OpenGL.
   200000 cycles, from 2003-03-01 12:00:00.
 - **What it reaches:** the start-up checks (the game loads
   `dpnhpast.dll` and stops with "This application requires DirectX
