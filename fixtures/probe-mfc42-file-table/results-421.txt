@@ -55,8 +55,8 @@ strings in blocks that the program or another library has too
  Format 65 length 5 [alpha]
  LoadString 66=1 length 4 [beta]
  Format 66 length 4 [beta]
- LoadString 12c=1 length 5 [gamma]
- Format 12c length 5 [gamma]
+ LoadString 12c=1 length 10 [gamma of B]
+ Format 12c length 10 [gamma of B]
  LoadString 12d=1 length 5 [delta]
  Format 12d length 5 [delta]
  LoadString 130=1 length 700 [xxxxxxxxxxxxxxxxxxxx]
@@ -120,10 +120,17 @@ a main window with an owner, first, and a popup, third
   owner none=1 first=0 second=0, enabled first=1 second=1
   owner third=0, enabled third=1
   returned 1, enabled after it first=1 second=1
+ a main window that is a child of the first
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
 CreatePointFont (2243) and Attach (1641) on a CFont with a font
  CreatePointFont=1, another font=1, the first one exists=1
  the first one's object=1, the second one's=1
  Attach=1, the new handle=1, the old one exists=1
+ Attach of 0=0, handle kept=1
+Attach (1640) on a CDC with a device context
+ Attach=1, the new handle=1, the attribute one=1, the old one exists=1
+ the first one's object=1, the second one's=1
  Attach of 0=0, handle kept=1
 Open (5186) on a CFile that is open
  Open=1, another handle=1, the first one is open=1

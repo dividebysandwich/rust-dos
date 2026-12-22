@@ -23,9 +23,9 @@
   with IDs above FFFFh;
 - the text, type and help context that ReportError (5651) gives a
   DoMessageBox of the program's own;
-- CreatePointFont (2243), CGdiObject::Attach (1641) and CDC::Attach
-  (1640) on an object that holds a handle, CFile::Open on an open file, and the modes 2000h,
-  2001h, 50h, 60h and 70h;
+- CreatePointFont (2243), CGdiObject::Attach (1641) and CDC::Attach (1640)
+  on an object that holds a handle, CFile::Open on an open file, and the
+  modes 2000h, 2001h, 50h, 60h and 70h;
 - OsErrorToException (5208) for the errors from 2000 to 20000;
 - in a process each, since they don't return: the title of a box without
   a CWinApp, with one that has no name yet and with a name given to its
@@ -56,7 +56,9 @@ a CWinApp, where 4.21 faults.
 - **Strings:** LoadString and Format find a string of a registered
   extension library that the program lacks, and still the program's own.
   Another string of the same block in the program or in a library
-  searched earlier doesn't hide it. IDs above FFFFh have no string.
+  searched earlier doesn't hide it. Of two modules with one ID, the
+  program's string counts first, then that of the newest library. IDs
+  above FFFFh have no string.
 - **ReportError** passes DoMessageBox the exception's own message first,
   with its help context, also when a string ID is given and when the
   message is empty. An exception without one passes the string of the
@@ -69,15 +71,17 @@ a CWinApp, where 4.21 faults.
   enabled, and with no window the box has no owner.
 - **With a main window** that has an owner, the main window owns the box
   even when its owner or its popup is the active one, and its owner is
-  disabled too. A main CWnd without a window leaves the box without an
-  owner, and no window is disabled.
+  disabled too. A main window that is a child leaves the box to its
+  parent. A main CWnd without a window leaves the box without an owner,
+  and no window is disabled.
 - **The box's title** is the application's name. Without a CWinApp it is
   the program's path. A CWinApp without a name, before AfxWinMain, gives
   the title that MessageBox has for none.
-- **An object in use:** CreatePointFont and Attach take the new handle.
-  The old one stays, and after CreatePointFont it is still mapped to the
-  object. Attach of 0 returns 0 and keeps the handle. Open on an open CFile replaces its handle without
-  closing it.
+- **An object in use:** CreatePointFont and both Attach take the new handle.
+  The old one stays, and after CreatePointFont and CDC::Attach it is still
+  mapped to the object. CDC::Attach sets the attribute context too. Attach
+  of 0 returns 0 and keeps the handle. Open on an open CFile replaces its
+  handle without closing it.
 - **More modes:** 50h to 70h share nothing, as 0 does, and 2000h without
   1000h changes nothing.
 - **Errors** from 2000 to 20000 have the cause 1.
