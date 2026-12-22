@@ -490,6 +490,7 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    pacer.show_each_frame();
     // `--unpaced` (which needs `--deterministic`): a tick of emulated time
     // a host frame, as fast as the host goes.
     if args.unpaced {
@@ -3338,7 +3339,7 @@ fn main() -> Result<ExitCode, String> {
                 draw_recording_indicator(&mut screen, frame_w);
             }
         }
-        cpu.bus.host_frames.lap(Phase::Video);
+        let drawing = cpu.bus.host_frames.lap(Phase::Video);
         // Waiting for the deadline of a frame paced to the retrace is
         // neither the frame's work nor time the CPU could have had.
         profile::set_host(Zone::FrameWait);
@@ -3385,7 +3386,8 @@ fn main() -> Result<ExitCode, String> {
             }
         }
 
-        cpu.bus.host_frames.lap(Phase::Present);
+        let presenting = cpu.bus.host_frames.lap(Phase::Present);
+        pacer.picture_took(drawing + presenting);
         profile::set_host(Zone::Frontend);
         let overhead = frame_start.elapsed().saturating_sub(exec_time + waited);
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {

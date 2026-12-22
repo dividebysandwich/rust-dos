@@ -23,6 +23,12 @@ const FRAME: Duration = Duration::from_micros(16_667);
 /// How far emulated time may fall behind the wall clock before the backlog
 /// is dropped rather than caught up.
 pub(crate) const MAX_LAG: Duration = Duration::from_millis(50);
+/// A host that is behind runs each batch at least this many times as long
+/// as drawing and presenting a picture takes it (`Pacer::span`), up to
+/// `MAX_LAG`: pictures then cost it a twentieth of its time at most. It
+/// can show every frame while a picture takes 0.8 ms or less. One that
+/// waits in the present for its own display's retrace shows fewer.
+const PICTURE_SHARE: u32 = 20;
 /// A backlog of this much is one gap: running frames, it is dropped at
 /// `MAX_LAG`. The frontend stopped (a page in the background, a window
 /// being dragged, the host asleep), which says nothing of whether the host
@@ -861,6 +867,13 @@ pub struct Pacer {
     presented: bool,
     /// The emulated time the batch covers, a frame's.
     period: Duration,
+    /// Whether a host that is behind still shows each frame
+    /// (`show_each_frame`), what a picture takes it (`picture_took`), and
+    /// whether the last batch left a part of the backlog for the next
+    /// (`batch_end`), which then follows at once.
+    each_frame: bool,
+    picture: Duration,
+    more: bool,
     /// Whether the log has said that a fixed or `max` speed is past what
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
@@ -901,8 +914,54 @@ impl Pacer {
             deadline: None,
             presented: false,
             period: FRAME,
+            each_frame: false,
+            picture: Duration::ZERO,
+            more: false,
             real_most_hinted: false,
         }
+    }
+
+    /// Show each frame on a host that is behind, too (`span`): for a
+    /// frontend that starts its next frame when it is done with one. One
+    /// whose host calls for the frames (a browser, a libretro frontend)
+    /// needs each batch to catch up with the clock.
+    pub fn show_each_frame(&mut self) {
+        self.each_frame = true;
+    }
+
+    /// Drawing and presenting the last picture took the host `took`. The
+    /// time goes into a running mean of about eight pictures, a single
+    /// long one (the window moved, a disk that stalls) at twice the mean
+    /// at most.
+    pub fn picture_took(&mut self, took: Duration) {
+        let took = took.min(self.picture * 2 + Duration::from_micros(250));
+        self.picture = (self.picture * 7 + took) / 8;
+    }
+
+    /// How much of `backlog`, the emulated time from now to the wall
+    /// clock, the next batch runs, on a display with frames of `frame`.
+    ///
+    /// All of it, on a host that keeps up. One that is always a little
+    /// behind would so make each batch longer than the one before, up to
+    /// `MAX_LAG`, with one picture for each: 4 % behind, it showed 37 of
+    /// 58 frames a second. The long batches save it only the pictures'
+    /// time, and what it doesn't catch up is dropped in the end. So a
+    /// backlog of more than one and a half frames is run a frame at a
+    /// time, or more where pictures are dear (`PICTURE_SHARE`), without a
+    /// wait in between. A backlog after a hiccup is caught up as soon that
+    /// way, in more pictures.
+    ///
+    /// Not at `Auto`, which looks for a speed the host keeps up with, and
+    /// tells one that it doesn't by how long the frames get.
+    fn span(&self, backlog: Duration, frame: Duration) -> Duration {
+        if !self.each_frame || matches!(self.speed, CpuSpeed::Auto(_)) {
+            return backlog;
+        }
+        let most = (self.picture * PICTURE_SHARE).max(frame);
+        if most >= MAX_LAG || backlog <= most * 3 / 2 {
+            return backlog;
+        }
+        most
     }
 
     /// Start or stop fast forwarding. When it stops, emulated time goes on
@@ -1237,13 +1296,21 @@ impl Pacer {
         }
         let wall =
             self.anchor_ticks + duration_to_ticks(now.saturating_duration_since(self.anchor_wall));
+        self.more = false;
         let target = if wall > emulated + duration_to_ticks(MAX_LAG) {
             self.anchor_wall = now;
             self.anchor_ticks = emulated + duration_to_ticks(FRAME);
             self.lose(wall - self.anchor_ticks, blocked);
             self.anchor_ticks
         } else {
-            wall.max(emulated)
+            let backlog = ticks_to_duration(wall.saturating_sub(emulated));
+            let span = self.span(backlog, FRAME);
+            self.more = span < backlog;
+            if self.more {
+                emulated + duration_to_ticks(span)
+            } else {
+                wall.max(emulated)
+            }
         };
         clock.icount_at(target)
     }
@@ -1258,7 +1325,8 @@ impl Pacer {
     /// the retrace's lets the frame have what programs set during the
     /// retrace for it, such as Jazz Jackrabbit's pixel panning, which goes
     /// with the Start Address it set before. A host that falls behind skips
-    /// retraces rather than slowing the machine down.
+    /// only the retraces that `span` has it skip, and shows a picture that
+    /// is already due at once.
     pub fn retrace_batch_end(&mut self, clock: &Clock, refresh: &CrtTiming, now: Instant) -> u64 {
         self.wall_paced = true;
         if self.fast_forward {
@@ -1276,7 +1344,12 @@ impl Pacer {
         }
         // The picture's start in the display's nanoseconds, which count
         // from where the clock's ticks do.
-        let from_ns = clock.now_ns() + ticks_to_duration(wall.saturating_sub(emulated)).as_nanos() as u64;
+        // The batch goes on from there to the end of a picture, which
+        // `span` counts.
+        let frame = Duration::from_nanos(refresh.frame_ns());
+        let backlog = ticks_to_duration(wall.saturating_sub(emulated));
+        let behind = self.span(backlog + frame, frame).saturating_sub(frame);
+        let from_ns = clock.now_ns() + behind.as_nanos() as u64;
         let display_ns = refresh.next_display(from_ns) + RETRACE_MARGIN_NS;
         let ahead = (((display_ns - clock.now_ns()) as u128 * PIT_HZ as u128).div_ceil(1_000_000_000)) as u64;
         let target = emulated + ahead;
@@ -1551,14 +1624,25 @@ impl Pacer {
             self.next_frame = Instant::now();
             return;
         }
+        let wait = self.until_next_frame(Instant::now());
+        if !wait.is_zero() {
+            std::thread::sleep(wait);
+        }
+    }
+
+    /// How long after `now` the next video frame is due: at once while the
+    /// last batch left a part of the backlog (`batch_end`).
+    fn until_next_frame(&mut self, now: Instant) -> Duration {
+        if std::mem::take(&mut self.more) {
+            self.next_frame = now;
+            return Duration::ZERO;
+        }
         self.next_frame += FRAME;
-        let now = Instant::now();
-        if self.next_frame > now {
-            std::thread::sleep(self.next_frame - now);
-        } else if now - self.next_frame > FRAME {
+        if now.saturating_duration_since(self.next_frame) > FRAME {
             // Too far behind to catch up; start counting from now.
             self.next_frame = now;
         }
+        self.next_frame.saturating_duration_since(now)
     }
 }
 
@@ -3262,6 +3346,152 @@ mod tests {
         assert_eq!(refresh.retraces(clock.now_ns()), first + 3);
         let (next, _) = pacer.deadline.unwrap();
         assert!(next >= late);
+    }
+
+    /// How a machine ran on a made-up host (`hosted`).
+    #[derive(Debug)]
+    struct Hosted {
+        /// The emulated seconds and the pictures for a second of the
+        /// host's, and the longest time between two pictures in ms.
+        speed: f64,
+        pictures: f64,
+        gap_ms: f64,
+        /// The share of the time the host slept.
+        idle: f64,
+    }
+
+    /// Ten seconds of a host that takes `cost` seconds to run an emulated
+    /// one and `picture` for each picture, and that stops for 100 ms after
+    /// `hiccup` seconds. With `refresh`, its display follows the machine's.
+    fn hosted(
+        cost: f64,
+        picture: Duration,
+        refresh: Option<CrtTiming>,
+        hiccup: Option<f64>,
+    ) -> Hosted {
+        let start = Instant::now();
+        let mut clock = Clock::new(100_000);
+        let mut pacer = Pacer::new(CpuSpeed::Fixed(100_000), None, start);
+        pacer.show_each_frame();
+        let (mut now, mut shown, mut pictures) = (start, start, 0);
+        let (mut gap, mut idle) = (Duration::ZERO, Duration::ZERO);
+        let mut hiccup = hiccup.map(Duration::from_secs_f64);
+        while now - start < Duration::from_secs(10) {
+            let from = clock.now_ns();
+            let end = match &refresh {
+                Some(refresh) => pacer.retrace_batch_end(&clock, refresh, now),
+                None => pacer.batch_end(&clock, now),
+            };
+            clock.icount = end.max(clock.icount);
+            now += Duration::from_nanos(clock.now_ns() - from).mul_f64(cost);
+            if hiccup.is_some_and(|at| now - start >= at) {
+                hiccup = None;
+                now += Duration::from_millis(100);
+            }
+            let deadline = pacer.deadline.take();
+            let wait = deadline.map_or(Duration::ZERO, |(at, _)| at.saturating_duration_since(now));
+            now += wait + picture;
+            idle += wait;
+            pacer.picture_took(picture);
+            gap = gap.max(now - shown);
+            shown = now;
+            pictures += 1;
+            if refresh.is_none() {
+                let wait = pacer.until_next_frame(now);
+                now += wait;
+                idle += wait;
+            }
+        }
+        let wall = (now - start).as_secs_f64();
+        Hosted {
+            speed: clock.now_ns() as f64 / 1e9 / wall,
+            pictures: f64::from(pictures) / wall,
+            gap_ms: gap.as_secs_f64() * 1e3,
+            idle: idle.as_secs_f64() / wall,
+        }
+    }
+
+    /// What a picture takes a host with a graphics card.
+    const CHEAP: Duration = Duration::from_micros(400);
+
+    #[test]
+    fn a_host_a_little_behind_shows_each_frame() {
+        // With the pictures' time on top of the 2 %, about 4 % behind.
+        let host = hosted(1.02, CHEAP, None, None);
+        assert!(host.pictures > 54.0 && host.speed > 0.94, "{host:?}");
+        assert!(host.gap_ms < 30.0, "{host:?}");
+        // On a display that follows the machine's 70 Hz.
+        let host = hosted(1.02, CHEAP, Some(CrtTiming::VGA_400), None);
+        assert!(host.pictures > 64.0 && host.speed > 0.94, "{host:?}");
+    }
+
+    #[test]
+    fn a_host_far_behind_shows_each_frame_it_gets_done() {
+        for (refresh, rate) in [(None, 60.0), (Some(CrtTiming::VGA_400), 70.0)] {
+            let host = hosted(1.4, CHEAP, refresh, None);
+            assert!(host.speed > 0.68, "{host:?}");
+            assert!(host.pictures > rate * host.speed * 0.95, "{host:?}");
+        }
+    }
+
+    #[test]
+    fn pictures_that_take_long_are_left_out_on_a_host_behind() {
+        // As with a present that waits for the host's retrace. A picture
+        // for each frame would take the speed to 0.55.
+        let host = hosted(1.02, Duration::from_millis(13), None, None);
+        assert!(host.speed > 0.66, "{host:?}");
+    }
+
+    #[test]
+    fn a_hiccup_is_caught_up_and_a_host_on_time_goes_on_sleeping() {
+        for refresh in [None, Some(CrtTiming::VGA_400)] {
+            let steady = hosted(0.5, CHEAP, refresh, None);
+            assert!(steady.speed > 0.997 && steady.idle > 0.4, "{steady:?}");
+            assert!(steady.gap_ms < 18.0, "{steady:?}");
+            // Past `MAX_LAG`: most of the 100 ms is dropped.
+            let once = hosted(0.5, CHEAP, refresh, Some(5.0));
+            assert!(once.speed > 0.985 && once.idle > 0.4, "{once:?}");
+            assert!(once.gap_ms < 125.0, "{once:?}");
+        }
+    }
+
+    #[test]
+    fn a_backlog_is_run_in_frames_one_after_the_other() {
+        let start = Instant::now();
+        let mut clock = Clock::new(1000);
+        let mut pacer = Pacer::new(CpuSpeed::Fixed(1000), None, start);
+        pacer.show_each_frame();
+        let now = start + Duration::from_millis(45);
+        // 45 ms, then 28.
+        for ends in [16_667_000, 33_333_000] {
+            clock.icount = pacer.batch_end(&clock, now);
+            assert!((clock.now_ns() as i64 - ends).abs() < 1_100_000);
+            assert_eq!(pacer.until_next_frame(now), Duration::ZERO);
+        }
+        // The rest is less than one and a half frames and runs whole. The
+        // next frame waits for its turn again.
+        clock.icount = pacer.batch_end(&clock, now);
+        assert!((clock.now_ns() as i64 - 45_000_000).abs() < 1_100_000);
+        assert!(!pacer.until_next_frame(now).is_zero());
+        // `Auto`, and a frontend that is called for its frames, catch up
+        // in one batch.
+        for (speed, each) in [(CpuSpeed::Auto(1000), true), (CpuSpeed::Fixed(1000), false)] {
+            let mut pacer = Pacer::new(speed, None, start);
+            pacer.each_frame = each;
+            let end = pacer.batch_end(&Clock::new(1000), now);
+            assert!((44_990..=45_010).contains(&end), "{end}");
+        }
+    }
+
+    #[test]
+    fn one_long_picture_hardly_moves_their_mean() {
+        let mut pacer = Pacer::new(CpuSpeed::Fixed(1000), None, Instant::now());
+        for _ in 0..50 {
+            pacer.picture_took(CHEAP);
+        }
+        assert!(pacer.picture > CHEAP * 9 / 10);
+        pacer.picture_took(Duration::from_secs(3));
+        assert!(pacer.picture < CHEAP * 5 / 4, "{:?}", pacer.picture);
     }
 
     #[test]
