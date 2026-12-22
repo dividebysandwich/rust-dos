@@ -6361,31 +6361,76 @@ fn retained_viewport_owns_camera_but_not_device() {
     assert_eq!(peek(&cpu, base + RETURNED), 0);
 }
 
+// A program that releases a child once too often frees it while its
+// parent still has it. What Windows does then wasn't probed: these check
+// that rust-dos goes on and touches nothing else.
+#[test]
+fn a_retained_child_released_too_often_leaves_its_parent() {
+    const PARENT: u32 = 0x54;
+    const CHILD: u32 = 0x58;
+    const OTHER: u32 = 0x5c;
+    const MATRIX: u32 = 0x710;
+    const READ: u32 = 0xa00;
+    let matrix = [2f32, 0., 0., 0., 0., 3., 0., 0., 0., 0., 4., 0., 5., 6., 7., 1.];
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, value) in matrix.iter().enumerate() {
+            a.mov(dword_ptr(l.at(MATRIX + 4 * i as u32)), value.to_bits())?;
+        }
+        c.com(a, l, ROOT2, 1, &[])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(OTHER)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
+        c.com(a, l, PARENT, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        // The other frame's matrices take the place of the child's.
+        c.com(a, l, OTHER, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        c.com(a, l, PARENT, 2, &[])?;
+        c.com(a, l, OTHER, 29, &[Arg::At(READ)])?;
+        c.com(a, l, OTHER, 2, &[])?;
+        // The frames gave back what they held of the root, and no more.
+        c.com(a, l, ROOT2, 1, &[])
+    });
+    let mut cpu = machine("retained_overrelease", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 22)[10..];
+    assert_eq!(r[1..11], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0], "{r:X?}");
+    assert_eq!(r[11], r[0] + 1, "{r:X?}");
+    let read: [u32; 16] = std::array::from_fn(|i| peek(&cpu, base + READ + 4 * i as u32));
+    assert_eq!(read.map(f32::from_bits), matrix);
+}
+
+#[test]
+fn a_new_retained_child_can_take_the_place_of_one_released_too_often() {
+    const PARENT: u32 = 0x54;
+    const FIRST: u32 = 0x58;
+    const CHILD: u32 = 0x5c;
+    const REUSED: u32 = 0x60;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(FIRST)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        // It gets the same memory, so a link left to that would make the
+        // parent's list go round.
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(REUSED)])?;
+        c.com(a, l, PARENT, 2, &[])?;
+        // Both children outlive the parent, with the program's reference.
+        c.com(a, l, FIRST, 2, &[])?;
+        c.com(a, l, REUSED, 2, &[])
+    });
+    let mut cpu = machine("retained_reuse", exe);
+    run_until_done(&mut cpu, base);
+    assert_eq!(peek(&cpu, base + CHILD), peek(&cpu, base + REUSED));
+    let r = &results(&cpu, base, 19)[10..];
+    assert_eq!(r, [0, 0, 0, 1, 0, 0, 0, 0, 0], "{r:X?}");
+}
+
 // Windows 98 SE, edges-win98se.txt in fixtures/probe-d3drm-frames.
 // Every expected matrix is that log's. The child's local matrix after
 // its parent went is Windows' own rounding, and a collapsed parent
 // leaves the child flat.
-#[test]
-fn releasing_a_retained_frame_ends_after_its_child_was_released_too_often() {
-    const PARENT: u32 = 0x54;
-    const CHILD: u32 = 0x58;
-    const REUSED: u32 = 0x5c;
-    let (exe, base) = retained_program(|a, l, c| {
-        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
-        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
-        c.com(a, l, CHILD, 2, &[])?;
-        c.com(a, l, CHILD, 2, &[])?;
-        // The new child takes the freed one's place in memory, so the
-        // parent's list goes round.
-        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(REUSED)])?;
-        c.com(a, l, PARENT, 2, &[])
-    });
-    let mut cpu = machine("retained_overrelease", exe);
-    run_until_done(&mut cpu, base);
-    assert_eq!(peek(&cpu, base + CHILD), peek(&cpu, base + REUSED));
-    assert_eq!(results(&cpu, base, 16)[15], 0);
-}
-
 #[test]
 fn retained_frames_combine_and_outlive_transforms_like_windows() {
     const A: u32 = 0x54;

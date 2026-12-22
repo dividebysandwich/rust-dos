@@ -154,6 +154,33 @@ pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(increment(cpu, base))
 }
 
+/// A frame's children. The walk ends at a link that isn't to one of its
+/// frames, and takes each only once.
+fn children(cpu: &mut Cpu, parent: u32) -> Vec<u32> {
+    let mut list = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut at = cpu.bus.guest_read_32(parent + CHILD);
+    while at != 0 && seen.insert(at) {
+        if object(cpu, at) != Some((FIRST, at)) || cpu.bus.guest_read_32(at + PARENT) != parent {
+            break;
+        }
+        list.push(at);
+        at = cpu.bus.guest_read_32(at + NEXT);
+    }
+    list
+}
+
+fn unlink(cpu: &mut Cpu, parent: u32, child: u32) {
+    let list = children(cpu, parent);
+    if let Some(i) = list.iter().position(|&at| at == child) {
+        let before = if i == 0 { parent + CHILD } else { list[i - 1] + NEXT };
+        let next = cpu.bus.guest_read_32(child + NEXT);
+        cpu.bus.guest_write_32(before, next);
+    }
+    cpu.bus.guest_write_32(child + NEXT, 0);
+    cpu.bus.guest_write_32(child + PARENT, 0);
+}
+
 // A missing page runs the whole call again, and what it wrote and
 // freed by then isn't undone. So bring in every page the release of a
 // frame touches before it changes anything: the frames that go with it,
@@ -171,17 +198,14 @@ fn reach(cpu: &mut Cpu, base: u32) -> bool {
         }
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
-        // Follow only the links that release does: a program that
-        // released a child once too often leaves one to a freed block, or
-        // a list that goes round.
-        let mut listed = std::collections::HashSet::new();
-        let mut child = cpu.bus.guest_read_32(node + CHILD);
-        while child != 0
-            && listed.insert(child)
-            && cpu.bus.guest_read_32(child + PARENT) == node
-        {
-            pending.push(child);
-            child = cpu.bus.guest_read_32(child + NEXT);
+        pending.extend(children(cpu, node));
+        // One that the program released too often leaves its parent's
+        // list.
+        let parent = cpu.bus.guest_read_32(node + PARENT);
+        if node == base && parent != 0 && cpu.bus.guest_probe(parent, SIZE as usize, true) {
+            for sibling in children(cpu, parent) {
+                cpu.bus.guest_probe(sibling, SIZE as usize, true);
+            }
         }
     }
     let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
@@ -212,14 +236,17 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if count != 0 {
             continue;
         }
-        let mut child = cpu.bus.guest_read_32(node + CHILD);
-        while child != 0 && cpu.bus.guest_read_32(child + PARENT) == node {
+        for child in children(cpu, node) {
             transform::detach(cpu, child, node);
             cpu.bus.guest_write_32(child + PARENT, 0);
-            pending.push(child);
-            let next = cpu.bus.guest_read_32(child + NEXT);
             cpu.bus.guest_write_32(child + NEXT, 0);
-            child = next;
+            pending.push(child);
+        }
+        // The parent's reference went to a Release too many. Without
+        // this, its list would lead to a freed block.
+        let parent = cpu.bus.guest_read_32(node + PARENT);
+        if parent != 0 {
+            unlink(cpu, parent, node);
         }
         transform::free(cpu, node);
         super::light::drop_frame(cpu, node);

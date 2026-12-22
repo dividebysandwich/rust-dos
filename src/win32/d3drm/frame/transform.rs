@@ -200,7 +200,8 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if (0..4).any(|i| matrix[4 * i + 3] != IDENTITY[4 * i + 3]) {
         return Some(BAD_VALUE);
     }
-    // Windows gives a negative zero there back as a positive one.
+    // Windows gives a negative zero in the third row back as a positive
+    // one. The other rows weren't read back.
     for i in 0..4 {
         matrix[4 * i + 3] = IDENTITY[4 * i + 3];
     }

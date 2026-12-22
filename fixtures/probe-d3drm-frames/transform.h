@@ -95,8 +95,8 @@ static void more(Object *from) {
 
   apply(e,0,turn);
 
-  /* Null outputs. The second one is the last line of the log: Windows
-     doesn't go on after it. */
+  /* Null outputs. The log ends after the second one, for a reason it
+     doesn't show. */
   line("silent root");
   for (i=0;i<2;i++) {
     v=view(e,i);
@@ -210,8 +210,8 @@ static void exercise(Object *first,Object *from,int version) {
   return;
 #endif
 
-  /* Null outputs come last: the program doesn't end after them on
-     Windows, so the log has no last line. */
+  /* Null outputs come last: the log ends after them, for a reason it
+     doesn't show. */
   if (version!=3) return;
   if (make(from,NULL,&c) || !c) ExitProcess(14);
   for (i=2;i>=0;i--) {

@@ -202,9 +202,8 @@ through Frame, Frame2 and Frame3 with a null reference.
 
 Add `/DFRAME_OUTLIVED` to those two for `outlived-win98se.txt`, with
 `--settle 45` again. After the edge cases of the first root interface it
-adds these, and ends at the second null output. (The program that wrote
-the log had more calls after that one. They never ran, so they aren't in
-the source.)
+adds these, and ends at the second null output, before the other two
+root interfaces. The log doesn't show why. Two runs ended there.
 
 - A relative read uses the place in the scene of a child that outlived
   its parent, as the reference and as the target.
@@ -214,8 +213,9 @@ the source.)
   show whether it does the same.
 - The last column has to be exactly (0, 0, 0, 1) in every row. Corners
   one and two units in the last place off are refused, and so is the
-  smallest denormal in place of a zero. A negative zero is taken, and
-  the third row's reads back as a positive one.
+  smallest denormal in place of a zero. A negative zero is taken in the
+  first three rows. The third row's reads back as a positive one, and the
+  others weren't read back.
 
 For a restore check, add `/DFRAME_RESTORE` to the basic transform
 build. The first run through the helper waits ten seconds before the
