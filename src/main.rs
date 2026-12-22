@@ -623,6 +623,8 @@ fn main() -> Result<ExitCode, String> {
     // save is being written, which the message stays up for.
     let mut slot_job: Option<SlotJob> = None;
     let mut slot_writing = false;
+    // What the player was told of a MIDI module that can't play.
+    let mut silent_told = None;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -2931,6 +2933,17 @@ fn main() -> Result<ExitCode, String> {
         if !ui.is_open() && cpu.shell_idle() && machine.differs(&settings) {
             for warning in machine.apply(&mut cpu, &settings) {
                 config_warning(&mut cpu, &warning);
+            }
+        }
+
+        // A module whose ROMs are missing leaves the game silent: say so
+        // once, at the start or when a profile or CONFIG -SET asks for it.
+        // The settings window has its own line for it.
+        let silent = rust_dos::sound::silent_module(&cpu, &machine.sound);
+        if silent != silent_told {
+            silent_told = silent;
+            if let Some(message) = silent.filter(|_| !ui.is_open()) {
+                osd.show_next(message);
             }
         }
 

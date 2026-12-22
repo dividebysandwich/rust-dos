@@ -556,6 +556,21 @@ midisynth=sc55
 midisynth=mt32
 ```
 
+The MT-32's ROMs don't come with Rust-DOS: a control ROM (64 or 128 KB)
+and a PCM ROM (512 KB, or 1 MB for the CM-32L) of the same model. Unpack
+them into one of these folders, which you may have to make. The files'
+names don't matter:
+
+- Windows: `%APPDATA%\rust-dos\mt32-roms`
+- Linux: `~/.config/rust-dos/mt32-roms`
+- macOS: `~/Library/Application Support/rust-dos/mt32-roms`
+- in [portable mode](CONFIGURATION.md#portable-mode): `mt32-roms` in the
+  portable data folder
+
+Or pick any folder at *MT-32 ROMs* on the settings window's Sound page.
+That row shows `(MT-32)` or `(CM-32L)` once the ROMs are found, and
+`(none found)` until then.
+
 The MT-32 needs munt's library: it comes with the Windows download and
 the Flatpak, and is `munt` on Arch (from the AUR) and `brew install
 mt32emu` on macOS. Debian and Ubuntu have no package of it: build it from

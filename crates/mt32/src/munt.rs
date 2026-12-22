@@ -286,6 +286,160 @@ fn pick_roms(roms: &[Rom], model: Mt32Model) -> Result<(&Rom, &Rom), String> {
     })
 }
 
+/// The ROMs to play with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    /// munt's id of the control ROM, e.g. "ctrl_mt32_1_07".
+    control_id: String,
+    control: PathBuf,
+    pcm: PathBuf,
+}
+
+impl Found {
+    /// The module the ROMs are of.
+    pub fn module(&self) -> &'static str {
+        if self.control_id.starts_with("ctrl_cm32l") { "CM-32L" } else { "MT-32" }
+    }
+}
+
+/// Why the MT-32 can't play. As text, all of it, for the log; `short` and
+/// `state` are what the window has room for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// munt's library isn't there or can't be used.
+    Library(String),
+    /// No folder has a ROM munt knows.
+    NoRoms(String),
+    /// There are ROMs, but no control and PCM ROM of the model.
+    NoPair(String),
+}
+
+impl Problem {
+    /// One line for the player.
+    pub fn short(&self) -> &'static str {
+        match self {
+            Problem::Library(_) => "MT-32: munt's library wasn't found",
+            Problem::NoRoms(_) => "No MT-32 ROMs found",
+            Problem::NoPair(_) => "MT-32: a ROM of the chosen model is missing",
+        }
+    }
+
+    /// What the ROMs' row says in place of the module found.
+    pub fn state(&self) -> &'static str {
+        match self {
+            Problem::Library(_) => "no munt library",
+            Problem::NoRoms(_) => "none found",
+            Problem::NoPair(_) => "incomplete",
+        }
+    }
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let (Problem::Library(text) | Problem::NoRoms(text) | Problem::NoPair(text)) = self;
+        f.write_str(text)
+    }
+}
+
+/// The ROMs for `model` in `rom_dir`, or else in the first of
+/// `default_rom_dirs` that has them.
+fn find_with(api: &Api, rom_dir: Option<&Path>, model: Mt32Model) -> Result<Found, Problem> {
+    let identify = |dir: &Path| identify_roms(api, dir);
+    match rom_dir {
+        Some(dir) => find_in(&[dir.to_path_buf()], true, model, identify),
+        None => find_in(&default_rom_dirs(), false, model, identify),
+    }
+}
+
+/// The ROMs for `model` in the first of `dirs` that has them, by what
+/// `identify` knows in each. A folder that can't be read is a problem to
+/// tell only where the user named it (`named`).
+fn find_in(
+    dirs: &[PathBuf],
+    named: bool,
+    model: Mt32Model,
+    identify: impl Fn(&Path) -> Result<Vec<Rom>, String>,
+) -> Result<Found, Problem> {
+    let mut problems = Vec::new();
+    let mut any = false;
+    for dir in dirs {
+        match identify(dir) {
+            Ok(roms) => match pick_roms(&roms, model) {
+                Ok((control, pcm)) => {
+                    return Ok(Found {
+                        control_id: control.id.clone(),
+                        control: control.path.clone(),
+                        pcm: pcm.path.clone(),
+                    });
+                }
+                Err(e) => {
+                    any |= !roms.is_empty();
+                    problems.push(format!("{}: {}", dir.display(), e));
+                }
+            },
+            Err(e) if named => problems.push(e),
+            // A default directory that isn't there.
+            Err(_) => {}
+        }
+    }
+    if any {
+        return Err(Problem::NoPair(problems.join("; ")));
+    }
+    if problems.is_empty() {
+        let tried: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
+        problems.push(format!("no MT-32 ROMs (mt32roms), looked in {}", tried.join(", ")));
+    }
+    Err(Problem::NoRoms(problems.join("; ")))
+}
+
+/// The ROMs `Mt32::open` would play with, or why it can't.
+pub fn find(
+    rom_dir: Option<&Path>,
+    model: Mt32Model,
+    lib: Option<&Path>,
+) -> Result<Found, Problem> {
+    let library = open_library(lib).map_err(Problem::Library)?;
+    let api = Api::load(&library).map_err(Problem::Library)?;
+    find_with(&api, rom_dir, model)
+}
+
+/// What `find` was asked and answered last, and when: the settings window
+/// asks every frame, and munt reads each file to know it.
+struct Lately {
+    when: std::time::Instant,
+    rom_dir: Option<PathBuf>,
+    model: Mt32Model,
+    lib: Option<PathBuf>,
+    answer: Result<Found, Problem>,
+}
+static LATELY: Mutex<Option<Lately>> = Mutex::new(None);
+
+/// `find`, its answer kept for a couple of seconds.
+pub fn find_cached(
+    rom_dir: Option<&Path>,
+    model: Mt32Model,
+    lib: Option<&Path>,
+) -> Result<Found, Problem> {
+    let mut lately = LATELY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(l) = lately.as_ref()
+        && l.when.elapsed() < std::time::Duration::from_secs(2)
+        && l.rom_dir.as_deref() == rom_dir
+        && l.model == model
+        && l.lib.as_deref() == lib
+    {
+        return l.answer.clone();
+    }
+    let answer = find(rom_dir, model, lib);
+    *lately = Some(Lately {
+        when: std::time::Instant::now(),
+        rom_dir: rom_dir.map(Path::to_path_buf),
+        model,
+        lib: lib.map(Path::to_path_buf),
+        answer: answer.clone(),
+    });
+    answer
+}
+
 /// A running MT-32.
 pub struct Mt32 {
     api: Api,
@@ -317,33 +471,9 @@ impl Mt32 {
         // SAFETY: returns a static string.
         let version = unsafe { CStr::from_ptr((api.version)()) }.to_string_lossy().into_owned();
 
-        let dirs = match rom_dir {
-            Some(dir) => vec![dir.to_path_buf()],
-            None => default_rom_dirs(),
-        };
-        let mut problems = Vec::new();
-        let mut chosen = None;
-        for dir in &dirs {
-            match identify_roms(&api, dir) {
-                Ok(roms) => match pick_roms(&roms, model) {
-                    Ok((control, pcm)) => {
-                        chosen = Some((control.id.clone(), control.path.clone(), pcm.path.clone()));
-                        break;
-                    }
-                    Err(e) => problems.push(format!("{}: {}", dir.display(), e)),
-                },
-                Err(e) if rom_dir.is_some() => problems.push(e),
-                // A default directory that isn't there.
-                Err(_) => {}
-            }
-        }
-        let Some((control_id, control, pcm)) = chosen else {
-            if problems.is_empty() {
-                let tried: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
-                return Err(format!("no MT-32 ROMs (mt32roms), looked in {}", tried.join(", ")));
-            }
-            return Err(problems.join("; "));
-        };
+        let found = find_with(&api, rom_dir, model).map_err(|e| e.to_string())?;
+        let name = found.module();
+        let Found { control_id, control, pcm } = found;
 
         let lcd: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let handler = ReportHandler { v0: &REPORT_HANDLER };
@@ -377,7 +507,6 @@ impl Mt32 {
             // SAFETY: never opened, only freed by Drop.
             return Err(format!("libmt32emu couldn't start the synthesizer (error {})", rc));
         }
-        let name = if control_id.starts_with("ctrl_cm32l") { "CM-32L" } else { "MT-32" };
         synth.description = format!(
             "{} ({}) from {} with munt {}",
             name,
@@ -480,5 +609,31 @@ mod tests {
         let err = pick_roms(&roms, Mt32Model::Mt32).err().unwrap();
         assert!(err.contains("ctrl_mt32_1_07"), "{}", err);
         assert!(pick_roms(&[], Mt32Model::Auto).err().unwrap().contains("no ROMs"));
+    }
+
+    /// Half a set in the first folder doesn't hide the whole one in the
+    /// next, and what is told apart is what the player has to do: find
+    /// ROMs, or complete those there.
+    #[test]
+    fn the_folders_are_searched_in_order_and_the_problem_is_named() {
+        let dirs = [PathBuf::from("gone"), PathBuf::from("half"), PathBuf::from("whole")];
+        let identify = |dir: &Path| match dir.to_str().unwrap() {
+            "half" => Ok(vec![rom("ctrl_cm32l_1_02")]),
+            "whole" => Ok(vec![rom("ctrl_mt32_1_07"), rom("pcm_mt32")]),
+            "empty" => Ok(vec![]),
+            _ => Err("gone: not there".to_string()),
+        };
+        let find = |dirs: &[PathBuf], named| find_in(dirs, named, Mt32Model::Auto, identify);
+        let found = find(&dirs, false).unwrap();
+        assert_eq!((found.module(), found.control_id.as_str()), ("MT-32", "ctrl_mt32_1_07"));
+
+        let half = find(&dirs[..2], false);
+        assert!(matches!(half, Err(Problem::NoPair(text)) if text.contains("ctrl_cm32l_1_02")));
+        assert!(matches!(find(&[PathBuf::from("empty")], true), Err(Problem::NoRoms(_))));
+        // The log names a folder that isn't there, default or not.
+        for named in [false, true] {
+            let gone = find(&dirs[..1], named);
+            assert!(matches!(gone, Err(Problem::NoRoms(text)) if text.contains("gone")));
+        }
     }
 }

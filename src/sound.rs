@@ -151,6 +151,22 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
     warnings
 }
 
+/// What to tell the player when the module `sound` asks for doesn't play,
+/// so that a game set up for it is silent: the reason is in the log, which
+/// a player of a game that starts by itself doesn't see.
+pub fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<&'static str> {
+    let playing = cpu.bus.mpu.synth_name();
+    match sound.midisynth {
+        MidiSynth::Mt32 if playing != "mt32" => {
+            Some("The MT-32 can't play: no MIDI music (see Sound in the settings)")
+        }
+        MidiSynth::Sc55 if playing != "sc55" => {
+            Some("The Sound Canvas can't play: no MIDI music (see Sound in the settings)")
+        }
+        _ => None,
+    }
+}
+
 /// The AWE32's ROM, from the configured place or the usual ones, and
 /// where it came from.
 fn load_awe32_rom(sound: &SoundConfig) -> Result<(std::sync::Arc<[i16]>, std::path::PathBuf), String> {

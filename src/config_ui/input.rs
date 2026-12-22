@@ -3,7 +3,9 @@
 
 use super::dialog::{Field, TextField};
 use super::item::{Applies, Input, Item};
+use super::values::mt32_found;
 use super::{ConfigUi, Host, PAGES, Page, Pick, Popup, Target, UiKey};
+use crate::config::MidiSynth;
 use crate::mount::contract_home;
 
 impl ConfigUi {
@@ -583,6 +585,15 @@ impl ConfigUi {
             }
             (Ok(None), Some(memory)) => self.info(format!("The {}", memory)),
             (Ok(None), None) => {}
+        }
+        // An MT-32 that can't play, in a line that fits, also while a
+        // program runs and the host has yet to try it. The log has the
+        // folders looked in.
+        if matches!(item, Item::Midi | Item::Mt32Roms | Item::Mt32Model)
+            && self.settings.sound.midisynth == MidiSynth::Mt32
+            && let Err((_, problem)) = mt32_found(&self.settings)
+        {
+            self.error(format!("{} (F1 on MT-32 ROMs helps)", problem));
         }
         // Conflicts between the cards, as the configuration file reports them.
         if self.page == Page::Sound
