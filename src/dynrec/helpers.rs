@@ -179,7 +179,9 @@ pub struct JitCtx {
     /// Per group of memory operands (x86-64, `group::Plan`), whether the
     /// TLB holds the page its first operand looked up, and what that
     /// adds to a linear address.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub marks: [u8; 8],
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub deltas: [u32; GROUPS],
     /// `jit_smc_check`.
     pub smc_check: usize,
@@ -668,7 +670,9 @@ pub const CTX_FPU: i32 = offset_of!(JitCtx, fpu) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_DEV: i32 = offset_of!(JitCtx, dev) as i32;
 pub const CTX_FETCH: i32 = offset_of!(JitCtx, fetch) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_MARKS: i32 = offset_of!(JitCtx, marks) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_DELTAS: i32 = offset_of!(JitCtx, deltas) as i32;
 const _: () = assert!(GROUPS <= 8);
 pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
