@@ -168,10 +168,75 @@ fn narrow(v: u64) -> Rgba {
 
 /// `lerp` of all four channels at once. A channel's sum is at most
 /// 255 * 256 + 128, so no field carries into the next.
+#[cfg_attr(all(target_arch = "x86_64", not(test)), allow(dead_code))]
 #[inline(always)]
 fn lerp_wide(a: u64, b: u64, f: u32) -> u64 {
     let f = f as u64;
     ((a * (256 - f) + b * f + 0x0080_0080_0080_0080) >> 8) & 0x00FF_00FF_00FF_00FF
+}
+
+/// The texels `t` (top left, top right, bottom left, bottom right, as
+/// `wide` has them) blended by `fx` across and then `fy` down, each of
+/// 256: `narrow` of `lerp_wide` across both rows and then between them.
+#[cfg(not(target_arch = "x86_64"))]
+#[inline(always)]
+fn bilinear(t: [u64; 4], fx: u32, fy: u32) -> Rgba {
+    narrow(lerp_wide(
+        lerp_wide(t[0], t[1], fx),
+        lerp_wide(t[2], t[3], fx),
+        fy,
+    ))
+}
+
+/// `bilinear` with each field in a 16-bit lane of SSE2, both rows at
+/// once. It is the same sum: a lane's products are at most 255 * 256
+/// and its sum 255 * 256 + 128, which 16 bits hold, so the low half of
+/// each product is all of it and nothing wraps.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn bilinear(t: [u64; 4], fx: u32, fy: u32) -> Rgba {
+    use std::arch::x86_64::*;
+    // SAFETY: SSE2 is part of every x86-64 processor.
+    unsafe {
+        let lerp = |a: __m128i, b: __m128i, f: u32| {
+            let near = _mm_mullo_epi16(a, _mm_set1_epi16((256 - f) as i16));
+            let far = _mm_mullo_epi16(b, _mm_set1_epi16(f as i16));
+            let sum = _mm_add_epi16(_mm_add_epi16(near, far), _mm_set1_epi16(128));
+            _mm_srli_epi16::<8>(sum)
+        };
+        // The top row in the low half, the bottom row in the high half.
+        let left = _mm_set_epi64x(t[2] as i64, t[0] as i64);
+        let right = _mm_set_epi64x(t[3] as i64, t[1] as i64);
+        let rows = lerp(left, right, fx);
+        let v = lerp(rows, _mm_unpackhi_epi64(rows, rows), fy);
+        (_mm_cvtsi128_si32(_mm_packus_epi16(v, v)) as u32).to_le_bytes()
+    }
+}
+
+/// `bilinear` of texels given as words, their channels in byte order:
+/// the bytes go to 16-bit lanes in one step, which is what `wide`
+/// makes of them.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn bilinear_words(t: [u32; 4], fx: u32, fy: u32) -> Rgba {
+    use std::arch::x86_64::*;
+    // SAFETY: SSE2 is part of every x86-64 processor.
+    unsafe {
+        let lerp = |a: __m128i, b: __m128i, f: u32| {
+            let near = _mm_mullo_epi16(a, _mm_set1_epi16((256 - f) as i16));
+            let far = _mm_mullo_epi16(b, _mm_set1_epi16(f as i16));
+            let sum = _mm_add_epi16(_mm_add_epi16(near, far), _mm_set1_epi16(128));
+            _mm_srli_epi16::<8>(sum)
+        };
+        // Words in the order top left, bottom left, top right, bottom
+        // right, so the left column comes out in the low lanes.
+        let v = _mm_set_epi32(t[3] as i32, t[1] as i32, t[2] as i32, t[0] as i32);
+        let zero = _mm_setzero_si128();
+        let (left, right) = (_mm_unpacklo_epi8(v, zero), _mm_unpackhi_epi8(v, zero));
+        let rows = lerp(left, right, fx);
+        let v = lerp(rows, _mm_unpackhi_epi64(rows, rows), fy);
+        (_mm_cvtsi128_si32(_mm_packus_epi16(v, v)) as u32).to_le_bytes()
+    }
 }
 
 /// The levels a sample reads: the level, the filter in it, and how much
@@ -201,6 +266,8 @@ struct Image {
     pitch: usize,
     width: i32,
     height: i32,
+    /// `width` and `height` times 256, for `fixed`.
+    scale: [f64; 2],
 }
 
 /// The most levels a texture of the largest size has.
@@ -248,6 +315,7 @@ impl<'a> Sampler<'a> {
             pitch: pitch as usize,
             width: width as i32,
             height: height as i32,
+            scale: [width as f64 * 256.0, height as f64 * 256.0],
         }
     }
 
@@ -319,15 +387,17 @@ impl<'a> Sampler<'a> {
         // comes off, in the host's shader too (`tf_fixed`), whose
         // 32-bit integers the shift then can't take out of range.
         const LIMIT: f64 = 2147483520.0;
-        let to = |c: f32, size: i32| {
-            let at = (c as f64 * size as f64 * 256.0).clamp(-LIMIT, LIMIT) - shift;
+        // The size times 256 at once: a product with 256 is exact, so
+        // this is `c * size * 256` to the bit.
+        let to = |c: f32, scale: f64| {
+            let at = (c as f64 * scale).clamp(-LIMIT, LIMIT) - shift;
             // Rounded down: the cast rounds toward 0, which is one too
             // high below 0 unless the number is whole. A coordinate
             // that is none casts to 0, texel 0.
             let whole = at as i64;
             whole - (whole as f64 > at) as i64
         };
-        (to(u, image.width), to(v, image.height))
+        (to(u, image.scale[0]), to(v, image.scale[1]))
     }
 
     /// The column and row of the texel of `image` nearest (`u`, `v`),
@@ -374,12 +444,13 @@ impl<'a> Sampler<'a> {
                 if self.texels == Texels::Plain
                     && let (Some(x0), Some(x1), Some(y0), Some(y1)) = (x0, x1, y0, y1)
                 {
-                    let t = self.plain(&image, [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]);
-                    return narrow(lerp_wide(
-                        lerp_wide(t[0], t[1], fx),
-                        lerp_wide(t[2], t[3], fx),
-                        fy,
-                    ));
+                    let places = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+                    #[cfg(target_arch = "x86_64")]
+                    if let Some(t) = self.words(&image, places) {
+                        return bilinear_words(t, fx, fy);
+                    }
+                    let t = self.plain(&image, places);
+                    return bilinear(t, fx, fy);
                 }
                 let top = lerp(self.at(&image, x0, y0), self.at(&image, x1, y0), fx);
                 let bottom = lerp(self.at(&image, x0, y1), self.at(&image, x1, y1), fx);
@@ -413,6 +484,23 @@ impl<'a> Sampler<'a> {
                 }
             }
         }
+    }
+
+    /// The pixels of an `A8R8G8B8` or `X8R8G8B8` texture at `places`,
+    /// as words with alpha set for the second, which are their texels'
+    /// bytes in order: what `bilinear_words` takes. None for other
+    /// formats, and where a place is outside the memory.
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    fn words(&self, image: &Image, places: [(i32, i32); 4]) -> Option<[u32; 4]> {
+        let alpha = match self.tex.texture.format {
+            Format::A8R8G8B8 => 0,
+            Format::X8R8G8B8 => 0xFF00_0000,
+            _ => return None,
+        };
+        let at = places.map(|(x, y)| image.offset + y as usize * image.pitch + x as usize * 4);
+        let pixels = self.mem.read_all::<4, 4>(at)?;
+        Some(pixels.map(|bytes| u32::from_le_bytes(bytes) | alpha))
     }
 
     /// `plain` for pixels of `N` bytes, each made a texel by `decode`.
@@ -461,7 +549,10 @@ impl<'a> Sampler<'a> {
             Mip::Linear => {
                 let lod = lod.clamp(first as f32, last as f32);
                 let level = lod as u32;
-                let next = (lod.fract() * 256.0) as u32;
+                // `lod.fract()`: the lod is a number from 0 up, below
+                // 2^24, so it less the whole levels is its fraction,
+                // and the library's call is left out.
+                let next = ((lod - level as f32) * 256.0) as u32;
                 (level, if level == last { 0 } else { next })
             }
         };
@@ -594,6 +685,68 @@ mod tests {
                     let (x, y) = ([a, b, 255 - a, 0], [b, a, 255, 255 - b]);
                     assert_eq!(narrow(lerp_wide(wide(x), wide(y), f)), lerp(x, y, f));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_bilinear_blend_is_the_two_linear_blends_across_and_one_down() {
+        // `bilinear` against `lerp_wide` across both rows and then
+        // between them, for every pair of weights, with channels at and
+        // around the ends: the SSE2 form is the same sum.
+        let values = [0u8, 1, 127, 128, 254, 255];
+        let mut n = 0u32;
+        for fx in 0..256 {
+            for fy in 0..256 {
+                let pick = |k: u32| values[((n.wrapping_mul(2654435761) >> k) % 6) as usize];
+                let t: [Rgba; 4] = std::array::from_fn(|i| {
+                    let k = i as u32 * 4;
+                    [pick(k), pick(k + 1), pick(k + 2), pick(k + 3)]
+                });
+                n += 1;
+                let t = t.map(wide);
+                let by_words = narrow(lerp_wide(
+                    lerp_wide(t[0], t[1], fx),
+                    lerp_wide(t[2], t[3], fx),
+                    fy,
+                ));
+                assert_eq!(bilinear(t, fx, fy), by_words, "{t:x?} {fx} {fy}");
+            }
+        }
+        // The extremes of every channel at once.
+        for (a, b) in [(0u8, 255u8), (255, 0), (255, 255)] {
+            let t = [[a; 4], [b; 4], [b; 4], [a; 4]].map(wide);
+            for f in [0, 1, 128, 255] {
+                let by_words = narrow(lerp_wide(lerp_wide(t[0], t[1], f), lerp_wide(t[2], t[3], f), f));
+                assert_eq!(bilinear(t, f, f), by_words);
+            }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn a_bilinear_blend_of_words_is_that_of_their_texels() {
+        // `bilinear_words` against `bilinear` of the same texels made
+        // wide, over pseudo-random words and every pair of weights in
+        // steps.
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as u32
+        };
+        for fx in (0..256).step_by(3) {
+            for fy in (0..256).step_by(5) {
+                let t = [next(), next(), next(), next()];
+                let wide_t = t.map(|w| wide(w.to_le_bytes()));
+                assert_eq!(bilinear_words(t, fx, fy), bilinear(wide_t, fx, fy), "{t:x?}");
+            }
+        }
+        for t in [[0, u32::MAX, u32::MAX, 0], [u32::MAX; 4], [0; 4]] {
+            for f in [0, 1, 255] {
+                let wide_t = t.map(|w| wide(w.to_le_bytes()));
+                assert_eq!(bilinear_words(t, f, 255 - f), bilinear(wide_t, f, 255 - f));
             }
         }
     }
