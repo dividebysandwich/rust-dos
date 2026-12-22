@@ -143,7 +143,7 @@ fn named_data(cpu: &mut Cpu, name: u32) -> Option<u32> {
     }
     let args = [module, name, DATA_RESOURCE];
     let entry = kernel32::module::find_resource(cpu, &args)?;
-    Some(module.wrapping_add(get(cpu, entry)))
+    kernel32::module::load_resource(cpu, &[module, entry])
 }
 
 /// Each entry is a control's ID and a message in 16 bits, the data's size
