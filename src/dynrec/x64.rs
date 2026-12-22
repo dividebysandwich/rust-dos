@@ -1534,11 +1534,11 @@ enum Slow {
         lazy: bool,
         join: DynamicLabel,
     },
-    /// Link `slot`'s guard (at `g` in the block) didn't find its page in the
-    /// TLB: if the link is made, `jit_fetch` looks the page up and the
-    /// guard checks again from `back`, else the link's `stub`. RDX is the
-    /// block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, stub: DynamicLabel, slot: usize, g: i32 },
+    /// Link `slot`'s guard didn't find its page in the TLB: if the link is
+    /// made, `jit_fetch` looks the page up and the guard checks again from
+    /// `back`, or a return within the page the code runs in goes on from
+    /// `go`, else the link's `stub`. RDX is the block.
+    Fetch { at: DynamicLabel, back: DynamicLabel, go: DynamicLabel, stub: DynamicLabel, slot: usize },
     /// The instruction is done and stops the block after it with `code`:
     /// EIP on `next`.
     After { at: DynamicLabel, next: u32, code: u32, fail: DynamicLabel },
@@ -2024,11 +2024,12 @@ impl Gen<'_> {
     }
 
     /// Leave the block before the instruction being translated if it is in
-    /// its page's last 15 bytes, paging is on and the TLB doesn't hold the
-    /// next page (the linear address of CS:EIP's page + 1000h): the
-    /// interpreter's fetch looks that up, and may walk the page tables for
-    /// it, for such an instruction. Where the TLB holds it, the lookup
-    /// changes nothing.
+    /// its page's last 15 bytes, paging is on and the TLB doesn't hold its
+    /// page (which a read before it in the block may have pushed out) and
+    /// the next one (the linear address of CS:EIP's page + 1000h): the
+    /// interpreter's fetch looks both up, and may walk the page tables for
+    /// them, for such an instruction. Where the TLB holds them, the lookups
+    /// change nothing.
     ///
     /// An instruction that runs on into the next page (`BlockData::crosses`)
     /// also leaves where the TLB maps that page elsewhere than its bytes
@@ -2052,9 +2053,15 @@ impl Gen<'_> {
                 ; .arch x64
                 ; mov eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_BASE)]
                 ; add eax, data.eips[self.ix] as i32
-                ; or eax, 0xFFF
-                ; inc eax
                 ; shr eax, 12
+                ; mov edx, eax
+                ; and edx, (layout::TLB_SET - 1) as i32
+                ; shl edx, TLB_ENTRY_SHIFT
+                ; inc eax
+                ; cmp eax, DWORD [rbx + rdx + TLB + tag]
+                ; jne =>at
+                // (EAX is the next page's number, but at the top of memory.)
+                ; and eax, 0xF_FFFF
                 ; mov edx, eax
                 ; and edx, (layout::TLB_SET - 1) as i32
                 ; shl edx, TLB_ENTRY_SHIFT
@@ -2249,7 +2256,7 @@ impl Gen<'_> {
                         ; jmp =>back
                     );
                 }
-                Slow::Fetch { at, back, stub, slot, g } => {
+                Slow::Fetch { at, back, go, stub, slot } => {
                     let off = slot as i32 * 8;
                     dynasm!(self.ops
                         ; .arch x64
@@ -2262,12 +2269,7 @@ impl Gen<'_> {
                     self.save_for_call();
                     dynasm!(self.ops
                         ; .arch x64
-                        ; mov ecx, DWORD [rdx + g + GUARD_EIP]
-                        ; mov eax, ecx
-                        ; and eax, 0xFFF
-                        ; mov edx, DWORD [rdx + g + GUARD_PAGE]
-                        ; shl edx, 12
-                        ; or edx, eax
+                        ; mov ecx, slot as i32
                         ; mov rdi, rbx
                         ; mov rsi, r12
                         ; call QWORD [r12 + CTX_FETCH]
@@ -2276,9 +2278,10 @@ impl Gen<'_> {
                     dynasm!(self.ops
                         ; .arch x64
                         ; pop rdx
-                        ; test eax, eax
-                        ; jz =>stub
-                        ; jmp =>back
+                        ; cmp eax, FETCH_CHECK as i32
+                        ; je =>back
+                        ; ja =>go
+                        ; jmp =>stub
                     );
                 }
                 Slow::Smc {
@@ -5961,7 +5964,8 @@ impl Gen<'_> {
             let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as i32 } else { 0 };
             let entry = set * TLB_ENTRY;
             let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-            self.slow.push(Slow::Fetch { at: fetch, back, stub, slot, g });
+            let go = self.ops.new_dynamic_label();
+            self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
             dynasm!(self.ops
                 ; .arch x64
                 ; =>back
@@ -5975,6 +5979,7 @@ impl Gen<'_> {
                 ; mov eax, DWORD [rbx + rcx + TLB + entry + layout::TLB_PHYS as i32]
                 ; cmp eax, DWORD [rdx + g + GUARD_PHYS]
                 ; jne =>stub
+                ; =>go
             );
         }
         self.link_jump(slot);
