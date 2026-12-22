@@ -206,7 +206,11 @@ pub(super) fn archive_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // exception reports the string, or a general text for ID 0.
 pub(super) fn report(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let vars = vec![REPORT, cpu.ecx(), args[0], args[1]];
+    // Only for its size: GetErrorMessage runs first and may ask for the
+    // last error, which the search for a string clears.
+    let error = super::super::last_error(cpu);
     let mut general = general_text(cpu, args[1])?;
+    super::super::set_last_error(cpu, error);
     general.push(0);
     let room = MESSAGE_ROOM + 4 + general.len() as u32;
     task::start(cpu, task::MFC42, vars, room)
