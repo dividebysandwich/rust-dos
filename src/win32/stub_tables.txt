@@ -7030,6 +7030,26 @@ CGdiObject_Detach
 CDC_SelectPalette
 CButton_OnChildNotify
 CWnd_OnChildNotify
+CWnd_OnCommand
+CWnd_OnCtlColor
+CDialog_OnCtlColor
+CWnd_OnMeasureItem
+CComboBox_OnChildNotify
+CWnd_PostNcDestroy
+CWnd_ModifyStyle
+CWnd_IsWindowEnabled
+CWnd_GetWindowTextBuffer
+CComboBox_GetLBText
+CComboBox_dtor
+CEdit_dtor
+CSpinButtonCtrl_dtor
+CStatic_dtor
+CPen_ctor
+CDC_SelectBrush
+CDC_SelectStockObject
+DeletePen
+CWnd_OnCompareItem
+CWnd_OnDeleteItem
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller

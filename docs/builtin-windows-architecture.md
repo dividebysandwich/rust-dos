@@ -514,6 +514,17 @@ against that DLL's results in `undname_vc6.txt`).
   (no arguments). The stock entries call virtual OnOK or OnCancel.
   Ordinal 4234 exports the same map that a stock CDialog returns
   from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+
+  Both kinds of dialog subclass their window at WM_INITDIALOG, so the
+  object's WindowProc sees each message before DefDlgProc. WM_COMMAND
+  goes to virtual OnCommand. It offers the notification to the control's
+  OnChildNotify, then calls virtual OnCmdMsg with the command.
+  CDialog::OnCmdMsg passes a command with an ID from 8000h to EFFFh that
+  its own maps lack to the parent or owner, then to the application.
+  Color, measuring and draw requests also go to the control first
+  (`mfc42/messages.rs`). PostNcDestroy is called last, once the object
+  no longer holds a window. See `fixtures/probe-mfc42-routing`.
+
   SetWindowPos accepts the four z-order objects exported by ordinal,
   including the one LEGO Island uses to size its configuration dialog.
 

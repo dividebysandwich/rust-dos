@@ -1,0 +1,367 @@
+C:\MFC42.DLL
+== routing
+direct id=7ffe code=0 query=0
+  dialog click
+return=1 info=0 last=4242
+direct id=7fff code=0 query=0
+return=0 info=0 last=4242
+direct id=8000 code=0 query=0
+  owner OnCmdMsg id=8000 code=0 extra=0 info=0
+  app OnCmdMsg id=8000 code=0 extra=0 info=0
+return=0 info=0 last=0
+direct id=8001 code=0 query=0
+  owner OnCmdMsg id=8001 code=0 extra=0 info=0
+  app OnCmdMsg id=8001 code=0 extra=0 info=0
+return=0 info=0 last=0
+direct id=dfff code=0 query=0
+  owner OnCmdMsg id=dfff code=0 extra=0 info=0
+  app OnCmdMsg id=dfff code=0 extra=0 info=0
+return=0 info=0 last=0
+direct id=e000 code=0 query=0
+  owner OnCmdMsg id=e000 code=0 extra=0 info=0
+  app OnCmdMsg id=e000 code=0 extra=0 info=0
+return=0 info=0 last=0
+direct id=efff code=0 query=0
+  owner OnCmdMsg id=efff code=0 extra=0 info=0
+  app OnCmdMsg id=efff code=0 extra=0 info=0
+return=0 info=0 last=0
+direct id=f000 code=0 query=0
+return=0 info=0 last=4242
+direct id=ffff code=0 query=0
+return=0 info=0 last=4242
+direct id=8001 code=ffffffff query=0
+  owner OnCmdMsg id=8001 code=ffffffff extra=0 info=0
+  app OnCmdMsg id=8001 code=ffffffff extra=0 info=0
+return=0 info=0 last=0
+direct id=8001 code=1 query=0
+return=0 info=0 last=4242
+direct id=8001 code=1110000 query=0
+return=0 info=0 last=4242
+direct id=1fb code=ffffffff query=0
+return=0 info=0 last=4242
+direct id=1fb code=0 query=1
+return=1 info=1 last=4242
+direct id=8001 code=0 query=1
+  owner OnCmdMsg id=8001 code=0 extra=0 info=1
+return=1 info=0 last=0
+direct id=8001 code=0 query=0
+  owner OnCmdMsg id=8001 code=0 extra=0 info=0
+  app OnCmdMsg id=8001 code=0 extra=0 info=0
+return=1 info=0 last=0
+== commands
+unmapped click
+  dialog OnCommand 1fb from=1
+  dialog OnCmdMsg id=1fb code=0 extra=0 info=0
+  dialog click
+  base OnCommand=1
+result=1
+subclass=1
+click
+  dialog OnCommand 1fb from=1
+  child OnChildNotify 111 result=0
+  base OnChildNotify=0
+  dialog OnCmdMsg id=1fb code=0 extra=0 info=0
+  dialog click
+  base OnCommand=1
+result=1
+reflected
+  dialog OnCommand 501fb from=1
+  child OnChildNotify 111 result=0
+  child reflected
+  base OnChildNotify=1
+  base OnCommand=1
+result=1
+reflected ex no
+  dialog OnCommand 101fb from=1
+  child OnChildNotify 111 result=0
+  child reflected ex
+  base OnChildNotify=0
+  dialog OnCmdMsg id=1fb code=1 extra=0 info=0
+  base OnCommand=0
+result=0
+reflected ex yes
+  dialog OnCommand 101fb from=1
+  child OnChildNotify 111 result=0
+  child reflected ex
+  base OnChildNotify=1
+  base OnCommand=1
+result=1
+child takes it
+  dialog OnCommand 1fb from=1
+  child OnChildNotify 111 result=0
+  base OnCommand=1
+result=1
+zero id
+  dialog OnCommand 0 from=1
+  child OnChildNotify 111 result=0
+  base OnChildNotify=0
+  base OnCommand=0
+result=0
+menu
+  dialog OnCommand 1fb from=0
+  dialog OnCmdMsg id=1fb code=ffffffff extra=1 info=0
+  dialog OnCmdMsg id=1fb code=0 extra=0 info=0
+  dialog click
+  base OnCommand=1
+result=1
+menu zero id
+  dialog OnCommand 0 from=0
+  base OnCommand=0
+result=0
+missing
+  dialog OnCommand 258 from=1
+  dialog OnCmdMsg id=258 code=0 extra=0 info=0
+  base OnCommand=0
+result=0
+override takes it
+  dialog OnCommand 1fb from=1
+result=1
+== colors
+color
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=0
+result=3
+color
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=1
+result=1
+color
+  dialog color dc=1 wnd=child kind=6
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=0
+  base brush=3
+result=3
+color
+  dialog color dc=1 wnd=child kind=6
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=1
+  base brush=1
+result=1
+color
+  dialog color dc=1 wnd=child kind=6
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=0
+  base brush=3
+result=2
+color
+  dialog color dc=1 wnd=child kind=6
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=1
+  base brush=1
+result=2
+color unmapped
+  dialog color dc=1 wnd=other kind=6
+  base brush=3
+result=3
+child color
+  dialog color dc=1 wnd=child kind=6
+  child OnChildNotify 138 result=1
+  base brush=2
+result=2
+no entry
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=1
+result=1
+== measure
+measure
+  child OnChildNotify 2c result=0
+  base OnChildNotify=0
+result=1
+measure taken
+  child OnChildNotify 2c result=0
+result=1
+measure unmapped
+result=1
+== items
+type 1
+draw
+result=1
+type 1
+draw
+result=1
+type 2
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+type 2
+draw
+  child OnChildNotify 2b result=0
+result=1
+type 3
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+type 3
+draw
+  child OnChildNotify 2b result=0
+result=1
+type 4
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+type 4
+draw
+  child OnChildNotify 2b result=0
+result=1
+type 5
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+type 5
+draw
+  child OnChildNotify 2b result=0
+result=1
+type 100
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+type 100
+draw
+  child OnChildNotify 2b result=0
+result=1
+type 102
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+type 102
+draw
+  child OnChildNotify 2b result=0
+result=1
+compare
+  child OnChildNotify 39 result=1
+  base OnChildNotify=0
+result=0
+delete
+  child OnChildNotify 2d result=0
+  base OnChildNotify=0
+result=1
+compare
+  child OnChildNotify 39 result=1
+  base OnChildNotify=0
+result=0
+delete
+  child OnChildNotify 2d result=0
+  base OnChildNotify=0
+result=1
+compare
+  child OnChildNotify 39 result=1
+result=2
+delete
+  child OnChildNotify 2d result=0
+result=1
+compare
+  child OnChildNotify 39 result=1
+result=2
+delete
+  child OnChildNotify 2d result=0
+result=1
+compare
+result=0
+delete
+result=1
+compare
+result=0
+delete
+result=1
+== plain parent
+subclass=1
+draw
+  child OnChildNotify 2b result=0
+  base OnChildNotify=0
+result=1
+compare
+  child OnChildNotify 39 result=1
+  base OnChildNotify=0
+result=0
+delete
+  child OnChildNotify 2d result=0
+  base OnChildNotify=0
+result=1
+color
+  child OnChildNotify 138 result=1
+  child own color dc=1 kind=6
+  base OnChildNotify=0
+result=3
+draw
+  child OnChildNotify 2b result=0
+result=1
+compare
+  child OnChildNotify 39 result=1
+result=2
+delete
+  child OnChildNotify 2d result=0
+result=1
+color
+  child OnChildNotify 138 result=1
+result=2
+== signatures
+13
+  sig 13: 12345
+result=0
+18
+  sig 18: 12345 67890
+result=0
+32
+  sig 32: 12345 67890
+result=1
+33
+  sig 33: 12345 67890
+result=91
+35
+  sig 35
+result=91
+42
+  sig 42: 67890
+result=91
+slots create=1 destroy=1
+== combo
+  DrawItem 1234
+notify 2b=1 result=83
+  MeasureItem 1234
+notify 2c=1 result=83
+  CompareItem 1234
+notify 39=1 result=55
+  DeleteItem 1234
+notify 2d=1 result=83
+notify 2e=0 result=83
+== destroy
+  dialog before 2 hwnd=1
+  dialog after 2 hwnd=1
+  child before 2 hwnd=1
+  child after 2 hwnd=1
+  child before 82 hwnd=1
+  child PostNcDestroy hwnd=0
+  child after 82 hwnd=0
+  dialog before 82 hwnd=1
+  dialog PostNcDestroy hwnd=0
+  dialog after 82 hwnd=0
+fields dialog=0 child=0
+== modal
+  modal init permanent=1
+  modal private 5 6
+  private returns 77
+  modal OnCommand 1fb from=0
+  modal click
+  base OnCommand=1
+  modal OnCommand 258 from=0
+  base OnCommand=0
+  modal erase dc=1
+  modal OnCommand 2 from=0
+  base OnCommand=1
+  modal PostNcDestroy hwnd=0
+modal=2
+field=0
+done
