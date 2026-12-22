@@ -98,11 +98,20 @@ pub fn memory_difference(a: &Cpu, b: &Cpu) -> Option<String> {
 
 /// Where the machines' TLBs differ first, if they do.
 pub fn tlb_difference(a: &Cpu, b: &Cpu) -> Option<String> {
-    (0..).map_while(|slot| Some((slot, a.tlb.slot_contents(slot)?, b.tlb.slot_contents(slot)?))).find(|(_, x, y)| x != y).map(
-        |(slot, x, y)| {
-            format!("TLB slot {:X} (read and write tag, page; the recompiler's tags, delta): {:X?} vs {:X?}", slot, x, y)
-        },
-    )
+    let slots = tlb_slots(a).zip(tlb_slots(b)).enumerate();
+    if let Some((slot, (x, y))) = slots.into_iter().find(|(_, (x, y))| x != y) {
+        return Some(format!(
+            "TLB slot {slot:X} (read tag, write tag, page; the recompiler's tags, delta): \
+             {x:X?} vs {y:X?}"
+        ));
+    }
+    let (x, y) = (a.tlb.holds_large(), b.tlb.holds_large());
+    (x != y).then(|| format!("the TLB holds 4 MB pages: {x} vs {y}"))
+}
+
+/// What each slot of the TLB holds (`Tlb::slot_contents`).
+fn tlb_slots(cpu: &Cpu) -> impl Iterator<Item = [u32; 6]> {
+    (0..).map_while(|slot| cpu.tlb.slot_contents(slot))
 }
 
 /// Stops a batch before a HLT (which in a batch would wait for the next
@@ -169,7 +178,12 @@ pub fn lockstep_with(
         let memory = memory.map_or(String::new(), |m| format!("\n  {}", m));
         return Err(format!("the machines differ before they start:\n{}{}", start.diff(&other), memory));
     }
-    let mut run = Run { batches, a_time: Default::default(), b_time: Default::default(), paged: 0 };
+    let mut run = Run {
+        batches,
+        a_time: Default::default(),
+        b_time: Default::default(),
+        paged: 0,
+    };
     for n in 0..batches {
         each(n, a);
         each(n, b);
@@ -194,7 +208,7 @@ pub fn lockstep_with(
                 memory
             ));
         }
-        run.paged += (0..).map_while(|slot| a.tlb.slot_contents(slot)).any(|slot| slot[0] != 0) as usize;
+        run.paged += tlb_slots(a).any(|slot| slot[0] != 0) as usize;
         if ra == StopReason::Exit || (stop_at_hlt && ra == StopReason::Paused) {
             run.batches = n + 1;
             return Ok(run);

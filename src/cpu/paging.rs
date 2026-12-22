@@ -174,7 +174,23 @@ impl Tlb {
     /// compare it between the interpreter and the recompiler.
     #[doc(hidden)]
     pub fn slot_contents(&self, slot: usize) -> Option<[u32; 6]> {
-        self.entries.get(slot).map(|e| [e.read_tag, e.write_tag, e.phys, e.jit_read, e.jit_write, e.jit_delta])
+        self.entries.get(slot).map(|e| {
+            [
+                e.read_tag,
+                e.write_tag,
+                e.phys,
+                e.jit_read,
+                e.jit_write,
+                e.jit_delta,
+            ]
+        })
+    }
+
+    /// Whether a 4 MB page was looked up since the last flush, which
+    /// decides what INVLPG drops. For the lockstep tests too.
+    #[doc(hidden)]
+    pub fn holds_large(&self) -> bool {
+        self.large
     }
 
     /// The entries, supervisor then user, `TLB_ENTRIES` each, for the

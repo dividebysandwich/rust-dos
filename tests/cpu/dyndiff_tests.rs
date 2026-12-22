@@ -167,26 +167,47 @@ fn pages_that_evict_each_other_from_the_tlb_run_in_lockstep() {
     report(&b.cpu);
 }
 
-/// The comparison sees a translation that only one of the machines has.
+/// Lockstep stops at a translation that only one of the machines has: one
+/// it has before the run, and one it gets during it.
 #[test]
 fn lockstep_reports_a_translation_only_one_machine_has() {
+    fix_time();
     let machine = |read: bool| {
         let mut rig = Rig::new();
-        // (Accessed already, so that the read changes only the TLB.)
-        rig.write32(0x80000, 0x81003 | 0x20);
-        rig.write32(0x81000, 0x3 | 0x20);
-        rig.cpu.cr3 = 0x80000;
+        rig.load(CODE, &[0xEB, 0xFE]);
+        rig.enter_pm();
+        // (Accessed already, so that a read changes only the TLB.)
+        let (dir, table) = (0x80000u32, 0x81000u32);
+        rig.write32(dir, table | 0x23);
+        rig.write32(table, 0x23);
+        rig.write32(table + 4 * (CODE >> 12), CODE | 0x23);
+        rig.cpu.cr3 = dir;
         rig.cpu.cr0 |= 0x8000_0000;
         if read {
             rig.cpu.lin_to_phys(0, false, false).unwrap();
         }
         rig
     };
-    let (a, b, c) = (machine(false), machine(true), machine(true));
+    let (mut a, mut b) = (machine(false), machine(true));
     assert_eq!(dyndiff::memory_difference(&a.cpu, &b.cpu), None);
-    let found = dyndiff::tlb_difference(&a.cpu, &b.cpu).expect("a difference");
-    assert!(found.starts_with("TLB slot 0 "), "{found}");
-    assert_eq!(dyndiff::tlb_difference(&b.cpu, &c.cpu), None);
+    let Err(found) = lockstep(&mut a.cpu, &mut b.cpu, 1, 100, |_, _| {}) else {
+        panic!("lockstep started");
+    };
+    assert!(found.contains("before they start") && found.contains("TLB slot 0 "), "{found}");
+
+    let (mut a, mut b) = (machine(true), machine(true));
+    let mut seen = 0;
+    let forget = |_: usize, cpu: &mut Cpu| {
+        // (It is called for one machine and then for the other.)
+        seen += 1;
+        if seen == 2 {
+            cpu.tlb.flush_page(0);
+        }
+    };
+    let Err(found) = lockstep(&mut a.cpu, &mut b.cpu, 1, 100, forget) else {
+        panic!("lockstep went on");
+    };
+    assert!(found.contains("diverged in batch 0") && found.contains("TLB slot 0 "), "{found}");
 }
 
 /// Check that the second machine ran translated code when it should have,
