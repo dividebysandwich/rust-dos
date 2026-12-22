@@ -741,6 +741,7 @@ ask 50 set 0 weight 400: Small Fonts height 50 ascent 40 internal 10 external 0 
 30 30 30 30 30 30 40 25 25 25 25 25 10 15 15 15 30 30 30 30 30 30 30 20 30 30 30 30 30 30 25 25
 20 20 20 20 20 20 30 20 20 20 20 20 10 15 15 15 25 20 25 25 25 25 25 20 25 20 20 20 20 20 20 20
 bold: 0 values other than widths 2 wider, average and largest 1, overhang 1, 1 letter 2 and 10 letters 11
+tall -111 set 0 weight 400: Tahoma height 134 ascent 111 internal 23 external 0 average 49 max 216 weight 400 overhang 0 first 31 last 255 default 31 break 32 family 39 set 0
 tall -110 set 0 weight 400: Small Fonts height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
 tall -60 set 0 weight 400: Small Fonts height 66 ascent 54 internal 12 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
 tall -53 set 0 weight 400: Small Fonts height 55 ascent 45 internal 10 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
@@ -750,6 +751,7 @@ tall 66 set 0 weight 400: Small Fonts height 66 ascent 54 internal 12 external 0
 tall 70 set 0 weight 400: Small Fonts height 70 ascent 56 internal 14 external 0 average 20 max 40 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
 tall 76 set 0 weight 400: Small Fonts height 77 ascent 63 internal 14 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
 tall 86 set 0 weight 400: Small Fonts height 88 ascent 72 internal 16 external 0 average 25 max 45 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
+tall 141 set 0 weight 400: Tahoma height 141 ascent 117 internal 24 external 0 average 52 max 228 weight 400 overhang 0 first 31 last 255 default 31 break 32 family 39 set 0
 with a width, height -8
 width 1 set 0 weight 400: Small Fonts height 10 ascent 8 internal 2 external 0 average 4 max 8 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0
 width 7 set 0 weight 400: Small Fonts height 11 ascent 9 internal 2 external 0 average 5 max 9 weight 400 overhang 0 first 32 last 255 default 128 break 32 family 33 set 0

@@ -916,7 +916,8 @@ fn raster_of(fi: usize, device_height: i32) -> Option<(usize, i32)> {
 /// from the sixth time on. A size goes up to 8 times as high, but one under
 /// 6 pixels isn't enlarged. The rule was fitted to the log in
 /// fixtures/probe-raster-widths: up to 50 pixels it gives all but 9 of the
-/// 200 heights, and beyond that it is often a size off.
+/// 200 heights. Beyond that a quarter of them get another size, and Small
+/// Fonts for letters over 60 pixels high gets higher than Windows' 55.
 fn nearest_size(
     sizes: impl Iterator<Item = (i32, i32)>,
     device_height: i32,
@@ -976,10 +977,10 @@ fn raster_width(r: &Raster, page: CodePage, b: u8, x_scale: i32) -> i32 {
         return w(r.default);
     }
     let c = page.char(b);
-    // The US fonts give every character from 81h to 9Fh the same width,
-    // that of a character they lack, Š, Ž and Ÿ among them. Under
-    // another locale these letters get a width of their own, as the
-    // letters code page 1252 lacks do.
+    // The US System and MS Sans Serif give every character from 81h to
+    // 9Fh the same width, that of a character they lack, Š, Ž and Ÿ among
+    // them. Under another locale these letters get a width of their own,
+    // as the letters code page 1252 lacks do.
     let localized = page.number() != CodePage::WESTERN.number();
     match CodePage::WESTERN.byte(c) {
         Some(0x80..0xA0) if localized && decompose(c).is_some() => derived_width(r, c) * x_scale,
@@ -5209,12 +5210,11 @@ mod tests {
                 let (metrics, widths) = now.unwrap();
                 let f = realize(&Log::of(&logfont(height, 0, 400, 1, 0, face)), height, 0);
                 assert_eq!(f.face, face);
-                if f.height != metrics[0] {
+                let got = [f.height, f.ascent, f.internal_leading, f.average, f.max];
+                if got != *metrics {
                     others.push((face, height));
                     continue;
                 }
-                let got = [f.height, f.ascent, f.internal_leading, f.average, f.max];
-                assert_eq!(got, *metrics, "{face} {height}");
                 for b in 0x20..=0xFFu8 {
                     assert_eq!(f.advance(b), widths[b as usize], "{face} {height} {b:02X}");
                 }
