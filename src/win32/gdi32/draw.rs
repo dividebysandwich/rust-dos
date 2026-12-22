@@ -576,29 +576,36 @@ pub fn pen_stroke(cpu: &mut Cpu, c: &Canvas) -> Stroke {
 }
 
 /// The points of the line from (`x0`, `y0`) to (`x1`, `y1`), without the
-/// last, as Bresenham's algorithm steps. They come one at a time: a line
-/// with far coordinates has billions.
+/// last, as Windows 98 SE draws it (fixtures/probe-polygon-fill): of two
+/// pixels as near, the one a line drawn from the top down reaches first,
+/// so a line covers the same pixels drawn either way. They come one at a
+/// time: a line with far coordinates has billions.
 pub fn line_points(x0: i32, y0: i32, x1: i32, y1: i32) -> impl Iterator<Item = (i32, i32)> {
-    let dx = (x1 as i64 - x0 as i64).abs();
-    let dy = -(y1 as i64 - y0 as i64).abs();
-    let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
-    let mut err = dx + dy;
+    let dx = (i64::from(x1) - i64::from(x0)).abs();
+    let dy = (i64::from(y1) - i64::from(y0)).abs();
+    let sign = |from: i32, to: i32| if from < to { 1 } else { -1 };
+    // A step along the longer way, and one across.
+    let (along, across) = if dx >= dy {
+        ((sign(x0, x1), 0), (0, sign(y0, y1)))
+    } else {
+        ((0, sign(y0, y1)), (sign(x0, x1), 0))
+    };
+    let (n, m) = (dx.max(dy), dx.min(dy));
+    // Over 0 where the line is past the half to the next pixel across, or
+    // at it, for a line drawn from the bottom up.
+    let mut err = i64::from(y1 < y0) - n;
     let (mut x, mut y) = (x0, y0);
-    std::iter::from_fn(move || {
-        if (x, y) == (x1, y1) {
-            return None;
-        }
+    (0..n).map(move |_| {
         let point = (x, y);
-        let e2 = 2 * err;
-        if e2 >= dy {
-            err += dy;
-            x += sx;
+        err += 2 * m;
+        if err > 0 {
+            err -= 2 * n;
+            x += across.0;
+            y += across.1;
         }
-        if e2 <= dx {
-            err += dx;
-            y += sy;
-        }
-        Some(point)
+        x += along.0;
+        y += along.1;
+        point
     })
 }
 
@@ -665,8 +672,34 @@ impl Canvas {
     }
 }
 
+/// Where the polygon's edge from (`x`, `y`) down by `dx` and `dy` (over 0)
+/// is on the row `y` + `k`, as Windows 98 SE has it
+/// (fixtures/probe-polygon-fill): at its upper end on its first row; the
+/// pixel nearest to it for one that goes down at least as much as across;
+/// and for a flatter one, the last of the pixels that a line down it has
+/// on the row.
+fn edge_x(x: i32, dx: i64, dy: i64, k: i64) -> i64 {
+    // 32-bit points can need more than 64 bits here.
+    let floor = |n: i128| match i64::try_from(n) {
+        Ok(n) => n.div_euclid(2 * dy),
+        Err(_) => n.div_euclid(2 * i128::from(dy)) as i64,
+    };
+    let to = |half: i64| i128::from(2 * k + half) * i128::from(dx);
+    let across = if k == 0 {
+        0
+    } else if dx.abs() <= dy {
+        floor(to(0) + i128::from(dy))
+    } else if dx > 0 {
+        floor(to(1) - 1)
+    } else {
+        floor(to(1)) + 1
+    };
+    i64::from(x) + across
+}
+
 /// The runs of pixels the polygons `figures` cover, as (row, first,
-/// after last): a pixel is in when its center is.
+/// after last): on each row from their first to the one before their last,
+/// from an edge's pixel (`edge_x`) to the one before the next edge's.
 pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i32, i32)> {
     let mut edges: Vec<((i32, i32), (i32, i32))> = Vec::new();
     for f in figures {
@@ -686,18 +719,17 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
     }
     let top = edges.iter().map(|e| e.0.1.min(e.1.1)).min().unwrap();
     let bottom = edges.iter().map(|e| e.0.1.max(e.1.1)).max().unwrap();
-    // An edge crosses the centers of the rows from its upper end's to
-    // the one before its lower end's. A row looks at those that cross it
-    // alone, in the order they were made: a figure of a rectangle a row,
-    // such as a widened path's, made every row look at every edge.
+    // An edge is on the rows from its upper end's to the one before its
+    // lower end's. A row looks at those that cross it alone, in the order
+    // they were made: a figure of a rectangle a row, such as a widened
+    // path's, made every row look at every edge.
     let upper = |i: usize| edges[i].0.1.min(edges[i].1.1);
     let mut order: Vec<usize> = (0..edges.len()).collect();
     order.sort_by_key(|&i| upper(i));
     let (mut next, mut active, mut merged) = (0, Vec::new(), Vec::new());
     let mut out = Vec::new();
-    let mut xs: Vec<(f64, i32)> = Vec::new();
+    let mut xs: Vec<(i64, i32)> = Vec::new();
     for y in top..bottom {
-        let cy = y as f64 + 0.5;
         // Those that start on this row, in the order they were made (a
         // stable sort keeps it among those of one row), merged into the
         // others: inserting each moved every one after it, many times
@@ -727,13 +759,11 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
         xs.clear();
         for &(a, b) in active.iter().map(|&i| &edges[i]) {
             let (lo, hi, dir) = if a.1 < b.1 { (a, b, 1) } else { (b, a, -1) };
-            if cy < lo.1 as f64 || cy >= hi.1 as f64 {
-                continue;
-            }
-            let t = (cy - lo.1 as f64) / (hi.1 as f64 - lo.1 as f64);
-            xs.push((lo.0 as f64 + t * (hi.0 as f64 - lo.0 as f64), dir));
+            let [dx, dy, k] = [(hi.0, lo.0), (hi.1, lo.1), (y, lo.1)]
+                .map(|(to, from)| i64::from(to) - i64::from(from));
+            xs.push((edge_x(lo.0, dx, dy, k), dir));
         }
-        xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        xs.sort_by_key(|x| x.0);
         if winding {
             let mut count = 0;
             for i in 0..xs.len() {
@@ -752,7 +782,7 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
                         j += 1;
                     }
                     let end = xs.get(j).map_or(start, |e| e.0);
-                    let (x0, x1) = ((start - 0.5).ceil() as i32, (end - 0.5).ceil() as i32);
+                    let (x0, x1) = (start as i32, end as i32);
                     if x1 > x0 {
                         out.push((y, x0, x1));
                     }
@@ -761,7 +791,7 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
         } else {
             for pair in xs.chunks(2) {
                 if let [a, b] = pair {
-                    let (x0, x1) = ((a.0 - 0.5).ceil() as i32, (b.0 - 0.5).ceil() as i32);
+                    let (x0, x1) = (a.0 as i32, b.0 as i32);
                     if x1 > x0 {
                         out.push((y, x0, x1));
                     }
@@ -1150,6 +1180,145 @@ pub(super) fn rectangle_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<
     Some(TRUE)
 }
 
+/// The pixels of a quarter of an ellipse whose radii are `a` across and
+/// `b` down, from (0, `b`) to (`a`, 0), as Windows 98 SE has them
+/// (fixtures/probe-polygon-fill): the nearest to the curve in each column
+/// from the top, and in each row from the side, as far as the curve is
+/// flatter or steeper than a diagonal, and a line between the two.
+fn ellipse_quarter(a: i64, b: i64) -> Vec<(i64, i64)> {
+    // In each column of an ellipse `a` by `b`, the pixel nearest to it.
+    let half = |a: i64, b: i64| {
+        let (aa, bb) = (a * a, b * b);
+        let mut out = vec![(0, b)];
+        let mut y = b;
+        for x in 1..=a {
+            while y > 0 && 4 * bb * x * x + aa * (2 * y - 1).pow(2) > 4 * aa * bb {
+                y -= 1;
+            }
+            if 2 * bb * x >= aa * (2 * y - 1) {
+                break;
+            }
+            out.push((x, y));
+        }
+        out
+    };
+    let mut out = if a == 0 { vec![(0, b)] } else { half(a, b) };
+    let side = if b == 0 { vec![(0, a)] } else { half(b, a) };
+    let (from, to) = (out[out.len() - 1], side[side.len() - 1]);
+    let (dx, dy) = (to.1 - from.0, from.1 - to.0);
+    let n = dx.max(dy);
+    for i in 1..n {
+        out.push(if dx >= dy {
+            (from.0 + i, from.1 - (2 * i * dy + n - 1) / (2 * n))
+        } else {
+            (from.0 + (2 * i * dx + n) / (2 * n), from.1 - i)
+        });
+    }
+    out.extend(side.iter().rev().map(|&(y, x)| (x, y)));
+    out.dedup();
+    out
+}
+
+/// The outline of the device rectangle `r`, its corners rounded to
+/// quarters of an ellipse `ew` by `eh`: each of its pixels in order,
+/// clockwise from the top right quarter, but for the straight sides', which
+/// have their ends. None where the ellipse is too large to list.
+pub(super) fn oval_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, i32)>> {
+    const MOST: i32 = 0x4000;
+    if !(1..=MOST).contains(&ew) || !(1..=MOST).contains(&eh) {
+        return None;
+    }
+    let (a, b) = ((ew - 1) / 2, (eh - 1) / 2);
+    let quarter: Vec<(i32, i32)> = ellipse_quarter(a.into(), b.into())
+        .iter()
+        .map(|&(x, y)| (x as i32, y as i32))
+        .collect();
+    let (left, top) = (r.left + a, r.top + b);
+    let (right, bottom) = (r.right - 1 - a, r.bottom - 1 - b);
+    let mut out = Vec::with_capacity(4 * quarter.len());
+    out.extend(quarter.iter().map(|&(x, y)| (right + x, top - y)));
+    out.extend(quarter.iter().rev().map(|&(x, y)| (right + x, bottom + y)));
+    out.extend(quarter.iter().map(|&(x, y)| (left - x, bottom + y)));
+    out.extend(quarter.iter().rev().map(|&(x, y)| (left - x, top - y)));
+    out.dedup();
+    if out.len() > 1 && out.first() == out.last() {
+        out.pop();
+    }
+    Some(out)
+}
+
+/// The outline of the device rectangle `r` whose corners are quarters of
+/// an ellipse `ew` by `eh`, as Windows 98 SE rounds them: one wider and
+/// higher than asked for. A size of 0 leaves the corners square, and a
+/// rounded rectangle a pixel wide or high has no points. None where the
+/// ellipse is too large to list.
+pub(super) fn round_rect_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, i32)>> {
+    if r.width() < 1 || r.height() < 1 {
+        return Some(Vec::new());
+    }
+    if ew == 0 || eh == 0 {
+        let (right, bottom) = (r.right - 1, r.bottom - 1);
+        let top = [(right, r.top), (r.left, r.top)];
+        return Some([top, [(r.left, bottom), (right, bottom)]].concat());
+    }
+    if r.width() < 2 || r.height() < 2 {
+        return Some(Vec::new());
+    }
+    let corner = |size: i32, side: i32| size.saturating_abs().saturating_add(1).min(side);
+    oval_points(r, corner(ew, r.width()), corner(eh, r.height()))
+}
+
+/// The points of the arc of the ellipse in `r`, from its pixel in the
+/// direction of the first of `ends` from the center to the one in that of
+/// the second, counterclockwise: Windows 98 SE keeps SetArcDirection's
+/// direction and draws no arc by it. Two ends in the same direction give
+/// the whole ellipse, and one at the center none of it
+/// (fixtures/probe-polygon-fill). An end is within two pixels of Windows
+/// 98 SE's, on either side of it, but for an ellipse 2 pixels wide or high,
+/// whose pixels are all in line with the center.
+fn arc_pixels(r: &Rect, ends: [(i32, i32); 2]) -> Option<Vec<(i32, i32)>> {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    let mut oval = oval_points(r, r.width(), r.height())?;
+    let center = pie_center(r);
+    if r.width() < 2 || r.height() < 2 || ends.contains(&center) {
+        return Some(Vec::new());
+    }
+    oval.reverse();
+    let off = |v: i32, c: i32| f64::from(v) - f64::from(c);
+    let angle = |(x, y): (i32, i32)| off(y, center.1).atan2(off(x, center.0));
+    let nearest = |end: (i32, i32)| {
+        let to = angle(end);
+        let off = |i: &usize| {
+            let turn = (angle(oval[*i]) - to).rem_euclid(TAU);
+            turn.min(TAU - turn)
+        };
+        (0..oval.len()).min_by(|i, j| off(i).total_cmp(&off(j)))
+    };
+    let (from, to) = (nearest(ends[0])?, nearest(ends[1])?);
+    let n = oval.len();
+    // The rounding to pixels can take the ends of a thin or a nearly whole
+    // arc past each other, so the angle between them says which it is.
+    let turn = (angle(ends[0]) - angle(ends[1])).rem_euclid(TAU);
+    let [(ax, ay), (bx, by)] = ends.map(|(x, y)| {
+        let off = |v: i32, c: i32| i128::from(v) - i128::from(c);
+        (off(x, center.0), off(y, center.1))
+    });
+    let same = ax * by == ay * bx && ax * bx + ay * by > 0;
+    let steps = match (to + n - from) % n {
+        _ if same => n,
+        steps if turn < FRAC_PI_2 && 2 * steps > n => 0,
+        steps if turn > TAU - FRAC_PI_2 && 2 * steps < n => n,
+        steps => steps,
+    };
+    Some((0..=steps).map(|i| oval[(from + i) % n]).collect())
+}
+
+/// The pixel in the middle of the ellipse in `r`, where a pie's sides meet.
+fn pie_center(r: &Rect) -> (i32, i32) {
+    let middle = |from: i32, to: i32| ((i64::from(from) + i64::from(to) - 1).div_euclid(2)) as i32;
+    (middle(r.left, r.right), middle(r.top, r.bottom))
+}
+
 /// The points of the ellipse in the device rectangle `r`, as a polygon.
 fn ellipse_points(r: &Rect) -> Vec<(i32, i32)> {
     let cx = (r.left + r.right - 1) as f64 / 2.0;
@@ -1182,14 +1351,14 @@ fn angle_of(r: &Rect, x: i32, y: i32) -> f64 {
 }
 
 /// The points of the arc of the ellipse in `r` from the angle `a0` to
-/// `a1`, counterclockwise, or clockwise with `clockwise`.
-fn arc_points(r: &Rect, a0: f64, a1: f64, clockwise: bool) -> Vec<(i32, i32)> {
+/// `a1`, counterclockwise.
+fn arc_points(r: &Rect, a0: f64, a1: f64) -> Vec<(i32, i32)> {
     let tau = std::f64::consts::TAU;
     let cx = (r.left + r.right - 1) as f64 / 2.0;
     let cy = (r.top + r.bottom - 1) as f64 / 2.0;
     let rx = (r.width() - 1).max(0) as f64 / 2.0;
     let ry = (r.height() - 1).max(0) as f64 / 2.0;
-    let mut sweep = if clockwise { a0 - a1 } else { a1 - a0 };
+    let mut sweep = a1 - a0;
     sweep = sweep.rem_euclid(tau);
     if sweep == 0.0 {
         sweep = tau;
@@ -1198,7 +1367,7 @@ fn arc_points(r: &Rect, a0: f64, a1: f64, clockwise: bool) -> Vec<(i32, i32)> {
     let mut out = Vec::with_capacity(n + 1);
     for i in 0..=n {
         let t = sweep * i as f64 / n as f64;
-        let a = if clockwise { a0 - t } else { a0 + t };
+        let a = a0 + t;
         let p = (
             (cx + rx * a.cos()).round() as i32,
             (cy - ry * a.sin()).round() as i32,
@@ -1222,14 +1391,14 @@ pub fn ellipse(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Ellipse of the device rectangle `r`.
 pub(super) fn ellipse_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<u32> {
-    let points = ellipse_points(&r);
     if in_path(dc) {
-        path_figures(cpu, hdc, &[points]);
+        path_figures(cpu, hdc, &[ellipse_points(&r)]);
         return Some(TRUE);
     }
     if r.width() < 2 || r.height() < 2 {
         return Some(TRUE);
     }
+    let points = oval_points(&r, r.width(), r.height()).unwrap_or_else(|| ellipse_points(&r));
     draw_figures(cpu, hdc, &[points], true, true);
     Some(TRUE)
 }
@@ -1264,14 +1433,17 @@ pub(super) fn arc_in(
     kind: ArcKind,
 ) -> Option<u32> {
     let [(x0, y0), (x1, y1)] = ends;
-    let clockwise = dc.attrs.arc_dir == 2;
-    let a0 = angle_of(&r, x0, y0);
-    let a1 = angle_of(&r, x1, y1);
-    let mut points = arc_points(&r, a0, a1, clockwise);
+    let pixels = (!in_path(dc)).then(|| arc_pixels(&r, ends));
+    let mut points = pixels.flatten().unwrap_or_else(|| {
+        let (a0, a1) = (angle_of(&r, x0, y0), angle_of(&r, x1, y1));
+        arc_points(&r, a0, a1)
+    });
+    if points.is_empty() {
+        return Some(TRUE);
+    }
     let closed = kind != ArcKind::Arc;
     if kind == ArcKind::Pie {
-        let c = ((r.left + r.right - 1) / 2, (r.top + r.bottom - 1) / 2);
-        points.push(c);
+        points.push(pie_center(&r));
     }
     if in_path(dc) {
         if closed {
@@ -1319,14 +1491,21 @@ pub(super) fn round_rect_in(
     r: Rect,
     corner: (i32, i32),
 ) -> Option<u32> {
-    let ew = dc.width_to_device(corner.0).min(r.width()).max(1);
+    let ew = dc.width_to_device(corner.0);
     let eh = {
         let (_, y0) = dc.to_device(0, 0);
         let (_, y1) = dc.to_device(0, corner.1);
-        (y1 - y0).abs().min(r.height()).max(1)
+        (y1 - y0).abs()
     };
-    let quarter =
-        |cx: Rect, from: f64| arc_points(&cx, from, from + std::f64::consts::FRAC_PI_2, false);
+    let pixels = (!in_path(dc)).then(|| round_rect_points(&r, ew, eh));
+    if let Some(points) = pixels.flatten() {
+        if !points.is_empty() {
+            draw_figures(cpu, hdc, &[points], true, true);
+        }
+        return Some(TRUE);
+    }
+    let (ew, eh) = (ew.min(r.width()).max(1), eh.min(r.height()).max(1));
+    let quarter = |cx: Rect, from: f64| arc_points(&cx, from, from + std::f64::consts::FRAC_PI_2);
     let mut points = Vec::new();
     points.extend(quarter(
         Rect::new(r.right - ew, r.top, r.right, r.top + eh),
@@ -4593,5 +4772,279 @@ mod sprite_blit_tests {
             let got = get_pixel(&mut b.cpu, &[b.field, x, y]);
             assert_eq!(got, Some(want), "({x}, {y})");
         }
+    }
+}
+
+#[cfg(test)]
+mod line_and_polygon_tests {
+    use super::*;
+    use crate::win32::gdi32::rgn;
+
+    type Points = Vec<(i32, i32)>;
+
+    /// The rows of 32 pixels a line of the log gives, the leftmost pixel
+    /// the highest bit, or `before` where it says they are the same.
+    fn rows(words: &[&str], before: &[u32]) -> Vec<u32> {
+        if words == ["same"] {
+            return before.to_vec();
+        }
+        let mut rows = Vec::new();
+        for w in words {
+            let (bits, n) = w.split_once('x').unwrap_or((w, "1"));
+            let row = u32::from_str_radix(bits, 16).unwrap();
+            rows.extend(std::iter::repeat_n(row, n.parse().unwrap()));
+        }
+        assert_eq!(rows.len(), 32);
+        rows
+    }
+
+    fn plot(bits: &mut [u32], (x, y): (i32, i32)) {
+        if (0..32).contains(&x) && (0..32).contains(&y) {
+            bits[y as usize] |= 1 << (31 - x);
+        }
+    }
+
+    /// Every fill, region and line of Windows 98 SE's log. Fills lay half
+    /// a pixel up and left of their outlines, which left a gap in a
+    /// filled arrow (Space Empires II's spin buttons), and a line's ties
+    /// went the other way.
+    #[test]
+    fn lines_and_polygons_take_windows_98s_pixels() {
+        let log = include_str!("../../../fixtures/probe-polygon-fill/results-win98se.txt");
+        let (mut figures, mut before): (Vec<Points>, _) = (Vec::new(), vec![0; 32]);
+        let mut seen = [0; 3];
+        for line in log.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[0] {
+                "points" | "two" => {
+                    let points: Points = words[1..]
+                        .iter()
+                        .map(|p| {
+                            let (x, y) = p.split_once(',').unwrap();
+                            (x.parse().unwrap(), y.parse().unwrap())
+                        })
+                        .collect();
+                    let size = if words[0] == "two" { 3 } else { points.len() };
+                    figures = points.chunks(size).map(<[_]>::to_vec).collect();
+                    before = vec![0; 32];
+                }
+                "fill" | "region" => {
+                    let want = rows(&words[2..], &before);
+                    let mut got = vec![0; 32];
+                    for (y, x0, x1) in polygon_spans(&figures, words[1] == "2") {
+                        (x0.max(0)..x1.min(32)).for_each(|x| plot(&mut got, (x, y)));
+                    }
+                    assert_eq!(got, want, "{} {} of {figures:?}", words[0], words[1]);
+                    before = want;
+                    seen[0] += 1;
+                }
+                "outline" | "LineTo" | "LineDDA" => {
+                    let want = rows(&words[1..], &before);
+                    let mut got = vec![0; 32];
+                    let f = &figures[0];
+                    for (i, a) in f.iter().enumerate() {
+                        let b = f[(i + 1) % f.len()];
+                        line_points(a.0, a.1, b.0, b.1).for_each(|p| plot(&mut got, p));
+                    }
+                    assert_eq!(got, want, "{} of {figures:?}", words[0]);
+                    before = want;
+                    seen[1] += 1;
+                }
+                "done" => seen[2] += 1,
+                _ => panic!("{line}"),
+            }
+        }
+        assert_eq!(seen, [82 * 4 + 6 * 2, 82 * 3, 1]);
+    }
+
+    /// The curves of the second log: ellipses and rounded rectangles have
+    /// Windows' pixels, but for one a quarter in two of them, and arcs,
+    /// pies and chords are off by a pixel or two at their ends.
+    #[test]
+    fn curves_take_windows_98s_pixels() {
+        let log = include_str!("../../../fixtures/probe-polygon-fill/results-curves-win98se.txt");
+        let (mut shape, mut n) = ("", Vec::new());
+        let (mut points, mut before): (Points, _) = (Vec::new(), vec![0; 32]);
+        let mut seen = 0;
+        let mut wrong_ends = 0;
+        for line in log.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            if let "ellipse" | "roundrect" | "pie" | "chord" | "arc" = words[0] {
+                shape = words[0];
+                n = words[1..]
+                    .iter()
+                    .map(|v| v.parse::<i32>().unwrap())
+                    .collect();
+                let r = Rect::new(1, 1, 1 + n[0], 1 + n[1]);
+                let ends = || [(n[2], n[3]), (n[4], n[5])];
+                points = match shape {
+                    "ellipse" if n[0] == 1 || n[1] == 1 => Vec::new(),
+                    "ellipse" => oval_points(&r, n[0], n[1]).unwrap(),
+                    "roundrect" => round_rect_points(&r, n[2], n[3]).unwrap(),
+                    _ => arc_pixels(&r, ends()).unwrap(),
+                };
+                if shape == "pie" && !points.is_empty() {
+                    points.push(pie_center(&r));
+                }
+                before = vec![0; 32];
+                continue;
+            }
+            if words[0] == "done" {
+                continue;
+            }
+            let want = rows(&words[1..], &before);
+            let mut got = vec![0; 32];
+            if words[0] == "region" {
+                let r = Rect::new(1, 1, 1 + n[0], 1 + n[1]);
+                let region = match shape {
+                    "ellipse" => rgn::elliptic_region(r),
+                    _ => rgn::round_rect_region(r, n[2], n[3]),
+                };
+                let region = region.unwrap();
+                for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                    if region.contains(x, y) {
+                        plot(&mut got, (x, y));
+                    }
+                }
+            } else if words[0] == "outline" {
+                let closed = if shape == "arc" { None } else { points.first() };
+                let ends = points.iter().skip(1).chain(closed);
+                for (a, b) in points.iter().zip(ends) {
+                    line_points(a.0, a.1, b.0, b.1).for_each(|p| plot(&mut got, p));
+                }
+            } else {
+                for (y, x0, x1) in polygon_spans(std::slice::from_ref(&points), false) {
+                    (x0..x1).for_each(|x| plot(&mut got, (x, y)));
+                }
+            }
+            let wrong: u32 = got
+                .iter()
+                .zip(&want)
+                .map(|(a, b)| (a ^ b).count_ones())
+                .sum();
+            match (shape, &n[..]) {
+                ("ellipse", [11, 16] | [16, 11]) => assert!(wrong <= 12, "{n:?}: {wrong}"),
+                ("ellipse" | "roundrect", _) => {
+                    assert_eq!(got, want, "{shape} {n:?}, {}", words[0]);
+                }
+                _ => wrong_ends += wrong,
+            }
+            before = want;
+            seen += 1;
+        }
+        assert_eq!(seen, 180 * 2 + 169 + 40 * 3 + 24 * 5);
+        assert!(wrong_ends <= 420, "{wrong_ends}");
+    }
+
+    /// Thin and nearly whole arcs of ellipses up to 200 pixels wide, whose
+    /// ends can fall on one pixel: a thin one was drawn as the whole
+    /// ellipse. Then rounded rectangles and their regions, with corners of
+    /// 0 and sides of 1.
+    #[test]
+    fn slices_and_corners_take_windows_98s_pixels() {
+        use std::collections::HashSet;
+        let log = include_str!("../../../fixtures/probe-polygon-fill/results-slices-win98se.txt");
+        let outline = |points: &[(i32, i32)], closed: bool| -> HashSet<(i32, i32)> {
+            let first = points.first().filter(|_| closed);
+            let lines = points.iter().zip(points.iter().skip(1).chain(first));
+            let pixels = lines.flat_map(|(a, b)| line_points(a.0, a.1, b.0, b.1));
+            pixels.collect()
+        };
+        let inside = |points: Points| -> HashSet<(i32, i32)> {
+            let spans = polygon_spans(&[points], false).into_iter();
+            let pixels = spans.flat_map(|(y, x0, x1)| (x0..x1).map(move |x| (x, y)));
+            pixels.collect()
+        };
+        let pixels = |words: &[&str]| -> HashSet<(i32, i32)> {
+            let pairs = words.iter().filter_map(|p| p.split_once(','));
+            let points = pairs.map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap()));
+            points.collect()
+        };
+        let (mut shape, mut n, mut arcs, mut corners) = ("", Vec::new(), 0, 0);
+        let mut slices = 0;
+        for line in log.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            if let "roundrect" | "pie" | "chord" | "arc" = words[0] {
+                shape = words[0];
+                let numbers = words[1..].iter().map(|v| v.parse::<i32>().unwrap());
+                n = numbers.collect();
+                continue;
+            }
+            // Arcs drawn "clockwise" follow, which are as the others.
+            if let "clockwise" | "Polyline" | "done" = words[0] {
+                continue;
+            }
+            let r = || Rect::new(1, 1, 1 + n[0], 1 + n[1]);
+            match (shape, words[0]) {
+                // One of a 2 by 20 ellipse draws nothing on Windows.
+                ("arc", "outline") if n[0] != 2 => {
+                    let points = arc_pixels(&r(), [(n[2], n[3]), (n[4], n[5])]).unwrap();
+                    let mut want = pixels(&words[2..]);
+                    if words.get(2) == Some(&"without") {
+                        let whole = outline(&oval_points(&r(), n[0], n[1]).unwrap(), true);
+                        want = &whole - &want;
+                    }
+                    assert_eq!(Ok(want.len()), words[1].parse(), "{n:?}");
+                    let wrong = (&outline(&points, false) ^ &want).len();
+                    assert!(wrong <= 2, "{n:?}: {wrong}");
+                    arcs += 1;
+                }
+                // A side moves with its end, so a pixel there is more in
+                // the shape.
+                ("pie" | "chord", _) if n[0] != 2 => {
+                    let ends = [(n[2], n[3]), (n[4], n[5])];
+                    let mut points = arc_pixels(&r(), ends).unwrap();
+                    if shape == "pie" && !points.is_empty() {
+                        points.push(pie_center(&r()));
+                    }
+                    let got = match words[0] {
+                        "outline" => outline(&points, true).len(),
+                        _ => inside(points).len(),
+                    };
+                    let most = if shape == "pie" { 60 } else { 15 };
+                    let wrong = got.abs_diff(words[1].parse().unwrap());
+                    assert!(wrong <= most, "{shape} {n:?} {}: {wrong}", words[0]);
+                    slices += 1;
+                }
+                // A negative corner's region is a shape of its own.
+                ("roundrect", _) if words[0] != "region" && words[0] != "no" || n[2] >= 0 => {
+                    let points = round_rect_points(&r(), n[2], n[3]).unwrap();
+                    let region = rgn::round_rect_region(r(), n[2], n[3]);
+                    let got = match words[0] {
+                        "outline" => outline(&points, true),
+                        "fill" => inside(points),
+                        _ => (0..32 * 32)
+                            .map(|i| (i % 32, i / 32))
+                            .filter(|&(x, y)| region.as_ref().is_some_and(|r| r.contains(x, y)))
+                            .collect(),
+                    };
+                    let rounded = n[2] != 0 && n[3] != 0;
+                    assert_eq!(region.is_none(), rounded && n[..2].contains(&1));
+                    if words[0] == "no" {
+                        assert!(region.is_none(), "{n:?}");
+                        continue;
+                    }
+                    let want: usize = words[1].parse().unwrap();
+                    assert_eq!(got.len(), want, "{n:?} {}", words[0]);
+                    for at in pixels(&words[2..]) {
+                        assert_eq!(got.contains(&at), words[2] != "without", "{n:?} {at:?}");
+                    }
+                    corners += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((arcs, slices), (42 + 12, 2 * 2 * 42));
+        assert!(corners > 60, "{corners}");
+    }
+
+    /// Far points don't overflow: from one end of 32 bits to the other,
+    /// the middle rows of a triangle are where they should be.
+    #[test]
+    fn edges_of_32_bit_points_dont_overflow() {
+        let (lo, hi) = (i64::from(i32::MIN), i64::from(i32::MAX));
+        let half = (hi - lo) / 2;
+        assert_eq!(edge_x(i32::MIN, hi - lo, hi - lo, half), lo + half);
+        assert_eq!(edge_x(i32::MAX, lo - hi, hi - lo, half), hi - half);
     }
 }
