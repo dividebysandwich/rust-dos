@@ -560,7 +560,7 @@ static APIS: &[Api] = &[
     api("CWnd_OnDeleteItem", 4496, 2, messages::on_item),
     api("CWinApp_GetMessageMap", 3401, 0, |_, _| Some(app_map())),
     api("CWinApp_OnAppExit", 4357, 0, on_app_exit),
-    api("CWnd_OnChildMessage", 0, 1, messages::on_child_message),
+    api("CWnd_OnChildMessage", 0, 2, messages::on_child_message),
     api("CTestCmdUI_Enable", 0, 1, messages::enable_command),
     api("CTestCmdUI_Ignore", 0, 1, |_, _| Some(0)),
     api("CListBox_VKeyToItem", 6366, 2, messages::key_to_item),
@@ -1356,7 +1356,7 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(node) = created_node(cpu, window).or_else(|| attachment(cpu, window)) else {
         return Some(0);
     };
-    let old = get(cpu, cpu.ecx().wrapping_add(44));
+    let old = saved_proc(cpu, cpu.ecx());
     if args[0] == user32::message::WM_NCDESTROY {
         let vars = vec![NC_DESTROY, cpu.ecx(), node, old, window, args[1], args[2]];
         return task::start(cpu, task::MFC42, vars, 0);
@@ -3383,17 +3383,24 @@ fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(msg)
 }
 
+/// CWnd::Default: the message that the thread is handling, whichever
+/// object got it, goes to this object's window. Outside one it is a
+/// message of zeros. See fixtures/probe-mfc42-commands.
 fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    let scratch = task::current_scratch(cpu, task::MFC42, |_, vars| {
-        vars.first() == Some(&ATTACHED) && vars.get(1) == Some(&obj)
-    })?;
     let window = hwnd(cpu, obj);
-    let old = get(cpu, obj.wrapping_add(44));
-    let msg = get(cpu, scratch);
-    let wp = get(cpu, scratch + 4);
-    let lp = get(cpu, scratch + 8);
+    let [msg, wp, lp] = messages::last_message(cpu);
+    let old = saved_proc(cpu, obj);
     user32::message::call_window_proc(cpu, &[old, window, msg, wp, lp])
+}
+
+/// The procedure that a window had before its object. An object that
+/// only has the handle, by CWnd::Attach, saved none.
+fn saved_proc(cpu: &mut Cpu, obj: u32) -> u32 {
+    match get(cpu, obj.wrapping_add(44)) {
+        0 => user32::address_of(cpu, "DefWindowProcA"),
+        old => old,
+    }
 }
 
 const CREATE: u32 = 10;
@@ -3634,7 +3641,7 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         let target = address(cpu, "CWnd_OnChildMessage");
         cpu.set_ecx(obj);
         let child = messages::offered_child(msg, wp, lp);
-        return Next::call(target, &[child], 2);
+        return Next::call(target, &[child, msg], 2);
     }
     // The parent reflects the request to the child wrapper. The
     // LRESULT pointer is null. See fixtures/probe-mfc42-owner-button.

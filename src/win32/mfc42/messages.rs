@@ -9,7 +9,7 @@ use super::super::user32::message::{
 };
 use super::super::{set_last_error, task, user32};
 use super::{
-    ATTACHED, Cpu, DCS, EXCHANGE, Next, REFLECTED, THREAD_ENTRY, Task, WINDOWS, address,
+    ATTACHED, CONTROL, Cpu, DCS, EXCHANGE, Next, REFLECTED, THREAD_ENTRY, Task, WINDOWS, address,
     attachment, created_node, from_handle, get, hwnd, member, put, state,
 };
 
@@ -187,27 +187,14 @@ pub(super) fn offered_child(msg: u32, wp: u32, lp: u32) -> u32 {
     lp
 }
 
-/// CListBox's VKeyToItem and CharToItem: the list's own procedure gets
-/// the message that its parent is handling, or outside one a message
-/// of zeros.
-pub(super) fn key_to_item(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let obj = cpu.ecx();
-    let message =
-        task::current_scratch(cpu, task::MFC42, |_, vars| vars.first() == Some(&ATTACHED));
-    let [msg, wp, lp] = match message {
-        Some(at) => [0, 4, 8].map(|i| get(cpu, at + i)),
-        None => [0; 3],
-    };
-    let window = hwnd(cpu, obj);
-    let old = get(cpu, obj.wrapping_add(44));
-    if window == 0 || old == 0 {
-        return Some(0);
-    }
-    user32::message::call_window_proc(cpu, &[old, window, msg, wp, lp])
+/// CListBox's VKeyToItem and CharToItem: the list's window gets the
+/// message that its parent is handling.
+pub(super) fn key_to_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    super::default_message(cpu, args)
 }
 
 pub(super) fn on_child_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let vars = vec![CHILD_MESSAGE, cpu.ecx(), args[0]];
+    let vars = vec![CHILD_MESSAGE, cpu.ecx(), args[0], args[1]];
     task::start(cpu, task::MFC42, vars, 4)
 }
 
@@ -254,13 +241,15 @@ fn measured_control(cpu: &mut Cpu, parent: u32, id: u32) -> u32 {
     0
 }
 
-/// The message that the parent's WindowProc is handling, which a handler
-/// passes on whatever arguments it was called with.
-fn last_message(cpu: &mut Cpu, obj: u32) -> Option<[u32; 3]> {
-    let at = task::current_scratch(cpu, task::MFC42, |_, vars| {
-        vars.first() == Some(&ATTACHED) && vars.get(1) == Some(&obj)
-    })?;
-    Some([0, 4, 8].map(|i| get(cpu, at + i)))
+/// The message that the thread is handling, whichever object got it. A
+/// handler passes it on whatever arguments it was called with. Outside
+/// a message it is one of zeros.
+pub(super) fn last_message(cpu: &mut Cpu) -> [u32; 3] {
+    // CONTROL is a control that a modal dialog attached.
+    let vars = task::current_vars(cpu, task::MFC42, |v| {
+        v.len() >= 5 && matches!(v[0], ATTACHED | CONTROL)
+    });
+    vars.map_or([0; 3], |v| [v[2], v[3], v[4]])
 }
 
 fn default(cpu: &mut Cpu, obj: u32, step: u16) -> Next {
@@ -400,12 +389,10 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::Done(1)
         }
         (CHILD_MESSAGE, 0) => {
-            let Some([msg, wp, lp]) = last_message(cpu, obj) else {
-                return Next::Done(0);
-            };
+            let [msg, wp, lp] = last_message(cpu);
             put(cpu, t.scratch, 0);
             // Only the two for keys have a result.
-            let keys = matches!(msg, WM_CHARTOITEM | WM_VKEYTOITEM);
+            let keys = matches!(t.var(3), WM_CHARTOITEM | WM_VKEYTOITEM);
             t.set(3, u32::from(keys));
             let result = if keys { t.scratch } else { 0 };
             let child = wrapper(cpu, t.var(2));
@@ -418,9 +405,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (CHILD_MESSAGE, 1) => default(cpu, obj, 2),
         (CHILD_MESSAGE, 2) if t.var(3) == 0 => Next::Done(0),
         (CTL_COLOR, 0) => {
-            let Some([msg, wp, lp]) = last_message(cpu, obj) else {
-                return Next::Done(0);
-            };
+            let [msg, wp, lp] = last_message(cpu);
             put(cpu, t.scratch, 0);
             let child = wrapper(cpu, t.var(2));
             let args = [msg, wp, lp, t.scratch];
@@ -432,9 +417,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (CTL_COLOR, 1) if value != 0 => Next::Done(get(cpu, t.scratch)),
         (CTL_COLOR, 1) => default(cpu, obj, 2),
         (PARENT_ITEM, 0) => {
-            let Some([msg, wp, lp]) = last_message(cpu, obj) else {
-                return Next::Done(0);
-            };
+            let [msg, wp, lp] = last_message(cpu);
             let item = t.var(3);
             // Only a measured item has no window of its own to name.
             let window = match msg {
