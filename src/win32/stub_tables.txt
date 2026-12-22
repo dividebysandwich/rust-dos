@@ -7035,6 +7035,53 @@ CGdiObject_Detach
 CDC_SelectPalette
 CButton_OnChildNotify
 CWnd_OnChildNotify
+CWnd_OnCommand
+CWnd_OnCtlColor
+CDialog_OnCtlColor
+CWnd_OnMeasureItem
+CComboBox_OnChildNotify
+CWnd_PostNcDestroy
+CWnd_ModifyStyle
+CWnd_IsWindowEnabled
+CWnd_GetWindowTextBuffer
+CComboBox_GetLBText
+CComboBox_dtor
+CEdit_dtor
+CSpinButtonCtrl_dtor
+CStatic_dtor
+CPen_ctor
+CDC_SelectBrush
+CDC_SelectStockObject
+DeletePen
+CWnd_OnCompareItem
+CWnd_OnDeleteItem
+CWinApp_GetMessageMap
+CWinApp_OnAppExit
+CWnd_OnChildMessage
+CTestCmdUI_Enable
+CTestCmdUI_Ignore
+CListBox_VKeyToItem
+CListBox_CharToItem
+CWnd_UpdateData
+CListBox_OnChildNotify
+CDragListBox_OnChildNotify
+CHeaderCtrl_OnChildNotify
+CListCtrl_OnChildNotify
+CStatusBarCtrl_OnChildNotify
+CTabCtrl_OnChildNotify
+CComboBox_DrawItem
+CComboBox_MeasureItem
+CComboBox_CompareItem
+CComboBox_DeleteItem
+CListBox_DrawItem
+CListBox_MeasureItem
+CListBox_CompareItem
+CListBox_DeleteItem
+CButton_DrawItem
+CHeaderCtrl_DrawItem
+CListCtrl_DrawItem
+CStatusBarCtrl_DrawItem
+CTabCtrl_DrawItem
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
@@ -8826,3 +8873,4 @@ CDynLinkLibrary_class 40
 DynLinkData 128
 CUIntArray_class 40
 CBrush_class 40
+CWinApp_messageMap 56
