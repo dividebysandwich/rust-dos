@@ -57,6 +57,7 @@ mod win32_open_files_tests;
 mod win32_opengl_tests;
 mod win32_palette_tests;
 mod win32_radio_group_tests;
+mod win32_rasapi32_tests;
 mod win32_remove_directory_tests;
 mod win32_screen_tests;
 mod win32_shdocvw_tests;

@@ -361,6 +361,22 @@ static IMPORTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "RASAPI32.DLL",
+        &[
+            "KERNEL32.DLL",
+            "GDI32.DLL",
+            "USER32.DLL",
+            "ADVAPI32.DLL",
+            "MPR.DLL",
+            "NETAPI32.DLL",
+            "TAPI32.DLL",
+            "MSPWL32.DLL",
+            "SVRAPI.DLL",
+            "SECUR32.DLL",
+            "WSOCK32.DLL",
+        ],
+    ),
+    (
         "RICHED20.DLL",
         &[
             "CRTDLL.DLL",

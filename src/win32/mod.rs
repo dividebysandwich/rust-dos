@@ -85,6 +85,7 @@ mod pace;
 mod pif;
 mod advpack;
 pub(crate) mod realmode;
+mod rasapi32;
 mod regedit;
 mod regsvr32;
 pub(crate) mod registry;

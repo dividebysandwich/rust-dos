@@ -1,0 +1,327 @@
+//! RASAPI32.DLL: Dial-Up Networking on a machine with no modem and no
+//! dial-up connection set up. A game's Internet library asks it whether
+//! a connection is open before it uses one, so a missing DLL kept such a
+//! game from starting at all: Dominant Species' PlayLink calls
+//! RasEnumConnectionsA.
+//!
+//! No connection is open, the phone book is empty and there is no device
+//! to dial with, so every list is empty, no connection's handle is one
+//! and no entry's name is known. The answers are Windows 98 SE's with
+//! Dial-Up Networking installed (fixtures/probe-rasapi32), whose README
+//! names the functions that aren't here. Its RAS functions give their
+//! error as the result and leave the last error alone. The Unicode ones
+//! are there and do nothing.
+
+use super::kernel32::virtual_memory::allows;
+use super::stubs::{Api, Conv, Dll};
+use crate::cpu::Cpu;
+
+pub static DLL: Dll = Dll {
+    name: "RASAPI32.DLL",
+    base: 0xBF28_0000,
+    apis: APIS,
+    vars: &[],
+    init: None,
+    term: None,
+    vtables: &[],
+    resources: None,
+};
+
+const fn stdcall(
+    name: &'static str,
+    ordinal: u16,
+    args: u8,
+    handler: super::stubs::Handler,
+) -> Api {
+    Api {
+        name,
+        ordinal,
+        args,
+        conv: Conv::Stdcall,
+        handler,
+    }
+}
+
+/// The functions, with Windows 98 SE's ordinals. Append only (see
+/// `stubs`).
+static APIS: &[Api] = &[
+    stdcall("RasDialA", 561, 6, dial),
+    stdcall("RasDialW", 562, 6, not_implemented),
+    stdcall("RasEnumConnectionsA", 565, 3, enum_connections),
+    stdcall("RasEnumConnectionsW", 566, 3, not_implemented),
+    stdcall("RasEnumEntriesA", 567, 5, enum_entries),
+    stdcall("RasEnumEntriesW", 568, 5, not_implemented),
+    stdcall("RasGetConnectStatusA", 569, 2, get_connect_status),
+    stdcall("RasGetConnectStatusW", 570, 2, not_implemented),
+    stdcall("RasGetEntryDialParamsA", 571, 3, get_entry_dial_params),
+    stdcall("RasGetEntryDialParamsW", 572, 3, not_implemented),
+    stdcall("RasGetErrorStringA", 573, 3, get_error_string),
+    stdcall("RasGetErrorStringW", 574, 3, not_implemented),
+    stdcall("RasGetProjectionInfoA", 575, 4, get_projection_info),
+    stdcall("RasGetProjectionInfoW", 576, 4, not_implemented),
+    stdcall("RasHangUpA", 577, 1, hang_up),
+    stdcall("RasHangUpW", 578, 1, not_implemented),
+    stdcall("RasSetEntryDialParamsA", 579, 3, set_entry_dial_params),
+    stdcall("RasSetEntryDialParamsW", 580, 3, not_implemented),
+    // Windows 98 exports these four without the A too.
+    stdcall("RasValidateEntryName", 552, 2, validate_entry_name),
+    stdcall("RasRenameEntry", 553, 3, rename_entry),
+    stdcall("RasDeleteEntry", 554, 2, delete_entry),
+    stdcall("RasEnumDevices", 557, 3, enum_devices),
+    stdcall("RasValidateEntryNameA", 612, 2, validate_entry_name),
+    stdcall("RasRenameEntryA", 613, 3, rename_entry),
+    stdcall("RasDeleteEntryA", 614, 2, delete_entry),
+    stdcall("RasEnumDevicesA", 617, 3, enum_devices),
+];
+
+const SUCCESS: u32 = 0;
+const ERROR_INVALID_HANDLE: u32 = 6;
+const ERROR_INVALID_PARAMETER: u32 = 87;
+const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
+const ERROR_INVALID_NAME: u32 = 123;
+const ERROR_INVALID_USER_BUFFER: u32 = 1784;
+/// The first RAS error, and the last number RasGetErrorString looks up.
+const RASBASE: u32 = 600;
+const LAST_STRING: u32 = 751;
+const ERROR_INVALID_SIZE: u32 = 632;
+const ERROR_CANNOT_OPEN_PHONEBOOK: u32 = 621;
+const ERROR_CANNOT_FIND_PHONEBOOK_ENTRY: u32 = 623;
+const ERROR_BUFFER_INVALID: u32 = 610;
+
+/// The sizes of the structures Windows 98 SE takes, each as its first
+/// versions had it and as Windows 95's later ones and 98's do.
+const RASCONN: [u32; 2] = [32, 412];
+const RASENTRYNAME: [u32; 2] = [28, 264];
+const RASCONNSTATUS: [u32; 3] = [60, 64, 160];
+const RASDIALPARAMS: u32 = 1052;
+const RASDIALPARAMS_OLD: u32 = 736;
+const RASDEVINFO: u32 = 152;
+
+/// The Unicode functions, which Windows 98 has as stubs. Unlike
+/// KERNEL32's, they don't set the last error.
+fn not_implemented(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(ERROR_CALL_NOT_IMPLEMENTED)
+}
+
+/// RasEnumConnectionsA(connections, bytes, count): none is open. A buffer
+/// too short for a size isn't read, which RasEnumEntriesA doesn't check.
+fn enum_connections(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[buffer, bytes, count] = args else {
+        unreachable!()
+    };
+    if bytes != 0 && count != 0 && (1..4).contains(&cpu.bus.guest_read_32(bytes)) {
+        return Some(ERROR_BUFFER_INVALID);
+    }
+    Some(list(cpu, buffer, bytes, count, &RASCONN))
+}
+
+/// RasEnumEntriesA(reserved, phone book, entries, bytes, count): the
+/// phone book is empty. Windows 98 has one and ignores its name.
+fn enum_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(list(cpu, args[2], args[3], args[4], &RASENTRYNAME))
+}
+
+/// An empty list for the structures at `buffer`, the first of which has
+/// its size, one of `sizes`: the bytes needed and the count are 0. With 0
+/// bytes, as a program asks for the size it needs, the buffer isn't read.
+fn list(cpu: &mut Cpu, buffer: u32, bytes: u32, count: u32, sizes: &[u32]) -> u32 {
+    if bytes == 0 || count == 0 {
+        return ERROR_BUFFER_INVALID;
+    }
+    let room = cpu.bus.guest_read_32(bytes);
+    if room != 0 {
+        if buffer == 0 {
+            return ERROR_BUFFER_INVALID;
+        }
+        let size = cpu.bus.guest_read_32(buffer);
+        if !cpu.bus.guest_faulted() && !sizes.contains(&size) {
+            return ERROR_BUFFER_INVALID;
+        }
+    }
+    if !cpu.bus.guest_faulted() {
+        cpu.bus.guest_write_32(count, 0);
+        cpu.bus.guest_write_32(bytes, 0);
+    }
+    SUCCESS
+}
+
+/// RasEnumDevicesA(devices, bytes, count): there is no modem.
+fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[buffer, bytes, count] = args else {
+        unreachable!()
+    };
+    if bytes == 0 || count == 0 {
+        return Some(ERROR_INVALID_PARAMETER);
+    }
+    if !allows(cpu, bytes, 4, true) {
+        return Some(ERROR_INVALID_USER_BUFFER);
+    }
+    let room = cpu.bus.guest_read_32(bytes);
+    if room != 0 {
+        let sized = buffer != 0
+            && allows(cpu, buffer, 4, false)
+            && cpu.bus.guest_read_32(buffer) == RASDEVINFO;
+        if !sized {
+            return Some(ERROR_INVALID_USER_BUFFER);
+        }
+    }
+    cpu.bus.guest_write_32(bytes, 0);
+    cpu.bus.guest_write_32(count, 0);
+    Some(SUCCESS)
+}
+
+/// RasGetConnectStatusA(connection, status): no handle is a connection's.
+fn get_connect_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let status = args[1];
+    if status == 0 {
+        return Some(ERROR_BUFFER_INVALID);
+    }
+    let sized =
+        allows(cpu, status, 4, false) && RASCONNSTATUS.contains(&cpu.bus.guest_read_32(status));
+    Some(if sized {
+        ERROR_INVALID_HANDLE
+    } else {
+        ERROR_INVALID_SIZE
+    })
+}
+
+/// RasGetProjectionInfoA(connection, protocol, projection, bytes): no
+/// handle is a connection's, which Windows finds before it reads the
+/// projection's size.
+fn get_projection_info(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if args[2] == 0 || args[3] == 0 {
+        ERROR_BUFFER_INVALID
+    } else {
+        ERROR_INVALID_HANDLE
+    })
+}
+
+/// RasHangUpA(connection): no handle is a connection's.
+fn hang_up(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(ERROR_INVALID_HANDLE)
+}
+
+/// RasDialA(extensions, phone book, parameters, notifier type, notifier,
+/// connection): the phone book has no entry to dial, and a number without
+/// an entry's name fails the same way. No connection was started, so the
+/// notifier isn't called.
+fn dial(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (params, connection) = (args[2], args[5]);
+    if connection == 0 {
+        return Some(ERROR_BUFFER_INVALID);
+    }
+    cpu.bus.guest_write_32(connection, 0);
+    let sized = has_size(cpu, params, &[RASDIALPARAMS_OLD, RASDIALPARAMS]);
+    Some(if sized {
+        ERROR_CANNOT_FIND_PHONEBOOK_ENTRY
+    } else {
+        ERROR_BUFFER_INVALID
+    })
+}
+
+/// RasGetEntryDialParamsA(phone book, parameters, password found): no
+/// entry has the name in the parameters.
+fn get_entry_dial_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let sized = has_size(cpu, args[1], &[RASDIALPARAMS]);
+    Some(if sized && args[2] != 0 {
+        ERROR_CANNOT_FIND_PHONEBOOK_ENTRY
+    } else {
+        ERROR_BUFFER_INVALID
+    })
+}
+
+/// RasSetEntryDialParamsA(phone book, parameters, remove the password).
+fn set_entry_dial_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if has_size(cpu, args[1], &[RASDIALPARAMS]) {
+        ERROR_CANNOT_FIND_PHONEBOOK_ENTRY
+    } else {
+        ERROR_BUFFER_INVALID
+    })
+}
+
+/// Whether the structure at `at` can be read and starts with one of
+/// `sizes`.
+fn has_size(cpu: &mut Cpu, at: u32, sizes: &[u32]) -> bool {
+    at != 0 && allows(cpu, at, 4, false) && sizes.contains(&cpu.bus.guest_read_32(at))
+}
+
+/// RasGetErrorStringA(error, buffer, bytes): the text of a RAS error, cut
+/// to fit. An error that isn't RAS's, or a buffer with no room for a
+/// character, fails with ERROR_INVALID_PARAMETER.
+fn get_error_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[error, buffer, bytes] = args else {
+        unreachable!()
+    };
+    if buffer == 0 {
+        return Some(ERROR_BUFFER_INVALID);
+    }
+    if !(RASBASE..=LAST_STRING).contains(&error) || bytes == 0 {
+        return Some(ERROR_INVALID_PARAMETER);
+    }
+    // 751 has no text, and leaves the buffer an empty string.
+    let mut text = match error {
+        LAST_STRING => Vec::new(),
+        _ => error_text(error).into_bytes(),
+    };
+    text.truncate(bytes as usize - 1);
+    let empty = text.is_empty();
+    text.push(0);
+    cpu.bus.guest_write_bytes(buffer, &text);
+    Some(if empty {
+        ERROR_INVALID_PARAMETER
+    } else {
+        SUCCESS
+    })
+}
+
+/// The text of the RAS error `error`, in our own words: those of the
+/// errors the functions here give, and the number for the others.
+fn error_text(error: u32) -> String {
+    let text = match error {
+        ERROR_BUFFER_INVALID => "The program gave a buffer that can't be used.",
+        ERROR_CANNOT_OPEN_PHONEBOOK => "The phone book can't be opened.",
+        ERROR_CANNOT_FIND_PHONEBOOK_ENTRY => "The phone book has no such connection.",
+        ERROR_INVALID_SIZE => "The program gave a structure of the wrong size.",
+        _ => return format!("Dial-Up Networking failed with error {error}."),
+    };
+    text.to_string()
+}
+
+/// RasValidateEntryNameA(phone book, name): whether a new entry could
+/// have the name.
+fn validate_entry_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if is_entry_name(cpu, args[1]) {
+        SUCCESS
+    } else {
+        ERROR_INVALID_NAME
+    })
+}
+
+/// RasRenameEntryA(phone book, old name, new name): with two names that
+/// could be entries', Windows finds no phone book.
+fn rename_entry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let names = is_entry_name(cpu, args[1]) && is_entry_name(cpu, args[2]);
+    Some(if names {
+        ERROR_CANNOT_OPEN_PHONEBOOK
+    } else {
+        ERROR_INVALID_NAME
+    })
+}
+
+/// RasDeleteEntryA(phone book, name): Windows gives the same error for a
+/// name no entry has as for one that can't be a name.
+fn delete_entry(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(ERROR_INVALID_NAME)
+}
+
+/// Whether the string at `at` can be a phone-book entry's name: 1 to 256
+/// characters, not all spaces, with no tab and none of `\/:*?"<>|`.
+fn is_entry_name(cpu: &mut Cpu, at: u32) -> bool {
+    if at == 0 || !allows(cpu, at, 1, false) {
+        return false;
+    }
+    let name = cpu.bus.guest_read_asciiz(at, 257);
+    name.len() <= 256
+        && name.iter().any(|&c| c != b' ')
+        && !name.iter().any(|c| b"\\/:*?\"<>|\t".contains(c))
+}

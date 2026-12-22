@@ -57,11 +57,15 @@ fn put_bytes(data: &mut Vec<u8>, bytes: &[u8]) -> u32 {
 
 /// Put a NUL-terminated ASCII string into `data` at the next aligned offset
 /// and return its offset.
-fn put_str(data: &mut Vec<u8>, s: &str) -> u32 {
+pub(crate) fn put_str(data: &mut Vec<u8>, s: &str) -> u32 {
     put_bytes(data, s.as_bytes())
 }
 
-fn run_program(name: &str, exe: Vec<u8>, setup: impl FnOnce(&PathBuf)) -> (Box<Cpu>, PathBuf) {
+pub(crate) fn run_program(
+    name: &str,
+    exe: Vec<u8>,
+    setup: impl FnOnce(&PathBuf),
+) -> (Box<Cpu>, PathBuf) {
     let base = PathBuf::from(format!("target/test_win32_rmdir_{name}"));
     let cd = PathBuf::from(format!("target/test_win32_rmdir_{name}_cd"));
     let _ = fs::remove_dir_all(&base);
@@ -95,7 +99,7 @@ fn run_program(name: &str, exe: Vec<u8>, setup: impl FnOnce(&PathBuf)) -> (Box<C
     panic!("T.EXE ({name}) didn't end");
 }
 
-fn read_u32s(path: PathBuf) -> Vec<u32> {
+pub(crate) fn read_u32s(path: PathBuf) -> Vec<u32> {
     let bytes = fs::read(path).expect("OUT.BIN written");
     let (chunks, rem) = bytes.as_chunks::<4>();
     assert!(rem.is_empty());
@@ -103,7 +107,7 @@ fn read_u32s(path: PathBuf) -> Vec<u32> {
 }
 
 /// Write `count` dwords from `results_at` to `OUT.BIN` and exit with 0.
-fn emit_write_and_exit(
+pub(crate) fn emit_write_and_exit(
     a: &mut CodeAssembler,
     f_k32: &impl Fn(&str) -> AsmMemoryOperand,
     out_name: i32,

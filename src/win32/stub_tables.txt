@@ -7328,6 +7328,34 @@ StreamingDeviceSetup
 StreamingDeviceSetupA
 StreamingDeviceSetupW
 
+DLL RASAPI32.DLL
+RasDialA
+RasDialW
+RasEnumConnectionsA
+RasEnumConnectionsW
+RasEnumEntriesA
+RasEnumEntriesW
+RasGetConnectStatusA
+RasGetConnectStatusW
+RasGetEntryDialParamsA
+RasGetEntryDialParamsW
+RasGetErrorStringA
+RasGetErrorStringW
+RasGetProjectionInfoA
+RasGetProjectionInfoW
+RasHangUpA
+RasHangUpW
+RasSetEntryDialParamsA
+RasSetEntryDialParamsW
+RasValidateEntryName
+RasRenameEntry
+RasDeleteEntry
+RasEnumDevices
+RasValidateEntryNameA
+RasRenameEntryA
+RasDeleteEntryA
+RasEnumDevicesA
+
 MODULE KERNEL
 CallReturn16
 Thunk16
