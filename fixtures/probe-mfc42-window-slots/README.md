@@ -22,11 +22,17 @@ overrides of a subclassed window, its child and a modal dialog.
 - **A dialog**, modal or not, starts in the same way. WM_SETFONT calls
   OnSetFont (4998) and WM_INITDIALOG PreInitDialog (5265), both before
   DefWindowProc. OnInitDialog runs inside that. After OnWndMsg has
-  returned, a dialog at the screen's origin asks CheckAutoCenter (1775),
-  which returns 1 only for a template at 0, 0 without DS_CENTER or
-  DS_ABSALIGN. An owned dialog starts at its owner, so it isn't asked. A
-  modal dialog's end is EndModalLoop (2648), ContinueModal (2055), then
-  the window's own.
+  returned, a hidden dialog that WM_INITDIALOG didn't move asks
+  CheckAutoCenter (1775), wherever it is, if it has no owner or the owner
+  is then disabled. DoModal disables the owner, so a modal one asks and a
+  modeless one usually doesn't. That returns 1 only for a template at 0, 0
+  without DS_CENTER, DS_CENTERMOUSE or DS_ABSALIGN, and CenterWindow then
+  places the dialog. A modal dialog's end is EndModalLoop (2648),
+  ContinueModal (2055), then the window's own.
+- **CenterWindow (1768)** of a top-level window centers it over the
+  argument, or without one over its owner, if that is visible and not
+  minimized. Otherwise it uses the work area. The window stays inside the
+  work area.
 - **A dialog that doesn't come**, because its own or a control's class is
   missing or a hook refuses it, runs PostNcDestroy once. Create returns 0
   and DoModal -1, with m_nFlags' bit 10h still set. The object can be used
@@ -35,20 +41,24 @@ overrides of a subclassed window, its child and a modal dialog.
   time the object creates a window. SubclassWindow keeps one that is
   there.
 - **PreSubclassWindow** can create another object's window. Both objects
-  get theirs.
+  get theirs. DDX_Control (2302) calls it for the control's object.
 - **OnNcDestroy (4809)** calls Default and takes the window from the
   object. Called outside a message, it leaves the window alive with its
   former procedure. If the object is the thread's m_pMainWnd or
   m_pActiveWnd, that becomes 0, and the end of the main window posts
   WM_QUIT. In a DLL it doesn't: the module state's byte at 20, m_bDLL, is
-  1 until the program's startup code clears it.
-- **EndModalLoop** alone ends DoModal, with its result.
-- **PreTranslateMessage** of a modal dialog is asked for each message of
-  its loop.
-- **OnNotify (4837, slot 33)** gives the notification to the control that
-  hwndFrom names, then to the virtual OnCmdMsg with the control's own ID,
-  code 4E0000h plus the low word of the notification's, and a pointer to
-  the result and the header. A null hwndFrom ends it. An `_EX` handler
+  1 until something clears it. The startup code of LEGO Island's
+  CONFIG.EXE and of Combat Flight Simulator writes this byte. A modal
+  dialog as the main window posts WM_QUIT too, and the next DoModal still
+  runs.
+- **EndModalLoop** alone ends DoModal, with its result. A modeless
+  dialog's EndDialog calls it as well.
+- **PreTranslateMessage** of a modal dialog is asked for a message posted
+  to it.
+- **OnNotify (4837, slot 33)** offers the thread's message to the control
+  that hwndFrom names, then to the virtual OnCmdMsg with the control's own
+  ID, code 4E0000h plus the low word of the notification's, and a pointer
+  to the result and the header. A null hwndFrom ends it. An `_EX` handler
   that returns 0 passes the notification on, and the sender then gets 0.
   During the window's UpdateData it returns 1 and calls nothing.
 - **OnParentNotify (4881)** offers the current message to the child.
@@ -73,9 +83,9 @@ The [reference runtimes](../probe-mfc42-container/README.md) are MFC42
 that the game installs (`results-421.txt`). rust-dos follows 6.00. 4.21
 differs in these lines:
 
-- Sending a notification, IsDialogMessage and CDialog's
-  PreTranslateMessage leave a last error of 0, where 6.00 keeps the
-  caller's.
+- After a notification, IsDialogMessage and CDialog's PreTranslateMessage
+  the last error is 0, where 6.00 leaves the value that the probe's
+  overrides set.
 - OnToolHitTest leaves a TOOLINFO of 40 bytes, comctl32 4.0's size, alone.
 
 Use PowerShell with the x86 Visual Studio 2022 tools from the checkout.
@@ -118,10 +128,9 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
   #4963).
 - A modal dialog's PreTranslateMessage isn't asked, for the same reason
   (issue #4967, the line "PreTranslateMessage asked").
-- IsDialogMessage passes on WM_USER+7 and WM_PAINT to the control. Both
-  times the difference is in USER32. Windows 98 turns WM_USER+7 into F7h
-  (BM_SETIMAGE) for a button, and a button there doesn't ask for its color
-  when nothing has to be painted.
+- For IsDialogMessage with WM_USER+7, the button gets F7h (BM_SETIMAGE) on
+  Windows and 407h here. With WM_PAINT, only the button here asks its
+  parent for a color. Both windows are hidden.
 - An EDIT window made with a text sends its parent EN_UPDATE and EN_CHANGE
   on Windows 98 (issue #4969).
 - A hook that the program sets later and that refuses a dialog runs before

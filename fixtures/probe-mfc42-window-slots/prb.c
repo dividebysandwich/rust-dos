@@ -78,7 +78,7 @@ typedef struct {
 
 static DWORD made[64], madevt[64], late[64], latevt[64];
 static DWORD inner[64], innervt[64];
-static int nested, quits, rewrite, move;
+static int nested, quits, rewrite, move, toggle;
 static DWORD ddx[64], ddxvt[64], *ddx_target;
 static char *who(DWORD *o) {
   return o == window ? "window" : o == child ? "child" : o == dlg || o == late ? "dialog" : o == made ? "made" : o == inner ? "inner"
@@ -359,6 +359,10 @@ static BOOL __fastcall OnInitDialog(DWORD *self) {
   if (move)
     SetWindowPos((HWND)self[8], NULL, move == 1 ? 30 : 0, move == 1 ? 30 : 0, 0,
                  0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+  if (toggle) {
+    HWND w = GetWindow((HWND)self[8], GW_OWNER);
+    EnableWindow(w, !IsWindowEnabled(w));
+  }
   note("  dialog OnInitDialog flags=%x", self[10]);
   note("  stock ContinueModal=%x", call(fn(2055), self, 0, 0, 0, 0, 0));
   call(fn(4710), self, 0, 0, 0, 0, 0);
@@ -546,6 +550,60 @@ static void more(DWORD *thread) {
       if (w) DestroyWindow(w);
     }
   move = 0;
+  /* A modeless one whose owner is disabled, before (1) or after (2). */
+  for (i = 0; i < 8; i++) {
+    int before = i & 1, after = i >> 1 & 1;
+    w = CreateWindowA("STATIC", "Owner", WS_POPUP | WS_VISIBLE, i & 4 ? 50 : 0,
+                      0, 300, 200, NULL, NULL, app, NULL);
+    call(fn(6242), owner, 1, p(w), 0, 0, 0);
+    EnableWindow(w, !before);
+    toggle = before != after;
+    note("owner at %d, disabled before %d, after %d", i & 4 ? 50 : 0, before,
+         after);
+    call(fn(2086), late, 2, 101, p(owner), 0, 0);
+    toggle = 0;
+    if (late[8]) {
+      GetWindowRect((HWND)late[8], &rc);
+      note("  ends at %d, %d", rc.left, rc.top);
+    }
+    call(fn(2446), late, 0, 0, 0, 0, 0);
+    DestroyWindow(w);
+  }
+  /* Where a disabled owner puts it: hidden, minimized, too far right. */
+  for (i = 0; i < 4; i++) {
+    w = CreateWindowA("STATIC", "Owner", WS_POPUP | (i == 1 ? 0 : WS_VISIBLE),
+                      i == 3 ? 500 : 50, 0, 300, 200, NULL, NULL, app, NULL);
+    call(fn(6242), owner, 1, p(w), 0, 0, 0);
+    if (i == 2) ShowWindow(w, SW_MINIMIZE);
+    EnableWindow(w, FALSE);
+    note("owner hidden %d, minimized %d, right %d", i == 1, i == 2, i == 3);
+    call(fn(2086), late, 2, 101, p(owner), 0, 0);
+    if (late[8])
+      for (k = 0; k < 4; k++) {
+        /* What the dialog got, then CenterWindow without and with the owner,
+           and without it while the owner is enabled. */
+        if (k) SetWindowPos((HWND)late[8], NULL, 5, 5, 0, 0, SWP_NOSIZE);
+        EnableWindow(w, k == 3);
+        if (k) call(fn(1768), late, 1, k == 2 ? p(owner) : 0, 0, 0, 0);
+        GetWindowRect((HWND)late[8], &rc);
+        note("  %d: %d, %d", k, rc.left, rc.top);
+      }
+    call(fn(2446), late, 0, 0, 0, 0, 0);
+    DestroyWindow(w);
+  }
+  /* m_pParentWnd of a modal one. */
+  for (i = 0; i < 4; i++) {
+    w = CreateWindowA("STATIC", "Owner", WS_POPUP | WS_VISIBLE, i & 1 ? 50 : 0,
+                      0, 300, 200, NULL, NULL, app, NULL);
+    call(fn(6242), owner, 1, p(w), 0, 0, 0);
+    dlg[16] = dlg[17] = i & 2 ? 102 : 101;
+    dlg[21] = p(owner);
+    note("modal, owner at %d, template %d", i & 1 ? 50 : 0, dlg[16]);
+    result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+    DestroyWindow(w);
+  }
+  dlg[16] = dlg[17] = 101;
+  dlg[21] = 0;
   for (i = 109; i < 112; i++) {
     clear(plaindlg, sizeof plaindlg);
     call(fn(324), plaindlg, 2, i, 0, 0, 0);

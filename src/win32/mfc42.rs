@@ -15,7 +15,8 @@ mod windows;
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
 use super::user32::window::{
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_DISABLED, WS_MINIMIZE,
+    WS_VISIBLE,
 };
 use super::{call, msvcrt, process, user32};
 use crate::cpu::Cpu;
@@ -2784,44 +2785,39 @@ fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn center(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
-    let owner = hwnd(cpu, args[0]);
-    let rect = user32::user(cpu).screen_rect(window);
+    let over = hwnd(cpu, args[0]);
+    let args = centered(cpu, window, over);
+    user32::window::set_window_pos(cpu, &args)
+}
+
+/// SetWindowPos's arguments that center a window over another, or without
+/// one over its owner, or the parent of a child.
+fn centered(cpu: &mut Cpu, window: u32, over: u32) -> [u32; 7] {
+    let work = user32::sysparams::work_area(cpu);
+    let user = user32::user(cpu);
+    let rect = user.screen_rect(window);
     // Child placement is relative to the parent client area. Clamp
     // in screen coordinates first, then convert for SetWindowPos.
-    let (work, bounds, left, top) = if user32::user(cpu).is_child_window(window) {
-        let user = user32::user(cpu);
+    let (work, bounds, left, top) = if user.is_child_window(window) {
         let work = user.screen_client(user.parent(window));
-        let bounds = if owner == 0 {
-            work
-        } else {
-            user.screen_client(owner)
-        };
+        let bounds = if over == 0 { work } else { user.screen_client(over) };
         (work, bounds, work.left, work.top)
     } else {
-        let work = user32::sysparams::work_area(cpu);
-        let bounds = if owner == 0 {
-            work
-        } else {
-            user32::user(cpu).screen_rect(owner)
-        };
+        // A hidden or minimized window doesn't count.
+        let owner = user.window(window).map_or(0, |w| w.owner);
+        let over = if over == 0 { owner } else { over };
+        let shown = user
+            .window(over)
+            .is_some_and(|w| w.style & (WS_VISIBLE | WS_MINIMIZE) == WS_VISIBLE);
+        let bounds = if shown { user.screen_rect(over) } else { work };
         (work, bounds, 0, 0)
     };
     let x = bounds.left + (bounds.width() - rect.width()) / 2;
     let y = bounds.top + (bounds.height() - rect.height()) / 2;
     let x = x.min(work.right - rect.width()).max(work.left) - left;
     let y = y.min(work.bottom - rect.height()).max(work.top) - top;
-    user32::window::set_window_pos(
-        cpu,
-        &[
-            window,
-            0,
-            x as u32,
-            y as u32,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-        ],
-    )
+    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+    [window, 0, x as u32, y as u32, 0, 0, flags]
 }
 fn create_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let factory = get(cpu, cpu.ecx().wrapping_add(12));
@@ -3880,33 +3876,32 @@ fn place(t: &mut Task) -> &mut u32 {
     t.vars.last_mut().unwrap()
 }
 
-/// Where a dialog is that MFC may still center: a hidden one without an
-/// owner.
+/// Where a dialog is that MFC may still center: a hidden top-level one.
 fn unplaced(cpu: &mut Cpu, obj: u32) -> Option<[u32; 2]> {
     let window = hwnd(cpu, obj);
     let w = user32::user(cpu).window(window)?;
-    (w.style & (WS_VISIBLE | WS_CHILD) == 0 && w.owner == 0)
+    (w.style & (WS_VISIBLE | WS_CHILD) == 0)
         .then_some([w.rect.left as u32, w.rect.top as u32])
 }
 
-/// Whether the dialog is where it was as WM_INITDIALOG began.
-fn stayed(cpu: &mut Cpu, t: &Task) -> bool {
+/// Whether the end of WM_INITDIALOG may center the dialog: it is where it
+/// was before, and has no owner or a disabled one, as DoModal leaves it.
+fn may_center(cpu: &mut Cpu, t: &Task) -> bool {
     let at = t.vars.len() - 3;
-    unplaced(cpu, t.var(1)).is_some_and(|now| t.vars[at..].starts_with(&now))
+    if !unplaced(cpu, t.var(1)).is_some_and(|now| t.vars[at..].starts_with(&now)) {
+        return false;
+    }
+    let window = hwnd(cpu, t.var(1));
+    let user = user32::user(cpu);
+    let owner = user.window(window).map_or(0, |w| w.owner);
+    user.window(owner).is_none_or(|o| o.style & WS_DISABLED != 0)
 }
 
 fn center_dialog(cpu: &mut Cpu, obj: u32, step: u16) -> Option<Next> {
     let window = hwnd(cpu, obj);
-    let area = user32::sysparams::work_area(cpu);
-    let rect = user32::user(cpu).window(window).map(|w| w.rect)?;
-    let x = area.left + area.width() / 2 - rect.width() / 2;
-    let y = area.top + area.height() / 2 - rect.height() / 2;
-    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-    Some(Next::call(
-        user32::address_of(cpu, "SetWindowPos"),
-        &[window, 0, x as u32, y as u32, 0, 0, flags],
-        step,
-    ))
+    user32::user(cpu).window(window)?;
+    let args = centered(cpu, window, 0);
+    Some(Next::call(user32::address_of(cpu, "SetWindowPos"), &args, step))
 }
 
 fn create(cpu: &mut Cpu, t: &Task) -> Next {
@@ -4239,7 +4234,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if t.var(2) == user32::message::WM_INITDIALOG
                 && *place(t) != 0
                 && windows::asks_auto_center(cpu, obj)
-                && stayed(cpu, t) =>
+                && may_center(cpu, t) =>
         {
             *place(t) = value;
             member(cpu, obj, windows::CHECK_AUTO_CENTER, &[], 2)

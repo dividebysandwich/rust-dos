@@ -25,14 +25,17 @@ with CWnd objects whose maps and overrides write what runs. It extends
   OnDestroy (6453) and by WindowProc (6374) called with a scrolling, key,
   parent-notify, color, measure, delete, compare or draw message is the
   thread's innermost one, whichever object got it and whatever arguments
-  the call has. Outside a message it is one of zeros. WM_SETFOCUS,
-  WM_SYSCOMMAND and WM_USER+60 go to the window with the call's arguments.
+  the call has. Outside a message it is one of zeros. So do WM_DESTROY,
+  and in a dialog WM_SETFONT and WM_INITDIALOG. WM_SETFOCUS,
+  WM_SYSCOMMAND, WM_USER+60, and a CWnd's WM_SETFONT and WM_INITDIALOG go
+  to the window with the call's arguments.
 - **A control that is offered** something in such a call is the one that
   the call's arguments name, and it gets the thread's message too. The
   method called decides whether there is a pointer for a result: the key,
-  color and compare messages have one. WM_COMMAND also offers the control
-  the thread's message, but the window's own procedure then gets the
-  call's WM_COMMAND.
+  color and compare messages have one. WM_NOTIFY, by WindowProc or by
+  OnNotify (4837), does the same with a pointer. WM_COMMAND also offers
+  the control the thread's message, but the window's own procedure then
+  gets the call's WM_COMMAND.
 - **An object that is only attached (1651)** passes messages to
   DefWindowProc. The window's class procedure doesn't see them.
 - **WM_MEASUREITEM** finds the control by MEASUREITEMSTRUCT's CtlID,
