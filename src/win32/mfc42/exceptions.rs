@@ -9,7 +9,7 @@ use super::super::user32::window as win;
 use super::disk::kernel;
 use super::{
     APP_NAME, Cpu, WS_CHILD, address, get, hwnd, index, member, put, resource_text, state,
-    string_bytes, stubs,
+    string_bytes, stubs, thread,
 };
 
 pub(super) const REPORT: u32 = 72;
@@ -242,11 +242,19 @@ pub(super) fn report_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-fn general_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
+pub(super) fn general_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
     if id == 0 {
         return Some(b"There is no description of this error.".to_vec());
     }
-    resource_text(cpu, id)
+    let text = resource_text(cpu, id)?;
+    // On Windows MFC42's own resources have these.
+    let own: &[u8] = match id {
+        thread::HELP_FAILURE => b"The help viewer didn't start.",
+        thread::INTERNAL_FAILURE => b"The program ran into an internal error.",
+        thread::COMMAND_FAILURE => b"The command didn't succeed.",
+        _ => b"",
+    };
+    Some(if text.is_empty() { own.to_vec() } else { text })
 }
 
 // The program's CWinApp can answer in place of the message box.

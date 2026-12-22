@@ -123,7 +123,7 @@ pub const DDL_DRIVES: u32 = 0x4000;
 pub const DDL_EXCLUSIVE: u32 = 0x8000;
 
 const LB_OKAY: i32 = 0;
-const LB_ERR: i32 = -1;
+pub(crate) const LB_ERR: i32 = -1;
 
 const WM_LBTRACKPOINT: u32 = 0x0131;
 const HTHSCROLL: u32 = 6;
@@ -519,6 +519,24 @@ pub(crate) fn item(cpu: &mut Cpu, hwnd: u32, index: i32) -> Option<(Vec<u8>, u32
     let l = list_of(cpu, hwnd)?;
     let i = l.items.get(usize::try_from(index).ok()?)?;
     Some((i.text.clone(), i.data))
+}
+
+/// LB_GETITEMRECT(`index`) of the list `hwnd`.
+pub(crate) fn rect_of(cpu: &mut Cpu, hwnd: u32, index: i32) -> Rect {
+    list_of(cpu, hwnd).map_or_else(Rect::default, |l| l.item_rect(index).1)
+}
+
+/// Repaint the list `hwnd` if the item `index` can be seen.
+pub(crate) fn repaint_item(cpu: &mut Cpu, hwnd: u32, index: i32) {
+    if list_of(cpu, hwnd).is_some_and(|l| l.item_rect(index).0 == 1) {
+        paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
+    }
+}
+
+/// The height of the font of the list `hwnd`.
+pub(crate) fn text_height(cpu: &mut Cpu, hwnd: u32) -> Option<i32> {
+    let font = list_of(cpu, hwnd)?.font;
+    Some(measure(cpu, font).1)
 }
 
 /// LB_FINDSTRING(-1, `s`) of the list `hwnd`, which has strings.
