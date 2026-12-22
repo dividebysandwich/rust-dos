@@ -394,6 +394,10 @@ impl DebugHub {
                     None => None,
                 };
                 self.take_over();
+                if target.is_some() {
+                    // It may be where a handler returns to.
+                    self.resumed.clear();
+                }
                 self.temp_breakpoint = target;
                 self.stop_at_ns = until_ms.map(|ms| ms.saturating_mul(1_000_000));
                 self.start_op(cpu, OpKind::Resume, json!({"until": until, "until_ms": until_ms}));
@@ -535,7 +539,10 @@ impl DebugHub {
                 None => spot_at(cpu, &addr),
             } {
                 Ok(spot) => {
-                    self.breakpoints.insert(spot);
+                    if self.breakpoints.insert(spot) {
+                        // It may be where a handler returns to.
+                        self.resumed.clear();
+                    }
                     if once {
                         self.once.insert(spot);
                     } else {

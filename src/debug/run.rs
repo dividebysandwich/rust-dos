@@ -991,7 +991,12 @@ impl DebugHub {
         // frame to come back to it by. (A handler that leaves its frame
         // some other way costs one stop, if the machine comes to the
         // instruction again with the same stack.)
-        self.resumed.retain(|r| r.ss != here.ss || r.esp >= here.esp);
+        let mask = super::overrides::sp_mask(cpu);
+        self.resumed.retain(|r| {
+            let popped = here.sp.wrapping_sub(r.sp) & mask;
+            r.ended == here.ended
+                && (r.ss != here.ss || r.cr3 != here.cr3 || popped == 0 || popped > mask / 2)
+        });
         false
     }
 
@@ -1028,7 +1033,12 @@ pub(super) struct Resumed {
     cs: u16,
     eip: u32,
     ss: u16,
-    esp: u32,
+    /// ESP, or SP on a 16-bit stack.
+    sp: u32,
+    cr3: u32,
+    /// The programs that had ended: another one can be loaded at the same
+    /// place.
+    ended: u64,
 }
 
 impl Resumed {
@@ -1037,7 +1047,9 @@ impl Resumed {
             cs: cpu.cs(),
             eip: cpu.eip(),
             ss: cpu.ss(),
-            esp: cpu.esp(),
+            sp: cpu.esp() & super::overrides::sp_mask(cpu),
+            cr3: cpu.cr3,
+            ended: cpu.programs.ended,
         }
     }
 }

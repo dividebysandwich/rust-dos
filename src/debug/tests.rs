@@ -1966,7 +1966,7 @@ fn steps_from_a_halt_end_whatever_keeps_it_halted() {
 }
 
 #[test]
-fn a_step_from_a_halt_lets_a_reset_happen() {
+fn a_waiting_reset_can_wake_a_halt() {
     let (mut cpu, mut hub) = machine("halt-reset");
     let dir = crate::test_dir::path("debug-halt-reset");
     std::fs::write(dir.join("HALT.COM"), [0xFA, 0xF4, 0x40]).unwrap();
@@ -2230,6 +2230,113 @@ fn an_override_continued_past_with_an_irq_waiting_stops_once() {
         (0x103, bx + 1),
         "the next pass's stop"
     );
+}
+
+#[test]
+fn an_irq_during_a_stop_with_an_empty_stack_stops_once() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-wrap");
+    // The interrupt's frame goes to the top of the segment.
+    cpu.set_sp(0);
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.sp(), cpu.bx()), (0x103, 0, bx + 1));
+}
+
+#[test]
+fn a_run_from_a_handler_to_where_it_returns_stops_there() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-until");
+    let back = format!("{cs}:0103");
+    let go = |until| Cmd::Resume {
+        until,
+        until_ms: None,
+    };
+    for once in [false, true] {
+        for addr in [back.clone(), format!("{cs}:0110")] {
+            ask(
+                &mut cpu,
+                &mut hub,
+                Cmd::AddBreakpoint { addr, once: false },
+                0,
+            )
+            .unwrap();
+        }
+        stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+        let bx = cpu.bx();
+        assert_eq!(cpu.ip(), 0x103);
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+        assert_eq!(cpu.ip(), 0x110);
+        // Asked for by a run to it, or by a breakpoint set again.
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::RemoveBreakpoint(Some(back.clone())),
+            0,
+        )
+        .unwrap();
+        let until = if once {
+            ask(
+                &mut cpu,
+                &mut hub,
+                Cmd::AddBreakpoint {
+                    addr: back.clone(),
+                    once,
+                },
+                0,
+            )
+            .unwrap();
+            None
+        } else {
+            Some(back.clone())
+        };
+        stopped_by(&mut cpu, &mut hub, go(until), "breakpoint");
+        assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
+    }
+}
+
+#[test]
+fn a_resume_is_forgotten_when_its_program_ends() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-ended");
+    for addr in ["0103", "0110"] {
+        let addr = format!("{cs}:{addr}");
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let sp = cpu.sp();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), hub.resumed.len()), (0x110, 1));
+    // Another program comes to the same place with the same stack.
+    cpu.note_exit(0, false);
+    cpu.set_ip(0x102);
+    cpu.set_sp(sp);
+    let bx = cpu.bx();
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
 }
 
 #[test]

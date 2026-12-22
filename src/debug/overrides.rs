@@ -301,13 +301,14 @@ fn stack32(cpu: &Cpu) -> bool {
     cpu.seg_cache(Seg::SS).attr & ATTR_DB != 0
 }
 
+/// The bits of ESP that the stack's size uses.
+pub(super) fn sp_mask(cpu: &Cpu) -> u32 {
+    if stack32(cpu) { u32::MAX } else { 0xFFFF }
+}
+
 /// The stack pointer the stack's size uses: ESP, or SP.
 fn sp(cpu: &Cpu) -> u32 {
-    if stack32(cpu) {
-        cpu.esp()
-    } else {
-        cpu.esp() & 0xFFFF
-    }
+    cpu.esp() & sp_mask(cpu)
 }
 
 fn set_sp(cpu: &mut Cpu, v: u32) {
@@ -646,7 +647,10 @@ impl DebugHub {
             completed: 0,
             originals: 0,
         };
-        self.overrides.armed.insert(spot, o);
+        if self.overrides.armed.insert(spot, o).is_none() {
+            // It may be where a handler returns to.
+            self.resumed.clear();
+        }
         self.record(cpu, Kind::OverrideSet, fields);
         Reply::Json(self.overrides_json())
     }
