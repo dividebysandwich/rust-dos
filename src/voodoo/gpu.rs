@@ -148,6 +148,8 @@ pub trait GpuLink {
 #[derive(Default)]
 pub struct Gpu {
     pub(super) tracker: Tracker,
+    /// The program's waits for the GPU's 3D (`Voodoo::gpu_wait`).
+    waits: Waits,
     link: Option<Box<dyn GpuLink>>,
     /// Pages read back from the GPU, for `/api/status`.
     read_back: u64,
@@ -167,6 +169,79 @@ pub struct Gpu {
     period: Option<u64>,
     /// Pages only the GPU had were lost, which the log said.
     lost: bool,
+}
+
+/// The program's waits for the GPU to give back rows of the colour
+/// buffers, in the frame it draws (`Voodoo::gpu_wait`), and how long the
+/// buffers stay with software when there are too many of them.
+#[derive(Default)]
+struct Waits {
+    /// The program waited in this frame.
+    waited: bool,
+    /// Something was drawn into the 3D buffers since the last wait.
+    drawn: bool,
+    /// The first byte of the buffer that wait was for.
+    buffer: Option<u32>,
+    /// The reads back of that buffer with nothing drawn in between.
+    reads: u32,
+    /// The rows the program asked for in this frame.
+    rows: u32,
+    /// Frames, this one included, in which a job or a write that reads
+    /// the buffers here (`Voodoo::flush_drawn_here`) counts as a wait.
+    flushed: u32,
+    /// Colour buffers turned hot for the program's waits, and aren't on
+    /// trial since (`cool`).
+    turned: bool,
+    /// Periods they stay hot from here on while the program reads them.
+    left: u32,
+    /// The same from the next time they turn hot.
+    hold: u32,
+}
+
+/// Reads back of a buffer with nothing drawn in between that make it hot
+/// (`Voodoo::gpu_wait`): more than the source and the destination of a
+/// copy.
+const MANY_READS: u32 = 3;
+
+/// The most rows a program reads in a frame that stays with the GPU: two
+/// bands of tiles.
+const FEW_ROWS: u32 = 64;
+
+/// The most periods `Waits::hold` counts.
+const HOLD: u32 = 7;
+
+impl Waits {
+    /// The card shows the next frame.
+    fn frame(&mut self) {
+        self.waited = false;
+        self.drawn = false;
+        self.buffer = None;
+        self.rows = 0;
+        self.flushed = self.flushed.saturating_sub(1);
+    }
+
+    /// Colour buffers turn hot.
+    fn turn_hot(&mut self) {
+        if !std::mem::replace(&mut self.turned, true) {
+            self.left = self.hold;
+            self.hold = (self.hold * 2 + 1).min(HOLD);
+        }
+    }
+
+    /// A period of the hot pages ended. Whether the colour buffers go
+    /// back to the GPU though the program reads them, to see if it still
+    /// waits too often: after one period hot, and each time that it does,
+    /// after about twice as many, up to `HOLD` + 1.
+    fn cool(&mut self) -> bool {
+        if self.left > 0 {
+            self.left -= 1;
+            return false;
+        }
+        if !self.turned {
+            self.hold = 0;
+        }
+        std::mem::take(&mut self.turned)
+    }
 }
 
 /// For `/api/status`: the commands of a Banshee's 2D engine whose bytes
@@ -240,10 +315,10 @@ impl Voodoo {
     /// the software picture isn't wanted (it would read them back every
     /// frame). And on every card, the program didn't read back memory
     /// there lately (it is hot): a program that reads what the 3D draws
-    /// every frame waits less for the software rasterizer than for the
-    /// GPU. Test Drive 4 reads two pixels of the back buffer twice a frame
-    /// to see whether the sun shows, and each read waited 3 to 4 ms for
-    /// the GPU to finish what came before.
+    /// several times a frame waits less for the software rasterizer than
+    /// for the GPU (`gpu_wait`). Test Drive 4 reads two pixels of the back
+    /// buffer twice a frame to see whether the sun shows, and each read
+    /// waited 3 to 4 ms for the GPU to finish what came before.
     ///
     /// The bytes the job draws into (`gpu_job_bytes`) if it is, for
     /// `gpu_left`.
@@ -423,6 +498,7 @@ impl Voodoo {
             }
             self.gpu.borrow_mut().tracker.drawn_in_memory(start, end);
         }
+        self.gpu.borrow_mut().waits.drawn = true;
     }
 
     /// Whether a triangle read alpha planes the renderer doesn't have:
@@ -525,6 +601,7 @@ impl Voodoo {
             self.gpu_mark_drawn(job);
         }
         let mut gpu = self.gpu.borrow_mut();
+        gpu.waits.drawn = true;
         for (start, end) in bytes.into_iter().flatten() {
             gpu.tracker.drawn_in_buffer(start, end);
         }
@@ -671,8 +748,9 @@ impl Voodoo {
 
     /// The same for the rows of the buffers bytes `start..end` of the
     /// memory hold, which the program reads or writes: they are hot from
-    /// then on (`gpu_takes`), and those hot already stay hot (`touch`),
-    /// whether anything there is behind or not.
+    /// then on (`gpu_takes`) if it waits for the GPU too often
+    /// (`gpu_wait`), and those hot already stay hot (`touch`), whether
+    /// anything there is behind or not.
     pub(crate) fn gpu_catch_up_hot(&self, start: u32, end: u32) {
         self.gpu.borrow_mut().tracker.touch(start, end);
         self.gpu_catch_up_rows(Some((start, end)), true);
@@ -690,11 +768,93 @@ impl Voodoo {
         self.gpu_catch_up_rows(range, false);
     }
 
-    /// `gpu_catch_up_in`, the rows read back hot if `hot`.
-    fn gpu_catch_up_rows(&self, range: Option<(u32, u32)>, hot: bool) {
+    /// What the program's read or write of bytes `start..end`, some of
+    /// them behind the renderer's 3D buffers, reads back, and whether that
+    /// is hot from then on, so that software draws the buffer.
+    ///
+    /// One wait in a frame for a few rows of the colour buffers leaves
+    /// them to the GPU, as it costs less than drawing all of the frame a
+    /// second time in software: MechWarrior 4 reads a byte of every second
+    /// frame, to wait for the card. Another wait in the same frame, for
+    /// any of them, with drawing in between, turns the rows hot: Test
+    /// Drive 4 reads two pixels in the middle of the frame and again
+    /// later (`gpu_takes`). A frame ends where the card shows it
+    /// (`gpu_shown`). A windowed program copies its frames to the screen
+    /// and shows none, so the buffer it reads every frame turns hot.
+    ///
+    /// A program that reads more of its frames (`MANY_READS`, `FEW_ROWS`)
+    /// turns the buffer hot at once. MechWarrior 3 reads every row, to
+    /// blend its cockpit in: the emulated CPU would stand still while the
+    /// GPU gets the frame, draws it and sends it back, some 4 ms, where
+    /// the workers draw it beside the CPU. The whole buffer comes back
+    /// then, as each row would be a trip to the GPU otherwise.
+    ///
+    /// What the program reads stays hot, which would leave its frames to
+    /// software for good after two waits in one of them. So the colour
+    /// buffers go back to the GPU on trial (`Waits::cool`). The auxiliary
+    /// buffer turns hot at the first wait and stays so while it is read,
+    /// and the colour buffers the program reads stay hot with it.
+    fn gpu_wait(&self, start: u32, end: u32) -> ((u32, u32), bool) {
+        let asked = (start, end);
+        let Some(key) = self.mirror_layout() else {
+            return (asked, true);
+        };
+        // Where the depth buffer shares bytes with a colour buffer, what
+        // the GPU has could go into the wrong one (#4964): the first wait
+        // hands the drawing to software, for as long as the program reads.
+        if key.aux_overlaps() {
+            return (asked, true);
+        }
+        let gpu = &mut *self.gpu.borrow_mut();
+        let waits = &mut gpu.waits;
+        let rows = key.rows_in(start, end);
+        let one = match rows[..] {
+            [(Some(word), top, bottom)] => key.color_at(word * 2).map(|b| (b, top, bottom)),
+            _ => None,
+        };
+        let Some((buffer, top, bottom)) = one else {
+            // The auxiliary buffer, or more than one.
+            if rows.iter().any(|(dest, ..)| dest.is_some()) {
+                waits.turn_hot();
+            }
+            return (asked, true);
+        };
+        let (at, (first, last)) = (buffer.at, key.bytes(buffer));
+        let more = !waits.drawn && waits.buffer == Some(at);
+        waits.reads = if more { waits.reads + 1 } else { 1 };
+        waits.rows += bottom - top;
+        let many = waits.reads >= MANY_READS || waits.rows > FEW_ROWS;
+        waits.buffer = Some(at);
+        let drawn = std::mem::take(&mut waits.drawn);
+        let again = std::mem::replace(&mut waits.waited, true) && drawn;
+        // Every job that tests depth in hot rows is drawn here, over the
+        // colours of the jobs before it.
+        let depth = gpu.tracker.aux_hot(&key);
+        if many || again || depth || waits.flushed > 0 {
+            waits.turn_hot();
+        }
+        if many {
+            return ((start.min(first), end.max(last)), true);
+        }
+        let hot = again || depth || waits.flushed > 0 || gpu.tracker.hot_in(first, last);
+        (asked, hot)
+    }
+
+    /// `gpu_catch_up_in`, for the program if `program` (`gpu_wait`).
+    fn gpu_catch_up_rows(&self, range: Option<(u32, u32)>, program: bool) {
         if !self.gpu_behind.get() {
             return;
         }
+        let (range, hot) = match range {
+            Some((start, end)) if program => {
+                if !self.gpu.borrow().tracker.buffers_in(start, end) {
+                    return;
+                }
+                let (rows, hot) = self.gpu_wait(start, end);
+                (Some(rows), hot)
+            }
+            _ => (range, false),
+        };
         self.catch_up_workers();
         let forget = || {
             self.gpu_behind.set(false);
@@ -769,6 +929,11 @@ impl Voodoo {
                             }
                         }
                     }
+                } else if program {
+                    // The memory keeps the pixels it had. Drawn here, the
+                    // next frames are right.
+                    gpu.tracker.heat(bytes.0, bytes.1);
+                    gpu.waits.turn_hot();
                 }
             }
         }
@@ -918,7 +1083,9 @@ impl Voodoo {
             self.gpu_rows.get_mut().mark(slot, rows);
         }
         let (start, end) = row_bytes(base, stride, rows);
-        self.gpu.get_mut().tracker.drawn_in_buffer(start, end);
+        let gpu = self.gpu.get_mut();
+        gpu.waits.drawn = true;
+        gpu.tracker.drawn_in_buffer(start, end);
         self.display_dirty = true;
         true
     }
@@ -1046,8 +1213,41 @@ impl Voodoo {
         gpu.frames += 1;
         if gpu.frames >= HOT_FRAMES {
             gpu.frames = 0;
-            gpu.tracker.cool();
+            self.gpu_cool();
         }
+    }
+
+    /// A period of the hot pages ended (`HOT_FRAMES`, `HOT_MS`).
+    fn gpu_cool(&mut self) {
+        let key = self.mirror_layout();
+        let gpu = self.gpu.get_mut();
+        gpu.tracker.cool();
+        let Some(key) = key else {
+            return;
+        };
+        if !gpu.tracker.aux_hot(&key) && gpu.waits.cool() {
+            for b in key.colors() {
+                let (start, end) = key.bytes(b);
+                gpu.tracker.cool_in(start, end);
+            }
+        }
+    }
+
+    /// The card shows the frame drawn so far, at a swap or a page flip:
+    /// the program's waits (`gpu_wait`) are counted from there.
+    pub(crate) fn gpu_shown(&mut self) {
+        self.gpu.get_mut().waits.frame();
+    }
+
+    /// `flush` for a job or a write drawn here at once, which reads or
+    /// draws over what came before it. All of the buffers come back, as
+    /// often as such jobs come between the GPU's, so a program that reads
+    /// its frames as well waits too often (`gpu_wait`).
+    pub(crate) fn flush_drawn_here(&mut self) {
+        if self.gpu_behind.get() {
+            self.gpu.get_mut().waits.flushed = 2;
+        }
+        self.flush();
     }
 
     /// A deterministic run reached `ms` emulated milliseconds: the hot
@@ -1057,7 +1257,7 @@ impl Voodoo {
         let period = ms / HOT_MS;
         let before = gpu.period.replace(period);
         if before.is_some_and(|before| before != period) {
-            gpu.tracker.cool();
+            self.gpu_cool();
         }
     }
 
@@ -1068,6 +1268,7 @@ impl Voodoo {
     pub(crate) fn gpu_loaded(&mut self) {
         let gpu = self.gpu.get_mut();
         gpu.tracker.cool_all();
+        gpu.waits = Waits::default();
         gpu.period = None;
     }
 
@@ -1141,7 +1342,9 @@ impl Voodoo {
 
     /// Bytes `start..end` of the card's memory are about to be read or
     /// written here for the program: read back the pages there that only
-    /// the GPU has, which turn hot, and those hot already stay hot.
+    /// the GPU has, which turn hot, and the rows of the 3D buffers, which
+    /// turn hot if the program waits for them too often (`gpu_wait`).
+    /// Those hot already stay hot.
     #[inline]
     pub(crate) fn gpu_sync(&self, start: u32, end: u32) {
         self.gpu.borrow_mut().tracker.touch(start, end);
@@ -1149,7 +1352,7 @@ impl Voodoo {
     }
 
     /// `gpu_sync` without keeping the hot bytes there hot: what only the
-    /// GPU has is read back and turns hot, and what was hot already cools
+    /// GPU has is read back as there, and what was hot already cools
     /// at the end of the period unless the program reads it. For a 2D
     /// command the GPU may draw once the bytes cool
     /// (`banshee_2d_keeps_hot`), and for the recording taking the
@@ -1163,7 +1366,7 @@ impl Voodoo {
     }
 
     /// The rows of the 3D buffers within bytes `start..end` that are
-    /// behind the renderer, read back hot (`gpu_sync`).
+    /// behind the renderer, read back (`gpu_sync`).
     #[inline]
     fn gpu_sync_buffers(&self, start: u32, end: u32) {
         if self.gpu_behind.get() && self.gpu.borrow().tracker.buffers_in(start, end) {
@@ -1183,8 +1386,8 @@ impl Voodoo {
     /// then has the words as written over what it drew, and the rows
     /// stay newer there: they don't turn hot, and the triangles drawn
     /// into the buffer after stay on the GPU. A read of them still reads
-    /// them back hot, the word just written too. F1 Championship Season
-    /// 2000 writes its dashboard into the back buffer after each frame's
+    /// them back, the word just written too. F1 Championship Season 2000
+    /// writes its dashboard into the back buffer after each frame's
     /// triangles, and read back for that, every triangle of the race was
     /// drawn in software as well (#4512).
     fn gpu_write_ahead(&self, start: u32, end: u32) -> bool {

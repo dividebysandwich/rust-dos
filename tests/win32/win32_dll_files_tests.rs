@@ -53,7 +53,16 @@ fn program(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> Vec<u8> {
-    let mut b = Builder::exe(BASE);
+    program_on(Builder::exe(BASE), imports, data, f)
+}
+
+/// `program`, on an image that has resources already.
+fn program_on(
+    mut b: Builder,
+    imports: &[(&str, &[&'static str])],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
     let lists: Vec<Vec<Imp>> = imports
         .iter()
         .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
@@ -2460,6 +2469,444 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
     assert_eq!(run("mfc42_cstring", None, &[], exe), 63);
 }
 
+/// A program for the calls of fixtures/probe-mfc42-exceptions: MFC42's
+/// handle is in EDI and the passed checks in EBX.
+fn mfc42_program(
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut data = vec![0; 0x800];
+    put(&mut data, 0, b"MFC42.DLL");
+    put(&mut data, 0x10, b"abcdef");
+    put(&mut data, 0x20, b"fd");
+    put(&mut data, 0x30, b"ABSENT.BIN");
+    let imports: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "ExitProcess",
+        "VirtualAlloc",
+        "VirtualFree",
+    ];
+    program(&[("KERNEL32.DLL", imports)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        f(a, l)?;
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// Calls MFC42's `ordinal` on the object at `this`.
+fn mfc42_call(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    ordinal: u32,
+    this: u32,
+    args: &[u32],
+) -> Result<(), IcedError> {
+    a.push(ordinal as i32)?;
+    a.push(edi)?;
+    a.call(l.import("GetProcAddress"))?;
+    for &arg in args.iter().rev() {
+        a.push(arg as i32)?;
+    }
+    a.mov(ecx, this as i32)?;
+    a.call(eax)
+}
+
+#[test]
+fn mfc42_slices_strings_and_checks_addresses() {
+    let exe = mfc42_program(|a, l| {
+        let (text, part) = (l.at(0x100), l.at(0x104));
+        mfc42_call(a, l, 537, text, &[l.at(0x10)])?;
+        mfc42_call(a, l, 5710, text, &[part, 2])?;
+        a.mov(edx, dword_ptr(part))?;
+        a.cmp(dword_ptr(edx), 0x6665)?;
+        check(a, false, 0)?;
+        // A negative start counts as zero.
+        mfc42_call(a, l, 4278, text, &[part, u32::MAX, 3])?;
+        a.mov(edx, dword_ptr(part))?;
+        a.cmp(dword_ptr(edx), 0x63_6261)?;
+        check(a, false, 1)?;
+        // The whole string shares its buffer.
+        mfc42_call(a, l, 4278, text, &[part, 0, 100])?;
+        a.mov(edx, dword_ptr(part))?;
+        a.cmp(dword_ptr(text), edx)?;
+        check(a, false, 2)?;
+        mfc42_call(a, l, 2784, text, &[l.at(0x20)])?;
+        a.cmp(eax, 3)?;
+        check(a, false, 3)?;
+        mfc42_call(a, l, 1187, 0, &[l.at(0), 4, 1])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 4)?;
+        mfc42_call(a, l, 1187, 0, &[0, 0, 0])?;
+        a.test(eax, eax)?;
+        check(a, false, 5)?;
+        let array = l.at(0x110);
+        mfc42_call(a, l, 559, array, &[])?;
+        mfc42_call(a, l, 5862, array, &[3, 77])?;
+        a.cmp(dword_ptr(array + 8), 4)?;
+        check(a, false, 6)?;
+        a.mov(edx, dword_ptr(array + 4))?;
+        a.cmp(dword_ptr(edx + 12), 77)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_slices", None, &[], exe), 255);
+}
+
+/// CFile::Open of an absent file fills the exception, and ReportError
+/// goes to the DoMessageBox of the program's own CWinApp.
+#[test]
+fn mfc42_reports_a_failed_open_through_the_application() {
+    let exe = mfc42_program(|a, l| {
+        let (file, error, app) = (l.at(0x100), l.at(0x120), l.at(0x200));
+        let (table, room) = (l.at(0x300), l.at(0x400));
+        let mut start = a.create_label();
+        a.call(start)?;
+        // DoMessageBox(text, type, help context), in the table's slot 37.
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.add(eax, 40)?;
+        a.ret_1(12)?;
+        a.set_label(&mut start)?;
+        a.pop(dword_ptr(table + 37 * 4))?;
+        mfc42_call(a, l, 354, file, &[])?;
+        a.cmp(dword_ptr(file + 4), -1)?;
+        check(a, false, 0)?;
+        mfc42_call(a, l, 350, error, &[])?;
+        a.cmp(dword_ptr(error + 4), 1)?;
+        check(a, false, 1)?;
+        mfc42_call(a, l, 540, error + 16, &[])?;
+        mfc42_call(a, l, 5186, file, &[l.at(0x30), 0, error])?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
+        a.cmp(dword_ptr(error + 8), 2)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(error + 12), 2)?;
+        check(a, false, 4)?;
+        // The file's message cut to four characters, and its context.
+        mfc42_call(a, l, 3127, error, &[room, 5, room + 16])?;
+        a.cmp(byte_ptr(room + 4), 0)?;
+        check(a, false, 5)?;
+        a.cmp(dword_ptr(room + 16), 0xF1A2)?;
+        check(a, false, 6)?;
+        mfc42_call(a, l, 561, app, &[0])?;
+        a.mov(dword_ptr(app), table as i32)?;
+        mfc42_call(a, l, 5651, error, &[2, 0])?;
+        a.cmp(eax, 42)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_reports", None, &[], exe), 255);
+}
+
+/// CGdiObject::Attach and CDC::Attach on an object that holds a handle
+/// take the new one, and refuse none (fixtures/probe-mfc42-file-table).
+#[test]
+fn mfc42_a_graphics_object_takes_another_handle() {
+    let exe = mfc42_program(|a, l| {
+        let object = l.at(0x100);
+        for (attach, first) in [(1641, 0), (1640, 4)] {
+            for (handle, wanted, bit) in [(0x111, 1, 0), (0x222, 1, 1), (0, 0, 2)] {
+                mfc42_call(a, l, attach, object, &[handle])?;
+                a.cmp(eax, wanted)?;
+                check(a, false, first + bit)?;
+            }
+            a.cmp(dword_ptr(object + 4), 0x222)?;
+            check(a, false, first + 3)?;
+        }
+        Ok(())
+    });
+    assert_eq!(run("mfc42_attach_again", None, &[], exe), 255);
+}
+
+/// A program that made a CFile with new deletes it through its table.
+#[test]
+fn mfc42_deletes_a_file_through_its_table() {
+    let exe = mfc42_program(|a, l| {
+        mfc42_call(a, l, 823, 0, &[16])?;
+        a.add(esp, 4)?;
+        a.mov(esi, eax)?;
+        a.push(354)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        // Open for writing with create, then write and take the length,
+        // in the slots of fixtures/probe-mfc42-file-table.
+        let mut slot = |slot: i32, args: &[u32]| {
+            for &arg in args.iter().rev() {
+                a.push(arg as i32)?;
+            }
+            a.mov(ecx, esi)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.call(dword_ptr(eax + 4 * slot))
+        };
+        slot(10, &[l.at(0x30), 0x1001, 0])?;
+        slot(16, &[l.at(0x10), 6])?;
+        slot(14, &[])?;
+        a.cmp(eax, 6)?;
+        check(a, false, 0)?;
+        a.mov(eax, dword_ptr(esi))?;
+        a.mov(ecx, esi)?;
+        a.push(1)?;
+        a.call(dword_ptr(eax + 4))?;
+        a.cmp(eax, esi)?;
+        check(a, false, 1)
+    });
+    assert_eq!(run("mfc42_delete_file", None, &[], exe), 3);
+}
+
+/// FindOneOf doesn't take the second byte of a double-byte character for
+/// a character (fixtures/probe-mfc42-file-table).
+#[test]
+fn mfc42_find_one_of_skips_second_bytes() {
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0, b"MFC42.DLL");
+    // 81h 5Ch is one character of code page 932.
+    put(&mut data, 0x10, b"\x81\\b\\");
+    put(&mut data, 0x20, b"\\");
+    let exe = program(
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("MSVCRT.DLL", &["_setmbcp"]),
+        ],
+        &data,
+        |a, l| {
+            call(a, l.import("_setmbcp"), &[932])?;
+            a.add(esp, 4)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let text = l.at(0x100);
+            mfc42_call(a, l, 537, text, &[l.at(0x10)])?;
+            mfc42_call(a, l, 2784, text, &[l.at(0x20)])?;
+            a.push(eax)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_find_one_of", None, &[], exe), 3);
+}
+
+/// Each class accessor gives the exported descriptor, whose base is the
+/// class that fixtures/probe-mfc42-classes shows.
+#[test]
+fn mfc42_exports_the_runtime_classes_of_controls_and_gdi_objects() {
+    // The accessor, the descriptor and the base's descriptor.
+    const CLASSES: [(u32, i32, i32); 18] = [
+        (3571, 1792, 1843),
+        (3573, 1794, 1843),
+        (3574, 1795, 1949),
+        (3577, 1797, 1847),
+        (3582, 1802, 1949),
+        (3597, 1816, 1949),
+        (3610, 1829, 1949),
+        (3619, 1838, 1843),
+        (3626, 1843, 1871),
+        (3639, 1847, 1949),
+        (3640, 1848, 1949),
+        (3692, 1900, 1843),
+        (3708, 1916, 1949),
+        (3711, 1919, 1949),
+        (3719, 1927, 1949),
+        (3721, 1929, 1949),
+        (3742, 1949, 1829),
+        (3738, 1946, 1829),
+    ];
+    // The last two rows' base isn't in the list: only their accessor and
+    // descriptor are compared.
+    let exe = mfc42_program(|a, l| {
+        for (i, &(accessor, class, base)) in CLASSES.iter().enumerate() {
+            let mut wrong = a.create_label();
+            mfc42_call(a, l, accessor, 0, &[])?;
+            a.mov(esi, eax)?;
+            a.push(class)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.cmp(eax, esi)?;
+            a.jne(wrong)?;
+            if i < 16 {
+                a.push(base)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.push(eax)?;
+                a.call(dword_ptr(esi + 16))?;
+                a.pop(edx)?;
+                a.cmp(eax, edx)?;
+                a.jne(wrong)?;
+            }
+            a.inc(ebx)?;
+            a.set_label(&mut wrong)?;
+            a.nop()?;
+        }
+        Ok(())
+    });
+    assert_eq!(run("mfc42_classes", None, &[], exe), CLASSES.len() as u8);
+}
+
+/// CCmdTarget's constructor, and the maps that its methods return: only
+/// the interface map has an entry, and each list has its end.
+#[test]
+fn mfc42_command_targets_answer_for_a_class_without_ole() {
+    let exe = mfc42_program(|a, l| {
+        let target = l.at(0x100);
+        mfc42_call(a, l, 290, target, &[])?;
+        a.cmp(dword_ptr(target + 4), 1)?;
+        check(a, false, 0)?;
+        // No IDispatch at 16 yet, and 1 in the field after it.
+        a.cmp(dword_ptr(target + 16), 0)?;
+        check(a, false, 1)?;
+        a.cmp(dword_ptr(target + 20), 1)?;
+        check(a, false, 2)?;
+        // GetInterfaceMap, through the table: IDispatch at 16, then the
+        // end.
+        a.mov(edx, dword_ptr(target))?;
+        a.mov(ecx, target as i32)?;
+        a.call(dword_ptr(edx + 16 * 4))?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        a.cmp(dword_ptr(edx + 4), 16)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(edx + 8), 0)?;
+        check(a, false, 4)?;
+        a.cmp(dword_ptr(edx + 12), -1)?;
+        check(a, false, 5)?;
+        a.mov(edx, dword_ptr(edx))?;
+        a.cmp(dword_ptr(edx), 0x20400)?;
+        check(a, false, 6)?;
+        // GetDispatchMap: only the end, whose seventh word is -1.
+        mfc42_call(a, l, 3081, target, &[])?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        a.cmp(dword_ptr(edx + 24), -1)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_targets", None, &[], exe), 255);
+}
+
+/// The tables hold the exported functions, and the last release calls the
+/// object's own destructor, or for a CWnd without a window its
+/// PostNcDestroy, once.
+#[test]
+fn mfc42_last_release_calls_the_class_own_methods() {
+    let exe = mfc42_program(|a, l| {
+        let (target, window, table) = (l.at(0x100), l.at(0x200), l.at(0x300));
+        let dialog = l.at(0x180);
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The destructor adds 10h times the flag, which is 1.
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.shl(eax, 4)?;
+        a.add(ebx, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(dword_ptr(table + 4))?;
+        mfc42_call(a, l, 290, target, &[])?;
+        mfc42_call(a, l, 567, window, &[])?;
+        mfc42_call(a, l, 324, dialog, &[1, 0])?;
+        // GetTypeLib, and CWnd's DestroyWindow, which CDialog has too, and
+        // the slot that answers 1.
+        let slots = [
+            (0, target, 11, 3830),
+            (1, window, 24, 2446),
+            (2, window, 45, 4465),
+            (5, dialog, 24, 2446),
+        ];
+        for (bit, object, slot, ordinal) in slots {
+            a.push(ordinal)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.mov(edx, dword_ptr(object))?;
+            a.cmp(eax, dword_ptr(edx + slot * 4))?;
+            check(a, false, bit)?;
+        }
+        // GetTypeLib fails, and takes both its arguments off.
+        a.mov(esi, esp)?;
+        mfc42_call(a, l, 3830, target, &[0x409, 0])?;
+        a.sub(esi, esp)?;
+        a.add(eax, esi)?;
+        a.cmp(eax, 0x8002_9C4A_u32 as i32)?;
+        check(a, false, 3)?;
+        a.mov(dword_ptr(target), table as i32)?;
+        mfc42_call(a, l, 4622, target, &[])?;
+        // A stock CWnd's PostNcDestroy does nothing.
+        a.mov(edx, dword_ptr(window))?;
+        a.mov(ecx, window as i32)?;
+        a.call(dword_ptr(edx + 6 * 4))?;
+        a.mov(dword_ptr(window), table as i32)?;
+        let mut after = a.create_label();
+        a.call(after)?;
+        // PostNcDestroy, the table's word 43.
+        a.add(ebx, 0x40)?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(table + 43 * 4))?;
+        mfc42_call(a, l, 4627, window, &[])
+    });
+    assert_eq!(run("mfc42_release", None, &[], exe), 0x7F);
+}
+
+/// CCmdTarget's fields are the same in each class that derives from it:
+/// one reference, 1 at 20 and the module state at 28. The third word of a
+/// dispatch map points at -1 (fixtures/probe-mfc42-classes).
+#[test]
+fn mfc42_constructors_set_the_command_targets_fields() {
+    let exe = mfc42_program(|a, l| {
+        let (target, window) = (l.at(0x100), l.at(0x180));
+        let (dialog, app) = (l.at(0x200), l.at(0x300));
+        mfc42_call(a, l, 290, target, &[])?;
+        mfc42_call(a, l, 567, window, &[])?;
+        mfc42_call(a, l, 324, dialog, &[1, 0])?;
+        mfc42_call(a, l, 561, app, &[0])?;
+        mfc42_call(a, l, 1168, 0, &[])?;
+        for (bit, object) in [target, window, dialog, app].into_iter().enumerate() {
+            a.mov(ecx, dword_ptr(object + 28))?;
+            a.xor(ecx, eax)?;
+            for field in [4, 20] {
+                a.mov(edx, dword_ptr(object + field))?;
+                a.xor(edx, 1)?;
+                a.or(ecx, edx)?;
+            }
+            a.push(eax)?;
+            a.test(ecx, ecx)?;
+            check(a, false, bit as u32)?;
+            a.pop(eax)?;
+        }
+        mfc42_call(a, l, 3081, target, &[])?;
+        a.mov(edx, dword_ptr(eax + 8))?;
+        a.cmp(dword_ptr(edx), -1)?;
+        check(a, false, 4)
+    });
+    assert_eq!(run("mfc42_fields", None, &[], exe), 31);
+}
+
+/// The last release doesn't touch the object after its destructor, which
+/// here gives the object's memory back: reading it again would fault.
+#[test]
+fn mfc42_last_release_leaves_a_destroyed_object_alone() {
+    let exe = mfc42_program(|a, l| {
+        let table = l.at(0x300);
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The destructor: VirtualFree(this, 0, MEM_RELEASE).
+        a.push(0x8000)?;
+        a.push(0)?;
+        a.push(ecx)?;
+        a.call(l.import("VirtualFree"))?;
+        a.mov(ebx, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(dword_ptr(table + 4))?;
+        call(a, l.import("VirtualAlloc"), &[0, 0x1000, 0x3000, 4])?;
+        a.mov(esi, eax)?;
+        a.mov(dword_ptr(esi), table as i32)?;
+        a.push(4622)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.mov(ecx, esi)?;
+        a.call(eax)
+    });
+    assert_eq!(run("mfc42_last_release", None, &[], exe), 1);
+}
+
 /// As in fixtures/probe-mfc42-container, a null argument restores the
 /// original default manager after the application supplied its own.
 #[test]
@@ -2731,8 +3178,20 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     dialog[14] = 80;
     dialog[16] = 40;
     dll.resource(5, 30102, 0x409, &dialog);
+    // String 48, the first of the sixteen in block 4.
+    let mut strings = vec![3, 0];
+    strings.extend("%d!".bytes().flat_map(|b| [b, 0]));
+    strings.resize(strings.len() + 15 * 2, 0);
+    dll.resource(6, 4, 0x409, &strings);
     let dll = dll.build();
-    let exe = program(
+    // The program has string 49, of the same sixteen
+    // (fixtures/probe-mfc42-file-table).
+    let mut strings = vec![0, 0, 1, 0, b'x', 0];
+    strings.resize(strings.len() + 14 * 2, 0);
+    let mut b = Builder::exe(BASE);
+    b.resource(6, 4, 0x409, &strings);
+    let exe = program_on(
+        b,
         &[
             (
                 "KERNEL32.DLL",
@@ -2832,6 +3291,26 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.cmp(eax, dword_ptr(ebp + 8))?;
                 a.jne(failed)?;
             }
+
+            // CString::Format with an ID finds its text in RES.DLL,
+            // which the program doesn't have.
+            a.push(0)?;
+            a.mov(ebx, esp)?;
+            resolve(a, 540)?;
+            a.mov(ecx, ebx)?;
+            a.call(eax)?;
+            resolve(a, 2817)?;
+            a.push(7)?;
+            a.push(48)?;
+            a.push(ebx)?;
+            a.call(eax)?;
+            a.add(esp, 12)?;
+            a.mov(eax, dword_ptr(ebx))?;
+            a.cmp(dword_ptr(eax - 8), 2)?;
+            a.jne(failed)?;
+            // "7!"
+            a.cmp(word_ptr(eax), 0x2137)?;
+            a.jne(failed)?;
 
             // DoModal must find the template in RES.DLL, even though
             // the registered library's instance is a different DLL.

@@ -1,0 +1,747 @@
+C:\WINDOWS\SYSTEM\MFC42.DLL
+== reflected
+  child reflected wp=701fb lp=1
+child 2b returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 2b returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 2b returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 2c returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 2c returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 2c returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 2d returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 2d returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 2d returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 39 returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 39 returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 39 returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 2f returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 2f returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 2f returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 2e returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 2e returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 2e returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 114 returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 114 returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 114 returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 115 returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 115 returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 115 returns 77=1 res=5
+  child reflected wp=701fb lp=1
+child 210 returns 0=1 res=0
+  child reflected wp=701fb lp=1
+child 210 returns 77=1 res=77
+  child reflected wp=701fb lp=1
+child 210 returns 77=1 res=5
+child 400 returns 0=0 res=5
+child 400 returns 77=0 res=5
+child 400 returns 77=0 res=5
+  child ON_COMMAND_EX id=0
+child 111 returns 0=0 res=5
+  child ON_COMMAND_EX id=0
+child 111 returns 77=1 res=1
+  child ON_COMMAND_EX id=0
+child 111 returns 77=1 res=5
+== from the parent
+chartoitem
+  child OnChildNotify 2f wp=30041 res=1
+  child reflected wp=30041 lp=1
+  child stock=1
+result=0
+chartoitem
+  child OnChildNotify 2f wp=30041 res=1
+  child reflected wp=30041 lp=1
+  child stock=1
+result=77
+vkeytoitem
+  child OnChildNotify 2e wp=30041 res=1
+  child reflected wp=30041 lp=1
+  child stock=1
+result=0
+vkeytoitem
+  child OnChildNotify 2e wp=30041 res=1
+  child reflected wp=30041 lp=1
+  child stock=1
+result=77
+hscroll
+  child OnChildNotify 114 wp=30041 res=0
+  child reflected wp=30041 lp=1
+  child stock=1
+result=0
+hscroll
+  child OnChildNotify 114 wp=30041 res=0
+  child reflected wp=30041 lp=1
+  child stock=1
+result=0
+vscroll
+  child OnChildNotify 115 wp=30041 res=0
+  child reflected wp=30041 lp=1
+  child stock=1
+result=0
+vscroll
+  child OnChildNotify 115 wp=30041 res=0
+  child reflected wp=30041 lp=1
+  child stock=1
+result=0
+no control
+result=0
+parent notify
+  child OnChildNotify 210 wp=1fb0001 res=0
+  child reflected wp=1fb0001 lp=1
+  child stock=1
+result=0
+parent notify
+  child OnChildNotify 210 wp=1fb0002 res=0
+  child reflected wp=1fb0002 lp=1
+  child stock=1
+result=0
+parent notify
+result=0
+parent notify
+  child OnChildNotify 210 wp=1fb0001 res=0
+  child reflected wp=1fb0001 lp=1
+  child stock=1
+result=0
+parent notify
+  child OnChildNotify 210 wp=1fb0002 res=0
+  child reflected wp=1fb0002 lp=1
+  child stock=1
+result=0
+== measure
+wp=507 CtlID=508
+measure
+result=1
+wp=508 CtlID=507
+measure
+  child OnChildNotify 2c wp=1fc res=0
+  child reflected wp=1fc lp=1
+  child stock=1
+result=1
+wp=600 CtlID=600
+measure
+  grandchild OnChildNotify 2c wp=258 res=0
+  grandchild reflected wp=258 lp=1
+  grandchild stock=1
+result=1
+wp=507 CtlID=600
+measure
+  grandchild OnChildNotify 2c wp=1fb res=0
+  grandchild reflected wp=1fb lp=1
+  grandchild stock=1
+result=1
+wp=999 CtlID=507
+measure
+  child OnChildNotify 2c wp=3e7 res=0
+  child reflected wp=3e7 lp=1
+  child stock=1
+result=1
+== menu type
+draw
+result=1
+measure
+result=1
+delete
+  child OnChildNotify 2d wp=1fb res=0
+  child reflected wp=1fb lp=1
+  child stock=1
+result=1
+compare
+  child OnChildNotify 39 wp=1fb res=1
+  child reflected wp=1fb lp=1
+  child stock=1
+result=0
+== keys
+stock 0=0
+stock 1=0
+list 0=1 res=0
+from the parent
+result=-1
+list 1=1 res=0
+from the parent
+result=-1
+outside a message
+  list procedure 0 0 0
+stock 0=5
+  list procedure 0 0 0
+stock 1=5
+other arguments
+  list procedure 2e 30041 c
+  VKeyToItem 65 3 stock=5
+result=5
+other arguments
+  list procedure 2f 30041 c
+  CharToItem 65 3 stock=5
+result=5
+== list box, subclassed
+stock 0=0
+from the parent
+result=-1
+stock 1=0
+from the parent
+result=-1
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after Down=2
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after a=0
+== list box, attached
+stock 0=0
+from the parent
+result=-1
+stock 1=0
+from the parent
+result=-1
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after Down=2
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after a=0
+== direct WindowProc
+other 115
+  inner procedure 0 0 0
+=0
+other 2f
+  inner procedure 0 0 0
+=5
+other 210
+  inner procedure 0 0 0
+=0
+other 43c
+  inner procedure 43c 7 0
+=5
+other 114
+  inner procedure 0 0 0
+=0
+own 115
+  outer procedure 0 0 0
+=0
+own 2f
+  outer procedure 0 0 0
+=5
+own 210
+  outer procedure 0 0 0
+=0
+own 43c
+  outer procedure 43c 7 0
+=5
+own 114
+  outer procedure 0 0 0
+=0
+outer WindowProc 115
+other 115
+  inner procedure 115 3 0
+=0
+other 2f
+  inner procedure 115 3 0
+=5
+other 210
+  inner procedure 115 3 0
+=0
+other 43c
+  inner procedure 43c 7 0
+=5
+other 114
+  inner procedure 115 3 0
+=0
+own 115
+  outer procedure 115 3 0
+=0
+own 2f
+  outer procedure 115 3 0
+=5
+own 210
+  outer procedure 115 3 0
+=0
+own 43c
+  outer procedure 43c 7 0
+=5
+own 114
+  outer procedure 115 3 0
+=0
+outer WindowProc 43d
+other 115
+  inner procedure 43d 4 9
+=0
+other 2f
+  inner procedure 43d 4 9
+=5
+other 210
+  inner procedure 43d 4 9
+=0
+other 43c
+  inner procedure 43c 7 0
+=5
+other 114
+  inner procedure 43d 4 9
+=0
+own 115
+  outer procedure 43d 4 9
+=0
+own 2f
+  outer procedure 43d 4 9
+=5
+own 210
+  outer procedure 43d 4 9
+=0
+own 43c
+  outer procedure 43c 7 0
+=5
+own 114
+  outer procedure 43d 4 9
+=0
+  outer procedure 2 0 0
+  outer procedure 82 0 0
+  outer procedure 2 0 0
+  outer procedure 82 0 0
+== UpdateData
+slot 35 is stock=1
+DoDataExchange=0 last=4242
+stock exchange=1 last=0
+stock exchange=1 last=0
+  exchange save=0 window=1 last=0
+own exchange=1 last=99
+  exchange save=1 window=1 last=0
+own exchange=1 last=99
+  exchange save=0 window=1 last=0
+failed exchange=0 last=4242
+  exchange save=1 window=1 last=0
+failed exchange=0 last=4242
+window is there=1
+== same IDs
+objects 0
+measure
+result=1
+objects 1
+measure
+  twin 0 gets 2c
+result=1
+objects 2
+measure
+  twin 1 gets 2c
+result=1
+objects 3
+measure
+  twin 1 gets 2c
+result=1
+objects 4
+measure
+  twin 2 gets 2c
+result=1
+objects 5
+measure
+  twin 2 gets 2c
+result=1
+objects 6
+measure
+  twin 2 gets 2c
+result=1
+objects 7
+measure
+  twin 2 gets 2c
+result=1
+objects 8
+measure
+result=1
+objects 9
+measure
+  twin 0 gets 2c
+result=1
+objects a
+measure
+  twin 1 gets 2c
+result=1
+objects b
+measure
+  twin 1 gets 2c
+result=1
+objects c
+measure
+  twin 2 gets 2c
+result=1
+objects d
+measure
+  twin 2 gets 2c
+result=1
+objects e
+measure
+  twin 2 gets 2c
+result=1
+objects f
+measure
+  twin 2 gets 2c
+result=1
+in the later sibling
+  twin 4 gets 2c
+result=1
+== declined
+  procedure 210
+control kind 0
+message
+  procedure 114
+result=0
+message
+  procedure 115
+result=0
+message
+  procedure 210
+result=0
+message
+  procedure 2f
+result=5
+message
+  procedure 2e
+result=5
+control kind 1
+message
+  procedure 114
+result=0
+message
+  procedure 115
+result=0
+message
+  procedure 210
+result=0
+message
+  procedure 2f
+result=5
+message
+  procedure 2e
+result=5
+control kind 2
+message
+  procedure 114
+result=0
+message
+  procedure 115
+result=0
+message
+  procedure 210
+result=0
+message
+  procedure 2f
+result=5
+message
+  procedure 2e
+result=5
+other word
+  procedure 210
+result=0
+== continued
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+kind 0: OnCmdMsg=1
+  routing=0
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=1 max=0 parent=0
+kind 1: OnCmdMsg=0
+  routing=0
+  window ON_UPDATE_RANGE id=2bf same=1
+kind 2: OnCmdMsg=0
+  routing=0
+== extended commands
+  window ON_COMMAND_EX id=2bc
+OnCmdMsg=0
+menu
+  window OnCmdMsg id=2bc code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=2bc code=0 extra=0
+  window ON_COMMAND_EX id=2bc
+  window OnCmdMsg=0
+result=0
+control
+  window OnCmdMsg id=2bc code=0 extra=0
+  window ON_COMMAND_EX id=2bc
+  window OnCmdMsg=0
+result=0
+  window ON_COMMAND_EX id=2bc
+OnCmdMsg=5
+menu
+  window OnCmdMsg id=2bc code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=2bc code=0 extra=0
+  window ON_COMMAND_EX id=2bc
+  window OnCmdMsg=5
+result=1
+control
+  window OnCmdMsg id=2bc code=0 extra=0
+  window ON_COMMAND_EX id=2bc
+  window OnCmdMsg=5
+result=1
+== updates
+update kind 0
+menu
+  window OnCmdMsg id=2bd code=ffffffff extra=1
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+    after changed=1
+  window OnCmdMsg=1
+result=1
+update kind 1
+menu
+  window OnCmdMsg id=2bd code=ffffffff extra=1
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+    after changed=1
+  window OnCmdMsg=1
+result=1
+update kind 2
+menu
+  window OnCmdMsg id=2bd code=ffffffff extra=1
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+    after changed=1
+  window OnCmdMsg=1
+  window OnCmdMsg id=2bd code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+update kind 3
+menu
+  window OnCmdMsg id=2bd code=ffffffff extra=1
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+    after changed=1
+  window OnCmdMsg=1
+  window OnCmdMsg id=2bd code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+update kind 4
+menu
+  window OnCmdMsg id=2bd code=ffffffff extra=1
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+  window OnCmdMsg=0
+  window OnCmdMsg id=2bd code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+update kind 5
+menu
+  window OnCmdMsg id=2bd code=ffffffff extra=1
+  window ON_UPDATE id=2bd index=0 menu=0,0 other=0
+    changed=0 routing=0 max=0 parent=0
+  window OnCmdMsg=1
+  window OnCmdMsg id=2bd code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+control
+  window OnCmdMsg id=2bd code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+range
+  window OnCmdMsg id=2be code=ffffffff extra=1
+  window ON_UPDATE_RANGE id=2be same=1
+  window OnCmdMsg=1
+  window OnCmdMsg id=2be code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+range
+  window OnCmdMsg id=2bf code=ffffffff extra=1
+  window ON_UPDATE_RANGE id=2bf same=1
+  window OnCmdMsg=1
+  window OnCmdMsg id=2bf code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+override
+  window OnCmdMsg id=2c0 code=ffffffff extra=1
+  window OnCmdMsg id=2c0 code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+override
+  window OnCmdMsg id=2c0 code=ffffffff extra=1
+result=1
+override
+  window OnCmdMsg id=2c0 code=ffffffff extra=1
+  window OnCmdMsg id=2c0 code=0 extra=0
+  window ON_COMMAND
+  window OnCmdMsg=1
+result=1
+override
+  window OnCmdMsg id=2c0 code=ffffffff extra=1
+result=1
+unknown
+  window OnCmdMsg id=2c1 code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=2c1 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+== exchange
+CDialog's slot 35 is stock=1
+  dialog OnInitDialog
+  dialog OnCmdMsg id=7 code=400 extra=0
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=7 code=300 extra=0
+  dialog EN_CHANGE
+  dialog OnCmdMsg=1
+  dialog DoDataExchange save=0 last=0
+  own notification
+result=1
+  own menu
+  dialog OnCmdMsg id=9 code=ffffffff extra=1
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  other window
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  window DoDataExchange save=0 last=0
+  own notification
+result=1
+  own menu
+  window OnCmdMsg id=9 code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  other window
+result=1
+  outer
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  window exchanged
+  own after
+result=1
+  other after
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  dialog exchanged
+  set after
+  dialog OnCmdMsg id=7 code=400 extra=0
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=7 code=300 extra=0
+  dialog EN_CHANGE
+  dialog OnCmdMsg=1
+  dialog DoDataExchange save=1 last=0
+  own notification
+result=1
+  own menu
+  dialog OnCmdMsg id=9 code=ffffffff extra=1
+  dialog OnCmdMsg=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  other window
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  window DoDataExchange save=0 last=0
+  own notification
+result=1
+  own menu
+  window OnCmdMsg id=9 code=ffffffff extra=1
+  window OnCmdMsg=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  other window
+result=1
+  outer
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  dialog OnCmdMsg id=9 code=0 extra=0
+  dialog OnCmdMsg=0
+result=0
+  window exchanged
+  own after
+result=1
+  other after
+  child OnChildNotify 111 wp=9 res=0
+  child stock=0
+  window OnCmdMsg id=9 code=0 extra=0
+  window OnCmdMsg=0
+result=0
+  dialog exchanged
+DoModal=1
+== owners
+create=1
+no owner
+  late OnCmdMsg id=8001 code=ffffffff extra=1
+  application OnCmdMsg id=8001 code=ffffffff extra=1
+  application OnCmdMsg=0
+  late OnCmdMsg=0
+  late OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg=0
+  late OnCmdMsg=0
+result=0
+create=1
+plain owner
+  late OnCmdMsg id=8001 code=ffffffff extra=1
+  application OnCmdMsg id=8001 code=ffffffff extra=1
+  application OnCmdMsg=0
+  late OnCmdMsg=0
+  late OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg=0
+  late OnCmdMsg=0
+result=0
+create=1
+object owner
+  late OnCmdMsg id=8001 code=ffffffff extra=1
+  window OnCmdMsg id=8001 code=ffffffff extra=1
+  window OnCmdMsg=0
+  application OnCmdMsg id=8001 code=ffffffff extra=1
+  application OnCmdMsg=0
+  late OnCmdMsg=0
+  late OnCmdMsg id=8001 code=0 extra=0
+  window OnCmdMsg id=8001 code=0 extra=0
+  window OnCmdMsg=0
+  application OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg=0
+  late OnCmdMsg=0
+result=0
+== thread
+  application OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg=0
+OnCmdMsg=0
+resume=1
+worker
+  thread OnCmdMsg id=8001 code=0 extra=0
+  thread OnCmdMsg=0
+OnCmdMsg=0
+CreateThread
+  application OnCmdMsg id=8001 code=0 extra=0
+  application OnCmdMsg=0
+OnCmdMsg=0
+done

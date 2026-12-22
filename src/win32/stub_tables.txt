@@ -7104,6 +7104,109 @@ CGdiObject_Detach
 CDC_SelectPalette
 CButton_OnChildNotify
 CWnd_OnChildNotify
+CWnd_OnCommand
+CWnd_OnCtlColor
+CDialog_OnCtlColor
+CWnd_OnMeasureItem
+CComboBox_OnChildNotify
+CWnd_PostNcDestroy
+CWnd_ModifyStyle
+CWnd_IsWindowEnabled
+CWnd_GetWindowTextBuffer
+CComboBox_GetLBText
+CComboBox_dtor
+CEdit_dtor
+CSpinButtonCtrl_dtor
+CStatic_dtor
+CPen_ctor
+CDC_SelectBrush
+CDC_SelectStockObject
+DeletePen
+CWnd_OnCompareItem
+CWnd_OnDeleteItem
+CWinApp_GetMessageMap
+CWinApp_OnAppExit
+CWnd_OnChildMessage
+CTestCmdUI_Enable
+CTestCmdUI_Ignore
+CListBox_VKeyToItem
+CListBox_CharToItem
+CWnd_UpdateData
+CListBox_OnChildNotify
+CDragListBox_OnChildNotify
+CHeaderCtrl_OnChildNotify
+CListCtrl_OnChildNotify
+CStatusBarCtrl_OnChildNotify
+CTabCtrl_OnChildNotify
+CComboBox_DrawItem
+CComboBox_MeasureItem
+CComboBox_CompareItem
+CComboBox_DeleteItem
+CListBox_DrawItem
+CListBox_MeasureItem
+CListBox_CompareItem
+CListBox_DeleteItem
+CButton_DrawItem
+CHeaderCtrl_DrawItem
+CListCtrl_DrawItem
+CStatusBarCtrl_DrawItem
+CTabCtrl_DrawItem
+CString_Right
+CString_MidCount
+CString_FindOneOf
+CString_FormatResource
+CUIntArray_SetAtGrow
+AfxIsValidAddress
+CException_ctor
+ExceptionClass
+FileExceptionClass
+ArchiveExceptionClass
+ObjectSerialize
+ObjectAssertValid
+CException_GetErrorMessage
+CFileException_GetErrorMessage
+CArchiveException_GetErrorMessage
+CException_ReportError
+CFileException_OsErrorToException
+AfxMessageBox
+CWinApp_DoMessageBox
+CFile_default_ctor
+CFile_Open
+CFont_CreatePointFont
+DeleteCFile
+ButtonClass
+BitmapClass
+CheckListBoxClass
+ComboBoxClass
+EditClass
+FontClass
+ListBoxClass
+ListCtrlClass
+PaletteClass
+RichEditCtrlClass
+ScrollBarClass
+SpinButtonCtrlClass
+StaticClass
+CCmdTarget_ctor
+CCmdTarget_GetCommandMap
+CCmdTarget_GetConnectionHook
+CCmdTarget_GetConnectionMap
+CCmdTarget_GetDispatchIID
+CCmdTarget_GetDispatchMap
+CCmdTarget_GetEventSinkMap
+CCmdTarget_GetExtraConnectionPoints
+CCmdTarget_GetInterfaceHook
+CCmdTarget_GetInterfaceMap
+CCmdTarget_GetTypeInfoCount
+CCmdTarget_GetTypeLib
+CCmdTarget_GetTypeLibCache
+CCmdTarget_IsInvokeAllowed
+CCmdTarget_OnCreateAggregates
+CCmdTarget_OnFinalRelease
+CWnd_OnFinalRelease
+CWnd_OnAmbientProperty
+CWnd_SetOccDialogInfo
+CDialog_SetOccDialogInfo
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
@@ -8895,3 +8998,23 @@ CDynLinkLibrary_class 40
 DynLinkData 128
 CUIntArray_class 40
 CBrush_class 40
+CWinApp_messageMap 56
+CException_class 40
+CFileException_class 40
+CArchiveException_class 48
+ExceptionTables 84
+CFileTable 92
+CBitmap_class 40
+CCheckListBox_class 40
+CComboBox_class 40
+CEdit_class 40
+CFont_class 40
+CListBox_class 40
+CListCtrl_class 40
+CPalette_class 40
+CRichEditCtrl_class 40
+CScrollBar_class 40
+CSpinButtonCtrl_class 40
+CStatic_class 40
+TargetMaps 172
+CCmdTargetTable 88

@@ -26,7 +26,8 @@
 //! has. The 3D buffers are apart from that copy, and a Voodoo Graphics'
 //! or Voodoo2's renderer keeps no copy, so its pages stay dirty.
 //!
-//! Memory read back for the program is hot for a while (`cool`): the
+//! Memory read back for the program is hot for a while (`cool`), but for
+//! a few rows of a 3D buffer it reads once a frame (`gpu_wait`): the
 //! program reads or writes it, and a 2D operation there is cheaper on the
 //! CPU than drawn on the GPU and read back again. It stays hot while the
 //! program goes on reading it (`touch`), and cools once a period goes by
@@ -376,6 +377,13 @@ impl Tracker {
         self.hot.any_in(start, end)
     }
 
+    /// Whether rows of the auxiliary buffer of `key` are hot.
+    pub fn aux_hot(&self, key: &super::mirror::LayoutKey) -> bool {
+        let (start, end) = key.aux.span(key.height);
+        let to = |at: u64| at.min(u32::MAX as u64) as u32;
+        key.aux.is_some() && self.hot_in(to(start), to(end))
+    }
+
     /// Whether anything was read back since the last `cool`.
     pub fn any_hot(&self) -> bool {
         !self.hot.is_empty()
@@ -406,6 +414,18 @@ impl Tracker {
             self.revoke(a, b);
         }
         self.hot = std::mem::take(&mut self.read);
+    }
+
+    /// Bytes `start..end` cool, though the program read them in the period
+    /// that ended (`cool`).
+    pub fn cool_in(&mut self, start: u32, end: u32) {
+        self.hot.take(start, end);
+    }
+
+    /// Bytes `start..end` turn hot.
+    pub fn heat(&mut self, start: u32, end: u32) {
+        self.hot.add(start, end);
+        self.revoke(start, end);
     }
 
     /// What a program's own reads and writes of the page with byte `at`

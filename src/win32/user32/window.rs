@@ -3929,7 +3929,10 @@ pub fn map_window_points(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetWindowTextA(hwnd, buffer, size): a window of this process's text
 /// through WM_GETTEXT, another's from where USER keeps it.
 pub fn get_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (hwnd, buffer, size) = (args[0], args[1], args[2]);
+    // Windows 98 SE keeps the size's low word. A size of 0 still ends a
+    // live window's text in a NUL, and still sends the message. See
+    // fixtures/probe-mfc42-members.
+    let (hwnd, buffer, size) = (args[0], args[1], args[2] & 0xffff);
     // Sent to another thread's window, the function runs again when the
     // reply comes, with the text in the buffer. It only takes the reply.
     if super::message::waiting_for_reply(cpu) {
@@ -3941,10 +3944,14 @@ pub fn get_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(0);
     };
-    if size as i32 <= 0 || buffer == 0 {
+    if buffer == 0 {
         return Some(0);
     }
     if w.pid != current_pid(cpu) {
+        cpu.bus.guest_write_8(buffer, 0);
+        if size == 0 {
+            return Some(0);
+        }
         let text = w.text.clone();
         return Some(super::copy_out(cpu, buffer, size, &text));
     }

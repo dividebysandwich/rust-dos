@@ -1,0 +1,22 @@
+C:\MFC42.DLL
+load 1600=1 [APP 1600] length=8 last=0
+  constructor [APP 1600] last=0
+load 1601=1 [ONE 1601] length=8 last=0
+  constructor [ONE 1601] last=0
+load 1616=1 [ONE 1616] length=8 last=0
+  constructor [ONE 1616] last=0
+load 1632=1 [TWO 1632] length=8 last=0
+  constructor [TWO 1632] last=0
+load 1648=1 [ONE 1648] length=8 last=0
+  constructor [ONE 1648] last=0
+load 1664=1 [SYS 1664] length=8 last=0
+  constructor [SYS 1664] last=0
+load 1680=0 [] length=0 last=0
+  constructor [] last=0
+load 1696=1 [TWO 1696] length=8 last=0
+  constructor [TWO 1696] last=0
+load 1697=1 [ONE 1697] length=8 last=0
+  constructor [ONE 1697] last=0
+load 0=0 [] length=0 last=0
+  constructor [] last=4242
+done
