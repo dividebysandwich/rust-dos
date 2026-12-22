@@ -7082,6 +7082,29 @@ CHeaderCtrl_DrawItem
 CListCtrl_DrawItem
 CStatusBarCtrl_DrawItem
 CTabCtrl_DrawItem
+CString_Right
+CString_MidCount
+CString_FindOneOf
+CString_FormatResource
+CUIntArray_SetAtGrow
+AfxIsValidAddress
+CException_ctor
+ExceptionClass
+FileExceptionClass
+ArchiveExceptionClass
+ObjectSerialize
+ObjectAssertValid
+CException_GetErrorMessage
+CFileException_GetErrorMessage
+CArchiveException_GetErrorMessage
+CException_ReportError
+CFileException_OsErrorToException
+AfxMessageBox
+CWinApp_DoMessageBox
+CFile_default_ctor
+CFile_Open
+CFont_CreatePointFont
+DeleteCFile
 CWnd_OnWndMsg
 CWnd_DefWindowProc
 CWnd_OnNotify
@@ -8894,3 +8917,8 @@ DynLinkData 128
 CUIntArray_class 40
 CBrush_class 40
 CWinApp_messageMap 56
+CException_class 40
+CFileException_class 40
+CArchiveException_class 48
+ExceptionTables 84
+CFileTable 92
