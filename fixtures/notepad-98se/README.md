@@ -44,6 +44,23 @@ from 1999-01-01 12:00:00.
 - **Limits:** the box's owner isn't a dialog, so DefDlgProc's saving of
   the focus isn't reached.
 
+## Scene: quit
+
+    python fixtures/run.py fixtures/notepad-98se/quit.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=FOLDER
+
+- **What it runs:** `NOTEPAD.EXE` from power-on, empty and untitled. At
+  6 s File, Open brings the Open dialog, which Escape closes at 8 s; at
+  9 s it types `abc`; at 10 s Alt+F4 brings the box that asks whether to
+  save the changes, and `n` at 12 s ends Notepad without saving. Stops
+  at 6, 8, 9, 10, 12 and 14 s.
+- **What it reaches:** the modal loop of a dialog and of a message box,
+  and the program's end after both. `emulator.log` says `NOTEPAD.EXE
+  ended with exit code 0`.
+- **Limits:** no WM_QUIT comes while a box is open
+  (`fixtures/probe-win16-modal-quit` has that).
+
 ## Scene: open-typed
 
     python fixtures/run.py fixtures/notepad-98se/open-typed.plan.json \
