@@ -6906,6 +6906,111 @@ fn a_retained_texture_takes_up_a_palette_when_windows_does() {
     assert_eq!(seen, expected, "{seen:X?}");
 }
 
+/// shade-win98se.txt in fixtures/probe-d3drm-render, "tilted": without the
+/// mapping flag for perspective, the Voodoo3 draws a group's texture
+/// straight across the triangles that are left after the cut at the
+/// viewport's edges. A draw without that cut or with the correction gives
+/// other quarters of the texture at these points.
+#[test]
+fn a_retained_group_without_perspective_is_cut_at_the_viewport() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const TEXTURE: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const IMAGE: u32 = 0x7b0;
+    const COLORS: u32 = 0x800;
+    const PIXELS: u32 = 0x820;
+    const SEEN: u32 = 0xa00;
+    // The probe's square of 12 by 12, turned by 60 degrees and 12 away.
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (right, down) in [(0f32, 0f32), (1., 0.), (1., 1.), (0., 1.)] {
+        let side = 12.0 * right - 6.0;
+        let place = [0.5 * side, 6.0 - 12.0 * down, 12.0 - 0.866_025_4 * side];
+        words.extend(place.map(f32::to_bits));
+        words.extend([0., 0., -1., right, down].map(f32::to_bits));
+        words.push(0);
+    }
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+        }
+        // The quarters are red, green, blue and white.
+        for (i, word) in [2, 2, 1, 1, 8, 0, 4].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(PIXELS)), 0x0201)?;
+        a.mov(dword_ptr(l.at(PIXELS + 4)), 0x0403)?;
+        a.lea(eax, dword_ptr(l.at(PIXELS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 5)?;
+        a.lea(eax, dword_ptr(l.at(COLORS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        let colors = [0u32, 0xff, 0xff00, 0xff_0000, 0xff_ffff];
+        for (i, color) in colors.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COLORS + 4 * i as u32)), color)?;
+        }
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        // The card's device on a target of the size of the probe's.
+        a.mov(dword_ptr(l.at(DESC + 8)), 480)?;
+        a.mov(dword_ptr(l.at(DESC + 12)), 640)?;
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY;
+        a.mov(dword_ptr(l.at(DESC + 0x68)), caps)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+        let args = [Arg::Val(D3D), Arg::Val(DEVICE), Arg::At(WRAPPER)];
+        c.com(a, l, ROOT2, 16, &args)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 640, 480].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        let one = Arg::I(1f32.to_bits());
+        c.com(a, l, ROOT2, 12, &[Arg::I(0), one, one, one, Arg::At(LIGHT)])?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(TEXTURE)])?;
+        c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        for (i, mapping) in [0, 4].into_iter().enumerate() {
+            c.com(a, l, MESH, 18, &[Arg::I(0), Arg::I(mapping)])?;
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            for (k, y) in [170, 310].into_iter().enumerate() {
+                a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+                a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+                a.imul_3(edx, edx, y)?;
+                a.add(ecx, edx)?;
+                a.movzx(eax, word_ptr(ecx + 2 * 390))?;
+                a.mov(dword_ptr(l.at(SEEN + (8 * i + 4 * k) as u32)), eax)?;
+            }
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_flat_mapping", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let card = cpu.bus.voodoo_status().expect("a Voodoo3");
+    assert_ne!(card["triangles"].as_u64(), Some(0));
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0xf800, 0x07e0, 0x07e0, 0xffff], "{seen:X?}");
+}
+
 /// surf-win98se.txt in fixtures/probe-d3drm-surfaces: a texture made from a
 /// surface holds it, shows its new pixels after Changed, and outlives the
 /// program's own reference.

@@ -1032,7 +1032,8 @@ pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         && let Some(texture) = with_texture(cpu, args[0], |t| t.clone())
     {
         let colors = super::render::read_palette(cpu, &texture);
-        // A palette that the program can't read itself changes nothing.
+        // A palette that the program can't read itself changes nothing
+        // here. The logs don't have that case.
         if !cpu.bus.take_access_violation() && cpu.bus.guest_faulted() {
             return None;
         }

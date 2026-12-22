@@ -453,7 +453,7 @@ const PERSPECTIVE: u32 = 4;
 /// the frame's place, without light. The texel of SetDecalOrigin is at that
 /// place. The size counts in the scene, or in pixels without
 /// SetDecalScale. The log can't tell whether pixels are of that size or of
-/// the image's.
+/// the image's, and has no decal on a turned frame.
 fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     if shown.surface == 0 {
         return;

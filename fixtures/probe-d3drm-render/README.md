@@ -96,10 +96,10 @@ Color and texture:
   pixels wide.
 - Texture qualities 1, 3 and 5 filter between pixels when they magnify,
   0, 2 and 4 don't.
-- A texture among a frame's visuals is a rectangle that doesn't turn with
-  the frame, 1 by 1 in the scene or as SetDecalSize says. The pixel of
-  SetDecalOrigin is at the frame's place, the top left one at first.
-  Without SetDecalScale it is smaller than 70 pixels.
+- A texture among a frame's visuals is a rectangle, 1 by 1 in the scene or
+  as SetDecalSize says. The pixel of SetDecalOrigin is at the frame's
+  place, the top left one at first. Without SetDecalScale it reaches less
+  than 70 pixels from that pixel.
 - Frame3's GetTexture gives the texture's third interface.
 
 Shape:
@@ -121,8 +121,8 @@ the palette counts for a later change of the quality, whether textures
 share a palette by their image or by something wider, the steps of a
 light's color between quarters, whether a larger umbra takes the penumbra
 along, and whether a light ends at its range. For a decal they don't tell
-how large it is without SetDecalScale, whether it turns with the camera,
-what light does to it, and which render states it leaves.
+how large it is without SetDecalScale, whether it turns with its frame or
+with the camera, what light does to it, and which render states it leaves.
 
 rust-dos doesn't have Pick, fog, group materials, update callbacks and
 the background image in Clear yet.
