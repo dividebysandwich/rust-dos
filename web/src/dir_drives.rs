@@ -510,6 +510,32 @@ impl Upper {
         changes
     }
 
+    /// What the upper folder holds now, files and folders, as the page
+    /// keeps them, in the order of their keys.
+    pub fn entries(&self) -> Vec<Kept> {
+        let files = self.files.borrow();
+        let folders = self.folders.borrow();
+        let mut all: BTreeMap<&String, Kept> = BTreeMap::new();
+        for (key, file) in files.iter() {
+            let data = file.data.lock().unwrap().clone();
+            let time = millis(*file.modified.lock().unwrap());
+            all.insert(key, Kept { name: file.name.clone(), file: Some((data, time)) });
+        }
+        for (key, name) in folders.iter() {
+            all.insert(key, Kept { name: name.clone(), file: None });
+        }
+        all.into_values().collect()
+    }
+
+    /// The upper folder with `entries` in place of what `old` holds. The
+    /// page has what `old` held when its changes were last taken, so the
+    /// next `changes` gives the differences, for the page to keep.
+    pub fn replacing(old: &Upper, entries: Vec<Kept>) -> Upper {
+        let upper = Upper::restored(entries);
+        *upper.saved.borrow_mut() = old.saved.borrow().clone();
+        upper
+    }
+
     /// Whether `key` is a folder: the root, a folder made, or one that
     /// something is in.
     fn is_folder(&self, key: &str) -> bool {
@@ -794,6 +820,8 @@ pub struct DirDrive {
     /// What the page keeps the drive's changes by: the directory's
     /// address.
     pub scope: String,
+    /// The drive's label.
+    pub label: String,
     pub server: Arc<Server>,
     pub upper: Arc<Upper>,
     pub lower_layer: Layer,
@@ -804,10 +832,17 @@ impl DirDrive {
     /// The layers of `server` and of `upper`.
     #[allow(clippy::arc_with_non_send_sync)]
     pub fn new(scope: &str, server: Server, upper: Upper) -> DirDrive {
-        let server = Arc::new(server);
+        DirDrive::over(scope, Arc::new(server), upper)
+    }
+
+    /// The layers of `server`, which another drive may share, and of
+    /// `upper`.
+    #[allow(clippy::arc_with_non_send_sync)]
+    pub fn over(scope: &str, server: Arc<Server>, upper: Upper) -> DirDrive {
         let upper = Arc::new(upper);
         DirDrive {
             scope: scope.to_string(),
+            label: String::new(),
             lower_layer: hostfs::add_layer(server.clone()),
             upper_layer: hostfs::add_layer(upper.clone()),
             server,
