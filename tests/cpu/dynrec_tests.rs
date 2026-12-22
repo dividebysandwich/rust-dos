@@ -8788,9 +8788,19 @@ fn fistp_of_qwords_into_a_cards_memory_runs_in_translated_code() {
     const DOUBLES: u32 = DATA + 0x4000;
     const CONTROLS: u32 = DATA + 0x4100;
     const TEXT: u32 = 0xB_8000;
-    let doubles = [2.5, -2.5, 0.75, -1e15 - 0.5, 1e19, f64::NAN, -9_223_372_036_854_775_808.0];
+    let doubles = [
+        2.5,
+        -2.5,
+        0.75,
+        -1e15 - 0.5,
+        1e19,
+        f64::NAN,
+        -9_223_372_036_854_775_808.0,
+    ];
     let (mut a, mut b) = twins(|rig| {
-        rig.cpu.bus.configure_voodoo(Some(rust_dos::voodoo::Board::Voodoo3));
+        rig.cpu
+            .bus
+            .configure_voodoo(Some(rust_dos::voodoo::Board::Voodoo3));
         let bus = &mut rig.cpu.bus;
         bus.write_32(BAR0 + LFB_MEMORY_CONFIG as usize, 0x400);
         bus.write_32(BAR0 + VGA_INIT0 as usize, 0x0000_1140);
@@ -8819,9 +8829,9 @@ fn fistp_of_qwords_into_a_cards_memory_runs_in_translated_code() {
                 a.fild(qword_ptr(esi + ecx))?;
                 a.fild(qword_ptr(esi + ecx + 8))?;
                 a.fild(qword_ptr(esi + ecx + 16))?;
-                a.fxch_2(st0, st2)?;
+                a.fxch(st0, st2)?;
                 a.fild(qword_ptr(esi + ecx + 24))?;
-                a.fxch_2(st0, st2)?;
+                a.fxch(st0, st2)?;
                 a.fistp(qword_ptr(edi + ecx + 8))?;
                 a.fistp(qword_ptr(edi + ecx))?;
                 a.fistp(qword_ptr(edi + ecx + 24))?;
@@ -8858,10 +8868,16 @@ fn fistp_of_qwords_into_a_cards_memory_runs_in_translated_code() {
     run_both(&mut a, &mut b);
     let memory = |rig: &Rig, at: u32, len: usize| -> Vec<u32> {
         let at = at as usize;
-        (at..at + len).step_by(4).map(|i| rig.cpu.bus.read_32(i)).collect()
+        (at..at + len)
+            .step_by(4)
+            .map(|i| rig.cpu.bus.read_32(i))
+            .collect()
     };
     let card = memory(&b, BAR1 + 0x1800, 0x8800);
-    assert!(memory(&a, BAR1 + 0x1800, 0x8800) == card, "the card's memory differs");
+    assert!(
+        memory(&a, BAR1 + 0x1800, 0x8800) == card,
+        "the card's memory differs"
+    );
     assert_eq!(card[..0x1000], memory(&b, DATA, 0x4000));
     // To nearest: 2.5 is 2, and 1e19 the integer indefinite.
     let rounded = &card[(0x8000 - 0x1800) / 4..];
