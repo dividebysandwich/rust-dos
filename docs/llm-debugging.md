@@ -339,16 +339,17 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   Builds from before the parameter set the peak back to 0 at every read, and
   their `audio` has no `peak_reset`.
 - **Find what ran the sound device dry with `/api/underruns`.** The queue is
-  looked at once a video frame, and every 10 ms or so of the host's time in
-  a frame that takes longer. `dry_checks` counts the looks that found it
-  empty (`audio.underruns` of `/api/status`), and `events` the stretches of
-  them in a row. A dry check fills the queue up to its target with silence,
-  less the sound that is about to come as emulated time catches up, and
-  leaves 20 ms or more in it, so each check after the first in a stretch
-  means the device played all of that and ran out again: three in a row are
-  three gaps, and one event. A check while the machine is paused or in the
-  settings window counts as neither and ends a stretch. The first check
-  after the start finds the queue empty, so `events` starts at 1.
+  looked at once a video frame, and at `cycles=auto` every 10 ms or so of
+  the host's time in a frame that takes longer. `dry_checks` counts the
+  looks that found it empty (`audio.underruns` of `/api/status`), and
+  `events` the stretches of them in a row. A dry check fills the queue up to
+  its target with silence, less the sound that is about to come as emulated
+  time catches up, and leaves 20 ms or more in it, so each check after the
+  first in a stretch means the device played all of that and ran out again:
+  three in a row are three gaps, and one event. A check while the machine is
+  paused or in the settings window counts as neither and ends a stretch. The
+  first check after the start finds the queue empty, so `events` starts at
+  1.
 
   The other way the sound breaks up is a skip: a frame after a stall brings
   83 ms or more of sound beyond the target, and the oldest of it is dropped.

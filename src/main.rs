@@ -2553,13 +2553,17 @@ fn main() -> Result<ExitCode, String> {
             // in between when it takes the host long. Each stop also ends
             // what the idle skip has proven, so a program found waiting
             // runs on to the batch's end: the host hardly works meanwhile.
+            // At a fixed speed or `max` the batch runs whole.
             // A game's achievements are checked every 1/60 s of emulated
             // time, as in the emulators the sets are made with, fast
             // forwarding or not: the batch runs to each check. The frame
             // still ends at the emulated time it was to end at if the speed
             // drops in it (`Bus::end_work_boost`), as a batch does.
             let checking = achievements.checking();
-            let early = cpu.bus.audio_device.is_some() && !cpu.bus.mixer.fast_forward && !cpu.bus.mixer.unpaced;
+            let early = pacer.at_auto()
+                && cpu.bus.audio_device.is_some()
+                && !cpu.bus.mixer.fast_forward
+                && !cpu.bus.mixer.unpaced;
             let mut speed = cpu.bus.clock.cycles_per_ms();
             let end_ticks = cpu.bus.clock.ticks_at(batch_end);
             let mut batch_end = batch_end;

@@ -1135,6 +1135,11 @@ impl Pacer {
         self.fast_forward
     }
 
+    /// Whether the speed is `Auto`'s to pick.
+    pub fn at_auto(&self) -> bool {
+        matches!(self.speed, CpuSpeed::Auto(_))
+    }
+
     /// Run each frame `chunk` of emulated time from now on, as fast as the
     /// host can, rather than in step with the wall clock (`--unpaced`).
     /// Deterministic mode still ends each frame at an input tick, so the
@@ -1180,10 +1185,10 @@ impl Pacer {
     /// keeps up with the wall clock (`SoundGuard`): at `Auto`, whose speed
     /// is the emulator's to pick, while there is sound to keep going.
     pub fn sound_guard(&self, cpu: &mut crate::cpu::Cpu, now: Instant) -> Option<SoundGuard> {
-        let CpuSpeed::Auto(_) = self.speed else {
+        if !self.at_auto() || self.fast_forward || self.unpaced.is_some() {
             return None;
-        };
-        if self.fast_forward || self.unpaced.is_some() || !cpu.bus.audio_feed.sounding() {
+        }
+        if !cpu.bus.audio_feed.sounding() {
             return None;
         }
         if self.owed >= MOST_OWED {
