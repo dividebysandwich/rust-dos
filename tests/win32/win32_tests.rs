@@ -23139,9 +23139,9 @@ fn check_avi_reads_with(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]],
                 0 => (0, 0),
                 _ => (buffer as i32, size),
             };
-            // A read that gives no sample, such as a frame too large for
-            // the buffer, writes nothing there.
-            let wrote = to != 0 && bytes != 0 && read != 0;
+            // A read that fails, or gives no sample, such as a frame too
+            // large for the buffer, writes nothing there.
+            let wrote = to != 0 && result == 0 && bytes != 0 && read != 0;
             let word = if wrote {
                 ((offset + 1) << 8) | offset
             } else {
