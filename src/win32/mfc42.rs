@@ -3203,10 +3203,14 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     let msg = t.var(2);
     let wp = t.var(3);
     let lp = t.var(4);
-    let mut entry = if map == 0 {
-        0
-    } else {
+    // Keep the original seven task words in place for saved callbacks.
+    // As in button_command, remember the maps already searched.
+    const FIRST_MAP: usize = 7;
+    let search = map != 0 && !t.vars[FIRST_MAP..].contains(&map) && t.vars.len() < FIRST_MAP + 256;
+    let mut entry = if search {
         get(cpu, map.wrapping_add(4))
+    } else {
+        0
     };
     // Each entry contains message, notification code, ID range,
     // signature and method pointer. A zero signature ends the table.
@@ -3239,6 +3243,9 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                     from_handle(cpu, lp, WINDOWS).unwrap_or(0),
                     wp >> 16,
                 ],
+                // WM_NCHITTEST takes a signed CPoint by value and
+                // returns its hit code. See probe-mfc42-inherited.
+                34 => vec![x, y],
                 36 => vec![lp],
                 _ => {
                     super::fatal(
@@ -3250,9 +3257,20 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 }
             };
             cpu.set_ecx(obj);
-            return Next::call(handler, &args, if matches!(sig, 1 | 10) { 2 } else { 3 });
+            let step = if matches!(sig, 1 | 10 | 34) { 2 } else { 3 };
+            return Next::call(handler, &args, step);
         }
         entry = entry.wrapping_add(24);
+    }
+    // A linked MFC map names a getter for the parent. Call it only
+    // after a miss so the derived class wins. WM_COMMAND keeps its
+    // separate routing rules. See fixtures/probe-mfc42-inherited.
+    if search && msg != user32::message::WM_COMMAND && !cpu.bus.guest_faulted() {
+        let base = get(cpu, map);
+        if base != 0 && !cpu.bus.guest_faulted() {
+            t.vars.push(map);
+            return Next::call(base, &[], 1);
+        }
     }
     Next::call(
         user32::address_of(cpu, "CallWindowProcA"),
