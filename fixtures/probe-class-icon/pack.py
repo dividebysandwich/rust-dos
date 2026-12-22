@@ -6,6 +6,7 @@ CopyImage's on white, which only served to find the rules, are left out.
 """
 import sys
 
+sys.stdout.reconfigure(newline="\n")
 seen = {}
 for arg in sys.argv[1:]:
     name, path = arg.split("=", 1)

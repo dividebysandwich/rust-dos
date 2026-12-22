@@ -870,49 +870,54 @@ fn load_from_module_said(
     Some((add_icon(cpu, ic), Loaded::Other))
 }
 
-/// The 16 by 16 icon of the group that `icon` came from, if the group has
-/// that size. Windows 98 SE shows it in the caption of a window whose class
-/// or WM_SETICON gave the big one alone (fixtures/probe-class-icon). It is
-/// loaded once, as a shared icon under a name of its own.
-pub fn small_of(cpu: &mut Cpu, icon: &Icon) -> Option<u32> {
-    let module = icon.module;
-    if module == 0 || icon.cursor || icon.name.is_empty() {
+/// The bits of the image of `size` by `size` in the group that `icon` came
+/// from, and how many bytes they are. None if the group has no such image,
+/// or the icon came from no group.
+fn image_of(cpu: &mut Cpu, icon: &Icon, size: i32) -> Option<(u32, u32)> {
+    if icon.module == 0 || icon.cursor || icon.name.is_empty() {
         return None;
     }
+    let group = RT_GROUP_ICON as u16;
+    let (dir, _) = kernel32::resource_of_type(cpu, icon.module, group, &icon.name).ok()?;
+    let id = best_entry(cpu, dir, true, size, size, 0)?;
+    let (bits, len) = kernel32::resource_data(cpu, icon.module, RT_ICON, id)?.ok()?;
+    let info = bitmap::read_info(cpu, bits, 0, 0)?;
+    ((info.width, info.abs_height()) == (size, 2 * size)).then_some((bits, len))
+}
+
+/// The 16 by 16 icon of the group that `icon` came from, if the group has
+/// that size. Windows 95 and 98 SE show it in the caption of a window whose
+/// class or WM_SETICON gave the big one alone (fixtures/probe-class-icon).
+/// The process loads it once, as a shared icon under a name of its own.
+pub fn small_of(cpu: &mut Cpu, icon: &Icon) -> Option<u32> {
     let key = format!("{}\u{1}16", icon.name);
+    let pid = current_pid(cpu);
     let made = user(cpu).icons.iter().position(|i| {
         i.as_ref()
-            .is_some_and(|i| i.shared && i.module == module && i.name == key)
+            .is_some_and(|i| i.pid == pid && i.module == icon.module && i.name == key)
     });
     if let Some(i) = made {
         return Some(ICON_BASE + STEP * i as u32);
     }
-    let number = icon
-        .name
-        .strip_prefix('#')
-        .and_then(|n| n.parse::<u16>().ok());
-    let group = if let Some(id) = number {
-        kernel32::resource_data(cpu, module, RT_GROUP_ICON, u32::from(id))
-    } else {
-        let at = kernel32::alloc_pages(cpu, icon.name.len() as u32 + 1)?;
-        let text = [icon.name.as_bytes(), &[0]].concat();
-        cpu.bus.guest_write_bytes(at, &text);
-        let found = kernel32::resource_data(cpu, module, RT_GROUP_ICON, at);
-        kernel32::free_pages(cpu, at);
-        found
-    };
-    let (dir, _) = group?.ok()?;
-    let id = best_entry(cpu, dir, true, 16, 16, 0)?;
-    let (bits, size) = kernel32::resource_data(cpu, module, RT_ICON, id)?.ok()?;
-    let info = bitmap::read_info(cpu, bits, 0, 0)?;
-    if (info.width, info.abs_height()) != (16, 32) {
-        return None;
-    }
-    let mut small = from_bits(cpu, bits, size, true)?;
+    let (bits, len) = image_of(cpu, icon, 16)?;
+    let mut small = from_bits(cpu, bits, len, true)?;
     small.shared = true;
-    small.module = module;
+    small.module = icon.module;
     small.name = key;
     Some(add_icon(cpu, small))
+}
+
+/// The 32 by 32 image that `icon` was loaded from, in its own colours: the
+/// icon's bitmap has the display's.
+pub fn original_colors(cpu: &mut Cpu, icon: &Icon) -> Option<Surface> {
+    let (at, _) = image_of(cpu, icon, 32)?;
+    let mut info = bitmap::read_info(cpu, at, 0, 0)?;
+    info.height /= 2;
+    let table = match info.bpp {
+        1..=8 => info.table_len * if info.core { 3 } else { 4 },
+        _ => 0,
+    };
+    bitmap::read_dib(cpu, &info, at + info.header_size + table, 0, 32)
 }
 
 /// A resource name as a shared icon keeps it to be found by: "#123" for

@@ -21,22 +21,39 @@ const EGA: [u32; 16] = [
     0x00FF00, 0xFFFF00, 0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF,
 ];
 
-/// A 16-colour icon image of `size` by `size`, as the probe's `icons.py`
-/// makes it.
-fn image(size: u32, index: fn(u32, u32) -> u32, clear: fn(u32, u32) -> bool) -> Vec<u8> {
+/// The 256 colours of the probe's ramp.
+fn ramp() -> Vec<u32> {
+    let greys = (0..128).map(|i| i * 0x01_0101);
+    let ramps = (0..128).map(|i| (i * 2) << 16 | (255 - i * 2) << 8 | i);
+    greys.chain(ramps).collect()
+}
+
+/// An icon image of `size` by `size` and the colours `palette` (16 or 256),
+/// as the probe's `icons.py` makes it.
+fn image_with(
+    palette: &[u32],
+    size: u32,
+    index: fn(u32, u32) -> u32,
+    clear: fn(u32, u32) -> bool,
+) -> Vec<u8> {
+    let bpp = palette.len().ilog2();
     let mut b = Vec::new();
-    for v in [40, size, 2 * size, 0x4_0001, 0, 0, 0, 0, 0, 0] {
+    for v in [40, size, 2 * size, bpp << 16 | 1, 0, 0, 0, 0, 0, 0] {
         b.extend_from_slice(&v.to_le_bytes());
     }
-    for c in EGA {
+    for c in palette {
         b.extend_from_slice(&c.to_le_bytes());
     }
     let mut mask = Vec::new();
     for y in (0..size).rev() {
         let mut bits = 0u32;
-        for x in (0..size).step_by(2) {
-            let pixel = |x| if clear(x, y) { 0 } else { index(x, y) };
-            b.push((pixel(x) << 4 | pixel(x + 1)) as u8);
+        let pixel = |x| if clear(x, y) { 0 } else { index(x, y) as u8 };
+        for x in (0..size).step_by(8 / bpp as usize) {
+            b.push(if bpp == 8 {
+                pixel(x)
+            } else {
+                pixel(x) << 4 | pixel(x + 1)
+            });
         }
         for x in 0..size {
             bits |= u32::from(clear(x, y)) << (31 - x);
@@ -45,6 +62,11 @@ fn image(size: u32, index: fn(u32, u32) -> u32, clear: fn(u32, u32) -> bool) -> 
     }
     b.extend(mask);
     b
+}
+
+/// A 16-colour icon image.
+fn image(size: u32, index: fn(u32, u32) -> u32, clear: fn(u32, u32) -> bool) -> Vec<u8> {
+    image_with(&EGA, size, index, clear)
 }
 
 fn bit(n: u32, x: u32, y: u32) -> u32 {
@@ -182,6 +204,16 @@ fn program(images: &[(u8, Vec<u8>)]) -> Vec<u8> {
     b.build()
 }
 
+/// `rows` with the bits that a pixel of `bits` has. The drivers of the log
+/// fill the others with 0, and rust-dos's GetPixel repeats the highest.
+fn levels(rows: &[String], bits: u32) -> Vec<String> {
+    let kept = if bits == 16 { 0xF8_FCF8 } else { 0xFF_FFFF };
+    let level = |c| format!("{:06x}", u32::from_str_radix(c, 16).unwrap() & kept);
+    rows.iter()
+        .map(|row| row.split(' ').map(level).collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
 /// The rows the program sees, as the probe's log has them.
 fn seen(name: &str, exe: &[u8], version: WindowsVersion, depth: DesktopDepth) -> Vec<String> {
     let dir = PathBuf::from("target/test_win32_small_icon").join(name);
@@ -245,11 +277,14 @@ fn a_caption_averages_a_class_icon_without_a_small_image() {
     let opaque = |_, _| false;
     let colors = program(&[(32, image(32, pairs, opaque))]);
     let masked = program(&[(32, image(32, solid, holes))]);
+    let greys = |x, y| (x * (y / 2 + 1) + 7 * y) % 256;
+    let ramp = program(&[(32, image_with(&ramp(), 32, greys, opaque))]);
     for (version, bits, depth) in CASES {
-        for (icon, exe) in [(1, &colors), (2, &masked)] {
+        for (icon, exe) in [(1, &colors), (2, &masked), (3, &ramp)] {
             let name = format!("average_{version:?}_{bits}_{icon}");
             let expected = windows(version, bits, icon);
-            assert_eq!(seen(&name, exe, version, depth), expected, "{name}");
+            let got = seen(&name, exe, version, depth);
+            assert_eq!(levels(&got, bits), levels(&expected, bits), "{name}");
         }
     }
 }
@@ -263,6 +298,7 @@ fn a_caption_shows_a_class_icons_own_small_image() {
     for (version, bits, depth) in CASES {
         let name = format!("small_{version:?}_{bits}");
         let expected = windows(version, bits, 5);
-        assert_eq!(seen(&name, &exe, version, depth), expected, "{name}");
+        let got = seen(&name, &exe, version, depth);
+        assert_eq!(levels(&got, bits), levels(&expected, bits), "{name}");
     }
 }

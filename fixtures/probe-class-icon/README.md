@@ -17,7 +17,7 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
 - **A group with a 16 by 16 image** (icon 5): the caption shows that
   image, at all depths.
 - **A group with a 32 by 32 image alone** (icons 1 to 3): each pixel is the
-  average of a 2 by 2 block, rounded down. On Windows 98 SE the first row
+  average of a 2 by 2 block of the image's own colours, rounded down. On Windows 98 SE the first row
   is the average of the block's lower row alone.
   - At 24 and 32 bits that is the pixel.
   - At 16 bits a channel's level is the average's, plus 1 unless the
@@ -29,21 +29,22 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
     mask isn't moved.
 - **The mask**, and a two-colour icon's image (icon 4), are the AND of the
   block's four bits.
-- A Win16 program and WM_SETICON give the same as a Win32 program's class.
+- A Win16 program gives the same as a Win32 one, and WM_SETICON (icons 1,
+  2 and 5) the same as the class.
   After RegisterClass, GCL_HICONSM isn't 0. After WM_SETICON with ICON_BIG,
   WM_GETICON gives no small icon.
 - CopyImage differs from it at each depth (#4574).
 
-rust-dos gives the caption's pixels of icons 1, 2, 4 and 5 at all four
-depths. It averages the icon as the desktop's depth has it, so icon 3, with
-256 colours, can differ by a level at 16 bits and more at 8. GCL_HICONSM
-stays 0.
+At 16 bits rust-dos has 5-6-5 pixels. The ViRGE's driver has 5-5-5, so
+there the levels differ by one at some pixels. GCL_HICONSM stays 0 in
+rust-dos. An icon that came from no resource is averaged from its bitmap,
+which has the desktop's colours.
 
 Not measured: Windows 95 at 24 and 32 bits, a class whose hIconSm is a 32
-by 32 icon, icons of other sizes, and a desktop with a palette that a
-program realized.
+by 32 icon, icons of other sizes or from no resource, groups with several
+16 by 16 images, and a desktop with a palette that a program realized.
 
-The test `win32_small_icon_tests` compares icons 1, 2 and 5 with the
+The test `win32_small_icon_tests` compares icons 1, 2, 3 and 5 with the
 Voodoo3's results of both versions.
 
 ## Running it
