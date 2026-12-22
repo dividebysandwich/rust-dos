@@ -178,7 +178,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show) {
     STARTUPINFO si;
     PROCESS_INFORMATION pi;
     if (one ? depths[k] != one : !depth(depths[k])) continue;
-    for (i = 1; i <= 5; i++) {
+    for (i = 1; i <= 8; i++) {
       caption(inst, i, 0);
       if (i < 3 || i == 5) caption(inst, i, 1);
       copied(inst, i);
@@ -196,7 +196,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show) {
   put();
 #else
   reopen();
-  for (i = 1; i <= 5; i++) caption(inst, i, 0);
+  for (i = 1; i <= 8; i++) caption(inst, i, 0);
 #endif
   _lclose(out);
   return 0;

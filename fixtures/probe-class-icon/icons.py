@@ -1,6 +1,7 @@
 """Write test.rc and its icons.
 
-Four have a 32 by 32 image alone, and the last a 16 by 16 one too."""
+Icons 1 to 4, 6 and 8 have a 32 by 32 image alone, 5 a 16 by 16 one too, and
+7 two of 16 by 16."""
 from pathlib import Path
 from struct import pack
 
@@ -9,7 +10,8 @@ EGA = [0, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080,
        0xff00ff, 0x00ffff, 0xffffff]
 
 
-def image(size, bpp, palette, index, transparent):
+def image(size, bpp, palette, index, transparent, under=0):
+    """A transparent pixel has the colour black, or with `under` its own."""
     head = pack("<IiiHHIIiiII", 40, size, 2 * size, 1, bpp, 0, 0, 0, 0, 0, 0)
     colors = b"".join(pack("<I", c) for c in palette)
     pixels = bytearray()
@@ -19,22 +21,26 @@ def image(size, bpp, palette, index, transparent):
         bits = 0
         for x in range(size):
             clear = transparent(x, y)
-            row = row << bpp | (0 if clear else index(x, y))
+            row = row << bpp | (0 if clear and not under else index(x, y))
             bits = bits << 1 | clear
         pixels += row.to_bytes(size * bpp // 8, "big")
         mask += (bits << 32 - size).to_bytes(4, "big")
     return head + colors + bytes(pixels) + mask
 
 
-def icon(name, bpp, *parts, sizes=(32,)):
-    images = [image(size, bpp, *parts) for size in sizes]
-    count = 0 if bpp == 8 else 1 << bpp
-    at = 6 + 16 * len(sizes)
-    data = pack("<HHH", 0, 1, len(sizes))
-    for size, one in zip(sizes, images):
+def group(name, *images):
+    """An icon file of (size, bits, picture) triples."""
+    at = 6 + 16 * len(images)
+    data = pack("<HHH", 0, 1, len(images))
+    for size, bpp, one in images:
+        count = 0 if bpp == 8 else 1 << bpp
         data += pack("<BBBBHHII", size, size, count, 0, 1, bpp, len(one), at)
         at += len(one)
-    Path(name).write_bytes(data + b"".join(images))
+    Path(name).write_bytes(data + b"".join(one for _, _, one in images))
+
+
+def icon(name, bpp, *parts, sizes=(32,)):
+    group(name, *((size, bpp, image(size, bpp, *parts)) for size in sizes))
 
 
 def bit(n, x, y):
@@ -82,6 +88,23 @@ icon("mono.ico", 1, [0, 0xffffff], lambda x, y: bit(x // 2, x, y),
 icon("sizes.ico", 4, EGA, lambda x, y: (x + 3 * y) % 16,
      lambda x, y: (x + y) % 5 == 0, sizes=(32, 16))
 
+# Blocks of one colour, each third one clear: a shift of the picture shows
+# where a colour falls on a clear pixel, or black on an opaque one.
+icon("blocks.ico", 4, EGA, lambda x, y: (x // 2 * 3 + y // 2) % 16,
+     lambda x, y: (x // 2 + y // 2) % 3 == 0)
+
+# Two 16 by 16 images: 16 colours, all blue, and the 256 colours
+# of the ramp.
+group("depths.ico",
+      *((size, 4, image(size, 4, EGA, lambda x, y: 12, lambda x, y: False))
+        for size in (32, 16)),
+      (16, 8, image(16, 8, RAMP, lambda x, y: x + 16 * y,
+                    lambda x, y: False)))
+
+# Colours under clear pixels, which invert the screen.
+icon("under.ico", 4, EGA, pairs, lambda x, y: y % 4 == 1 or x >= 28, 1)
+
 Path("test.rc").write_text("1 ICON pairs.ico\n2 ICON mask.ico\n"
                            "3 ICON ramp.ico\n4 ICON mono.ico\n"
-                           "5 ICON sizes.ico\n")
+                           "5 ICON sizes.ico\n6 ICON blocks.ico\n"
+                           "7 ICON depths.ico\n8 ICON under.ico\n")

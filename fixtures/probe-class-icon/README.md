@@ -15,11 +15,12 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
 16 and 8 bits. `pack.py` made both from the logs.
 
 - **A group with a 16 by 16 image** (icon 5): the caption shows that
-  image, at all depths.
-- **A group with a 32 by 32 image alone** (icons 1 to 3): each pixel is the
-  average of a 2 by 2 block of the image's own colours, rounded down. On
-  Windows 98 SE the first row is the average of the block's lower row
-  alone.
+  image, at all depths. Of two, one with 16 colours and one with 256 (icon
+  7), it shows the first at 8 bits and the second at 16, 24 and 32.
+- **A group with a 32 by 32 image alone** (icons 1 to 3, 6 and 8): each
+  pixel is the average of a 2 by 2 block of the image's own colours,
+  rounded down. On Windows 98 SE the first row is the average of the
+  block's lower row alone.
   - At 24 and 32 bits that is the pixel.
   - At 16 bits a channel's level is the average's, plus 1 unless the
     level is 0, up to the highest.
@@ -28,6 +29,10 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
     picture is also one pixel too far to the right: the first column has
     the last pixels of the rows below, and is black in the last row. The
     mask isn't moved.
+- **A colour on a transparent pixel** is XORed into the caption's bar: one
+  that lay under the mask (icon 8), and at 8 bits on Windows 98 SE one that
+  moved there with the picture (icon 6). At 8 bits the pixels' values are
+  XORed.
 - **The mask**, and a two-colour icon's image (icon 4), are the AND of the
   block's four bits.
 - A Win16 program gives the same as a Win32 one, and WM_SETICON (icons 1,
@@ -39,14 +44,18 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
 At 16 bits rust-dos has 5-6-5 pixels. The ViRGE's driver has 5-5-5, so
 there the levels differ by one at some pixels. GCL_HICONSM stays 0 in
 rust-dos. An icon that came from no resource is averaged from its bitmap,
-which has the desktop's colours.
+which has the desktop's colours. At 16 bits a colour under the mask (icon 8)
+gives another level in rust-dos, and so do some of icon 7's 256 colours,
+which LoadIcon converts.
 
 Not measured: Windows 95 at 24 and 32 bits, a class whose hIconSm is a 32
-by 32 icon, icons of other sizes or from no resource, groups with several
-16 by 16 images, and a desktop with a palette that a program realized.
+by 32 icon, icons of other sizes or from no resource, icons 6 to 8 on
+Windows 95 and with the ViRGE, and a desktop with a palette that a program
+realized.
 
 The test `win32_small_icon_tests` compares icons 1, 2, 3 and 5 with the
-Voodoo3's results of both versions.
+Voodoo3's results of both versions, and icons 6 and 7 with those of
+Windows 98 SE.
 
 ## Running it
 

@@ -103,7 +103,10 @@ fn program(images: &[(u8, Vec<u8>)]) -> Vec<u8> {
     let mut group = vec![0, 0, 1, 0, images.len() as u8, 0];
     for (id, (size, image)) in (1u16..).zip(images) {
         b.resource(RT_ICON, id, 0x409, image);
-        group.extend_from_slice(&[*size, *size, 16, 0, 1, 0, 4, 0]);
+        // The bits a pixel of the image's own header, and 0 for 256 colours.
+        let bpp = image[14];
+        let count = if bpp == 8 { 0 } else { 16 };
+        group.extend_from_slice(&[*size, *size, count, 0, 1, 0, bpp, 0]);
         group.extend_from_slice(&(image.len() as u32).to_le_bytes());
         group.extend_from_slice(&id.to_le_bytes());
     }
@@ -300,5 +303,45 @@ fn a_caption_shows_a_class_icons_own_small_image() {
         let expected = windows(version, bits, 5);
         let got = seen(&name, &exe, version, depth);
         assert_eq!(levels(&got, bits), levels(&expected, bits), "{name}");
+    }
+}
+
+/// Where Windows 98 SE's picture is one pixel too far to the right, a
+/// colour can fall on a transparent pixel, which it then inverts.
+#[test]
+fn a_shifted_colour_inverts_a_transparent_pixel() {
+    let index = |x, y| (x / 2 * 3 + y / 2) % 16;
+    let clear = |x, y| (x / 2 + y / 2) % 3 == 0;
+    let exe = program(&[(32, image(32, index, clear))]);
+    for (version, bits, depth) in CASES {
+        if version == WindowsVersion::Win95 {
+            continue;
+        }
+        let expected = windows(version, bits, 6);
+        let got = seen(&format!("blocks_{bits}"), &exe, version, depth);
+        assert_eq!(levels(&got, bits), levels(&expected, bits), "{bits} bits");
+    }
+}
+
+/// Of two small images, a 256-colour desktop shows the one with 16 colours.
+#[test]
+fn a_caption_shows_the_small_image_for_the_desktops_depth() {
+    let opaque = |_, _| false;
+    let blue = |_, _| 12;
+    let exe = program(&[
+        (32, image(32, blue, opaque)),
+        (16, image(16, blue, opaque)),
+        (16, image_with(&ramp(), 16, |x, y| x + 16 * y, opaque)),
+    ]);
+    // At 16 bits LoadIcon rounds the 256 colours in another way.
+    for (bits, depth) in [
+        (8, DesktopDepth::Palette),
+        (24, DesktopDepth::TrueColor24),
+        (32, DesktopDepth::TrueColor32),
+    ] {
+        let version = WindowsVersion::Win98Se;
+        let expected = windows(version, bits, 7);
+        let got = seen(&format!("depths_{bits}"), &exe, version, depth);
+        assert_eq!(got, expected, "{bits} bits");
     }
 }
