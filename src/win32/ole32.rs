@@ -1222,19 +1222,26 @@ pub(super) fn uuid_from_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// RPCRT4's UuidEqual(uuid1, uuid2, status): TRUE if the two UUIDs are
-/// the same, with RPC_S_OK at `status`. A NULL pointer is the nil UUID.
+/// the same. A NULL pointer is the nil UUID. As on Windows 98 SE, RPC_S_OK
+/// goes to `status` before the UUIDs are read, so a status inside one of
+/// them counts, and nothing after the first byte that differs is read.
 pub(super) fn uuid_equal(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let mut uuids = [com::GUID_NULL; 2];
-    for (uuid, at) in uuids.iter_mut().zip(args) {
-        if *at != 0 {
-            cpu.bus.guest_read_bytes(*at, &mut uuid.0);
+    cpu.bus.guest_write_32(args[2], RPC_S_OK);
+    let mut equal = true;
+    for i in 0..16 {
+        let [first, second] = [args[0], args[1]].map(|uuid| match uuid {
+            0 => 0,
+            _ => cpu.bus.guest_read_8(uuid.wrapping_add(i)),
+        });
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        if first != second {
+            equal = false;
+            break;
         }
     }
-    cpu.bus.guest_write_32(args[2], RPC_S_OK);
-    if cpu.bus.guest_faulted() {
-        return None;
-    }
-    Some((uuids[0] == uuids[1]) as u32)
+    Some(equal as u32)
 }
 
 fn co_get_current_process(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

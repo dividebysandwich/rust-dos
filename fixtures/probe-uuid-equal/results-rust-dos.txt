@@ -40,9 +40,91 @@ NULL and nil: 1, status 00000000, last error 1234, 0 bytes left
 nil and NULL: 1, status 00000000, last error 1234, 0 bytes left
 NULL and a UUID: 0, status 00000000, last error 1234, 0 bytes left
 a UUID and NULL: 0, status 00000000, last error 1234, 0 bytes left
-equal, NULL status, in a child: exception C0000005
-unreadable first UUID, in a child: exception C0000005
-unreadable second UUID, in a child: exception C0000005
-equal, unwritable status, in a child: exception C0000005
-the same unreadable UUID twice, in a child: exception C0000005
+NULL and a UUID with only byte 0 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 0 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 1 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 1 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 2 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 2 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 3 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 3 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 4 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 4 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 5 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 5 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 6 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 6 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 7 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 7 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 8 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 8 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 9 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 9 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 10 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 10 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 11 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 11 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 12 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 12 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 13 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 13 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 14 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 14 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID with only byte 15 set: 0, status 00000000, last error 1234, 0 bytes left
+a UUID with only byte 15 set and NULL: 0, status 00000000, last error 1234, 0 bytes left
+equal, the status in the first UUID: 0, status 00000000, last error 1234, 0 bytes left
+equal, the status in the second UUID: 0, status 00000000, last error 1234, 0 bytes left
+equal, NULL status: exception C0000005, writing 00000000
+different, NULL status: exception C0000005, writing 00000000
+equal, unwritable status: exception C0000005, writing FFFF0000
+unreadable first UUID: exception C0000005, reading the first UUID + 0, status 00000000
+unreadable second UUID: exception C0000005, reading the second UUID + 0, status 00000000
+the same unreadable UUID twice: exception C0000005, reading the first UUID + 0, status 00000000
+two unreadable UUIDs: exception C0000005, reading the first UUID + 0, status 00000000
+NULL and an unreadable UUID: exception C0000005, reading the second UUID + 0, status 00000000
+an unreadable UUID and NULL: exception C0000005, reading the first UUID + 0, status 00000000
+unreadable first UUID, NULL status: exception C0000005, writing 00000000
+a page with nothing after it: mapped
+1 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 1, status 00000000
+1 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 1, status 00000000
+1 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+1 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+1 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+1 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+4 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 4, status 00000000
+4 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 4, status 00000000
+4 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+4 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+4 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+4 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+6 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 6, status 00000000
+6 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 6, status 00000000
+6 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+6 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+6 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+6 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+8 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 8, status 00000000
+8 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 8, status 00000000
+8 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+8 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+8 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+8 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+9 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 9, status 00000000
+9 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 9, status 00000000
+9 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+9 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+9 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+9 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+12 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 12, status 00000000
+12 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 12, status 00000000
+12 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+12 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+12 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+12 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+15 bytes of the first UUID readable, the same: exception C0000005, reading the first UUID + 15, status 00000000
+15 bytes of the second UUID readable, the same: exception C0000005, reading the second UUID + 15, status 00000000
+15 bytes of the first UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+15 bytes of the second UUID readable, byte 0 differs: 0, status 00000000, last error 1234, 0 bytes left
+15 bytes of the first UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
+15 bytes of the second UUID readable, the last differs: 0, status 00000000, last error 1234, 0 bytes left
 done

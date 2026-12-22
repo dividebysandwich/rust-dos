@@ -1,8 +1,7 @@
 /* UUIDPRB: what RPCRT4's UuidEqual returns, and what it leaves at its
  * status pointer, on the real Windows 98 SE. Writes C:\UUID\UUID.TXT and
- * ends it with "done". The calls that can fault run in child processes,
- * started as "UUIDPRB n", whose exit code is the result or the exception.
- * No C runtime. */
+ * ends it with "done". A handler around each call catches the access
+ * violations. No C runtime. */
 #include <windows.h>
 #include <rpc.h>
 
@@ -15,6 +14,9 @@ void *memset(void *p, int c, size_t n)
     while (n--) *q++ = (char)c;
     return p;
 }
+
+/* An address without memory. */
+#define NOWHERE 0xFFFF0000
 
 static HANDLE out;
 static EQUAL equal;
@@ -30,84 +32,102 @@ static void put(const char *fmt, ...)
     WriteFile(out, line, n, &n, 0);
 }
 
-/* The call, and how many bytes of its arguments it left on the stack. */
-static DWORD popped;
+/* The call, with a handler of its own in front of the process's: how many
+ * bytes of its arguments it left on the stack, or the exception it raised
+ * and the address it touched. */
+static DWORD popped, code, access, address, back_eip, back_esp, back_ebp;
+
+static EXCEPTION_DISPOSITION __cdecl caught(EXCEPTION_RECORD *record, void *frame, CONTEXT *context,
+                                            void *dispatcher)
+{
+    code = record->ExceptionCode;
+    access = record->NumberParameters > 0 ? record->ExceptionInformation[0] : 0xFFFFFFFF;
+    address = record->NumberParameters > 1 ? record->ExceptionInformation[1] : 0xFFFFFFFF;
+    context->Eip = back_eip;
+    context->Esp = back_esp;
+    context->Ebp = back_ebp;
+    return ExceptionContinueExecution;
+}
+
+#pragma warning(disable : 4733)
 static int call(UUID *a, UUID *b, RPC_STATUS *status)
 {
     int result;
-    DWORD before, after;
+    DWORD after, saved_ebx, saved_esi, saved_edi;
     EQUAL f = equal;
+    code = 0;
     __asm {
-        mov before, esp
+        mov saved_ebx, ebx
+        mov saved_esi, esi
+        mov saved_edi, edi
+        push offset caught
+        push dword ptr fs:[0]
+        mov dword ptr fs:[0], esp
+        mov back_esp, esp
+        mov back_ebp, ebp
+        mov back_eip, offset back
         push status
         push b
         push a
         call f
         mov after, esp
-        mov esp, before
         mov result, eax
+    back:
+        mov esp, back_esp
+        pop dword ptr fs:[0]
+        add esp, 4
+        mov ebx, saved_ebx
+        mov esi, saved_esi
+        mov edi, saved_edi
     }
-    popped = before - after;
+    popped = back_esp - after;
     return result;
 }
 
 static UUID one = {0x12345678, 0x9ABC, 0x4DEF, {0x81, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF}};
 
+/* Calls with the status at `status`, and logs what came back. */
+static void test_at(const char *what, UUID *a, UUID *b, RPC_STATUS *status)
+{
+    DWORD *value = (DWORD *)status;
+    int result, last;
+    BOOL readable = status && (DWORD)status != NOWHERE;
+    SetLastError(0x1234);
+    result = call(a, b, status);
+    last = GetLastError();
+    if (code)
+        put("%s: exception %08lX, %s", what, code,
+            access == 0 ? "reading" : access == 1 ? "writing" : "?");
+    else
+        put("%s: %ld", what, result);
+    if (code && a && address - (DWORD)a < 16)
+        put(" the first UUID + %lu", address - (DWORD)a);
+    else if (code && b && address - (DWORD)b < 16)
+        put(" the second UUID + %lu", address - (DWORD)b);
+    else if (code)
+        put(" %08lX", address);
+    if (readable) put(", status %08lX", *value);
+    if (!code) put(", last error %04lX, %lu bytes left", last, popped);
+    put("\r\n");
+}
+
 static void test(const char *what, UUID *a, UUID *b)
 {
     RPC_STATUS status = 0x5A5A5A5A;
-    int result;
-    SetLastError(0x1234);
-    result = call(a, b, &status);
-    put("%s: %ld, status %08lX, last error %04lX, %lu bytes left\r\n", what, result, status,
-        GetLastError(), popped);
+    test_at(what, a, b, &status);
 }
-
-static LONG WINAPI fault(EXCEPTION_POINTERS *ep)
-{
-    ExitProcess(ep->ExceptionRecord->ExceptionCode);
-    return 0;
-}
-
-static void child(int n)
-{
-    RPC_STATUS status = 0x5A5A5A5A;
-    UUID nil;
-    memset(&nil, 0, sizeof nil);
-    SetUnhandledExceptionFilter(fault);
-    switch (n) {
-    case 1: ExitProcess(0x100 + call(&one, &one, 0));
-    case 2: ExitProcess(0x100 + call((UUID *)0xFFFF0000, &one, &status));
-    case 3: ExitProcess(0x100 + call(&one, (UUID *)0xFFFF0000, &status));
-    case 4: ExitProcess(0x100 + call(&one, &one, (RPC_STATUS *)0xFFFF0000));
-    case 5: ExitProcess(0x100 + call((UUID *)0xFFFF0000, (UUID *)0xFFFF0000, &status));
-    }
-    ExitProcess(0xBAD);
-}
-
-static const char *children[] = {
-    0,
-    "equal, NULL status",
-    "unreadable first UUID",
-    "unreadable second UUID",
-    "equal, unwritable status",
-    "the same unreadable UUID twice",
-};
 
 void start(void)
 {
-    char *arg = GetCommandLineA(), cmd[] = "C:\\UUID\\UUIDPRB.EXE 0";
-    int n, i;
+    static const int cuts[] = {1, 4, 6, 8, 9, 12, 15};
+    int i, j;
+    char what[80];
+    BYTE *page;
     UUID a, b, nil;
     OSVERSIONINFOA version;
     HMODULE rpc = LoadLibraryA("RPCRT4.DLL");
 
     equal = (EQUAL)GetProcAddress(rpc, "UuidEqual");
-    n = lstrlenA(arg);
-    while (n && arg[n - 1] == ' ') n--;
-    if (n > 1 && arg[n - 2] == ' ' && arg[n - 1] >= '1' && arg[n - 1] <= '9')
-        child(arg[n - 1] - '0');
-
     CreateDirectoryA("C:\\UUID", 0);
     out = CreateFileA("C:\\UUID\\UUID.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
     version.dwOSVersionInfoSize = sizeof version;
@@ -123,7 +143,6 @@ void start(void)
     test("the same pointer twice", &a, &a);
     test("two equal UUIDs", &a, &b);
     for (i = 0; i < 16; i++) {
-        char what[40];
         wsprintfA(what, "byte %d differs in one bit", i);
         b = one;
         ((BYTE *)&b)[i] ^= 1;
@@ -140,26 +159,51 @@ void start(void)
     test("NULL and a UUID", 0, &a);
     test("a UUID and NULL", &a, 0);
 
-    for (i = 1; i <= 5; i++) {
-        STARTUPINFOA si;
-        PROCESS_INFORMATION pi;
-        DWORD code = 0;
-        memset(&si, 0, sizeof si);
-        si.cb = sizeof si;
-        cmd[sizeof cmd - 2] = (char)('0' + i);
-        if (!CreateProcessA(0, cmd, 0, 0, FALSE, 0, 0, 0, &si, &pi)) {
-            put("%s: CreateProcessA failed, %lu\r\n", children[i], GetLastError());
-            continue;
+    for (i = 0; i < 16; i++) {
+        b = nil;
+        ((BYTE *)&b)[i] = 0x10;
+        wsprintfA(what, "NULL and a UUID with only byte %d set", i);
+        test(what, 0, &b);
+        wsprintfA(what, "a UUID with only byte %d set and NULL", i);
+        test(what, &b, 0);
+    }
+
+    /* The status in one of two equal UUIDs: 0 if it is written first. */
+    b = one;
+    test_at("equal, the status in the first UUID", &a, &b, (RPC_STATUS *)&a.Data1);
+    a = one;
+    test_at("equal, the status in the second UUID", &a, &b, (RPC_STATUS *)&b.Data1);
+    b = one;
+
+    test_at("equal, NULL status", &a, &b, 0);
+    test_at("different, NULL status", &a, &nil, 0);
+    test_at("equal, unwritable status", &a, &b, (RPC_STATUS *)NOWHERE);
+    test("unreadable first UUID", (UUID *)NOWHERE, &a);
+    test("unreadable second UUID", &a, (UUID *)NOWHERE);
+    test("the same unreadable UUID twice", (UUID *)NOWHERE, (UUID *)NOWHERE);
+    test("two unreadable UUIDs", (UUID *)NOWHERE, (UUID *)(NOWHERE + 0x100));
+    test("NULL and an unreadable UUID", 0, (UUID *)NOWHERE);
+    test("an unreadable UUID and NULL", (UUID *)NOWHERE, 0);
+    test_at("unreadable first UUID, NULL status", (UUID *)NOWHERE, &a, 0);
+
+    /* A UUID whose first bytes are the last ones of a committed page. */
+    page = VirtualAlloc(0, 0x2000, MEM_RESERVE, PAGE_READWRITE);
+    page = VirtualAlloc(page, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+    put("a page with nothing after it: %s\r\n", page ? "mapped" : "failed");
+    for (i = 0; page && i < sizeof cuts / sizeof *cuts; i++) {
+        BYTE *cut = page + 0x1000 - cuts[i];
+        for (j = 0; j < 3; j++) {
+            int k;
+            for (k = 0; k < cuts[i]; k++) cut[k] = ((BYTE *)&one)[k];
+            if (j == 1) cut[0] ^= 1;
+            if (j == 2) cut[cuts[i] - 1] ^= 1;
+            wsprintfA(what, "%d bytes of the first UUID readable, %s", cuts[i],
+                j == 0 ? "the same" : j == 1 ? "byte 0 differs" : "the last differs");
+            test(what, (UUID *)cut, &a);
+            wsprintfA(what, "%d bytes of the second UUID readable, %s", cuts[i],
+                j == 0 ? "the same" : j == 1 ? "byte 0 differs" : "the last differs");
+            test(what, &a, (UUID *)cut);
         }
-        if (WaitForSingleObject(pi.hProcess, 60000)) {
-            put("%s: no end\r\n", children[i]);
-            continue;
-        }
-        GetExitCodeProcess(pi.hProcess, &code);
-        if (code == 0x100 || code == 0x101)
-            put("%s, in a child: %lu\r\n", children[i], code - 0x100);
-        else
-            put("%s, in a child: exception %08lX\r\n", children[i], code);
     }
     put("done\r\n");
     CloseHandle(out);
