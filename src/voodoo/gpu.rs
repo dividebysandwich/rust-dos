@@ -792,21 +792,28 @@ impl Voodoo {
     /// What the program reads stays hot, which would leave its frames to
     /// software for good after two waits in one of them. So the colour
     /// buffers go back to the GPU on trial (`Waits::cool`). The auxiliary
-    /// buffer turns hot at the first wait and stays so while it is read.
+    /// buffer turns hot at the first wait and stays so while it is read,
+    /// and the colour buffers the program reads stay hot with it.
     fn gpu_wait(&self, start: u32, end: u32) -> ((u32, u32), bool) {
         let asked = (start, end);
         let Some(key) = self.mirror_layout() else {
             return (asked, true);
         };
-        let [(Some(word), top, bottom)] = key.rows_in(start, end)[..] else {
-            return (asked, true);
+        let gpu = &mut *self.gpu.borrow_mut();
+        let waits = &mut gpu.waits;
+        let rows = key.rows_in(start, end);
+        let one = match rows[..] {
+            [(Some(word), top, bottom)] => key.color_at(word * 2).map(|b| (b, top, bottom)),
+            _ => None,
         };
-        let Some(buffer) = key.color_at(word * 2) else {
+        let Some((buffer, top, bottom)) = one else {
+            // The auxiliary buffer, or more than one.
+            if rows.iter().any(|(dest, ..)| dest.is_some()) {
+                waits.turn_hot();
+            }
             return (asked, true);
         };
         let (at, (first, last)) = (buffer.at, key.own_bytes(buffer));
-        let gpu = &mut *self.gpu.borrow_mut();
-        let waits = &mut gpu.waits;
         let more = !waits.drawn && waits.buffer == Some(at);
         waits.reads = if more { waits.reads + 1 } else { 1 };
         waits.rows += bottom - top;
@@ -814,13 +821,16 @@ impl Voodoo {
         waits.buffer = Some(at);
         let drawn = std::mem::take(&mut waits.drawn);
         let again = std::mem::replace(&mut waits.waited, true) && drawn;
-        if many || again || waits.flushed > 0 {
+        // Every job that tests depth in hot rows is drawn here, over the
+        // colours of the jobs before it.
+        let depth = gpu.tracker.aux_hot(&key);
+        if many || again || depth || waits.flushed > 0 {
             waits.turn_hot();
         }
         if many {
             return ((start.min(first), end.max(last)), true);
         }
-        let hot = again || waits.flushed > 0 || gpu.tracker.hot_in(first, last);
+        let hot = again || depth || waits.flushed > 0 || gpu.tracker.hot_in(first, last);
         (asked, hot)
     }
 
@@ -890,11 +900,8 @@ impl Voodoo {
                 continue;
             };
             let (base, stride, own) = (b.at / 2, b.stride, (b.width as usize).min(width));
-            // The bytes of those rows that are behind, read back by rows,
-            // but for those of a buffer that starts within this one's
-            // rows, below what the program shows of them.
+            // The bytes of those rows that are behind, read back by rows.
             let (start, end) = row_bytes(base, stride, (top, bottom));
-            let end = end.min(key.own_bytes(&b).1);
             for bytes in gpu.tracker.take_buffers(start, end, hot) {
                 let (top, bottom) = rows_of(base, stride, bytes);
                 let bottom = bottom.min(height);
@@ -920,6 +927,7 @@ impl Voodoo {
                     // The memory keeps the pixels it had. Drawn here, the
                     // next frames are right.
                     gpu.tracker.heat(bytes.0, bytes.1);
+                    gpu.waits.turn_hot();
                 }
             }
         }
@@ -1208,9 +1216,10 @@ impl Voodoo {
         let key = self.mirror_layout();
         let gpu = self.gpu.get_mut();
         gpu.tracker.cool();
-        if gpu.waits.cool()
-            && let Some(key) = key
-        {
+        let Some(key) = key else {
+            return;
+        };
+        if !gpu.tracker.aux_hot(&key) && gpu.waits.cool() {
             for b in key.colors() {
                 let (start, end) = key.own_bytes(b);
                 gpu.tracker.cool_in(start, end);

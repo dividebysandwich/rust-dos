@@ -377,6 +377,13 @@ impl Tracker {
         self.hot.any_in(start, end)
     }
 
+    /// Whether rows of the auxiliary buffer of `key` are hot.
+    pub fn aux_hot(&self, key: &super::mirror::LayoutKey) -> bool {
+        let (start, end) = key.aux.span(key.height);
+        let to = |at: u64| at.min(u32::MAX as u64) as u32;
+        key.aux.is_some() && self.hot_in(to(start), to(end))
+    }
+
     /// Whether anything was read back since the last `cool`.
     pub fn any_hot(&self) -> bool {
         !self.hot.is_empty()

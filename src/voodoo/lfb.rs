@@ -261,7 +261,7 @@ impl Voodoo {
             // Right of the row or below the buffer, in other rows' memory,
             // which other workers draw: after them.
             if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32) && self.writes_queue() {
-                self.flush();
+                self.flush_drawn_here();
             }
             let queue = self.writes_queue();
             let mut words = [Word { row: scry as u16, at: 0, value: 0 }; 4];
@@ -405,7 +405,7 @@ impl Voodoo {
         if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32)
             && self.writes_queue()
         {
-            self.flush();
+            self.flush_drawn_here();
         }
         let queue = self.writes_queue();
         let len = self.fbi.ram.len();

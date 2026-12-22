@@ -1061,12 +1061,12 @@ impl Voodoo {
     /// The bytes a command reads and draws into are brought up to date
     /// first, as for a program's read: the drawing queued before is done,
     /// and what only the GPU has there is read back, so that a buffer of
-    /// the 3D engine's blitted from several times a frame is drawn in
-    /// software, as one the program reads that often is. A command
-    /// whose bytes can't be bounded reads back all of the memory without
-    /// it turning hot: the engine reads little of it, and every 3D buffer
-    /// hot would send all the drawing to software for a second. A command
-    /// over hot bytes that the GPU can't draw keeps them hot
+    /// the 3D engine's with more than a few rows blitted from it a frame
+    /// is drawn in software, as one the program reads is (`gpu_wait`). A
+    /// command whose bytes can't be bounded reads back all of the memory
+    /// without it turning hot: the engine reads little of it, and every
+    /// 3D buffer hot would send all the drawing to software for a second.
+    /// A command over hot bytes that the GPU can't draw keeps them hot
     /// (`banshee_2d_keeps_hot`).
     pub(crate) fn banshee_2d_write(&mut self, reg: u32, data: u32) {
         let Some(b) = &self.banshee else { return };

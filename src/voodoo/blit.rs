@@ -375,7 +375,7 @@ impl Voodoo {
         match command & COMMAND {
             SCREEN_TO_SCREEN => self.flush_in(&rows),
             RECT_FILL => self.flush_in(&rows[..1]),
-            _ => self.flush(),
+            _ => self.flush_drawn_here(),
         }
         self.mirror_sync();
         let at = blt_addr;

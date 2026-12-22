@@ -272,7 +272,9 @@ impl LayoutKey {
 
     /// The bytes of `buffer`'s rows, up to where the next buffer starts:
     /// the rows are as many as the desktop has, so those of a window's
-    /// smaller buffer can reach into the auxiliary buffer after it.
+    /// smaller buffer can reach into the auxiliary buffer after it. The
+    /// program may have left that at an old address, within a buffer it
+    /// draws into, so what it asks for can lie past these bytes.
     pub fn own_bytes(&self, buffer: &BufferKey) -> (u32, u32) {
         let (start, end) = row_bytes(buffer.at / 2, buffer.stride, (0, self.height));
         let next = self.buffers().map(|(base, ..)| base * 2);

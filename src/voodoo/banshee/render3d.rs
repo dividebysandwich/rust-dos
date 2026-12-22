@@ -2349,6 +2349,68 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn gpu_reads_past_an_old_depth_buffers_address_get_the_drawing() {
+        // A program that stopped using depth leaves auxBufferAddr where
+        // the buffer was, and draws into a new buffer over it. A read
+        // below that address gets what was drawn there.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2);
+        assert_eq!(v.banshee_linear_load(A + 40 * 1280, 2), 0x1234);
+    }
+
+    #[test]
+    fn gpu_reads_of_a_little_depth_and_colour_leave_the_frames_to_software() {
+        // The depth rows a program reads are hot, and each triangle that
+        // tests depth there is drawn in software, over the colours of the
+        // triangles before it. Its colour buffer turns hot with them, or
+        // each such triangle would wait for the GPU.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        for frame in 0..4 {
+            draw_frame(&mut v, A);
+            v.banshee_linear_load(0x40_0000, 2);
+            v.banshee_linear_load(A, 2);
+            if frame == 1 {
+                log.borrow_mut().clear();
+            }
+        }
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+    }
+
+    #[test]
+    fn gpu_reads_beside_drawing_done_here_leave_the_frames_to_software() {
+        // Triangles whose stipple rotates are drawn at once, over all that
+        // came before them. A program that draws one within each frame and
+        // reads a pixel of the finished one waits twice, so its buffer
+        // turns hot.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        for frame in 0..4 {
+            draw_picture(&mut v, A);
+            let mode = v.reg[FBZ_MODE];
+            reg3d(&mut v, FBZ_MODE, mode | 1 << 2);
+            rectangle(&mut v, (0.0, 0.0, 8.0, 8.0), (200.0, 30.0, 60.0));
+            reg3d(&mut v, FBZ_MODE, mode);
+            rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+            v.banshee_linear_load(A, 2);
+            reg3d(&mut v, LEFT_OVERLAY_BUF, A);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
+            if frame == 1 {
+                log.borrow_mut().clear();
+            }
+        }
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+    }
+
+    #[test]
     fn gpu_reads_of_row_after_row_leave_the_frames_to_software() {
         // MechWarrior 3 reads every row of each finished frame, and would
         // wait for the whole frame: the third row brings back the rest,
