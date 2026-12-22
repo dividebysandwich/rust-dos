@@ -1348,11 +1348,14 @@ card's: the software rasterizer draws none of the triangles, and where
 something reads the card's memory (a game reading the frame buffer or
 blitting from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
 screenshot, the debugger) the rows it reads are read back from OpenGL, at
-the card's resolution and in its 16 bits a pixel. A read waits for the GPU,
-so the triangles into a buffer a game read back in the last second or so are
-drawn in software instead, where the next read waits only for the worker
+the card's resolution and in its 16 bits a pixel. A read waits for the GPU.
+A game that reads each frame once, when it is drawn, stays with OpenGL
+(MechWarrior 3 blends its cockpit into each frame that way). One that reads
+a buffer, draws into it and reads it again before it draws another waits
+several times a frame, so for the next second or so the triangles into that
+buffer are drawn in software instead, where a read waits only for the worker
 threads (on a Banshee or Voodoo3 the rows the 2D engine reads or draws into,
-and those the card shows from outside its 3D buffers, count as read), and a
+and those the card shows from outside its 3D buffers, count as read). A
 triangle that takes its texture from a buffer the 3D drew reads that buffer
 back first, so that it draws with OpenGL's picture at the card's resolution.
 The pixels a game reads differ in small ways from the card's: OpenGL draws a

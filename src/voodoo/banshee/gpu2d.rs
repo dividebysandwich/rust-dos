@@ -476,14 +476,16 @@ pub(crate) mod tests {
     #[test]
     fn a_buffer_read_once_and_filled_every_frame_goes_back_to_the_gpu() {
         // A game that clears its buffers with the 2D engine reads a pixel
-        // of one once: the buffer turns hot, its frames are drawn in
-        // software and its fills on the CPU. The fills, which the GPU
-        // could draw, don't keep it hot: once it cools, the frames and
-        // the fills go back to the GPU.
+        // of one twice in a frame, once: the buffer turns hot, its frames
+        // are drawn in software and its fills on the CPU. The fills, which
+        // the GPU could draw, don't keep it hot: once it cools, the frames
+        // and the fills go back to the GPU.
         use crate::voodoo::gpu::HOT_FRAMES;
         let model = Rc::default();
         let mut v = model_card(&model, false);
         let a = surface(A, 2, false);
+        frame(&mut v, &model, A);
+        v.gpu_sync(A, A + 4);
         frame(&mut v, &model, A);
         v.gpu_sync(A, A + 4);
         for _ in 0..2 * HOT_FRAMES + 1 {
@@ -519,12 +521,15 @@ pub(crate) mod tests {
 
     #[test]
     fn a_depth_clear_for_a_colour_buffer_the_program_reads_stays_in_memory() {
-        // The program reads the colour buffer it draws into, which turns
-        // hot, so its triangles are drawn in software: the depth they
-        // test against is cleared in the memory too, as a fastfill's is
-        // (`gpu_takes`), rather than read back before them every frame.
+        // The program reads the colour buffer it draws into twice a frame,
+        // which turns it hot, so its triangles are drawn in software: the
+        // depth they test against is cleared in the memory too, as a
+        // fastfill's is (`gpu_takes`), rather than read back before them
+        // every frame.
         let model = Rc::default();
         let mut v = model_card(&model, false);
+        frame(&mut v, &model, A);
+        v.gpu_sync(A, A + 4);
         frame(&mut v, &model, A);
         v.gpu_sync(A, A + 4);
         let aux = surface(AUX, 2, false);

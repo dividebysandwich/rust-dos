@@ -1753,9 +1753,10 @@ mod tests {
     #[test]
     fn gpu_reads_of_the_lfb_leave_the_buffer_to_software_until_it_cools() {
         // Test Drive 4 reads two pixels of the back buffer twice a frame
-        // to see whether the sun shows. The rows read turn hot: what is
-        // drawn into that buffer after is drawn in software, and the
-        // next read finds it in the memory without waiting for the GPU.
+        // to see whether the sun shows. At the second wait in a frame
+        // the rows read turn hot: what is drawn into that buffer after is
+        // drawn in software, and the next read finds it in the memory
+        // without waiting for the GPU.
         // The buffer stays with software while the game goes on reading
         // it, though nothing is behind the GPU there to read back: it
         // would otherwise go back to the renderer once a period
@@ -1782,6 +1783,10 @@ mod tests {
             write(v, FASTFILL_CMD, 0);
         };
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
+        v.lfb_read(100 << 9 | 5);
+        let before = gpu_only(&v);
+        fill(&mut v, 0x0000_F800);
+        assert_eq!(gpu_only(&v), before + 1, "on the GPU after one wait");
         v.lfb_read(100 << 9 | 5);
         let before = gpu_only(&v);
         fill(&mut v, 0x00F8_0000);
@@ -1832,6 +1837,8 @@ mod tests {
         };
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
         v.lfb_read(100 << 9 | 5);
+        assert!(on_the_gpu(&mut v), "one wait");
+        v.lfb_read(100 << 9 | 5);
         for _ in 0..5 * crate::voodoo::gpu::HOT_FRAMES {
             v.take_mirror();
         }
@@ -1847,6 +1854,8 @@ mod tests {
         assert!(!on_the_gpu(&mut v), "read again");
         v.after_load();
         assert!(on_the_gpu(&mut v), "loaded");
+        v.lfb_read(100 << 9 | 5);
+        assert!(on_the_gpu(&mut v), "the first wait since the load");
         v.lfb_read(100 << 9 | 5);
         v.gpu_tick(61_510);
         assert!(!on_the_gpu(&mut v), "no period ended");
@@ -1940,6 +1949,11 @@ mod tests {
         // whose rows are hot, so it is drawn in software with it.
         let (mut v, gpu_only) = hot_card();
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
+        v.lfb_read(100 << 9 | 5);
+        write(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);
+        write(&mut v, CLIP_LEFT_RIGHT, 300);
+        write(&mut v, CLIP_LOW_Y_HIGH_Y, 200);
+        write(&mut v, FASTFILL_CMD, 0);
         v.lfb_read(100 << 9 | 5);
         let before = gpu_only(&v);
         write(&mut v, FBZ_MODE, 1 | 1 << 10 | 1 << 14);

@@ -2191,9 +2191,10 @@ pub(crate) mod tests {
     fn gpu_reads_leave_the_3d_to_the_renderer() {
         // With voodoo_readback=gpu the triangles and fastfills are drawn
         // by the renderer alone. A read of the memory through BAR1 reads
-        // back the band of 32 rows it is in, and makes it hot: the next
-        // frame's triangles into that buffer are drawn in software, over
-        // the renderer's pixels, as without the renderer.
+        // back the band of 32 rows it is in. A second one, with drawing
+        // into the same buffer in between, makes it hot: the next frame's
+        // triangles into that buffer are drawn in software, over the
+        // renderer's pixels, as without the renderer.
         let log = Rc::default();
         let mut v = gpu_card(Some(&log));
         draw_frame(&mut v, A);
@@ -2209,12 +2210,15 @@ pub(crate) mod tests {
         // The second band of rows is still the renderer's alone.
         let band = 10 * 2048;
         assert_eq!(v.fbi.ram.get(A as usize / 2 + band), 0);
+        draw_frame(&mut v, A);
+        assert_eq!(gpu_only(&v), 6, "one wait leaves A on the GPU");
+        v.banshee_memory_read(A, &mut pixel);
         // Hot, A is drawn in software with its depth clear, and only
         // the rows of A and the depth buffer come back for it; B goes on
         // on the GPU.
         log.borrow_mut().clear();
         draw_frame(&mut v, A);
-        assert_eq!(gpu_only(&v), 3, "A's frame is drawn in software");
+        assert_eq!(gpu_only(&v), 6, "A's frame is drawn in software");
         assert_eq!(
             reads(&log),
             [
@@ -2230,7 +2234,69 @@ pub(crate) mod tests {
             sw.frame_buffer().get(A as usize / 2)
         );
         draw_frame(&mut v, B);
-        assert_eq!(gpu_only(&v), 6);
+        assert_eq!(gpu_only(&v), 9);
+    }
+
+    #[test]
+    fn gpu_reads_once_a_frame_leave_the_frames_to_the_gpu() {
+        // MechWarrior 3 locks each finished frame and blends its cockpit
+        // into it, and MechWarrior 4 reads a byte of every second one.
+        // Both flip between two buffers. Every triangle was drawn in
+        // software too for that; now each such frame has one trip to the
+        // GPU, and the depth buffer stays there.
+        use super::super::super::gpu::HOT_FRAMES;
+        for every in [1, 2] {
+            let log = Rc::default();
+            let mut v = gpu_card(Some(&log));
+            // B's first frame changes the layout, for which A comes back.
+            draw_frame(&mut v, A);
+            draw_frame(&mut v, B);
+            log.borrow_mut().clear();
+            let before = gpu_only(&v);
+            for frame in 0..4 * HOT_FRAMES {
+                let buffer = [A, B][frame as usize % 2];
+                draw_frame(&mut v, buffer);
+                if frame % every == 0 {
+                    assert_eq!(v.banshee_linear_load(buffer, 2), 0x1234);
+                }
+            }
+            assert_eq!(gpu_only(&v) - before, 3 * 4 * HOT_FRAMES as u64);
+            let back = reads(&log);
+            assert_eq!(back.len(), (4 * HOT_FRAMES / every) as usize);
+            assert!(back.iter().all(|r| r.ends_with(" 0..32")), "{back:?}");
+        }
+    }
+
+    #[test]
+    fn gpu_reads_of_row_after_row_take_one_trip_a_frame() {
+        // A program that reads a finished frame row by row would make a
+        // trip to the GPU for each: the third brings back the whole
+        // buffer, and the next frame has it back at its first read.
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        draw_frame(&mut v, B);
+        for frame in 0..4 {
+            let buffer = [A, B][frame % 2];
+            draw_frame(&mut v, buffer);
+            log.borrow_mut().clear();
+            for y in 10..40 {
+                assert_eq!(v.banshee_linear_load(buffer + y * 1280, 2), 0x1234);
+            }
+            let key = Some(buffer / 2);
+            let whole = vec![format!("read {key:?} 0..64")];
+            let expected = if frame < 2 {
+                vec![
+                    format!("read {key:?} 10..11"),
+                    format!("read {key:?} 11..12"),
+                    format!("read {key:?} 0..10"),
+                    format!("read {key:?} 12..64"),
+                ]
+            } else {
+                whole
+            };
+            assert_eq!(reads(&log), expected, "frame {frame}");
+        }
+        assert_eq!(gpu_only(&v), 18, "all of it on the GPU");
     }
 
     /// The pixels of the recording's `Pixels` commands in `frame`, one by
@@ -2273,14 +2339,17 @@ pub(crate) mod tests {
         assert_eq!(gpu_only(&v), 6, "the next frame is the renderer's");
         assert_eq!(v.describe(Now::default())["gpu_read_backs"], 0);
         // Half a pixel needs the other half from the renderer: its row is
-        // read back first, hot, and so is a read's.
+        // read back first, and so is a read's.
         v.banshee_linear_store(row + 41, 0xAA, 1);
         assert_eq!(reads(&log), [format!("read {dest:?} 10..11")]);
         let pixel = v.banshee_linear_load(A + 20 * 1280, 2);
         assert_eq!(pixel, 0x1234);
         assert_eq!(reads(&log).len(), 2);
         draw_frame(&mut v, A);
-        assert_eq!(gpu_only(&v), 6, "hot, the frame is drawn in software");
+        assert_eq!(gpu_only(&v), 9, "after one wait, on the GPU");
+        v.banshee_linear_load(A + 20 * 1280, 2);
+        draw_frame(&mut v, A);
+        assert_eq!(gpu_only(&v), 9, "hot, the frame is drawn in software");
         // Hot, the rows are the memory's, and writes alone don't keep
         // them hot: with no read after, the frames go back to the GPU
         // within two periods, though the program writes every frame.
@@ -2359,13 +2428,14 @@ pub(crate) mod tests {
 
     /// A card as `gpu_card` gives, with buffers 256 rows high, whose
     /// renderer alone drew a frame into A; then the program read A's first
-    /// pixel, which brought back the band of rows it is in and made A hot.
+    /// pixel twice, with a triangle there in between, which brought back
+    /// the band of rows it is in and made A hot.
     fn gpu_card_hot_after_a_read(log: &Rc<RefCell<Vec<String>>>) -> Voodoo {
         gpu_card_hot_after_reading(log, A, Some(A / 2))
     }
 
-    /// The same with the first pixel at byte `at` read, of the buffer
-    /// whose key in the recording is `key`.
+    /// The same with the pixel at byte `at`, of the buffer whose key in
+    /// the recording is `key`: one read of the depth buffer makes it hot.
     fn gpu_card_hot_after_reading(
         log: &Rc<RefCell<Vec<String>>>,
         at: u32,
@@ -2384,6 +2454,11 @@ pub(crate) mod tests {
         let mut pixel = [0u8; 2];
         v.banshee_memory_read(at, &mut pixel);
         assert_eq!(reads(log), [format!("read {key:?} 0..32")]);
+        if key.is_some() {
+            rectangle(&mut v, (0.0, 0.0, 64.0, 10.0), (200.0, 30.0, 60.0));
+            assert_eq!(gpu_only(&v), 5, "one wait leaves it on the GPU");
+            v.banshee_memory_read(at, &mut pixel);
+        }
         log.borrow_mut().clear();
         v
     }
@@ -2407,7 +2482,7 @@ pub(crate) mod tests {
         let mut v = gpu_card_hot_after_a_read(&log);
         float(&mut v, FSTART_Z, 500.0);
         rectangle(&mut v, (0.0, 100.0, 64.0, 110.0), (0.0, 255.0, 0.0));
-        assert_eq!(gpu_only(&v), 3, "drawn in software");
+        assert_eq!(gpu_only(&v), 5, "drawn in software");
         assert_eq!(
             reads(&log),
             [
@@ -2452,7 +2527,7 @@ pub(crate) mod tests {
         assert_eq!(v.describe(Now::default())["held_jobs"], 0);
         rectangle(&mut v, (0.0, 100.0, 64.0, 110.0), (0.0, 255.0, 0.0));
         rectangle(&mut v, (0.0, 200.0, 64.0, 210.0), (0.0, 255.0, 0.0));
-        assert_eq!(gpu_only(&v), 3, "drawn in software");
+        assert_eq!(gpu_only(&v), 5, "drawn in software");
         assert_eq!(v.describe(Now::default())["held_jobs"], 0);
         assert_eq!(v.describe(Now::default())["catch_ups"], 0);
         let memory = v.frame_buffer();
@@ -2802,17 +2877,20 @@ pub(crate) mod tests {
     #[test]
     fn gpu_reads_a_buffer_blitted_from_every_frame_is_drawn_in_software() {
         // A windowed game copies its back buffer to the desktop with the
-        // 2D engine every frame. The rows the copy reads back are hot, as
-        // a program's reads are: the next frame into the buffer is drawn
-        // in software, and its copy reads nothing back. The desktop gets
-        // what the software path draws.
+        // 2D engine every frame. The rows the second copy reads back are
+        // hot, as a program's reads are: the next frame into the buffer
+        // is drawn in software, and its copy reads nothing back. The
+        // desktop gets what the software path draws.
         let log = Rc::default();
         let mut v = gpu_frame_in_linear_buffer(&log);
         assert_eq!(gpu_only(&v), 3);
         blit_2d(&mut v, false, (0, 0), (640, 64));
         assert_eq!(desktop(&v, 639, 63), 0x1234);
         draw_frame(&mut v, A);
-        assert_eq!(gpu_only(&v), 3, "the second frame is drawn in software");
+        blit_2d(&mut v, false, (0, 0), (640, 64));
+        assert_eq!(gpu_only(&v), 6, "the second frame is the GPU's");
+        draw_frame(&mut v, A);
+        assert_eq!(gpu_only(&v), 6, "the third is drawn in software");
         log.borrow_mut().clear();
         blit_2d(&mut v, false, (0, 0), (640, 64));
         let buffer = format!("read {:?}", Some(A / 2));
@@ -2833,15 +2911,17 @@ pub(crate) mod tests {
 
     #[test]
     fn gpu_reads_a_buffer_blitted_from_every_frame_stays_with_software_until_the_blits_stop() {
-        // The rows a copy reads back turn hot, and stay hot while a copy
-        // reads them at least once a period of `HOT_FRAMES` frames: the
-        // frames into the buffer after the first are drawn in software,
-        // and the desktop gets the software rasterizer's pixels. Once the
+        // The rows the second copy reads back turn hot, and stay hot while
+        // a copy reads them at least once a period of `HOT_FRAMES` frames:
+        // the frames into the buffer after it are drawn in software, and
+        // the desktop gets the software rasterizer's pixels. Once the
         // copies stop for a period, the rows cool and the next frame goes
         // to the GPU again.
         use super::super::super::gpu::HOT_FRAMES;
         let log = Rc::default();
         let mut v = gpu_frame_in_linear_buffer(&log);
+        blit_2d(&mut v, false, (0, 0), (640, 64));
+        draw_frame(&mut v, A);
         blit_2d(&mut v, false, (0, 0), (640, 64));
         let mut sw = gpu_card(None);
         reg3d(&mut sw, COL_BUFFER_STRIDE, 1280);
