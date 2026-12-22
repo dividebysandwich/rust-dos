@@ -1,0 +1,225 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3-opengl": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.renderer",
+    "opengl"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "video.voodoo.triangles",
+     "video.voodoo.gpu_only_jobs",
+     "video.voodoo.gpu_read_backs"
+    ]
+   }
+  },
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "video.voodoo.triangles"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 39000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "language",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 51000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "race-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "shot": "track",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "car",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "transmission",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 66500,
+   "shot": "intro-1"
+  },
+  {
+   "ms": 68000,
+   "shot": "intro-2"
+  },
+  {
+   "ms": 69000,
+   "shot": "start",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 74000,
+   "shot": "race-1"
+  },
+  {
+   "ms": 84000,
+   "shot": "race-2",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 85000,
+   "shot": "end"
+  }
+ ]
+}
