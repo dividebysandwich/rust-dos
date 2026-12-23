@@ -4288,14 +4288,12 @@ fn child_at_in(state: &State, children: &[u32], x: i32, y: i32, queued: bool) ->
         };
         let at = state.screen_rect(child);
         // A window with a region isn't where the region doesn't reach, and
-        // nor are its children (fixtures/probe-window-region). A minimized
-        // top-level window is hit on all of its caption, which stands in
-        // for a taskbar button (`minimize`): the region was made for the
-        // whole window and can miss the caption, and a click there is how
-        // the player gets the window back.
-        let button = c.style & WS_MINIMIZE != 0 && !is_child_style(c.style);
-        let cut = |r: &Region| !button && !r.contains(x - at.left, y - at.top);
-        if c.style & WS_VISIBLE == 0 || !at.contains(x, y) || c.region.as_ref().is_some_and(cut) {
+        // nor are its children (fixtures/probe-window-region).
+        let cut = |r: &Region| !r.contains(x - at.left, y - at.top);
+        if c.style & WS_VISIBLE == 0
+            || !at.contains(x, y)
+            || super::paint::cut_to(c).is_some_and(cut)
+        {
             continue;
         }
         let is_child = is_child_style(c.style);
@@ -4408,7 +4406,9 @@ pub fn child_window_from_point_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if flags & 4 != 0 && c.ex_style & WS_EX_TRANSPARENT != 0 {
             continue;
         }
-        if c.rect.contains(x, y) {
+        // Within its region if it has one (fixtures/probe-window-region).
+        let cut = |r: &Region| !r.contains(x - c.rect.left, y - c.rect.top);
+        if c.rect.contains(x, y) && !c.region.as_ref().is_some_and(cut) {
             return Some(child);
         }
     }
@@ -4742,9 +4742,7 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let state = user(cpu);
-    let old_shown = super::paint::shown_region(state, args[0]);
-    let under = super::input::under_cursor(state);
+    let old_shown = super::paint::shown_region(user(cpu), args[0]);
     let region = if args[1] == 0 {
         None
     } else {
@@ -4756,14 +4754,14 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.region = region;
     }
     super::paint::tree_changed(cpu);
-    if user(cpu).is_visible(args[0]) {
-        if args[2] != 0 {
-            super::paint::region_changed(cpu, args[0], &old_shown);
-        }
-        // With no redraw too, and to the same window if it stays under the
-        // cursor (Windows 98 SE, fixtures/probe-window-region).
-        super::input::window_moved(cpu, args[0], under, true);
+    if args[2] != 0 && user(cpu).is_visible(args[0]) {
+        super::paint::region_changed(cpu, args[0], &old_shown);
     }
+    // The window under the cursor gets a mouse move after every call, for a
+    // hidden window or one elsewhere too (Windows 98 SE, RGNMOVE.EXE of
+    // fixtures/probe-window-region).
+    let under = super::input::under_cursor(user(cpu));
+    super::input::window_moved(cpu, under, under, true);
     Some(TRUE)
 }
 

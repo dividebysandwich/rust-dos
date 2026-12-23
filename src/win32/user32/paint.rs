@@ -325,10 +325,20 @@ fn fix_flags(state: &State, hwnd: u32, flags: u32) -> u32 {
     flags
 }
 
+/// The region that cuts the window `w` off, if it has one. A minimized
+/// top-level window shows all of its caption, which stands in for a
+/// taskbar button (`window::minimize`): the region was made for the whole
+/// window and can miss the caption, and a click there is how the player
+/// gets the window back.
+pub(super) fn cut_to(w: &Window) -> Option<&Region> {
+    let button = w.style & WS_MINIMIZE != 0 && !super::window::is_child_style(w.style);
+    w.region.as_ref().filter(|_| !button)
+}
+
 /// The window's shape on the screen: its rectangle, or its region.
 fn shape(state: &State, hwnd: u32) -> Region {
     let r = state.screen_rect(hwnd);
-    match state.window(hwnd).and_then(|w| w.region.as_ref()) {
+    match state.window(hwnd).and_then(cut_to) {
         Some(region) => region.offset_by(r.left, r.top).and_rect(&r),
         None => Region::from_rect(r),
     }
@@ -1276,7 +1286,8 @@ fn uncover_tops(cpu: &mut Cpu, hwnd: u32, gone: &Region) {
 /// SetWindowRgn gave the window `hwnd`, which showed `old_shown` of the
 /// screen (`shown_region`), another region or none: what is under it
 /// paints where it no longer shows, and it and its children where they
-/// didn't show before (fixtures/probe-window-region).
+/// didn't show before (fixtures/probe-window-region). A child's parent
+/// paints both, as it lies under the child without WS_CLIPCHILDREN.
 pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
     let state = user(cpu);
     let shown = shown_region(state, hwnd);
@@ -1286,7 +1297,7 @@ pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
     stale_bits_under(state, hwnd, &changed);
     let parent = state.parent(hwnd);
     if !matches!(parent, DESKTOP | 0) {
-        invalidate_screen(state, parent, &gone);
+        invalidate_screen(state, parent, &changed);
     } else if !gone.is_empty() {
         uncover_tops(cpu, hwnd, &gone);
     }
@@ -1737,14 +1748,15 @@ fn validate_parents(state: &mut State, hwnd: u32) {
     // may reach over the parent's client area (see `redraw_in`), which
     // the child needn't paint. Wine's regions never leave the window.
     let wr = state.screen_rect(hwnd);
+    // Where its own region cuts it off, the windows it is in show, and
+    // still have to paint. The region of one of those doesn't count
+    // (Windows 98 SE, RGNPAINT.EXE of fixtures/probe-window-region).
     let mut painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
+    if w.region.is_some() {
+        painted = painted.and(&shape(state, hwnd));
+    }
     let mut h = hwnd;
     while state.is_child_window(h) {
-        // Where its own region, or that of a window it is in, cuts it off,
-        // the windows further up show, and still have to paint.
-        if state.window(h).is_some_and(|w| w.region.is_some()) {
-            painted = painted.and(&shape(state, h));
-        }
         h = state.parent(h);
         let pr = state.screen_rect(h);
         if let Some(p) = state.window_mut(h)
@@ -3541,10 +3553,10 @@ mod tests {
     }
 
     /// What a child's region cuts off is its parent's to paint. The
-    /// child's own child no longer shows there and gets nothing to paint,
-    /// and where a program invalidates it there all the same, its
-    /// BeginPaint leaves the area to the parent. Else the old picture
-    /// would stay on the screen.
+    /// child's own child no longer shows there and gets nothing to paint.
+    /// A child with a region that paints first leaves the area to the
+    /// parent, or the old picture would stay on the screen (Windows 98 SE,
+    /// fixtures/probe-window-region).
     #[test]
     fn what_a_childs_region_cuts_off_is_left_to_its_parent() {
         use super::super::window::{WS_CHILD, set_window_rgn};
@@ -3579,9 +3591,9 @@ mod tests {
         assert_eq!(update(state, top), cut);
         assert!(update(state, child).is_empty());
         assert!(update(state, inner).is_empty());
-        redraw_tree(state, inner, &Region::from_rect(all), RDW_INVALIDATE);
-        assert!(!update(state, inner).is_empty());
-        validate_parents(state, inner);
+        redraw_tree(state, child, &Region::from_rect(all), RDW_INVALIDATE);
+        assert!(!update(state, child).is_empty());
+        validate_parents(state, child);
         assert_eq!(update(state, top), cut);
     }
 

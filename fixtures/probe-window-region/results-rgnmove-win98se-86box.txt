@@ -1,12 +1,50 @@
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (the cursor at 250,250)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (nothing)
- below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200  (a region without the cursor, redraw)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (a region with it, redraw)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (another with it, redraw)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (none, redraw)
- below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200  (a region without the cursor, no redraw)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (a region with it, no redraw)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (another with it, no redraw)
- above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (none, no redraw)
- below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200  (the window moved away)
+the cursor at 250,250: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 6 moves
+with redraw
+  control: = 0 moves
+a region without the cursor: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+another without it: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+a region with it: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+another with it: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+none: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+none again: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+a region of a window elsewhere: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+none there: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+hidden: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+a region of the hidden window: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+none for the hidden window: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+shown: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+without redraw
+  control: = 0 moves
+a region without the cursor: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+another without it: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+a region with it: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+another with it: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+none: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+none again: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+a region of a window elsewhere: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+none there: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+hidden: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+a region of the hidden window: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+  control: = 0 moves
+none for the hidden window: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
+shown: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+the window moved away: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
 done

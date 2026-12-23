@@ -4874,7 +4874,8 @@ mod tests {
         window_moved(&mut cpu, hwnd, hwnd, true);
         assert_eq!(moves(&mut cpu), [(hwnd, WM_MOUSEMOVE, 120 << 16 | 100)]);
         // SetWindowRgn, without a redraw: taking the region away puts the
-        // window under the cursor, and another call keeps it there.
+        // window under the cursor, and another call keeps it there. Each
+        // gives a move (fixtures/probe-window-region).
         let nowhere = gdi32::region::Region::new();
         user(&mut cpu).window_mut(hwnd).expect("the window").region = Some(nowhere);
         for _ in 0..2 {

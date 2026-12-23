@@ -21,20 +21,44 @@ What `results-win98se-86box.txt` shows:
 - A child whose class has `CS_PARENTDC` draws with the parent's DC, within
   the parent's region alone.
 
-`rgnmove.c` calls `SetWindowRgn` on one of two windows with the cursor
-kept still, and logs the mouse messages of both. In
-`results-rgnmove-win98se-86box.txt` every call, with a redraw or without,
-gives the window that is then under the cursor WM_NCHITTEST, WM_SETCURSOR
-and WM_MOUSEMOVE, also when it was under it before.
+`rgnmove.c` calls `SetWindowRgn` with the cursor kept still and logs the
+mouse messages. In `results-rgnmove-win98se-86box.txt` the second before
+each call has none, and every call, with a redraw or without, gives the
+window that is then under the cursor WM_NCHITTEST, WM_SETCURSOR and
+WM_MOUSEMOVE once: also when it was under it before, and when the call is
+for a hidden window or one elsewhere.
+
+`rgnpaint.c` logs what `SetWindowRgn` invalidates, before any message is
+taken, and the messages in the call and after it, for windows with and
+without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
+`results-rgnpaint-win98se-86box.txt` shows:
+
+- Children are to paint only what newly shows of them. A child that its
+  parent's or its own region hides has nothing to paint.
+- Where a child's region changed, its parent is to paint too, without
+  WS_CLIPCHILDREN also where the child shows now, and the siblings there.
+- A child that paints before its parent takes what it painted out of the
+  parent's update region, less what its own region cuts off. The region of
+  a window between them doesn't count.
+- `ChildWindowFromPoint` goes by a child's region.
+- A minimized window with a region that misses its caption neither shows
+  nor is hit. rust-dos has no taskbar, so a minimized top-level window
+  shows and takes clicks on all of its caption.
+- With a redraw or without, the call sends WM_WINDOWPOSCHANGING,
+  WM_NCCALCSIZE and WM_WINDOWPOSCHANGED, and with one it erases before it
+  returns. rust-dos sends none of these three and erases with the next
+  WM_PAINT.
 
 The programs are built with OpenWatcom:
 
 ```sh
 wcl386 -bt=nt -l=nt_win -fe=childrgn.exe childrgn.c
 wcl386 -bt=nt -l=nt_win -fe=rgnmove.exe rgnmove.c
+wcl386 -bt=nt -l=nt_win -fe=rgnpaint.exe rgnpaint.c
 ```
 
-The results are from Windows 98 SE in 86Box with a Voodoo3, run as
+The results are from Windows 98 SE in 86Box, `childrgn.c`'s with a
+Voodoo3 and the others with the standard card, run as
 `docs/guest-probes.md` describes:
 
 ```sh
