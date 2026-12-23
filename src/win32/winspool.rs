@@ -790,7 +790,7 @@ mod tests {
     fn printer_calls_give_windows_errors() {
         let (mut cpu, needed) = printer_machine("set-printer-errors");
         let info = 0x9000;
-        let mut get = |cpu: &mut Cpu, printer: u32, level: u32, size: u32| {
+        let get = |cpu: &mut Cpu, printer: u32, level: u32, size: u32| {
             set_last_error(cpu, 4242);
             cpu.bus.guest_write_32(needed, 0x7777);
             let buffer = if size == 0 { 0 } else { info };
@@ -810,7 +810,7 @@ mod tests {
             assert_eq!(get(&mut cpu, h, level, 0), (1, 0, 0), "level {level}");
         }
         assert_eq!(get_printer_a(&mut cpu, &[h, 2, info, 0x800, 0]), Some(1));
-        let mut set = |cpu: &mut Cpu, printer: u32, level: u32, info: u32, command: u32| {
+        let set = |cpu: &mut Cpu, printer: u32, level: u32, info: u32, command: u32| {
             set_last_error(cpu, 4242);
             let r = set_printer_a(cpu, &[printer, level, info, command]);
             (r.unwrap(), last_error(cpu))
