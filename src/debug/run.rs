@@ -1108,7 +1108,10 @@ impl Resumed {
             ss: cpu.ss(),
             sp: cpu.esp() & super::overrides::sp_mask(cpu),
             cr3: cpu.cr3,
-            ended: cpu.programs.ended.wrapping_add(cpu.programs.processes_ended),
+            ended: cpu
+                .programs
+                .ended
+                .wrapping_add(cpu.programs.processes_ended),
             at_ns: cpu.bus.clock.now_ns(),
         }
     }

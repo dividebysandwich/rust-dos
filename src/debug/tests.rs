@@ -2027,7 +2027,14 @@ fn nested_state(cpu: &Cpu) -> (u16, u32, u32, u32, u16, u16) {
         let at = ((cpu.cs() as usize) << 4) + at;
         u16::from_le_bytes([cpu.bus.peek_8(at), cpu.bus.peek_8(at + 1)])
     };
-    (cpu.ip(), cpu.eax(), cpu.esp(), cpu.ecx(), word(0x140), word(0x142))
+    (
+        cpu.ip(),
+        cpu.eax(),
+        cpu.esp(),
+        cpu.ecx(),
+        word(0x140),
+        word(0x142),
+    )
 }
 
 /// The word `at` bytes up the stack.
