@@ -8202,6 +8202,10 @@ fn system_lock_program(held: Held, second: Second) -> (Vec<u8>, u32) {
         a.mov(eax, dword_ptr(l.at(LETTING_GO)))?;
         a.inc(eax)?;
         a.mov(dword_ptr(l.at(SAW)), eax)?;
+        if let Second::LockFront = second {
+            // The main thread's calls would wait for it.
+            com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?;
+        }
         let mut again = a.create_label();
         a.set_label(&mut again)?;
         sleep(a, 1000)?;
