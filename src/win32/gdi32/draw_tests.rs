@@ -472,6 +472,9 @@ fn section_values(
     }
     let args = [mem, SCRATCH, 1, 0, 0, 0];
     let section = bitmap::create_dib_section(cpu, &args).unwrap();
+    // This machine has no heap for the section's bits.
+    let dib = gdi(cpu).bitmap_mut(section).unwrap().dib.as_mut();
+    dib.unwrap().bits = BITS;
     dc::select_object(cpu, &[mem, section]);
     if !before {
         palette::select_palette(cpu, &[mem, hpal, 0]);
@@ -535,6 +538,28 @@ fn an_explicit_entry_is_a_vga_color_without_a_color_table() {
         draw::set_pixel(&mut cpu, &[screen, 0, 0, 0x0100_0000 | index]);
         assert_eq!(draw::get_pixel(&mut cpu, &[screen, 0, 0]), Some(color), "{index}");
     }
+}
+
+/// The table of a DIB given to SetDIBits and the like with
+/// DIB_PAL_COLORS: an index past the palette's end is the first entry,
+/// where a section has black, and an explicit entry's VGA color has no
+/// blue on a deeper desktop, as on Windows 98 SE.
+#[test]
+fn an_index_past_the_palette_in_a_given_dib_is_its_first_entry() {
+    let (mut cpu, screen) = machine(DesktopDepth::HighColor, &screen_colors());
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let hpal = logical_palette(&mut cpu, &[0x12_3456, explicit(40), explicit(1)]);
+    palette::select_palette(&mut cpu, &[screen, hpal, 0]);
+    for (i, w) in [40, 4, 1, 1 | 8 << 16, 0, 0, 0, 0, 4, 0].iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, *w);
+    }
+    for (i, index) in [1u16, 2, 3, 100].iter().enumerate() {
+        cpu.bus.guest_write_16(SCRATCH + 40 + 2 * i as u32, *index);
+    }
+    let info = bitmap::read_info(&mut cpu, SCRATCH, 1, screen).unwrap();
+    assert_eq!(info.colors, [0x8080, 0x80, 0x12_3456, 0x12_3456]);
+    let map = palette::DeviceMap::new(&mut cpu, hpal);
+    assert_eq!((map.index(3), map.index(100)), (map.index(0), map.index(0)));
 }
 
 /// GetNearestColor in a DIB section with a color table is the table's

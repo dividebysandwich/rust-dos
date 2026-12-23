@@ -1,7 +1,8 @@
 /* DIBBLT.EXE: what PALETTEINDEX of PC_EXPLICIT entries draws on surfaces
  * without a color table, what a DIB section whose table was made through
  * them gives when it is blitted to the screen, and which of a section's
- * pixels are the background in a blit to a monochrome bitmap. At the
+ * pixels are the background in a blit to a monochrome bitmap, and what
+ * DIB_PAL_COLORS means to the functions that take a DIB. At the
  * display's own depth, then at 16 bits. Writes C:\PRB\DIBBLT.TXT. */
 #include <windows.h>
 #include <stdarg.h>
@@ -107,6 +108,88 @@ static void draws(const char *what, HDC dc, BYTE *bits, int bpp, HPALETTE pal, i
     SelectPalette(dc, GetStockObject(DEFAULT_PALETTE), 0);
 }
 
+static void mono_of(HDC screen, HPALETTE pal, int bpp, const char *what)
+{
+    /* Each pixel of the source is drawn with a color, and those that a
+     * background of the same color or another matches are shown. */
+    static const COLORREF c[] = {PALETTEINDEX(0), PALETTEINDEX(1), PALETTEINDEX(5),
+                                 PALETTEINDEX(10), 0x10FF0001, 0x10FF0005, RGB(0, 0, 0),
+                                 RGB(255, 255, 255)};
+    BYTE *bits, m[4];
+    HDC a = CreateCompatibleDC(screen), b = CreateCompatibleDC(screen);
+    HBITMAP s = section(screen, bpp, DIB_RGB_COLORS, &bits), d = CreateBitmap(16, 1, 1, 1, 0);
+    char line[300];
+    int i, o = 0;
+    SelectObject(a, s);
+    SelectObject(b, d);
+    SelectPalette(a, pal, 0);
+    for (i = 0; i < 8; i++)
+        SetPixelV(a, i, 0, c[i]);
+    for (i = 0; i < 8; i++) {
+        SetBkColor(a, c[i]);
+        PatBlt(b, 0, 0, 16, 1, BLACKNESS);
+        BitBlt(b, 0, 0, 8, 1, a, 0, 0, SRCCOPY);
+        GetBitmapBits(d, 2, m);
+        o += wsprintfA(line + o, "%08lX:%02X ", c[i], m[0]);
+    }
+    put("%s from %d bits: %s", what, bpp, line);
+    DeleteDC(a);
+    DeleteDC(b);
+    DeleteObject(s);
+    DeleteObject(d);
+}
+
+/* What the functions that take a DIB make of DIB_PAL_COLORS: each value of
+ * `at` on the window, through a palette of `n` entries. */
+static void given(HDC dc, HPALETTE pal, const char *what)
+{
+    struct {
+        BITMAPINFOHEADER h;
+        WORD w[256];
+    } b;
+    HBITMAP bm = CreateCompatibleBitmap(dc, 16, 1);
+    HDC m = CreateCompatibleDC(dc);
+    BYTE bits[16];
+    char line[3][400];
+    int i, k, o[3] = {0, 0, 0};
+    ZeroMemory(&b, sizeof b);
+    b.h.biSize = 40;
+    b.h.biWidth = 16;
+    b.h.biHeight = 1;
+    b.h.biPlanes = 1;
+    b.h.biBitCount = 8;
+    for (i = 0; i < 256; i++)
+        b.w[i] = i;
+    SelectPalette(dc, pal, 0);
+    RealizePalette(dc);
+    for (i = 0; i < N; i++) {
+        FillMemory(bits, 16, at[i]);
+        for (k = 0; k < 3; k++) {
+            PatBlt(dc, 0, 0, 16, 1, WHITENESS);
+            if (k == 0) {
+                StretchDIBits(dc, 0, 0, 16, 1, 0, 0, 16, 1, bits, (BITMAPINFO *)&b, DIB_PAL_COLORS,
+                              SRCCOPY);
+            } else if (k == 1) {
+                SetDIBitsToDevice(dc, 0, 0, 16, 1, 0, 0, 0, 1, bits, (BITMAPINFO *)&b,
+                                  DIB_PAL_COLORS);
+            } else {
+                HBITMAP old;
+                SetDIBits(dc, bm, 0, 1, bits, (BITMAPINFO *)&b, DIB_PAL_COLORS);
+                old = SelectObject(m, bm);
+                BitBlt(dc, 0, 0, 16, 1, m, 0, 0, SRCCOPY);
+                SelectObject(m, old);
+            }
+            o[k] += wsprintfA(line[k] + o[k], "%d>%lX ", at[i], raw(dc, 0, 0));
+        }
+    }
+    put("StretchDIBits, %s: %s", what, line[0]);
+    put("SetDIBitsToDevice, %s: %s", what, line[1]);
+    put("SetDIBits, %s: %s", what, line[2]);
+    DeleteDC(m);
+    DeleteObject(bm);
+    SelectPalette(dc, GetStockObject(DEFAULT_PALETTE), 0);
+}
+
 static void mono(HDC screen, HPALETTE pal, const char *what)
 {
     BYTE *bits, m[32];
@@ -204,6 +287,14 @@ static void all(HWND w)
     blits(dc, x256, c50, "blit, explicit table, colors window");
     blits(dc, c50, c50, "blit, colors table, colors window");
     blits(dc, c50, x256, "blit, colors table, explicit window");
+    for (b = 0; b < 5; b++) {
+        static const int from[] = {1, 4, 16, 24, 32};
+        mono_of(dc, x256, from[b], "to mono, explicit 256");
+        mono_of(dc, c50, from[b], "to mono, colors 50");
+    }
+    given(dc, x256, "explicit 256");
+    given(dc, x2, "explicit 2");
+    given(dc, c50, "colors 50");
     DeleteDC(m);
     ReleaseDC(w, dc);
     DeleteObject(x256);

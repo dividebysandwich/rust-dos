@@ -50,9 +50,13 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
 - In a section's table made at 16 bits, too, an explicit entry is that VGA
   color, and the system palette's at 8 bits. An index past the palette's
   end is black (`blit, colors table`, from 100 on).
-- In a blit from a section of 8 bits to a monochrome bitmap, the
-  background color matches the value that drawing it stores, `DIBINDEX`
-  included (`to mono`).
+- `StretchDIBits`, `SetDIBitsToDevice` and `SetDIBits` with
+  `DIB_PAL_COLORS` take the first entry for such an index, at both depths.
+  An explicit entry is the system palette's entry at 8 bits, and at 16 its
+  VGA color without the blue: 40, gray in a section, gives 3DE0.
+- In a blit to a monochrome bitmap the background color matches the value
+  that drawing it stores, `DIBINDEX` included, from sections of 4 to 32
+  bits (`to mono`).
 - A section's colors go to an 8-bit screen by the colors of the window's
   palette, where an explicit entry that names n counts as RGB(n, 0, 0)
   (`blit, explicit table, explicit window`: 3FFF5F becomes 3F).
@@ -78,4 +82,5 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
   the 20 static colors.
 - A color on a monochrome bitmap: Windows 98 SE makes green white at 16
   bits, and dithers some colors at 8 bits. rust-dos goes by the sum of the
-  three channels.
+  three channels. At 8 bits an explicit entry there is the system
+  palette's color (9 is white), and rust-dos takes the VGA color.

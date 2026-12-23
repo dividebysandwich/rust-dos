@@ -35,7 +35,12 @@ own (`results-focus-win98se-ja-86box.txt`; its comment has the letters).
 - For a handle of 0, or one that is no window's, the status is 0 until
   the thread has taken its messages (`v 0=0 0=0`, `v p 0=1`), and stays 0
   with a hidden window (`h p 0=0`). That fits the window with the focus,
-  which a new window gets with its first messages.
+  which a new window gets with its first messages. Turning the flag off
+  and on again also makes it 1, without the messages and with a hidden
+  window (`h V=1 0=0 +=0 0=1`).
+- WINNLSEnableIME does nothing before the thread has a window
+  (`-=0 v p w=1`), and nothing for the desktop (`v p D=0 w=1`,
+  `v p -=1 E=0 w=0`), where it gives 0.
 - A window of another thread has that thread's flag (`f=1`), and
   WINNLSEnableIME changes the caller's flag whatever window it names
   (`v F=1 0=0 f=1 w=0`).
@@ -45,4 +50,5 @@ own (`results-focus-win98se-ja-86box.txt`; its comment has the letters).
   locale (#5133).
 
 The built-in Windows gives a new visible window the focus as it makes it,
-so there the status for 0 is 1 without the messages.
+so there the status for 0 is 1 without the messages. With a hidden window
+it stays 0 after the flag has been off and on.

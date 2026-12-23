@@ -20,7 +20,7 @@ static void say(const char *fmt, ...)
 }
 
 /* 0: status(NULL), w: status(window), x: status(1234h), d: the desktop,
- * f: status(the first thread's window), +/-: enable(NULL, 1 or 0),
+ * D/E: enable(the desktop, 0 or 1), f: status(the first thread's window), +/-: enable(NULL, 1 or 0),
  * W/w-: enable(window, 1), V: enable(window, 0), F: enable(first, 0),
  * p: pump messages, s: SetFocus(window), h: a hidden window from here,
  * v: a visible one, c: a child of it. */
@@ -59,6 +59,8 @@ static DWORD WINAPI run(void *arg)
         case '-': r = enable(0, 0); break;
         case 'W': r = enable(w, 1); break;
         case 'V': r = enable(w, 0); break;
+        case 'D': r = enable(GetDesktopWindow(), 0); break;
+        case 'E': r = enable(GetDesktopWindow(), 1); break;
         case 'F': r = enable(first, 0); break;
         }
         n += r < 0 ? wsprintfA(out + n, "%c ", *p) : wsprintfA(out + n, "%c=%d ", *p, r);
@@ -74,6 +76,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     static const char *const cases[] = {
         "v000w0", "vp0w0", "vs0w0", "vps0w0", "v0x0w0", "v0d0w0", "v+0w0", "v-0w0", "V0", "vV0+0",
         "vW0", "h0w0", "hp0w0", "vc0w0", "x0", "d0", "w0", "+0", "vf0w0", "vF0fw", "f0", "vw0V0w",
+        "-vw0", "-vpw0", "-vp0w", "+vpw0", "vpDw0", "vp-Dw", "vpEw", "vp-Ew0", "hV0+0", "hpV0+0w",
     };
     HMODULE user = GetModuleHandleA("USER32.DLL");
     DWORD id;

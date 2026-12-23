@@ -47,8 +47,8 @@ What they show, the same on both:
   store 10 with the palette of 16 entries, as 0 does. This probe measured
   8-bit bitmaps of GDI's and a window, and probe-dib-explicit-palette DIB
   sections. The built-in Windows does the same for monochrome bitmaps and
-  on deeper desktops. In DIB_PAL_COLORS tables it wraps the index around
-  the palette's end.
+  on deeper desktops. probe-dib-explicit-palette has DIB_PAL_COLORS
+  tables.
 - In a window, pens and the text color of a blit from a monochrome bitmap
   draw with the same entries, and WHITENESS and BLACKNESS store 255 and 0.
   (BLACKNESS reads 30 with the palette in the background on Windows for

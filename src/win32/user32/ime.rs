@@ -24,8 +24,8 @@ fn enabled(state: &State, tid: u32) -> bool {
 
 /// WINNLSEnableIME(hwnd, enable): turns the running thread's flag on or
 /// off, whatever window it names but the desktop, and gives whether it
-/// was on. A Windows whose code page has no two-byte
-/// characters fails.
+/// was on. Before the thread has a window it does nothing. A Windows whose
+/// code page has no two-byte characters fails.
 pub fn enable_ime(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if nls::ansi(cpu).dbcs().is_none() {
         return not_implemented(cpu, args);
@@ -43,7 +43,9 @@ pub fn enable_ime(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// WINNLSGetEnableStatus(hwnd): whether the flag of the window's thread
 /// is on. NULL and a handle that is no window's stand for the window
-/// with the running thread's focus, and give 0 while it has none.
+/// with the running thread's focus, and give 0 while it has none. (On
+/// Windows 98 SE they also give 1 without a focus once the thread has
+/// turned the flag off and on again.)
 pub fn get_enable_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if nls::ansi(cpu).dbcs().is_none() {
         return not_implemented(cpu, args);

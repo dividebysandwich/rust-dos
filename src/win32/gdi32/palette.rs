@@ -371,12 +371,11 @@ impl DeviceMap {
     }
 
     /// The index `i` of a DIB_PAL_COLORS table: the logical palette's
-    /// entry, wrapping around its end.
+    /// entry, or its first one past its end
+    /// (fixtures/probe-dib-explicit-palette).
     pub fn index(&self, i: usize) -> u32 {
-        match self.map.len() {
-            0 => 0,
-            n => self.map[i % n] as u32,
-        }
+        let entry = self.map.get(i).or(self.map.first());
+        entry.map_or(0, |&e| e as u32)
     }
 
     /// PALETTEINDEX(`i`) as drawn: on the screen with the palette in the
