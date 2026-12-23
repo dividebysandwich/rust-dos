@@ -49,6 +49,9 @@ enum Load {
     Columns,
     /// Those columns, unread where reading waits (`Canvas::open_to_write`).
     Unread,
+    /// The rows of one pixel to read or set, which doesn't count as
+    /// drawing under a window that keeps the screen (`drawn_under`).
+    Pixel,
 }
 
 impl Canvas {
@@ -73,11 +76,21 @@ impl Canvas {
         Canvas::open_area(cpu, hdc, bounds, Load::Unread)
     }
 
+    /// `open` for the device point `at` alone, which GetPixel reads and
+    /// SetPixel sets.
+    fn open_pixel(cpu: &mut Cpu, hdc: u32, at: (i32, i32)) -> Option<Canvas> {
+        let r = Rect::new(at.0, at.1, at.0 + 1, at.1 + 1);
+        Canvas::open_area(cpu, hdc, r, Load::Pixel)
+    }
+
     fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
         let dc = gdi(cpu).dc(hdc)?.clone();
         let place = dc::place(cpu, hdc)?;
         let (ox, oy) = place.origin;
         let b = bounds.offset(ox, oy);
+        if place.target == Target::Screen && !matches!(load, Load::Pixel) {
+            crate::win32::user32::paint::drawn_under(cpu, dc.window(), b);
+        }
         let rects: Vec<Rect> = place
             .clip
             .rects
@@ -92,7 +105,7 @@ impl Canvas {
             return None;
         }
         let surface = match load {
-            Load::Rows => Surface::load(cpu, place.target, area.top, area.bottom)?,
+            Load::Rows | Load::Pixel => Surface::load(cpu, place.target, area.top, area.bottom)?,
             Load::Columns => Surface::load_area(cpu, place.target, area)?,
             Load::Unread => Surface::area_to_write(cpu, place.target, area)?,
         };
@@ -4020,7 +4033,7 @@ pub fn set_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(mut c) = Canvas::open(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(mut c) = Canvas::open_pixel(cpu, hdc, (x, y)) else {
         return Some(super::CLR_INVALID);
     };
     let v = value_for(cpu, &dc, &c.surface, args[3]);
@@ -4048,7 +4061,7 @@ pub fn get_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(c) = Canvas::open(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(c) = Canvas::open_pixel(cpu, hdc, (x, y)) else {
         return Some(super::CLR_INVALID);
     };
     let (sx, sy) = c.at(x, y);

@@ -1,0 +1,128 @@
+nothing drawn
+  before, window: nothing
+  window: 50,50-200,200
+  child: 0,0-45,100
+  own: 0,0-50,40
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+GetDC and ReleaseDC, nothing drawn
+  before, window: nothing
+  window: nothing
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+20x20 under the popup
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+20x20 beside the popup
+  before, window: nothing
+  window: nothing
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+a bar half under the popup
+  before, window: nothing
+  window: 50,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: BBBBWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+two squares far apart under the popup, one DC
+  before, window: nothing
+  window: 55,60-140,140
+  child: nothing
+  own: 0,0-50,20
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+two squares far apart under the popup, two DCs
+  before, window: nothing
+  window: 55,60-140,140
+  child: nothing
+  own: 0,0-50,20
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+one pixel under the popup
+  before, window: nothing
+  window: nothing
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+a square under the popup, clipped to 5x5
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+a square clipped away
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+a line of text under the popup
+  before, window: nothing
+  window: 50,60-144,76
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+BitBlt from memory under the popup
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+20x20 on the child under the popup
+  before, window: nothing
+  window: 160,55-180,75
+  child: 5,5-25,25
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGWWWWWWWGGGGGGGWWWWWW
+20x20 of the parent over the child, WS_CLIPCHILDREN off
+  before, window: nothing
+  window: 160,60-180,80
+  child: 5,10-25,30
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGWWWWWWWGGGGGGGWWWWWW
+a square, its DC held until the popup has gone
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+own DC, held all the time, a square
+  before, window: nothing
+  window: 80,130-100,150
+  child: nothing
+  own: 10,10-30,30
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+a square through the screen's DC
+  before, window: nothing
+  window: nothing
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+the window invalidated under the popup
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+in WM_PAINT's place: invalidated beside, BeginPaint, a bar drawn
+  before, window: nothing
+  the paint's rectangle 0,60-50,80
+  window: 50,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: BBBBWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+ScrollWindow under the popup
+  before, window: nothing
+  window: 0,60-10,80 50,60-130,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+PatBlt that leaves the pixels as they are
+  before, window: nothing
+  window: 60,60-80,80
+  child: nothing
+  own: nothing
+  pixels 40-220: WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGGGGGGGWWWWWW
+done

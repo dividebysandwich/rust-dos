@@ -287,6 +287,20 @@ pub fn caret_changed(cpu: &mut Cpu, hwnd: u32, r: Rect) {
     stale_bits_under(state, hwnd, &Region::from_rect(at));
 }
 
+/// The program draws in `area` of the screen through a DC of the window
+/// `hwnd`, whatever clipping leaves of it. The kept screens
+/// (`SavedBits`) of the windows over it become stale there, so what was
+/// drawn under a window is painted again as it goes. Windows 98 SE does
+/// so, and not for the screen's own DC
+/// (fixtures/probe-savebits-draw).
+pub fn drawn_under(cpu: &mut Cpu, hwnd: u32, area: Rect) {
+    if hwnd != 0 && hwnd != DESKTOP && !user(cpu).saved_bits.is_empty() {
+        let state = user(cpu);
+        let area = area.intersect(&state.screen_rect(hwnd));
+        stale_bits_under(state, hwnd, &Region::from_rect(area));
+    }
+}
+
 /// The window tree changed: nothing is kept that depends on it, as
 /// visible regions are worked out when a DC draws, so this only wakes
 /// the threads, whose windows may need painting now.
@@ -3910,6 +3924,55 @@ mod tests {
         let bits = state.saved_bits.iter().find(|s| s.hwnd == popup);
         assert_eq!(bits.expect("the popup's bits").stale.bounds(), at);
         assert_eq!(area.bounds(), over);
+    }
+
+    /// What a program draws in a window under a CS_SAVEBITS window makes
+    /// the saved bits stale, also where the drawing doesn't show: setup
+    /// programs change the picture behind their dialogs so. Drawing
+    /// beside it, in the CS_SAVEBITS window itself or through the
+    /// screen's DC doesn't, and nor does SetPixel
+    /// (fixtures/probe-savebits-draw).
+    #[test]
+    fn drawing_under_a_window_makes_its_saved_bits_stale() {
+        use crate::win32::gdi32::draw::{pat_blt, set_pixel};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::window::create_desktop(&mut cpu);
+        let state = user(&mut cpu);
+        let mut top_level = |r: Rect| {
+            let w = Window {
+                style: WS_VISIBLE,
+                parent: DESKTOP,
+                rect: r,
+                client: Rect::new(0, 0, r.width(), r.height()),
+                ..Window::default()
+            };
+            let hwnd = state.new_window(w).expect("a window");
+            super::super::window::link(state, hwnd, super::super::window::HWND_TOP);
+            hwnd
+        };
+        let under = top_level(Rect::new(10, 10, 210, 210));
+        let over = Rect::new(60, 60, 160, 160);
+        let popup = top_level(over);
+        const BLACKNESS: u32 = 0x42;
+        for (hwnd, x, stale) in [
+            (under, 80, Rect::new(90, 100, 110, 120)),
+            (under, 40, Rect::new(60, 100, 70, 120)),
+            (under, 10, Rect::default()),
+            (popup, 20, Rect::default()),
+            (0, 80, Rect::default()),
+        ] {
+            user(&mut cpu).saved_bits = vec![SavedBits {
+                hwnd: popup,
+                rect: over,
+                under: vec![under],
+                ..SavedBits::default()
+            }];
+            let hdc = get_dc(&mut cpu, &[hwnd]).expect("a DC");
+            set_pixel(&mut cpu, &[hdc, 130, 130, 0]);
+            pat_blt(&mut cpu, &[hdc, x, 90, 20, 20, BLACKNESS]);
+            let bits = &user(&mut cpu).saved_bits[0];
+            assert_eq!(bits.stale.bounds(), stale, "{hwnd:X} at {x}");
+        }
     }
 
     /// The glyph `glyph` on a 16 by 14 caption button, a line a row.
