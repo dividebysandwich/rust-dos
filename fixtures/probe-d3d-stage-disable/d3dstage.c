@@ -107,7 +107,8 @@ static WORD quad(HRESULT *hr)
     return middle();
 }
 
-/* A 16x16 texture whose texels are all `texel`, 4-4-4-4. */
+/* A 16x16 texture whose texels are all `texel`, 4-4-4-4, or 5-6-5 with
+   `hal` 4 (video memory) and 5 (system memory). */
 static HRESULT texture(int hal, WORD texel, IDirect3DTexture2 **out)
 {
     DDSURFACEDESC2 sd;
@@ -119,7 +120,7 @@ static HRESULT texture(int hal, WORD texel, IDirect3DTexture2 **out)
     sd.dwSize = sizeof sd;
     sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
     sd.dwWidth = sd.dwHeight = 16;
-    sd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | (hal ? DDSCAPS_VIDEOMEMORY : DDSCAPS_SYSTEMMEMORY);
+    sd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | (hal && hal != 5 ? DDSCAPS_VIDEOMEMORY : DDSCAPS_SYSTEMMEMORY);
     sd.ddpfPixelFormat.dwSize = sizeof sd.ddpfPixelFormat;
     sd.ddpfPixelFormat.dwFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
     sd.ddpfPixelFormat.dwRGBBitCount = 16;
@@ -127,7 +128,13 @@ static HRESULT texture(int hal, WORD texel, IDirect3DTexture2 **out)
     sd.ddpfPixelFormat.dwRBitMask = 0xF00;
     sd.ddpfPixelFormat.dwGBitMask = 0xF0;
     sd.ddpfPixelFormat.dwBBitMask = 0xF;
-    if (hal >= 2) {
+    if (hal >= 4) {
+        sd.ddpfPixelFormat.dwFlags = DDPF_RGB;
+        sd.ddpfPixelFormat.dwRGBAlphaBitMask = 0;
+        sd.ddpfPixelFormat.dwRBitMask = 0xF800;
+        sd.ddpfPixelFormat.dwGBitMask = 0x7E0;
+        sd.ddpfPixelFormat.dwBBitMask = 0x1F;
+    } else if (hal >= 2) {
         /* Its color key is the texel itself, so every texel is keyed, or
            another one, so none is. */
         sd.dwFlags |= DDSD_CKSRCBLT;
@@ -284,6 +291,37 @@ static void others(IDirect3DTexture2 *tex, IDirect3DTexture2 *second)
     stage(1, 0, D3DTOP_DISABLE, D3DTOP_DISABLE);
 }
 
+/* The diffuse alpha as stage 1's ALPHAARG1, beside its texture's and the
+   current alpha, and a stage 0 whose texture has no alpha. */
+static void arguments(IDirect3DTexture2 *tex, IDirect3DTexture2 *second, IDirect3DTexture2 *opaque)
+{
+    static const DWORD ops[4] = { D3DTOP_DISABLE, D3DTOP_SELECTARG1, D3DTOP_SELECTARG2, D3DTOP_MODULATE };
+    static const char *const names[4] = { "DISABLE", "SELECTARG1", "SELECTARG2", "MODULATE" };
+    static const struct { DWORD a1, a2; const char *name; } args[4] = {
+        { D3DTA_DIFFUSE, D3DTA_TEXTURE, "DIFFUSE and TEXTURE" },
+        { D3DTA_DIFFUSE, D3DTA_CURRENT, "DIFFUSE and CURRENT" },
+        { D3DTA_TEXTURE, D3DTA_DIFFUSE, "TEXTURE and DIFFUSE" },
+        { D3DTA_TEXTURE, D3DTA_CURRENT, "TEXTURE and CURRENT" },
+    };
+    int o, g, a, b;
+    for (o = 0; o < 2; o++)
+        for (g = 0; g < 4; g++) {
+            if (!o && g > 1)
+                break; /* drawn above */
+            put("  two stages, COLOROP SELECTARG1 then MODULATE, stage 0's texture %s, the second's "
+                "alpha arguments %s\r\n", o ? "without alpha" : "with alpha", args[g].name);
+            for (a = 0; a < 4; a++)
+                for (b = 1; b < 4; b++) {
+                    stage(0, o ? opaque : tex, D3DTOP_SELECTARG1, ops[a]);
+                    stage(1, second, D3DTOP_MODULATE, ops[b]);
+                    IDirect3DDevice3_SetTextureStageState(d3, 1, D3DTSS_ALPHAARG1, args[g].a1);
+                    IDirect3DDevice3_SetTextureStageState(d3, 1, D3DTSS_ALPHAARG2, args[g].a2);
+                    drawn("ALPHAOP", names[a], names[b]);
+                }
+        }
+    stage(1, 0, D3DTOP_DISABLE, D3DTOP_DISABLE);
+}
+
 /* An alpha test that lets the diffuse alpha (C0) through and neither the
    textures' (88 and 44) nor their product with it. A quad that it cuts
    out leaves the blue. */
@@ -353,7 +391,7 @@ static void one(const GUID *id, const char *name, int hal)
 {
     DDSURFACEDESC2 sd;
     IDirectDraw4 *dd4 = 0;
-    IDirect3DTexture2 *tex = 0, *second = 0, *key = 0;
+    IDirect3DTexture2 *tex = 0, *second = 0, *key = 0, *opaque = 0;
     D3DVIEWPORT2 vp;
     HRESULT hr;
 
@@ -417,6 +455,9 @@ static void one(const GUID *id, const char *name, int hal)
     IDirect3DTexture2_Release(tex);
     if (!texture(hal, 0x8FFF, &tex))
         two(tex, second, D3DTOP_MODULATE, "MODULATE");
+    IDirect3DTexture2_Release(tex);
+    if (!texture(hal, 0x8F00, &tex) && !texture(hal ? 4 : 5, 0xF800, &opaque))
+        arguments(tex, second, opaque);
     hr = texture(hal ? 2 : 0, 0x8F00, &key);
     if (hal && !hr) {
         keyed(key);

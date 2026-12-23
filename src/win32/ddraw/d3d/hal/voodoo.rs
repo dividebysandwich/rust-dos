@@ -742,7 +742,8 @@ fn modulates_diffuse(d: &Device) -> Option<u32> {
 /// The alpha operation the frame buffer unit does, with its arguments:
 /// stage 0's, on the texture units' result as the texture. `both`: the
 /// two units have a texture each. `diffuse_alpha` makes stage 0's alpha
-/// the diffuse one.
+/// the diffuse one, for a stage 0 on its own: with two textures its
+/// texture without alpha counts as opaque.
 ///
 /// A stage 0 that is off leaves the diffuse alpha. With two textures a
 /// stage 1 whose ALPHAOP is DISABLE or selects the diffuse alpha does so
@@ -762,7 +763,7 @@ fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool) -> (u32, u32, u32) {
     };
     if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && selected == TA_DIFFUSE {
         (TOP_DISABLE, a1, a2)
-    } else if diffuse_alpha {
+    } else if diffuse_alpha && !both {
         (TOP_SELECTARG2, a1, a2)
     } else if both && modulates_diffuse(d).is_some() {
         (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE)
@@ -2598,5 +2599,32 @@ mod tests {
         assert_eq!(texture_format(&s, true, &binary), api::TEXFMT_ARGB_1555);
         let opaque = super::super::super::texture::argb_entries(0x4, &entries);
         assert_eq!(texture_format(&s, true, &opaque), api::TEXFMT_ARGB_1555);
+    }
+
+    /// Stage 0's texture has no alpha, under TEXTUREMAPBLEND's MODULATE
+    /// (`diffuse_alpha`). On its own the texture takes the diffuse alpha.
+    /// With a second texture the units' alpha stays, and 3dfx's drivers
+    /// for the Voodoo3 bring in the diffuse one only where stage 1 asks for
+    /// it (fixtures/probe-d3d-stage-disable, "without alpha").
+    #[test]
+    fn an_opaque_texture_takes_the_diffuse_alpha_only_on_its_own() {
+        let mut d = Device::new(6, 0, 0, 0, 2);
+        let mut set = |n: u32, op, a1, a2| {
+            for (kind, value) in [(TSS_ALPHAOP, op), (TSS_ALPHAARG1, a1), (TSS_ALPHAARG2, a2)] {
+                d.stages[(n * 32 + kind) as usize] = value;
+            }
+            d.stages[(n * 32 + TSS_COLOROP) as usize] = TOP_MODULATE;
+        };
+        const CURRENT: u32 = 1;
+        set(0, TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        set(1, TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        assert_eq!(stage_alpha(&d, false, true).0, TOP_SELECTARG2);
+        let texture = (TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        assert_eq!(stage_alpha(&d, true, true), texture);
+        d.stages[(32 + TSS_ALPHAOP) as usize] = TOP_MODULATE;
+        assert_eq!(stage_alpha(&d, true, true), texture);
+        d.stages[(32 + TSS_ALPHAARG2) as usize] = TA_DIFFUSE;
+        let product = (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE);
+        assert_eq!(stage_alpha(&d, true, true), product);
     }
 }

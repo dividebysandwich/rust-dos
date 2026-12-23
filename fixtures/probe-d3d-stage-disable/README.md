@@ -21,8 +21,11 @@ texture selected, once with a white one modulated, once with stage 0's
 COLOROP DISABLE, and once with the diffuse alpha as stage 1's ARG2, which
 is the current alpha else. "Other operations" pairs a DISABLE with ADD,
 SUBTRACT and the modulating and blending operations. The alpha test there
-lets the diffuse alpha pass and not the textures'. The last lines are
-textures with a colour key that all their texels have, or none.
+lets the diffuse alpha pass and not the textures'. After it stage 1 takes
+its alpha arguments from the diffuse alpha, its texture and the current
+alpha in both orders, and stage 0's texture is a 4-4-4-4 one and a 5-6-5
+one, which has no alpha. The last lines are textures with a colour key that
+all their texels have, or none.
 
 ## Results
 
@@ -54,6 +57,12 @@ says otherwise:
   on stage 0, and has no diffuse alpha in it. The drivers draw the same
   for SELECTARG2 and MODULATE on stage 0, which ValidateDevice refuses
   (D3DERR_UNSUPPORTEDALPHAOPERATION).
+- With two textures, a stage 0 texture without alpha counts as opaque,
+  also with TEXTUREMAPBLEND at its default MODULATE. The diffuse alpha
+  comes in only where stage 1 asks for it.
+- With two textures, a stage 1 that has the diffuse alpha and its texture's
+  as arguments, in this order, gets the diffuse alpha from SELECTARG1,
+  and also from SELECTARG2 and MODULATE, which ValidateDevice refuses.
 - The texture factor: the newer driver draws it, and validates it. The
   older one and the RGB device draw the diffuse colour and alpha in its
   place. rust-dos draws it.
