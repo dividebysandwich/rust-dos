@@ -2056,15 +2056,17 @@ fn fur_fighters_pool_reset_empties_the_effect_list_first() {
 /// Start Grom's film once (434AF3), in a program made of the
 /// `grom-film-surface` fix's pieces at their RVAs in a file of the size
 /// the fix wants, with `game_fixes` at `fixes`. GetDC gives `dc`, the
-/// pointer shows as `pointer` says, and the film starts if `starts`. What
-/// the code calls is ours: GetDC, the DirectDraw object's
-/// FlipToGDISurface, the pointer's switch (434710) and the film's start
-/// (4E23E0). The program ends with bits for what happened: 1
-/// FlipToGDISurface ran, 2 the pointer's switch, 4 the film's start, 8
-/// with its seven arguments and its object as the game gives them, 16
-/// after FlipToGDISurface, 32 the film plays, 64 it didn't start, 128
-/// there was no DC. It ends with 0 if the stack isn't level.
-fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
+/// menu left the second buffer on the screen if `second`, the game's own
+/// byte for that says `counted`, and the film starts if `starts`. What the
+/// code calls is ours: GetDC, the renderer's method that shows GDI's
+/// buffer, the game's flip (434710) and the film's start (4E23E0). The
+/// program ends with bits for what happened: 1 the renderer's method ran,
+/// 2 GDI's buffer, the first, was on the screen at the film's start, 4 the
+/// film's start ran, 8 with its seven arguments and its object as the game
+/// gives them, 16 with the game's byte at 0, 32 the film plays, 64 it
+/// didn't start, 128 there was no DC. It ends with 0 if the stack isn't
+/// level.
+fn grom_film_start(fixes: bool, dc: u32, second: bool, counted: bool, starts: bool) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32ProgramAtLoad {
         program,
@@ -2076,24 +2078,25 @@ fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
     };
     const TEXT: u32 = 0x1000;
     const GET_DC: u32 = 0x2000;
-    const FLIP_TO_GDI: u32 = 0x2100;
+    const SHOW_GDI: u32 = 0x2100;
     const END: u32 = 0x2200;
-    const SWITCH_POINTER: u32 = 0x34710;
+    const FLIP: u32 = 0x34710;
     const FILM: u32 = 0x34AF3;
     const PLAYS: u32 = 0x34B65;
     const NOT_STARTED: u32 = 0x34C67;
     const NO_DC: u32 = 0x34C7E;
     const START: u32 = 0xE23E0;
-    // The renderer's pointer, the byte for the pointer that shows, the
-    // film's last argument and GetDC's slot, where the game keeps them, our
-    // objects and our marks, all in the section's zeros.
+    // The renderer's pointer, the game's byte for the buffer on the screen,
+    // the film's last argument and GetDC's slot, where the game keeps them,
+    // our renderer, the buffer that is really on the screen and our marks,
+    // all in the section's zeros.
     const RENDERER: u32 = 0x1AD470;
-    const SHOWN: u32 = 0x1B8A45;
+    const COUNTED: u32 = 0x1B8A45;
     const LAST_ARGUMENT: u32 = 0x1BEC68;
     const GET_DC_SLOT: u32 = 0x1FBEC0;
     const OBJECT: u32 = 0x1FC000;
-    const DIRECT_DRAW: u32 = 0x1FC300;
-    const METHODS: u32 = 0x1FC400;
+    const METHODS: u32 = 0x1FC300;
+    const SCREEN: u32 = 0x1FC400;
     const MARKS: u32 = 0x1FC500;
     const LEVEL: u32 = 0x1FC504;
     const WINDOW: u32 = 0x404;
@@ -2117,12 +2120,12 @@ fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
         assemble(TEXT, &|a| {
             a.mov(dword_ptr(at(RENDERER)), va(OBJECT))?;
             a.mov(dword_ptr(at(OBJECT + 4)), WINDOW)?;
-            a.mov(dword_ptr(at(OBJECT + 0x248)), va(DIRECT_DRAW))?;
-            a.mov(dword_ptr(at(DIRECT_DRAW)), va(METHODS))?;
-            a.mov(dword_ptr(at(METHODS + 0x28)), va(FLIP_TO_GDI))?;
+            a.mov(dword_ptr(at(OBJECT)), va(METHODS))?;
+            a.mov(dword_ptr(at(METHODS + 0x2C)), va(SHOW_GDI))?;
             a.mov(dword_ptr(at(GET_DC_SLOT)), va(GET_DC))?;
             a.mov(dword_ptr(at(LAST_ARGUMENT)), 6)?;
-            a.mov(byte_ptr(at(SHOWN)), i32::from(pointer))?;
+            a.mov(byte_ptr(at(COUNTED)), i32::from(counted))?;
+            a.mov(byte_ptr(at(SCREEN)), i32::from(second))?;
             for i in (0..=5).rev() {
                 a.push(i)?;
             }
@@ -2145,27 +2148,27 @@ fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
             a.mov(edx, -1)?;
             a.ret_1(4)
         }),
-        assemble(FLIP_TO_GDI, &|a| {
+        assemble(SHOW_GDI, &|a| {
             let mut other = a.create_label();
-            a.cmp(dword_ptr(esp + 4), va(DIRECT_DRAW))?;
+            a.cmp(ecx, va(OBJECT) as i32)?;
             a.jne(other)?;
             a.or(dword_ptr(at(MARKS)), 1)?;
+            a.mov(byte_ptr(at(SCREEN)), 0)?;
             a.set_label(&mut other)?;
             a.mov(eax, -1)?;
             a.mov(ecx, -1)?;
-            a.ret_1(4)
+            a.mov(edx, -1)?;
+            a.ret()
         }),
-        assemble(SWITCH_POINTER, &|a| {
-            let mut other = a.create_label();
-            a.cmp(dword_ptr(esp + 4), 0)?;
-            a.jne(other)?;
-            a.or(dword_ptr(at(MARKS)), 2)?;
-            a.set_label(&mut other)?;
+        assemble(FLIP, &|a| {
+            a.xor(byte_ptr(at(SCREEN)), 1)?;
+            a.xor(byte_ptr(at(COUNTED)), 1)?;
             a.ret()
         }),
         assemble(START, &|a| {
             let mut other = a.create_label();
-            let mut before = a.create_label();
+            let mut hidden = a.create_label();
+            let mut miscounted = a.create_label();
             a.or(dword_ptr(at(MARKS)), 4)?;
             a.lea(eax, dword_ptr(ebp - 0x1F0))?;
             a.cmp(ecx, eax)?;
@@ -2178,10 +2181,14 @@ fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
             }
             a.or(dword_ptr(at(MARKS)), 8)?;
             a.set_label(&mut other)?;
-            a.test(dword_ptr(at(MARKS)), 1)?;
-            a.je(before)?;
+            a.cmp(byte_ptr(at(SCREEN)), 0)?;
+            a.jne(hidden)?;
+            a.or(dword_ptr(at(MARKS)), 2)?;
+            a.set_label(&mut hidden)?;
+            a.cmp(byte_ptr(at(COUNTED)), 0)?;
+            a.jne(miscounted)?;
             a.or(dword_ptr(at(MARKS)), 16)?;
-            a.set_label(&mut before)?;
+            a.set_label(&mut miscounted)?;
             // The game's start answers in AL alone.
             a.mov(eax, 0x1234_5600 | u32::from(starts))?;
             a.ret_1(0x1C)
@@ -2228,7 +2235,7 @@ fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
     assert!(file.len() <= size);
     file.resize(size, 0);
 
-    let test = format!("grom_film_start_{fixes}_{dc}_{pointer}_{starts}");
+    let test = format!("grom_film_start_{fixes}_{dc}_{second}_{counted}_{starts}");
     let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
     cpu.bus.game_fixes = fixes;
@@ -2241,27 +2248,36 @@ fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
 
 #[test]
 fn grom_shows_gdi_s_surface_before_a_film() {
-    // The game starts the film without a look at which buffer is shown;
-    // the fix shows GDI's first.
-    assert_eq!(grom_film_start(false, 7, true, true), 2 | 4 | 8 | 32);
+    const STARTED: u8 = 4 | 8 | 16;
+    for second in [false, true] {
+        for counted in [false, true] {
+            // The game flips back by its own byte, which is wrong after a
+            // flip that wasn't made: then the film starts unseen.
+            let seen = if second == counted { 2 } else { 0 };
+            assert_eq!(
+                grom_film_start(false, 7, second, counted, true),
+                seen | STARTED | 32,
+                "the game: second buffer {second}, byte {counted}"
+            );
+            // The fix shows GDI's buffer whatever the byte says.
+            assert_eq!(
+                grom_film_start(true, 7, second, counted, true),
+                1 | 2 | STARTED | 32,
+                "the fix: second buffer {second}, byte {counted}"
+            );
+        }
+    }
+    // The other ways out stay as the game has them.
     assert_eq!(
-        grom_film_start(true, 7, true, true),
-        1 | 2 | 4 | 8 | 16 | 32
+        grom_film_start(false, 7, false, false, false),
+        2 | STARTED | 64
     );
-    // The rest stays as the game has it.
+    assert_eq!(
+        grom_film_start(true, 7, false, false, false),
+        1 | 2 | STARTED | 64
+    );
     for fixes in [false, true] {
-        let shown = if fixes { 1 | 16 } else { 0 };
-        assert_eq!(
-            grom_film_start(fixes, 7, false, true),
-            shown | 4 | 8 | 32,
-            "no pointer to hide"
-        );
-        assert_eq!(
-            grom_film_start(fixes, 7, true, false),
-            shown | 2 | 4 | 8 | 64,
-            "a film that doesn't start"
-        );
-        assert_eq!(grom_film_start(fixes, 0, true, true), 128, "no DC");
+        assert_eq!(grom_film_start(fixes, 0, true, true, true), 128, "no DC");
     }
 }
 

@@ -14,7 +14,11 @@ before any flip (`DrawDibDraw` alone), after one, two and three, and
 after `FlipToGDISurface` (`DrawDibDraw` alone). Before each it fills both
 buffers with blue, and after it reads the middle pixel of both with
 `Lock`. It leaves out the game's Direct3D device and its film's codec:
-the DIB is uncompressed.
+the DIB is uncompressed. It flips with `DDFLIP_WAIT`, so that each flip
+is made. The game flips with `DDFLIP_DONOTWAIT`, which can fail, and just
+before the film it flips back to the first buffer if its own count of the
+flips is odd. The probe has neither, so it shows where GDI draws, and not
+how often the game's film is black on Windows 98 SE.
 
 At the end it flips once more, writes `done` and goes on drawing, so that
 `guest_probe.py --shot` takes a picture of the screen.
