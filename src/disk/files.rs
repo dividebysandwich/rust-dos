@@ -623,9 +623,9 @@ impl DiskController {
                 volume.find(&to_parts).ok().and_then(|e| e.at)
             };
             // The entry may have moved to other slots: the handles open on
-            // it (which msvcrt's rename and mmioRename don't refuse) follow
-            // it, or their writes would land in the slots it left, which
-            // may now hold its long name entries.
+            // it (which mmioRename doesn't refuse) follow it, or their
+            // writes would land in the slots it left, which may now hold
+            // its long name entries.
             if let (Some(old), Some(new)) = (found.at, moved_to)
                 && old != new
             {
