@@ -133,6 +133,7 @@ fn run_program(
         run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded
     });
     assert!(ended, "T.EXE didn't end");
+    crate::assert_ended_by_itself(&cpu);
     let lines = lines.lock().unwrap().clone();
     (cpu.errorlevel, lines)
 }

@@ -1609,7 +1609,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
         input.capture = 0;
     }
     if state.caret.hwnd == hwnd {
-        state.caret = Default::default();
+        state.caret.go();
     }
     state.windows[slot] = None;
     if !is_child_style(w.style) && w.id != 0 {

@@ -99,6 +99,7 @@ fn run(dir: &Path, program: Vec<u8>) -> (u8, u8) {
         }
     }
     assert!(ended, "the program didn't end");
+    crate::assert_ended_by_itself(&cpu);
     (cpu.errorlevel, cpu.bus.kbc.typematic)
 }
 

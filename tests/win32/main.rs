@@ -12,12 +12,45 @@ mod dyndiff;
 #[path = "../common/win16/mod.rs"]
 mod win16;
 
+use rust_dos::cpu::Cpu;
+
+/// What the program that just ended was stopped for, if it was: it called
+/// a function the built-in Windows doesn't have, nothing took its
+/// exception, or the entry point of a DLL it imports failed. A fault in a
+/// 16-bit task ends it with 0xFF too, but only the log says so, and this
+/// doesn't see it: a test of 16-bit code has to expect another code.
+fn stopped_for(cpu: &Cpu) -> Option<String> {
+    const SAID: [&str; 3] = [
+        "which the built-in Windows doesn't have yet",
+        " ended: ",
+        "Initialization of the dynamic link library ",
+    ];
+    // Without the console, no stop would ever be found.
+    let console = cpu
+        .host_console
+        .as_ref()
+        .expect("a machine that keeps what the program prints");
+    let said = String::from_utf8_lossy(&console.stderr).into_owned();
+    let stopped = SAID.iter().any(|message| said.contains(message));
+    (cpu.errorlevel == 0xFF && stopped).then_some(said)
+}
+
+/// Check that the program that just ended wasn't stopped. One that was
+/// has the exit code 0xFF, which is also what a program with all eight of
+/// its checks passed gives, so a test would take the one for the other.
+fn assert_ended_by_itself(cpu: &Cpu) {
+    if let Some(said) = stopped_for(cpu) {
+        panic!("the program was stopped: {said}");
+    }
+}
+
 mod conformance_tests;
 mod win32_audio_tests;
 mod win32_button_extra_tests;
 mod win32_child_zorder_paint_tests;
 mod win32_co_file_time_tests;
 mod win32_co_lock_object_external_tests;
+mod win32_combo_dropdown_tests;
 mod win32_comctl32_tests;
 mod win32_com_server_tests;
 mod win32_comm_tests;
@@ -59,10 +92,12 @@ mod win32_palette_tests;
 mod win32_radio_group_tests;
 mod win32_remove_directory_tests;
 mod win32_screen_tests;
+mod win32_scrollbar_caret_tests;
 mod win32_shdocvw_tests;
 mod win32_shell_tests;
 mod win32_show_erase_tests;
 mod win32_shims_tests;
+mod win32_small_icon_tests;
 mod win32_tests;
 mod win32_universal_thunk_tests;
 mod win32_vwin32_tests;
