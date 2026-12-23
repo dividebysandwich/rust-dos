@@ -59,5 +59,7 @@ too, except for a texture in a 3dfx card's memory: the Voodoo device's
 texture memory, or a Banshee's or Voodoo3's video memory. This probe
 can't make one, so what 3dfx's driver gives there is unknown (#4145);
 such a texture keeps rows of a multiple of 4, as before, which the
-built-in Banshee HAL samples where it is. A pitch the program gives
+built-in Banshee HAL samples where it is. A system memory surface whose
+caps don't say what it is gets rows of a multiple of 4 on Windows and in
+rust-dos (`fixtures/probe-ddraw-text-surface`). A pitch the program gives
 (DDSD_PITCH) still only has to be a multiple of 4, as before.

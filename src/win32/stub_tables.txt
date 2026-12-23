@@ -1542,6 +1542,15 @@ _chkesp
 isleadbyte
 ??_Eistream_withassign@@UAEPAXI@Z
 ??_Eostream_withassign@@UAEPAXI@Z
+_stati64
+_fstati64
+_wstati64
+_waccess
+_wrename
+_wfullpath
+_wgetdcwd
+_wgetenv
+_wputenv
 
 DLL USER32.DLL
 RegisterClassA
@@ -2367,6 +2376,12 @@ GetEnhMetaFileBits
 GetEnhMetaFileHeader
 PlayEnhMetaFile
 DeleteEnhMetaFile
+CreateMetaFileA
+CloseMetaFile
+CopyMetaFileA
+CloseEnhMetaFile
+GetEnhMetaFilePaletteEntries
+SetWinMetaFileBits
 
 DLL OLE32.DLL
 CoInitialize
