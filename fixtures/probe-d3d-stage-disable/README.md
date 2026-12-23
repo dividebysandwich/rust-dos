@@ -17,8 +17,12 @@ of it again with no texture bound.
 It then draws with two textures, the second white with alpha 44 on
 stage 1 with COLOROP MODULATE, and logs the pixel for each pair of the
 stages' ALPHAOPs with ValidateDevice's answer: once with stage 0's red
-texture selected, and once with a white one modulated. The last line is
-a texture whose texels all have the colour key.
+texture selected, once with a white one modulated, once with stage 0's
+COLOROP DISABLE, and once with the diffuse alpha as stage 1's ARG2, which
+is the current alpha else. "Other operations" pairs a DISABLE with ADD,
+SUBTRACT and the modulating and blending operations. The alpha test there
+lets the diffuse alpha pass and not the textures'. The last lines are
+textures with a colour key that all their texels have, or none.
 
 ## Results
 
@@ -37,11 +41,16 @@ says otherwise:
   HAL, 05E7 on the RGB device), whatever ALPHAOP says and whether a
   texture is bound or not. A keyed texel is drawn too (07E0), where
   COLOROP SELECTARG1 leaves it out (001F).
-- With ALPHAOP DISABLE and COLOROP on, the alpha is the diffuse one.
+- With ALPHAOP DISABLE and COLOROP on, the alpha is the diffuse one,
+  also for the alpha test. Keyed texels are left out then too.
+- With COLOROP DISABLE on stage 0, a stage 1 that is on isn't drawn
+  either.
 - With two textures, ALPHAOP DISABLE on stage 1 gives the diffuse alpha,
-  whatever stage 0's is.
+  whatever stage 0's is. So does a stage 1 that selects the diffuse
+  alpha, and one that modulates by it gives the product of its texture's
+  alpha and the diffuse one.
 - With two textures and stage 1's ALPHAOP on, the HAL's alpha is what
-  stage 1 makes of the two textures' alphas, also with ALPHAOP DISABLE
+  stage 1 makes of the two textures' alphas else, also with ALPHAOP DISABLE
   on stage 0, and has no diffuse alpha in it. The drivers draw the same
   for SELECTARG2 and MODULATE on stage 0, which ValidateDevice refuses
   (D3DERR_UNSUPPORTEDALPHAOPERATION).
@@ -54,22 +63,34 @@ says otherwise:
 
 ## What rust-dos does
 
-`results-rust-dos-main.txt` is from rust-dos d9c010841 with a Voodoo3,
-and `results-rust-dos-branch.txt` from the build with the rules above,
-both in software (`--deterministic`). On main's HAL, COLOROP DISABLE
-with an ALPHAOP that names the texture draws black (0000), the texture's
-red times the diffuse green, and ALPHAOP DISABLE blends by the texture's
-alpha too. On the branch every pixel on the HAL is within one step of
-rounding a channel of one of the two drivers', but for these, which are
-as on main and which both drivers' ValidateDevice refuses (#5072):
+`results-rust-dos-main.txt` is from rust-dos 407b0836c with a Voodoo3, and
+`results-rust-dos-branch.txt` from the build with the rules above, both in
+software (`--deterministic`). On main's HAL, COLOROP DISABLE with an
+ALPHAOP that names the texture draws black (0000), the texture's red times
+the diffuse green, and ALPHAOP DISABLE blends by the texture's alpha too.
+Of the 157 combinations on the HAL, 53 that main draws off are on the
+branch within one step of rounding a channel of what one of the two drivers
+draws, and so are 76 more on both builds. The other 28 are off on both:
 
-- two textures with stage 0's ALPHAOP SELECTARG2 or MODULATE and stage
-  1's on: rust-dos multiplies the diffuse alpha in;
-- COLOROP MODULATE on both stages: rust-dos multiplies the diffuse
-  colour in.
+- 26 that both drivers' ValidateDevice refuses (#5072): the 16 with
+  COLOROP MODULATE on both stages, where rust-dos multiplies the diffuse
+  colour in; 7 with two textures and stage 0's ALPHAOP SELECTARG2 or
+  MODULATE, where it takes the diffuse alpha in; and COLOROP MODULATE2X,
+  MODULATE4X and ADDSIGNED with ALPHAOP DISABLE, which the drivers draw
+  as if the stage were off. In nine of the 26 (six of the 16 and the last
+  three) the branch's alpha is the drivers' and main's isn't.
+- COLOROP BLENDDIFFUSEALPHA and BLENDCURRENTALPHA with ALPHAOP DISABLE:
+  with blending the branch draws the drivers' pixel (9167) and main
+  doesn't (48D2). Without blending the drivers draw 07C0, and rust-dos
+  the blend of the two colours, C1E0.
 
-The RGB device's blended blue is one step higher on rust-dos, on main
-and on the branch.
+The RGB device draws the same on both builds, and 51 of its 149
+combinations are off: it draws the texture factor, and of two textures
+the first stage only (#5074). Its blended blue is one step higher than
+on Windows 98 SE.
+
+The Voodoo Graphics, Voodoo2 and Banshee share the code and have no log
+from Windows (#5075).
 
 ## Running it
 
