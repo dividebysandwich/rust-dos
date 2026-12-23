@@ -1,0 +1,372 @@
+OleInitialize: 00000000
+- CreateDataAdviseHolder
+  made: 00000000
+  new: 1 references
+  QueryInterface IUnknown: 00000000, itself
+  QueryInterface IDataAdviseHolder: 00000000, itself
+  QueryInterface IOleAdviseHolder: 80004002, null
+  QueryInterface IMarshal: 80004002, null
+  EnumAdvise: 00000000, an object
+  Next 4: 00000001, 0
+  Next past the end: 00000001, 0
+  Reset: 00000000
+  Skip 1: 00000001
+  Skip 9: 00000001
+  Release: 0
+- Advise, flags 0, GetData answers 00000000
+    sink AddRef 2
+  Advise: 00000000, cookie 1
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 0: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 4: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 1, GetData answers 00000000
+    sink AddRef 2
+  Advise: 00000000, cookie 2
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 4: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 2, GetData answers 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+    sink AddRef 2
+  Advise: 00000000, cookie 3
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 0: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 4: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 4, GetData answers 00000000
+    sink AddRef 2
+  Advise: 00000000, cookie 4
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+    sink Release 1
+  SendOnDataChange, flags 0: 00000000
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+  SendOnDataChange, flags 4: 00000000
+  Unadvise: 80040004
+- Advise, flags 6, GetData answers 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  Advise: 00000000, cookie 0
+  SendOnDataChange, flags 0: 00000000
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+  SendOnDataChange, flags 4: 00000000
+  Unadvise: 00000000
+- Advise, flags 3, GetData answers 00000000
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+    sink AddRef 2
+  Advise: 00000000, cookie 5
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 4: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 40, GetData answers 00000000
+    sink AddRef 2
+  Advise: 00000000, cookie 6
+  SendOnDataChange, flags 0: 00000000
+  SendOnDataChange, flags 1: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 40: 00000000
+  SendOnDataChange, flags 4: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 8, GetData answers 00000000
+    sink AddRef 2
+  Advise: 00000000, cookie 7
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 0: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 1: 00000000
+  SendOnDataChange, flags 40: 00000000
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+  SendOnDataChange, flags 4: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 0, GetData answers 80040064
+    sink AddRef 2
+  Advise: 00000000, cookie 8
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 1, GetData answers 80040064
+    sink AddRef 2
+  Advise: 00000000, cookie 9
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 2, GetData answers 80040064
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink AddRef 2
+  Advise: 00000000, cookie 10
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 4, GetData answers 80040064
+    sink AddRef 2
+  Advise: 00000000, cookie 11
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+    sink Release 1
+  SendOnDataChange, flags 0: 00000000
+  Unadvise: 80040004
+- Advise, flags 6, GetData answers 80040064
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+  Advise: 00000000, cookie 0
+  SendOnDataChange, flags 0: 00000000
+  Unadvise: 00000000
+- Advise, flags 3, GetData answers 80040064
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+    sink AddRef 2
+  Advise: 00000000, cookie 12
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 40, GetData answers 80040064
+    sink AddRef 2
+  Advise: 00000000, cookie 13
+  SendOnDataChange, flags 0: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- Advise, flags 8, GetData answers 80040064
+    sink AddRef 2
+  Advise: 00000000, cookie 14
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 0 handle 0 owner 0
+  SendOnDataChange, flags 0: 00000000
+    sink Release 1
+  Unadvise: 00000000
+- two sinks
+    sink AddRef 2
+  Advise: 00000000, cookie 15
+    sink QueryInterface 00000008
+    sink2 AddRef 2
+  Advise: 00000000, cookie 16
+  EnumAdvise: 00000000, an object
+    sink AddRef 3
+    sink2 AddRef 3
+  Next 4: 00000001, 2
+      has cf 0001 target 0 aspect 1 index -1 tymed 1, flags 0, sink 1, cookie 15
+    sink Release 2
+      has cf 0000 target 0 aspect FFFFFFFF index -1 tymed FFFFFFFF, flags 1, sink 2, cookie 16
+    sink2 Release 2
+  Next past the end: 00000001, 0
+  Reset: 00000000
+  Skip 1: 00000000
+  Skip 9: 00000001
+  Release: 0
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink OnDataChange cf 0001 target 0 aspect 1 index -1 tymed 1, medium 1 handle 1 owner 0
+    sink2 OnDataChange cf 0000 target 0 aspect FFFFFFFF index -1 tymed FFFFFFFF, medium 0 handle 0 owner 0
+  SendOnDataChange: 00000000
+    sink Release 1
+  Unadvise the first: 00000000
+  Unadvise it again: 80040004
+  Unadvise 0: 00000000
+  Unadvise 1000: 80040004
+    sink2 QueryInterface 00000008
+    sink AddRef 2
+  Advise again: 00000000, cookie 17
+    sink QueryInterface 00000008
+    sink2 QueryInterface 00000008
+    sink AddRef 3
+  Advise with no place for the cookie: 00000000
+  EnumAdvise: 00000000, an object
+    sink AddRef 4
+    sink2 AddRef 3
+    sink AddRef 5
+  Next 4: 00000001, 3
+      has cf 0001 target 0 aspect FFFFFFFF index -1 tymed FFFFFFFF, flags 0, sink 1, cookie 17
+    sink Release 4
+      has cf 0000 target 0 aspect FFFFFFFF index -1 tymed FFFFFFFF, flags 1, sink 2, cookie 16
+    sink2 Release 2
+      has cf 0001 target 0 aspect FFFFFFFF index -1 tymed FFFFFFFF, flags 0, sink 1, cookie 18
+    sink Release 3
+  Next past the end: 00000001, 0
+  Reset: 00000000
+  Skip 1: 00000000
+  Skip 9: 00000001
+  Release: 0
+    sink Release 2
+    sink2 Release 1
+    sink Release 1
+  Release: 0
+- OleRegGetUserType, class not registered
+  form 0: 80040154, null
+  form 1: 80040154, null
+  form 2: 80040154, null
+  form 3: 80040154, null
+  form 4: 80040154, null
+- OleRegEnumVerbs, class not registered
+  made: 80040154, null
+- OleRegGetUserType, only the class's name
+  form 0: 00000000, "Full name"
+  form 1: 00000000, "Full name"
+  form 2: 00000000, "Full name"
+  form 3: 00000000, "Full name"
+  form 4: 00000000, "Full name"
+- OleRegEnumVerbs, no Verb key
+  made: 80040180, null
+- OleRegGetUserType, AuxUserType 2 and 3
+  form 0: 00000000, "Full name"
+  form 1: 00000000, "Full name"
+  form 2: 00000000, "Short"
+  form 3: 00000000, "Application"
+  form 4: 00000000, "Full name"
+- OleRegGetUserType, AuxUserType 3 and a ProgID
+  form 0: 00000000, "Full name"
+  form 1: 00000000, "Full name"
+  form 2: 00000000, "Full name"
+  form 3: 00000000, "Application"
+  form 4: 00000000, "Full name"
+- OleRegEnumVerbs, an empty Verb key
+  made: 80040180, null
+- OleRegEnumVerbs, six verbs
+  made: 00000000, an object
+  new: 2 references
+  QueryInterface IUnknown: 00000000, itself
+  QueryInterface IEnumOLEVERB: 00000000, itself
+  QueryInterface IEnumSTATDATA: 80004002, null
+  Next 8: 00000001, 6
+  verb -3, flags 1, attributes 0
+  name: 00000000, "Hide"
+  verb 0, flags 8, attributes 3
+  name: 00000000, "&Edit"
+  verb 1, flags 0, attributes 2
+  name: 00000000, "&Open"
+  verb 2, flags 4, attributes 2
+  name: 00000000, "One"
+  verb 5, flags 0, attributes 2
+  name: 00000000, ""
+  verb 10, flags 0, attributes 2
+  name: 00000000, "No numbers"
+  Next past the end: 00000001, 0
+  Reset: 00000000
+  Next 1 with no count: 00000000, verb -3
+  Clone: 00000000
+  the copy's Next 1: 00000000, 1, verb 0
+  the copy's Release: 0
+  Reset: 00000000
+  Skip 1: 00000000
+  Skip 9: 00000001
+  Release: 1
+- OleDuplicateData
+  format 0001, flags 0: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0001, flags 2: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0001, flags 40: a copy, flags 0, size 21, same text 1, pointer 1
+  format 0001, flags 2002: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0008, flags 0: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0008, flags 2: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0008, flags 40: a copy, flags 0, size 21, same text 1, pointer 1
+  format 0008, flags 2002: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0000, flags 0: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0000, flags 2: a copy, flags 2, size 21, same text 1, pointer 0
+  format 0000, flags 40: a copy, flags 0, size 21, same text 1, pointer 1
+  format 0000, flags 2002: a copy, flags 2, size 21, same text 1, pointer 0
+  format C123, flags 0: a copy, flags 2, size 21, same text 1, pointer 0
+  format C123, flags 2: a copy, flags 2, size 21, same text 1, pointer 0
+  format C123, flags 40: a copy, flags 0, size 21, same text 1, pointer 1
+  format C123, flags 2002: a copy, flags 2, size 21, same text 1, pointer 0
+  CF_BITMAP: other, 24, 9 x 5, 1 planes of 1
+  CF_PALETTE: other, 2, 1 2 3, 4 5 6
+  null: 0
+- an empty storage
+  ReadFmtUserTypeStg, format 0000: 80030002, null
+  with nowhere to write: 80030002
+- a storage with no class, CF_TEXT
+  WriteFmtUserTypeStg: 00000000
+  CompObj, 72 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0C 00 00 00 41 20 75 73 65 72 20 74 79 70 65 00 FF FF FF FF 01 00 00 00 00 00 00 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
+  Ole: 80030002
+  ReadFmtUserTypeStg, format 0001: 00000000, "A user type"
+  with nowhere to write: 00000000
+- a storage with a class, a registered format
+  WriteFmtUserTypeStg: 00000000
+  CompObj, 89 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF B1 E4 1D 5A 2C 7D 7E 4B 91 33 00 01 02 03 04 05 0C 00 00 00 41 20 75 73 65 72 20 74 79 70 65 00 15 00 00 00 4F 6C 65 44 61 74 61 20 50 72 6F 62 65 20 46 6F 72 6D 61 74 00 00 00 00 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
+  Ole: 80030002
+  ReadFmtUserTypeStg, format "OleData Probe Format": 00000000, "A user type"
+  with nowhere to write: 00000000
+- a storage with no class, no format and an empty name
+  WriteFmtUserTypeStg: 00000000
+  CompObj, 56 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
+  Ole: 80030002
+  ReadFmtUserTypeStg, format 0000: 00000000, null
+  with nowhere to write: 00000000
+- a storage with a class, a registered class with a ProgID
+  WriteFmtUserTypeStg: 00000000
+  CompObj, 104 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF B1 E4 1D 5A 2C 7D 7E 4B 91 33 00 01 02 03 04 05 0C 00 00 00 41 20 75 73 65 72 20 74 79 70 65 00 15 00 00 00 4F 6C 65 44 61 74 61 20 50 72 6F 62 65 20 46 6F 72 6D 61 74 00 0F 00 00 00 4F 6C 65 44 61 74 61 50 72 6F 62 65 2E 31 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
+  Ole: 80030002
+  ReadFmtUserTypeStg, format "OleData Probe Format": 00000000, "A user type"
+  with nowhere to write: 00000000
+- in a process of its own
+CreateDataAdviseHolder(null)
+  80070057, cookie 77
+  ended with 7
+Advise with no sink
+  80070057, cookie 77
+  ended with 7
+Advise with no format
+  80040068, cookie 77
+  ended with 7
+Advise with no data object, prime first
+    sink AddRef 2
+  00000000, cookie 1
+  ended with 7
+SendOnDataChange with no data object
+    sink AddRef 2
+  80070057, cookie 1
+  ended with 7
+OleRegGetUserType(null place)
+  80070057, cookie 77
+  ended with 7
+OleRegEnumVerbs(null place)
+  80070057, cookie 77
+  ended with 7
+WriteFmtUserTypeStg with no name
+  CompObj, 60 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF FF FF FF 01 00 00 00 00 00 00 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
+  ReadFmtUserTypeStg, format 0001: 00000000, null
+  with nowhere to write: 00000000
+  00000000, cookie 77
+  ended with 7
+ReadFmtUserTypeStg(null storage)
+  80070057, cookie 77
+  ended with 7
+done

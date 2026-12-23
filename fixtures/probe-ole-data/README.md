@@ -38,9 +38,17 @@ standard machine of `docs/guest-probes.md`.
 - The verbs come in the order of their numbers. A verb without flags has
   0, and one without attributes has 2. A new enumerator has two
   references, and its clone one.
-- With ADVF_NODATA the log shows a handle in the medium, whose type is
-  TYMED_NULL: it is what the memory held before, and rust-dos has 0
-  there.
+
+## What rust-dos does
+
+`results-rust-dos.txt` is from the built-in Windows with these
+functions. It differs from Windows 98 SE's log in two things:
+
+- With ADVF_NODATA Windows 98 SE's log shows a handle in the medium,
+  whose type is TYMED_NULL. It is what the memory held before, and
+  rust-dos has 0 there.
+- The copies of a 21-byte block have a GlobalSize of 24 on Windows 98 SE
+  and of 21 in rust-dos, whose GlobalSize doesn't round up (#5071).
 
 ## Running it
 
