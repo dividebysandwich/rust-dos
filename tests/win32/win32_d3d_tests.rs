@@ -421,6 +421,9 @@ const DEV2_ADD_VIEWPORT: u32 = 6;
 const DEV2_BEGIN_SCENE: u32 = 10;
 const DEV2_END_SCENE: u32 = 11;
 const DEV2_SET_CURRENT_VIEWPORT: u32 = 13;
+const DEV2_SET_RENDER_STATE: u32 = 23;
+const DEV2_SET_LIGHT_STATE: u32 = 25;
+const DEV2_SET_TRANSFORM: u32 = 26;
 const DEV2_DRAW_PRIMITIVE: u32 = 29;
 const DEV7_BEGIN_SCENE: u32 = 5;
 const DEV7_END_SCENE: u32 = 6;
@@ -450,6 +453,9 @@ const D3DFVF_XYZ: u32 = 0x2;
 const D3DFVF_XYZRHW: u32 = 0x4;
 const D3DFVF_NORMAL: u32 = 0x10;
 const D3DFVF_DIFFUSE: u32 = 0x40;
+const D3DFVF_SPECULAR: u32 = 0x80;
+/// D3DFVF_LVERTEX: XYZ, a reserved word, DIFFUSE, SPECULAR and TEX1.
+const LVERTEX_FVF: u32 = 0x1E2;
 const D3DVOP_TRANSFORM: u32 = 0x1;
 const D3DVOP_LIGHT: u32 = 0x400;
 const D3DPT_POINTLIST: u32 = 1;
@@ -1294,6 +1300,7 @@ const DEV3_BEGIN_SCENE: u32 = 9;
 const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
+const DEV3_SET_LIGHT_STATE: u32 = 24;
 const DEV3_SET_TRANSFORM: u32 = 25;
 const DEV3_MULTIPLY_TRANSFORM: u32 = 27;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
@@ -1447,6 +1454,9 @@ const SCENE_READS: std::ops::Range<u32> = BUFFER + 4..DONE;
 /// Which Direct3D draws a scene.
 #[derive(Clone, Copy, PartialEq)]
 enum Api {
+    /// Direct3D 5: IDirect3DDevice2, cleared through its viewport to
+    /// black, whatever the scene's color.
+    D3D5,
     /// Direct3D 6: IDirect3DDevice3, cleared through its viewport.
     D3D6,
     /// Direct3D 7: IDirect3DDevice7.
@@ -1456,6 +1466,13 @@ enum Api {
     D3D7Tnl,
     /// Direct3D 7 on the RGB device, which draws on the processor.
     D3D7Rgb,
+}
+
+impl Api {
+    /// Whether it is Direct3D 7, with DirectDraw 7's surfaces.
+    fn seven(self) -> bool {
+        !matches!(self, Api::D3D5 | Api::D3D6)
+    }
 }
 
 struct Scene {
@@ -1524,7 +1541,7 @@ fn scene_program_with(
     if scene.api == Api::D3D7Rgb {
         rgb_guid(&mut d, IID_HAL);
     }
-    let size = if scene.api != Api::D3D6 { 124 } else { 108 };
+    let size = if scene.api.seven() { 124 } else { 108 };
     let (zw, zh) = if let Some(board) = scene.card {
         let d1 = if board == Board::Voodoo2 {
             (0x472B_EA00, 0x40DF, 0x11D1)
@@ -1551,7 +1568,7 @@ fn scene_program_with(
     put32(&mut d, LOCK_DESC, size);
     put32(&mut d, TEX_LOCK_DESC, 124);
     // D3DVIEWPORT7: all of the surface, depths 0 to 1; or D3DVIEWPORT2.
-    if scene.api != Api::D3D6 {
+    if scene.api.seven() {
         put32(&mut d, VIEW + 8, 64);
         put32(&mut d, VIEW + 12, 64);
         put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
@@ -1624,7 +1641,7 @@ fn scene_program_with(
             step,
             Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }
         ) {
-            assert!(scene.api != Api::D3D6, "a Direct3D 7 step");
+            assert!(scene.api.seven(), "a Direct3D 7 step");
         }
         if let Step::ReadState { output, .. } = step {
             let word = *output..*output + 4;
@@ -1701,12 +1718,17 @@ fn scene_program_with(
         }
     }
     assert!(at <= RESULTS, "too many vertices");
-    let ex = scene.api != Api::D3D6;
+    let ex = scene.api.seven();
+    let five = scene.api == Api::D3D5;
     program(&[USER32, DDRAW], &d, |a, l| {
         let mut c = Calls { next: 0 };
         let add_on = scene.card.is_some_and(|b| b != Board::Voodoo3);
         start_in(a, l, &mut c, ex, add_on, bpp)?;
-        let iid = if ex { IID_D3D7 } else { IID_D3D3 };
+        let iid = match scene.api {
+            Api::D3D5 => IID_D3D2,
+            Api::D3D6 => IID_D3D3,
+            _ => IID_D3D7,
+        };
         c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(iid), Arg::At(D3D)])?;
         c.com(
             a,
@@ -1796,6 +1818,19 @@ fn scene_program_with(
             )?;
             c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
             (DEV7_SET_RENDER_STATE, DEV7_DRAW_PRIMITIVE)
+        } else if five {
+            let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+            c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+            let args = [Arg::At(VIEWPORT), Arg::I(0)];
+            c.com(a, l, D3D, D3D2_CREATE_VIEWPORT, &args)?;
+            c.com(a, l, DEVICE, DEV2_ADD_VIEWPORT, &[Arg::Val(VIEWPORT)])?;
+            c.com(a, l, VIEWPORT, VP2_SET_VIEWPORT2, &[Arg::At(VIEW)])?;
+            let args = [Arg::Val(VIEWPORT)];
+            c.com(a, l, DEVICE, DEV2_SET_CURRENT_VIEWPORT, &args)?;
+            let args = [Arg::I(1), Arg::At(RECT), Arg::I(D3DCLEAR_TARGET)];
+            c.com(a, l, VIEWPORT, VP3_CLEAR, &args)?;
+            c.com(a, l, DEVICE, DEV2_BEGIN_SCENE, &[])?;
+            (DEV2_SET_RENDER_STATE, DEV2_DRAW_PRIMITIVE)
         } else {
             c.com(
                 a,
@@ -2003,7 +2038,11 @@ fn scene_program_with(
                 }
             }
         }
-        let end = if ex { DEV7_END_SCENE } else { DEV3_END_SCENE };
+        let end = match scene.api {
+            Api::D3D5 => DEV2_END_SCENE,
+            Api::D3D6 => DEV3_END_SCENE,
+            _ => DEV7_END_SCENE,
+        };
         c.com(a, l, DEVICE, end, &[])?;
         read_target(a, l, &mut c, bpp)?;
         finish(a, l)
@@ -4627,6 +4666,105 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
     assert_rgb(&p, 16, 16, [0, 255, 0], 0);
     assert_rgb(&p, 48, 16, [255, 255, 255], 0);
     assert_rgb(&p, 32, 48, [128, 255, 128], 12);
+}
+
+/// What vertex fog goes by: white quads at 100, 210 and 300 from the
+/// camera, and at 300 without fog, in black fog. Vulture (Hell-Copter)
+/// has its camera in the projection matrix and draws through
+/// IDirect3DDevice2, whose HAL device fogs by the projected w, so the
+/// nearest quad stays white there (#5040). IDirect3DDevice3 and
+/// IDirect3DDevice7 fog by z after the world and view matrices, and leave
+/// a z below 0 without fog. Before Direct3D 7 an exponential fog is a
+/// linear one. The colours are those of Windows 98 SE on a Voodoo3
+/// (`fixtures/probe-d3d-vertex-fog/`).
+#[test]
+fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
+    const LINEAR: u32 = 3;
+    const EXP: u32 = 1;
+    // z' = (z - 1) * 1000 / 999 and w' = z, for a camera at `at` along z.
+    // `back` looks the other way, so the quads are at z below 0.
+    let projection = |at: f32, back: bool| {
+        let z = if back { -1.0f32 } else { 1.0 };
+        let mut m = [0f32; 16];
+        (m[0], m[5]) = (1.0, 1.0);
+        (m[10], m[11]) = (z * 1000.0 / 999.0, z);
+        (m[14], m[15]) = (-1000.0 / 999.0 - at * 1000.0 / 999.0, -at);
+        m
+    };
+    let quad = |column: usize, z: f32, d: f32, lvertex: bool| {
+        let (x0, x1) = (column as f32 / 2.0 - 1.0, column as f32 / 2.0 - 0.5);
+        let corner = |x: f32, y: f32| {
+            let mut v = [x * d, y * d, z].map(f32::to_bits).to_vec();
+            if lvertex {
+                // D3DLVERTEX: a reserved word, and texture coordinates.
+                v.extend([0, 0xFFFF_FFFF, 0xFF00_0000, 0, 0]);
+            } else {
+                v.extend([0xFFFF_FFFF, 0xFF00_0000]);
+            }
+            v
+        };
+        [(x0, 1.0), (x1, 1.0), (x0, -1.0), (x0, -1.0), (x1, 1.0), (x1, -1.0)]
+            .map(|(x, y)| corner(x, y))
+            .concat()
+    };
+    let cases = [
+        ("vfog5", Api::D3D5, LINEAR, 50.0, false, [255, 128, 0]),
+        ("vfog6", Api::D3D6, LINEAR, 50.0, false, [255, 0, 0]),
+        ("vfog7", Api::D3D7, LINEAR, 50.0, false, [255, 0, 0]),
+        ("vfog5_back", Api::D3D5, LINEAR, 0.0, true, [255, 128, 0]),
+        ("vfog6_back", Api::D3D6, LINEAR, 0.0, true, [255, 255, 255]),
+        ("vfog7_back", Api::D3D7, LINEAR, 0.0, true, [255, 255, 255]),
+        ("vfog5_exp", Api::D3D5, EXP, 0.0, false, [255, 162, 85]),
+        ("vfog6_exp", Api::D3D6, EXP, 0.0, false, [255, 162, 85]),
+        ("vfog7_exp", Api::D3D7, EXP, 0.0, false, [171, 110, 77]),
+    ];
+    for (test, api, mode, at, back, want) in cases {
+        let (start, end) = if mode == EXP { (100.0f32, 400.0f32) } else { (175.0, 245.0) };
+        let numbers = [mode, start.to_bits(), end.to_bits(), 0.004f32.to_bits()];
+        // The states: FOGMODE to FOGDENSITY as light states before
+        // Direct3D 7, and as render states there.
+        let (transform, fog, vertex) = match api {
+            Api::D3D5 => (DEV2_SET_TRANSFORM, (DEV2_SET_LIGHT_STATE, [4, 5, 6, 7]), 2),
+            Api::D3D6 => (DEV3_SET_TRANSFORM, (DEV3_SET_LIGHT_STATE, [4, 5, 6, 7]), LVERTEX_FVF),
+            _ => (
+                DEV7_SET_TRANSFORM,
+                (DEV7_SET_RENDER_STATE, [140, 36, 37, 38]),
+                D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_SPECULAR,
+            ),
+        };
+        let identity = std::array::from_fn::<f32, 16, _>(|i| (i % 5 == 0) as u32 as f32);
+        let mut steps = vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0),
+            Step::Call(transform, vec![TS_WORLD], bits(&identity)),
+            Step::Call(transform, vec![TS_VIEW], bits(&identity)),
+            Step::Call(transform, vec![3], bits(&projection(at, back))),
+        ];
+        if api.seven() {
+            steps.push(Step::State(RS_LIGHTING, 0));
+        }
+        for (state, number) in fog.1.into_iter().zip(numbers) {
+            steps.push(Step::Call(fog.0, vec![state, number], vec![]));
+        }
+        for (column, d) in [100.0, 210.0, 300.0, 300.0].into_iter().enumerate() {
+            if column == 3 {
+                steps.push(Step::State(RS_FOGENABLE, 0));
+            }
+            let z = if back { -d } else { at + d };
+            let words = quad(column, z, d, !api.seven());
+            steps.push(Step::World(vertex, words, 6));
+        }
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let p = draw_scene(test, &scene);
+        for (column, want) in want.into_iter().chain([255]).enumerate() {
+            let got = rgb(&p, 16 * column + 8, 32);
+            assert!(near(got, [want; 3], 12), "{test}, quad {column}: {got:?}");
+        }
+    }
 }
 
 /// Table fog, linear from 0 to 1000, on two quads at depth 0.5 whose

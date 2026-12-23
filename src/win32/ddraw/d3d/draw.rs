@@ -18,7 +18,7 @@ use super::device::{
 };
 use super::hal::Source;
 use super::pipeline::{
-    self, Blend, Fog, Layout, Light, Lighting, Material, Prim, Processed, Setup, Vertex, ViewMap,
+    self, Blend, Fog, FogBy, Layout, Light, Lighting, Material, Prim, Processed, Setup, Vertex, ViewMap,
 };
 use super::vertexbuffer::Clipped;
 use super::{
@@ -247,6 +247,37 @@ fn lights(
         }
 }
 
+/// What vertex fog goes by in a draw of the device `d` through an
+/// interface of `version`, with RANGEFOGENABLE as `range` says, on a card
+/// that transforms vertices itself or not (`card`).
+///
+/// On Windows 98 SE with DirectX 6.1 and 7.0
+/// (fixtures/probe-d3d-vertex-fog), execute buffers fog by w, and so does
+/// all that a HAL device made through IDirect3D2 draws. Neither looks at
+/// RANGEFOGENABLE. A HAL device made through IDirect3D3 fogs by z after
+/// the world and view matrices, its IDirect3DDevice2 too, and so do
+/// IDirect3DDevice2 of the software devices and IDirect3DDevice7. The
+/// reference rasterizer has D3DPRASTERCAPS_WFOG and does as the others, so
+/// it isn't the capability that decides.
+///
+/// A card that transforms vertices takes the size of z. No probe says what
+/// one does with a z below 0, and where w is that z in front of the eye,
+/// the card's own way gives the same fog there. Direct3D 8 and OpenGL,
+/// which come here as version 8, weren't in the probe either.
+fn fog_by(d: &Device, version: u32, range: bool, card: bool) -> FogBy {
+    let w = version == 1 || version == 2 && d.version <= 2 && d.model == 0;
+    let p = &d.transforms[3];
+    if w && !(card && [p[3], p[7], p[11], p[15]] == [0.0, 0.0, 1.0, 0.0]) {
+        FogBy::W
+    } else if range && !w {
+        FogBy::Range
+    } else if card || version >= 8 {
+        FogBy::Depth
+    } else {
+        FogBy::SignedDepth
+    }
+}
+
 /// The pipeline's setup for the device `d`, as `setup_in` says.
 fn setup_of(
     cpu: &mut Cpu,
@@ -308,11 +339,17 @@ fn setup_of(
         && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
         && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
         .then(|| Fog {
-            mode: s(RS_FOGVERTEXMODE),
+            // Before Direct3D 7 the exponential modes fog as the linear
+            // one does, from the start to the end (`fog_by`'s probe).
+            mode: if version < 7 {
+                pipeline::FOG_LINEAR
+            } else {
+                s(RS_FOGVERTEXMODE)
+            },
             start: d.state_f(RS_FOGSTART),
             end: d.state_f(RS_FOGEND),
             density: d.state_f(RS_FOGDENSITY),
-            range: s(48) != 0,
+            by: fog_by(d, version, s(48) != 0, super::hal::transforms(kind)),
         });
     Setup {
         world: d.transforms[1],
@@ -1492,6 +1529,42 @@ mod tests {
         );
         // A state written back to 0 takes its bits away.
         assert_eq!(wrap(6, &[(RS_WRAP0, 3), (RS_WRAP0, 0)]), [0; 8]);
+    }
+
+    /// What vertex fog goes by, as Windows 98 SE has it for each device
+    /// and interface (fixtures/probe-d3d-vertex-fog), and on a card that
+    /// transforms vertices, whose own way serves where w is z.
+    #[test]
+    fn vertex_fog_goes_by_w_for_execute_buffers_and_direct3d_5s_hal() {
+        let device = |made: u32, model: u32| {
+            let mut d = Device::new(made, 0, 0, 0, 2);
+            d.model = model;
+            d
+        };
+        let by = |made, model, version, range| {
+            fog_by(&device(made, model), version, range, false)
+        };
+        let (hal, rgb) = (0, 2);
+        for (made, model, version) in [(1, hal, 1), (2, hal, 2), (2, hal, 1), (3, hal, 1), (2, rgb, 1)]
+        {
+            for range in [false, true] {
+                assert_eq!(by(made, model, version, range), FogBy::W, "{made} {version}");
+            }
+        }
+        for (made, model, version) in [(2, rgb, 2), (3, hal, 2), (3, hal, 3), (3, rgb, 3), (7, hal, 7)] {
+            assert_eq!(by(made, model, version, false), FogBy::SignedDepth);
+            assert_eq!(by(made, model, version, true), FogBy::Range);
+        }
+        // Direct3D 8 and OpenGL.
+        assert_eq!(by(8, hal, 8, false), FogBy::Depth);
+        let mut d = device(2, hal);
+        d.transforms[3] = pipeline::IDENTITY;
+        assert_eq!(fog_by(&d, 2, false, true), FogBy::W);
+        (d.transforms[3][11], d.transforms[3][15]) = (1.0, 0.0);
+        assert_eq!(fog_by(&d, 2, true, true), FogBy::Depth);
+        d.transforms[3][15] = -50.0;
+        assert_eq!(fog_by(&d, 2, false, true), FogBy::W, "the camera in it");
+        assert_eq!(fog_by(&device(7, hal), 7, false, true), FogBy::Depth);
     }
 
     /// Direct3D 7 has no highlight for a power of 0.001 or less;

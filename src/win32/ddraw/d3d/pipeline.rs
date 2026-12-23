@@ -490,8 +490,21 @@ pub struct Fog {
     pub start: f32,
     pub end: f32,
     pub density: f32,
-    /// The distance from the eye, instead of the depth.
-    pub range: bool,
+    pub by: FogBy,
+}
+
+/// What a vertex's fog goes by (`Fog`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FogBy {
+    /// The size of its z after the world and view matrices.
+    #[default]
+    Depth,
+    /// That z as it is, below 0 behind the eye.
+    SignedDepth,
+    /// Its distance from the eye.
+    Range,
+    /// The w that the projection matrix gives it.
+    W,
 }
 
 /// How much of a color is left after fog of `mode` at `depth`: 1 none
@@ -1105,7 +1118,12 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
                 }
             }
             if let Some(f) = &setup.fog {
-                let depth = if f.range { length(eye) } else { eye[2].abs() };
+                let depth = match f.by {
+                    FogBy::Depth => eye[2].abs(),
+                    FogBy::SignedDepth => eye[2],
+                    FogBy::Range => length(eye),
+                    FogBy::W => clip[3],
+                };
                 out.specular[3] = fog_factor(f.mode, f.start, f.end, f.density, depth);
             }
             out.code = codes(setup, &out);

@@ -63,7 +63,7 @@ use super::super::device::{
     TSS_ALPHAOP, TSS_COLOROP,
 };
 use super::super::pipeline::{
-    self, Blend, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup,
+    self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup,
     Vertex, ViewMap,
 };
 use super::{Description, Fill};
@@ -1070,7 +1070,7 @@ fn render_value(
         RS_AMBIENTMATERIALSOURCE => source(2),
         RS_EMISSIVEMATERIALSOURCE => source(3),
         RS_FOGVERTEXMODE => setup.fog.map_or(0, |f| f.mode),
-        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.range) as u32,
+        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.by == FogBy::Range) as u32,
         RS_CLIPPLANEENABLE => (1 << setup.planes.len().min(CLIP_PLANES)) - 1,
         // As many weights as the card's vertices have (`card_layout`).
         RS_VERTEXBLEND => blended(setup).map_or(0, |matrices| matrices.len() as u32 - 1),
@@ -2360,7 +2360,9 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
     });
     let modes = (1..=3).contains(&setup.cull)
         && (1..=3).contains(&setup.fill)
-        && setup.fog.is_none_or(|f| f.mode <= 3)
+        && setup
+            .fog
+            .is_none_or(|f| f.mode <= 3 && matches!(f.by, FogBy::Depth | FogBy::Range))
         && setup
             .lighting
             .as_ref()
