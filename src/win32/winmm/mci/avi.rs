@@ -4,7 +4,8 @@
 //! uncompressed DIBs of 8, 16, 24 or 32 bits, 8-bit Microsoft RLE
 //! (BI_RLE8), which MCIAVI decodes itself, or what a Video for Windows
 //! codec decompresses (`vfw::codec`: Indeo 3, 4 and 5, Cinepak and
-//! Microsoft Video 1). Its sound is PCM, or MS or IMA ADPCM, which
+//! Microsoft Video 1), or for AVIVideo one that the program installed
+//! (film.rs). Its sound is PCM, or MS or IMA ADPCM, which
 //! ACM's codecs give MCIAVI as PCM, and for MPEGVideo also MPEG-1 Layer
 //! II and MPEG Layer-3, which DirectShow's decoder filters decode
 //! (`audio`). A file of other sound plays without it.

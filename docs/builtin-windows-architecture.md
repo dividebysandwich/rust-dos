@@ -860,8 +860,10 @@ A codec that a program's own setup installs, a DLL that SYSTEM.INI's
 too (`vfw/driver.rs`), after the built-in ones. It runs as the program's
 code: its DriverProc gets the messages that Windows 98 SE's MSVFW32 sends
 (`fixtures/probe-vfw-installed-codec`). Mayday: Conflict Earth starts its
-campaign only with the one it installs. AVIStreamGetFrame, DrawDib and
-MCI use the built-in codecs only.
+campaign only with the one it installs. MCI's AVIVideo device plays films
+with such a codec as well (`winmm/mci/film.rs`): the process's multimedia
+thread calls it for each frame. AVIStreamGetFrame and DrawDib use the
+built-in codecs only.
 
 ## Sound and input
 
