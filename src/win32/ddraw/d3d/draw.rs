@@ -1486,9 +1486,13 @@ pub fn device_setup(
     let flags = if lit { LIGHT_ALWAYS } else { D3DDP_DONOTLIGHT };
     let mut setup =
         setup(cpu, Pass::Process, id, version(vtable), layout, flags).ok_or(DDERR_INVALIDPARAMS)?;
-    if !lit {
-        setup.lighting = None;
-    }
+    let shines = get(cpu, id).is_some_and(|d| d.state(RS_SPECULARENABLE) != 0);
+    // Unlike a draw (`highlights`), it gives a Direct3D 7 material with a
+    // power of 0 the whole highlight.
+    setup.lighting = setup.lighting.filter(|_| lit).map(|l| pipeline::Lighting {
+        specular: shines,
+        ..l
+    });
     setup.fog = get(cpu, id).and_then(|d| vertex_fog(d));
     Ok((id, setup.for_sets()))
 }

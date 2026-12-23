@@ -8,6 +8,7 @@
 #include <ddraw.h>
 #include <d3d.h>
 
+static const GUID dd7 = {0x15e65ec0, 0x3b9c, 0x11d2, {0xb9, 0x2f, 0, 0x60, 0x97, 0x97, 0xea, 0x5b}};
 static const GUID dd4 = {0x9c59509a, 0x39bd, 0x11d1, {0x8c, 0x4a, 0, 0xc0, 0x4f, 0xd9, 0x30, 0xc5}};
 static FILE *out;
 static IDirect3DDevice3 *dev;
@@ -114,7 +115,7 @@ static void light(D3DLIGHTSTATETYPE state, DWORD value)
 
 static void device(REFCLSID id, const char *name, IDirectDrawSurface4 *target)
 {
-    static const DWORD formats[] = {0x112, 0x152, 0x192, 0x1D2, 0x1C4};
+    static const DWORD formats[] = {0x112, 0x152, 0x192, 0x1D2, 0x1C4, 0x142, 0x1C2};
     static const DWORD ops[] = {1, 0x401};
     static const float unit[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     static const float view[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.01f, 1, 0, 0, -1.01f, 0};
@@ -166,7 +167,7 @@ static void device(REFCLSID id, const char *name, IDirectDrawSurface4 *target)
     IDirect3DViewport3_AddLight(vp, lamp);
     light(D3DLIGHTSTATE_FOGSTART, bits(10));
     light(D3DLIGHTSTATE_FOGEND, bits(20));
-    for (f = 0; f < 5; ++f) {
+    for (f = 0; f < 7; ++f) {
         IDirect3DVertexBuffer *src = source(formats[f]);
         if (!src)
             continue;

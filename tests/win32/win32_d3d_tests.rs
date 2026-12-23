@@ -777,9 +777,9 @@ fn process_vertices_transforms_and_lights_into_screen_vertices() {
 /// and 25 deep, through fog from 10 to 20. It does so without lighting and
 /// with D3DPV_DONOTCOPYDATA too, and D3DVOP_LIGHT lights with
 /// D3DRENDERSTATE_LIGHTING off. The colors are those of Windows 98 SE
-/// (fixtures/probe-d3d7-process-vertices, from 1D2). With table fog on too
-/// it still writes the factor (docs/toadforce-spec.md, "Fog"). Flying
-/// Heroes' chests and trees were flat shapes in the fog's color without it.
+/// (fixtures/probe-d3d7-process-vertices, from 1D2), with table fog on too
+/// and with a material whose power is 0. Flying Heroes' chests and trees
+/// were flat shapes in the fog's color without it.
 #[test]
 fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
     const D3DFVF_SPECULAR: u32 = 0x80;
@@ -804,8 +804,9 @@ fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
     put32(&mut d, LIGHT, 3);
     put_f32s(&mut d, LIGHT + 4, &[1.0; 8]);
     put_f32s(&mut d, LIGHT + 64, &[0.0, 0.0, 1.0]);
-    // The material's power. Its colors are the vertices'.
-    put_f32s(&mut d, MATERIAL + 64, &[1.0]);
+    // The material's power, which gives the whole highlight. Its colors
+    // are the vertices'.
+    put_f32s(&mut d, MATERIAL + 64, &[0.0]);
     for (i, deep) in [5.0, 15.0, 25.0].into_iter().enumerate() {
         let at = VERTICES + 32 * i as u32;
         put_f32s(&mut d, at, &[0.0, 0.0, deep, 0.0, 0.0, -1.0]);

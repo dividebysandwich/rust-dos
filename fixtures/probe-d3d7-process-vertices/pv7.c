@@ -164,6 +164,34 @@ static void device(REFCLSID id, const char *name, IDirectDrawSurface7 *target)
         }
         IDirect3DVertexBuffer7_Release(src);
     }
+    /* Vertex fog with table fog on too, sources without a normal, and a
+       material whose power gives no highlight. */
+    for (f = 0; f < 4; ++f) {
+        static const DWORD more[] = {0x152, 0x1C2, 0x142, 0x1D2};
+        IDirect3DVertexBuffer7 *src = source(more[f]);
+        if (!src)
+            continue;
+        for (g = 0; g < 4; ++g) {
+            rs(D3DRENDERSTATE_FOGENABLE, g & 1);
+            rs(D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_LINEAR);
+            rs(D3DRENDERSTATE_FOGTABLEMODE, g & 1 ? D3DFOG_LINEAR : D3DFOG_NONE);
+            m.power = g & 2 ? 0.0f : 1.0f;
+            IDirect3DDevice7_SetMaterial(dev, &m);
+            for (s = 0; s < 4; ++s) {
+                rs(D3DRENDERSTATE_LIGHTING, s & 1);
+                rs(D3DRENDERSTATE_SPECULARENABLE, s >> 1);
+                for (k = 0; k < 2; ++k) {
+                    for (o = 0; o < 2; ++o) {
+                        sprintf(what, "from %lX, %s, power %d, op %d, lighting %d, specular %d, flags %d",
+                                more[f], g & 1 ? "vertex and table" : "no fog", !(g & 2), o ? 401 : 1, s & 1,
+                                s >> 1, k);
+                        run(src, 0x1C4, o ? 0x401 : 1, k, what);
+                    }
+                }
+            }
+        }
+        IDirect3DVertexBuffer7_Release(src);
+    }
     /* The position, from vertices that are transformed already too, into
        a buffer without a specular colour. */
     rs(D3DRENDERSTATE_FOGENABLE, TRUE);

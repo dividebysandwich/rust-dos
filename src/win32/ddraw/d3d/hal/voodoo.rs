@@ -2045,8 +2045,10 @@ impl Rasterizer for Raster<'_> {
     fn triangle(&mut self, v: &[ScreenVertex; 3]) {
         let [a, b, c] = v.map(|v| self.vertex(&v));
         api::draw_triangle(self.cpu, &a, &b, &c);
+        // 010101 is what Direct3D 6's ProcessVertices writes for no
+        // highlight, and a 16-bit screen doesn't show a step of 1.
         if matches!(self.card.specular, Specular::Pass { .. })
-            && v.iter().any(|v| v.specular & 0xFF_FFFF != 0)
+            && v.iter().any(|v| v.specular & 0xFE_FEFE != 0)
         {
             let lit = |mut p: Vertex, s: &ScreenVertex| {
                 let [sb, sg, sr, _] = s.specular.to_le_bytes().map(f32::from);

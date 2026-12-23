@@ -11,20 +11,23 @@ What `results-win98se-86box.txt` shows:
 
 - The specular color's alpha is the vertex fog's factor (FF, 80 and 00)
   while `FOGENABLE` and `FOGVERTEXMODE` are on, lit or not, and with
-  `D3DPV_DONOTCOPYDATA` too. Table fog writes none.
+  `D3DPV_DONOTCOPYDATA` too. Table fog alone writes none, and with both
+  on it is written all the same.
 - Its red, green and blue are the highlight with `D3DVOP_LIGHT` and
   `SPECULARENABLE` on, else the source's, or 0 from a source without a
   specular color. Without vertex fog a highlight's alpha is that of the
   specular color it is made from: BF, the material's, or 40 from a source
   with a specular color. Without vertex fog or a highlight, the buffer's
   specular color is written only when the source's data is copied.
+- A material with a power of 0 has the whole highlight.
 - `D3DVOP_LIGHT` lights whatever `LIGHTING` says, and writes the diffuse
-  color with `D3DPV_DONOTCOPYDATA` too.
+  color with `D3DPV_DONOTCOPYDATA` too. A source without a normal (142 and
+  1C2) is lit too, with none of the light's color.
 - A source with an rhw (1C4) is transformed and fogged by its x, y and z as
   one without.
 - `D3DVOP_CLIP` (operations 5 and 405) changes none of it.
 
-The run made a HAL device and then an RGB device, whose 642 lines were the
+The run made a HAL device and then an RGB device, whose 898 lines were the
 same as the HAL's. The file keeps the HAL's.
 
 ## Building and running

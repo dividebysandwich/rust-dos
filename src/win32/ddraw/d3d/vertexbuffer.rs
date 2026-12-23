@@ -330,14 +330,12 @@ fn process(
 /// for the source vertex `v`, processed to `p`, or None where the buffer
 /// keeps its own. A lit vertex gets the lit diffuse color. The specular
 /// one's red, green and blue are the highlight of a lit vertex while
-/// D3DRENDERSTATE_SPECULARENABLE is on (`shines`), which is black for a
-/// material too weak to have one (`draw::highlights`), else the source's,
-/// or 0. Its alpha is the vertex fog's factor while vertex fog is on, lit
-/// or not, and without it a highlight's is that of the specular color it is
+/// D3DRENDERSTATE_SPECULARENABLE is on (`shines`), else the source's, or
+/// 0. Its alpha is the vertex fog's factor while vertex fog is on, lit or
+/// not, and without it a highlight's is that of the specular color it is
 /// made from. These are written with D3DPV_DONOTCOPYDATA too, unlike the
-/// source's (`copy`) (Windows 98 SE, fixtures/probe-d3d7-process-vertices,
-/// with a power of 1). Flying Heroes draws such a buffer with fog on: an
-/// alpha of 0 is all fog.
+/// source's (`copy`) (Windows 98 SE, fixtures/probe-d3d7-process-vertices).
+/// Flying Heroes draws such a buffer with fog on: an alpha of 0 is all fog.
 fn colors7(
     setup: &pipeline::Setup,
     p: &Processed,
