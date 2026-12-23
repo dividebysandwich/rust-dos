@@ -4350,7 +4350,8 @@ fn an_owned_windows_activation_waits_for_its_owners_thread() {
                 a.push(value)?;
             }
             a.push(dword_ptr(l.at(MAIN)))?;
-            for value in [10, 10, 0, 0, 0x9000_0000u32 as i32, 0, l.at(CLASS) as i32, 0] {
+            let (style, class) = (0x9000_0000u32 as i32, l.at(CLASS) as i32);
+            for value in [10, 10, 0, 0, style, 0, class, 0] {
                 a.push(value)?;
             }
             a.call(f("CreateWindowExA"))
