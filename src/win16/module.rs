@@ -204,11 +204,12 @@ fn find_loaded(cpu: &Cpu, name: &str) -> (Option<usize>, Option<usize>) {
     });
     let by_file = |m: &Module16| file_name.contains('.') && loaded_from(m, file_name);
     // A loaded module is found by the name of the file asked for, with
-    // or without a path, as KERNEL finds it (Wine's
-    // NE_GetModuleByFilename): the base name of a loaded module's file, or
-    // the base name without its extension as a module name. The name
-    // inside the file asked for is never compared, so another file whose
-    // module has a loaded module's name loads as a module of its own.
+    // or without a path, as Windows 98 SE's KERNEL finds it
+    // (fixtures/probe-win16-gdi-bitmap): the base name of a loaded
+    // module's file, its extension included, or the base name without its
+    // extension as a module name. The name inside the file asked for is
+    // never compared, so another file whose module has a loaded module's
+    // name loads as a module of its own.
     // Sierra's setup copies itself to _SETUP.EXE and its resources to
     // SETUPL.DLL, whose modules are all named SETUP, and runs the copy
     // while it waits for it to end.
@@ -270,11 +271,14 @@ pub fn loaded_library(cpu: &mut Cpu, name: &str) -> Option<u16> {
     if m.flags & ne::LIBMODULE == 0 && m.builtin.is_none() {
         return None;
     }
-    let (handle, gdi) = (m.handle, m.builtin.is_some() && m.name == "GDI");
-    add_user(cpu, handle);
-    if gdi {
-        crate::win32::shims::win31::gdi_heap::fill_gdi(cpu);
+    let (handle, dgroup) = (m.handle, m.dgroup);
+    // A state saved by a build whose GDI had no data segment: a program
+    // that got its module's handle would look for its bitmaps there.
+    if m.builtin.is_some() && m.name == "GDI" && dgroup == 0 {
+        return None;
     }
+    add_user(cpu, handle);
+    crate::win32::shims::win31::gdi_heap::reached(cpu, dgroup);
     Some(instance_of(cpu, index))
 }
 

@@ -936,14 +936,21 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     for hdc in printing {
         print::abort_doc(cpu, hdc);
     }
-    for o in gdi(cpu).objects.iter_mut() {
+    let mut bitmaps = Vec::new();
+    for (i, o) in gdi(cpu).objects.iter_mut().enumerate() {
         let goes = o.as_ref().is_some_and(|o| {
             let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
             o.pid == pid && !o.stock && !cache
         });
         if goes {
+            if matches!(o, Some(Object { kind: Kind::Bitmap { .. }, .. })) {
+                bitmaps.push(handle(i));
+            }
             *o = None;
         }
+    }
+    for bitmap in bitmaps {
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
     }
 }
 

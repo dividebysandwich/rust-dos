@@ -58,3 +58,17 @@ program and the instruction count, and each stop saves the sound's peak.
 | 100000 | 100000000000 | 5664380246 | `2d86fa8b361ff5fa77f4a9442b2ec194` | `9791f9a32c6b1c4f6a844713636681d3` | 28760 |
 | 104000 | 104000000000 | 5903340917 | `8a24b3ef97624c6ae954deb1abc883ca` | `f99abc9ce90a13554668822ae6a35cb0` | 28784 |
 | 108000 | 108000000000 | 6142301651 | `43114a38aaa484842c7b3a22cf53da0f` | `865f581136b5367f23bed8933522f46d` | 28784 |
+
+## On Windows 98 SE
+
+The installed game, started on Windows 98 SE in 86Box with the CD (S3 card,
+its Windows 98 driver, 640x480, 256 colors, no sound card), plays the
+title's film on the same screen, from PACOPLAY.DLL and with nothing done to
+the game. Then its player says "problem opening audio device", as the
+machine has none. Four pictures of the film, taken from the guest's screen
+as BMP files of 256 colors (XXH3-128):
+
+- `6154f3e3233b562d63436984cdad6277`
+- `d2b97bcbac400b74df721141f4246ad0`
+- `5a6454646015aceec4b7b89b7bb78c06`
+- `ac70dca2948076cdd0c5a701d41b5888`

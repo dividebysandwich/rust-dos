@@ -2435,41 +2435,36 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `windows_shims` gives every program the built-in Windows starts the
   compatibility shims of an older Windows, the behaviours it had that
   Windows 98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has
-  Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as
-  hGDISegment, with each bitmap's object and device BITMAP in it as Windows
-  3.1's GDI kept them, and GDI reading and drawing the bitmap's pixels where
-  its device BITMAP says, which a program may point at its own buffer,
-  Windows 3.1's version, 3.10, which a 16-bit program gets from GetVersion
-  and INT 2Fh AX=1600h instead of Windows 95's 3.95 and 4.0, and Windows
-  3.1's VMM, for 16-bit programs that run code of their own at level 0: an
-  alias of the LDT at 00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives,
-  VMM's pages at 80001000h with its page directory at 80038000h, and one set
-  of debug registers for all 16-bit programs, which they keep until none of
-  them runs, and Windows 3.1's GetTickCount, GetCurrentTime and
-  GetSystemMSecCount, whose milliseconds a 16-bit program finds moving on
-  once a tick of the PC's timer, every 54.925 ms, instead of every
-  millisecond, as do the times of its messages and of its timers' callbacks,
-  and its timers come at those ticks, Windows 3.1's file dialog,
-  which shows a 16-bit program's file name in lower case and lowers it in
-  the program's buffer too, and Windows 3.1's time for a 16-bit
-  program's SetDIBits, CreateDIBitmap, SetDIBitsToDevice and
-  StretchDIBits, which on a desktop of 256 colours match each colour of
-  the picture's table to the DC's palette on every call, and for
-  KERNEL's resource functions, where it charges LoadResource some 7 ms
-  on a 486 for reading a non-discardable resource of 8,100 bytes or
-  more again, as the probe's loop took. A 16-bit program that gets VMM from this setting alone starts
-  without it where it can't be given. `win32s` has
-  those, Win32s's GlobalFlags, which leaves out the lock count, and
-  Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
-  them to the programs known to need them; the setting is for others.
-  Each shim, by its name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`,
-  `Win31Ticks`, `Win31FileDialog`, `GlobalFlagsWithoutLockCount`,
-  `UtRegionSelectors`), is in
-  [docs/compatibility-shims.md](docs/compatibility-shims.md). A 16-bit
-  program that asks for GDI's heap without the shim gets a line in the
-  [log file](REFERENCE.md#log-file) that names it. A change takes effect
-  for the next Win32 program that starts, and for 16-bit programs, which
-  share one process, once none of them runs.
+  a GDI heap for each 32-bit program's 16-bit code, which TOOLHELP's
+  SystemHeapInfo gives it as hGDISegment (every other 16-bit program finds
+  its bitmaps in GDI's own data segment), Windows 3.1's version, 3.10, which
+  a 16-bit program gets from GetVersion and INT 2Fh AX=1600h instead of
+  Windows 95's 3.95 and 4.0, and Windows 3.1's VMM, for 16-bit programs that
+  run code of their own at level 0: an alias of the LDT at 00F7h, which INT
+  2Fh AX=168Ah's "MS-DOS" entry gives, VMM's pages at 80001000h with its
+  page directory at 80038000h, and one set of debug registers for all 16-bit
+  programs, which they keep until none of them runs, and Windows 3.1's
+  GetTickCount, GetCurrentTime and GetSystemMSecCount, whose milliseconds a
+  16-bit program finds moving on once a tick of the PC's timer, every 54.925
+  ms, instead of every millisecond, as do the times of its messages and of
+  its timers' callbacks, and its timers come at those ticks, Windows 3.1's
+  file dialog, which shows a 16-bit program's file name in lower case and
+  lowers it in the program's buffer too, and Windows 3.1's time for a 16-bit
+  program's SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits,
+  which on a desktop of 256 colours match each colour of the picture's table
+  to the DC's palette on every call, and for KERNEL's resource functions,
+  where it charges LoadResource some 7 ms on a 486 for reading a
+  non-discardable resource of 8,100 bytes or more again, as the probe's loop
+  took. A 16-bit program that gets VMM from this setting alone starts
+  without it where it can't be given. `win32s` has those, Win32s's
+  GlobalFlags, which leaves out the lock count, and Win32s's
+  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
+  programs known to need them; the setting is for others. Each shim, by its
+  name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`, `Win31Ticks`,
+  `Win31FileDialog`, `GlobalFlagsWithoutLockCount`, `UtRegionSelectors`), is
+  in [docs/compatibility-shims.md](docs/compatibility-shims.md). A change
+  takes effect for the next Win32 program that starts, and for 16-bit
+  programs, which share one process, once none of them runs.
 * `windows_color_depth` is the depth of the built-in Windows' desktop:
   `auto` (the default) is the display adapter's own, 32 bits a pixel (24 on
   an S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256

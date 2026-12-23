@@ -42,9 +42,10 @@ pub enum Shim {
     /// GlobalFlags gives every block a lock count of 0, as Win32s's did
     /// ([`win32s`]); GlobalLock and GlobalUnlock still count.
     GlobalFlagsWithoutLockCount = 0,
-    /// TOOLHELP's SystemHeapInfo gives GDI's heap, where each bitmap's
-    /// object leads to its device BITMAP, which BitBlt then draws from,
-    /// as Windows 3.1's did ([`win31`]).
+    /// TOOLHELP's SystemHeapInfo gives a Win32 process a GDI heap of its
+    /// own, where each bitmap's object leads to its device BITMAP, which
+    /// BitBlt then draws from ([`win31`]). Every other 16-bit program finds
+    /// the same in GDI's data segment.
     Win31GdiHeap = 1,
     /// UTLinearToSelectorOffset gives an address in a region of the
     /// program's memory a selector of the region's own tiled ones, as

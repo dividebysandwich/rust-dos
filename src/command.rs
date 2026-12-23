@@ -824,7 +824,7 @@ struct WinCommand;
 impl ShellCommand for WinCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         match win_program(args) {
-            Some(program) => run_from_win(cpu, program),
+            Some(program) => run_from_win(cpu, program, args),
             None => cpu.bus.installed.requested = true,
         }
     }
@@ -835,10 +835,11 @@ impl ShellCommand for WinCommand {
 /// extension is a .COM file's, in the current folder or one of the PATH,
 /// else an .EXE file's and then a .BAT file's, and the batch file that
 /// called WIN goes on afterwards. A batch file that runs already isn't
-/// started again. There WIN says that Windows runs already, and here a
-/// GAME.BAT with `win game` and no GAME.EXE would go on for ever.
-fn run_from_win(cpu: &mut Cpu, line: &str) {
-    let (command, args) = split_command(line);
+/// started again: a GAME.BAT with `win game` and no GAME.EXE would go on
+/// for ever here. `given` is all of WIN's arguments, for the almanac's
+/// question before the program starts.
+fn run_from_win(cpu: &mut Cpu, line: &str, given: &str) {
+    let (command, args) = split_name(line, false);
     let name = unquote(command).into_owned();
     let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(&name);
     let extensions: &[&str] = match file.contains('.') {
@@ -850,9 +851,15 @@ fn run_from_win(cpu: &mut Cpu, line: &str) {
         .map(|extension| format!("{name}{extension}"))
         .find(|name| crate::exec::find_program(cpu, name).is_some());
     let running = found.as_ref().is_some_and(|found| {
-        found.to_ascii_uppercase().ends_with(".BAT") && cpu.batch.may_be_running(found)
+        found.to_ascii_uppercase().ends_with(".BAT") && batch_file_runs(cpu, found)
     });
-    // A command of rust-dos's own that is a program on a PC (EDIT).
+    if let Some(found) = found.as_ref().filter(|_| cpu.stdout_capture.is_none())
+        && crate::almanac::ask_first(cpu, &format!("WIN {}", given.trim()), found)
+    {
+        return;
+    }
+    // No file: a command of rust-dos's own, such as EDIT, which is a
+    // program on a PC.
     let ours = builtin(command).is_some() || z_program(cpu, command, args).is_some();
     match found {
         Some(found) if !running => crate::exec::call(cpu, &format!("\"{found}\"{args}")),
@@ -864,6 +871,22 @@ fn run_from_win(cpu: &mut Cpu, line: &str) {
             crate::exec::bad_command(cpu);
         }
     }
+}
+
+/// Whether the batch file that `name` finds runs already. One that was
+/// called by a name that finds nothing from the current folder may be it,
+/// if it has the same name.
+fn batch_file_runs(cpu: &Cpu, name: &str) -> bool {
+    let base = |path: &str| {
+        let path = unquote(path).to_ascii_uppercase();
+        let file = path.rsplit(['\\', '/', ':']).next().unwrap_or_default();
+        file.split('.').next().unwrap_or_default().to_string()
+    };
+    let file = crate::exec::find_program(cpu, name);
+    cpu.batch.running_files().any(|running| {
+        base(running) == base(name)
+            && crate::exec::find_program(cpu, running).is_none_or(|r| Some(r) == file)
+    })
 }
 
 /// The program WIN's arguments `args` name, after WIN.COM's switches;

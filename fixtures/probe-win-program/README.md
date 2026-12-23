@@ -12,19 +12,20 @@ ends Windows once the program has run. `results-wfw311.txt` is the log from
 
 - **The order** is .COM, .EXE and .BAT. Each kind is looked for in the
   current folder and then along PATH before the next kind, so a GAME.COM in
-  a folder of PATH comes before the GAME.EXE of the current folder.
+  a folder of PATH comes before the GAME.EXE of the current folder, and a
+  GAME.EXE there before the GAME.BAT of the current folder.
 - **The rest of the line** is the program's command line.
 - **A name with an extension** is that file.
 - **A DOS program or a batch file** runs in Windows, in a DOS box.
 - **The batch file goes on** when Windows ends. ERRORLEVEL is the code that
   Windows was ended with (`wx.c` gives 5), whatever the program ended with.
 
-rust-dos looks for the program in the same way and runs it without a
-desktop around it, so ERRORLEVEL afterwards is the program's own code.
-Where there is no such file, Windows starts and shows a message. rust-dos
-prints "Bad command or file name." and the batch file goes on.
+rust-dos looks for the program in the same way and runs it without a desktop
+around it, so ERRORLEVEL afterwards is the program's own code. Where there
+is no such file, rust-dos prints "Bad command or file name." and the batch
+file goes on. What Windows does then wasn't measured, nor a .PIF file.
 
-The test `win_in_a_batch_file_finds_a_program_as_win_com_does` has these
+The test `win_in_a_batch_file_finds_a_program_as_win_com_does` has the main
 cases.
 
 ## Running it
