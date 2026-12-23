@@ -3223,3 +3223,62 @@ fn win32_snapshot_reads_as_json() {
     assert_eq!(p["handles"][0], event);
     assert_eq!(p["handles"][1]["state"], json!({"id": "FFF00048", "exit_code": null}));
 }
+
+/// A boot sector starts again at the same place with the same stack. With an
+/// interrupt waiting, or from its handler, the reboot left the machine's
+/// resume at the breakpoint there unused, and the new start was taken for a
+/// return to it: the breakpoint was missed.
+#[test]
+fn a_resume_is_forgotten_when_the_machine_reboots() {
+    for in_handler in [false, true] {
+        let name = format!("reboot-resume-{in_handler}");
+        let (mut cpu, mut hub) = machine(&name);
+        let mut image = vec![0; 1_474_560];
+        // INC BX; NOP; JMP $
+        image[..4].copy_from_slice(&[0x43, 0x90, 0xEB, 0xFE]);
+        image[510..512].copy_from_slice(&[0x55, 0xAA]);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        std::fs::write(dir.join("T.IMG"), image).unwrap();
+        let until_paused = |cpu: &mut Cpu, hub: &mut DebugHub| {
+            for _ in 0..200 {
+                if !hub.paused {
+                    run(cpu, hub, 1);
+                }
+            }
+            assert!(hub.paused, "in handler: {in_handler}");
+            assert_eq!((cpu.cs(), cpu.ip()), (0, 0x7C00));
+        };
+        let start = Cmd::AddBreakpoint {
+            addr: "0000:7C00".into(),
+            once: false,
+        };
+        ask(&mut cpu, &mut hub, start, 0).unwrap();
+        let boot = Cmd::Run {
+            command: "BOOT T.IMG".into(),
+            stop_at_entry: false,
+            queue: false,
+        };
+        let _reply = send(&mut cpu, &mut hub, boot);
+        until_paused(&mut cpu, &mut hub);
+        let starts = cpu.bus.power_ons;
+
+        raise_irq0(&mut cpu);
+        if in_handler {
+            let (ip, cs) = (cpu.bus.read_16(0x20), cpu.bus.read_16(0x22));
+            let handler = Cmd::AddBreakpoint {
+                addr: format!("{cs:04X}:{ip:04X}"),
+                once: true,
+            };
+            ask(&mut cpu, &mut hub, handler, 0).unwrap();
+            let go_on = Cmd::Resume {
+                until: None,
+                until_ms: None,
+            };
+            stopped_by(&mut cpu, &mut hub, go_on, "breakpoint");
+            assert_eq!((cpu.cs(), cpu.ip()), (cs, ip));
+        }
+        ask(&mut cpu, &mut hub, Cmd::Reboot, 0).unwrap();
+        until_paused(&mut cpu, &mut hub);
+        assert_eq!(cpu.bus.power_ons, starts + 1);
+    }
+}

@@ -1095,6 +1095,9 @@ pub(super) struct Resumed {
     /// The programs and processes that had ended: another one can be loaded
     /// at the same place.
     ended: u64,
+    /// The machine's starts: a boot sector starts again at the same place,
+    /// with the same stack.
+    power_ons: u32,
     /// When it was there, in the machine's time.
     at_ns: u64,
 }
@@ -1112,14 +1115,16 @@ impl Resumed {
                 .programs
                 .ended
                 .wrapping_add(cpu.programs.processes_ended),
+            power_ons: cpu.bus.power_ons,
             at_ns: cpu.bus.clock.now_ns(),
         }
     }
 
     /// Whether the two are the same place, whenever the machine was there.
     fn is(&self, other: &Resumed) -> bool {
-        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.ss, r.sp, r.cr3, r.ended);
-        place(self) == place(other)
+        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.ss, r.sp, r.cr3);
+        let life = |r: &Resumed| (r.ended, r.power_ons);
+        place(self) == place(other) && life(self) == life(other)
     }
 }
 
