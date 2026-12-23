@@ -25,7 +25,7 @@ SHA-256 is in the fix's comment).
 | `results-win98se-86box-fix.txt` | the same, with the fix's bytes written over the DLL's in memory | still running after 660 s |
 | `results-rust-dos.txt` | rust-dos's built-in Windows, from its debug server | page fault after the last line |
 
-Two more boots without the fix ended as the first did, with the same
+Three more boots without the fix ended as the first did, with the same
 sounds. The built-in Windows has no debug events, so a script read the same
 values there at the same address.
 
