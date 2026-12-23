@@ -848,8 +848,10 @@ mod tests {
         assert_eq!(set(&mut cpu, h, 0, 0, 3), (1, 0), "purge");
         assert_eq!(printer_status(&mut cpu), 0x2_0001);
         assert_eq!(set(&mut cpu, h, 0, 0, 4), (1, 0), "no status");
+        assert_eq!(printer_status(&mut cpu), PRINTER_STATUS_PAUSED);
+        assert_eq!(set(&mut cpu, h, 0, 0x2_0000, 4), (1, 0), "toner low");
         assert_eq!(set(&mut cpu, h, 0, 0, 2), (1, 0), "resume");
-        assert_eq!(printer_status(&mut cpu), 0);
+        assert_eq!(printer_status(&mut cpu), 0x2_0000);
         assert_eq!(set(&mut cpu, h, 0, 1, 4), (1, 0), "not paused by this");
         assert_eq!(printer_status(&mut cpu), 0);
     }

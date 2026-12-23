@@ -63,8 +63,11 @@ logs on an English Windows 98 SE in 86Box 6.0:
   at level 0. Pausing shows as status 1.
 - All four calls take the printer's own orientation when the DEVMODE's
   `dmFields` don't name one. The printer's own counts without its field.
-- A DEVMODE with a `dmSize` of 0 leaves the printer's as it was. One of 40
-  to 66 bytes gives the printer the driver's defaults, whatever it asks for.
+- A DEVMODE with a `dmSize` of 0 leaves the printer's settings as they were
+  and garbles its device name. One of 40 to 66 bytes gives the printer the
+  driver's defaults, whatever it asks for:
+  `results-short-landscape-win98se-86box.txt`, the log of an earlier version
+  of this part, has such DEVMODEs ask for landscape.
   Of one of 148 bytes without the driver's own part, the fields that
   `dmFields` names go into the defaults: an unnamed number of copies is 1.
 - A null comment or location clears the one that was there.
@@ -77,7 +80,8 @@ What the built-in one does differently:
 
 - Where Windows 98 SE faults in `GetPrinterA`, it answers TRUE and leaves
   the buffer alone, or fails with 122 for a null buffer with a size.
-- `GetPrinterA` never gives a DEVMODE that was too short back.
+- `GetPrinterA` never gives a DEVMODE that was too short back, and the device
+  name stays.
 - It takes a DEVMODE of 148 bytes whole, whatever its `dmFields` name, as
   its own has no driver's part that would tell them apart.
 - The registry key's `Status` has the bits that a program set too.

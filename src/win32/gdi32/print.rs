@@ -181,7 +181,8 @@ pub const DEFAULT_DEVMODE: &str = "Default DevMode";
 /// The least dmSize of a DEVMODEA whose settings count. One that is
 /// shorter, but for 0, gives the printer the driver's defaults. On Windows
 /// 98 SE one of 66 bytes does that and one of 148 counts
-/// (fixtures/probe-set-printer). The sizes between them weren't probed.
+/// (fixtures/probe-set-printer). The sizes between them, and those of 1 to
+/// 39, weren't probed.
 pub const DEVMODE_LEAST: usize = 68;
 
 /// The dots an inch the printer's pages have now.
