@@ -162,9 +162,11 @@ pub struct Feed {
     extra: usize,
     calm: usize,
     /// The device has played sound since the start or the last wait, and
-    /// whether the last pump found it dry.
+    /// whether the last frame ran it dry. And whether a pump inside the
+    /// frame going on has found it dry (`pump_early`).
     playing: bool,
     dry: bool,
+    frame_dry: bool,
     /// The sound handed over in the middle of the frame (`pump_early`),
     /// for the frame's `pump_audio` to return.
     early: Vec<i16>,
@@ -224,6 +226,7 @@ impl Default for Feed {
             calm: 0,
             playing: false,
             dry: false,
+            frame_dry: false,
             early: Vec::new(),
             low: false,
             silent: usize::MAX,
@@ -250,19 +253,25 @@ impl Feed {
     pub fn restart(&mut self) {
         self.playing = false;
         self.dry = false;
+        self.frame_dry = false;
     }
 
     /// A pump found `queued` frames waiting and brought `frames` of
-    /// sound, `idle` while the machine waits. The queue grows at the
-    /// first dry pump of a stretch after the device played sound, and
-    /// shrinks after a calm minute.
-    fn looked(&mut self, queued: usize, frames: usize, idle: bool, rate: usize) {
+    /// sound, `idle` while the machine waits, and `early` in the middle of
+    /// a frame. The queue grows at the first dry pump of a stretch after
+    /// the device played sound, and shrinks after a calm minute. A stretch
+    /// lasts until a frame passes with no dry pump at all: inside a frame,
+    /// the pump after a dry one finds the silence that one queued, and a
+    /// stall would grow the queue each time that ran out.
+    fn looked(&mut self, queued: usize, frames: usize, idle: bool, early: bool, rate: usize) {
         if idle {
             // The device may run out while nothing runs: no stall of the
             // host, and the next sound starts it again.
             self.restart();
             return;
         }
+        let ran_dry = std::mem::take(&mut self.frame_dry) || queued == 0;
+        self.frame_dry = early && ran_dry;
         if queued == 0 {
             if self.playing && !self.dry {
                 let most = rate * MOST_GROWTH_MS / 1000;
@@ -273,7 +282,7 @@ impl Feed {
             return;
         }
         self.playing = true;
-        self.dry = false;
+        self.dry &= early || ran_dry;
         self.calm += frames;
         if self.calm >= rate * CALM_SECONDS {
             self.calm = 0;
@@ -383,7 +392,7 @@ fn pump(bus: &mut Bus, idle: bool, early: bool) -> Vec<i16> {
         };
         let played = preview.as_deref().unwrap_or(&samples);
         let frames = played.len() / 2;
-        feed.looked(queued, frames, idle, rate);
+        feed.looked(queued, frames, idle, early, rate);
         let target = device.target_frames() + feed.extra;
         // Run dry: silence up to the target. A queue that is low but still
         // playing gets none, as silence there would be a gap: the sound
@@ -781,15 +790,63 @@ mod tests {
         near(&device, 1400);
     }
 
+    /// A stall that the pumps inside its frames find dry again and again
+    /// grows the queue once, as it does without them.
+    #[test]
+    fn a_stall_grows_the_queue_once_however_often_it_is_looked_at() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let device = std::rc::Rc::new(std::cell::RefCell::new(Device {
+            queued: 0,
+            target: 1400,
+            played: Vec::new(),
+        }));
+        bus.audio_device = Some(Box::new(device.clone()));
+        pump(&mut bus, &device, 735, 0);
+        pump(&mut bus, &device, 735, 735);
+        // Five frames that take the host 100 ms each, looked at every
+        // 10 ms, with a millisecond of sound each time.
+        let stall = |bus: &mut Bus| {
+            for look in 1..=50 {
+                let queued = device.borrow().queued;
+                device.borrow_mut().queued = queued.saturating_sub(441);
+                bus.audio_out.extend([100i16; 88]);
+                if look % 10 == 0 {
+                    pump_audio(bus, false);
+                } else {
+                    pump_early(bus);
+                }
+            }
+        };
+        let before = bus.audio_underruns;
+        stall(&mut bus);
+        assert!(bus.audio_underruns - before > 5, "{}", bus.audio_underruns);
+        assert_eq!(bus.audio_feed.extra_frames(), 441);
+        // Another one after a frame in time is a stall of its own.
+        pump(&mut bus, &device, 735, 0);
+        stall(&mut bus);
+        assert_eq!(bus.audio_feed.extra_frames(), 882);
+    }
+
     /// A slow frame's sound that comes with the next one goes on without a
     /// skip, though it stands over the target by more than two frames, up
     /// to 150 ms queued. Past that, two frames over a long target stay.
     #[test]
     fn a_slow_frames_sound_stays_in_a_queue_that_is_not_too_long() {
         let ms = |ms: usize| 44_100 * ms / 1000;
-        for (target, late, kept) in [(30, 70, true), (30, 90, false), (90, 50, true), (90, 65, false), (140, 30, true), (140, 40, false)] {
+        for (target, late, kept) in [
+            (30, 70, true),
+            (30, 90, false),
+            (90, 50, true),
+            (90, 65, false),
+            (140, 30, true),
+            (140, 40, false),
+        ] {
             let mut bus = Bus::new(std::path::PathBuf::from("."));
-            let device = Device { queued: ms(target), target: ms(target), played: Vec::new() };
+            let device = Device {
+                queued: ms(target),
+                target: ms(target),
+                played: Vec::new(),
+            };
             let device = std::rc::Rc::new(std::cell::RefCell::new(device));
             bus.audio_device = Some(Box::new(device.clone()));
             pump(&mut bus, &device, ms(late), 0);
