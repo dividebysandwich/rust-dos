@@ -2588,6 +2588,34 @@ fn a_resume_nothing_comes_back_to_is_forgotten_in_time() {
         assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
         assert_eq!(hub.resumed.len(), kept, "after {ms} ms");
     }
+    // Resumes that follow don't keep an older one longer.
+    cpu.set_ip(0x103);
+    cpu.set_ss(cpu.ss() - 0x100);
+    let start = cpu.bus.clock.now_ns();
+    for ms in [0, 600, 1200] {
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(start + ms * 1_000_000);
+        hub.paused = true;
+        hub.resume(&cpu);
+        cpu.set_ss(cpu.ss() + 0x100);
+    }
+    cpu.set_ip(0x101);
+    assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
+    assert_eq!(hub.resumed.len(), 2, "the first is over a second old");
+}
+
+#[test]
+fn a_stop_in_another_address_space_leaves_a_resume() {
+    use super::pm::Spot;
+    let (mut cpu, mut hub, _) = irq_program("resume-spaces");
+    cpu.set_ip(0x103);
+    hub.paused = true;
+    hub.resume(&cpu);
+    let lin = ((cpu.cs() as u32) << 4) + 0x103;
+    let (here, other) = (cpu.cr3, cpu.cr3 + 0x1000);
+    hub.stop_added(&cpu, Spot::Lin { cr3: other, lin });
+    assert_eq!(hub.resumed.len(), 1);
+    hub.stop_added(&cpu, Spot::Lin { cr3: here, lin });
+    assert_eq!(hub.resumed.len(), 0);
 }
 
 #[test]
@@ -2604,6 +2632,7 @@ fn a_resume_is_forgotten_when_its_program_ends() {
 }
 
 fn forgotten_after(name: &str, end: fn(&mut Cpu)) {
+    use crate::exec::ExecHook;
     let (mut cpu, mut hub, cs) = irq_program(name);
     for addr in ["0103", "0110"] {
         let addr = format!("{cs}:{addr}");
@@ -2624,13 +2653,15 @@ fn forgotten_after(name: &str, end: fn(&mut Cpu)) {
     raise_irq0(&mut cpu);
     stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
     assert_eq!((cpu.ip(), hub.resumed.len()), (0x110, 1));
-    // Another program comes to the same place with the same stack.
+    // Another program comes to the same place with the same stack. (An
+    // instruction before it with that stack would forget the resume too.)
+    hub.resume(&cpu);
+    hub.begin_batch(&cpu);
     end(&mut cpu);
-    cpu.set_ip(0x102);
+    cpu.set_ip(0x103);
     cpu.set_sp(sp);
-    let bx = cpu.bx();
-    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
-    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx), "{name}");
+    let phys = ((cpu.cs() as usize) << 4) + 0x103;
+    assert!(hub.before_exec(&cpu, phys, cpu.bus.ram()), "{name}");
 }
 
 #[test]

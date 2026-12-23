@@ -971,7 +971,6 @@ impl DebugHub {
             if cpu.state != CpuState::Halted {
                 self.stop_here(cpu);
                 self.resumed.push(Resumed::at(cpu));
-                self.resumed_ns = cpu.bus.clock.now_ns();
             }
         }
     }
@@ -979,14 +978,16 @@ impl DebugHub {
     /// The machine resumes at CS:EIP to stop at a breakpoint there.
     pub(super) fn stop_here(&mut self, cpu: &Cpu) {
         let here = Resumed::at(cpu);
-        self.forget_resumes(|r| *r == here);
+        self.forget_resumes(|r| r.is(&here));
     }
 
     /// A stop was asked for at `spot`: it counts there too where a handler
     /// comes back to it. The other places the machine resumed at stay.
     pub(super) fn stop_added(&mut self, cpu: &Cpu, spot: Spot) {
         self.forget_resumes(|r| match spot {
-            Spot::Lin { lin, .. } | Spot::Process { lin, .. } => r.lin == lin,
+            Spot::Lin { cr3, lin } => (r.cr3, r.lin) == (cr3, lin),
+            // (Its processes share one CR3.)
+            Spot::Process { lin, .. } => r.lin == lin,
             // (Where its page isn't mapped now, the offset in it tells.)
             Spot::Phys(phys) => match cpu.peek_translate(r.lin) {
                 Some(p) if r.cr3 == cpu.cr3 => p as usize == phys,
@@ -1009,11 +1010,10 @@ impl DebugHub {
     fn goes_on(&mut self, cpu: &Cpu) -> bool {
         // A task that ended, or a handler on another stack that doesn't
         // return, would keep its place forever.
-        if cpu.bus.clock.now_ns().saturating_sub(self.resumed_ns) > RESUMED_KEPT_NS {
-            self.resumed.clear();
-        }
         let here = Resumed::at(cpu);
-        let back = self.resumed.contains(&here);
+        self.resumed
+            .retain(|r| here.at_ns.saturating_sub(r.at_ns) <= RESUMED_KEPT_NS);
+        let back = self.resumed.iter().any(|r| r.is(&here));
         if back {
             self.went_on = Some((here, cpu.exceptions));
         }
@@ -1082,7 +1082,7 @@ const RESUMED_KEPT_NS: u64 = 1_000_000_000;
 /// return to it from another pass of a loop or a nested call. (On a
 /// processor the resume flag does this: an interrupt saves it in its
 /// frame and clears it, and IRET brings it back.)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Resumed {
     cs: u16,
     eip: u32,
@@ -1095,6 +1095,8 @@ pub(super) struct Resumed {
     /// The programs and processes that had ended: another one can be loaded
     /// at the same place.
     ended: u64,
+    /// When it was there, in the machine's time.
+    at_ns: u64,
 }
 
 impl Resumed {
@@ -1107,7 +1109,14 @@ impl Resumed {
             sp: cpu.esp() & super::overrides::sp_mask(cpu),
             cr3: cpu.cr3,
             ended: cpu.programs.ended.wrapping_add(cpu.programs.processes_ended),
+            at_ns: cpu.bus.clock.now_ns(),
         }
+    }
+
+    /// Whether the two are the same place, whenever the machine was there.
+    fn is(&self, other: &Resumed) -> bool {
+        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.ss, r.sp, r.cr3, r.ended);
+        place(self) == place(other)
     }
 }
 

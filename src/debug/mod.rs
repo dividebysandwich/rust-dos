@@ -915,8 +915,6 @@ pub struct DebugHub {
     /// going on from one doesn't stop there again. More than one when an
     /// interrupt came first and the machine stopped in its handler.
     resumed: Vec<run::Resumed>,
-    /// When it last did, in the machine's time.
-    resumed_ns: u64,
     /// The one of them that the last instruction the hook saw was, and
     /// `Cpu::exceptions` then.
     went_on: Option<(run::Resumed, u64)>,
@@ -1123,7 +1121,6 @@ impl DebugHub {
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
             resumed: Vec::new(),
-            resumed_ns: 0,
             went_on: None,
             stops_armed: false,
             pause_hit: None,
