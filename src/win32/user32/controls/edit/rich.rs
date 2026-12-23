@@ -13,7 +13,7 @@ use super::*;
 use crate::savestate::Since;
 
 /// The W32 version that saves `Edit::formats`.
-pub const FORMATS_SAVED: u16 = 229;
+pub const FORMATS_SAVED: u16 = 228;
 
 // CHARFORMAT's dwEffects.
 pub const CFE_BOLD: u32 = 0x01;
