@@ -155,9 +155,10 @@ foreground, before and after a box.
 `owned-rust-dos-main.txt` is from rust-dos d9c010841, where an owned window
 came in front only when its owner was the window in front. In the other
 cases of `owned.c` the window in front kept the foreground and Enter.
-`gone-rust-dos-main.txt` is from 407b0836c, with the same rule: the topmost
-window came in front whenever the owner couldn't, which is another window
-than Windows 98 SE's in 17 of the 42 cases.
+`gone-rust-dos-main.txt` is from 407b0836c, with the same rule. The window
+in front in the end is another one than Windows 98 SE's in 17 of the 42
+cases: in 10, the topmost window came in front because the owner couldn't,
+and in the second thread's 7 boxes, the box never came in front.
 
 `results-rust-dos-branch.txt`, `created-rust-dos-branch.txt`,
 `first-rust-dos-branch.txt`, `owned-rust-dos-branch.txt` and
@@ -177,7 +178,7 @@ They are Windows 98 SE's logs but for these cases:
 - in `gone.c`, where the window in front in the end is Windows 98 SE's
   in all 42 cases, the second thread doesn't see the main thread's active
   window (#5058), and for a moment after a window of its own is destroyed
-  no window is in front;
+  or hidden no window is in front;
 - in `gone.c`, a popup that `main` owns comes in front of the second
   thread's window when it is made with WS_VISIBLE, as on main (#5058);
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows

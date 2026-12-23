@@ -3998,8 +3998,14 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
             create(a, WS_POPUP, 80, true)?;
             a.mov(dword_ptr(l.at(OWNER)), eax)?;
         }
-        // A hidden window with an owner, activated.
-        create(a, WS_POPUP, 20, true)?;
+        // A hidden window with an owner, activated, or a visible one
+        // where ShowWindow hides it.
+        let shown = if hidden == Some("ShowWindow") {
+            WS_VISIBLE
+        } else {
+            0
+        };
+        create(a, WS_POPUP | shown, 20, true)?;
         a.mov(esi, eax)?;
         a.push(esi)?;
         a.call(f("SetActiveWindow"))?;
