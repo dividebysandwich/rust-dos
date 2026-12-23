@@ -2924,6 +2924,10 @@ fn button_down(cpu: &mut Cpu, tr: &mut Track, found: Option<(usize, Option<u32>)
         switch_to(cpu, tr, lv, i);
     }
     if tr.levels.len() == lv + 1 {
+        // The release that follows belongs to the press that opens it.
+        if lv == 0 {
+            tr.mode &= !M_HIDE;
+        }
         show_sub_popup(cpu, tr, lv, false);
     }
 }
@@ -3925,8 +3929,13 @@ mod tests {
         mouse(&mut cpu, &mut tr, &msg, (msg.x + 1, msg.y));
         assert_eq!(focus(user(&mut cpu), bar), 1);
         // With the system menu selected, the pointer does nothing on the
-        // bar. A click on a title goes to it, and one past the titles
-        // ends the tracking.
+        // bar. A click on a title goes to it, and its menu stays open at
+        // the release, also after a click on the system menu's button. One
+        // past the titles ends the tracking.
+        let popup = new_menu(user(&mut cpu), 0, 0);
+        let title = &mut get_mut(user(&mut cpu), bar).unwrap().items[1];
+        (title.kind, title.submenu) = (MF_POPUP, popup);
+        tr.mode |= M_HIDE;
         for (x, down) in [(msg.x, Some(1)), (msg.x + 100, None)] {
             move_bar(&mut cpu, &mut tr, 1);
             let msg = Msg { x, ..msg };
@@ -3942,6 +3951,13 @@ mod tests {
             if let Some(title) = down {
                 assert_eq!(tr.levels[0].menu, bar);
                 assert_eq!(focus(user(&mut cpu), bar), title);
+                let release = Msg {
+                    message: WM_LBUTTONUP,
+                    ..msg
+                };
+                mouse(&mut cpu, &mut tr, &release, (x, msg.y));
+                assert_eq!((tr.mode & M_END, tr.levels.len()), (0, 2));
+                close_above(&mut cpu, &mut tr, 0);
             }
         }
     }
