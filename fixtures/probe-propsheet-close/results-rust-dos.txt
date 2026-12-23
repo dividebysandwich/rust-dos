@@ -2190,30 +2190,29 @@ S24: SetFocus(child), the owner disabled
   sheet WM_ENABLE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
   page PSN_WIZFINISH | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
   the sheet is disabled
-  sheet WM_CANCELMODE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
   hook gives the focus to unknown
   hook activates unknown
   sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
   sheet WM_ACTIVATE 0 unknown | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
   box is open | active unknown, focus unknown, owner disabled, child enabled, sheet visible
+  sheet WM_ENABLE 1 | active unknown, focus unknown, owner disabled, child enabled, sheet visible
   hook gives the focus to unknown
   hook activates sheet
   sheet WM_WINDOWPOSCHANGING 0013 | active sheet, focus unknown, owner disabled, child enabled, sheet visible
   sheet WM_WINDOWPOSCHANGED 1813 | active sheet, focus unknown, owner disabled, child enabled, sheet visible
   sheet WM_NCACTIVATE 1 | active sheet, focus unknown, owner disabled, child enabled, sheet visible
   sheet WM_ACTIVATE 1 unknown | active sheet, focus unknown, owner disabled, child enabled, sheet visible
-  sheet WM_SETFOCUS from unknown | active sheet, focus sheet, owner disabled, child enabled, sheet visible
-  page after the box | active sheet, focus sheet, owner disabled, child enabled, sheet visible
-  the sheet is disabled
+  hook gives the focus to the page's button
+  page after the box | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  the sheet is enabled
   hook activates owner
-  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
-  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
-  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner disabled, child enabled, sheet visible
-  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner disabled, child enabled, sheet visible
-  owner WM_NCACTIVATE 1 | active owner, focus sheet, owner disabled, child enabled, sheet visible
-  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner disabled, child enabled, sheet visible
-  sheet WM_KILLFOCUS to owner | active owner, focus owner, owner disabled, child enabled, sheet visible
-  owner WM_SETFOCUS from sheet | active owner, focus owner, owner disabled, child enabled, sheet visible
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from the page's button | active owner, focus owner, owner disabled, child enabled, sheet visible
   owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
   hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
   sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible

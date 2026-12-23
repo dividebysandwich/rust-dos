@@ -144,7 +144,7 @@ none, with 28 palettes. The branch's:
 
 ### Results
 
-On Windows with `e74f0b6da07fdde409a301060795988f437a1c6d`:
+On Windows with `2e0227c1fce3250ff5dc1ed66b5435561ba56212`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|

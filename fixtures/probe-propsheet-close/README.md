@@ -146,11 +146,14 @@ How each way to close a sheet gets there:
 
 - WM_QUIT: the pages that were made get PSN_RESET with lParam 0 and no
   PSN_QUERYCANCEL (7, 43), PropertySheetA returns 0, and WM_QUIT is in the
-  queue again. It isn't there yet as the pages get PSN_RESET (43).
+  queue again. It isn't there yet as the pages get PSN_RESET: PeekMessage
+  doesn't find it (43), and it "always retrieves WM_QUIT messages",
+  whatever the filter (Win32 documentation, PeekMessageA, Remarks).
 - Finish: the sheet is disabled before PSN_WIZFINISH, enabled again if
   the page refuses, and otherwise stays disabled, also a modeless one
   (5, 28, 29, 35, 36). A message box that the page shows meanwhile leaves
-  the sheet disabled as it closes, and activates it (51).
+  the sheet disabled as it closes, and activates it (51). The case has no
+  other window that the box could activate.
 - WM_CLOSE: WM_COMMAND of IDCANCEL comes after it, and then
   PSN_QUERYCANCEL and PSN_RESET with lParam 0, once each (4, 31, 34, 46).
   That is `DefDlgProc`, which posts it for any dialog, unless its Cancel
@@ -160,7 +163,8 @@ How each way to close a sheet gets there:
   PSN_KILLACTIVE and PSN_APPLY with lParam 1, and PropertySheetA returns
   1 (39, 49). It still cancels if the program disabled Cancel itself (42,
   50). A wizard's close box cancels with lParam 0, also after
-  PSM_CANCELTOCLOSE (45, 47).
+  PSM_CANCELTOCLOSE (45, 47). The cases are PSH_WIZARD's; the built-in
+  Windows does the same for the Wizard 97 styles, which weren't run.
 
 Activating a disabled window gives it the focus (S1), whatever its window
 procedure does with WM_ACTIVATE (S19, S20), which `SetFocus` refuses it
@@ -201,5 +205,11 @@ Windows 98 SE does as each sheet closes. These differences stay:
   queue of its own (#3848).
 - The window's style has WS_DISABLED already as `EnableWindow(FALSE)`
   sends WM_CANCELMODE. Windows 98 SE sets it after WM_KILLFOCUS.
+- A message box from PSN_WIZFINISH enables the sheet again as it closes,
+  since every box of the built-in Windows enables its owner (51; #4945).
 - The hook gets HCBT_SETFOCUS at other places as a sheet opens, as a
-  button is clicked and as the page destroys the sheet (8).
+  button is clicked and as the page destroys the sheet (8), and as a
+  window that doesn't pass WM_ACTIVATE on is activated (S21).
+- The owner comes to the front after the other program of case 57 has
+  ended, with WM_ACTIVATEAPP, WM_NCACTIVATE and WM_ACTIVATE. On Windows
+  98 SE it got none of them while the probe looked.
