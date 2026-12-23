@@ -920,9 +920,13 @@ pub fn give_way_to(cpu: &mut Cpu, tid: u32) -> bool {
 }
 
 /// The thread `tid` runs when the running one stops, with a new turn and
-/// ahead of the threads preempted before, if it is ready then.
+/// ahead of the threads preempted before, but for those of a higher
+/// priority, if it is ready then.
 pub fn runs_next(win32: &mut Win32, tid: u32) {
-    win32.preempted.push((tid, 0));
+    let priority = |tid| find(win32, tid).map(|(p, t)| win32.processes[p].threads[t].priority);
+    let mine = priority(tid);
+    let after = (win32.preempted.iter()).rposition(|&(id, _)| priority(id) <= mine);
+    win32.preempted.insert(after.map_or(0, |i| i + 1), (tid, 0));
 }
 
 /// The ready thread of the highest priority, if it is higher than `mine`,
@@ -1533,7 +1537,8 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
-    let objects = &mut win32.objects;
+    super::winmm::callback::thread_ended(cpu, tid);
+    let objects = &mut cpu.bus.win32.objects;
     for id in wait.into_iter().flat_map(|w| w.objects) {
         objects.release(id);
     }

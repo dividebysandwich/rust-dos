@@ -38,17 +38,20 @@ SE in 86Box 6.0 with a Sound Blaster 16:
   `midiStreamClose` wait until the function has returned from every call,
   at both priorities. They do so when the function takes long or sleeps,
   and when it waits for the caller: its wait then ended by its timeout. A
-  function that never returns holds them for ever.
-- They also wait for a message that the function is in already, that of
-  another device included: `waveOutReset` without a block returned only
-  after the function had left a `MOM_DONE`.
+  function that never returns held `waveOutReset` until the probe ended,
+  some 6 s later.
+- They also wait for a message that the function is in already.
+  `waveOutReset` waited so for a `MOM_DONE` too, without a block of its
+  own (at normal priority).
 - A thread that waits so takes no messages: `SendMessageTimeout` to it
   from the function ended by its timeout.
 - The others only start the function. With a quick function and a caller
   at normal priority, they return after it all the same: `waveOutOpen`,
   `midiOutOpen`, `midiOutLongMsg`, `midiStreamOpen` and `midiStreamStop`.
   With a function that takes long or waits, they return before it ends,
-  or before it begins.
+  or before it begins. `waveOutOpen` and `midiOutOpen` do so with one that
+  waits, but returned after one that sleeps 60 ms, and `midiOutOpen` after
+  one that spins 60 ms.
 - To a time-critical caller, `waveOutOpen` and `midiOutOpen` return only
   after the function has, even when it waits for the caller. The other
   three return before it begins.
@@ -67,6 +70,11 @@ rust-dos does the same, except:
 - It has one thread for all of a process's functions. While a timer's
   function waits, a reset or a close returns at once and the messages come
   after that function ends.
-- At normal priority, a call that only starts the function always starts
-  it before it returns. On Windows 98 SE `midiStreamOpen` and
-  `midiStreamStop` returned first when the function took 60 ms.
+- At normal priority, a call that only starts the function returns once
+  the function waits or its thread's turn ends, `waveOutOpen` and
+  `midiOutOpen` too. On Windows 98 SE `midiStreamOpen` and
+  `midiStreamStop` returned before a function that spins began.
+- A device opened in a timer's function gets its `WOM_OPEN` or `MOM_OPEN`
+  after that function. The probe has no such case.
+- When the function ends its own thread, a reset or a close returns. The
+  probe doesn't have that either.

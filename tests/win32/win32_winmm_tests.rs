@@ -652,8 +652,10 @@ enum Function {
 
 /// Calls that give the program's function CALLBACK_FUNCTION's messages,
 /// with how often it was called counted right after each returns. A bit
-/// in the exit code for each count that is right.
-fn callbacks_program(function: Function) -> Vec<u8> {
+/// in the exit code for each count that is right. With `critical` the
+/// caller is time-critical, and bit 3 is midiOutOpen's in place of
+/// midiStreamOpen's.
+fn callbacks_program(function: Function, critical: bool) -> Vec<u8> {
     const HANDLE: u32 = 0x04;
     const DEVICE: u32 = 0x08;
     const FORMAT: u32 = 0x10;
@@ -694,10 +696,14 @@ fn callbacks_program(function: Function) -> Vec<u8> {
                 "midiOutClose",
             ],
         ),
-        ("KERNEL32.dll", &["GetTickCount"]),
+        ("KERNEL32.dll", &["GetTickCount", "SetThreadPriority"]),
     ];
     program(imports, &data, |a, l| {
         let handle = dword_ptr(l.at(HANDLE));
+        if critical {
+            // GetCurrentThread's handle, THREAD_PRIORITY_TIME_CRITICAL.
+            call(a, l.import(17), &[-2, 15])?;
+        }
         let mut start = a.create_label();
         a.xor(ebx, ebx)?;
         // The function's address: what the call after it pushes.
@@ -755,7 +761,9 @@ fn callbacks_program(function: Function) -> Vec<u8> {
             l.import(7),
             &[l.at(HANDLE) as i32, l.at(DEVICE) as i32, 1],
         )?;
-        check_calls(a, l, 6, 3)?;
+        if !critical {
+            check_calls(a, l, 6, 3)?;
+        }
         // Two buffers each time that the reset, the stop and the close
         // give back.
         for (end, count, bit) in [(10, 8, 4), (11, 10, 5), (12, 13, 6)] {
@@ -779,6 +787,9 @@ fn callbacks_program(function: Function) -> Vec<u8> {
         a.push(0)?;
         a.push(esi)?;
         call(a, l.import(13), &[l.at(HANDLE) as i32, 0])?;
+        if critical {
+            check_calls(a, l, 14, 3)?;
+        }
         a.mov(dword_ptr(l.at(MIDI_HEADERS)), l.at(SYSEX) as i32)?;
         a.mov(dword_ptr(l.at(MIDI_HEADERS + 4)), 6)?;
         for import in [8, 14] {
@@ -801,22 +812,25 @@ fn callbacks_program(function: Function) -> Vec<u8> {
 /// Quest with Aladdin ended with "Too many sound buffers playing" when
 /// WOM_DONE came after waveOutReset, and DX-Ball crashed when MOM_DONE
 /// came after midiStreamClose. A slow function is waited for by the resets
-/// and the closes (bits 1, 2, 4, 6 and 7).
+/// and the closes (bits 1, 2, 4, 6 and 7), and with a time-critical caller
+/// by waveOutOpen and midiOutOpen too (bits 0 and 3).
 #[test]
 fn calls_return_after_the_function_got_their_messages() {
     let functions = [
-        (Function::Counts, 0xFF),
-        (Function::Spins, 0xD6),
-        (Function::Sleeps, 0xD6),
+        (Function::Counts, false, 0xFF),
+        (Function::Spins, false, 0xD6),
+        (Function::Sleeps, false, 0xD6),
+        (Function::Spins, true, 0xDF),
+        (Function::Sleeps, true, 0xDF),
     ];
     for core in CORES {
-        for (function, bits) in functions {
-            let files = [("T.EXE", callbacks_program(function))];
+        for (function, critical, bits) in functions {
+            let files = [("T.EXE", callbacks_program(function, critical))];
             let mut cpu = machine("callbacks", core, &files, |_| {});
             run_to_exit(&mut cpu, 20_000, |_| {});
             let log = printed(&cpu);
             let got = cpu.errorlevel & bits;
-            assert_eq!(got, bits, "{core:?} {function:?}: {log:?}");
+            assert_eq!(got, bits, "{core:?} {function:?} {critical}: {log:?}");
         }
     }
 }
@@ -1013,12 +1027,31 @@ fn a_reset_does_not_wait_for_a_timers_function() {
 
 /// waveOutReset and waveOutClose return when the thread of the functions
 /// has ended, as it has while the DLLs' entry points run at the process's
-/// end: here the function ends it. The exit code is 2 after both calls.
+/// end. Here the function ends it, at WOM_OPEN or at the WOM_DONE that
+/// waveOutReset waits for. The exit code is 2 after both calls.
 #[test]
 fn a_reset_does_not_wait_for_a_thread_that_ended() {
+    const WOM_OPEN: i32 = 0x3BB;
+    const WOM_DONE: i32 = 0x3BD;
+    for core in CORES {
+        for message in [WOM_OPEN, WOM_DONE] {
+            let files = [("T.EXE", ends_its_thread_program(message))];
+            let mut cpu = machine("reset_thread_ended", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            let log = printed(&cpu);
+            assert_eq!(cpu.errorlevel, 2, "{core:?} {message:#x}: {log:?}");
+        }
+    }
+}
+
+/// The program of the test above, whose function ends its thread at
+/// `message`.
+fn ends_its_thread_program(message: i32) -> Vec<u8> {
     const HANDLE: u32 = 0x04;
     const FORMAT: u32 = 0x10;
-    let mut data = vec![0u8; 0x40];
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
     for (i, w) in PCM.iter().enumerate() {
         put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
     }
@@ -1026,15 +1059,26 @@ fn a_reset_does_not_wait_for_a_thread_that_ended() {
         ("KERNEL32.dll", &["Sleep", "ExitProcess", "ExitThread"]),
         (
             "WINMM.dll",
-            &["waveOutOpen", "waveOutReset", "waveOutClose"],
+            &[
+                "waveOutOpen",
+                "waveOutReset",
+                "waveOutClose",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+            ],
         ),
     ];
-    let image = program(imports, &data, |a, l| {
+    program(imports, &data, |a, l| {
         let mut start = a.create_label();
         a.xor(ebx, ebx)?;
         a.call(start)?;
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), message)?;
+        a.jne(other)?;
         a.push(0)?;
         a.call(l.import(2))?;
+        a.set_label(&mut other)?;
+        a.ret_1(20)?;
         a.set_label(&mut start)?;
         a.pop(esi)?;
         a.push(0x3_0000)?;
@@ -1042,6 +1086,14 @@ fn a_reset_does_not_wait_for_a_thread_that_ended() {
         a.push(esi)?;
         let format = l.at(FORMAT) as i32;
         call(a, l.import(3), &[l.at(HANDLE) as i32, -1, format])?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        for import in [6, 7] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+        }
         call(a, l.import(0), &[50])?;
         for import in [4, 5] {
             a.push(dword_ptr(l.at(HANDLE)))?;
@@ -1051,13 +1103,7 @@ fn a_reset_does_not_wait_for_a_thread_that_ended() {
         a.push(ebx)?;
         a.call(l.import(1))?;
         a.int3()
-    });
-    for core in CORES {
-        let files = [("T.EXE", image.clone())];
-        let mut cpu = machine("reset_thread_ended", core, &files, |_| {});
-        run_to_exit(&mut cpu, 20_000, |_| {});
-        assert_eq!(cpu.errorlevel, 2, "{core:?}: {:?}", printed(&cpu));
-    }
+    })
 }
 
 const CD_COMMANDS: [&str; 8] = [

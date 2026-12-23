@@ -327,8 +327,8 @@ fn busy(cpu: &mut Cpu, pid: u32) -> bool {
         return false;
     };
     let thread = &cpu.bus.win32.processes[p].threads[t];
-    // ExitProcess ends the other threads before the DLLs' entry points run,
-    // which may close a device.
+    // Here ExitProcess ends the other threads before the DLLs' entry points
+    // run, which may close a device.
     if thread.exit_code.is_some() {
         return false;
     }
@@ -359,6 +359,15 @@ fn release_waits(cpu: &mut Cpu, pid: u32) {
     for id in events {
         set_event(cpu, id);
         object::objects(cpu).release(id);
+    }
+}
+
+/// The thread `tid` ended. If it made the process's calls, nobody waits
+/// for them any more.
+pub fn thread_ended(cpu: &mut Cpu, tid: u32) {
+    let threads = &cpu.bus.win32.winmm.threads;
+    if let Some(pid) = threads.iter().find(|t| t.tid == tid).map(|t| t.pid) {
+        release_waits(cpu, pid);
     }
 }
 
