@@ -155,7 +155,7 @@ const WIN32_VERSION: u16 = 231;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 91] = [
+const WIN32_LOADS: [u16; 92] = [
     136,
     137,
     138,
@@ -246,6 +246,7 @@ const WIN32_LOADS: [u16; 91] = [
     227,
     228,
     229,
+    230,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
