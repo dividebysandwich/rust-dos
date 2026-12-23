@@ -74,6 +74,7 @@ pub const DDSCAPS_3DDEVICE: u32 = 0x2000;
 pub const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 pub const DDSCAPS_VISIBLE: u32 = 0x8000;
 pub const DDSCAPS_ZBUFFER: u32 = 0x2_0000;
+const DDSCAPS_OWNDC: u32 = 0x4_0000;
 pub const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 pub const DDSCAPS_LOCALVIDMEM: u32 = 0x1000_0000;
 const DDSCAPS2_TEXTUREMANAGE: u32 = 0x10;
@@ -920,13 +921,27 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
 const PITCH_ALIGN: u32 = 4;
 
 /// What the pitch DirectDraw chooses is a multiple of: Windows 98 SE
-/// rounds a surface's rows in system memory up to 8 bytes at every
-/// depth, and those of an 8-bit surface in the S3 ViRGE's video memory
-/// too, the only video memory surfaces the probe could make
-/// (`fixtures/probe-ddraw-sysmem-pitch`). Cabela's Big Game Hunter 4
-/// copies a sprite surface into a buffer whose rows it takes to be that
-/// long.
+/// rounds the rows of an offscreen plain surface, a texture or a z-buffer
+/// of 16 or 32 bits in system memory up to 8 bytes in modes of every
+/// depth, and those of a surface in the S3 ViRGE's video memory too
+/// (`fixtures/probe-ddraw-sysmem-pitch`,
+/// `fixtures/probe-ddraw-text-surface`). Cabela's Big Game Hunter 4 copies
+/// a sprite surface into a buffer whose rows it takes to be that long.
 const CHOSEN_PITCH_ALIGN: u32 = 8;
+
+/// What the rows of a system memory surface are rounded up to when its
+/// caps don't say what it is: `UNNAMED_CAPS` are all it has
+/// (`fixtures/probe-ddraw-text-surface`). Midtown Madness makes one with
+/// DDSCAPS_SYSTEMMEMORY alone for each of its race's texts at 16 bits, and
+/// reads its rows as if they had no padding.
+const UNNAMED_PITCH_ALIGN: u32 = 4;
+
+/// The caps that the probe found with `UNNAMED_PITCH_ALIGN`: 3DDEVICE and
+/// OWNDC, alone or both, and BACKBUFFER, alone or with one of them. The
+/// three together, and other caps without OFFSCREENPLAIN, TEXTURE or
+/// ZBUFFER, haven't been probed.
+const UNNAMED_CAPS: u32 =
+    DDSCAPS_SYSTEMMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_OWNDC | DDSCAPS_BACKBUFFER;
 
 /// What the rows of a texture in a 3dfx card's memory are rounded up to:
 /// 4, as before `CHOSEN_PITCH_ALIGN`. What 3dfx's driver gives there
@@ -1010,21 +1025,32 @@ fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
     (width * bits).div_ceil(8).next_multiple_of(align)
 }
 
+/// What the rows of a surface with the caps `caps` that is in system memory
+/// are rounded up to. The probe has 8, 16, 24 and 32 bits.
+fn system_align(caps: u32) -> u32 {
+    if caps & DDSCAPS_SYSTEMMEMORY != 0 && caps & !UNNAMED_CAPS == 0 {
+        UNNAMED_PITCH_ALIGN
+    } else {
+        CHOSEN_PITCH_ALIGN
+    }
+}
+
 /// What DirectDraw rounds the rows of a surface with `caps` up to when it
 /// chooses the pitch: `THREEDFX_TEXTURE_PITCH_ALIGN` for a texture headed
 /// for the 3dfx device's (`card`) texture memory or a Banshee's or
-/// Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`. The Banshee's test
-/// is `card_memory`'s, which decides whether `in_place` sees the
-/// texture. A managed texture is in system memory. A texture put in
-/// system memory because the card's memory is full keeps the rows it was
-/// given.
+/// Voodoo3's video memory, `UNNAMED_PITCH_ALIGN` for a system memory
+/// surface that no cap says the use of, else `CHOSEN_PITCH_ALIGN`. The
+/// Banshee's test is `card_memory`'s, which decides whether `in_place`
+/// sees the texture. A managed texture is in system memory. A texture put
+/// in system memory because the card's memory is full keeps the rows it
+/// was given.
 fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
     let video_texture =
         caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
     if video_texture && (card || screen::is_card(cpu)) {
         THREEDFX_TEXTURE_PITCH_ALIGN
     } else {
-        CHOSEN_PITCH_ALIGN
+        system_align(caps[0])
     }
 }
 
@@ -3233,7 +3259,14 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDCAPS);
     }
     let format = if desc.flags & DDSD_PIXELFORMAT != 0 {
-        hr!(check_format(&desc.format, &s.caps))
+        let format = hr!(check_format(&desc.format, &s.caps));
+        // The formats CreateSurface refuses for such a surface are refused
+        // here too (DDGIVE.EXE of `fixtures/probe-ddraw-text-surface`, in
+        // a 16-bit mode).
+        if !plain_takes(&format, &s.caps, display::current(cpu).2) {
+            return Some(DDERR_INVALIDPIXELFORMAT);
+        }
+        format
     } else {
         s.format
     };
@@ -3278,13 +3311,28 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A compressed surface's pitch is the size of its blocks, which
     // DDSD_PITCH doesn't set.
     let dxt = dxt_format(&format);
+    // On Windows 98 SE a width needs a pitch and a pitch a width, and the
+    // pitch is a multiple of 4. A surface whose description has no pitch
+    // keeps its own, another format or height given or not. The probe
+    // (`fixtures/probe-ddraw-text-surface`, DDGIVE.EXE) has no compressed
+    // surfaces.
+    // Windows lets rows overlap when the pitch is shorter than them. The
+    // blits here copy whole rows, so a pitch given like that is refused,
+    // and one kept, which another format made too short, is chosen anew.
+    let given = |flag| desc.flags & flag != 0;
+    let aligned = !given(DDSD_PITCH) || desc.pitch.is_multiple_of(PITCH_ALIGN);
+    if dxt.is_none() && (given(DDSD_WIDTH) != given(DDSD_PITCH) || !aligned) {
+        return Some(DDERR_INVALIDPARAMS);
+    }
+    let least = (width * format.bits).div_ceil(8);
     let pitch = if let Some(dxt) = dxt {
         dxt.size(width, height) as u32
     } else if desc.flags & DDSD_PITCH != 0 {
         desc.pitch
+    } else if dxt_format(&s.format).is_none() && s.pitch >= least {
+        s.pitch
     } else {
-        // The program's memory, in system memory.
-        pitch_of(width, format.bits, CHOSEN_PITCH_ALIGN)
+        pitch_of(width, format.bits, system_align(s.caps[0]))
     };
     // The program's memory has to hold the pixels: blits copy them whole.
     let size = if dxt.is_some() {
@@ -3292,7 +3340,7 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         pitch as u64 * height as u64
     };
-    if pitch < (width * format.bits).div_ceil(8)
+    if pitch < least
         || size > MAX_GIVEN_BITS
         || !cpu.bus.guest_probe(desc.surface, size as usize, false)
     {
