@@ -97,9 +97,8 @@ font, its effects and its color.
   that of the text's first run in 1.0, wherever the selection is. In 2.0
   the text stays as it is.
 - `WM_SETTEXT`'s text has the format of the first character that goes in
-  1.0, or the one that an empty control was given for its selection. (No
-  probe did that with `SCF_ALL`.) A control that `WM_SETTEXT` emptied keeps
-  the last character's format for what is put in. In 2.0 the text has the
+  1.0. A control that `WM_SETTEXT` emptied keeps the format that the text
+  ended with, at the caret, for what is put in. In 2.0 the text has the
   format of new text, which `SCF_ALL` sets too and a selection of all of
   the text doesn't.
 - 1.0 takes no size of 0 or less and makes 1638 points of a larger one.
@@ -144,7 +143,21 @@ more:
   own size and not at 12 points. Windows' ANSI_FIXED_FONT, set with
   WM_SETFONT, gives 7.5 points, and 9.75 or 9 on Windows. ANSI_VAR_FONT
   gives 8.25 points in 2.0, and 9 on Windows.
-- `WM_GETFONT` gives the font that `WM_SETFONT` set. The real controls give
-  another handle.
+- `WM_GETFONT` gives the font that `WM_SETFONT` set. The real controls
+  don't.
+- In 1.0 the CR of a break has the format of the text before it when
+  `\par` comes after `\fs`. A font that isn't there is drawn in another
+  one, with other heights and widths.
+
+The probes don't show these, and rust-dos does what fits the rest:
+
+- In 1.0, an empty control's format, given with `EM_SETCHARFORMAT`, is that
+  of the text that `WM_SETTEXT` puts in next. A default format that is set
+  after `WM_SETTEXT` emptied the control leaves the kept one.
+- In 2.0, a document without a font table keeps the size and the color of
+  the text it takes the place of, unless it has `\fs` or `\cf`, `\cf0`
+  included.
+- In 2.0, `WM_SETFONT` leaves the color of text that has been formatted,
+  and gives a control without any formats the window text's color.
 - `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
   and LF of 1.0 aren't there.
