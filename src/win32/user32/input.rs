@@ -2370,26 +2370,27 @@ fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     }
 }
 
-/// Whether the foreground queue is another thread's of the running
-/// process and has an owner of `hwnd`'s top-level window, or an owner of
-/// that owner and so on. The owner needn't be the window in front: it may
-/// be behind it, be disabled, or be owned by it (fixtures/
-/// probe-thread-msgbox, `owned.c`). InstallShield 6's wizard opens its
-/// pages for the setup's main window while a disabled popup of the main
-/// thread is in front. A window whose owners are all the running thread's
-/// own stays behind (`gone.c`).
+/// Whether the foreground queue is another thread's and has an owner of
+/// `hwnd`'s top-level window, or an owner of that owner and so on. It can
+/// be another program's (fixtures/probe-second-window). The owner needn't
+/// be the window in front: it may be behind it, be disabled, or be owned
+/// by it (fixtures/probe-thread-msgbox, `owned.c`). InstallShield 6's
+/// wizard opens its pages for the setup's main window while a disabled
+/// popup of the main thread is in front. A window whose owners are all the
+/// running thread's own stays behind (`gone.c`).
 fn owned_beside_front(cpu: &Cpu, hwnd: u32) -> bool {
-    if !other_thread_in_front(cpu) {
+    let state = &cpu.bus.win32.user;
+    let foreground = state.input.foreground;
+    if foreground == 0 || foreground == current_queue(cpu) {
         return false;
     }
-    let state = &cpu.bus.win32.user;
     let owner = |h: u32| state.window(h).map_or(0, |w| w.owner);
     // More steps than there are windows would be a loop.
     let limit = state.top_levels().len();
     std::iter::successors(Some(owner(state.top_level(hwnd))), |&h| Some(owner(h)))
         .take(limit)
         .take_while(|&h| h != 0)
-        .any(|h| state.window_queue(h) == state.input.foreground)
+        .any(|h| state.window_queue(h) == foreground)
 }
 
 /// Whether the foreground queue is another thread's of the running
@@ -3124,10 +3125,11 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let to_tid = state.window(next).map_or(0, |w| w.tid);
     let was_front = std::mem::replace(&mut state.input.foreground, target) == queue;
+    let minimized = state.window(hwnd).is_some_and(|w| w.style & WS_MINIMIZE != 0);
     // Between threads of one program the next window stays behind
-    // (`shown_behind`).
+    // (`shown_behind`), as it does after a window that was minimized.
     let pid = super::current_pid(cpu);
-    if was_front && queue != WIN16_QUEUE && queue_pid(cpu, target) != pid {
+    if was_front && !minimized && queue != WIN16_QUEUE && queue_pid(cpu, target) != pid {
         let closed = &mut user(cpu).input.closed_front;
         if !closed.contains(&queue) {
             closed.push(queue);
