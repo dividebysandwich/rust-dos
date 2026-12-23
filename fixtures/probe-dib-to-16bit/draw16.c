@@ -1,12 +1,14 @@
 /* DRAW16.EXE: what the other programs here leave out on a 16-bit display:
    GradientFill and AlphaBlend, blits from the window to 1 bit, flood fills,
    raster operations with a colour table, DIB sections as targets, icons,
-   text, TransparentBlt from other formats, and DrawDib and an AVI file of
-   8 bits. Runs C:\BITS16.EXE (bits16.c) at its end, if it is there. Logs
+   text, TransparentBlt from other formats, a GIF that OLE loads, and films
+   of 8 and 16 bits by DrawDib and MCI. Runs C:\BITS16.EXE (bits16.c) at its end, if it is there. Logs
    C:\DRAW16.LOG. */
 #include <windows.h>
 #include <mmsystem.h>
 #include <vfw.h>
+#include <ole2.h>
+#include <olectl.h>
 #include <stdio.h>
 
 static FILE *out;
@@ -123,10 +125,11 @@ typedef struct {
     WORD r, g, b, a;
 } vertex;
 
-static void gradient(gradf f, HDC dc, const char *name, int x, int y, WORD a, WORD b)
+static void gradient(gradf f, HDC dc, const char *name, int mode, int x, int y, WORD a, WORD b)
 {
-    vertex v[2];
-    ULONG r[2] = {0, 1};
+    static const char *modes[] = {"", " vertical", " triangle"};
+    vertex v[3];
+    ULONG r[3] = {0, 1, 2};
     char what[80];
     v[0].x = x;
     v[0].y = y;
@@ -135,10 +138,15 @@ static void gradient(gradf f, HDC dc, const char *name, int x, int y, WORD a, WO
     v[0].r = v[0].g = v[0].b = a;
     v[1].r = v[1].g = v[1].b = b;
     v[0].a = v[1].a = 0;
+    if (mode == 2) {
+        /* Its right angle is at the bottom left. */
+        v[2] = v[0];
+        v[2].y = v[1].y = y + 16;
+    }
     PatBlt(dc, 0, 0, 64, 64, BLACKNESS);
-    f(dc, v, 2, r, 1, 0);
-    sprintf(what, "GradientFill %04X to %04X, %s, at %d,%d", a, b, name, x, y);
-    show(what, dc, x, y, 16, 4);
+    f(dc, v, mode == 2 ? 3 : 2, r, 1, mode);
+    sprintf(what, "GradientFill%s %04X to %04X, %s, at %d,%d", modes[mode], a, b, name, x, y);
+    show(what, dc, x, mode == 2 ? y + 10 : y, mode == 2 ? 8 : 16, 4);
 }
 
 static void alpha(alphaf f, HDC dc, const char *name, int bpp, int six, DWORD blend)
@@ -163,6 +171,82 @@ static void transparent(transf f, HDC dc, const char *name, int bpp, int six, DW
     sprintf(what, "TransparentBlt %06lX of %d bits%s, %s", q, bpp, six ? " 5:6:5" : "", name);
     show(what, dc, 0, 0, 8, 1);
     DeleteObject(SelectObject(from, old));
+}
+
+/* TransparentBlt from 1 and 4 bits: a monochrome bitmap with the DC's text
+   and background colours, and sections with a table. */
+static void transparent_few(transf f, HDC dc, const char *name)
+{
+    static const char *whats[] = {"a monochrome bitmap", "a 1-bit section", "a 4-bit section"};
+    static const WORD under[] = {0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001};
+    static const BYTE one[] = {0x55, 0}, four[] = {0x01, 0x23, 0x45, 0x67};
+    int k, x;
+    for (k = 0; k < 3; ++k) {
+        HBITMAP p, old;
+        BYTE *mem;
+        char what[80];
+        if (k == 0) {
+            p = CreateBitmap(8, 1, 1, 1, one);
+        } else {
+            head(8, 1, k == 1 ? 1 : 4);
+            for (x = 0; x < (k == 1 ? 2 : QUADS); ++x)
+                info.q[x] = quads[k == 1 ? 5 * x : x];
+            p = section((void **)&mem);
+            memcpy(mem, k == 1 ? one : four, k == 1 ? 1 : 4);
+        }
+        old = SelectObject(from, p);
+        SetTextColor(from, ref(quads[0]));
+        SetBkColor(from, ref(quads[5]));
+        put(dc, 0, 0, 8, 1, under);
+        f(dc, 0, 0, 8, 1, from, 0, 0, 8, 1, RGB(1, 2, 3));
+        sprintf(what, "TransparentBlt 010203 of %s, %s", whats[k], name);
+        show(what, dc, 0, 0, 8, 1);
+        SetTextColor(from, 0);
+        SetBkColor(from, 0xFFFFFF);
+        DeleteObject(SelectObject(from, old));
+    }
+}
+
+/* A GIF of the 8 colours, that OleLoadPicture loads and Render draws. */
+static void gif(HDC dc, const char *name)
+{
+    static const BYTE tail[] = {0x2C, 0, 0, 0, 0, 8, 0, 1, 0, 0, 3, 6, 0x08, 0x21, 0x83, 0x54, 0x76, 0x09, 0, 0x3B};
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, 13 + 24 + sizeof tail);
+    BYTE *p = GlobalLock(g);
+    IStream *st = 0;
+    IPicture *pic = 0;
+    HRESULT hr;
+    OLE_HANDLE b = 0;
+    OLE_XSIZE_HIMETRIC w = 0;
+    OLE_YSIZE_HIMETRIC h = 0;
+    BITMAP bm;
+    int i;
+    memcpy(p, "GIF87a\10\0\1\0\xF2\0\0", 13);
+    for (i = 0; i < QUADS; ++i) {
+        p[13 + 3 * i] = (BYTE)(quads[i] >> 16);
+        p[14 + 3 * i] = (BYTE)(quads[i] >> 8);
+        p[15 + 3 * i] = (BYTE)quads[i];
+    }
+    memcpy(p + 13 + 24, tail, sizeof tail);
+    GlobalUnlock(g);
+    CreateStreamOnHGlobal(g, TRUE, &st);
+    hr = OleLoadPicture(st, 0, FALSE, &IID_IPicture, (void **)&pic);
+    fprintf(out, "OleLoadPicture of a GIF %08lX", hr);
+    if (pic) {
+        memset(&bm, 0, sizeof bm);
+        pic->lpVtbl->get_Handle(pic, &b);
+        GetObject((HBITMAP)b, sizeof bm, &bm);
+        pic->lpVtbl->get_Width(pic, &w);
+        pic->lpVtbl->get_Height(pic, &h);
+        fprintf(out, ", %ldx%ld of %d bits\n", bm.bmWidth, bm.bmHeight, bm.bmBitsPixel);
+        PatBlt(dc, 0, 0, 8, 2, BLACKNESS);
+        pic->lpVtbl->Render(pic, dc, 0, 0, 8, 1, 0, h, w, -h, 0);
+        show(name, dc, 0, 0, 8, 1);
+        pic->lpVtbl->Release(pic);
+    } else {
+        fprintf(out, "\n");
+    }
+    st->lpVtbl->Release(st);
 }
 
 /* TransparentBlt with the window as the source: a pixel of each green. */
@@ -193,12 +277,21 @@ static void msimg(void)
     for (i = 0; i < 2; ++i) {
         HDC dc = i ? sheet : window;
         const char *name = i ? "bitmap" : "window";
-        gradient(g, dc, name, 0, 0, 0x8400, 0x8400);
-        gradient(g, dc, name, 1, 0, 0x8400, 0x8400);
-        gradient(g, dc, name, 0, 1, 0x8400, 0x8400);
-        gradient(g, dc, name, 3, 2, 0x8400, 0x8400);
-        gradient(g, dc, name, 0, 0, 0x0000, 0xFF00);
-        gradient(g, dc, name, 0, 0, 0x3000, 0x5000);
+        gradient(g, dc, name, 0, 0, 0, 0x8400, 0x8400);
+        gradient(g, dc, name, 0, 1, 0, 0x8400, 0x8400);
+        gradient(g, dc, name, 0, 0, 1, 0x8400, 0x8400);
+        gradient(g, dc, name, 0, 3, 2, 0x8400, 0x8400);
+        gradient(g, dc, name, 0, 0, 0, 0x0000, 0xFF00);
+        gradient(g, dc, name, 0, 0, 0, 0x3000, 0x5000);
+        gradient(g, dc, name, 1, 0, 0, 0x8400, 0x8400);
+        gradient(g, dc, name, 1, 0, 0, 0x3000, 0x5000);
+        gradient(g, dc, name, 2, 0, 0, 0x8400, 0x8400);
+        SetViewportOrgEx(dc, 1, 0, 0);
+        fprintf(out, "viewport origin 1,0: ");
+        gradient(g, dc, name, 0, 0, 0, 0x8400, 0x8400);
+        fprintf(out, "viewport origin 1,0: ");
+        gradient(g, dc, name, 2, 0, 0, 0x8400, 0x8400);
+        SetViewportOrgEx(dc, 0, 0, 0);
         alpha(a, dc, name, 32, 0, 0x00800000);
         alpha(a, dc, name, 32, 0, 0x00FF0000);
         alpha(a, dc, name, 16, 0, 0x00800000);
@@ -208,7 +301,9 @@ static void msimg(void)
     }
     SetWindowPos(wnd, HWND_TOPMOST, 41, 42, 0, 0, SWP_NOSIZE);
     UpdateWindow(wnd);
-    gradient(g, window, "window at 41,42", 0, 0, 0x8400, 0x8400);
+    gradient(g, window, "window at 41,42", 0, 0, 0, 0x8400, 0x8400);
+    gradient(g, window, "window at 41,42", 1, 0, 0, 0x8400, 0x8400);
+    gradient(g, window, "window at 41,42", 2, 0, 0, 0x8400, 0x8400);
     fprintf(out, "at 41,42, ");
     mono(0, 0, 0xFFFFFF);
     fprintf(out, "at 41,42, ");
@@ -224,6 +319,8 @@ static void msimg(void)
         transparent(t, window, "window", 32, 0, keys[i]);
         transparent_window(t, ref(keys[i]));
     }
+    transparent_few(t, window, "window");
+    transparent_few(t, sheet, "bitmap");
     transparent_window(t, RGB(0, 128, 0));
     transparent_window(t, RGB(0, 132, 0));
 }
@@ -525,15 +622,41 @@ static void back(void)
     DeleteObject(b);
 }
 
-/* An 8-bit picture by DrawDibDraw, and as the frame of an AVI file that MCI
-   draws. */
-static void video(void)
+/* A frame of 64x64 pixels, the 8 colours in columns that start at `first`:
+   its size. */
+static int frame(BYTE *px, int kind, int first)
 {
-    HMODULE v = LoadLibrary("MSVFW32.DLL"), a = LoadLibrary("AVIFIL32.DLL");
-    BYTE px[64 * 64];
-    int x, y, r;
+    int x, y, n = 0;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            DWORD q = quads[(x + first) & 7];
+            if (kind == 2) {
+                *(WORD *)(px + n) = (WORD)((q >> 9 & 0x7C00) | (q >> 6 & 0x3E0) | (q >> 3 & 31));
+                n += 2;
+            } else {
+                if (kind == 1)
+                    px[n++] = 1;
+                px[n++] = (BYTE)((x + first) & 7);
+            }
+        }
+        if (kind == 1) {
+            px[n++] = 0;
+            px[n++] = y == 63;
+        }
+    }
+    return n;
+}
+
+/* A picture of 8 bits, RLE8 or 16 bits by DrawDibDraw, and frames of an
+   AVI file that MCI draws and plays, each of other colours. */
+static void video(int kind)
+{
+    static const char *kinds[] = {"8 bits", "RLE8", "16 bits"};
+    static BYTE px[64 * 64 * 2 + 256];
+    static HMODULE v, a;
+    int x, y, r, size;
     HANDLE h;
-    char what[80], answer[80];
+    char what[120], answer[80];
     typedef HANDLE(WINAPI * openf)(void);
     typedef BOOL(WINAPI * drawf)(HANDLE, HDC, int, int, int, int, void *, void *, int, int, int, int, UINT);
     typedef HRESULT(WINAPI * fopenf)(PAVIFILE *, LPCSTR, UINT, CLSID *);
@@ -544,55 +667,70 @@ static void video(void)
     AVISTREAMINFO si;
     PAVIFILE file = 0;
     PAVISTREAM stream = 0;
-    head(64, 64, 8);
-    info.h.biSizeImage = 64 * 64;
-    info.h.biClrUsed = 256;
-    for (x = 0; x < QUADS; ++x)
-        info.q[x] = quads[x];
-    for (y = 0; y < 64; ++y)
-        for (x = 0; x < 64; ++x)
-            px[64 * y + x] = (BYTE)(x & 7);
+    if (!v) {
+        v = LoadLibrary("MSVFW32.DLL");
+        a = LoadLibrary("AVIFIL32.DLL");
+        ((void(WINAPI *)(void))GetProcAddress(a, "AVIFileInit"))();
+    }
+    head(64, 64, kind == 2 ? 16 : 8);
+    size = frame(px, kind, 0);
+    info.h.biSizeImage = size;
+    if (kind == 1)
+        info.h.biCompression = BI_RLE8;
+    if (kind != 2) {
+        info.h.biClrUsed = 256;
+        for (x = 0; x < QUADS; ++x)
+            info.q[x] = quads[x];
+    }
     h = ((openf)GetProcAddress(v, "DrawDibOpen"))();
-    for (y = 1; y < 65; y = y == 1 ? 64 : 65) {
+    for (y = kind == 1 ? 64 : 1; y < 65; y = y == 1 ? 64 : 65) {
         PatBlt(window, 0, 0, 64, 64, BLACKNESS);
         r = ((drawf)GetProcAddress(v, "DrawDibDraw"))(h, window, 0, 0, 64, y, &info, px, 0, 0, 64, y, 0);
-        sprintf(what, "DrawDibDraw of 8 bits, height %d: %d", y, r);
+        sprintf(what, "DrawDibDraw of %s, height %d: %d", kinds[kind], y, r);
         show(what, window, 0, 0, 8, 1);
     }
-    ((void(WINAPI *)(void))GetProcAddress(a, "AVIFileInit"))();
     DeleteFile("C:\\DRAW16.AVI");
     r = ((fopenf)GetProcAddress(a, "AVIFileOpenA"))(&file, "C:\\DRAW16.AVI", OF_CREATE | OF_WRITE, 0);
     memset(&si, 0, sizeof si);
     si.fccType = streamtypeVIDEO;
+    si.fccHandler = kind == 1 ? mmioFOURCC('M', 'R', 'L', 'E') : 0;
     si.dwScale = 1;
-    si.dwRate = 1;
-    si.dwSuggestedBufferSize = 4096;
+    si.dwRate = 2;
+    si.dwSuggestedBufferSize = sizeof px;
     SetRect(&si.rcFrame, 0, 0, 64, 64);
     ((streamf)GetProcAddress(a, "AVIFileCreateStreamA"))(file, &stream, &si);
-    ((formatf)GetProcAddress(a, "AVIStreamSetFormat"))(stream, 0, &info, sizeof info);
-    for (x = 0; x < 4; ++x)
-        ((writef)GetProcAddress(a, "AVIStreamWrite"))(stream, x, 1, px, 4096, AVIIF_KEYFRAME, 0, 0);
+    ((formatf)GetProcAddress(a, "AVIStreamSetFormat"))(stream, 0, &info, kind == 2 ? 40 : sizeof info);
+    for (x = 0; x < 8; ++x) {
+        size = frame(px, kind, x);
+        ((writef)GetProcAddress(a, "AVIStreamWrite"))(stream, x, 1, px, size, AVIIF_KEYFRAME, 0, 0);
+    }
     ((freef)GetProcAddress(a, "AVIStreamRelease"))(stream);
     ((freef)GetProcAddress(a, "AVIFileRelease"))(file);
-    fprintf(out, "AVI file %08X", r);
-    sprintf(what, "open C:\\DRAW16.AVI type avivideo alias a parent %u style child", (unsigned)wnd);
-    r = mciSendString(what, answer, 80, 0);
-    fprintf(out, " open %d", r);
-    PatBlt(window, 0, 0, 64, 64, BLACKNESS);
-    sprintf(what, "update a hdc %u wait", (unsigned)window);
-    r = mciSendString(what, answer, 80, 0);
-    fprintf(out, " update %d\n", r);
-    show("MCI's frame of 8 bits", window, 0, 0, 8, 1);
-    mciSendString("window a state show", 0, 0, 0);
-    mciSendString("put a destination at 0 0 64 64", 0, 0, 0);
-    r = mciSendString("play a to 2 wait", answer, 80, 0);
-    sprintf(what, "MCI's frame played: %d", r);
-    {
-        HDC s = GetDC(0);
-        show(what, s, 40, 40, 8, 1);
-        ReleaseDC(0, s);
+    fprintf(out, "AVI file of %s %08X\n", kinds[kind], r);
+    for (y = 0; y < 2; ++y) {
+        const char *type = y ? "MPEGVideo" : "avivideo";
+        HDC s;
+        sprintf(what, "open C:\\DRAW16.AVI type %s alias a parent %u style child", type, (unsigned)wnd);
+        r = mciSendString(what, answer, 80, 0);
+        fprintf(out, "%s: open %d", type, r);
+        PatBlt(window, 0, 0, 64, 64, BLACKNESS);
+        sprintf(what, "update a hdc %u wait", (unsigned)window);
+        r = mciSendString(what, answer, 80, 0);
+        fprintf(out, " update %d\n", r);
+        sprintf(what, "%s's frame of %s", type, kinds[kind]);
+        show(what, window, 0, 0, 8, 1);
+        PatBlt(window, 0, 0, 64, 64, BLACKNESS);
+        mciSendString("window a state show", 0, 0, 0);
+        for (x = 0; x < 2; ++x) {
+            mciSendString(x ? "put a destination at 0 0 48 64" : "put a destination at 0 0 64 64", 0, 0, 0);
+            r = mciSendString(x ? "play a from 2 to 5 wait" : "play a from 0 to 3 wait", answer, 80, 0);
+            sprintf(what, "%s's frame of %s played%s: %d", type, kinds[kind], x ? " at 48x64" : "", r);
+            s = GetDC(0);
+            show(what, s, 40, 40, 16, 1);
+            ReleaseDC(0, s);
+        }
+        mciSendString("close a", 0, 0, 0);
     }
-    mciSendString("close a", 0, 0, 0);
 }
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_)
@@ -647,7 +785,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_)
     text(window, "window");
     text(sheet, "bitmap");
     back();
-    video();
+    OleInitialize(0);
+    gif(window, "the GIF, window");
+    gif(sheet, "the GIF, bitmap");
+    for (i = 0; i < 3; ++i)
+        video(i);
     fflush(out);
     DeleteFile("C:\\BITS16.LOG");
     if (WinExec("C:\\BITS16.EXE", SW_SHOW) > 31)
