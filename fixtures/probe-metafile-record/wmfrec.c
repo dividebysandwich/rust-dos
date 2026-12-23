@@ -519,6 +519,176 @@ static void win_bits(void)
     put("  of null: %lX, error %lu", i, GetLastError());
 }
 
+/* The bitmap that a metafile is played into: 24 bits, white. */
+#define WIDE 128
+#define HIGH 100
+static BYTE *canvas;
+
+static DWORD crc(const BYTE *at, UINT n)
+{
+    DWORD c = 0xFFFFFFFF;
+    int k;
+    while (n--) {
+        c ^= *at++;
+        for (k = 0; k < 8; ++k)
+            c = c >> 1 ^ (c & 1 ? 0xEDB88320 : 0);
+    }
+    return ~c;
+}
+
+/* Plays `m` into a new DC with a pixel's clip less at each side and a
+   setting of each kind, and logs what it drew and what it left. */
+static void play(HMETAFILE m, const char *name)
+{
+    BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), WIDE, -HIGH, 1, 24, BI_RGB}};
+    HDC dc = CreateCompatibleDC(screen);
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&canvas, NULL, 0);
+    HPEN own = CreatePen(PS_SOLID, 1, 0xFF);
+    HBRUSH fill = CreateSolidBrush(0xFF00);
+    RECT clip, changed = {WIDE, HIGH, -1, -1};
+    POINT org, view, at;
+    SIZE ext, vext;
+    HGDIOBJ bitmap_before, pen_after, brush_after, font_after;
+    HGDIOBJ font_before = GetCurrentObject(dc, OBJ_FONT);
+    HGDIOBJ palette_before = GetCurrentObject(dc, OBJ_PAL);
+    int x, y, n = 0, r, kind;
+    bitmap_before = SelectObject(dc, b);
+    for (x = 0; x < WIDE * 3 * HIGH; ++x)
+        canvas[x] = 0xFF;
+    SelectObject(dc, own);
+    SelectObject(dc, fill);
+    IntersectClipRect(dc, 1, 1, WIDE - 1, HIGH - 1);
+    SetLastError(1234);
+    r = PlayMetaFile(dc, m);
+    x = GetLastError();
+    GdiFlush();
+    put("  %s: %d, error %d", name, r, x);
+    for (y = 0; y < HIGH; ++y)
+        for (x = 0; x < WIDE; ++x) {
+            const BYTE *q = canvas + (y * WIDE + x) * 3;
+            if (q[0] == 0xFF && q[1] == 0xFF && q[2] == 0xFF)
+                continue;
+            ++n;
+            if (x < changed.left)
+                changed.left = x;
+            if (y < changed.top)
+                changed.top = y;
+            if (x > changed.right)
+                changed.right = x;
+            if (y > changed.bottom)
+                changed.bottom = y;
+        }
+    put("    %d pixels, %ld %ld to %ld %ld, crc %08lX", n, changed.left, changed.top,
+        changed.right, changed.bottom, crc(canvas, WIDE * 3 * HIGH));
+    pen_after = GetCurrentObject(dc, OBJ_PEN);
+    brush_after = GetCurrentObject(dc, OBJ_BRUSH);
+    font_after = GetCurrentObject(dc, OBJ_FONT);
+    kind = GetClipBox(dc, &clip);
+    GetWindowOrgEx(dc, &org);
+    GetViewportOrgEx(dc, &view);
+    GetWindowExtEx(dc, &ext);
+    GetViewportExtEx(dc, &vext);
+    GetCurrentPositionEx(dc, &at);
+    put("    pen %d, brush %d, font %d, palette %d as before; clip %d: %ld %ld %ld %ld",
+        pen_after == own, brush_after == fill, font_after == font_before,
+        GetCurrentObject(dc, OBJ_PAL) == palette_before, kind, clip.left, clip.top, clip.right,
+        clip.bottom);
+    put("    window %ld %ld, %ld x %ld, viewport %ld %ld, %ld x %ld, position %ld %ld", org.x,
+        org.y, ext.cx, ext.cy, view.x, view.y, vext.cx, vext.cy, at.x, at.y);
+    put("    map %d, bk %d %lX, text %lX, align %u, rop %d, fill %d, stretch %d, extra %d",
+        GetMapMode(dc), GetBkMode(dc), GetBkColor(dc), GetTextColor(dc), GetTextAlign(dc),
+        GetROP2(dc), GetPolyFillMode(dc), GetStretchBltMode(dc), GetTextCharacterExtra(dc));
+    SelectObject(dc, bitmap_before);
+    DeleteDC(dc);
+    DeleteObject(b);
+    DeleteObject(own);
+    DeleteObject(fill);
+}
+
+static void played(void)
+{
+    int i;
+    HDC dc;
+    HMETAFILE m;
+    put("- each call played");
+    for (i = 0;; ++i) {
+        LONG r = 0;
+        const char *name;
+        dc = CreateMetaFileA(NULL);
+        name = call(i, dc, &r);
+        m = CloseMetaFile(dc);
+        if (!name)
+            break;
+        /* The icon's pixels are Windows'. */
+        if (i != 89)
+            play(m, name);
+        DeleteMetaFile(m);
+    }
+    dc = CreateMetaFileA(NULL);
+    SelectObject(dc, region);
+    Rectangle(dc, 0, 0, 100, 90);
+    play(m = CloseMetaFile(dc), "a region selected, then a rectangle");
+    DeleteMetaFile(m);
+    dc = CreateMetaFileA(NULL);
+    SelectObject(dc, pattern);
+    Rectangle(dc, 0, 0, 100, 90);
+    play(m = CloseMetaFile(dc), "a pattern brush selected, then a rectangle");
+    DeleteMetaFile(m);
+    dc = CreateMetaFileA(NULL);
+    SetPixel(dc, 40, 40, 0);
+    SelectObject(dc, brush);
+    ExtFloodFill(dc, 20, 20, 0xFFFFFF, FLOODFILLSURFACE);
+    play(m = CloseMetaFile(dc), "a flood fill");
+    DeleteMetaFile(m);
+    dc = CreateMetaFileA(NULL);
+    SaveDC(dc);
+    SelectObject(dc, pen);
+    SetWindowOrgEx(dc, -9, -9, NULL);
+    play(m = CloseMetaFile(dc), "SaveDC without RestoreDC");
+    DeleteMetaFile(m);
+}
+
+/* What the calls that give an old value write, and in turn. */
+static void old_values(void)
+{
+    HDC dc = CreateMetaFileA(NULL);
+    HMETAFILE m;
+    int i;
+    put("- old values");
+    for (i = 0; i < 3; ++i) {
+        POINT p = {-1, -1};
+        SIZE s = {-1, -1};
+        int r = SetWindowOrgEx(dc, 5 + i, 6, &p);
+        put("  SetWindowOrgEx: %d, %ld %ld", r, p.x, p.y);
+        r = SetViewportOrgEx(dc, 5 + i, 6, &p);
+        put("  SetViewportOrgEx: %d, %ld %ld", r, p.x, p.y);
+        r = SetWindowExtEx(dc, 50 + i, 60, &s);
+        put("  SetWindowExtEx: %d, %ld %ld", r, s.cx, s.cy);
+        r = SetViewportExtEx(dc, 50 + i, 60, &s);
+        put("  SetViewportExtEx: %d, %ld %ld", r, s.cx, s.cy);
+        r = OffsetWindowOrgEx(dc, 1 + i, 2, &p);
+        put("  OffsetWindowOrgEx: %d, %ld %ld", r, p.x, p.y);
+        r = OffsetViewportOrgEx(dc, 1 + i, 2, &p);
+        put("  OffsetViewportOrgEx: %d, %ld %ld", r, p.x, p.y);
+        r = ScaleWindowExtEx(dc, 1 + i, 2, 3, 4, &s);
+        put("  ScaleWindowExtEx: %d, %ld %ld", r, s.cx, s.cy);
+        r = ScaleViewportExtEx(dc, 1 + i, 2, 3, 4, &s);
+        put("  ScaleViewportExtEx: %d, %ld %ld", r, s.cx, s.cy);
+        r = MoveToEx(dc, 11 + i, 12, &p);
+        put("  MoveToEx: %d, %ld %ld", r, p.x, p.y);
+    }
+    DeleteMetaFile(CloseMetaFile(dc));
+    dc = CreateMetaFileA(NULL);
+    SelectObject(dc, GetStockObject(WHITE_PEN));
+    i = DeleteObject(GetStockObject(WHITE_PEN));
+    SelectObject(dc, GetStockObject(WHITE_PEN));
+    m = CloseMetaFile(dc);
+    put("  a stock pen selected, deleted: %d, and selected", i);
+    clear(bits, sizeof(bits));
+    records(GetMetaFileBitsEx(m, sizeof(bits), bits), 0);
+    DeleteMetaFile(m);
+}
+
 static LONG WINAPI fault(EXCEPTION_POINTERS *e)
 {
     put("  fault %08lX at %08lX", e->ExceptionRecord->ExceptionCode,
@@ -557,6 +727,8 @@ void start(void)
     handles();
     win_bits();
     converted();
+    played();
+    old_values();
     put("done");
     ExitProcess(0);
 }

@@ -167,6 +167,60 @@ fn objects_take_places_in_the_metafile() {
     );
 }
 
+/// "old values" and "a stock pen selected, deleted" in the probe's log.
+#[test]
+fn old_values_are_1_and_0_and_a_stock_object_keeps_its_place() {
+    let mut m = Machine::new("record-old");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let calls: [(&str, &[u32]); 9] = [
+        ("SetWindowOrgEx", &[5, 6]),
+        ("SetViewportOrgEx", &[5, 6]),
+        ("SetWindowExtEx", &[50, 60]),
+        ("SetViewportExtEx", &[50, 60]),
+        ("OffsetWindowOrgEx", &[1, 2]),
+        ("OffsetViewportOrgEx", &[1, 2]),
+        ("ScaleWindowExtEx", &[1, 2, 3, 4]),
+        ("ScaleViewportExtEx", &[1, 2, 3, 4]),
+        ("MoveToEx", &[11, 12]),
+    ];
+    for (name, args) in calls {
+        let old = m.words(0x7000, &[u32::MAX; 2]);
+        let all = [&[hdc], args, &[old]].concat();
+        assert_eq!(m.call(name, &all), 1, "{name}");
+        let written = [0, 4].map(|i| m.cpu.bus.guest_read_32(old + i));
+        assert_eq!(written, [1, 0], "{name}");
+    }
+    close(&mut m, hdc);
+
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let white = m.call("GetStockObject", &[super::WHITE_PEN]);
+    m.call("SelectObject", &[hdc, white]);
+    assert_eq!(m.call("DeleteObject", &[white]), 1);
+    m.call("SelectObject", &[hdc, white]);
+    let pen = (0x02FA, vec![0, 0, 0, 0xFFFF, 0xFF, 0]);
+    let select = (0x012D, vec![0]);
+    assert_eq!(close(&mut m, hdc), [pen, select.clone(), select]);
+}
+
+/// PlayMetaFile gives the DC its clip region back ("SelectClipRgn" and
+/// the other clipping calls under "each call played").
+#[test]
+fn playing_leaves_the_clip_region_as_it_was() {
+    let mut m = Machine::new("record-clip");
+    let screen = m.hdc;
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let region = m.call("CreateRectRgn", &[5, 6, 70, 80]);
+    m.call("SelectClipRgn", &[hdc, region]);
+    m.call("OffsetClipRgn", &[hdc, 1, 2]);
+    let metafile = m.call("CloseMetaFile", &[hdc]);
+    m.call("IntersectClipRect", &[screen, 1, 1, 127, 99]);
+    m.call("PlayMetaFile", &[screen, metafile]);
+    let rect = m.words(0x7000, &[0; 4]);
+    m.call("GetClipBox", &[screen, rect]);
+    let now = [0, 4, 8, 12].map(|i| m.cpu.bus.guest_read_32(rect + i));
+    assert_eq!(now, [1, 1, 127, 99]);
+}
+
 /// The records that make a hatched brush and a font ("a pen, three
 /// brushes, a font and the pen again"). The font's last word is what
 /// Windows 98 SE's memory had.
@@ -285,6 +339,121 @@ fn a_recorded_metafile_draws_what_was_recorded() {
     assert_eq!(shots[0], shots[1]);
 }
 
+/// Every drawing call draws the same through a metafile: PlayMetaFile
+/// plays each record that a metafile DC writes.
+#[test]
+fn each_drawing_call_plays_back_as_it_draws() {
+    type Draw = fn(&mut Machine, u32);
+    const DRAWINGS: &[(&str, Draw)] = &[
+        ("RoundRect", |m, dc| {
+            m.call("RoundRect", &[dc, 5, 6, 60, 70, 20, 30]);
+        }),
+        ("Arc", |m, dc| {
+            m.call("Arc", &[dc, 5, 6, 60, 70, 60, 30, 10, 70]);
+        }),
+        ("Chord", |m, dc| {
+            m.call("Chord", &[dc, 5, 6, 60, 70, 60, 30, 10, 70]);
+        }),
+        ("Pie", |m, dc| {
+            m.call("Pie", &[dc, 5, 6, 60, 70, 60, 30, 10, 70]);
+        }),
+        ("PolyPolygon", |m, dc| {
+            let points = m.words(
+                0x3000,
+                &[5, 6, 60, 8, 30, 70, 5, 6, 20, 9, 70, 40, 9, 50, 20, 9],
+            );
+            let counts = m.words(0x3100, &[4, 4]);
+            m.call("PolyPolygon", &[dc, points, counts, 2]);
+        }),
+        ("SetPixel", |m, dc| {
+            m.call("SetPixel", &[dc, 9, 11, 0x12_3456]);
+        }),
+        ("ExtFloodFill", |m, dc| {
+            m.call("Rectangle", &[dc, 5, 5, 50, 50]);
+            let brush = m.call("CreateSolidBrush", &[0x00_FF00]);
+            m.call("SelectObject", &[dc, brush]);
+            m.call("ExtFloodFill", &[dc, 60, 60, 0xFF_FFFF, 1]);
+        }),
+        ("SetDIBitsToDevice", |m, dc| {
+            let info = m.words(0x3000, &[40, 2, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+            let bits = m.words(0x3100, &[0x3040_5060, 0x7080, 0x1122_3344, 0x5566]);
+            m.call(
+                "SetDIBitsToDevice",
+                &[dc, 7, 9, 2, 2, 0, 0, 0, 2, bits, info, 0],
+            );
+        }),
+        ("regions", |m, dc| {
+            let region = m.call("CreateEllipticRgn", &[5, 5, 60, 40]);
+            let brush = m.call("CreateSolidBrush", &[0xFF_0000]);
+            m.call("FillRgn", &[dc, region, brush]);
+            m.call("OffsetRgn", &[region, 9, 20]);
+            m.call("InvertRgn", &[dc, region]);
+            m.call("OffsetRgn", &[region, 9, 20]);
+            m.call("SelectObject", &[dc, brush]);
+            m.call("PaintRgn", &[dc, region]);
+        }),
+        ("clipping", |m, dc| {
+            let region = m.call("CreateEllipticRgn", &[5, 5, 60, 40]);
+            m.call("SelectClipRgn", &[dc, region]);
+            m.call("OffsetClipRgn", &[dc, 3, 4]);
+            m.call("ExcludeClipRect", &[dc, 20, 20, 30, 30]);
+            m.call("IntersectClipRect", &[dc, 10, 10, 50, 50]);
+            m.call("PatBlt", &[dc, 0, 0, 80, 80, 0x42]);
+        }),
+        ("mapping", |m, dc| {
+            m.call("SetMapMode", &[dc, 8]);
+            m.call("SetWindowExtEx", &[dc, 100, 100, 0]);
+            m.call("SetViewportExtEx", &[dc, 200, 100, 0]);
+            m.call("ScaleWindowExtEx", &[dc, 3, 2, 1, 1, 0]);
+            m.call("ScaleViewportExtEx", &[dc, 1, 1, 3, 2, 0]);
+            m.call("OffsetWindowOrgEx", &[dc, 2, 3, 0]);
+            m.call("OffsetViewportOrgEx", &[dc, 11, 17, 0]);
+            m.call("PatBlt", &[dc, 5, 5, 30, 40, 0x42]);
+        }),
+        ("BitBlt without a source", |m, dc| {
+            m.call("BitBlt", &[dc, 5, 6, 20, 30, 0, 0, 0, 0x42]);
+            m.call("StretchBlt", &[dc, 40, 6, 20, 30, 0, 0, 0, 1, 1, 0x42]);
+        }),
+        ("a pattern", |m, dc| {
+            let dots = m.words(
+                0x3000,
+                &[0x0033_0055, 0x00CC_00AA, 0x000F_00F0, 0x00FF_0001],
+            );
+            let bitmap = m.call("CreateBitmap", &[8, 8, 1, 1, dots]);
+            let brush = m.call("CreatePatternBrush", &[bitmap]);
+            m.call("SelectObject", &[dc, brush]);
+            m.call("PatBlt", &[dc, 5, 6, 40, 30, 0xF0_0021]);
+        }),
+        ("text", |m, dc| {
+            let text = m.words(0x3000, &[u32::from_le_bytes(*b"Odd\0")]);
+            let dx = m.words(0x3010, &[19, 30, 11]);
+            m.call("ExtTextOutA", &[dc, 5, 6, 0, 0, text, 3, dx]);
+            m.call("SetTextCharacterExtra", &[dc, 5]);
+            m.call("TextOutA", &[dc, 5, 40, text, 3]);
+        }),
+    ];
+    let mut m = Machine::new("record-each");
+    let screen = m.hdc;
+    for &(name, draw) in DRAWINGS {
+        let shots = [false, true].map(|recorded| {
+            m.clear();
+            m.call("SaveDC", &[screen]);
+            if recorded {
+                let hdc = m.call("CreateMetaFileA", &[0]);
+                draw(&mut m, hdc);
+                let metafile = m.call("CloseMetaFile", &[hdc]);
+                assert_eq!(m.call("PlayMetaFile", &[screen, metafile]), 1);
+            } else {
+                draw(&mut m, screen);
+            }
+            m.call("RestoreDC", &[screen, u32::MAX]);
+            m.picture()
+        });
+        assert!(shots[0].iter().any(|&b| b != 0xFF), "{name} drew nothing");
+        assert!(shots[0] == shots[1], "{name} plays differently");
+    }
+}
+
 /// CopyMetaFileA gives another handle for the same bytes, and 0 for a
 /// deleted metafile; CreateMetaFileA in a folder that isn't there fails.
 #[test]
@@ -298,7 +467,7 @@ fn metafiles_are_copied_in_memory_and_to_files() {
     let dir = crate::test_dir::path("emf-record-copy");
     assert_eq!(std::fs::read(dir.join("A.WMF")).unwrap(), data);
     let copy = m.call("CopyMetaFileA", &[made, 0]);
-    assert_ne!((copy, copy), (0, made));
+    assert!(copy != 0 && copy != made);
     assert_eq!(bits(&mut m, copy), data);
     m.call("DeleteMetaFile", &[made]);
     assert_eq!(m.call("CopyMetaFileA", &[made, 0]), 0);

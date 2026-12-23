@@ -132,6 +132,14 @@ impl Machine {
         self.cpu.bus.guest_write_bytes(bits, &white);
     }
 
+    /// The bitmap's bytes.
+    pub(super) fn picture(&mut self) -> Vec<u8> {
+        let bits = self.cpu.bus.guest_read_32(self.at + 64);
+        let mut bytes = vec![0; (3 * SIDE * SIDE) as usize];
+        self.cpu.bus.guest_read_bytes(bits, &mut bytes);
+        bytes
+    }
+
     /// Play the metafile `data` into `target` on white: what
     /// PlayEnhMetaFile returned and set, and what it shows.
     fn play(&mut self, data: &[u32], target: [i32; 4]) -> ((u32, u32), Shown) {

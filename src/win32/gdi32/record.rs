@@ -118,9 +118,18 @@ fn reversed(cpu: &mut Cpu, args: &[u32], function: u16) -> Option<u32> {
 }
 
 /// `reversed`, for a call whose last argument is where the old value
-/// goes, which stays as it was.
+/// goes, if it isn't 0: Windows 98 SE writes 1 and 0 there, whatever the
+/// value was ("old values" in the probe's log).
 fn reversed_but_last(cpu: &mut Cpu, args: &[u32], function: u16) -> Option<u32> {
-    reversed(cpu, &args[..args.len() - 1], function)
+    let (&old, args) = args.split_last()?;
+    if old != 0 {
+        cpu.bus.guest_write_32(old, 1);
+        cpu.bus.guest_write_32(old + 4, 0);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+    }
+    reversed(cpu, args, function)
 }
 
 /// The record of `args[1]`, a color or flags of 32 bits.
@@ -264,12 +273,6 @@ fn dib_of_dc(cpu: &mut Cpu, hdc: u32) -> Option<Vec<u16>> {
     Some(dib(width, height, bpp, &table, &rows))
 }
 
-/// Whether the raster operation reads the source.
-fn needs_source(rop: u32) -> bool {
-    let code = rop >> 16;
-    (code >> 2) & 0x33 != code & 0x33
-}
-
 /// BitBlt(hdc, x, y, w, h, src, sx, sy, rop) and StretchBlt(hdc, x, y,
 /// w, h, src, sx, sy, sw, sh, rop): the source's bitmap goes with the
 /// record.
@@ -277,7 +280,7 @@ fn blt(cpu: &mut Cpu, args: &[u32], function: u16) -> Option<u32> {
     let rop = args[args.len() - 1];
     let mut params = words_of(rop).to_vec();
     params.extend(args[6..args.len() - 1].iter().rev().map(|&v| low(v)));
-    if needs_source(rop) {
+    if draw::uses_source((rop >> 16) as u8) {
         let Some(source) = dib_of_dc(cpu, args[5]) else {
             return Some(FALSE);
         };
@@ -703,10 +706,14 @@ recorded! {
 }
 
 /// DeleteObject: a metafile that has the object in its table gets a
-/// record of it, and a metafile DC stays, as DeleteDC leaves it.
+/// record of it, but for a stock object, which isn't deleted. A metafile
+/// DC stays, as DeleteDC leaves it.
 pub fn delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     let state = gdi(cpu);
+    if state.get(handle).is_some_and(|o| o.stock) {
+        return delete_object(cpu, args);
+    }
     let mut holders = Vec::new();
     for hdc in state.metafile_dcs() {
         let Some(Kind::MetaDc { meta }) = state.get(hdc).map(|o| &o.kind) else {

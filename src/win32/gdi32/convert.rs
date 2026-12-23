@@ -99,6 +99,10 @@ fn bounds_words(r: Option<Rect>) -> [u32; 4] {
     }
 }
 
+/// The most bytes an enhanced metafile made here can have: more than any
+/// real picture's.
+const LARGEST: usize = 0x400_0000;
+
 impl Converter {
     fn emit(&mut self, function: u32, body: &[u8]) {
         let size = (8 + body.len()).next_multiple_of(4);
@@ -535,24 +539,18 @@ impl Converter {
                 let Some(counts) = p.get(1..1 + figures) else {
                     return;
                 };
-                let mut at = 1 + figures;
-                let (mut closed, mut xy) = (Vec::new(), Vec::new());
-                for &count in counts {
-                    let Some(figure) = p.get(at..at + 2 * count as usize) else {
-                        return;
-                    };
-                    at += figure.len();
-                    // Each figure has its first point again at its end.
-                    xy.extend(figure);
-                    xy.extend(figure.iter().take(2));
-                    closed.push(count as u32 + (count != 0) as u32);
-                }
+                let at = 1 + figures;
+                let counts: Vec<u32> = counts.iter().map(|&c| c as u32).collect();
+                let total: usize = counts.iter().map(|&c| 2 * c as usize).sum();
+                let Some(xy) = p.get(at..at + total) else {
+                    return;
+                };
                 self.use_tools(&[PEN, BRUSH]);
-                let r = self.around(cpu, &points(&xy));
+                let r = self.around(cpu, &points(xy));
                 let mut body = le(&bounds_words(r));
                 body.extend(le(&[figures as u32, xy.len() as u32 / 2]));
-                body.extend(le(&closed));
-                body.extend(bytes(&xy));
+                body.extend(le(&counts));
+                body.extend(bytes(xy));
                 self.emit(91, &body);
             }
             0x061D => self.pat_blt(cpu, dword(0), s(5), s(4), s(3), s(2)),
@@ -794,7 +792,7 @@ fn dc_position(cpu: &mut Cpu, hdc: u32, at: (i32, i32)) {
 }
 
 /// The rectangles of a region record's scans.
-fn region_rects(p: &[u16]) -> Vec<Rect> {
+pub(super) fn region_rects(p: &[u16]) -> Vec<Rect> {
     let mut rects = Vec::new();
     let s = |i: usize| p.get(i).copied().unwrap_or(0) as i16 as i32;
     let mut at = 11;
@@ -927,11 +925,19 @@ pub fn set_win_meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     c.emit(9, &le(&view_args));
     for (function, params) in records(&data) {
         c.convert(cpu, function, &params);
+        // Each fill of a region holds the region again, so a small
+        // metafile could fill the host's memory.
+        if c.out.len() > LARGEST {
+            break;
+        }
     }
     c.finish();
     dc::delete_dc(cpu, &[hdc]);
     for font in std::mem::take(&mut c.fonts) {
         super::delete_object(cpu, &[font]);
+    }
+    if c.out.len() > LARGEST {
+        return Some(0);
     }
 
     let bounds = bounds_words(c.bounds);

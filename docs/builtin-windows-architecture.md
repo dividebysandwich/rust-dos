@@ -1005,7 +1005,11 @@ checked with a probe program there:
   plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
   SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
   (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
-  worksheets from them. It doesn't record them yet (#4197).
+  worksheets from them. It doesn't record those yet (#4197). It does
+  record metafiles (`gdi32/record.rs`: a CreateMetaFile DC, whose drawing
+  calls each add their record) and makes an enhanced metafile of one
+  (`gdi32/convert.rs`: SetWinMetaFileBits), as Windows 98 SE does
+  (`fixtures/probe-metafile-record`).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).
