@@ -411,6 +411,18 @@ fn descendants(state: &State, hwnd: u32, out: &mut Vec<u32>) {
     }
 }
 
+/// The window's controls, and those in its WS_EX_CONTROLPARENT controls,
+/// whether these are visible and enabled or not.
+fn dialog_controls(state: &State, hwnd: u32, out: &mut Vec<u32>) {
+    for c in children(state, hwnd) {
+        if ex_style(state, c) & WS_EX_CONTROLPARENT != 0 {
+            dialog_controls(state, c, out);
+        } else {
+            out.push(c);
+        }
+    }
+}
+
 /// The controls DEFDLG_FindDefButton asks, in its order: it goes into
 /// the visible, enabled WS_EX_CONTROLPARENT controls.
 fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
@@ -2494,12 +2506,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(519)
         }
         529 => {
-            // Not those in a child window that Tab doesn't go into
-            // (`nested.c` there).
+            // Not those in a child window without WS_EX_CONTROLPARENT, but
+            // those that are hidden or disabled (`nested.c` there).
             let mut list = Vec::new();
-            let state = user(cpu);
-            button_candidates(state, dlg, &mut list);
-            list.retain(|&c| ex_style(state, c) & WS_EX_CONTROLPARENT == 0);
+            dialog_controls(user(cpu), dlg, &mut list);
             // From the focused control around to it.
             let next = t.var(I_NEXT);
             let at = list.iter().position(|&w| w == next).unwrap_or(0);
@@ -3177,8 +3187,7 @@ fn box_caption(cpu: &mut Cpu, inst: u32, at: u32) -> Option<Vec<u8>> {
     Some(caption)
 }
 
-/// The buttons of the message box style, in the order of their ids, which
-/// is the order of the tab stops.
+/// The buttons of the message box style, in the order of their ids.
 fn box_buttons(style: u32) -> Vec<u32> {
     let mut ids = match style & MB_TYPEMASK {
         MB_OKCANCEL => vec![IDOK, IDCANCEL],
@@ -3347,16 +3356,10 @@ fn box_template(
         .collect();
     let default_id = ordered.get(default).copied().unwrap_or(0);
     let mut bpos = (wwidth - (bw + bspace) * n + bspace) / 2;
-    let mut places = Vec::new();
-    for &id in &ordered {
-        places.push((id, bpos));
-        bpos += bw + bspace;
-    }
-    // The buttons come first and are one group, so that the arrow keys go
-    // around them, as on Windows 98 SE
+    // The buttons come first, from left to right, and are one group, so
+    // that the arrow keys go around them, as on Windows 98 SE
     // (`fixtures/probe-dialog-arrows/nested.c`).
-    for (i, &id) in buttons.iter().enumerate() {
-        let x = places.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
+    for (i, &id) in ordered.iter().enumerate() {
         let kind = if id == default_id {
             BS_DEFPUSHBUTTON
         } else {
@@ -3365,7 +3368,8 @@ fn box_template(
         let group = if i == 0 { WS_GROUP } else { 0 };
         let style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | group | kind;
         let label: Vec<u16> = button_label(id).encode_utf16().collect();
-        b.control(style, Rect::sized(x, tiheight, bw, bh), id, 0x80, &label);
+        b.control(style, Rect::sized(bpos, tiheight, bw, bh), id, 0x80, &label);
+        bpos += bw + bspace;
     }
     if icon {
         let r = Rect::sized(ileft, (tiheight - iheight) / 2, iwidth, iheight);

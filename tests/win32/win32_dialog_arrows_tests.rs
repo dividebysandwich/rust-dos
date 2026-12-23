@@ -17,6 +17,7 @@ const BM_SETCHECK: i32 = 0xF1;
 const WM_KEYDOWN: i32 = 0x100;
 const VK_TAB: i32 = 9;
 const VK_UP: i32 = 0x26;
+const VK_RIGHT: i32 = 0x27;
 const VK_DOWN: i32 = 0x28;
 const WS_EX_CONTROLPARENT: i32 = 0x1_0000;
 const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
@@ -220,6 +221,132 @@ fn run(name: &str, program: Vec<u8>) -> u8 {
 fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
     let code = run("dialog_arrows", program());
     assert_eq!(code, 0b1111_1111, "{code:08b}");
+}
+
+/// Yes, No, Cancel and Help, which gets a message box a fourth button.
+const BOX_STYLE: i32 = 0x4003;
+
+/// A timer presses the right key four times in a message box with four
+/// buttons, then ends it. The exit code's bits: the focus went to No, to
+/// Cancel, to Help and to Yes, and Tab in a window without controls gave
+/// TRUE.
+fn box_program() -> Vec<u8> {
+    let mut data = vec![0u8; 0x80];
+    data[..7].copy_from_slice(b"Button\0");
+    let mut b = Builder::exe(BASE);
+    let user = [
+        "CreateWindowExA",
+        "SetTimer",
+        "KillTimer",
+        "MessageBoxA",
+        "GetFocus",
+        "GetParent",
+        "GetDlgCtrlID",
+        "IsDialogMessageA",
+        "PostMessageA",
+    ];
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &[Imp::Name("ExitProcess")]),
+            ("USER32.DLL", &user.map(Imp::Name)),
+        ])
+        .concat();
+    let import = |i: usize| dword_ptr(iat[i] as u64);
+    let [exit, create, set_timer, kill_timer, message_box] = [0, 1, 2, 3, 4].map(import);
+    let [get_focus, get_parent, get_id, dialog, post] = [5, 6, 7, 8, 9].map(import);
+    let at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let bits = dword_ptr((at + HANDLES) as u64);
+    let msg = |i: u32| dword_ptr((at + MSG + 4 * i) as u64);
+    // A key for the window in EAX, whose dialog is in ESI.
+    let press = |a: &mut CodeAssembler, key: i32| {
+        a.mov(msg(0), eax).unwrap();
+        a.mov(msg(1), WM_KEYDOWN).unwrap();
+        a.mov(msg(2), key).unwrap();
+        a.mov(msg(3), 1).unwrap();
+        a.push((at + MSG) as i32).unwrap();
+        a.push(esi).unwrap();
+        a.call(dialog).unwrap();
+    };
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut made = a.create_label();
+    // The call pushes the address of the timer's procedure, the code after
+    // it.
+    a.call(made).unwrap();
+    a.push(esi).unwrap();
+    a.push(dword_ptr(esp + 16)).unwrap();
+    a.push(0).unwrap();
+    a.call(kill_timer).unwrap();
+    a.call(get_focus).unwrap();
+    a.push(eax).unwrap();
+    a.call(get_parent).unwrap();
+    a.mov(esi, eax).unwrap();
+    for (n, id) in [(0, 7), (1, 2), (2, 9), (3, 6)] {
+        a.call(get_focus).unwrap();
+        press(&mut a, VK_RIGHT);
+        a.call(get_focus).unwrap();
+        a.push(eax).unwrap();
+        a.call(get_id).unwrap();
+        a.cmp(eax, id).unwrap();
+        a.sete(al).unwrap();
+        a.movzx(eax, al).unwrap();
+        a.shl(eax, n).unwrap();
+        a.or(bits, eax).unwrap();
+    }
+    for v in [0, 6, WM_COMMAND] {
+        a.push(v).unwrap();
+    }
+    a.push(esi).unwrap();
+    a.call(post).unwrap();
+    a.pop(esi).unwrap();
+    a.ret_1(16).unwrap();
+    a.set_label(&mut made).unwrap();
+    a.pop(eax).unwrap();
+    a.push(eax).unwrap();
+    for v in [100, 0, 0] {
+        a.push(v).unwrap();
+    }
+    a.call(set_timer).unwrap();
+    a.push(BOX_STYLE).unwrap();
+    for v in [at as i32, at as i32, 0] {
+        a.push(v).unwrap();
+    }
+    a.call(message_box).unwrap();
+    for v in [0, 0, 0, 0, 200, 200, 0, 0, WS_POPUP_VISIBLE, 0] {
+        a.push(v).unwrap();
+    }
+    a.push(at as i32).unwrap();
+    a.push(0).unwrap();
+    a.call(create).unwrap();
+    a.mov(esi, eax).unwrap();
+    press(&mut a, VK_TAB);
+    a.shl(eax, 4).unwrap();
+    a.or(eax, bits).unwrap();
+    a.push(eax).unwrap();
+    a.call(exit).unwrap();
+
+    let code_rva = b.next_rva();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(code_rva);
+    b.build()
+}
+
+/// The arrow keys go around a message box's buttons from left to right
+/// (fixtures/probe-dialog-arrows, nested.c).
+#[test]
+fn the_arrow_keys_go_around_a_message_boxs_buttons() {
+    let code = run("message_box_arrows", box_program());
+    assert_eq!(code, 0b1_1111, "{code:05b}");
 }
 
 /// How many WM_COMMANDs the parent of `radio_program` has got.

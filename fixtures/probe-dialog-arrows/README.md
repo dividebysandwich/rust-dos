@@ -24,10 +24,10 @@ step it counts the label's pixels that differ from the button without the
 focus.
 
 `nested.c` has the cases that `arrows.c` leaves out: a push button with the
-default one's look in a child window, a key that leaves the focus on its
-push button, DM_SETDEFID on a button that has the look already, Shift+Tab,
-Tab from the window and without tab stops or controls, and the arrow keys
-in message boxes.
+default one's look in a child window, shown, hidden or disabled, a key that
+leaves the focus on its push button, DM_SETDEFID on a button that has the
+look already, Shift+Tab, Tab from the window and without tab stops or
+controls, and the arrow keys in message boxes.
 
 ## Results
 
@@ -65,16 +65,18 @@ standard machine of `docs/guest-probes.md`.
 - With the focus on the window itself, up has no next control and the key
   goes to the window. Down goes to the first control, inside a control
   parent too, or to the next one if that is hidden or disabled.
-
 - A push button in a group box or another child window keeps its look, as
-  IsDialogMessage doesn't look into one without WS_EX_CONTROLPARENT
-  (`nested-win98se-86box.txt`).
+  IsDialogMessage doesn't look into one without WS_EX_CONTROLPARENT, even
+  when the focus leaves that button (`nested-win98se-86box.txt`). Hidden
+  and disabled buttons lose it, also in a hidden or disabled control
+  parent.
 - Tab returns 1 also when it moves the focus nowhere, as Shift+Tab with the
   focus on the window and Tab in a window without controls do. Without tab
   stops the focus stays, or goes from the window to the first control.
-- A message box has its buttons first, the first one with WS_GROUP, then
-  the icon and the text, with WS_GROUP too. So the arrow keys go around the
-  buttons.
+- A message box has its buttons first, from left to right, a Help button
+  included, and the first one has WS_GROUP. Then come the icon and the
+  text, with WS_GROUP too. So the arrow keys go around the buttons in that
+  order.
 - DM_SETDEFID for a button that has the look already takes the look away.
 
 ## What rust-dos does
@@ -90,15 +92,18 @@ look are as on Windows 98 SE, but for three:
   "up" and "down" leave the focus, and D has the look here. On Windows 98 SE
   it lost it before that, as DM_SETDEFID took it away.
 
-The messages are the same in all but six cases, which have a BM_SETSTYLE
-or a DM_GETDEFID more or less. In `nested.c` differ:
+The messages are the same in all but six other cases. Five have a
+BM_SETSTYLE or a DM_GETDEFID more or less. In "dialog, BS_PUSHBUTTON, A the
+default", with the focus on D, which is alone in its group, Windows 98 SE
+asks the buttons from the first one on, and rust-dos from D on. In
+`nested.c` differ:
 
 - DM_SETDEFID for a button that has the look leaves it, and neither it nor
   WM_NEXTDLGCTL takes the look from a button in a child window with
   WS_EX_CONTROLPARENT (#5138);
-- a message box with only an OK button has IDOK as its button's ID, not
-  IDCANCEL, one with Yes, No and Cancel has Cancel first among its
-  children, its icon has another ID, and its text no style bit 2000h.
+- a message box with only an OK button has IDOK as its button's ID, where
+  Windows 98 SE has IDCANCEL, its icon has another ID, and its text no
+  style bit 2000h (#3726).
 
 BM_GETSTATE, asked while BM_CLICK or a mouse press tells the parent
 something, has more bits on Windows 98 SE (108 for 8, 78 for 8). What the

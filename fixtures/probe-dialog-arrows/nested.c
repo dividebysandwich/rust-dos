@@ -1,6 +1,7 @@
 /* What `arrows.c` leaves out of Tab, the arrow keys and the default push
  * button on Windows 98 SE: a push button with the default one's look in a
- * child window, DM_SETDEFID on a button that has the look already, a key
+ * child window, also a hidden or disabled one, hidden or disabled itself,
+ * or with the focus in a child window, DM_SETDEFID on a button that has the look already, a key
  * that leaves the focus on its push button, Shift+Tab, Tab from the window
  * and without a tab stop, and the arrow keys in message boxes, with their
  * controls' styles. */
@@ -150,6 +151,42 @@ static void cases(const char *title, int is_dialog, int nest)
         style(item[3], BS_DEFPUSHBUTTON);
         key("tab from B to C, B the default", item[1], VK_TAB);
     }
+    DestroyWindow(top);
+}
+
+/* X or B has the look and can't get the focus, or X in a child window that
+ * Tab doesn't go into has the look and the focus. */
+static void unreachable(const char *title, int is_dialog)
+{
+    line(title);
+    make(is_dialog, IN_CONTROL_PARENT, WS_TABSTOP, 0);
+    ShowWindow(inner, SW_HIDE);
+    key("tab from A, X in a hidden control parent", item[0], VK_TAB);
+    style(item[3], BS_DEFPUSHBUTTON);
+    EnableWindow(inner, FALSE);
+    ShowWindow(inner, SW_SHOW);
+    key("tab from A, X in a disabled control parent", item[0], VK_TAB);
+    EnableWindow(inner, TRUE);
+    style(item[3], BS_DEFPUSHBUTTON);
+    ShowWindow(item[3], SW_HIDE);
+    key("tab from A, X hidden in a control parent", item[0], VK_TAB);
+    style(item[1], BS_DEFPUSHBUTTON);
+    ShowWindow(item[1], SW_HIDE);
+    key("tab from A, B hidden", item[0], VK_TAB);
+    style(item[1], BS_DEFPUSHBUTTON);
+    EnableWindow(item[1], FALSE);
+    ShowWindow(item[1], SW_SHOW);
+    key("tab from A, B disabled", item[0], VK_TAB);
+    DestroyWindow(top);
+    make(is_dialog, IN_GROUP_BOX, WS_TABSTOP, 0);
+    key("tab from X in a group box", item[3], VK_TAB);
+    style(item[3], BS_DEFPUSHBUTTON);
+    key("down from X in a group box", item[3], VK_DOWN);
+    DestroyWindow(top);
+    make(is_dialog, IN_WINDOW, WS_TABSTOP, 0);
+    key("tab from X in a window", item[3], VK_TAB);
+    style(item[3], BS_DEFPUSHBUTTON);
+    key("down from X in a window", item[3], VK_DOWN);
     DestroyWindow(top);
 }
 
@@ -319,10 +356,16 @@ void start(void)
         }
     staying("plain window, groups of one", 0);
     staying("dialog, groups of one", 1);
+    unreachable("plain window, out of reach", 0);
+    unreachable("dialog, out of reach", 1);
     message_box("message box, OK", MB_OK);
     message_box("message box, Yes and No", MB_YESNO);
     message_box("message box, Yes, No and Cancel with an icon", MB_YESNOCANCEL | MB_ICONQUESTION);
     message_box("message box, OK and Cancel, the second the default", MB_OKCANCEL | MB_DEFBUTTON2);
+    message_box("message box, Retry and Cancel", MB_RETRYCANCEL);
+    message_box("message box, Retry, Cancel and Help", MB_RETRYCANCEL | MB_HELP);
+    message_box("message box, Yes, No, Cancel and Help", MB_YESNOCANCEL | MB_HELP);
+    message_box("message box, Abort, Retry and Ignore", MB_ABORTRETRYIGNORE);
     tabs("plain window, tab", 0);
     tabs("dialog, tab", 1);
     line("done");
