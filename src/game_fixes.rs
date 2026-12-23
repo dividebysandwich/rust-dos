@@ -1904,69 +1904,51 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
-/// InventorLabs' buttons for the investigations, the labs and the other
-/// parts, in SHARED.DIR, whose compiled Lingo Director 4 reads from the
-/// file. Each button first closes what is open:
+/// The handler that closes InventorLabs' light bulb experiment, in
+/// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
 /// ```text
-/// if objectp(gActiveInvObj) then mClose(gActiveInvObj)
-/// if objectp(gActiveFunctionObj) then mClose(gActiveFunctionObj)
-/// puppetSprite pPictSprite, 0
-/// me.mClearText()
-/// if whichBtn = pGlobalBtnRelFirstCast then
-///   go "credits.dir"
+/// on mClose me
+///   set the movieRate of sprite pQTsprite to 0
+///   set the locV of sprite pQTsprite to -1000
+///   ...
 /// ```
 ///
-/// gActiveFunctionObj is the experiment last opened in a lab. The
-/// phonograph's and its like set it to "" when they close, but the light
-/// bulb's in Edison's lab doesn't. So the first button after it closes it
-/// a second time, in INVEST.DIR, where its `set the movieRate of sprite
-/// 20 to 0` stops with "Not a digital video sprite". The buttons are off
-/// by then, and none works after Continue. The scripts do that on any
-/// machine; Windows 98 SE shows the message too.
+/// Every button for an investigation, a lab or another part first closes
+/// the experiment in gActiveFunctionObj, if there is one. The phonograph
+/// and its like set the global to "" when they close, but the light bulb
+/// doesn't, and nor does opening the diary from it, which leaves the
+/// experiment open. So a later button closes it in another movie, where
+/// sprite pQTsprite isn't a film, and the handler's first statement stops
+/// with "Script error: Not a digital video sprite". The buttons are off by
+/// then, and none works after Continue.
 ///
-/// The patch puts `set gActiveFunctionObj = 0` before the puppetSprite.
-/// The room for it is the branch to the credits, which never ran: the
-/// Quit button, whose number it compares with, has a handler of its own
-/// (mQuitBtnHit), and this one isn't called for it. For the 1996 CD:
-/// SHARED.DIR of 3519122 bytes, SHA-256
-/// d33443ae0d74901d3fde67b9902f243b0c5e49dcfb6ab34297751a5fc699401e.
+/// The patch puts `set gActiveFunctionObj = 0` in place of that statement.
+/// The film needs no stopping: the handler goes on to move it off the
+/// stage and free its sprite. For the 1996 CD: EDISON.DIR of 10751478
+/// bytes, SHA-256
+/// 7f41456aff22e615db1f87208eb722f02a09ddef51aff76e5def124f3a2f2ac7.
 const INVENTOR_LABS_BULB_BUTTONS: CodePatch = CodePatch {
     checks: &[
-        // if objectp(gActiveFunctionObj) / then mClose(gActiveFunctionObj).
+        // set the locV of sprite pQTsprite to -1000, and the same for
+        // pBulbSprite.
         Bytes {
-            at: 0x1FC45,
+            at: 0x2DF67,
             bytes: &[
-                0x89, 0x03, 0x99, 0x43, 0x01, 0x97, 0x01, 0xDB, 0x95, 0x00, 0x0B, 0x89, 0x03, 0x99,
-                0x42, 0x01, 0x97, 0x01, 0x77,
-            ],
-        },
-        // The rest of the branch to the credits, which the patch jumps
-        // over, and the next button's comparison (whichBtn).
-        Bytes {
-            at: 0x1FC6D,
-            bytes: &[
-                0x00, 0x0C, 0x44, 0xD2, 0x42, 0x01, 0x57, 0x30, 0x93, 0x00, 0x9F, 0x4B, 0x06,
+                0x4A, 0xE9, 0x81, 0x03, 0xE8, 0x09, 0x41, 0x0E, 0x5D, 0x06, 0x8A, 0x03, 0x0F, 0x81,
+                0x03, 0xE8, 0x09, 0x41, 0x0E, 0x5D, 0x06,
             ],
         },
     ],
     irq_handler: None,
     patches: &[(
-        // pPictSprite, 0: puppetSprite / me: mClearText / whichBtn =
-        // pGlobalBtnRelFirstCast / jump if not to the next button.
+        // pQTsprite / 0 / movieRate (15) / set the sprite's property.
         Bytes {
-            at: 0x1FC58,
-            bytes: &[
-                0x8A, 0x01, 0xE4, 0x03, 0x42, 0x02, 0x57, 0xE1, 0x4B, 0x00, 0x42, 0x01, 0x56, 0x1B,
-                0x4B, 0x06, 0x8A, 0x01, 0x1B, 0x0F, 0x95,
-            ],
+            at: 0x2DF60,
+            bytes: &[0x4A, 0xE9, 0x03, 0x41, 0x0F, 0x5D, 0x06],
         },
-        // gActiveFunctionObj = 0 / the first two as they were / jump to
-        // the next button.
-        &[
-            0x03, 0x8F, 0x03, 0x99, 0x8A, 0x01, 0xE4, 0x03, 0x42, 0x02, 0x57, 0xE1, 0x4B, 0x00,
-            0x42, 0x01, 0x56, 0x1B, 0x93, 0x00, 0x0E,
-        ],
+        // 0 / set gActiveFunctionObj / jump to the next statement.
+        &[0x03, 0x8F, 0x03, 0xFA, 0x93, 0x00, 0x03],
     )],
     data: &[],
 };
@@ -2430,11 +2412,11 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "inventor-labs-bulb-buttons",
         game: "InventorLabs",
-        reason: "after the light bulb experiment, leaving an investigation shows a script error \
-                 and the buttons stop working",
+        reason: "after the light bulb experiment, leaving an investigation or the diary shows a \
+                 script error and the buttons stop working",
         kind: Kind::FileAtRead {
-            program: "SHARED.DIR",
-            size: 3_519_122,
+            program: "EDISON.DIR",
+            size: 10_751_478,
             code: &INVENTOR_LABS_BULB_BUTTONS,
         },
     },
