@@ -84,9 +84,10 @@ end elsewhere: look at the pictures.
 
 ## Results
 
-Both scenes on Windows with `7255c1345`. Each plan ran twice, and
-`compare.py --repeat` found the runs identical. A build before #3951's fix
-shows "File not found" at "loaded".
+Main at ef8732bb9, a release build. Each plan ran twice, and the runs are
+identical: the same pictures, answers, audio peaks, instruction counts
+and the wait met at the same time. On main at aca3a546e, before #3951's
+fix, "loaded" shows "File not found" in front of the Open dialog.
 
 The hash of the wait "arrival" is that of the whole desktop, so a change
 to how captions or text are drawn changes it. If the wait isn't met, look
@@ -107,28 +108,28 @@ The wait "arrival", the same in both scenes:
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| arrival | wait_frame | 5460000010 | 323597614 | 1450 |
+| arrival | wait_frame | 5460000010 | 323596733 | 1450 |
 
 dagobah:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
 | 4000 | 4000000000 | 183708774 | `2e8ba4982c33b0d589fcf4bae1858f76` | `9a9b389cd6e185ca32aa0e571925f9ad` | 32768 |
-| arrival+1000 | 6460000010 | 323605712 | `e3f29d4175d2795444812b3cb70e707c` | `447e5fc5010556c9a1fb48403b481411` | 32768 |
-| arrival+5000 | 10460000010 | 418388237 | `520d141f7039057058e9128759994eb7` | `201bb7743a83e096e2ddff33f6d384f0` | 29672 |
-| arrival+10000 | 15460000010 | 421330862 | `0777deccef2f44898b00f9645c975ae0` | `478af5c97dd90dbcae19ac26693fc4c5` | 32512 |
-| arrival+13000 | 18460000010 | 514619385 | `8bb2cd46a2522d28524f09ed8a6e9210` | `609453afc44d01bc6e163520d88bc191` | 15813 |
+| arrival+1000 | 6460000010 | 323604831 | `e3f29d4175d2795444812b3cb70e707c` | `443ed6854189a5bec08eb62177a7bfd4` | 32768 |
+| arrival+5000 | 10460000010 | 418387356 | `520d141f7039057058e9128759994eb7` | `a937637d37b0bf811cfd3721ee5fcd8e` | 29672 |
+| arrival+10000 | 15460000010 | 421329981 | `0777deccef2f44898b00f9645c975ae0` | `9d50d10ff774871e6b3399e03506ce09` | 32512 |
+| arrival+13000 | 18460000010 | 514618504 | `8bb2cd46a2522d28524f09ed8a6e9210` | `2257f31a9536b190bf4592c19bde8d58` | 15813 |
 
 save-load:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
 | 4000 | 4000000000 | 183708774 | none | `9a9b389cd6e185ca32aa0e571925f9ad` | 32768 |
-| arrival+1000 | 6460000010 | 323605712 | `e3f29d4175d2795444812b3cb70e707c` | `447e5fc5010556c9a1fb48403b481411` | 32768 |
-| arrival+5000 | 10460000010 | 418388237 | `520d141f7039057058e9128759994eb7` | `201bb7743a83e096e2ddff33f6d384f0` | 29672 |
-| arrival+7000 | 12460000010 | 418575253 | `953caec3018c979f9e802e5be5db8ddd` | `86afd8e98f2418379b10ae855ba34a9c` | 20010 |
-| arrival+9000 | 14460000010 | 419262875 | `42caf39875adced73fe42fa0fac02a04` | `0f613295edc24cfe7082e47a668cadb9` | 13691 |
-| arrival+14000 | 19460000010 | 422273573 | `dbafbd88981b2ca997e06a16c7d7ffc5` | `7d3645dba79f6e5967e7f3e2dabbb65e` | 32512 |
-| arrival+16000 | 21460000010 | 422396014 | `30fe607df239328aebfdfc030b30072e` | `660798a57902403bbab5f1fde42d0731` | 3817 |
-| arrival+18000 | 23460000010 | 422617043 | `ddf61f5da7e48379bef0b239743cd314` | `17bf0489e3f2a9bf976db01f273e635d` | 3773 |
-| arrival+21000 | 26460000010 | 501988775 | `42b68aa79e54765c51a87b55eb6facd1` | `5967c80016fc3d53ad2ec5a48e2e2401` | 31794 |
+| arrival+1000 | 6460000010 | 323604831 | `e3f29d4175d2795444812b3cb70e707c` | `443ed6854189a5bec08eb62177a7bfd4` | 32768 |
+| arrival+5000 | 10460000010 | 418387356 | `520d141f7039057058e9128759994eb7` | `a937637d37b0bf811cfd3721ee5fcd8e` | 29672 |
+| arrival+7000 | 12460000010 | 418574372 | `5936fb28032a11ebeb947caa71ab141b` | `6f3d9b185d6e2231ce677cb32f671853` | 20010 |
+| arrival+9000 | 14460000010 | 419261994 | `42caf39875adced73fe42fa0fac02a04` | `d30bbda95b9e6bc5faac5f2bd4923993` | 13691 |
+| arrival+14000 | 19460000010 | 422272692 | `dbafbd88981b2ca997e06a16c7d7ffc5` | `df52d0ff57c51793177feaa5e8e1dc24` | 32512 |
+| arrival+16000 | 21460000010 | 422395133 | `30fe607df239328aebfdfc030b30072e` | `87d040a32d03f761031acacdba1e4a11` | 3817 |
+| arrival+18000 | 23460000010 | 422616162 | `ddf61f5da7e48379bef0b239743cd314` | `f0a89cb07ae116cc018cc7663d10f11a` | 3773 |
+| arrival+21000 | 26460000010 | 501987894 | `42b68aa79e54765c51a87b55eb6facd1` | `c81c670e226149984872ca1a85ed3e92` | 31794 |

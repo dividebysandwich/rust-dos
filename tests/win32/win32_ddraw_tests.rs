@@ -7168,7 +7168,7 @@ fn plain_desc(data: &mut [u8], offset: u32, (w, h, bits): (u32, u32, u32)) {
     }
 }
 
-/// The size tests' machine: 64 MB, with a page file of 128 MB.
+/// The size tests' machine, with 64 MB.
 fn machine_64_mb(test: &str, program: Vec<u8>) -> Box<Cpu> {
     machine_made(test, program, |base| Cpu::with_memory(base, 64))
 }
