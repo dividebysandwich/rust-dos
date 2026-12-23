@@ -2217,6 +2217,9 @@ pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
     if let Some(w) = state.window_mut(hwnd) {
         w.flags |= window::SHARES_INPUT;
     }
+    cpu.bus.log_string(&format!(
+        "[USER] Threads {from:#x} and {to:#x} share an input queue for window {hwnd:#x}"
+    ));
     crate::win32::thread::wake(cpu);
 }
 
@@ -2743,6 +2746,20 @@ fn activate_send(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32, step: u16
     if tid != me && !waits {
         let args = [hwnd, msg, wp, lp];
         return Next::call(address_of(cpu, "SendNotifyMessageA"), &args, step);
+    }
+    // A thread that doesn't wait for messages may never look for them, and
+    // this wait then never ends, as on Windows (fixtures/
+    // probe-thread-activation, `tied.c`). The log's last line says why.
+    let takes_sent = |win32: &crate::win32::Win32| {
+        let (p, t) = crate::win32::thread::find(win32, tid)?;
+        let wait = win32.processes[p].threads[t].wait.as_ref()?;
+        Some(wait.queue.as_ref()?.mask & super::message::QS_SENDMESSAGE != 0)
+    };
+    if tid != me && queue != WIN16_QUEUE && takes_sent(win32) != Some(true) {
+        cpu.bus.log_string(&format!(
+            "[USER] Thread {me:#x} waits until thread {tid:#x} looks for messages: \
+             {msg:#06x} to window {hwnd:#x}, whose input queue it shares"
+        ));
     }
     window::send(cpu, hwnd, msg, wp, lp, step)
 }
