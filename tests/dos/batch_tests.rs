@@ -212,10 +212,13 @@ fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
     // The files, whether P in the PATH has a GAME.COM, the batch file to
     // start and what shows up on the screen.
     let edit: &[u8] = b"@win edit.exe\r\n@echo after\r\n";
+    // The GAME.BAT in SUB isn't the one that runs.
+    let inner: &[u8] = b"@cd sub\r\n@win game\r\n@echo after\r\n";
     let twice: &[u8] = b"@call game\r\n@win game\r\n@echo after\r\n";
     let folder: &[u8] = b"@win sub\\game\r\n@echo after\r\n";
-    let cases: [(Files, bool, &str, &[&str]); 11] = [
+    let cases: [(Files, bool, &str, &[&str]); 12] = [
         (&[("GO.BAT", edit), ("EDIT.EXE", &four)], false, "GO.BAT", &["after"]),
+        (&[("GAME.BAT", inner)], false, "GAME.BAT", &["inside", "after"]),
         (&[("GAME.BAT", folder)], false, "GAME.BAT", &["inside", "after"]),
         (&[("GAME.BAT", calls), ("GAME.EXE", &four)], false, "GAME.BAT", &["four", "after"]),
         (&[("GAME.BAT", calls), ("GAME.EXE", &four)], true, "GAME.BAT", &["after"]),

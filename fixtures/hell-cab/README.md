@@ -63,10 +63,10 @@ program and the instruction count, and each stop saves the sound's peak.
 
 The installed game, started on Windows 98 SE in 86Box with the CD (S3 card,
 its Windows 98 driver, 640x480, 256 colors, no sound card), plays the
-title's film on the same screen, from PACOPLAY.DLL and with nothing done to
-the game. Then its player says "problem opening audio device", as the
-machine has none. Four pictures of the film, taken from the guest's screen
-as BMP files of 256 colors (XXH3-128):
+title's film on the same screen, with nothing done to the game. Then its
+player says "problem opening audio device", as the machine has none. Four
+pictures of the film, taken from the guest's screen as BMP files of 256
+colors (XXH3-128):
 
 - `6154f3e3233b562d63436984cdad6277`
 - `d2b97bcbac400b74df721141f4246ad0`

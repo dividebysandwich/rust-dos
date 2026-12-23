@@ -28,13 +28,15 @@ through bmBits. The logs are from Windows for Workgroups 3.11
   until the bitmap is first selected into a DC, and stays when it is
   deselected.
 - **A 32-bit program's bitmap** has its entry and object in the segment too,
-  on Windows 98 SE, and no block: the handle at +0Ah is 0. That holds for a
-  monochrome and a colour one, before and after the program drew into it.
+  on Windows 98 SE, and no block: the handle at +0Ah is 0. That was
+  measured for a monochrome and a colour one of 24 by 3, before and after the
+  program drew into them, and not for larger ones or while one is selected.
 - **A DIB section** has no block on Windows 98 SE either, a 16-bit program's
   or a 32-bit one's. Windows for Workgroups 3.11 has no CreateDIBSection.
 - **SelectObject** also changes fields nobody is known to read: the object's
   words at +0Ch and +0Eh and the block's at +14h on Windows for Workgroups
-  3.11, and the object's at +10h and +12h on Windows 98 SE.
+  3.11, and the object's at +10h and +12h and the block's at +14h on Windows
+  98 SE.
 - **Windows for Workgroups 3.11:** GDI's drawing shows in the bits at
   once, and what is written to them shows in GetPixel and GetBitmapBits.
   A bitmap over 64 KB has only whole lines in each 64 KB: 640 by 480 has 102
@@ -111,6 +113,13 @@ and all of GDI's drawing shows in the bits. What it does unlike both:
 - WinExec and AH=4Bh of a .COM, .BAT or .PIF file that isn't there give 2,
   where Windows 98 SE opens a DOS box for it (WINOA386.MOD).
 - LoadModule of a DOS program with a name of its own starts it (#5098).
+- A bitmap with a row of 64 KB or more (at 32 bits, from 16,384 pixels on)
+  has no block, as its device BITMAP couldn't say how long a row is. The
+  probe has none.
+- Windows 98 SE's CreateDIBSection is missing in 16-bit programs (#4750).
+- GlobalWire of the instance gives the selector, as on Windows for
+  Workgroups 3.11, and not 0 as on Windows 98 SE. Other words of an object,
+  such as the ones at +14h and +1Ah on Windows 98 SE, are 0.
 - MMSYSTEM's usage grows by 1, not by 2 as on Windows 98 SE.
 
 LoadModule with a parameter block of a library that isn't loaded yet

@@ -6,9 +6,9 @@
 //! program without the shim finds the same in GDI's data segment, which
 //! SystemHeapInfo, LoadModule and LoadLibrary give. The programs are made
 //! byte by byte (tests/common/win16) and end with the number of the first
-//! check that failed, 0 when all held. They call InitTask first, as a program's C
-//! startup code does, and run on real Windows for Workgroups 3.11 too,
-//! which gives the results they expect (#2007).
+//! check that failed, 0 when all held. They call InitTask first, as a
+//! program's C startup code does, and those of the shim run on real Windows
+//! for Workgroups 3.11 too, which gives the results they expect (#2007).
 
 use crate::win16;
 
