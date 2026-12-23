@@ -130,8 +130,8 @@ fn memsizes(cpu: CpuModel) -> impl DoubleEndedIterator<Item = usize> + Clone {
 }
 
 /// The memory's slider: a square for every step above the least, and
-/// "(auto)" while `memsize` isn't set and the size is the default for
-/// the CPU and the display adapter.
+/// "(auto)" while `memsize` isn't set and the size is the default
+/// (`config::default_memsize`).
 pub(super) fn memsize_bar(s: &Settings) -> String {
     let (mb, steps) = (s.memory_mb(), memsizes(s.cpu_model()));
     let (full, cells) = (steps.clone().filter(|&m| m <= mb).count().saturating_sub(1), steps.count() - 1);
