@@ -1136,11 +1136,8 @@ fn a_programs_import_from_a_self_loading_library_has_its_address() {
     assert_eq!(exit, 42, "{log}");
 }
 
-#[test]
-fn an_import_from_a_library_whose_loader_runs_is_relocated_once() {
-    // SELF.DLL's loader loads M.DLL, whose CALL calls SELF's VALUE. The
-    // import has no address until the loader has ended. The program loads
-    // both and calls CALL: VALUE's 42 is the exit code.
+/// M.DLL, an ordinary library whose CALL calls SELF.DLL's VALUE.
+fn library_that_calls_self() -> Vec<u8> {
     let mut b = ne::Builder::new("M", ne::LIBMODULE | ne::PROTMODE);
     let library = b.import_module("SELF");
     b.segment(ne::SegmentSpec {
@@ -1168,7 +1165,15 @@ fn an_import_from_a_library_whose_loader_runs_is_relocated_once() {
         },
     );
     b.export("CALL", 1, true);
-    let importer = b.build();
+    b.build()
+}
+
+#[test]
+fn an_import_from_a_library_whose_loader_runs_is_relocated_once() {
+    // SELF.DLL's loader loads M.DLL, whose CALL calls SELF's VALUE. The
+    // import has no address until the loader has ended. The program loads
+    // both and calls CALL: VALUE's 42 is the exit code.
+    let importer = library_that_calls_self();
 
     let mut code = Code::new();
     let self_at = code.here() + 2;
@@ -1204,7 +1209,7 @@ fn an_import_from_a_library_whose_loader_runs_is_relocated_once() {
 fn a_library_whose_boot_app_gives_0_fails_load_library_and_its_importers_start() {
     // As on Windows 98 (fixtures/probe-win16-self-loading): LoadLibrary
     // gives 0, and WinExec of a program that imports from the library
-    // gives 8. The exit code is the sum of both.
+    // (SELFOE.EXE there) gives 8. The exit code is the sum of both.
     let mut code = Code::new();
     let dll_at = code.here() + 2;
     code.push_far(0).call("KERNEL", 95); // LoadLibrary
@@ -1230,6 +1235,9 @@ fn a_library_whose_boot_app_gives_0_fails_load_library_and_its_importers_start()
 
 #[test]
 fn load_library_gives_1_when_the_librarys_boot_app_does() {
+    // As on Windows 98 (fixtures/probe-win16-self-loading): WinExec of a
+    // program that imports from the library gives 1 and the library
+    // stays, and LoadLibrary of it gives 1 where it isn't loaded yet.
     let mut code = Code::new();
     let dll_at = code.here() + 2;
     code.push_far(0).call("KERNEL", 95).exit_al(); // LoadLibrary
@@ -1240,6 +1248,52 @@ fn load_library_gives_1_when_the_librarys_boot_app_does() {
         std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(1)).unwrap();
     });
     assert_eq!(exit, 1, "{log}");
+
+    let mut code = Code::new();
+    let child_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+    code.emit(&[0x8B, 0xF0]); // mov si, ax
+    let name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[
+        0xF7, 0xD8, // neg ax
+        0x1B, 0xC0, // sbb ax, ax
+        0x24, 0x20, // and al, 20h
+        0x03, 0xC6, // add ax, si
+    ])
+    .exit_al();
+    for (at, text) in [(child_at, &b"C:\\CHILD.EXE\0"[..]), (name_at, b"SELF\0")] {
+        let here = code.here();
+        code.emit(text);
+        code.patch(at, here);
+    }
+    let mut child = Code::new();
+    child.call("SELF", 1).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+    let (exit, log) = win16::run_with("self_loading_exec_1", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(1)).unwrap();
+        std::fs::write(dir.join("CHILD.EXE"), child).unwrap();
+    });
+    assert_eq!(exit, 0x21, "{log}");
+    assert!(!log.contains(" of CHILD starts at "), "{log}");
+}
+
+#[test]
+fn load_library_fails_when_the_library_it_imports_from_does() {
+    // As on Windows 98 (fixtures/probe-win16-self-loading, SELFDE.DLL).
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95).exit_al(); // LoadLibrary
+    let here = code.here();
+    code.emit(b"M.DLL\0");
+    code.patch(dll_at, here);
+    let importer = library_that_calls_self();
+    let (exit, log) = win16::run_with("self_loading_dll_0", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(0)).unwrap();
+        std::fs::write(dir.join("M.DLL"), importer).unwrap();
+    });
+    assert_eq!(exit, 0, "{log}");
+    assert!(log.contains("BootApp returned 0000"), "{log}");
 }
 
 #[test]

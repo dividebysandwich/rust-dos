@@ -1794,10 +1794,11 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
 /// The BootApp of the library `module` gave `value`, below 32, before
 /// `then` with `rest`: what the call that needed the library gives, or
 /// None where the library goes on. On Windows 98
-/// (fixtures/probe-win16-self-loading) LoadLibrary gives the value and the
-/// entry point doesn't run; with 0 the library goes, and with 1 it stays.
-/// WinExec of a program that imports from a library whose BootApp gives 0
-/// gives 8.
+/// (fixtures/probe-win16-self-loading, for 0 and 1) no entry point runs,
+/// and LoadLibrary of the library gives the value. WinExec of a program
+/// that imports from it gives the value too, but 8 for 0, and the program
+/// goes. LoadLibrary of a library that does gives 0 for 0. With 0 the
+/// self-loading library goes, and with 1 it stays.
 #[allow(clippy::option_option)]
 fn library_failed(
     cpu: &mut Cpu,
@@ -1808,23 +1809,35 @@ fn library_failed(
     ctx: &mut Context,
 ) -> Option<Option<u32>> {
     use super::thunk::{THEN_EXEC_BOOTED, THEN_LIBRARY_BOOTED, THEN_LIBS, THENS};
-    if then == THEN_LIBS && rest.first() == Some(&(module as u32)) {
-        if value == 0 {
-            release(cpu, module);
-        } else if let Some(index) = super::module_index(cpu, module) {
+    // The module that was asked for, and the start or load that waits for
+    // it, behind any other loaders'.
+    let (mut asked, mut then, mut rest) = (module, then, rest);
+    while then == THEN_LIBRARY_BOOTED && rest.len() >= 2 {
+        (asked, then, rest) = (rest[0] as u16, rest[1] as u16, &rest[2..]);
+    }
+    let by_load = then == THEN_LIBS && rest.first() == Some(&(asked as u32));
+    if !by_load && then != THEN_EXEC_BOOTED {
+        return None;
+    }
+    if value != 0 {
+        if let Some(index) = super::module_index(cpu, module) {
             take_segments(cpu, index);
+        }
+        if asked != module {
+            // It stays when the module that imports from it goes.
+            for index in users_of(cpu, module) {
+                cpu.bus.win32.win16.modules[index].refs += 1;
+            }
+        }
+    }
+    if by_load {
+        if value == 0 || asked != module {
+            release(cpu, asked);
         }
         return Some(Some(value as u32));
     }
-    // The start that waits for it, behind any other loaders'.
-    let (mut then, mut rest) = (then, rest);
-    while then == THEN_LIBRARY_BOOTED && rest.len() >= 2 {
-        (then, rest) = (rest[1] as u16, &rest[2..]);
-    }
-    if value != 0 || then != THEN_EXEC_BOOTED {
-        return None;
-    }
-    Some(THENS[then as usize](cpu, 8, rest, ctx))
+    let code = if value == 0 { 8 } else { value as u32 };
+    Some(THENS[then as usize](cpu, code, rest, ctx))
 }
 
 /// The loaders `module` needed have run (`boot`): a library's init goes

@@ -19,8 +19,9 @@
  * import from DUNZIP.DLL, a library that loads its own segments, and
  * SELFM, which imports from SELFD.DLL, one whose loader leaves its
  * blocks' owner as MyAlloc made it. It logs those libraries' segments
- * too. Last, it loads SELFD.DLL itself. (WIN.INI's run= line takes no
- * arguments.)
+ * too. Last, it loads SELFD.DLL itself. As SELFRES.EXE and SELFREI.EXE
+ * it starts and loads modules that import from libraries whose BootApp
+ * gives 0 or 1 (README.md). (WIN.INI's run= line takes no arguments.)
  */
 #include <windows.h>
 #include <toolhelp.h>
@@ -238,6 +239,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         library("SELFLF");
         run("SELFM2", 0, 1);
         run("SELFME", 0, 1);
+    } else if (strstr(path, "SELFREI") != NULL) {
+        run("SELFM2", 0, 1);
+        library("SELFDE");
+        run("SELFOE", 0, 1);
+        library("SELFD2");
     } else {
         run("SELFP2", 0, 1);
         run("SELFPE", 0, 1);

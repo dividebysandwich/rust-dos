@@ -6,14 +6,31 @@
 
 extern int FAR PASCAL DUNZIP(LPVOID);
 
+#ifdef SELFDLL
+/* SELFDE.DLL and SELFD2.DLL, ordinary libraries: log the entry point. */
+int FAR PASCAL LibMain(HINSTANCE inst, WORD data, WORD heap, LPSTR cmd)
+{
+    char line[80];
+    HFILE f;
+    wsprintf(line, "LibMain instance=%04X import=%08lX", (WORD)inst,
+             (DWORD)(FARPROC)DUNZIP);
+    f = _lopen("C:\\PRB\\SELF.TXT", OF_WRITE);
+    _llseek(f, 0, 2);
+    _lwrite(f, line, lstrlen(line));
+    _lwrite(f, "\r\n", 2);
+    _lclose(f);
+    return 1;
+}
+#else
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     char line[80];
     HFILE f;
 
 #ifdef SELFO
-    /* SELFO.EXE imports from SELFD.DLL, whose loader leaves its blocks to
-     * the task: it yields, while its parent logs who owns them. */
+    /* SELFO.EXE imports ordinal 1 of SELFD.DLL, which has no exports, and
+     * SELFOE.EXE that of SELFLE.DLL. SELFD's loader leaves its blocks to
+     * the task: SELFO yields, while its parent logs who owns them. */
     int i;
     FARPROC kept = (FARPROC)DUNZIP;
     wsprintf(line, "SELFO task=%04X import=%08lX\r\n",
@@ -35,3 +52,4 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     _lclose(f);
     return 0;
 }
+#endif

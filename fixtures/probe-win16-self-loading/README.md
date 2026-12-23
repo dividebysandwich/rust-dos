@@ -55,12 +55,21 @@ library isn't in the repository.
 
 SELFRES.EXE, another copy, asks what such a library's BootApp can return:
 
-- SELFO (`selfn.c` too) is an ordinary program that imports from DUNZIP
-  and SELFD, and yields 100 times.
+- SELFO (`selfn.c` too) is an ordinary program that imports ordinal 1 of
+  SELFD, which has no exports, and yields 100 times.
 - SELFL2.DLL and SELFLE.DLL have the loaders of SELFP2 and SELFPE, whose
   BootApp gives 1 and 0. SELFLF.DLL is SELFD with the loader's segment
   fixed. SELFRES loads all three.
 - SELFM2 and SELFME are SELFM with SELFL2 and SELFLE in SELFD's place.
+
+SELFREI.EXE, the last copy, asks that of the modules that import from such
+a library, before it is loaded for the first two:
+
+- SELFM2, then SELFDE.DLL with LoadLibrary: an ordinary library
+  (`selfn.c`) that imports from SELFLE.
+- SELFOE, SELFO with SELFLE in SELFD's place.
+- SELFD2.DLL, SELFDE with SELFL2 in SELFLE's place, which SELFM2 left
+  loaded.
 
 `build.sh` builds everything with fasm and Open Watcom 2.0 (set
 `WATCOM` to its folder).
@@ -97,8 +106,11 @@ are the logs of the same command with SELFLIB.EXE, SELFI.EXE, SELFM.EXE,
 SELFN.EXE, SELFD.DLL and DUNZIP.DLL put in `C:\PRB` and
 `--run 'C:\PRB\SELFLIB.EXE'`. `results-win98se-86box-imports.txt` and
 `results-rust-dos-imports.txt` are those with SELFRES.EXE, SELFO.EXE,
-SELFM2.EXE, SELFME.EXE, SELFD.DLL, SELFL2.DLL, SELFLE.DLL, SELFLF.DLL and
-DUNZIP.DLL, and `--run 'C:\PRB\SELFRES.EXE'`.
+SELFM2.EXE, SELFME.EXE, SELFD.DLL, SELFL2.DLL, SELFLE.DLL and SELFLF.DLL,
+and `--run 'C:\PRB\SELFRES.EXE'`. `results-win98se-86box-importers.txt` and
+`results-rust-dos-importers.txt` are those with SELFREI.EXE, SELFM2.EXE,
+SELFOE.EXE, SELFDE.DLL, SELFD2.DLL, SELFL2.DLL and SELFLE.DLL, and
+`--run 'C:\PRB\SELFREI.EXE'`.
 
 Handles, selectors and BP differ from run to run.
 
@@ -163,10 +175,15 @@ Handles, selectors and BP differ from run to run.
   SELFD's entry point never runs for it.
 - A library's BootApp that returns 0 (SELFLE) makes LoadLibrary give 0,
   and WinExec of a program that imports from it 8 (`Parent WinExec SELFME
-  = 0008`). The program's own loader doesn't run, and both modules go.
+  = 0008`, and the same for SELFOE, which Windows loads itself). The
+  program's own loader doesn't run, and both modules go. LoadLibrary of
+  an ordinary library that imports from it gives 0 (`SELFDE = 0000,
+  module=0000`).
 - One that returns 1 (SELFL2) makes LoadLibrary give 1. Its entry point
-  doesn't run, and the module stays loaded (`module=267F`). A program that
-  imports from it starts then (SELFM2).
+  doesn't run, and the module stays loaded (`module=267F`). WinExec of a
+  program that imports from it gives 1 too: the program goes, and the
+  library stays (`Parent WinExec SELFM2 = 0001`). Once the library is
+  loaded, that program starts, and SELFD2 loads.
 - LoadLibrary gives 0 for SELFLF, which is SELFD with its loader's
   segment fixed, and its loader doesn't run.
 
@@ -194,5 +211,9 @@ differences:
   where Windows 98 has ES 0, AX 1 and DX the DGROUP (#5132).
 - The loaders run with the caller's DS, where Windows 98 has another
   selector (`ds=015F`).
-- SELFLF loads, although its loader's segment is fixed.
+- SELFLF loads, although its loader's segment is fixed. No library that
+  works on Windows 98 is like it.
+- An import of an ordinal that the library doesn't export (SELFO's) gets
+  the stub that logs a call to a missing function, another address than
+  Windows 98's.
 - The task's saved SP differs, as its stack holds other things.

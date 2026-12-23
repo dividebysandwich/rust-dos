@@ -1,14 +1,15 @@
 #!/bin/sh
 # Builds SELFP2.EXE, SELFPE.EXE, SELFP12.EXE, SELFP16.EXE, SELFPAR.EXE
-# and its copies SELFSML.EXE, SELFLIB.EXE and SELFRES.EXE in this folder;
-# SELFI.EXE, SELFM.EXE, SELFN.EXE and SELFD.DLL, which SELFLIB starts and
-# loads; and SELFO.EXE, SELFM2.EXE, SELFME.EXE, SELFL2.DLL, SELFLE.DLL
-# and SELFLF.DLL, which SELFRES does. The segments of the libraries and
-# of the programs but SELFPAR, SELFN and SELFO are assembled with fasm (on
-# PATH) and put into NE files by mkself.py, the x of SELFPx being, in hex,
-# the loader's options (loader.asm, boot_loads). SELFPAR, SELFN and SELFO
-# are built with Open Watcom, WATCOM having its folder, and marked for
-# Windows 3.10.
+# and its copies SELFSML.EXE, SELFLIB.EXE, SELFRES.EXE and SELFREI.EXE in
+# this folder; SELFI.EXE, SELFM.EXE, SELFN.EXE and SELFD.DLL, which
+# SELFLIB starts and loads; SELFO.EXE, SELFM2.EXE, SELFME.EXE, SELFL2.DLL,
+# SELFLE.DLL and SELFLF.DLL, which SELFRES does; and SELFOE.EXE, SELFDE.DLL
+# and SELFD2.DLL, which SELFREI does. The segments of the self-loading
+# modules are assembled with fasm (on PATH) and put into NE files by
+# mkself.py, the x of SELFPx being, in hex, the loader's options
+# (loader.asm, boot_loads). SELFPAR and the modules made from selfn.c are
+# built with Open Watcom, WATCOM having its folder, and marked for Windows
+# 3.10.
 set -e
 fasm loader.asm loader.bin
 fasm code.asm code.bin
@@ -38,6 +39,7 @@ wrc -q -31 -t SELFPAR.EXE
 cp SELFPAR.EXE SELFSML.EXE
 cp SELFPAR.EXE SELFLIB.EXE
 cp SELFPAR.EXE SELFRES.EXE
+cp SELFPAR.EXE SELFREI.EXE
 wcc -q -2 -bt=windows -ml -zW selfn.c
 wlink option quiet system windows name SELFN.EXE file selfn \
     import DUNZIP DUNZIP.DUNZIP
@@ -46,5 +48,15 @@ wcc -q -2 -bt=windows -ml -zW -dSELFO selfn.c
 wlink option quiet system windows name SELFO.EXE file selfn \
     import DUNZIP SELFD.1
 wrc -q -31 -t SELFO.EXE
+wlink option quiet system windows name SELFOE.EXE file selfn \
+    import DUNZIP SELFLE.1
+wrc -q -31 -t SELFOE.EXE
+wcc -q -2 -bt=windows -ml -bd -zu -zc -dSELFDLL selfn.c
+wlink option quiet system windows_dll name SELFDE.DLL file selfn \
+    import DUNZIP SELFLE.1
+wlink option quiet system windows_dll name SELFD2.DLL file selfn \
+    import DUNZIP SELFL2.1
+wrc -q -31 -t SELFDE.DLL
+wrc -q -31 -t SELFD2.DLL
 rm -f selfn.obj
 ls -l SELF*.EXE SELF*.DLL
