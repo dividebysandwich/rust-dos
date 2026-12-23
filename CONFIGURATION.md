@@ -4441,7 +4441,8 @@ name, and the fix doesn't apply to it (another size or version of the
 file), the log has a `[game fix]` line that says so. A fix that patches
 a DLL gives that line for another version of the DLL without a list too.
 A fix that patches a sound driver's code in memory names no program, and
-gets no such line.
+one that patches a data file names no program that starts, so they get
+no such line.
 
 A fix for a program made for Windows 3.1 or Win32s often gives it a
 compatibility shim, a behaviour of that Windows that Windows 98 lacks,
@@ -4484,12 +4485,13 @@ code calls the built-in Windows: its first calls show whether the code
 is there as the game shipped it, and a program whose code differs is
 left as it is. That patch is in the game's memory too, so a save state
 taken after it keeps it. A Windows booted from a disk image loads its
-programs itself, so the Win32 fixes don't reach it. Some patch a
-32-bit program's file, which EXEC never loads, as its DOS extender
-reads it through DOS. Others skip a program the game starts, with the
-exit code it would have given, or run a Win32 program on the built-in
-Windows with a few behaviours of the older Windows it was made for, such
-as Win32s's; its file and other programs don't change.
+programs itself, so the Win32 fixes don't reach it. Some patch a file as
+it is read through DOS: a 32-bit program's, which EXEC never loads, as
+its DOS extender reads it, or a game's data file. Others skip a program
+the game starts, with the exit code it would have given, or run a Win32
+program on the built-in Windows with a few behaviours of the older
+Windows it was made for, such as Win32s's; its file and other programs
+don't change.
 
 | Name | Game | What goes wrong | What the fix does |
 |------|------|-----------------|-------------------|

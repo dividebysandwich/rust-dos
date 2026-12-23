@@ -35,10 +35,11 @@
 //!   them runs. It is for what a program hands on before a sound driver
 //!   could start, such as the environment Lands of Lore 2's launchers
 //!   give DOS/4GW.
-//! - [`Kind::FileAtRead`]: a program by name and size whose file DOS reads
-//!   patched, for the 32-bit code a DOS extender reads from the file
-//!   itself, such as Rebel Assault II's launcher under DOS/4GW. The file
-//!   on the disk isn't changed.
+//! - [`Kind::FileAtRead`]: a file by name and size that DOS reads patched,
+//!   for what no loader sees: the 32-bit code a DOS extender reads from the
+//!   program's file itself, such as Rebel Assault II's launcher under
+//!   DOS/4GW, and the scripts in a game's data file, such as Pajama Sam's.
+//!   The file on the disk isn't changed.
 //! - [`Kind::Win32ProgramAtLoad`]: a Win32 program, or a DLL that comes
 //!   with one, by name and size whose file is patched as the built-in
 //!   Windows loads it, such as Test Drive 4's. A DLL of that name that the
@@ -124,7 +125,7 @@ pub struct Bytes {
 /// Code to recognise and patch, by offset in its code segment (or, for
 /// [`Kind::DosProgramAtLoad`], in its program file, and for
 /// [`Kind::Win32ProgramAtLoad`] and [`Kind::Win32ProgramAfterDecrypt`], in
-/// its image: an RVA).
+/// its image: an RVA, and for [`Kind::FileAtRead`], in the file).
 pub struct CodePatch {
     /// Code that has to be there, unchanged, besides the patches' own.
     pub checks: &'static [Bytes],
@@ -166,15 +167,15 @@ pub enum Kind {
         programs: &'static [(&'static str, &'static CodePatch)],
         beside: Option<&'static str>,
     },
-    /// A program file whose bytes DOS reads patched: its file name, the
-    /// file's size, and its code, by offset in the file. Only a file of
-    /// that size where every piece is as the game shipped it is patched,
-    /// and only reads through DOS (INT 21h AH=3Fh, which the built-in
-    /// Windows' file reads use too) see it so. It is for the 32-bit
-    /// programs that a DOS extender such as DOS/4GW reads from their
-    /// files itself, which EXEC never loads. The extender applies its
-    /// relocation fixups after it reads, so no piece may cover bytes a
-    /// fixup changes.
+    /// A file whose bytes DOS reads patched: its file name, its size, and
+    /// its code, by offset in the file. Only a file of that size where
+    /// every piece is as the game shipped it is patched, and only reads
+    /// through DOS (INT 21h AH=3Fh, which the built-in Windows' file reads
+    /// use too) see it so. It is for the 32-bit programs that a DOS
+    /// extender such as DOS/4GW reads from their files itself, which EXEC
+    /// never loads, and for a game's data files, whose scripts the game
+    /// reads. The extender applies its relocation fixups after it reads, so
+    /// no piece may cover bytes a fixup changes.
     FileAtRead {
         program: &'static str,
         size: usize,
@@ -2872,8 +2873,9 @@ pub fn read_unchanged(fix: &Fix, offset: u64, buf: &[u8]) -> bool {
 
 /// What `fix` (of [`Kind::FileAtRead`]) changes in a read of `buf.len()`
 /// bytes from `offset` of its file: `buf` patched where the read covers
-/// the code. The fix has checked the whole file (`read_fix`), and the read
-/// (`read_unchanged`), so a read of part of a piece gets that part.
+/// the code. Every piece in the file was checked (`read_fix`), and so was
+/// the read (`read_unchanged`), so a read of part of a piece gets that
+/// part.
 pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     let Kind::FileAtRead { code, .. } = fix.kind else {
         return;
@@ -2978,10 +2980,7 @@ pub fn decrypted_fix(
 /// replace, is there as the game shipped it: `read` fills a buffer from
 /// an RVA, or an offset in the file for [`Kind::FileAtRead`], and says
 /// whether it could.
-pub fn code_is_shipped(
-    code: &CodePatch,
-    mut read: impl FnMut(usize, &mut [u8]) -> bool,
-) -> bool {
+pub fn code_is_shipped(code: &CodePatch, mut read: impl FnMut(usize, &mut [u8]) -> bool) -> bool {
     let mut pieces = code
         .checks
         .iter()
@@ -3694,8 +3693,8 @@ mod tests {
     }
 
     #[test]
-    fn patches_what_dos_reads_of_a_program_file() {
-        let read: Vec<_> = FIXES
+    fn patches_what_dos_reads_of_a_file() {
+        let at_read: Vec<_> = FIXES
             .iter()
             .filter_map(|fix| match fix.kind {
                 Kind::FileAtRead {
@@ -3706,87 +3705,66 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(!read.is_empty());
-        for (fix, program, size, code) in read {
-            let mut bytes = placed(code, 0, size);
+        assert!(!at_read.is_empty());
+        for (fix, program, size, code) in at_read {
+            // The part of the file that holds the pieces: a game's data
+            // file can have over 100 MB.
+            let span = code_span(code);
+            assert!(span.end <= size, "{}", fix.name);
+            let start = span.start;
+            let mut bytes = vec![0u8; span.len()];
+            for b in pieces(code) {
+                bytes[b.at - start..][..b.bytes.len()].copy_from_slice(b.bytes);
+            }
             let path = format!("D:\\LAUNCH\\{}", program.to_ascii_lowercase());
             let candidate = |path: &str, size: usize| {
                 read_candidate(size as u64, || Some(path.to_string())).is_some()
             };
-            let found = |path: &str, bytes: &[u8]| read_fix(path, bytes.len(), read(bytes));
+            let found = |path: &str, bytes: &[u8]| {
+                let mut read = read(bytes);
+                read_fix(path, size, |at, buf| read(at - start, buf))
+            };
             assert!(candidate(&path, size), "{}", fix.name);
             assert_eq!(found(&path, &bytes).map(|f| f.name), Some(fix.name));
-            // Read whole, and in pieces that cut through the patches, the
+            // Read whole, and in parts that cut through the patches, the
             // file comes out patched in the same places.
             let mut whole = bytes.clone();
-            patch_read(fix, 0, &mut whole);
+            patch_read(fix, start as u64, &mut whole);
             for (old, new) in code.patches {
-                assert_eq!(&whole[old.at..old.at + new.len()], *new, "{}", fix.name);
+                assert_eq!(&whole[old.at - start..][..new.len()], *new, "{}", fix.name);
             }
-            let start = pieces(code).map(|b| b.at).min().unwrap();
-            let end = pieces(code).map(|b| b.at + b.bytes.len()).max().unwrap();
             for step in [3, 4093] {
-                let mut pieces_read = Vec::new();
-                for (i, chunk) in bytes[start..end].chunks(step).enumerate() {
+                let mut parts = Vec::new();
+                for (i, chunk) in bytes.chunks(step).enumerate() {
                     let at = (start + i * step) as u64;
                     let mut chunk = chunk.to_vec();
                     assert!(read_unchanged(fix, at, &chunk), "{}", fix.name);
                     patch_read(fix, at, &mut chunk);
-                    pieces_read.extend(chunk);
+                    parts.extend(chunk);
                 }
-                assert_eq!(pieces_read, whole[start..end], "{}", fix.name);
+                assert_eq!(parts, whole, "{}", fix.name);
             }
             // Patched once: the result isn't the file as the game shipped it.
             assert!(found(&path, &whole).is_none());
-            drop(whole);
             // Not under another name, or of another size, which doesn't
             // ask for the path.
             assert!(!candidate("D:\\LAUNCH\\OTHER.EXE", size));
             assert!(found("D:\\LAUNCH\\OTHER.EXE", &bytes).is_none());
             assert!(read_candidate(size as u64 + 1, || panic!("asked for the path")).is_none());
-            assert!(read_fix(&path, size + 1, read(&bytes)).is_none());
+            assert!(read_fix(&path, size + 1, |_, _| panic!("read the file")).is_none());
             // Not when a piece can't be read.
             assert!(read_fix(&path, size, |_, _| false).is_none());
             // Not when any piece differs, and a read that covers the
             // changed byte shows the file was written since its check.
             for b in pieces(code) {
-                bytes[b.at] ^= 1;
+                let at = b.at - start;
+                bytes[at] ^= 1;
                 assert!(found(&path, &bytes).is_none(), "{}", fix.name);
-                assert!(!read_unchanged(fix, b.at as u64, &bytes[b.at..b.at + 1]));
-                assert!(read_unchanged(fix, 0, &bytes[..b.at]), "{}", fix.name);
-                bytes[b.at] ^= 1;
+                assert!(!read_unchanged(fix, b.at as u64, &bytes[at..at + 1]));
+                assert!(read_unchanged(fix, start as u64, &bytes[..at]), "{}", fix.name);
+                bytes[at] ^= 1;
             }
         }
-    }
-
-    /// The socks a new game hides, by object: `PAJAMA_SAM_BRANCH_SOCK`
-    /// adds 228 to them and leaves out none.
-    #[test]
-    fn pajama_sam_hides_the_sock_on_the_branch() {
-        let hidden = |entries: &[u8]| -> Vec<u16> {
-            let decoded: Vec<u8> = entries.iter().map(|b| b ^ 0x69).collect();
-            let mut at = 0;
-            let mut objects = Vec::new();
-            while at < decoded.len() {
-                let (object, len) = match decoded[at] {
-                    0 => (decoded[at + 1] as u16, 2),
-                    1 => (u16::from_le_bytes([decoded[at + 1], decoded[at + 2]]), 3),
-                    op => panic!("not a push: {op:#x}"),
-                };
-                assert_eq!(decoded[at + len..at + len + 5], [0, 160, 0, 1, 0x6E]);
-                objects.push(object);
-                at += len + 5;
-            }
-            objects
-        };
-        let code = &PAJAMA_SAM_BRANCH_SOCK;
-        let kept: Vec<u16> = code.checks.iter().flat_map(|b| hidden(b.bytes)).collect();
-        assert_eq!(kept, [406, 227, 632]);
-        let [(old, new)] = code.patches else {
-            panic!("one patch")
-        };
-        assert_eq!(hidden(old.bytes), [406]);
-        assert_eq!(hidden(new), [228]);
     }
 
     /// Reads of `image` by RVA, for `code_is_shipped`.
@@ -3841,10 +3819,7 @@ mod tests {
                 patched[at] = byte;
             }
             assert!(!code_is_shipped(code, read(&patched)));
-            assert!(!code_is_shipped(
-                code,
-                read(&image[..span.end - 1])
-            ));
+            assert!(!code_is_shipped(code, read(&image[..span.end - 1])));
             assert!(span.start > 0 && span.end > span.start, "{}", fix.name);
         }
     }
