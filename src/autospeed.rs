@@ -588,6 +588,23 @@ const BUSY: f64 = 0.05;
 /// the host was taken: 2,000,000. Chosen: half, as a window with more of
 /// its time in instructions is the program's.
 const CHARGED: f64 = 0.5;
+/// The share of a measurement's emulated time that the program lost in
+/// batches slowed down for their sound (`SoundGuard`), above which the
+/// measurement decides nothing. Those batches ran at less than the speed
+/// it is taken to be of, and kept up with the clock by that: the program's
+/// frames are fewer, it halts less and misses retraces, all of which ask
+/// for more speed, and no lag says that the host can't run even this one.
+/// Chosen: more than the 6 % that a host loses whose frames take
+/// `timer::MAX_BUSY_SHARE` of its time, as it goes on at
+/// `soundguard::SHARE` of what it runs. It keeps up with the speed, and
+/// its measurements are right to that much.
+const SLOWED: f64 = 0.1;
+/// The emulated time without a measurement that slowed batches may bring
+/// about. A program that stalls the host again and again loses more than
+/// `SLOWED` in every one, and would keep whatever speed it has. So one is
+/// taken after this all the same, as far off as it is. Chosen: longer
+/// than a load's slowed batches last (Grom's, 2 to 4 s).
+const MOST_SLOWED_NS: u64 = 5_000_000_000;
 /// Bytes a second written to video memory and moved on drives above which
 /// a program without frames is at work; a real-mode program's on drives
 /// only. Wolf moves 52 KB a second while it loads.
@@ -1538,6 +1555,8 @@ struct Mark {
     io: u64,
     /// `Bus::charged`.
     charged: u64,
+    /// The emulated time lost to slowed batches (`Held::time`).
+    slowed_ns: u64,
     /// The emulated time dropped behind the wall clock, and the emulated
     /// time that was at. A measurement that isn't settled leaves these for
     /// the next, whose pace covers both.
@@ -1577,6 +1596,7 @@ impl Mark {
             output: a.video_bytes + a.io_bytes,
             io: a.io_bytes,
             charged: bus.charged,
+            slowed_ns: bus.audio_feed.held.time.as_nanos() as u64,
         }
     }
 
@@ -2062,6 +2082,9 @@ pub struct AutoSpeed {
     /// Where the measurements that didn't settle began, which the one that
     /// settles counts its windows from (`windows`).
     unsettled_from: Option<u64>,
+    /// The emulated time from which slowed batches left out every
+    /// measurement (`SLOWED`).
+    slowed_from: Option<u64>,
     step: Step,
     /// What steps down keep to. A heavier scene while holding (`DROPPED`)
     /// and a new search clear it. Only measurements the host kept up in set
@@ -2314,6 +2337,7 @@ impl AutoSpeed {
             settle_until: 0,
             unsettled: None,
             unsettled_from: None,
+            slowed_from: None,
             step: Step::Start,
             held: None,
             backoffs: 0,
@@ -2927,6 +2951,28 @@ impl AutoSpeed {
         if !behind && waits && early.is_none() {
             return cut;
         }
+        // Slowed batches ran much of it (`SLOWED`): the next measurement
+        // starts here, and a step up stays watched until one is in.
+        let slowed = now.slowed_ns.saturating_sub(mark.slowed_ns);
+        let since = self.slowed_from.unwrap_or(mark.ns);
+        if !behind
+            && slowed as f64 > ns as f64 * SLOWED
+            && now.ns.saturating_sub(since) < MOST_SLOWED_NS
+        {
+            self.slowed_from = Some(since);
+            if trace() {
+                eprintln!(
+                    "[auto] no measurement: {:.1}ms of {:.1}ms lost in slowed batches",
+                    slowed as f64 / 1e6,
+                    ns as f64 / 1e6
+                );
+            }
+            self.mark = Some(now);
+            self.unsettled_from = None;
+            self.frames.start();
+            return cut;
+        }
+        self.slowed_from = None;
         self.mark = Some(now);
         // Frames counted from here are the next measurement's, unless this
         // one isn't settled: then both go together.
