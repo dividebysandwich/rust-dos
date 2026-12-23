@@ -1904,6 +1904,71 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The walk through the mouse events that wait for a menu's screen in
+/// M.I.A.: Missing in Action, version 1.02 (4CB9F0 in MIAREL.EXE). The
+/// events are a ring at [ESP+10h]. For each the walk calls the item under
+/// the pointer, and only after the last does it free them all.
+///
+/// Mission Briefing plays the campaign's film from inside that call, and
+/// the film's own loop walks the same ring when the mouse is moved or
+/// clicked meanwhile. It frees the events, and the first walk goes on with
+/// one of them. Once its memory has been used for something else, that is
+/// a page fault at 4CBA43, with text for its address.
+///
+/// The fix ends the first walk when the ring is empty after a call. The
+/// room comes from the second load of the ring's address, which EAX has
+/// already; the jump that skips the walk for an empty ring went to that
+/// load and now goes past it.
+///
+/// The three programs, all from the patch of 15 December 1998, have the
+/// same bytes at other places. SHA-256 of MIAREL.EXE (1364480 bytes):
+/// c294ac9af70ffde42ae1b3af2d6bdfc37cfad23e12ff62beaac83bf852854e4b.
+macro_rules! mia_mouse_events {
+    ($walk:literal) => {
+        CodePatch {
+            // xor ebx,ebx / mov ebp,[esi+8] / mov eax,[ebp+4].
+            checks: &[Bytes {
+                at: $walk,
+                bytes: &[0x33, 0xDB, 0x8B, 0x6E, 0x08, 0x8B, 0x45, 0x04],
+            }],
+            irq_handler: None,
+            patches: &[
+                (
+                    // mov esi,[eax] / cmp esi,eax / je, four bytes further.
+                    Bytes {
+                        at: $walk - 10,
+                        bytes: &[0x8B, 0x30, 0x3B, 0xF0, 0x0F, 0x84, 0x5F, 0x02, 0x00, 0x00],
+                    },
+                    &[0x8B, 0x30, 0x3B, 0xF0, 0x0F, 0x84, 0x63, 0x02, 0x00, 0x00],
+                ),
+                (
+                    // mov esi,[esi] / mov eax,[esp+10h] / cmp esi,eax /
+                    // jne to the next event / mov eax,[esp+10h], to
+                    // mov eax,[esp+10h] / cmp [eax],eax / je past the
+                    // walks / mov esi,[esi] / cmp esi,eax / jne to the
+                    // next event.
+                    Bytes {
+                        at: $walk + 0x251,
+                        bytes: &[
+                            0x8B, 0x36, 0x8B, 0x44, 0x24, 0x10, 0x3B, 0xF0, 0x0F, 0x85, 0xA3, 0xFD,
+                            0xFF, 0xFF, 0x8B, 0x44, 0x24, 0x10,
+                        ],
+                    },
+                    &[
+                        0x8B, 0x44, 0x24, 0x10, 0x39, 0x00, 0x74, 0x27, 0x8B, 0x36, 0x3B, 0xF0,
+                        0x0F, 0x85, 0x9F, 0xFD, 0xFF, 0xFF,
+                    ],
+                ),
+            ],
+            data: &[],
+        }
+    };
+}
+
+const MIA_MOUSE_EVENTS: CodePatch = mia_mouse_events!(0xC_BA41);
+const MIA_MOUSE_EVENTS_SA: CodePatch = mia_mouse_events!(0xD_C4C1);
+const MIA_MOUSE_EVENTS_SW: CodePatch = mia_mouse_events!(0x16_2341);
+
 /// The handler that closes InventorLabs' light bulb experiment, in
 /// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
@@ -2295,6 +2360,36 @@ pub const FIXES: &[Fix] = &[
             program: "LEGO1.DLL",
             size: 1_134_080,
             code: &LEGO_ISLAND_READ_TWICE,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "using the mouse during a campaign's film can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIAREL.EXE",
+            size: 1_364_480,
+            code: &MIA_MOUSE_EVENTS,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film-sa",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "using the mouse during a campaign's film can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIARELSA.EXE",
+            size: 1_431_040,
+            code: &MIA_MOUSE_EVENTS_SA,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film-sw",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "using the mouse during a campaign's film can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIARELSW.EXE",
+            size: 1_979_904,
+            code: &MIA_MOUSE_EVENTS_SW,
         },
     },
     Fix {

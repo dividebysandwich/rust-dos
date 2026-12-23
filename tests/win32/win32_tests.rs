@@ -2366,6 +2366,129 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
     }
 }
 
+/// Where `mia_walk` enters M.I.A.'s walk through the mouse events: before
+/// its first event with none waiting, or after one it has handled, which
+/// is followed by another, is the last, or was freed meanwhile.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum MiaEvents {
+    None,
+    Another,
+    Last,
+    Freed,
+}
+
+/// Run M.I.A.'s walk from `events` on, in a program made of the pieces of
+/// the fix `name` at their RVAs in a file of the size the fix wants, with
+/// `game_fixes` at `fixes`. It ends with 1 when the walk reads the next
+/// event, and with 2 when it is over. Also what the program printed.
+fn mia_walk(name: &str, fixes: bool, events: MiaEvents) -> (u8, String) {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name(name).unwrap().kind
+    else {
+        panic!("{name} patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    let walk = code.checks[0].at;
+    let at = |rva: usize| u64::from(BASE) + rva as u64;
+    let mut a = CodeAssembler::new(32).unwrap();
+    // The ring of events at ESP+20h, in [ESP+10h] as in the game, and an
+    // event at ESP+30h: the next one, the one before, what it says.
+    a.push(ebp).unwrap();
+    a.push(esi).unwrap();
+    a.push(ebx).unwrap();
+    a.mov(ebx, esp).unwrap();
+    a.sub(esp, 0x40).unwrap();
+    a.lea(eax, dword_ptr(esp + 0x20)).unwrap();
+    a.mov(dword_ptr(esp + 0x10), eax).unwrap();
+    a.lea(esi, dword_ptr(esp + 0x30)).unwrap();
+    a.mov(dword_ptr(esi + 8), esi).unwrap();
+    let empty = matches!(events, MiaEvents::None | MiaEvents::Freed);
+    a.mov(dword_ptr(eax), if empty { eax } else { esi }).unwrap();
+    match events {
+        MiaEvents::Another => a.mov(dword_ptr(esi), esi).unwrap(),
+        MiaEvents::Freed => a.mov(dword_ptr(esi), 0x6569_7262).unwrap(),
+        _ => a.mov(dword_ptr(esi), eax).unwrap(),
+    }
+    let start = events == MiaEvents::None;
+    a.jmp(at(if start { walk - 10 } else { walk + 0x251 })).unwrap();
+    let entry = a.assemble(at(TEXT)).unwrap();
+
+    let mut text = vec![0u8; walk + 0x300 - TEXT];
+    text[..entry.len()].copy_from_slice(&entry);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // After the event is read, and at both ends of the walk: past it, and
+    // past the second walk, which frees the events. mov eax,N / mov
+    // esp,ebx / pop ebx / pop esi / pop ebp / ret.
+    for (rva, n) in [(walk + 8, 1), (walk + 0x263, 2), (walk + 0x280, 2)] {
+        text[rva - TEXT..][..11]
+            .copy_from_slice(&[0xB8, n, 0, 0, 0, 0x8B, 0xE3, 0x5B, 0x5E, 0x5D, 0xC3]);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("{}_{fixes}_{events:?}", name.replace('-', "_"));
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_any_end(&mut cpu, 100), "{:?}", printed(&cpu));
+    (cpu.errorlevel, printed(&cpu))
+}
+
+const MIA_FIXES: [&str; 3] = [
+    "mia-skipped-film",
+    "mia-skipped-film-sa",
+    "mia-skipped-film-sw",
+];
+
+#[test]
+fn mia_s_walk_ends_when_a_film_has_freed_the_events() {
+    for name in MIA_FIXES {
+        let (code, text) = mia_walk(name, false, MiaEvents::Freed);
+        assert!(text.contains("page fault"), "{name}: {code}: {text}");
+        assert_eq!(mia_walk(name, true, MiaEvents::Freed).0, 2, "{name}");
+    }
+}
+
+#[test]
+fn mia_s_walk_goes_through_the_other_events_as_before() {
+    for name in MIA_FIXES {
+        for fixes in [false, true] {
+            for (events, end) in [
+                (MiaEvents::None, 2),
+                (MiaEvents::Another, 1),
+                (MiaEvents::Last, 2),
+            ] {
+                let got = mia_walk(name, fixes, events);
+                assert_eq!(got.0, end, "{name}, fixes {fixes}, {events:?}");
+            }
+        }
+    }
+}
+
 /// A name no KERNEL32 exports, so the test doesn't depend on which of
 /// Windows' functions the built-in one has yet.
 #[test]
