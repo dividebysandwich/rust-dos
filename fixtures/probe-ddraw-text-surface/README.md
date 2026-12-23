@@ -46,10 +46,13 @@ with SYSTEMMEMORY alone doesn't become an offscreen plain one.
 `results-rust-dos-main.txt` is from rust-dos 407b0836c with a Voodoo3,
 where every surface's rows are rounded up to 8 bytes.
 `results-rust-dos-branch.txt` is from the build that rounds the first row
-of the table up to 4. A system memory surface with any other caps, such as
-BACKBUFFER, wasn't probed and keeps rows of 8. Still different from Windows
-98 SE: video memory surfaces on the Voodoo3 (#4145), and where the small
-surfaces' pixels start.
+of the table up to 4. In full screen at 8, 16 and 32 bits, 27 of the 63
+kinds of system memory surface have other rows on main than on Windows 98 SE
+with the Voodoo3, and none on the branch. The window's lines can't be
+compared one to one: the images' desktop has 8 bits a pixel and rust-dos's
+16. A system memory surface with any other caps, such as BACKBUFFER, wasn't
+probed and keeps rows of 8. Still different from Windows 98 SE: video memory
+surfaces on the Voodoo3 (#4145), and where the small surfaces' pixels start.
 
 ## Running it
 
