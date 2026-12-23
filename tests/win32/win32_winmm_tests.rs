@@ -638,10 +638,19 @@ fn check_calls(a: &mut CodeAssembler, l: &Layout, count: i32, bit: u32) -> Resul
     check_eax(a, count, bit)
 }
 
+/// What a program's function does before it counts its call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Function {
+    Counts,
+    /// Longer than its thread's turn.
+    Spins,
+    Sleeps,
+}
+
 /// Calls that give the program's function CALLBACK_FUNCTION's messages,
 /// with how often it was called counted right after each returns. A bit
 /// in the exit code for each count that is right.
-fn callbacks_program() -> Vec<u8> {
+fn callbacks_program(function: Function) -> Vec<u8> {
     const HANDLE: u32 = 0x04;
     const DEVICE: u32 = 0x08;
     const FORMAT: u32 = 0x10;
@@ -683,6 +692,7 @@ fn callbacks_program() -> Vec<u8> {
                 "midiOutClose",
             ],
         ),
+        ("KERNEL32.dll", &["GetTickCount"]),
     ];
     program(imports, &data, |a, l| {
         let handle = dword_ptr(l.at(HANDLE));
@@ -690,6 +700,21 @@ fn callbacks_program() -> Vec<u8> {
         a.xor(ebx, ebx)?;
         // The function's address: what the call after it pushes.
         a.call(start)?;
+        match function {
+            Function::Counts => {}
+            Function::Spins => {
+                a.push(edi)?;
+                a.call(l.import(16))?;
+                a.lea(edi, dword_ptr(eax + 40))?;
+                let mut again = a.create_label();
+                a.set_label(&mut again)?;
+                a.call(l.import(16))?;
+                a.cmp(eax, edi)?;
+                a.jb(again)?;
+                a.pop(edi)?;
+            }
+            Function::Sleeps => call(a, l.import(0), &[20])?,
+        }
         a.lock().inc(dword_ptr(l.at(0)))?;
         a.ret_1(20)?;
         a.set_label(&mut start)?;
@@ -773,14 +798,128 @@ fn callbacks_program() -> Vec<u8> {
 /// as on Windows 98 SE (fixtures/probe-winmm-callbacks). Disney's Math
 /// Quest with Aladdin ended with "Too many sound buffers playing" when
 /// WOM_DONE came after waveOutReset, and DX-Ball crashed when MOM_DONE
-/// came after midiStreamClose.
+/// came after midiStreamClose. A slow function is waited for by the resets
+/// and the closes (bits 1, 2, 4, 6 and 7).
 #[test]
 fn calls_return_after_the_function_got_their_messages() {
+    let functions = [
+        (Function::Counts, 0xFF),
+        (Function::Spins, 0xD6),
+        (Function::Sleeps, 0xD6),
+    ];
     for core in CORES {
-        let files = [("T.EXE", callbacks_program())];
-        let mut cpu = machine("callbacks", core, &files, |_| {});
+        for (function, bits) in functions {
+            let files = [("T.EXE", callbacks_program(function))];
+            let mut cpu = machine("callbacks", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            let log = printed(&cpu);
+            let got = cpu.errorlevel & bits;
+            assert_eq!(got, bits, "{core:?} {function:?}: {log:?}");
+        }
+    }
+}
+
+/// waveOutReset while a timer's function waits for an event that the
+/// caller sets after the reset. The exit code has bit 0 if the function
+/// was still waiting then, bit 1 if the reset gave no error, and bit 2 if
+/// the timer's function went on after the event.
+fn reset_in_timer_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const EVENT: u32 = 0x08;
+    const IN_TIMER: u32 = 0x0C;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in [0x1_0001u32, 22050, 44100, 0x10_0002, 0].iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "Sleep",
+                "ExitProcess",
+                "CreateEventA",
+                "SetEvent",
+                "WaitForSingleObject",
+            ],
+        ),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+                "timeSetEvent",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        let mut timer = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.call(timer)?;
+        a.inc(dword_ptr(l.at(IN_TIMER)))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(l.import(4))?;
+        a.inc(dword_ptr(l.at(IN_TIMER)))?;
+        a.ret_1(20)?;
+        a.set_label(&mut timer)?;
+        a.pop(edi)?;
+        call(a, l.import(2), &[0, 0, 0, 0])?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(5), &[l.at(HANDLE) as i32, -1, format])?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        for import in [6, 7] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+        }
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        call(a, l.import(9), &[5, 1])?;
+        call(a, l.import(0), &[50])?;
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(8))?;
+        check_eax(a, 0, 1)?;
+        a.mov(eax, dword_ptr(l.at(IN_TIMER)))?;
+        check_eax(a, 1, 0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(l.import(3))?;
+        call(a, l.import(0), &[50])?;
+        a.mov(eax, dword_ptr(l.at(IN_TIMER)))?;
+        check_eax(a, 2, 2)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A reset doesn't wait for a timer's function that waits: on Windows 98
+/// SE that one runs on another thread than the device's
+/// (fixtures/probe-winmm-callbacks), so the two can't wait for each
+/// other.
+#[test]
+fn a_reset_does_not_wait_for_a_timers_function() {
+    for core in CORES {
+        let files = [("T.EXE", reset_in_timer_program())];
+        let mut cpu = machine("reset_in_timer", core, &files, |_| {});
         run_to_exit(&mut cpu, 20_000, |_| {});
-        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {:?}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 7, "{core:?}: {:?}", printed(&cpu));
     }
 }
 

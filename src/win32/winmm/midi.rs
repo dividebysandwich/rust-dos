@@ -427,7 +427,8 @@ fn open(
     cpu.bus.guest_write_32(out, handle);
     let i = midi(cpu).outs.len() - 1;
     notify(cpu, i, MOM_OPEN, 0);
-    callback::returns(cpu, MMSYSERR_NOERROR)
+    let callback = midi(cpu).outs[i].callback.clone();
+    callback::posted(cpu, &callback, !stream)
 }
 
 /// midiOutClose(handle). A stream's queued buffers have to be done.
@@ -442,16 +443,15 @@ pub fn midi_out_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(MIDIERR_STILLPLAYING);
     }
-    let result = close(cpu, i);
-    callback::returns(cpu, result)
+    close(cpu, i)
 }
 
-fn close(cpu: &mut Cpu, i: usize) -> u32 {
+fn close(cpu: &mut Cpu, i: usize) -> Option<u32> {
     notify(cpu, i, MOM_CLOSE, 0);
     let o = midi(cpu).outs.remove(i);
     o.callback.release(cpu);
     super::schedule(cpu);
-    MMSYSERR_NOERROR
+    callback::finished(cpu, &o.callback)
 }
 
 /// midiOutShortMsg(handle, msg).
@@ -509,7 +509,8 @@ pub fn midi_out_long_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus
         .guest_write_32(hdr + HDR_FLAGS, (flags & !MHDR_INQUEUE) | MHDR_DONE);
     notify(cpu, i, MOM_DONE, hdr);
-    callback::returns(cpu, MMSYSERR_NOERROR)
+    let callback = midi(cpu).outs[i].callback.clone();
+    callback::posted(cpu, &callback, false)
 }
 
 /// midiOutPrepareHeader(handle, header, size). A stream's buffers are
@@ -563,7 +564,8 @@ pub fn midi_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         stop(cpu, i);
     }
     notes_off(cpu);
-    callback::returns(cpu, MMSYSERR_NOERROR)
+    let callback = midi(cpu).outs[i].callback.clone();
+    callback::finished(cpu, &callback)
 }
 
 /// midiOutGetVolume(id or handle, volume).
@@ -700,8 +702,7 @@ pub fn midi_stream_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     stop(cpu, i);
     notes_off(cpu);
-    let result = close(cpu, i);
-    callback::returns(cpu, result)
+    close(cpu, i)
 }
 
 /// The events of the buffer of `len` bytes at `data`, or None if they
@@ -823,7 +824,8 @@ pub fn midi_stream_stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     stop(cpu, i);
     notes_off(cpu);
-    callback::returns(cpu, MMSYSERR_NOERROR)
+    let callback = midi(cpu).outs[i].callback.clone();
+    callback::posted(cpu, &callback, false)
 }
 
 /// Return the stream `i`'s buffers, done, and set it back to its start.
