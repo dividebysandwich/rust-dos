@@ -23,9 +23,9 @@ before the call, and checks that the stack stays balanced.
   a null object and an unknown stock object included.
 - CDC::SetBkColor and SetTextColor on both DCs.
 - The destructors of CComboBox (616), CEdit (656), CSpinButtonCtrl (793),
-  CStatic (795), CButton (609) and CListBox (692): the window is
-  destroyed, m_hWnd cleared and last error 0. With no window attached,
-  last error stays.
+  CStatic (795), CButton (609), CListBox (692) and CAnimateCtrl (602, the
+  name in its class record): the window is destroyed, m_hWnd cleared and
+  last error 0. With no window attached, last error stays.
 
 ## Running it
 

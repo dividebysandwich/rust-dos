@@ -881,6 +881,7 @@ static APIS: &[Api] = &[
     api("CCheckListBox_OnLBSetItemHeight", 4753, 2, checks::on_set_item_height),
     api("CWnd_ExecuteDlgInit", 2719, 1, dialog_init::execute_named),
     api("CWnd_ExecuteDlgInitData", 2718, 1, dialog_init::execute_data),
+    api("CAnimateCtrl_dtor", 602, 0, window_dtor),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The

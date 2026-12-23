@@ -7526,6 +7526,7 @@ CCheckListBox_OnLBSetItemData
 CCheckListBox_OnLBSetItemHeight
 CWnd_ExecuteDlgInit
 CWnd_ExecuteDlgInitData
+CAnimateCtrl_dtor
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller

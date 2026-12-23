@@ -283,13 +283,13 @@ static void pens(void) {
   DeleteDC(attr);
 }
 static void destructors(void) {
-  static WORD ords[] = {616, 656, 793, 795, 609, 692};
+  static WORD ords[] = {616, 656, 793, 795, 609, 692, 602};
   static char *names[] = {"COMBOBOX", "EDIT", "STATIC", "STATIC",
-                          "BUTTON", "STATIC"};
+                          "BUTTON", "STATIC", "STATIC"};
   DWORD wnd[64];
   int i;
   note("== destructors");
-  for (i = 0; i < 6; i++) {
+  for (i = 0; i < 7; i++) {
     HWND h = make(names[i], 0, 10 + i);
     call(fn(567), wnd, 0, 0, 0, 0);
     note("%d subclass=%d", ords[i], call(fn(6242), wnd, 1, p(h), 0, 0));
