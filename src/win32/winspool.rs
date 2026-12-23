@@ -650,7 +650,7 @@ mod tests {
     }
 
     /// A machine with a printer and a process, and a buffer.
-    fn printer_machine(name: &str) -> (Cpu, u32) {
+    fn printer_machine(name: &str) -> (Box<Cpu>, u32) {
         let mut cpu = Cpu::new(crate::test_dir::path(name));
         cpu.bus.win32.processes.push(Process {
             tib: 0x81000,
