@@ -4400,6 +4400,13 @@ pub fn child_window_from_point_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !client.contains(x, y) {
         return Some(0);
     }
+    // Within its region, and the child's, if they have one
+    // (fixtures/probe-window-region).
+    let cut = |w: &Window, x: i32, y: i32| w.region.as_ref().is_some_and(|r| !r.contains(x, y));
+    let (left, top) = (w.client.left - w.rect.left, w.client.top - w.rect.top);
+    if cut(&w, x + left, y + top) {
+        return Some(0);
+    }
     let state = user(cpu);
     for &child in &w.children.clone() {
         let Some(c) = state.window(child) else {
@@ -4414,9 +4421,7 @@ pub fn child_window_from_point_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if flags & 4 != 0 && c.ex_style & WS_EX_TRANSPARENT != 0 {
             continue;
         }
-        // Within its region if it has one (fixtures/probe-window-region).
-        let cut = |r: &Region| !r.contains(x - c.rect.left, y - c.rect.top);
-        if c.rect.contains(x, y) && !c.region.as_ref().is_some_and(cut) {
+        if c.rect.contains(x, y) && !cut(c, x - c.rect.left, y - c.rect.top) {
             return Some(child);
         }
     }

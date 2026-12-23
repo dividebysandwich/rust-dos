@@ -3508,7 +3508,8 @@ mod tests {
     /// them, where a page reaches past the dialog's region.
     #[test]
     fn a_window_region_holds_its_children() {
-        use super::super::window::{ALL_CAPTION, WS_CHILD, set_window_rgn, window_at};
+        use super::super::window::{ALL_CAPTION, WS_CHILD, child_window_from_point};
+        use super::super::window::{set_window_rgn, window_at};
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
         let state = user(&mut cpu);
@@ -3543,6 +3544,9 @@ mod tests {
         assert_eq!(get_dc_visible_region(state, child).bounds(), within);
         assert_eq!(window_at(state, 150, 150), child);
         assert_eq!(window_at(state, 115, 150), DESKTOP);
+        assert_eq!(child_window_from_point(&mut cpu, &[parent, 50, 50]), Some(child));
+        assert_eq!(child_window_from_point(&mut cpu, &[parent, 15, 50]), Some(0));
+        let state = user(&mut cpu);
         // Minimized, the caption shows and takes clicks past the region
         // too, until SetWindowPos gives the window another place.
         state.window_mut(parent).expect("a window").flags |= ALL_CAPTION;

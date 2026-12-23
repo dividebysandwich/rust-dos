@@ -7,9 +7,21 @@
 static FILE *out;
 static HWND below, above, beside;
 
+static HWND child;
+static int answers, handled, paints;
+
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
-    const char *name = h == above ? "above" : h == below ? "below" : "beside";
+    const char *name = h == above ? "above" : h == below ? "below" : h == child ? "child" : "beside";
+    if (answers) {
+        /* Answers each move with the same region again. */
+        paints += m == WM_PAINT;
+        if (m == WM_MOUSEMOVE && h == above) {
+            ++handled;
+            SetWindowRgn(h, CreateRectRgn(0, 0, 200, 200), answers == 2);
+        }
+        return DefWindowProc(h, m, w, l);
+    }
     if (m == WM_MOUSEMOVE)
         fprintf(out, " %s WM_MOUSEMOVE %d,%d", name, LOWORD(l), HIWORD(l));
     else if (m == WM_SETCURSOR)
@@ -87,6 +99,31 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         ShowWindow(above, SW_SHOWNA);
         pump("shown", 1);
     }
+    child = CreateWindowEx(0, "RgnMove", "", WS_CHILD | WS_VISIBLE, 120, 120, 70, 70, above, 0, inst, 0);
+    pump("a child under the cursor", 1);
+    region(child, CreateRectRgn(0, 0, 10, 10), TRUE, "a region of the child without the cursor");
+    region(child, CreateRectRgn(0, 0, 60, 60), TRUE, "a region of the child with it");
+    region(child, 0, TRUE, "none");
+    DestroyWindow(child);
+    child = 0;
+    SetCapture(beside);
+    pump("the window beside has the capture", 1);
+    region(above, CreateRectRgn(0, 0, 100, 100), TRUE, "a region without the cursor");
+    region(above, 0, TRUE, "none");
+    ReleaseCapture();
+    pump("released", 1);
+    for (answers = 1; answers < 3; ++answers) {
+        fprintf(out, "a window that answers a move with SetWindowRgn%s, ", answers == 1 ? ", no redraw" : "");
+        handled = paints = 0;
+        SetWindowRgn(above, CreateRectRgn(0, 0, 200, 200), FALSE);
+        InvalidateRect(above, 0, TRUE);
+        pump("a second", 0);
+        fprintf(out, "  %s, %s\n", handled > 20 ? "over 20 moves" : handled > 3 ? "4 to 20 moves" : "up to 3 moves",
+                paints ? "painted" : "not painted");
+    }
+    answers = 0;
+    SetWindowRgn(above, 0, TRUE);
+    pump("then", 1);
     pump("  control", 0);
     SetWindowPos(above, 0, 400, 200, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
     pump("the window moved away", 0);

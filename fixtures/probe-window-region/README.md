@@ -33,17 +33,26 @@ taken, and the messages in the call and after it, for windows with and
 without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
 `results-rgnpaint-win98se-86box.txt` shows:
 
-- Children are to paint only what newly shows of them. A child that its
-  parent's or its own region hides has nothing to paint.
+- Children are to paint what newly shows of them, and nothing where the
+  region hides them as before. Where a parent's region shrinks and grows,
+  some children also get parts that the call has just hidden, which
+  rust-dos leaves out.
 - Where a child's region changed, its parent is to paint too, without
   WS_CLIPCHILDREN also where the child shows now, and the siblings there.
 - A child that paints before its parent takes what it painted out of the
   parent's update region, less what its own region cuts off. The region of
   a window between them doesn't count.
-- `ChildWindowFromPoint` goes by a child's region.
-- A minimized window with a region that misses its caption neither shows
-  nor is hit. rust-dos has no taskbar, so a minimized top-level window
-  shows and takes clicks on all of its caption.
+- With WS_CLIPCHILDREN and WS_CLIPSIBLINGS, what other windows cover is
+  left out, where rust-dos often invalidates it too (#5101).
+- A transparent sibling above a child whose region changes is to paint
+  there, and a region set on a child's child concerns those two alone. The
+  same region set again invalidates nothing.
+- `ChildWindowFromPoint` goes by a child's region, and gives no window
+  where the parent's own region cuts it off.
+- A minimized window with a region that misses its caption neither shows nor
+  is hit, where one without a region does and is. rust-dos has no taskbar,
+  so a minimized top-level window shows and takes clicks on all of its
+  caption.
 - With a redraw or without, the call sends WM_WINDOWPOSCHANGING,
   WM_NCCALCSIZE and WM_WINDOWPOSCHANGED, and with one it erases before it
   returns. rust-dos sends none of these three and erases with the next

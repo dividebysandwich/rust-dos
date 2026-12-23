@@ -95,6 +95,63 @@
     child to paint: 0,0-30,20 0,40-30,60
     sibling to paint: 0,0-40,60
     glass to paint: 0,0-80,10
+  the top and the child invalidated:
+    top to paint: 0,0-100,100
+    child to paint: 0,0-60,60
+    inner to paint: 0,0-60,20
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  then UpdateWindow of child: child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    top to paint: 0,0-100,10 0,10-10,30 40,10-100,30 0,30-10,50 70,30-100,50 0,50-10,70 40,50-100,70 0,70-100,100
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  a region of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    inner to paint: 30,0-60,20
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the glass on top
+  a region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the same region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE child:WINDOWPOSCHANGED
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it:
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
 == clipping
   a region of top
     in the call: top:WINDOWPOSCHANGING top:NCCALCSIZE below:NCPAINT below:ERASEBKGND top:WINDOWPOSCHANGED
@@ -183,6 +240,54 @@
     top to paint: 0,0-100,100
   the top invalidated, then UpdateWindow of inner:
     top to paint: 0,0-100,100
+  the top and the child invalidated:
+    top to paint: 0,0-100,100
+    child to paint: 0,0-60,60
+    inner to paint: 0,0-60,20
+  then UpdateWindow of child: child:PAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    top to paint: 0,0-100,100
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE child:NCPAINT child:ERASEBKGND child:WINDOWPOSCHANGED
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    pixels then: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+  a region of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    pixels then: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT
+    pixels last: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+  none of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    inner to paint: 30,0-60,20
+    pixels then: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+  the glass on top
+  a region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND glass:NCPAINT glass:ERASEBKGND sibling:NCPAINT sibling:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,65-70,70
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT sibling:PAINT glass:PAINT
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the same region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE child:WINDOWPOSCHANGED
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it:
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE glass:NCPAINT glass:ERASEBKGND child:NCPAINT child:ERASEBKGND child:WINDOWPOSCHANGED
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT glass:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 00FF00 0000FF 0000FF FF00FF 0000FF
 == framed
   a region of top
     in the call: top:WINDOWPOSCHANGING top:NCCALCSIZE top:NCPAINT top:ERASEBKGND below:NCPAINT below:ERASEBKGND top:WINDOWPOSCHANGED
@@ -282,6 +387,63 @@
     child to paint: 0,0-30,20 0,40-30,60
     sibling to paint: 0,0-40,60
     glass to paint: 0,0-80,10
+  the top and the child invalidated:
+    top to paint: 0,0-104,73
+    child to paint: 0,0-60,60
+    inner to paint: 0,0-60,20
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  then UpdateWindow of child: child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    top to paint: 0,0-104,10 0,10-10,30 40,10-104,30 0,30-10,50 70,30-104,50 0,50-10,70 40,50-104,70 0,70-104,73
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF 808080 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+  a region of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+    after it: child:PAINT
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+  none of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    inner to paint: 30,0-60,20
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+    after it: child:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+  the glass on top
+  a region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF 808080 0000FF
+    after it: top:PAINT sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+  the same region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE child:WINDOWPOSCHANGED
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+    after it:
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF 808080 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF 808080 0000FF
 == saves bits
   a region of top
     in the call: top:WINDOWPOSCHANGING top:NCCALCSIZE below:NCPAINT below:ERASEBKGND top:WINDOWPOSCHANGED
@@ -379,6 +541,63 @@
     child to paint: 0,0-30,20 0,40-30,60
     sibling to paint: 0,0-40,60
     glass to paint: 0,0-80,10
+  the top and the child invalidated:
+    top to paint: 0,0-100,100
+    child to paint: 0,0-60,60
+    inner to paint: 0,0-60,20
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  then UpdateWindow of child: child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    top to paint: 0,0-100,10 0,10-10,30 40,10-100,30 0,30-10,50 70,30-100,50 0,50-10,70 40,50-100,70 0,70-100,100
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  a region of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    inner to paint: 30,0-60,20
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the glass on top
+  a region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the same region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE child:WINDOWPOSCHANGED
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it:
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
 == parent's DC
   a region of top
     in the call: top:WINDOWPOSCHANGING top:NCCALCSIZE below:NCPAINT below:ERASEBKGND top:WINDOWPOSCHANGED
@@ -476,6 +695,63 @@
     child to paint: 0,0-30,20 0,40-30,60
     sibling to paint: 0,0-40,60
     glass to paint: 0,0-80,10
+  the top and the child invalidated:
+    top to paint: 0,0-100,100
+    child to paint: 0,0-60,60
+    inner to paint: 0,0-60,20
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  then UpdateWindow of child: child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    top to paint: 0,0-100,10 0,10-10,30 40,10-100,30 0,30-10,50 70,30-100,50 0,50-10,70 40,50-100,70 0,70-100,100
+    sibling to paint: 0,0-40,60
+    glass to paint: 0,0-80,10
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  a region of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of inner
+    in the call: inner:WINDOWPOSCHANGING inner:NCCALCSIZE child:ERASEBKGND inner:WINDOWPOSCHANGED
+    child to paint: 30,20-60,40
+    inner to paint: 30,0-60,20
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it: child:PAINT inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the glass on top
+  a region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  the same region of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE child:WINDOWPOSCHANGED
+    pixels then: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+    after it:
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
+  none of child
+    in the call: child:WINDOWPOSCHANGING child:NCCALCSIZE top:ERASEBKGND child:WINDOWPOSCHANGED
+    top to paint: 40,10-70,70
+    child to paint: 30,0-60,60
+    inner to paint: 30,0-60,20
+    sibling to paint: 0,5-30,60
+    glass to paint: 35,0-65,10
+    pixels then: 0000FF 00FF00 0000FF 0000FF 0000FF FF00FF 0000FF
+    after it: top:PAINT child:PAINT child:NCPAINT child:ERASEBKGND sibling:PAINT sibling:NCPAINT sibling:ERASEBKGND glass:PAINT glass:NCPAINT glass:ERASEBKGND inner:PAINT inner:NCPAINT inner:ERASEBKGND
+    pixels last: 0000FF 00FF00 FF00FF 0000FF 0000FF FF00FF 0000FF
 == others
   5 of the child: ChildWindowFromPoint it, Ex it, WindowFromPoint it
   15 of the child: ChildWindowFromPoint it, Ex it, WindowFromPoint it
@@ -483,6 +759,8 @@
   35 of the child: ChildWindowFromPoint not, Ex not, WindowFromPoint not
   45 of the child: ChildWindowFromPoint not, Ex not, WindowFromPoint not
   55 of the child: ChildWindowFromPoint not, Ex not, WindowFromPoint not
-  tool window minimized at 0,428 160x24: WindowFromPoint not, pixel 000000
+  the parent's region without the child: ChildWindowFromPoint none, Ex not, WindowFromPoint not
+  tool window without a region minimized at 0,428 160x24: WindowFromPoint it, pixel 800000
+  tool window minimized at 0,428 160x24: WindowFromPoint not, pixel 808000
   child minimized at 104,322 160x24: WindowFromPoint not, pixel 0000FF
 done

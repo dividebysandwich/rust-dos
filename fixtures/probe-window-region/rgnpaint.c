@@ -138,6 +138,24 @@ static void run(const char *what, DWORD style, const char *cls, const char *chil
         logging = 0;
         pump();
     }
+    InvalidateRect(w[1], 0, TRUE);
+    InvalidateRect(w[2], 0, TRUE);
+    fprintf(out, "  the top and the child invalidated:");
+    updates();
+    fprintf(out, "  then UpdateWindow of child:");
+    logging = 1;
+    UpdateWindow(w[2]);
+    updates();
+    logging = 0;
+    region(2, 0, TRUE, "none");
+    /* A region on the inner window, and the glass above the child. */
+    region(3, CreateRectRgn(0, 0, 30, 20), TRUE, "a region");
+    region(3, 0, TRUE, "none");
+    SetWindowPos(w[5], HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    fprintf(out, "  the glass on top\n");
+    region(2, CreateRectRgn(0, 0, 30, 60), TRUE, "a region");
+    region(2, CreateRectRgn(0, 0, 30, 60), TRUE, "the same region");
+    region(2, 0, TRUE, "none");
     DestroyWindow(w[0]);
     ZeroMemory(w, sizeof w);
     pump();
@@ -151,7 +169,6 @@ static void others(void)
     HWND h, c;
     int i;
     fprintf(out, "== others\n");
-    w[0] = CreateWindowEx(WS_EX_TOPMOST, "BACK", "", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, 0, 0, inst, 0);
     h = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, "TOP", "Tool", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 200, 100, 0, 0, inst, 0);
     c = CreateWindowEx(0, "CHILD", "", WS_CHILD | WS_VISIBLE, 10, 10, 60, 40, h, 0, inst, 0);
     SetWindowRgn(c, CreateRectRgn(0, 0, 20, 40), TRUE);
@@ -166,11 +183,23 @@ static void others(void)
         fprintf(out, "WindowFromPoint %s\n", WindowFromPoint(p) == c ? "it" : "not");
     }
     SetWindowRgn(h, CreateRectRgn(0, 60, 200, 100), TRUE);
-    for (i = 0; i < 2; ++i) {
-        HWND m = i ? c : h;
+    p.x = p.y = 15;
+    fprintf(out, "  the parent's region without the child: ChildWindowFromPoint %s, Ex %s, ",
+            ChildWindowFromPoint(h, p) == c ? "the child" : ChildWindowFromPoint(h, p) == h ? "the parent" : "none",
+            ChildWindowFromPointEx(h, p, CWP_SKIPINVISIBLE) == c ? "the child" : "not");
+    ClientToScreen(h, &p);
+    fprintf(out, "WindowFromPoint %s\n", WindowFromPoint(p) == c ? "the child" : "not");
+    for (i = -1; i < 2; ++i) {
+        HWND m = i > 0 ? c : h;
         RECT r;
         HDC dc;
-        if (i) {
+        if (i < 0)
+            SetWindowRgn(h, 0, TRUE);
+        if (!i) {
+            ShowWindow(h, SW_RESTORE);
+            SetWindowRgn(h, CreateRectRgn(0, 60, 200, 100), TRUE);
+        }
+        if (i > 0) {
             ShowWindow(h, SW_RESTORE);
             SetWindowRgn(h, 0, TRUE);
             SetWindowPos(h, HWND_TOP, 100, 100, 300, 250, 0);
@@ -184,7 +213,7 @@ static void others(void)
         p.y = (r.top + r.bottom) / 2;
         dc = GetDC(0);
         fprintf(out, "  %s minimized at %ld,%ld %ldx%ld: WindowFromPoint %s, pixel %06lX\n",
-                i ? "child" : "tool window", r.left, r.top, r.right - r.left, r.bottom - r.top,
+                i > 0 ? "child" : i ? "tool window without a region" : "tool window", r.left, r.top, r.right - r.left, r.bottom - r.top,
                 WindowFromPoint(p) == m ? "it" : "not", GetPixel(dc, p.x, p.y));
         ReleaseDC(0, dc);
     }
