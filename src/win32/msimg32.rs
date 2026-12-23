@@ -102,10 +102,7 @@ fn load_source(
         return None;
     }
     let surface = Surface::load(cpu, place.target, y0, y1)?;
-    let bk_color = dc::resolve_color(cpu, sdc, sdc.attrs.bk_color);
-    let bk_through = surface
-        .device
-        .then_some((sdc.attrs.bk_color, sdc.attrs.palette));
+    let (bk_color, bk_through) = draw::source_background(cpu, sdc, &surface);
     Some(Source {
         surface,
         rect: (x0, y0, x1, y1),
