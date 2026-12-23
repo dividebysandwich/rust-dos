@@ -2868,6 +2868,16 @@ pub fn create_font(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     ))
 }
 
+/// A font made from `log`, a LOGFONTA's 60 bytes.
+pub fn font_from_log(cpu: &mut Cpu, log: Vec<u8>) -> u32 {
+    add(
+        cpu,
+        Kind::Font {
+            font: Font { log },
+        },
+    )
+}
+
 /// CreateFontIndirectA(logfont).
 pub fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
