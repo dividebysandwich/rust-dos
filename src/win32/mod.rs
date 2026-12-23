@@ -2607,6 +2607,10 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // may go and the next thread or the idle loop takes over.
     thread::charge(cpu);
     memory_hint::ended(cpu, index, code);
+    if let Some(process) = cpu.bus.win32.processes.get(index) {
+        let program = crate::file_trouble::Program::Windows(process.id);
+        crate::file_trouble::ended(cpu, program);
+    }
     if !remove_process(cpu, index, code) {
         return;
     }

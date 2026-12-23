@@ -47,6 +47,9 @@ pub struct Machine {
     /// The hint about too little memory that a program's open message box
     /// got, which is told once (`rust_dos::win32::memory_hint`).
     pub memory_hint: Option<rust_dos::win32::memory_hint::Hint>,
+    /// The hint about a file that a program couldn't write, while its
+    /// error box is open (`rust_dos::file_trouble`), told once too.
+    pub file_hint: Option<String>,
     /// A host request closed the running program, so frontend-held input
     /// sequences must be released too.
     pub program_closed: bool,

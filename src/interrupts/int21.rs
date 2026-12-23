@@ -11,6 +11,7 @@ use crate::diskio;
 use crate::disknoise::Access;
 use crate::dos_data;
 use crate::dos_files;
+use crate::file_trouble::{self, Asked};
 use crate::hostfs::Stamp;
 use crate::video::console_write;
 
@@ -308,10 +309,15 @@ pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8])
             }
             Err(code) => {
                 // e.g. 05h on a file opened read-only (CD-ROM)
-                cpu.bus.log_string(&format!(
-                    "[DOS] Write Handle {:04X} Failed, Error={:02X}",
-                    handle, code
-                ));
+                match cpu.bus.disk.open_path(sft) {
+                    Some(path) => {
+                        file_trouble::failed(cpu, Asked::WriteTo, &path, code as u32);
+                    }
+                    None => cpu.bus.log_string(&format!(
+                        "[DOS] Write Handle {:04X} Failed, Error={:02X}",
+                        handle, code
+                    )),
+                }
                 Err(code)
             }
         }
@@ -1683,8 +1689,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 Err(code) => {
                     cpu.set_ax(code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
-                    cpu.bus
-                        .log_string(&format!("[DOS] MKDIR '{}' -> Err {:02X}", path, code));
+                    file_trouble::failed(cpu, Asked::MakeFolder, &path, code as u32);
                 }
             }
         }
@@ -1699,8 +1704,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 Err(code) => {
                     cpu.set_ax(code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
-                    cpu.bus
-                        .log_string(&format!("[DOS] RMDIR '{}' -> Err {:02X}", path, code));
+                    file_trouble::failed(cpu, Asked::RemoveFolder, &path, code as u32);
                 }
             }
         }
@@ -1741,10 +1745,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                 }
                 Err(code) => {
-                    cpu.bus.log_string(&format!(
-                        "[DOS] Create File '{}' Failed, Error={:02X}",
-                        filename, code
-                    ));
+                    file_trouble::failed(cpu, Asked::Create, &filename, code as u32);
                     cpu.set_ax(code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
@@ -1772,10 +1773,11 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 Err(code) => {
                     cpu.set_ax(code as u16);
                     // In real CPU, set CF here
-                    cpu.bus.log_string(&format!(
-                        "[DOS] Open File '{}' Mode={:02X} Failed, Error={:04X}",
-                        filename, mode, code
-                    ));
+                    let asked = match mode & 3 {
+                        0 => Asked::Read,
+                        _ => Asked::Write,
+                    };
+                    file_trouble::failed(cpu, asked, &filename, code as u32);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
             }
@@ -2551,6 +2553,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let result = in_use(cpu, &filename)
                 .and_then(|()| cpu.bus.disk.delete_file(&filename))
                 .map(|_| cpu.ax());
+            let result = file_trouble::note_dos(cpu, Asked::Delete, &filename, result);
             set_result(cpu, result);
         }
 
@@ -2574,6 +2577,13 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let result = in_use(cpu, &from)
                 .and_then(|()| cpu.bus.disk.rename_file(&from, &to))
                 .map(|_| cpu.ax());
+            if let Err(code) = result {
+                let (asked, path) = match cpu.bus.disk.exists(&from) {
+                    true => (Asked::RenameTo, &to),
+                    false => (Asked::Rename, &from),
+                };
+                file_trouble::failed(cpu, asked, path, code as u32);
+            }
             set_result(cpu, result);
         }
 
@@ -2693,6 +2703,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             }
             let psp = cpu.current_psp;
             let created = cpu.bus.disk.create_temp_file(&dir, psp);
+            let created = file_trouble::note_dos(cpu, Asked::Create, &dir, created);
             match created.and_then(|(sft, name)| attach(cpu, sft).map(|handle| (sft, handle, name))) {
                 Ok((sft, handle, name)) => {
                     file_io(cpu, sft, diskio::CREATE_BYTES, None);
@@ -2714,6 +2725,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             if let Ok((sft, _)) = result {
                 file_io(cpu, sft, diskio::CREATE_BYTES, None);
             }
+            let result = file_trouble::note_dos(cpu, Asked::Create, &filename, result);
             set_result(cpu, result.map(|(_, handle)| handle));
         }
 
@@ -2921,7 +2933,15 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cpu.set_cx(taken);
                     set_result(cpu, Ok(handle));
                 }
-                Err(e) => set_result(cpu, Err(e)),
+                Err(e) => {
+                    let asked = match (action >> 4, mode & 3) {
+                        (1, _) => Asked::Create,
+                        (_, 0) => Asked::Read,
+                        _ => Asked::Write,
+                    };
+                    file_trouble::failed(cpu, asked, &filename, e as u32);
+                    set_result(cpu, Err(e));
+                }
             }
         }
 

@@ -4175,10 +4175,14 @@ last. Go through these in order:
    `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
    pick while a game's message box says so in English, and once when a
    game uses more memory than the PC has.
-5. **It can't find its CD or its files:** check its
+5. **It can't save, or ends as it starts to play:** Rust-DOS shows which
+   file the game couldn't write, and why, when the game then shows an
+   error or ends. Make the folder it names, or mount the drive without
+   `-ro`.
+6. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).
-6. **It ends with a message naming a function, or a DLL it can't
+7. **It ends with a message naming a function, or a DLL it can't
    find:** the built-in Windows doesn't have that yet. The last `[W32]`
    lines of the log name it.
 

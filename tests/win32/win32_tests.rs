@@ -4445,6 +4445,86 @@ fn a_box_about_too_little_memory_has_the_hint_while_it_is_open() {
     assert_eq!(hinted("hint_other_box", "Please insert the CD.").0, 0);
 }
 
+/// A game without its SAVE folder can't create its saved game and says so
+/// in a box. With an error's icon the hint shows for as long as the box
+/// is open; with none it comes when the program then ends. The program's
+/// call fails as before. A timer's callback ends the box after 200 ms.
+#[test]
+fn a_box_after_a_file_that_could_not_be_made_has_the_hint() {
+    let names: &[&str] = &[
+        "SetTimer",
+        "KillTimer",
+        "GetActiveWindow",
+        "EndDialog",
+        "MessageBoxA",
+        "CreateFileA",
+        "GetLastError",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..5]), ("KERNEL32.DLL", &names[5..])];
+    const MB_ICONHAND: i32 = 0x10;
+    const GENERIC_WRITE: i32 = 0x4000_0000;
+    let hint = "The game can't write C:\\SAVE\\A.SAV\nThe folder C:\\SAVE doesn't exist";
+    for (test, style, in_box, at_end) in [
+        ("file_hint_error", MB_ICONHAND, Some(hint), None),
+        ("file_hint_plain", 0, None, Some(hint)),
+    ] {
+        let data = b"C:\\SAVE\\A.SAV\0Cannot create save game.\0";
+        let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let mut boxed = a.create_label();
+            a.push(0)?;
+            a.push(0x80)?;
+            a.push(2)?; // CREATE_ALWAYS
+            a.push(0)?;
+            a.push(0)?;
+            a.push(GENERIC_WRITE)?;
+            a.push(l.at(0) as i32)?;
+            a.call(f("CreateFileA"))?;
+            a.call(f("GetLastError"))?;
+            a.mov(ebx, eax)?;
+            a.call(boxed)?;
+            // The callback, whose address the call pushed.
+            a.push(dword_ptr(esp + 12))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.push(1)?;
+            a.push(eax)?;
+            a.call(f("EndDialog"))?;
+            a.ret_1(16)?;
+            a.set_label(&mut boxed)?;
+            a.pop(eax)?;
+            a.push(eax)?;
+            a.push(200)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("SetTimer"))?;
+            a.push(style)?;
+            a.push(l.at(14) as i32)?;
+            a.push(l.at(14) as i32)?;
+            a.push(0)?;
+            a.call(f("MessageBoxA"))?;
+            a.push(ebx)?;
+            a.call(f("ExitProcess"))
+        });
+        let mut cpu = machine(test, image);
+        let mut shown = None;
+        let ended = (0..400).any(|_| {
+            let ended = run_to_exit(&mut cpu, 1);
+            if let Some(hint) = rust_dos::file_trouble::shown(&cpu) {
+                shown = Some(hint.to_string());
+            }
+            ended
+        });
+        assert!(ended, "{test}: the program didn't end");
+        assert_eq!(cpu.errorlevel, 3, "{test}: ERROR_PATH_NOT_FOUND");
+        assert_eq!(shown.as_deref(), in_box, "{test}");
+        assert_eq!(rust_dos::file_trouble::shown(&cpu), None, "{test}");
+        assert_eq!(cpu.bus.file_trouble.ended.as_deref(), at_end, "{test}");
+    }
+}
+
 /// A thread sets a timer on a window of the main thread, which waits in
 /// MsgWaitForMultipleObjects with no time-out and hasn't looked for
 /// messages before, then sets it again for later. The wait ends when the
