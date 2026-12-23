@@ -1137,3 +1137,136 @@ fn ishar3_disk_speed_benchmark_divides_by_zero_without_the_fix() {
     let (vec, _, _, _) = run_ishar3_bench(unpatched, 3, 3, 60);
     assert_eq!(vec, 0x00);
 }
+
+/// The code `inventor-labs-bulb-buttons` patches EDISON.DIR with as DOS
+/// reads it.
+fn inventor_labs_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("inventor-labs-bulb-buttons").unwrap().kind
+    else {
+        panic!("inventor-labs-bulb-buttons patches EDISON.DIR as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The first two statements of the handler that closes InventorLabs'
+/// light bulb experiment.
+const INVENTOR_LABS_PART: (usize, usize) = (0x2DF60, 0x2DF71);
+
+/// What a program reads of a synthetic EDISON.DIR, in two reads that cut
+/// the patch in half.
+fn read_inventor_labs(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let (from, to) = INVENTOR_LABS_PART;
+    let path = 0x0F00u32;
+    let first = 4;
+    let rest = (to - from) as u32 - first;
+    let mut reader = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, path)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (from >> 16) as u32)?;
+        a.mov(dx, (from & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, READ_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    reader.resize(path as usize - 0x100, 0);
+    reader.extend(b"EDISON.DIR\0");
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("EDISON.DIR"), file).unwrap();
+    std::fs::write(dir.join("READ.COM"), reader).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
+    read(&mut cpu, at, to - from)
+}
+
+/// Runs the Lingo of `part`: what it stores in the global
+/// gActiveFunctionObj, and the properties it sets of sprite pQTsprite,
+/// with their values.
+fn run_inventor_labs(part: &[u8]) -> (Option<i32>, Vec<(i32, i32)>) {
+    // pQTsprite's value, unlike the numbers in the script.
+    const SPRITE: i32 = 12345;
+    let (mut at, mut stack) = (0, Vec::new());
+    let (mut global, mut set) = (None, Vec::new());
+    while at != part.len() {
+        let op = part[at];
+        let (operand, len) = match op {
+            0x00..=0x3F => (0, 1),
+            0x40..=0x7F => (part[at + 1] as usize, 2),
+            _ => (u16::from_be_bytes([part[at + 1], part[at + 2]]) as usize, 3),
+        };
+        at += len;
+        match (op, operand) {
+            (0x03, _) => stack.push(0),
+            (0x09, _) => {
+                let v = stack.pop().unwrap();
+                stack.push(-v);
+            }
+            (0x41 | 0x81, v) => stack.push(v as i32),
+            (0x4A, 0xE9) => stack.push(SPRITE),
+            // Set a sprite's property: its number, the value, the sprite.
+            (0x5D, 0x06) => {
+                let (property, value) = (stack.pop().unwrap(), stack.pop().unwrap());
+                assert_eq!(stack.pop(), Some(SPRITE));
+                set.push((property, value));
+            }
+            (0x8F, 0x03FA) => global = stack.pop(),
+            // A jump, by its distance from its own start.
+            (0x93, by) => at += by - len,
+            _ => panic!("{op:02X} {operand:X} before {at:X}"),
+        }
+    }
+    assert!(stack.is_empty());
+    (global, set)
+}
+
+/// InventorLabs' light bulb experiment is forgotten as it closes. On the
+/// CD's bytes it stays in gActiveFunctionObj, and the next button closes
+/// it again in another movie, where setting its film's rate (property 15)
+/// stops the game's scripts with an error.
+#[test]
+fn inventor_labs_light_bulb_is_forgotten_as_it_closes() {
+    let (_, size, code) = inventor_labs_code();
+    let mut file = vec![0u8; size];
+    let pieces = code.checks.iter();
+    for b in pieces.chain(code.patches.iter().map(|(old, _)| old)) {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    let shipped = &file[INVENTOR_LABS_PART.0..INVENTOR_LABS_PART.1];
+    // The film's rate, and its place off the stage (locV, property 14).
+    assert_eq!(
+        run_inventor_labs(shipped),
+        (None, vec![(15, 0), (14, -1000)])
+    );
+
+    let patched = read_inventor_labs("inventor_labs", &file, |_| {});
+    assert_eq!(run_inventor_labs(&patched), (Some(0), vec![(14, -1000)]));
+
+    let off = |cpu: &mut Cpu| {
+        cpu.bus.game_fixes_off = vec!["inventor-labs-bulb-buttons".to_string()];
+    };
+    assert_eq!(read_inventor_labs("inventor_labs_off", &file, off), shipped);
+}
