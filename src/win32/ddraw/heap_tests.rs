@@ -251,10 +251,10 @@ fn the_row_in_front_of_a_surface_can_be_written() {
 
 /// Every surface in system memory that a program makes is in a block of
 /// the process heap, each level of a mipmap too, as on Windows 98 SE
-/// (fixtures/probe-ddraw-surface-range), and the row after its last one
-/// can be read. M.I.A.: Missing in Action reads that row of a 64x64
-/// texture while it loads a mission, and ended with a page fault when
-/// textures had pages of their own.
+/// (fixtures/probe-ddraw-surface-range), and at 64x64 the row after its
+/// last one can be read. M.I.A.: Missing in Action reads that row of a
+/// 64x64 texture while it loads a mission, and ended with a page fault
+/// when textures had pages of their own.
 #[test]
 fn a_programs_system_memory_surfaces_are_heap_blocks() {
     const MIPMAP: u32 = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
@@ -285,9 +285,15 @@ fn a_programs_system_memory_surfaces_are_heap_blocks() {
         for &id in &ids {
             let (bits, size) = pixels(&mut cpu, id);
             assert_eq!(block_size(&mut cpu, bits - 8), Some(size + 8), "{what}");
-            let pitch = state(&mut cpu).surface(id).unwrap().pitch;
+            // A compressed surface's pitch is the size of all its blocks,
+            // so its row is one of blocks.
+            let s = state(&mut cpu).surface(id).unwrap();
+            let row = match dxt_format(&s.format) {
+                Some(dxt) => dxt.row_bytes(s.width),
+                None => s.pitch as usize,
+            };
             assert!(
-                cpu.bus.guest_probe(bits + size, pitch as usize, false),
+                cpu.bus.guest_probe(bits + size, row, false),
                 "{what}: the row after the last"
             );
             blocks.push(bits);
@@ -668,11 +674,12 @@ fn created_rounds(
 
 /// Surfaces with their pixels in the heap, made by CreateSurface itself
 /// through an interface, lose no more pages than the same sizes with
-/// pages of their own, both released through their own interfaces. Its counts start after the machine has
-/// an IDirectDraw interface and a heap block. In the first round the
-/// pages not given back are as many in both once the page tables added
-/// are taken off, those tables are the new 4 MB stretches the round's
-/// addresses used, and rounds 2 and 3 lose no page and add no table.
+/// pages of their own, both released through their own interfaces. Its
+/// counts start after the machine has an IDirectDraw interface and a heap
+/// block. In the first round the pages not given back are as many in both
+/// once the page tables added are taken off, those tables are the new 4 MB
+/// stretches the round's addresses used, and rounds 2 and 3 lose no page
+/// and add no table.
 #[test]
 fn heap_surfaces_lose_no_more_pages_than_surfaces_with_their_own() {
     let one = [(640, 480, 16)];

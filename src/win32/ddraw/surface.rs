@@ -704,9 +704,11 @@ fn level_of_block(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
 /// (compressed ones and those allocated on load too), each level of a
 /// mipmap, Z buffers, render targets, and those that name system memory
 /// alone (fixtures/probe-ddraw-surface-range). M.I.A.: Missing in Action
-/// reads the row after a texture's last one. Surfaces in system memory
-/// because video memory is full have pages of their own: what Windows
-/// does for them wasn't measured.
+/// reads the row after a texture's last one. Surfaces that didn't ask for
+/// system memory and are there all the same have pages of their own, as
+/// what Windows does for them wasn't measured: those that video memory
+/// had no room for, managed textures, and compressed ones asked for
+/// without a memory.
 fn asks_system(desc: &Desc) -> bool {
     desc.caps[0] & DDSCAPS_SYSTEMMEMORY != 0
 }
@@ -1247,9 +1249,9 @@ pub fn make(
 
 /// `make`, for CreateSurface with `program`: the pixels of a surface
 /// that asks for system memory (`asks_system`) are then in the process
-/// heap, except on the 3dfx device. The surfaces' own caps can't tell: those
-/// put in system memory because video memory is full, and Direct3D 8's
-/// image surfaces, have the same ones.
+/// heap, except on the 3dfx device. The surfaces' own caps can't tell:
+/// those put in system memory because video memory is full, and Direct3D
+/// 8's image surfaces, have the same ones.
 fn make_for(
     cpu: &mut Cpu,
     dd: u32,

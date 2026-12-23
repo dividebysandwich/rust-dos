@@ -95,8 +95,13 @@ and at 640x480x16 alike:
   starts with them.
 
 What wasn't measured: surfaces that go to system memory because video
-memory is full, managed textures, and Direct3D 8's. The built-in Windows
-gives every surface that a program asks for in system memory a block of
-its own range, as above, its size always 8 bytes more than the pixels.
-In `src/win32/ddraw/heap_tests.rs`,
-`a_programs_system_memory_surfaces_are_heap_blocks` checks it.
+memory is full, managed textures, compressed textures asked for without a
+memory, and Direct3D 8's. The built-in Windows gives those pages of their
+own. Every surface that a program asks CreateSurface for in system memory
+gets a block with a range of its own, as above, its size always 8 bytes
+more than the pixels. A 3dfx card's own DirectDraw device is the
+exception: its surfaces in system memory have pages of their own. The
+memory after a block ends with the page that holds the 16 bytes after it,
+so at some sizes less than a row can be read there. In
+`src/win32/ddraw/heap_tests.rs`,
+`a_programs_system_memory_surfaces_are_heap_blocks` checks the blocks.
