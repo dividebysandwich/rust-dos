@@ -388,8 +388,9 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
             }
         }
     }
-    // Up the tree: each parent's client area, and the siblings above
-    // that clip.
+    // Up the tree: each parent's client area, within its region if it has
+    // one (fixtures/probe-window-region), and the siblings above that
+    // clip.
     let mut h = hwnd;
     let mut clip_siblings = flags & DCX_CLIPSIBLINGS != 0;
     while h != DESKTOP {
@@ -412,6 +413,9 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
             break;
         }
         vis = vis.and_rect(&state.screen_client(parent));
+        if state.window(parent).is_some_and(|w| w.region.is_some()) {
+            vis = vis.and(&shape(state, parent));
+        }
         h = parent;
         clip_siblings = state
             .window(h)
@@ -1211,18 +1215,7 @@ pub fn moved(
                 }
             }
         } else {
-            for top in state.top_levels() {
-                if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
-                    invalidate_screen(state, top, &gone);
-                }
-            }
-            let mut background = gone.clone();
-            for top in state.top_levels() {
-                if clips_out(state, top) {
-                    background = background.diff(&shape(state, top));
-                }
-            }
-            paint_background(cpu, &background);
+            uncover_tops(cpu, hwnd, &gone);
         }
     }
     if top_level && now_visible && !was_visible && saves_bits(user(cpu), hwnd) {
@@ -1248,6 +1241,49 @@ pub fn moved(
     }
     thread::wake(cpu);
     restack_targets
+}
+
+/// The top-level window `hwnd` no longer shows `gone` of the screen: the
+/// other ones paint there, and the desktop's background where there is
+/// none.
+fn uncover_tops(cpu: &mut Cpu, hwnd: u32, gone: &Region) {
+    let state = user(cpu);
+    for top in state.top_levels() {
+        if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+            invalidate_screen(state, top, gone);
+        }
+    }
+    let mut background = gone.clone();
+    for top in state.top_levels() {
+        if clips_out(state, top) {
+            background = background.diff(&shape(state, top));
+        }
+    }
+    paint_background(cpu, &background);
+}
+
+/// SetWindowRgn gave the window `hwnd`, which showed `old_shown` of the
+/// screen (`shown_region`), another region or none: what is under it
+/// paints where it no longer shows, and it and its children where they
+/// didn't show before (fixtures/probe-window-region).
+pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
+    let state = user(cpu);
+    let shown = shown_region(state, hwnd);
+    let gone = old_shown.diff(&shown);
+    let new = shown.diff(old_shown);
+    stale_bits_under(state, hwnd, &gone.or(&new));
+    let parent = state.parent(hwnd);
+    if !matches!(parent, DESKTOP | 0) {
+        invalidate_screen(state, parent, &gone);
+    } else if !gone.is_empty() {
+        uncover_tops(cpu, hwnd, &gone);
+    }
+    let state = user(cpu);
+    if !new.is_empty() {
+        invalidate_screen(state, hwnd, &new);
+        repaint_transparent_above(state, hwnd, &new, None);
+    }
+    thread::wake(cpu);
 }
 
 /// SetWindowPos changed the place of `hwnd` among its siblings and left
@@ -3428,6 +3464,52 @@ mod tests {
         assert_eq!(update(state), Rect::new(0, 0, 50, 50));
         redraw_tree(state, hwnd, &Region::from_rect(rect), RDW_INVALIDATE);
         assert_eq!(update(state), rect);
+    }
+
+    /// A child draws, and is there for the mouse, only within the region
+    /// of the window it is in. Taking the region away paints what it cut
+    /// off (Windows 98 SE, fixtures/probe-window-region). The dialogs of
+    /// Flight Simulator 2000 had a line of their pictures' magenta beside
+    /// them, where a page reaches past the dialog's region.
+    #[test]
+    fn a_window_region_holds_its_children() {
+        use super::super::window::{WS_CHILD, set_window_rgn, window_at};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let all = Rect::new(100, 100, 200, 200);
+        let parent = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: all,
+                client: all,
+                region: Some(Region::from_rect(Rect::new(20, 30, 70, 80))),
+                ..Window::default()
+            })
+            .expect("a window");
+        let at = Rect::new(10, 10, 90, 90);
+        let child = state
+            .new_window(Window {
+                style: WS_VISIBLE | WS_CHILD,
+                parent,
+                rect: at,
+                client: at,
+                ..Window::default()
+            })
+            .expect("a window");
+        for (h, below) in [(parent, child), (DESKTOP, parent)] {
+            state.window_mut(h).expect("a window").children = vec![below];
+        }
+        let within = Rect::new(120, 130, 170, 180);
+        assert_eq!(get_dc_visible_region(state, child).bounds(), within);
+        assert_eq!(window_at(state, 150, 150), child);
+        assert_eq!(window_at(state, 115, 150), DESKTOP);
+        assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        let update = &state.window(child).unwrap().update;
+        assert_eq!(update.bounds(), Rect::new(0, 0, 80, 80));
+        assert!(!update.contains(50, 50), "it showed there before");
+        assert_eq!(window_at(state, 115, 150), child);
     }
 
     /// A WS_EX_TRANSPARENT window stays in the region of the windows

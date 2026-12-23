@@ -4286,7 +4286,11 @@ fn child_at_in(state: &State, children: &[u32], x: i32, y: i32, queued: bool) ->
         let Some(c) = state.window(child) else {
             continue;
         };
-        if c.style & WS_VISIBLE == 0 || !state.screen_rect(child).contains(x, y) {
+        let at = state.screen_rect(child);
+        // A window with a region isn't where the region doesn't reach, and
+        // nor are its children (fixtures/probe-window-region).
+        let cut = |r: &Region| !r.contains(x - at.left, y - at.top);
+        if c.style & WS_VISIBLE == 0 || !at.contains(x, y) || c.region.as_ref().is_some_and(cut) {
             continue;
         }
         let is_child = is_child_style(c.style);
@@ -4727,11 +4731,13 @@ pub fn defer_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
 }
 
 /// SetWindowRgn(hwnd, region, redraw): the window takes the region,
-/// which the program mustn't use any more.
+/// which the program mustn't use any more. With `redraw` what it uncovers
+/// and what it shows now are painted.
 pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
+    let old_shown = super::paint::shown_region(user(cpu), args[0]);
     let region = if args[1] == 0 {
         None
     } else {
@@ -4743,6 +4749,9 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.region = region;
     }
     super::paint::tree_changed(cpu);
+    if args[2] != 0 && user(cpu).is_visible(args[0]) {
+        super::paint::region_changed(cpu, args[0], &old_shown);
+    }
     Some(TRUE)
 }
 
