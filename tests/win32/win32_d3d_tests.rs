@@ -1308,6 +1308,7 @@ const DEV7_SET_TEXTURE_STAGE_STATE: u32 = 37;
 const DDCKEY_SRCBLT: u32 = 8;
 const TSS_COLOROP: u32 = 1;
 const TSS_ALPHAOP: u32 = 4;
+const TOP_DISABLE: u32 = 1;
 const TOP_SELECTARG2: u32 = 3;
 const TOP_SELECTARG1: u32 = 2;
 const TOP_ADD: u32 = 7;
@@ -2587,6 +2588,152 @@ fn blending_by_the_current_alpha_on_stage_0_blends_by_the_diffuse_alpha() {
         assert_rgb(&p, 16, 32, [255, 64, 64], 8);
         assert_rgb(&p, 48, 32, [191, 0, 64], 8);
     }
+}
+
+/// Stage 0 off, with a texture bound and ALPHAOP still naming it, draws
+/// the diffuse color and alpha alone, as Croc 2's plain triangles have
+/// it (#4706). A blue texture with alpha 1 on a red quad with alpha
+/// 0x80, over black: half red, where the texture would show as blue or
+/// its alpha as full red.
+fn check_stage_0_off(name: &str, api: Api, toadforce: bool) {
+    for op in [TOP_DISABLE, TOP_SELECTARG1, TOP_MODULATE] {
+        let scene = Scene {
+            api,
+            card: None,
+            clear: 0,
+            zbuffer: None,
+            texture: Some([0xF00F; 64]),
+            texture_alpha: true,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_ALPHABLENDENABLE, 1),
+                Step::State(RS_SRCBLEND, 5),
+                Step::State(RS_DESTBLEND, 6),
+                Step::Stage(TSS_COLOROP, TOP_DISABLE),
+                Step::Stage(TSS_ALPHAOP, op),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x80FF_0000)),
+            ],
+        };
+        let p = if toadforce {
+            draw_scene_toadforce(name, &scene)
+        } else {
+            draw_scene(name, &scene)
+        };
+        assert_rgb(&p, 32, 32, [128, 0, 0], 8);
+    }
+}
+
+/// ALPHAOP DISABLE under a COLOROP that is on leaves the diffuse alpha:
+/// a white texture with alpha 0x88 over black, selected, blends by the
+/// quad's 0x40 (fixtures/probe-d3d-stage-disable).
+fn check_alphaop_off(name: &str, api: Api, toadforce: bool) {
+    let scene = Scene {
+        api,
+        card: None,
+        clear: 0,
+        zbuffer: None,
+        texture: Some([0x8FFF; 64]),
+        texture_alpha: true,
+        texture_system: false,
+        steps: vec![
+            Step::State(RS_ALPHABLENDENABLE, 1),
+            Step::State(RS_SRCBLEND, 5),
+            Step::State(RS_DESTBLEND, 6),
+            Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+            Step::Stage(TSS_ALPHAOP, TOP_DISABLE),
+            Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x40FF_0000)),
+        ],
+    };
+    let p = if toadforce {
+        draw_scene_toadforce(name, &scene)
+    } else {
+        draw_scene(name, &scene)
+    };
+    assert_rgb(&p, 32, 32, [64; 3], 8);
+}
+
+/// The alpha of two textures, as 3dfx's drivers for the Voodoo3 draw it
+/// (fixtures/probe-d3d-stage-disable, "two stages"): a stage 1 that is off
+/// leaves the diffuse alpha, and so does an operation on the diffuse alpha
+/// and the texture's, in this order. A stage 0 that is off leaves what
+/// stage 1 makes of the textures' alphas, and the diffuse alpha comes in
+/// only where stage 1 names it. The texture is white with alpha 0x88, on
+/// both stages, and the quad's alpha 0xC0.
+#[test]
+fn alphaops_off_with_two_textures_voodoo3() {
+    const DIFFUSE: u32 = 0;
+    const CURRENT: u32 = 1;
+    const TEXTURE: u32 = 2;
+    for (first, second, [argument_1, argument_2], alpha) in [
+        (TOP_DISABLE, TOP_DISABLE, [TEXTURE, CURRENT], 0xC0),
+        (TOP_SELECTARG1, TOP_DISABLE, [TEXTURE, CURRENT], 0xC0),
+        (TOP_DISABLE, TOP_SELECTARG1, [TEXTURE, CURRENT], 0x88),
+        (TOP_DISABLE, TOP_SELECTARG2, [TEXTURE, CURRENT], 0x88),
+        (TOP_DISABLE, TOP_MODULATE, [TEXTURE, CURRENT], 0x48),
+        (TOP_SELECTARG1, TOP_MODULATE, [TEXTURE, CURRENT], 0x48),
+        (TOP_DISABLE, TOP_SELECTARG2, [TEXTURE, DIFFUSE], 0xC0),
+        (TOP_SELECTARG1, TOP_SELECTARG2, [TEXTURE, DIFFUSE], 0xC0),
+        (TOP_DISABLE, TOP_MODULATE, [TEXTURE, DIFFUSE], 0x66),
+        (TOP_SELECTARG1, TOP_MODULATE, [TEXTURE, DIFFUSE], 0x66),
+        (TOP_SELECTARG2, TOP_SELECTARG2, [DIFFUSE, TEXTURE], 0xC0),
+        (TOP_SELECTARG1, TOP_MODULATE, [DIFFUSE, TEXTURE], 0xC0),
+    ] {
+        let stage_1 = |s, v| Step::Call(DEV7_SET_TEXTURE_STAGE_STATE, vec![1, s, v], vec![]);
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: 0,
+            zbuffer: None,
+            texture: Some([0x8FFF; 64]),
+            texture_alpha: true,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_ALPHABLENDENABLE, 1),
+                Step::State(RS_SRCBLEND, 5),
+                Step::State(RS_DESTBLEND, 6),
+                Step::Texture(1),
+                Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+                Step::Stage(TSS_ALPHAOP, first),
+                stage_1(TSS_COLOROP, TOP_MODULATE),
+                stage_1(TSS_ALPHAOP, second),
+                stage_1(TSS_ALPHAARG1, argument_1),
+                stage_1(TSS_ALPHAARG2, argument_2),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0xC0FF_0000)),
+            ],
+        };
+        let p = draw_scene("two_alphaops_off_voodoo3", &scene);
+        assert_rgb(&p, 32, 32, [alpha; 3], 8);
+    }
+}
+
+#[test]
+fn an_alphaop_off_leaves_the_diffuse_alpha_voodoo3() {
+    check_alphaop_off("alphaop_off_voodoo3", Api::D3D7, false);
+}
+
+#[test]
+fn an_alphaop_off_leaves_the_diffuse_alpha_toadforce() {
+    check_alphaop_off("alphaop_off_toadforce", Api::D3D7, true);
+}
+
+#[test]
+fn an_alphaop_off_leaves_the_diffuse_alpha_rgb() {
+    check_alphaop_off("alphaop_off_rgb", Api::D3D7Rgb, false);
+}
+
+#[test]
+fn stage_0_off_draws_no_texture_voodoo3() {
+    check_stage_0_off("stage_0_off_voodoo3", Api::D3D7, false);
+}
+
+#[test]
+fn stage_0_off_draws_no_texture_toadforce() {
+    check_stage_0_off("stage_0_off_toadforce", Api::D3D7, true);
+}
+
+#[test]
+fn stage_0_off_draws_no_texture_rgb() {
+    check_stage_0_off("stage_0_off_rgb", Api::D3D7Rgb, false);
 }
 
 /// The steps that blend a scene by its alpha over the target, and give

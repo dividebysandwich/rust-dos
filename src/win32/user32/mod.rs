@@ -681,7 +681,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         input.capture = 0;
     }
     if !alive(state.caret.hwnd) {
-        state.caret = input::Caret::default();
+        state.caret.go();
     }
     if state.clipboard.owner != 0 && !alive(state.clipboard.owner) {
         state.clipboard.owner = 0;
@@ -974,7 +974,7 @@ static APIS: &[Api] = &[
     stdcall("SetCaretPos", 514, 2, input::set_caret_pos),
     stdcall("GetCaretPos", 225, 1, input::get_caret_pos),
     stdcall("GetCaretBlinkTime", 224, 0, input::get_caret_blink_time),
-    stdcall("SetCaretBlinkTime", 513, 1, succeed),
+    stdcall("SetCaretBlinkTime", 513, 1, input::set_caret_blink_time),
     stdcall("EnableMenuItem", 179, 3, menu::enable_menu_item),
     stdcall("ActivateKeyboardLayout", 1, 2, input::get_keyboard_layout),
     stdcall("LoadKeyboardLayoutA", 409, 2, input::get_keyboard_layout),
@@ -1444,7 +1444,7 @@ static APIS: &[Api] = &[
     stdcall("CallMsgFilter", 19, 2, hook::call_msg_filter),
     stdcall("CallHooks", 0, 4, hook::call_hooks),
     stdcall("DefSysCommand", 0, 3, defwnd::def_sys_command),
-    stdcall("ActivateOtherWindow", 0, 1, input::activate_other_window),
+    stdcall("ActivateOtherWindow", 0, 2, input::activate_other_window),
     stdcall("IsHungAppWindow", 653, 1, nothing),
     stdcall("GetAltTabInfo", 220, 5, not_implemented),
     stdcall("GetComboBoxInfo", 243, 2, not_implemented),

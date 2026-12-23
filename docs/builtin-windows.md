@@ -539,6 +539,10 @@ none of its connections can start, so such a game finds no connection
 for network play and plays alone. TAPI32 is there as on a machine with
 no modem installed: lineInitialize fails with LINEERR_NODEVICE, so a
 game that imports it starts, and its modem play says no modem is there.
+RASAPI32 is there as with Dial-Up Networking installed and nothing set up
+in it: no connection is open, the phone book is empty and there is no
+device to dial with. A game that asks whether an Internet connection is
+open, such as Dominant Species, starts and finds none.
 NETAPI32's Netbios answers as on a machine with no network installed:
 every command ends with NRC_OPENERR, so a game that links a NetBIOS
 transport, such as Enemy Nations, starts. IMM32 is there as Windows 95

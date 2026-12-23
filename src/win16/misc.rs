@@ -884,7 +884,8 @@ fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
-fn global_handle_to_sel(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+fn global_handle_to_sel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    crate::win32::shims::win31::gdi_heap::reached(cpu, args[0] as u16);
     Some(super::global::handle_to_sel(args[0] as u16) as u32)
 }
 
@@ -1053,12 +1054,14 @@ fn global_entry_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn system_heap_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // SYSHEAPINFO: dwSize, wUserFreePercent, wGDIFreePercent,
-    // hUserSegment, hGDISegment. GDI's segment is there only for a
-    // program with Windows 3.1's GDI heap (`Shim::Win31GdiHeap`, which
-    // shims/win31/gdi_heap.rs keeps).
+    // hUserSegment, hGDISegment: the libraries' data segments. GDI's has
+    // the bitmaps (shims/win31/gdi_heap.rs), USER's nothing.
     let at = args[0];
     let gdi = crate::win32::shims::win31::gdi_heap::system_heap_info(cpu);
-    for (i, v) in [80u16, 80, 0, gdi].into_iter().enumerate() {
+    let mut modules = cpu.bus.win32.win16.modules.iter();
+    let user = modules.find(|m| m.builtin.is_some() && m.name == "USER");
+    let user = user.map_or(0, |m| m.dgroup);
+    for (i, v) in [80u16, 80, user, gdi].into_iter().enumerate() {
         super::write_16(cpu, at + 4 + 2 * i as u32, v);
     }
     Some(1)

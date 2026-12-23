@@ -47,7 +47,8 @@ pub trait Device {
 }
 
 /// RAM of a machine made without a size (`Bus::new`), and of one whose
-/// configuration doesn't set `memsize` with a CPU up to a Pentium
+/// configuration doesn't set `memsize` with a CPU up to a Pentium, no
+/// ToadForce and the built-in Windows not on from the start
 /// (`config::default_memsize` has the rule).
 pub const DEFAULT_MEMORY_MB: usize = 16;
 
@@ -409,8 +410,10 @@ pub struct Bus {
     /// What to tell the user on the screen, a title over details, for the
     /// frontend to show.
     pub notices: Vec<(String, String)>,
-    /// The program last told it lacks Glide's DOS overlay (`overlay`).
-    pub glide_hint: Option<u16>,
+    /// What a DOS program's Glide overlay was found to be (`overlay`).
+    pub glide: crate::voodoo::overlay::Glide,
+    /// The files that programs couldn't make or write (`file_trouble`).
+    pub file_trouble: crate::file_trouble::FileTrouble,
     /// A booted system's IDE channels, primary and secondary, with its
     /// hard disks and CD-ROM drive.
     pub ide: [Option<crate::ide::Channel>; 2],

@@ -361,6 +361,15 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "voodoo_glide_file" => {
+                            match crate::voodoo::overlay::GlideFile::parse(value) {
+                                Some(file) => config.voodoo_glide_file = Some(file),
+                                None => warn(format!(
+                                    "invalid voodoo_glide_file '{}' (ask, card or game)",
+                                    value
+                                )),
+                            }
+                        }
                         "voodoo_readback" => match value.to_ascii_lowercase().as_str() {
                             "exact" => config.voodoo_readback_gpu = Some(false),
                             "gpu" => config.voodoo_readback_gpu = Some(true),

@@ -122,7 +122,7 @@ aspect=4:3
 #machine=svga
 # RAM in MB, 2 to 64 on a 386, 128 on a 486, 256 on a Pentium, 512 on a
 # Pentium MMX. Without this line: 16 up to a Pentium, 32 to 128 with the
-# later processors.
+# later processors, and 64 at least with builtin_windows=true.
 #memsize=16
 # Expanded memory (EMS 4.0) for the games that want it, and upper memory
 # blocks for LOADHIGH: true or false.
