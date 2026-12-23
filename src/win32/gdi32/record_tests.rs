@@ -1,0 +1,262 @@
+//! The records of a metafile DC's calls. They are Windows 98 SE's, from
+//! fixtures/probe-metafile-record/results-win98se-86box.txt, whose calls
+//! these are.
+
+use super::emf_tests::Machine;
+use super::metafile::records;
+
+/// Metafile functions of one record each, with the call's arguments
+/// after the DC and the words of the record.
+type Case = (&'static str, &'static [u32], u16, &'static [u16]);
+
+const CALLS: &[Case] = &[
+    ("SetMapMode", &[8], 0x0103, &[8]),
+    ("SetWindowOrgEx", &[5, 6, 0], 0x020B, &[6, 5]),
+    ("SetWindowExtEx", &[100, 200, 0], 0x020C, &[200, 100]),
+    ("SetViewportOrgEx", &[7, 8, 0], 0x020D, &[8, 7]),
+    ("SetViewportExtEx", &[300, 400, 0], 0x020E, &[400, 300]),
+    ("OffsetWindowOrgEx", &[1, 2, 0], 0x020F, &[2, 1]),
+    ("OffsetViewportOrgEx", &[1, 2, 0], 0x0211, &[2, 1]),
+    ("ScaleWindowExtEx", &[1, 2, 3, 4, 0], 0x0410, &[4, 3, 2, 1]),
+    (
+        "ScaleViewportExtEx",
+        &[1, 2, 3, 4, 0],
+        0x0412,
+        &[4, 3, 2, 1],
+    ),
+    ("SaveDC", &[], 0x001E, &[]),
+    ("RestoreDC", &[u32::MAX], 0x0127, &[0xFFFF]),
+    ("SetBkMode", &[1], 0x0102, &[1]),
+    ("SetBkColor", &[0x11_2233], 0x0201, &[0x2233, 0x11]),
+    ("SetTextColor", &[0x44_5566], 0x0209, &[0x5566, 0x44]),
+    ("SetTextAlign", &[6], 0x012E, &[6]),
+    ("SetROP2", &[7], 0x0104, &[7]),
+    ("SetPolyFillMode", &[2], 0x0106, &[2]),
+    ("SetStretchBltMode", &[3], 0x0107, &[3]),
+    ("SetTextCharacterExtra", &[2], 0x0108, &[2]),
+    ("SetTextJustification", &[10, 2], 0x020A, &[2, 10]),
+    ("SetMapperFlags", &[1], 0x0231, &[1, 0]),
+    ("MoveToEx", &[11, 12, 0], 0x0214, &[12, 11]),
+    ("LineTo", &[13, 14], 0x0213, &[14, 13]),
+    ("Rectangle", &[1, 2, 30, 40], 0x041B, &[40, 30, 2, 1]),
+    (
+        "RoundRect",
+        &[1, 2, 30, 40, 5, 6],
+        0x061C,
+        &[6, 5, 40, 30, 2, 1],
+    ),
+    ("Ellipse", &[1, 2, 30, 40], 0x0418, &[40, 30, 2, 1]),
+    (
+        "Arc",
+        &[1, 2, 30, 40, 5, 6, 7, 8],
+        0x0817,
+        &[8, 7, 6, 5, 40, 30, 2, 1],
+    ),
+    (
+        "PatBlt",
+        &[1, 2, 30, 40, 0x00F0_0021],
+        0x061D,
+        &[0x21, 0xF0, 40, 30, 2, 1],
+    ),
+    (
+        "BitBlt",
+        &[1, 2, 4, 2, 0, 0, 0, 0x42],
+        0x0940,
+        &[0x42, 0, 0, 0, 0, 2, 4, 2, 1],
+    ),
+    (
+        "SetPixel",
+        &[1, 2, 0x77_8899],
+        0x041F,
+        &[0x8899, 0x77, 2, 1],
+    ),
+    (
+        "IntersectClipRect",
+        &[1, 2, 30, 40],
+        0x0416,
+        &[40, 30, 2, 1],
+    ),
+    ("ExcludeClipRect", &[1, 2, 30, 40], 0x0415, &[40, 30, 2, 1]),
+    ("OffsetClipRgn", &[1, 2], 0x0220, &[2, 1]),
+    ("RealizePalette", &[], 0x0035, &[]),
+];
+
+/// The bytes of the metafile `handle`.
+fn bits(m: &mut Machine, handle: u32) -> Vec<u8> {
+    let size = m.call("GetMetaFileBitsEx", &[handle, 0, 0]);
+    let at = m.words(0x8000, &[]);
+    assert_eq!(m.call("GetMetaFileBitsEx", &[handle, size, at]), size);
+    let mut data = vec![0; size as usize];
+    m.cpu.bus.guest_read_bytes(at, &mut data);
+    data
+}
+
+/// Close the metafile DC: its records.
+fn close(m: &mut Machine, hdc: u32) -> Vec<(u16, Vec<u16>)> {
+    let handle = m.call("CloseMetaFile", &[hdc]);
+    assert_ne!(handle, 0);
+    assert_eq!(m.call("GetObjectType", &[handle]), super::OBJ_METAFILE);
+    let data = bits(m, handle);
+    // The header's length in words is the metafile's.
+    let words = u32::from_le_bytes([data[6], data[7], data[8], data[9]]);
+    assert_eq!(2 * words as usize, data.len());
+    records(&data)
+}
+
+#[test]
+fn calls_on_a_metafile_dc_are_recorded() {
+    let mut m = Machine::new("record-calls");
+    for &(name, args, function, words) in CALLS {
+        let hdc = m.call("CreateMetaFileA", &[0]);
+        let mut all = vec![hdc];
+        all.extend(args);
+        assert_eq!(m.call(name, &all), 1, "{name}");
+        assert_eq!(close(&mut m, hdc), [(function, words.to_vec())], "{name}");
+    }
+}
+
+#[test]
+fn a_metafile_dc_is_its_own_kind_of_dc() {
+    let mut m = Machine::new("record-dc");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    assert_eq!(m.call("GetObjectType", &[hdc]), 4);
+    assert_eq!(m.call("GetDeviceCaps", &[hdc, 2]), 5);
+    assert_eq!(m.call("GetDeviceCaps", &[hdc, 8]), 0);
+    assert_eq!(m.call("GetMapMode", &[hdc]), 0);
+    assert_eq!(m.call("CreateCompatibleDC", &[hdc]), 0);
+    // DeleteDC leaves it.
+    assert_eq!(m.call("DeleteDC", &[hdc]), 0);
+    assert_eq!(m.call("GetObjectType", &[hdc]), 4);
+    assert_eq!(close(&mut m, hdc), []);
+    assert_eq!(m.call("CloseMetaFile", &[hdc]), 0);
+    let memory = m.hdc;
+    assert_eq!(m.call("CloseMetaFile", &[memory]), 0);
+}
+
+/// Objects get their record when they are first selected, keep their
+/// place, and leave it when they are deleted ("a pen deleted, then
+/// another").
+#[test]
+fn objects_take_places_in_the_metafile() {
+    let mut m = Machine::new("record-objects");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let gone = m.call("CreatePen", &[0, 1, 1]);
+    let next = m.call("CreatePen", &[1, 0, 2]);
+    let black = m.call("GetStockObject", &[super::BLACK_PEN]);
+    assert_eq!(m.call("SelectObject", &[hdc, gone]), black);
+    assert_eq!(m.call("SelectObject", &[hdc, black]), gone);
+    m.call("DeleteObject", &[gone]);
+    m.call("SelectObject", &[hdc, next]);
+    m.call("SelectObject", &[hdc, black]);
+    m.call("DeleteObject", &[next]);
+    let pen = |style, width, color| (0x02FA, vec![style, width, 0, color, 0, 0]);
+    let select = |i| (0x012D, vec![i]);
+    assert_eq!(
+        close(&mut m, hdc),
+        [
+            pen(0, 1, 1),
+            select(0),
+            pen(0, 0, 0),
+            select(1),
+            (0x01F0, vec![0]),
+            pen(1, 0, 2),
+            select(0),
+            select(1),
+            (0x01F0, vec![0]),
+        ]
+    );
+}
+
+/// PaintRgn's region: its bounds and scans, in Windows 98 SE's words but
+/// for the count and the four after the end, which hold what its memory
+/// had.
+#[test]
+fn a_region_is_recorded_with_its_scans() {
+    let mut m = Machine::new("record-region");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let region = m.call("CreateRectRgn", &[5, 6, 70, 80]);
+    assert_eq!(m.call("PaintRgn", &[hdc, region]), 1);
+    let mut words = vec![0, 6, 0, 0, 42, 1, 2, 5, 6, 70, 80, 2, 6, 80, 5, 70, 2];
+    words.extend([0; 4]);
+    assert_eq!(close(&mut m, hdc), [(0x06FF, words), (0x012B, vec![0])]);
+}
+
+/// Text, with the string's bytes after its length, an odd one's padded.
+#[test]
+fn text_is_recorded_as_bytes() {
+    let mut m = Machine::new("record-text");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let text = m.words(0x100, &[u32::from_le_bytes(*b"Odd\0")]);
+    let rect = m.words(0x110, &[3, 4, 50, 60]);
+    let dx = m.words(0x120, &[9, 10, 11]);
+    assert_eq!(m.call("TextOutA", &[hdc, 1, 2, text, 3]), 1);
+    assert_eq!(m.call("ExtTextOutA", &[hdc, 1, 2, 6, rect, text, 3, dx]), 1);
+    assert_eq!(
+        close(&mut m, hdc),
+        [
+            (0x0521, vec![3, 0x644F, 0x64, 2, 1]),
+            (
+                0x0A32,
+                vec![2, 1, 3, 6, 3, 4, 50, 60, 0x644F, 0x64, 9, 10, 11]
+            ),
+        ]
+    );
+}
+
+/// A recorded drawing plays back as it was drawn, a memory DC's bitmap
+/// and a pattern of bits among it.
+#[test]
+fn a_recorded_metafile_draws_what_was_recorded() {
+    let mut m = Machine::new("record-play");
+    let screen = m.hdc;
+    let memory = m.call("CreateCompatibleDC", &[0]);
+    let dots = m.words(0x100, &[0x0000_0050]);
+    let bitmap = m.call("CreateBitmap", &[4, 1, 1, 1, dots]);
+    m.call("SelectObject", &[memory, bitmap]);
+    let brush = m.call("CreateSolidBrush", &[0x00_00FF]);
+    let mut shots = Vec::new();
+    for recorded in [false, true] {
+        m.clear();
+        let hdc = if recorded {
+            m.call("CreateMetaFileA", &[0])
+        } else {
+            screen
+        };
+        let old = m.call("SelectObject", &[hdc, brush]);
+        m.call("Rectangle", &[hdc, 10, 10, 30, 20]);
+        m.call("BitBlt", &[hdc, 40, 40, 4, 1, memory, 0, 0, 0x00CC_0020]);
+        m.call("SelectObject", &[hdc, old]);
+        if recorded {
+            let metafile = m.call("CloseMetaFile", &[hdc]);
+            assert_eq!(m.call("PlayMetaFile", &[screen, metafile]), 1);
+        }
+        let mut pixels = Vec::new();
+        for (x, y) in (0..50).flat_map(|y| (0..50).map(move |x| (x, y))) {
+            pixels.push(m.call("GetPixel", &[screen, x, y]));
+        }
+        shots.push(pixels);
+    }
+    assert!(shots[0].contains(&0xFF) && shots[0][40 * 50 + 40] != shots[0][40 * 50 + 41]);
+    assert_eq!(shots[0], shots[1]);
+}
+
+/// CopyMetaFileA gives another handle for the same bytes, and 0 for a
+/// deleted metafile; CreateMetaFileA in a folder that isn't there fails.
+#[test]
+fn metafiles_are_copied_in_memory_and_to_files() {
+    let mut m = Machine::new("record-copy");
+    let name = m.words(0x100, &[u32::from_le_bytes(*b"A.WM"), 0x46]);
+    let hdc = m.call("CreateMetaFileA", &[name]);
+    m.call("Rectangle", &[hdc, 1, 2, 3, 4]);
+    let made = m.call("CloseMetaFile", &[hdc]);
+    let data = bits(&mut m, made);
+    let dir = crate::test_dir::path("emf-record-copy");
+    assert_eq!(std::fs::read(dir.join("A.WMF")).unwrap(), data);
+    let copy = m.call("CopyMetaFileA", &[made, 0]);
+    assert_ne!((copy, copy), (0, made));
+    assert_eq!(bits(&mut m, copy), data);
+    m.call("DeleteMetaFile", &[made]);
+    assert_eq!(m.call("CopyMetaFileA", &[made, 0]), 0);
+    let missing = m.words(0x100, &[u32::from_le_bytes(*b"NO\\A"), 0]);
+    assert_eq!(m.call("CreateMetaFileA", &[missing]), 0);
+}

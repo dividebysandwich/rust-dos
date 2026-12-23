@@ -46,13 +46,13 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
 
 /// Whether `data` starts with a metafile header: in memory (1) or on
 /// disk (2), 9 words long.
-fn is_metafile(data: &[u8]) -> bool {
+pub(super) fn is_metafile(data: &[u8]) -> bool {
     data.len() >= HEADER
         && matches!(u16::from_le_bytes([data[0], data[1]]), 1 | 2)
         && u16::from_le_bytes([data[2], data[3]]) == 9
 }
 
-fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+pub(super) fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     match &gdi(cpu).get(handle)?.kind {
         Kind::MetaFile { data } => Some(data.clone()),
         _ => None,

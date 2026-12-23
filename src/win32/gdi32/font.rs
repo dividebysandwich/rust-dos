@@ -2263,6 +2263,14 @@ pub fn text_extent(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(i32, i32)> {
     Some((to_logical_width(&dc, w), to_logical_height(&dc, f.height)))
 }
 
+/// The device advances of `text` on the DC `hdc`, and its font's height
+/// there.
+pub(super) fn device_advances(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(Vec<i32>, i32)> {
+    let (dc, f) = font_of(cpu, hdc)?;
+    let cells = cells(cpu, &f, text);
+    Some((advances(&dc, &f, text, &cells), f.height))
+}
+
 /// The code page of the font selected on the DC `hdc`, which its text is
 /// drawn in (the system's ANSI code page for a DC there isn't).
 pub fn page_of(cpu: &mut Cpu, hdc: u32) -> CodePage {
@@ -2342,7 +2350,7 @@ fn text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
 /// The Unicode text of a W function in the code page of the font of the
 /// DC `hdc` (the system's ANSI code page for a DC there isn't), '?' for a
 /// character it lacks, as Windows draws it with a raster font.
-fn ansi_of_wide(cpu: &mut Cpu, hdc: u32, at: u32, count: u32) -> Option<Vec<u8>> {
+pub(super) fn ansi_of_wide(cpu: &mut Cpu, hdc: u32, at: u32, count: u32) -> Option<Vec<u8>> {
     let (units, page) = wide_in_font_page(cpu, hdc, at, count)?;
     Some(page.encode(&units))
 }
