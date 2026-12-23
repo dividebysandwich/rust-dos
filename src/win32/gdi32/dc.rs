@@ -1251,6 +1251,9 @@ pub fn get_graphics_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetNearestColor(hdc, color): on a 32-bit display, the color itself;
 /// on a palette device, the system palette's color the DC draws it with.
+/// A plain RGB gives its nearest static color with SYSPAL_NOSTATIC too,
+/// where the entry it draws with has a color of the program's
+/// (fixtures/probe-mono-mask-palette).
 pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(super::CLR_INVALID);
@@ -1264,6 +1267,11 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => super::palette::palette_device(cpu),
     };
     if device {
+        if !matches!(args[1] >> 24, 1 | 2) {
+            let statics = super::static_colors();
+            let index = super::surface::nearest(statics, args[1] & 0xFF_FFFF);
+            return Some(statics[index as usize]);
+        }
         let map = super::palette::DeviceMap::new(cpu, dc.attrs.palette);
         let index = super::draw::device_value(&map, args[1]);
         return Some(super::palette::system_colors(cpu)[index as usize & 0xFF]);
