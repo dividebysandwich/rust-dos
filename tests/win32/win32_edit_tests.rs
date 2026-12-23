@@ -950,8 +950,9 @@ fn a_rich_edit_takes_the_text_colour_given() {
         // 7: red as the default format of an empty control.
         make(),
         to(7, EM_SETCHARFORMAT, 0, At(RED)),
-        // 9: the default format of a control with text, which keeps
-        // its colour.
+        // 9: the default format of a control with text, whose first
+        // characters of one format get it (fixtures/probe-rich-edit,
+        // change.c).
         make(),
         call("SetWindowTextA", &[Res(9), At(S_X)]),
         to(9, EM_SETCHARFORMAT, 0, At(RED)),
@@ -986,7 +987,11 @@ fn a_rich_edit_takes_the_text_colour_given() {
         Some(0x0000_00FF),
         "an empty control's default"
     );
-    assert_eq!(foreground(&mut cpu, r[9]), None, "text keeps its colour");
+    assert_eq!(
+        foreground(&mut cpu, r[9]),
+        Some(0x0000_00FF),
+        "the text's first characters"
+    );
     assert_eq!(
         foreground(&mut cpu, r[12]),
         Some(0x0000_00FF),
@@ -1233,7 +1238,8 @@ fn a_rich_edits_formats_go_on_as_its_text_changes() {
         calls.push(to(EM_SETRECT, I(0), At(RECT)));
         calls.push(to(EM_SETCHARFORMAT, I(0), At(SIZE)));
         calls.push(to(EM_GETRECT, I(0), At(RECT)));
-        let (r, cpu, data) = run(&format!("rich_edit_changes_{class}"), &d, &calls);
+        let name = format!("rich_edit_changes_{class}");
+        let (r, cpu, data) = run_on(WindowsVersion::Win98Se, &name, &d, &calls);
         assert_ne!(r[bar] & WS_VSCROLL, 0, "{class}: the scroll bar");
         assert_eq!(default.map(|i| r[i]), after_default, "{class}: default");
         assert_eq!(next.map(|i| r[i]), [1, 5, 5, 1], "{class}: put in");
