@@ -2,6 +2,7 @@
 
 use super::super::{Cmd, DebugHub};
 use super::{ask, at_probe_entry, entries_of, machine, run};
+use crate::cpu::fault::ExceptionRecord;
 use crate::cpu::{CoreMode, Cpu};
 use crate::exec::{self, StopReason};
 
@@ -92,11 +93,30 @@ fn what_starts_after_a_breakpoint_was_passed_by_sees_only_its_own() {
     add(&mut cpu, &mut hub, cs, 0x0140);
     resume(&mut cpu, &mut hub);
     run(&mut cpu, &mut hub, 2);
-    // Counts the hook didn't follow: an exception, a program's start and
-    // its end.
+    // An exception, a switch of modes, and a program's start and its end,
+    // where nothing watches for them. The program's entry is in the loop,
+    // where a start taken for a new one would stop.
     cpu.exceptions += 1;
+    cpu.exception_log.push_back(ExceptionRecord {
+        vector: 6,
+        error: None,
+        cs,
+        eip: 0x0113,
+        cr2: 0,
+        protected: false,
+        icount: cpu.executed,
+    });
+    cpu.mode_switches += 1;
     cpu.programs.started += 1;
     cpu.programs.ended += 1;
+    cpu.programs.entry = ((cs as usize) << 4) + 0x0102;
+    run(&mut cpu, &mut hub, 2);
+    let seen = (hub.seen_exceptions, hub.seen_ends);
+    assert_eq!(
+        seen,
+        (cpu.exceptions - 1, cpu.programs.ended - 1),
+        "the hook passed every instruction by"
+    );
     let on = |program_start, program_exit| Cmd::BreakOn {
         exceptions: Some(!0),
         clear_exceptions: None,
