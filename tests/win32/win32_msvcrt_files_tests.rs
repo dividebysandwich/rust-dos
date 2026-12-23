@@ -5,6 +5,7 @@
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::disk::MountOptions;
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
@@ -74,6 +75,11 @@ fn run(test: &str, files: &[(&str, &[u8])], calls: &[(&str, Vec<Arg>)]) -> Vec<L
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
+    // Another hard disk, for the moves between two.
+    let other = dir.join("OTHER");
+    fs::create_dir_all(&other).unwrap();
+    let options = MountOptions::default();
+    cpu.bus.mount_drive(4, &other, options, false).unwrap();
     let _ = cpu.bus.disk.set_file_attribute("RO.TXT", 1);
     assert!(cpu.load_executable("T.EXE", None));
     let ended = (0..300).any(|_| {
@@ -335,6 +341,13 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
             ("rename", vec![Ansi("SUB2"), Ansi("Q:\\SUB")]),
             // Z: is rust-dos's own.
             ("rename", vec![Ansi("A.TXT"), Ansi("Z:\\A")]),
+            // To another disk: a folder doesn't move, and a read-only file
+            // leaves the error of the first try to delete it.
+            ("rename", vec![Ansi("SUB2"), Ansi("E:\\SUB")]),
+            ("rename", vec![Ansi("RO.TXT"), Ansi("E:\\RO.TXT")]),
+            ("_access", vec![Ansi("RO.TXT"), Value(0)]),
+            ("_access", vec![Ansi("E:\\RO.TXT"), Value(2)]),
+            ("rename", vec![Ansi("A.TXT"), Ansi("B*.TXT")]),
             ("_access", vec![Ansi("*.TXT"), Value(0)]),
             ("_access", vec![Ansi("A.TXT"), Value(1)]),
             ("_access", vec![Ansi("A.TXT"), Value(8)]),
@@ -342,9 +355,12 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
     );
     let results: Vec<_> = left.iter().map(|l| (l.result, l.errno, l.last)).collect();
     // A drive that isn't there, for a file and a folder.
-    assert_eq!(results[7..10], [(FAILED, EACCES, 5); 3]);
-    assert_eq!(results[10], (FAILED, ENOENT, 2));
-    assert_eq!(results[11..], [(0, 0, 0); 2]);
+    assert_eq!(results[7..11], [(FAILED, EACCES, 5); 4]);
+    assert_eq!(results[11], (0, 0, 5));
+    assert_eq!(results[12], (FAILED, ENOENT, 2));
+    assert_eq!((results[13].0, results[13].1), (FAILED, EACCES));
+    assert_eq!(results[14..16], [(FAILED, ENOENT, 2); 2]);
+    assert_eq!(results[16..], [(0, 0, 0); 2]);
     assert_eq!(
         results[..5],
         [

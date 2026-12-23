@@ -1,8 +1,10 @@
 /* WMOVE.EXE: what MoveFileA and MSVCRT's rename do across drives when the
-   source can't be deleted, and what _wputenv and _putenv change. Works in
+   source can't be deleted or the target written, how _stat takes the names
+   of a root, and what _wputenv and _putenv change. Works in
    C:\WMOVEDIR, which it makes. Logs C:\WMOVE.LOG. */
 #include <windows.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef int(__cdecl *call1)(const void *);
 typedef int(__cdecl *call2)(const void *, const void *);
@@ -47,9 +49,72 @@ static void move(const char *what, const char *from, const char *to)
         fprintf(out, "; attributes: source %lX, target %lX\n", GetFileAttributesA(from),
                 GetFileAttributesA(to));
         fflush(out);
-        if (GetFileAttributesA(from) == 0xFFFFFFFF)
-            make(from, had);
+        if (GetFileAttributesA(from) == 0xFFFFFFFF && had != 0xFFFFFFFF) {
+            if (had & FILE_ATTRIBUTE_DIRECTORY)
+                CreateDirectoryA(from, 0);
+            else
+                make(from, had);
+        }
+        RemoveDirectoryA(to);
     }
+}
+
+static void attributes(const char *name)
+{
+    DWORD a;
+    SetLastError(0);
+    a = GetFileAttributesA(name);
+    fprintf(out, "GetFileAttributesA '%s': %lX last %lu\n", name, a, GetLastError());
+}
+
+static void stat_of(const char *where, const char *name)
+{
+    int data[16], r;
+    SetCurrentDirectoryA(where);
+    *err = 0;
+    SetLastError(0);
+    r = ((call2)GetProcAddress(crt, "_stat"))(name, data);
+    fprintf(out, "in %s, _stat '%s': %d errno %d last %lu\n", where, name, r, *err, GetLastError());
+}
+
+/* Between two disks: a floppy in A: and the hard disk. */
+static void floppy(void)
+{
+    FILE *f;
+    HANDLE h;
+    DWORD a, b, c, d;
+    char block[512];
+    int i;
+    make("A:\\PLAIN.TXT", FILE_ATTRIBUTE_NORMAL);
+    if (GetFileAttributesA("A:\\PLAIN.TXT") == 0xFFFFFFFF) {
+        fprintf(out, "no disk in A:, last %lu\n", GetLastError());
+        return;
+    }
+    move("floppy, plain", "A:\\PLAIN.TXT", "C:\\MOVED.TXT");
+    make("A:\\READ.TXT", FILE_ATTRIBUTE_READONLY);
+    move("floppy, read-only", "A:\\READ.TXT", "C:\\MOVED.TXT");
+    make("A:\\OPEN.TXT", FILE_ATTRIBUTE_NORMAL);
+    h = CreateFileA("A:\\OPEN.TXT", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    move("floppy, open", "A:\\OPEN.TXT", "C:\\MOVED.TXT");
+    CloseHandle(h);
+    CreateDirectoryA("A:\\SUB", 0);
+    move("floppy, directory", "A:\\SUB", "C:\\MOVEDSUB");
+    CreateDirectoryA("C:\\WMOVEDIR\\NEWSUB", 0);
+    move("directory to the floppy", "C:\\WMOVEDIR\\NEWSUB", "A:\\NEWSUB");
+    /* All but 10 sectors full, for a file of 40. */
+    f = fopen("C:\\WMOVEDIR\\BIG.TXT", "wb");
+    memset(block, 'x', sizeof block);
+    for (i = 0; i < 40; ++i)
+        fwrite(block, 1, sizeof block, f);
+    fclose(f);
+    GetDiskFreeSpaceA("A:\\", &a, &b, &c, &d);
+    f = fopen("A:\\FILL.TXT", "wb");
+    for (i = 0; i < (int)(a * c) - 10; ++i)
+        fwrite(block, 1, sizeof block, f);
+    fclose(f);
+    GetDiskFreeSpaceA("A:\\", &a, &b, &c, &d);
+    fprintf(out, "%lu sectors free on the floppy\n", a * c);
+    move("to a full floppy", "C:\\WMOVEDIR\\BIG.TXT", "A:\\BIG.TXT");
 }
 
 static void environment(const char *what)
@@ -84,8 +149,10 @@ int main(void)
     char drive[] = "A:\\", cd = 0, path[MAX_PATH];
     WIN32_FIND_DATAA found;
     HANDLE h;
+    FILE *held;
     int r;
     out = fopen("C:\\WMOVE.LOG", "w");
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
     crt = LoadLibraryA("MSVCRT.DLL");
     err = ((addr)GetProcAddress(crt, "_errno"))();
     for (; *drive <= 'Z'; ++*drive) {
@@ -129,6 +196,39 @@ int main(void)
                 }
             } while (FindNextFileA(h, &found));
     }
+    if (cd) {
+        sprintf(path, "%c:\\NEW.TXT", cd);
+        move("to the disc", "C:\\WMOVEDIR\\A.TXT", path);
+    }
+    floppy();
+    move("wildcard", "C:\\WMOVEDIR\\A.TXT", "C:\\WMOVEDIR\\B*.TXT");
+    move("no name", "", "C:\\MOVED.TXT");
+    move("to no name", "C:\\WMOVEDIR\\A.TXT", "");
+    held = fopen("C:\\WMOVEDIR\\A.TXT", "rb");
+    move("open with fopen", "C:\\WMOVEDIR\\A.TXT", "C:\\WMOVEDIR\\B.TXT");
+    fclose(held);
+    attributes("");
+    attributes("*.TXT");
+    attributes("C:\\WMOVEDIR\\*.TXT");
+    SetLastError(0);
+    h = FindFirstFileA("", &found);
+    fprintf(out, "FindFirstFileA '': %s last %lu\n", h == INVALID_HANDLE_VALUE ? "none" : "found", GetLastError());
+    CreateDirectoryA("C:\\WMOVEDIR\\SUB", 0);
+    stat_of("C:\\", "C:\\");
+    stat_of("C:\\", "C:\\\\");
+    stat_of("C:\\", "\\\\");
+    stat_of("C:\\", ".");
+    stat_of("C:\\", ".\\");
+    stat_of("C:\\", "C:.");
+    stat_of("C:\\", "WMOVEDIR\\..");
+    stat_of("C:\\", "WMOVEDIR\\..\\");
+    stat_of("C:\\", "C:\\WMOVEDIR\\..");
+    stat_of("C:\\", "C:\\WMOVEDIR\\..\\");
+    stat_of("C:\\WMOVEDIR", "..");
+    stat_of("C:\\WMOVEDIR", "..\\");
+    stat_of("C:\\WMOVEDIR", "SUB\\..");
+    stat_of("C:\\WMOVEDIR", "SUB\\..\\");
+    stat_of("C:\\WMOVEDIR", ".");
     environment("before");
     crt1("_putenv", "WMV=narrow");
     environment("_putenv");

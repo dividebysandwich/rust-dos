@@ -14,13 +14,16 @@ The Java runtime in the installer of My Amazing Human Body imports the
 `_stati64` family and the wide calls.
 
 `wmove.c` moves files and folders between drives with MoveFileA and
-`rename`, one of them from a CD, and reads a variable back through
-KERNEL32, `getenv` and `_wgetenv` after `_putenv` and `_wputenv`.
+`rename`: a folder on the hard disk that `subst` gives a letter (S:), a
+floppy, a CD and a drive that isn't there. It also asks for the attributes
+of an empty name and of wildcards and for the `_stat` of names of a root,
+and reads a variable back through KERNEL32, `getenv` and `_wgetenv` after
+`_putenv` and `_wputenv`.
 
 OpenWatcom's `wcl386 -bt=nt -l=nt` builds each. `tools/guest_probe.py`
 ran them as `C:\WFILE.EXE` and `C:\WMOVE.EXE`, with their logs beside
 them, on Windows 98 SE in 86Box, whose time zone is Pacific, the second
-with a CD that holds one file (`--cd`). `results-win98se-86box.txt` and
+with a CD that holds one file (`--cd`) and an empty 1.44 MB floppy. `results-win98se-86box.txt` and
 `results-wmove-win98se-86box.txt` are the logs.
 
 What Windows 98 SE does:
@@ -49,10 +52,22 @@ What Windows 98 SE does:
 - **`rename` onto a name that is there** gives EEXIST (183), and an empty
   name in `rename` or `_access` gives ENOENT with _doserrno 161. A drive
   that isn't there gives EACCES (5), for a file and a folder.
-- **A move from a CD succeeds**: the copy is made, the file on the CD stays,
-  and the last error is the delete's, 5.
+- **Moves between two disks** copy the file and then delete it, and succeed
+  even if the delete doesn't: a file on a CD and one that a program has
+  open stay. A read-only file is deleted. All three leave 5 as the last
+  error. A folder isn't moved (5), and nothing to a CD (5). A move to a full
+  floppy leaves nothing there (112, ENOSPC). S: and C: are one disk, where
+  a folder moves and an open file doesn't.
+- **`MoveFileA` to a name with wildcards** gives 2, as `GetFileAttributesA`
+  does for one, and an empty name gives 161 in both.
+- **`_access`** takes any mode, and only its bit 1 (2) asks for more than
+  that the file is there.
+- **`_fullpath`** takes a path on a drive that isn't there. "C:" alone gives
+  the drive's directory with a backslash, and a buffer that is too small
+  leaves the last error 111.
 
-Not done as there: st_atime is the date the file was last read, at
-midnight, and st_ctime the time it was made, where rust-dos gives the time
-of the last write for all three, as its drives keep only that one. `NUL`
-has a `_stat` on Windows, with a size of 201.
+Not done as there: `_stat` of a root and `_getdcwd` of a drive by its number
+leave the last error 2 on success, and here as it was. st_atime is the date
+the file was last read, at midnight, and st_ctime the time it was made,
+where rust-dos gives the time of the last write for all three, as its drives
+keep only that one. `NUL` has a `_stat` on Windows, with a size of 201.

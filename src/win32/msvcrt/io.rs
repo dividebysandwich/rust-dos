@@ -1098,8 +1098,6 @@ pub fn access(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let path = dos_path(&name);
     let found = if path.is_empty() {
         Err(ERROR_BAD_PATHNAME)
-    } else if path.contains(['*', '?']) {
-        Err(ERROR_FILE_NOT_FOUND)
     } else {
         kernel32::files::attributes(cpu, &path)
     };
