@@ -2376,6 +2376,12 @@ GetEnhMetaFileBits
 GetEnhMetaFileHeader
 PlayEnhMetaFile
 DeleteEnhMetaFile
+CreateMetaFileA
+CloseMetaFile
+CopyMetaFileA
+CloseEnhMetaFile
+GetEnhMetaFilePaletteEntries
+SetWinMetaFileBits
 
 DLL OLE32.DLL
 CoInitialize

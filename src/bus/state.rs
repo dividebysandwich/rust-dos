@@ -135,14 +135,15 @@ const WIN32_VERSION: u16 = 226;
 /// Win16 program gave WIN87EM is missing through 219
 /// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
 /// PSM_CANCELTOCLOSE through 220
-/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). The 16-bit OLESVR's
-/// servers are missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
+/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Versions through 222
+/// have no metafile DCs (`gdi32::record`). The 16-bit OLESVR's servers are
+/// missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 84] = [
+const WIN32_LOADS: [u16; 85] = [
     136,
     137,
     138,
@@ -226,6 +227,7 @@ const WIN32_LOADS: [u16; 84] = [
     220,
     221,
     222,
+    223,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1640,7 +1642,8 @@ mod tests {
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
         (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
-        (226, 0xAF94_095F_D5C8_D4D3), // the 16-bit OLESVR's servers
+        (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
+        (226, 0xB3A8_2174_4B1D_99DF), // the 16-bit OLESVR's servers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
