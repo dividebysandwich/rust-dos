@@ -249,7 +249,11 @@ pub fn run_batch(cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool) -> StopReaso
     // (`profile::WORD`); the others have no trace of the profiler.
     let dynamic = cpu.dynamic_active() && !(hot && hook.per_instruction());
     if dynamic {
-        fetch.dynrec.stop_at(if hot { hook.stop_offsets() } else { PageOffsets::NONE });
+        fetch.dynrec.stop_at(if hot {
+            hook.stop_offsets()
+        } else {
+            PageOffsets::NONE
+        });
     }
     let reason = match (hot, dynamic, cpu.bus.profile.is_some()) {
         (false, false, false) => run::<false, false, false>(cpu, &mut fetch, hook),

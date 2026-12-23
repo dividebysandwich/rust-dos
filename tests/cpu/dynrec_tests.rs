@@ -9944,7 +9944,11 @@ impl Visits {
     fn new(offsets: impl IntoIterator<Item = usize>, every: bool) -> Visits {
         let mut set = PageOffsets::NONE;
         offsets.into_iter().for_each(|at| set.insert(at));
-        Visits { offsets: set, every, seen: Vec::new() }
+        Visits {
+            offsets: set,
+            every,
+            seen: Vec::new(),
+        }
     }
 
     /// Run until the HLT, in batches of `len`.
@@ -10039,7 +10043,12 @@ fn a_hook_sees_every_instruction_at_its_offsets_between_the_blocks() {
     sets.push(places.iter().copied().step_by(3).collect());
     for set in sets {
         let wanted = Visits::new(set.iter().copied(), true).offsets;
-        let seen: Vec<_> = all.seen.iter().filter(|v| wanted.has(v.1)).copied().collect();
+        let seen: Vec<_> = all
+            .seen
+            .iter()
+            .filter(|v| wanted.has(v.1))
+            .copied()
+            .collect();
         for warm in [false, true] {
             let (_, mut b) = twins(busy_code);
             let mut hook = Visits::new(set.iter().copied(), false);
@@ -10056,11 +10065,23 @@ fn a_hook_sees_every_instruction_at_its_offsets_between_the_blocks() {
             }
             hook.run(&mut b.cpu, 997);
             let seen: Vec<_> = seen.iter().filter(|v| v.0 >= before).copied().collect();
-            assert!(hook.seen == seen, "at {:X?}, warm {}: {} of {}", set, warm, hook.seen.len(), seen.len());
+            assert!(
+                hook.seen == seen,
+                "at {:X?}, warm {}: {} of {}",
+                set,
+                warm,
+                hook.seen.len(),
+                seen.len()
+            );
             assert_eq!(State::of(&b.cpu), end, "at {:X?}, warm {}", set, warm);
             if AVAILABLE && set.len() == 1 {
                 let translated = b.cpu.dynrec.counts().executed;
-                assert!(translated * 2 > b.cpu.executed, "{} of {}", translated, b.cpu.executed);
+                assert!(
+                    translated * 2 > b.cpu.executed,
+                    "{} of {}",
+                    translated,
+                    b.cpu.executed
+                );
             }
         }
     }
@@ -10076,7 +10097,10 @@ fn a_stop_that_goes_leaves_its_instruction_to_the_blocks_again() {
             b.cpu.bus.start_batch(end);
             assert_eq!(run_batch(&mut b.cpu, hook, true), StopReason::BatchEnd);
         }
-        (b.cpu.dynrec.counts().executed - before.0, b.cpu.executed - before.1)
+        (
+            b.cpu.dynrec.counts().executed - before.0,
+            b.cpu.executed - before.1,
+        )
     };
     // Every offset: the interpreter runs everything.
     let mut everywhere = Visits::new(0..0x1000, false);
@@ -10084,5 +10108,10 @@ fn a_stop_that_goes_leaves_its_instruction_to_the_blocks_again() {
     assert_eq!((translated, everywhere.seen.len() as u64), (0, executed));
     let mut none = Visits::new([], false);
     let (translated, executed) = batches(&mut b, &mut none, 10);
-    assert!(!AVAILABLE || translated * 2 > executed, "{} of {}", translated, executed);
+    assert!(
+        !AVAILABLE || translated * 2 > executed,
+        "{} of {}",
+        translated,
+        executed
+    );
 }

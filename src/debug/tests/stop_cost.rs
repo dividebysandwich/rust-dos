@@ -173,7 +173,7 @@ fn time_breakpoints_on_the_interpreter() {
                 exec::run_batch(&mut cpu, &mut hub, hot),
                 StopReason::BatchEnd
             ));
-            hub.end_batch(&mut cpu);
+            hub.end_batch(&cpu);
         }
         let ns = start.elapsed().as_nanos() as f64;
         let ran = cpu.executed - from;

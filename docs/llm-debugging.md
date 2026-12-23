@@ -877,9 +877,9 @@ curl -s -XPOST $H/api/control/resume
   speed; a busy loop with an instruction at that offset, in any page, runs
   slower. The same goes for a run to an address and for overrides.
   Stepping, the trace, watchpoints, breaks on exceptions or program starts
-  and the like still run everything on the interpreter.
-  On the interpreter (`core=normal`), a breakpoint slows every instruction
-  down, about twofold in a tight loop.
+  and the like still run everything on the interpreter. On the interpreter
+  (`core=normal`), a breakpoint slows every instruction down, about twofold
+  in a tight loop.
 - **Run to an address:** `POST /api/control/resume {"until":"1000:0120"}`
   runs to that address once, without adding a permanent breakpoint.
 - **Step over:** `POST /api/control/step_over` runs a `CALL`, `INT`, `LOOP`
@@ -1176,11 +1176,10 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
 - **Cost.** While a call back is under way the machine runs on the
   interpreter with the per-instruction hook. An armed override costs what a
   breakpoint does (see [Stop a program at a specific
-  point](#stop-a-program-at-a-specific-point)). With none,
-  nothing is looked at. A paused machine
-  takes requests once a frame, so each request of a handler costs about
-  a frame of wall time (about 20 ms on Windows): a function called
-  thousands of times a second is slow to run this way.
+  point](#stop-a-program-at-a-specific-point)). With none, nothing is
+  looked at. A paused machine takes requests once a frame, so each request
+  of a handler costs about a frame of wall time (about 20 ms on Windows): a
+  function called thousands of times a second is slow to run this way.
 
 A handler is a loop over the stops. This one, in Python, answers
 Microsoft C's `rand()` (seed in DS:5C38, `seed = seed * 343FDh +
@@ -1324,7 +1323,8 @@ curl -s -XDELETE $H/api/capture
   written) and each entry's `hits`. `GET` after the end has the last
   capture's status in `last`.
 - While a capture is armed, the machine runs every instruction on the
-  interpreter, which is slower than the recompiler. Nothing changes when none is armed.
+  interpreter, which is slower than the recompiler. Nothing changes when
+  none is armed.
 - In deterministic mode it is armed and disarmed only while the machine
   is paused (409 otherwise), so that two runs of the same plan write the
   same bytes. A save state's load ends the recording (`state_loaded`):

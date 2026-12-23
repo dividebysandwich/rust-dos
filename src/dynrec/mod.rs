@@ -691,7 +691,9 @@ mod engine {
             if let Some(found) = self.lookup(key) {
                 return Some(found);
             }
-            if self.stepping_to == Some(cpu.bus.clock.deadline) || self.stop_offsets.has(key.phys as usize) {
+            if self.stepping_to == Some(cpu.bus.clock.deadline)
+                || self.stop_offsets.has(key.phys as usize)
+            {
                 return None;
             }
             // Writes to the instruction's blocks must bump their generations
@@ -754,7 +756,17 @@ mod engine {
             };
             let decoded = &mut stats.decoded;
             let mut data = BlockData::build(
-                at, ram, page_gen, max, pokes, backend::TAIL, next, stop, &self.stop_offsets, side, decoded,
+                at,
+                ram,
+                page_gen,
+                max,
+                pokes,
+                backend::TAIL,
+                next,
+                stop,
+                &self.stop_offsets,
+                side,
+                decoded,
             )?;
             // 16-bit code with 32-bit operands or addresses was written
             // for a 386 (`Cpu::code386`), as the interpreter counts where

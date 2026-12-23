@@ -230,7 +230,10 @@ impl DebugHub {
         self.every_instruction = watching || self.overrides.calling() || self.run_wait.is_some();
         self.stop_offsets = PageOffsets::NONE;
         let stops = self.breakpoints.iter().copied();
-        for spot in stops.chain(self.temp_breakpoint).chain(self.overrides.spots()) {
+        for spot in stops
+            .chain(self.temp_breakpoint)
+            .chain(self.overrides.spots())
+        {
             self.stop_offsets.insert(spot.page_offset());
         }
         watching || self.stops_armed
