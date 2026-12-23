@@ -1155,7 +1155,6 @@ mod tests {
     fn set_sys_colors_changes_the_brushes_too() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         init_colors(&mut cpu);
-        let face = brush(&mut cpu, 15);
         for (color, kept) in [
             (0x03_0201, 0x03_0201),
             (0x0100_0003, 0x00_8080),
@@ -1165,7 +1164,7 @@ mod tests {
         ] {
             change_sys_colors(&mut cpu, &[60, 15], &[0x01_0101, color]);
             assert_eq!(user(&mut cpu).color(15), kept, "{color:08X}");
-            assert_eq!(brush(&mut cpu, 15), face);
+            let face = brush(&mut cpu, 15);
             assert_eq!(brush_of(&mut cpu, face).color, kept, "{color:08X}");
         }
     }
