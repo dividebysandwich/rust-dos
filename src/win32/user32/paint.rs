@@ -220,8 +220,12 @@ fn restore_bits(cpu: &mut Cpu, hwnd: u32, old: Rect) -> Option<Region> {
     let shown = Region::from_rect(saved.rect)
         .diff(&covered_by_above(state, hwnd, saved.rect))
         .diff(&saved.stale);
-    let bytes = if mode.bpp == 8 { 1 } else { 4 };
+    let bytes = crate::win32::screen::gdi_pixel_bytes(mode.bpp) as usize;
     let row = saved.rect.width() as usize * bytes;
+    // An older save state's 16-bit screen was kept as 32-bit pixels.
+    if saved.data.len() != row * saved.rect.height() as usize {
+        return None;
+    }
     for r in &shown.rects {
         let cols = r.width() as usize;
         let skip = (r.left - saved.rect.left) as usize * bytes;
@@ -3153,7 +3157,7 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
     // The bits that each channel of a pixel of the desktop lacks to 8.
     let lacks: [u32; 3] = if depth == 16 { [3, 2, 3] } else { [0; 3] };
     // An icon that no resource has (CreateIcon) is left with its bitmap,
-    // where the bits that a channel lacks repeat its highest ones.
+    // where the bits that a channel lacks repeat its lowest one.
     let (big, repeated) = match super::resource::original_colors(cpu, ic) {
         Some(original) => (original, [0; 3]),
         None => (Surface::load_all(cpu, Target::Bitmap(ic.color))?, lacks),
@@ -3195,13 +3199,7 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
                 let rgb = c.map(|v| v / 51 * 51);
                 nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16)
             } else {
-                // A 5 or 6-bit channel rounds up, except next to 0.
-                let round = |v: u32, lacks: u32| match (v >> lacks, lacks) {
-                    (0, _) | (_, 0) => v >> lacks << lacks,
-                    (level, _) => ((level + 1) << lacks).min(0xFF),
-                };
-                let [r, g, b] = [0, 1, 2].map(|i| round(c[i], lacks[i]));
-                small.value_of(r | g << 8 | b << 16)
+                small.value_of(c[0] | c[1] << 8 | c[2] << 16)
             };
             small.put(x, y, value);
         }

@@ -486,9 +486,9 @@ fn brush_fill_through(
                         let sum = (p & 0xFF) + ((p >> 8) & 0xFF) + ((p >> 16) & 0xFF);
                         Some((sum >= 384) as u32)
                     } else if let Some(map) = map {
-                        Some(map.blit_color(p, None))
+                        Some(map.blit_color(p & 0xFF_FFFF, None))
                     } else {
-                        Some(c.surface.value_of(p))
+                        Some(c.surface.value_of_marked(p))
                     }
                 })
                 .collect();
@@ -3077,8 +3077,8 @@ impl Blit {
 /// stretched one no more: only blits to the window were measured so.
 pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, blit: Blit) {
     let target = surface.target;
-    // The screen's surface is 32 bits a pixel whatever the mode's depth
-    // is: the bytes moved are the mode's.
+    // The screen's surface is 32 bits a pixel in a mode of 24: the bytes
+    // moved are the mode's.
     // A copy from the window reads the screen's bytes, the model's
     // choice where the bitmap's depth differs (#4712).
     let bpp = match (target, blit.work) {
@@ -3650,13 +3650,9 @@ impl Translate {
         // source of the display's format goes by its masks too: 5:6:5 at 16
         // bits on every card (`surface::ddb_masks`), as the Trio64's driver
         // made its bitmaps, which went into a 1-bit section as 5:6:5 bits
-        // do (gaps-pii350-trio64-w32-16.txt). SetDIBits widens 5:5:5 bits
-        // into them as `convert` does, green's top bit repeated, which the
-        // Trio64's GetPixel in the timing logs bears out; the log's 1150
-        // pixels from those aren't reproduced (1119 differ), most likely
-        // through its rule from 5:6:5 into 1 bit (#4643). The ViRGE's
-        // went as 5:5:5 bits do, and at 24 bits 3 of 127 values went
-        // otherwise than here, so rust-dos departs from it there (#4610).
+        // do (gaps-pii350-trio64-w32-16.txt). The ViRGE's went as 5:5:5
+        // bits do, and at 24 bits 3 of 127 values went otherwise than
+        // here, so rust-dos departs from it there (#4610).
         let rare = (map.is_none() && src.bpp > 8 && !dst.mono && dst.bpp <= 8).then(|| {
             if dst.bpp == 1 {
                 let rule = super::bitmap::MonoRule::of_bits(src.bpp, src.masks);
@@ -3930,10 +3926,11 @@ pub struct KeptTable {
 /// The source DC's background color `color` as a value of `src`, which a
 /// blit to a monochrome bitmap `dst` compares the pixels with: Windows
 /// turns the color into the source's format first, as a pixel drawn in it
-/// would be stored. On a bitmap of 16 bits RGB(255, 252, 255) is white,
-/// and white pixels match it (Chaos Overlords' transparent blits). With a
-/// color table it is the index of the nearest color, and other entries of
-/// the same color don't match. On a palette device it is the entry that
+/// would be stored (fixtures/probe-dib-to-16bit, `bitmap to 1 bit`). On a
+/// 5:6:5 bitmap RGB(255, 252, 255) is 0xFFDF, what the white of 5:5:5
+/// bits becomes there (Chaos Overlords' transparent blits). With a color
+/// table it is the index of the nearest color, and other entries of the
+/// same color don't match. On a palette device it is the entry that
 /// the DC's palette gives the color the program set, both in `through`,
 /// though another entry may show the same color (Hell Cab's masks). A
 /// monochrome source or a color destination doesn't use it.
@@ -3986,7 +3983,7 @@ pub fn convert(src: &Surface, v: u32, dst: &Surface, src_bk: u32, text: u32, bk:
     if src.bpp == dst.bpp && src.bpp <= 8 && src.colors == dst.colors {
         return v;
     }
-    dst.value_of(src.color_of(v))
+    dst.value_from(src, v)
 }
 
 /// SetPixel(hdc, x, y, color): the color it set.
@@ -4005,7 +4002,7 @@ pub fn set_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let color = if c.surface.mono {
         if v != 0 { 0xFFFFFF } else { 0 }
     } else {
-        c.surface.color_of(v)
+        c.surface.color_ref_of(v)
     };
     c.close(cpu);
     Some(color)
@@ -4035,7 +4032,7 @@ pub fn get_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if c.surface.mono {
         if v != 0 { 0xFFFFFF } else { 0 }
     } else {
-        c.surface.color_of(v)
+        c.surface.color_ref_of(v)
     })
 }
 

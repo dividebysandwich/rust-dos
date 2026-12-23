@@ -1060,8 +1060,8 @@ fn put_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
     vga.mark_dirty_full();
 }
 
-// The rows of the picture GDI draws on, which it works on as 32-bit
-// pixels, or as 8-bit ones in a mode of 256 colours.
+// The rows of the picture GDI draws on, which it works on as they are at
+// 8, 16 and 32 bits a pixel, and as 32-bit pixels in a mode of 24.
 
 /// The picture GDI draws on, at the start of video memory: the mode
 /// DirectDraw set while it has the display, as GDI on Windows 95 and 98
@@ -1090,9 +1090,14 @@ pub fn load_desktop(cpu: &mut Cpu, top: u32, rows: u32) -> Vec<u8> {
     load_rows(cpu, &desktop, top, rows)
 }
 
+/// The bytes `load_area` gives a pixel in a mode of `bpp` bits.
+pub fn gdi_pixel_bytes(bpp: u32) -> u32 {
+    if bpp == 24 { 4 } else { bpp / 8 }
+}
+
 /// The rows `top..top + rows` of the picture in `mode` at the start of
-/// video memory, as 32-bit pixels (0x00RRGGBB), `width * 4` bytes a
-/// row, or at 8 bits a pixel as they are, `width` bytes a row.
+/// video memory: a byte a pixel at 8 bits, a word (5-6-5) at 16, else
+/// 32-bit pixels (0x00RRGGBB).
 pub fn load_rows(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32) -> Vec<u8> {
     load_area(cpu, mode, top, rows, 0, mode.width)
 }
@@ -1102,23 +1107,18 @@ pub fn load_rows(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32) -> Vec<u8> {
 pub fn load_area(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32, left: u32, cols: u32) -> Vec<u8> {
     let bytes = mode.bpp / 8;
     let mut raw = vec![0u8; (cols * bytes) as usize];
-    let mut out = Vec::with_capacity(cols as usize * 4 * rows as usize);
+    let size = cols * gdi_pixel_bytes(mode.bpp) * rows;
+    let mut out = Vec::with_capacity(size as usize);
     for y in top..top + rows {
         read(cpu, y * mode.pitch + left * bytes, &mut raw);
         match mode.bpp {
-            32 | 8 => out.extend_from_slice(&raw),
             24 => out.extend(
                 raw.as_chunks::<3>()
                     .0
                     .iter()
                     .flat_map(|&[b, g, r]| [b, g, r, 0]),
             ),
-            _ => out.extend(
-                raw.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .flat_map(|p| from_565(u16::from_le_bytes(*p)).to_le_bytes()),
-            ),
+            _ => out.extend_from_slice(&raw),
         }
     }
     out
@@ -1135,8 +1135,7 @@ pub fn load_area(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32, left: u32, col
 /// nothing else changed: a program that repaints its still window at
 /// its frame rate is at work.
 pub fn store_area(cpu: &mut Cpu, mode: &Mode, top: u32, left: u32, cols: u32, data: &[u8]) {
-    let bytes = if mode.bpp == 8 { 1 } else { 4 };
-    let row_len = (cols * bytes) as usize;
+    let row_len = (cols * gdi_pixel_bytes(mode.bpp)) as usize;
     if row_len == 0 {
         return;
     }
@@ -1145,11 +1144,8 @@ pub fn store_area(cpu: &mut Cpu, mode: &Mode, top: u32, left: u32, cols: u32, da
         let at = (top + i as u32) * mode.pitch + left * mode.bpp / 8;
         let pixels = row.as_chunks::<4>().0.iter();
         let raw: std::borrow::Cow<[u8]> = match mode.bpp {
-            32 | 8 => row.into(),
             24 => pixels.flat_map(|&[b, g, r, _]| [b, g, r]).collect(),
-            _ => pixels
-                .flat_map(|p| to_565(u32::from_le_bytes(*p)).to_le_bytes())
-                .collect(),
+            _ => row.into(),
         };
         there.resize(raw.len(), 0);
         read(cpu, at, &mut there);

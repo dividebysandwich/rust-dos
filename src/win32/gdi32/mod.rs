@@ -27,6 +27,8 @@ mod emf_tests;
 #[cfg(test)]
 mod get_bits_tests;
 #[cfg(test)]
+mod high_color_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod set_bits_tests;
@@ -199,7 +201,8 @@ impl Pen {
 }
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
-/// 0 and 1, which the DC's text and background colors draw.
+/// 0 and 1, which the DC's text and background colors draw. The colors
+/// are `Surface::marked_color`'s.
 #[derive(Clone, Debug, Default)]
 pub struct Pattern {
     pub width: i32,
