@@ -41,8 +41,10 @@ machine of `docs/guest-probes.md`.
 
 ## What rust-dos does
 
-`results-rust-dos-main.txt` is from main at fd6b7484f, and
-`results-rust-dos-branch.txt` from the branch.
+`results-rust-dos-main.txt` is from main at fd6b7484f: with A over it,
+COMCTL32 takes a second place in the chain, and A and COMCTL32 call each
+other. `results-rust-dos-branch.txt` is from the change that this folder
+came with. It is the same as Windows 98 SE's log in every line.
 
 ## Running it
 
