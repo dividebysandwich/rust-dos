@@ -1774,12 +1774,12 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
 
 /// Impossible Creatures' configuration tool, ICConfig.exe: it ends with a
 /// page fault as it opens when local.ini names a renderer that its list
-/// doesn't have. The game writes the name in lower case ("dx8 : hardware
-/// tnl") and the tool compares it with its own spelling ("Dx8 : Hardware
-/// TnL") byte by byte, so it fails after each run of the game that saved
-/// its settings. A name from another graphics card fails too. The tool
-/// then reads the modes of the entry after the list's last one, which is
-/// other memory. Windows 98 SE does the same
+/// doesn't have. When the renderer is changed in the game's options, the
+/// game writes the name in lower case ("dx8 : hardware tnl"), and the tool
+/// compares it with its own spelling ("Dx8 : Hardware TnL") byte by byte.
+/// The name of a renderer that only another graphics card has fails too.
+/// The tool then takes the entry after the list's last one, which is other
+/// memory, and reads its modes. Windows 98 SE does the same
 /// (`fixtures/probe-icconfig-renderer`).
 ///
 /// The fix looks the name up as the tool has read all of local.ini's five
@@ -2263,8 +2263,8 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "icconfig-renderer-name",
         game: "Impossible Creatures 1.1 Patch 3 (GOG), the configuration tool",
-        reason: "after the game has saved its settings, the tool ends with a page fault as it \
-                 opens",
+        reason: "after a change of the renderer in the game's options, the tool ends with a \
+                 page fault as it opens",
         kind: Kind::Win32ProgramAtLoad {
             program: "ICCONFIG.EXE",
             size: 69_632,
