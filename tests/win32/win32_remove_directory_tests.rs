@@ -93,6 +93,7 @@ pub(crate) fn run_program(
     for _ in 0..300 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(&cpu);
             return (cpu, base);
         }
     }

@@ -58,6 +58,10 @@ live dtor destroyed=1
 init origin=0 unchanged=1 work center=0
 cancel callback
 cancel result=2
+sent Cancel: result=2 window=0 message=770e wParam=770f lParam=7710
+  window kept=1 time kept=1 point kept=1,1
+posted Cancel: result=2 window=1 message=111 wParam=2 lParam=1234
+  window kept=0 time kept=0 point kept=0,0
 exit app=1 base=2
 winmain=73
 unbalanced=0
