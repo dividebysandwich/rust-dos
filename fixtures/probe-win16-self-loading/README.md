@@ -182,7 +182,10 @@ Handles, selectors and BP differ from run to run.
 - One that returns 1 (SELFL2) makes LoadLibrary give 1. Its entry point
   doesn't run, and the module stays loaded (`module=267F`). WinExec of a
   program that imports from it gives 1 too: the program goes, and the
-  library stays (`Parent WinExec SELFM2 = 0001`). Once the library is
+  library stays (`Parent WinExec SELFM2 = 0001`). The blocks its loader
+  allocated then belong to a module database, and not to the task that
+  called WinExec (`owner=26A7`, `type=6`). SELFL2's BootApp had loaded
+  its segments before it returned. Once the library is
   loaded, that program starts, and SELFD2 loads.
 - LoadLibrary gives 0 for SELFLF, which is SELFD with its loader's
   segment fixed, and its loader doesn't run.
@@ -213,6 +216,9 @@ differences:
   selector (`ds=015F`).
 - SELFLF loads, although its loader's segment is fixed. No library that
   works on Windows 98 is like it.
+- The blocks of a library that WinExec leaves loaded belong to that
+  library's module. On Windows 98 the module database that has them is
+  another one, whose name the log doesn't have.
 - An import of an ordinal that the library doesn't export (SELFO's) gets
   the stub that logs a call to a missing function, another address than
   Windows 98's.

@@ -1820,9 +1820,9 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
 }
 
 /// The segments of the module at `index` that the task `from` owns,
-/// those its loader allocated as it ran in that task, go to the task
-/// `to`.
-fn give_segments(cpu: &mut Cpu, index: usize, from: u16, to: u16) {
+/// those its loader allocated as it ran in that task, go to `to`, a task
+/// or a module.
+pub(super) fn give_segments(cpu: &mut Cpu, index: usize, from: u16, to: u16) {
     let handles: Vec<u16> = cpu.bus.win32.win16.modules[index]
         .segments
         .iter()

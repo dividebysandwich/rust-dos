@@ -1799,6 +1799,12 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
 /// that imports from it gives the value too, but 8 for 0, and the program
 /// goes. LoadLibrary of a library that does gives 0 for 0. With 0 the
 /// self-loading library goes, and with 1 it stays.
+///
+/// What the probe didn't try is done the same way: LoadLibrary of a
+/// library that imports from one that gives 1 gives 1, values from 2 to
+/// 31 are taken as 1 is, and a segment that BootApp left alone before it
+/// gave 1 stays unloaded. A Win32 program's LoadLibrary16, ThunkConnect32
+/// and CreateProcess weren't tried either: there the library goes on.
 #[allow(clippy::option_option)]
 fn library_failed(
     cpu: &mut Cpu,
@@ -1823,9 +1829,22 @@ fn library_failed(
     } else if then != THEN_EXEC_BOOTED {
         return None;
     }
-    if value != 0 {
+    if value == 0 {
+        // Its loader can have loaded a library that imports from it, which
+        // keeps it: a program that needs it later runs the loader again.
+        if let Some(index) = super::module_index(cpu, module) {
+            cpu.bus.win32.win16.modules[index].unbooted = true;
+            let running = &mut cpu.bus.win32.win16.loaders.running;
+            running.retain(|&m| m != module);
+        }
+    } else {
         if let Some(index) = super::module_index(cpu, module) {
             take_segments(cpu, index);
+            if !by_load && let Some(t) = super::current_task(cpu) {
+                // They outlive the task that called WinExec.
+                let task = cpu.bus.win32.win16.tasks[t].handle;
+                super::task::give_segments(cpu, index, task, module);
+            }
         }
         if asked != module {
             // It stays when the module that imports from it goes.
