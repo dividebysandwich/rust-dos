@@ -102,7 +102,12 @@ blocks, and at 640x480x16.
   levels of a mipmap, and they start 4 or 8 bytes into it. For the
   surface that names system memory alone, and IDirectDraw 1's back
   buffer, the block is as large as the pixels and starts with them. So it
-  is for a render target that isn't DDSCAPS_OFFSCREENPLAIN.
+  is for a render target whose caps name only DDSCAPS_3DDEVICE and system
+  memory.
+- The two back buffers of the primary surface are at the same address, each
+  locked and unlocked before the other. Whether they share the memory or
+  have it only while locked wasn't tried. Those of a flip chain in system
+  memory have an address each.
 - HeapSize gives the block's size for its address. After Release the first
   page of the pixels is still committed, and others are not.
 
@@ -117,6 +122,9 @@ the last can be read. What differs:
 - A block has a range of its own. Its size is always 8 bytes more than the
   pixels, which start 8 bytes into it, also for the surfaces whose blocks
   hold the pixels alone on Windows. No program at hand looks at that.
+- A row can be read after every surface, also after the 320x240 ones and
+  the compressed one that had less on Windows.
+- The primary surface's two back buffers have an address each.
 - After Release the whole range is free, so a read of released pixels
   faults. On Windows some of them can still be read.
 - HeapFree and HeapReAlloc leave the blocks alone. What Windows does then
@@ -124,7 +132,14 @@ the last can be read. What differs:
 - HeapSize gives FFFFFFFFh for an address that no block starts at, and 0
   on Windows.
 - CreateSurface makes no cube map with a Voodoo3. With the ToadForce it
-  does, and all six faces are in blocks of the heap.
+  does. The log of such a run has this for the first face, and the same
+  with other addresses for the other five:
+
+  ```
+  level 0, 64x64, pitch 128, caps 00001808: at 01532008, region 01530000 of 5000h bytes, 2008h into it; writable: 2008h in front, FF8h after
+    in a block of the process heap: 8h into it, 2008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  ```
 
 What wasn't measured: surfaces that go to system memory because video
 memory is full, managed textures, compressed textures asked for without a

@@ -115,10 +115,12 @@ pub const MEM_VIDEO: u32 = 2;
 pub const MEM_CARD: u32 = 3;
 
 /// How much larger than its pixels a surface's block of the process heap
-/// is, and where in it the pixels start: every address and block
-/// measured on Windows 98 SE fits a block of the pixels' size and 8
-/// bytes with the pixels at `(block + 8) & !7`. How Windows works them
-/// out isn't known.
+/// is, and where in it the pixels start. Most blocks measured on Windows
+/// 98 SE fit the pixels' size and 8 bytes, with the pixels at
+/// `(block + 8) & !7`. The smallest levels of a mipmap had larger ones, and
+/// a few kinds blocks of the pixels alone
+/// (fixtures/probe-ddraw-surface-range). How Windows works them out isn't
+/// known.
 const HEAP_EXTRA: u32 = 8;
 
 /// A DDSURFACEDESC or DDSURFACEDESC2, as its fields are.
@@ -722,14 +724,14 @@ fn asks_system(desc: &Desc) -> bool {
 /// A surface's `size` bytes of pixels in a block of the running
 /// process's heap, zeroed: their address, or None when there is no
 /// memory. The `row` bytes after them can be read and written, as after
-/// every texture that fixtures/probe-ddraw-surface-range made on Windows
-/// 98 SE. The block has a range of the heap to itself (`Heap::adopt`),
-/// which is this DirectDraw's own choice: Windows 98 SE has it among the
-/// heap's other blocks. With a range of its own, every page and address of
-/// a surface goes back when it is released, as those of a surface with
-/// pages of its own do, and no page is given back in a range other blocks
-/// use. The bytes after the pixels are the heap's, as after any block, and
-/// so are the two pages in front of them.
+/// every uncompressed texture that fixtures/probe-ddraw-surface-range made
+/// on Windows 98 SE. The block has a range of the heap to itself
+/// (`Heap::adopt`), which is this DirectDraw's own choice: Windows 98 SE
+/// has it among the heap's other blocks. With a range of its own, every
+/// page and address of a surface goes back when it is released, as those
+/// of a surface with pages of its own do, and no page is given back in a
+/// range other blocks use. The bytes after the pixels are the heap's, as
+/// after any block, and so are the two pages in front of them.
 fn alloc_heap(cpu: &mut Cpu, size: u32, row: u32) -> Option<u32> {
     use crate::win32::heap::Heap;
     let len = size.checked_add(HEAP_EXTRA)?;
