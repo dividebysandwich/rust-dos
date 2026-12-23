@@ -71,10 +71,10 @@ the standard machine of `tools/guest_probe.py`:
 
 The same probe on rust-dos's built-in Windows 98 SE, with
 `--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
-the flip queue, and `results-CARD-rust-dos.txt` with it. The Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`)
-queue flips there. No GeForce was probed: the ToadForce does as the
-Voodoo3, the nearest card that was. What the built-in Windows still does
-otherwise:
+the flip queue, and `results-CARD-rust-dos.txt` with it. The Voodoo3
+(`svga_voodoo3`) and the ToadForce (`svga_toadforce`) queue flips there. No
+GeForce was probed: the ToadForce does as the Voodoo3, the nearest card that
+was. What the built-in Windows still does otherwise:
 
 - With the S3 (`svga_s3`), blits, 3D drawing and flips with
   `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
