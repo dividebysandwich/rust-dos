@@ -655,12 +655,13 @@ pub fn with_drives_pregap<'a>(
 ///
 /// Reports send the memory the game ran with, set or not, so a
 /// recommendation always has a `memsize`. Where `base` doesn't set it and
-/// the recommended size is the default for the recommended CPU and display
-/// adapter, it stays unset: the machine gets the same size, and saving
-/// the settings writes no `memsize` line that would stop it following a
-/// later change of the CPU or the adapter. Any other recommended size is
-/// set, below the default too, as the game is known to run with it. The
-/// CPU, which reports always send too, stays unset the same way where
+/// the recommended size is the default for the recommended CPU, display
+/// adapter and `builtin_windows`, it stays unset: the machine gets the
+/// same size, and saving the settings writes no `memsize` line that would
+/// stop it following a later change of any of them. Any other recommended
+/// size is set, below the default too, as the game is known to run with
+/// it: a report from before the built-in Windows had 64 MB keeps its 16.
+/// The CPU, which reports always send too, stays unset the same way where
 /// `base` doesn't set it and the recommended model is the default for the
 /// recommended display adapter (`default_cpu`), and so does the desktop's
 /// size where it is the recommended version's (`DesktopSize::for_version`).
@@ -691,7 +692,8 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
         layered.cpu = None;
     }
     if base.memsize.is_none()
-        && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
+        && layered.memsize
+            == Some(config::default_memsize(layered.cpu_model(), layered.machine, layered.win32))
     {
         layered.memsize = None;
     }
@@ -1788,6 +1790,13 @@ mod tests {
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
         let layered = layer(&unset, &[&cpu, &setting("memsize", "128")], None);
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(128), 128));
+        // With the built-in Windows on, 64 MB is a Pentium's default too,
+        // and the 16 MB of a report from before that is set.
+        let (pentium, windows) = (setting("cpu", "pentium"), setting("builtin_windows", "true"));
+        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "64")], None);
+        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
+        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "16")], None);
+        assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
 
         // The user's own memsize is replaced by the recommendation's, which
         // is then set even where it is the default.

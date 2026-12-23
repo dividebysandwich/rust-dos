@@ -80,7 +80,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "be3b8fab16e0685c13b77192",
+     "hash": "f3cf3390822ca56ae69c7f1d",
      "label": "camp",
      "timeout_ms": 20000
     }
@@ -118,7 +118,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "ff10244fac620dcae9203cf1",
+     "hash": "b83a8d779b726f9d4b9e39b4",
      "label": "offense",
      "timeout_ms": 20000
     }
@@ -140,7 +140,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "590e552ae8bd73ac16a16d26",
+     "hash": "43d5a7a931931dafa308b90e",
      "label": "defense",
      "timeout_ms": 20000
     }
@@ -162,7 +162,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "1b21f1989f9fa94bba857d99",
+     "hash": "d59479acd9dd7e856deee406",
      "label": "presnap",
      "timeout_ms": 20000
     }
@@ -180,7 +180,8 @@
      "type": "mouse",
      "action": "click",
      "x": 320,
-     "y": 200
+     "y": 200,
+     "hold_ms": 120
     }
    ]
   },
