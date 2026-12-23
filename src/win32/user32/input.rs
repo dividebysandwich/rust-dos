@@ -298,6 +298,17 @@ pub struct Caret {
     pub on: bool,
 }
 
+impl Caret {
+    /// There is no caret any more. GetCaretPos goes on giving its place,
+    /// as on Windows 98 SE (fixtures/probe-scrollbar-caret).
+    pub fn go(&mut self) {
+        *self = Self {
+            pos: self.pos,
+            ..Self::default()
+        };
+    }
+}
+
 /// The clipboard.
 #[derive(Clone, Debug, Default)]
 pub struct Clipboard {
@@ -3897,7 +3908,8 @@ pub fn get_double_click_time(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // The caret.
 
-/// Draw or take away the caret: it inverts what is under it.
+/// Draw or take away the caret: it inverts what is under it, a grey one
+/// (CreateCaret with the bitmap 1) every second pixel of it.
 fn toggle_caret(cpu: &mut Cpu) {
     let c = user(cpu).caret.clone();
     if c.hwnd == 0 || !user(cpu).is_visible(c.hwnd) {
@@ -3926,6 +3938,8 @@ fn toggle_caret(cpu: &mut Cpu) {
             gdi32::draw::bit_blt(cpu, &args);
             gdi32::dc::delete_dc(cpu, &[mem]);
         }
+    } else if c.bitmap == 1 {
+        gdi32::draw::grey_device_rect(cpu, hdc, r);
     } else {
         gdi32::draw::invert_device_rect(cpu, hdc, r);
     }
@@ -3977,14 +3991,14 @@ pub fn destroy_caret(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if c.on {
         toggle_caret(cpu);
     }
-    user(cpu).caret = Caret::default();
+    user(cpu).caret.go();
     Some(TRUE)
 }
 
 /// The window `hwnd` goes: its caret goes with it.
 pub fn destroy_caret_of(cpu: &mut Cpu, hwnd: u32) {
     if user(cpu).caret.hwnd == hwnd {
-        user(cpu).caret = Caret::default();
+        user(cpu).caret.go();
     }
 }
 
