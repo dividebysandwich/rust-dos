@@ -116,6 +116,9 @@ static void devmode(const char *what, const BYTE *base, const DEVMODEA *d)
         what, base ? (int)((BYTE *)d - base) : -1, d->dmDeviceName, d->dmSize,
         d->dmDriverExtra, d->dmFields, d->dmOrientation, d->dmPaperSize, d->dmPrintQuality,
         d->dmDitherType);
+#ifdef MORE
+    put("      copies %d", d->dmCopies);
+#endif
 }
 
 static void info2(const char *what, const BYTE *base)
@@ -311,8 +314,18 @@ static void unnamed(HANDLE h, char *name, int printers)
 }
 
 /* The comment and the location after a null one, and the status. */
+static void command(HANDLE h, const char *what, DWORD info, DWORD code)
+{
+    PRINTER_INFO_2A *p = (void *)big;
+    BOOL r = put_info(h, 0, (void *)info, code);
+    DWORD e = GetLastError();
+    get2(h, big);
+    put("%s: %d error %lu, status %08lX", what, r, e, p->Status);
+}
+
 static void rest(HANDLE h, char *name)
 {
+    static char good[1024];
     static const WORD sizes[] = {0, 40, 46, 66, 148};
     PRINTER_INFO_2A *p = (void *)big;
     BOOL r;
@@ -328,20 +341,21 @@ static void rest(HANDLE h, char *name)
     set("level 2, portrait and 3 copies", h, 2, big, 0, name);
     get2(h, big);
     put("  copies %d fields %08lX", p->pDevMode->dmCopies, p->pDevMode->dmFields);
+    /* Each short one while the printer's own is landscape with 3 copies. */
+    memcpy(good, p->pDevMode, p->pDevMode->dmSize + p->pDevMode->dmDriverExtra);
+    ((DEVMODEA *)good)->dmOrientation = 2;
     for (i = 0; i < 5; i++) {
         get2(h, big);
+        p->pDevMode = (void *)good;
+        put("full, landscape, 3 copies: %d", put_info(h, 2, big, 0));
+        state("so", name);
+        get2(h, big);
         p->pDevMode->dmFields = DM_ORIENTATION;
-        p->pDevMode->dmOrientation = 2;
+        p->pDevMode->dmOrientation = 1;
         p->pDevMode->dmSize = sizes[i];
         p->pDevMode->dmDriverExtra = 0;
-        put("dmSize %d, landscape", sizes[i]);
+        put("dmSize %d, portrait", sizes[i]);
         set("level 2", h, 2, big, 0, name);
-        get2(h, big);
-        if (p->pDevMode) {
-            p->pDevMode->dmFields |= DM_ORIENTATION;
-            p->pDevMode->dmOrientation = 1;
-            put("  portrait again %d", put_info(h, 2, big, 0));
-        }
     }
     get2(h, big);
     p->pComment = "A comment";
@@ -364,19 +378,22 @@ static void rest(HANDLE h, char *name)
     get2(h, big);
     put("  status %08lX", p->Status);
     key(name);
-    put("purge %d", put_info(h, 0, 0, PRINTER_CONTROL_PURGE));
-    get2(h, big);
-    put("  status %08lX", p->Status);
-    for (i = 0; i < 3; i++) {
-        static const DWORD status[] = {PRINTER_STATUS_TONER_LOW, 0x12345678, 0};
-        r = put_info(h, 0, (void *)status[i], PRINTER_CONTROL_SET_STATUS);
-        e = GetLastError();
-        get2(h, big);
-        put("set status %08lX: %d error %lu, status %08lX", status[i], r, e, p->Status);
-    }
-    put("resume %d", put_info(h, 0, 0, PRINTER_CONTROL_RESUME));
-    get2(h, big);
-    put("  status %08lX", p->Status);
+    command(h, "purge", 0, PRINTER_CONTROL_PURGE);
+    command(h, "set status 00020000", PRINTER_STATUS_TONER_LOW, PRINTER_CONTROL_SET_STATUS);
+    key(name);
+    command(h, "purge", 0, PRINTER_CONTROL_PURGE);
+    command(h, "set status 12345678", 0x12345678, PRINTER_CONTROL_SET_STATUS);
+    command(h, "set status 0", 0, PRINTER_CONTROL_SET_STATUS);
+    command(h, "set status 00020000", PRINTER_STATUS_TONER_LOW, PRINTER_CONTROL_SET_STATUS);
+    command(h, "resume", 0, PRINTER_CONTROL_RESUME);
+    command(h, "purge, not paused", 0, PRINTER_CONTROL_PURGE);
+    command(h, "set status 00020000", PRINTER_STATUS_TONER_LOW, PRINTER_CONTROL_SET_STATUS);
+    command(h, "purge, not paused", 0, PRINTER_CONTROL_PURGE);
+    command(h, "pause", 0, PRINTER_CONTROL_PAUSE);
+    command(h, "resume", 0, PRINTER_CONTROL_RESUME);
+    command(h, "set status 1, not paused", 1, PRINTER_CONTROL_SET_STATUS);
+    command(h, "set status 0", 0, PRINTER_CONTROL_SET_STATUS);
+    command(h, "resume", 0, PRINTER_CONTROL_RESUME);
 }
 #endif
 

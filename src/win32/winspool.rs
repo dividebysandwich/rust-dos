@@ -441,9 +441,9 @@ fn set_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 1 => old | PRINTER_STATUS_PAUSED,
                 2 => old & !PRINTER_STATUS_PAUSED,
                 3 => old,
-                // The status itself is in `info`'s place. A paused printer
-                // stays paused.
-                4 => info | old & PRINTER_STATUS_PAUSED,
+                // The status itself is in `info`'s place. Only a pause and
+                // a resume change whether the printer is paused.
+                4 => info & !PRINTER_STATUS_PAUSED | old & PRINTER_STATUS_PAUSED,
                 _ => return fail(cpu, ERROR_INVALID_PARAMETER),
             };
             set(cpu, STATUS, REG_DWORD, status.to_le_bytes().to_vec());
@@ -478,7 +478,8 @@ fn set_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
                 let mut bytes = vec![0; size];
                 cpu.bus.guest_read_bytes(devmode, &mut bytes);
-                if public >= print::DEVMODE_LEAST {
+                // One with a dmSize of 0 changes nothing.
+                if public != 0 {
                     set(cpu, print::DEFAULT_DEVMODE, REG_BINARY, bytes);
                 }
             }
@@ -754,7 +755,7 @@ mod tests {
         assert_eq!(cpu.bus.guest_read_16(out + QUALITY) as i16, -2);
 
         // A DEVMODEA that says nothing of the orientation leaves it, and so
-        // does one too short to be one. The printer still can't print
+        // does one with a dmSize of 0. The printer still can't print
         // copies, and says so (DC_FIELDS), but keeps the number. The
         // printer's own orientation counts without its bit in dmFields.
         let fields = print::driver_fields(&cpu);
@@ -781,6 +782,14 @@ mod tests {
         cpu.bus.guest_write_16(mode + 36, 0);
         assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
         assert_eq!(page(&mut cpu), (h, w), "still landscape");
+
+        // One that is too short gives the driver's defaults.
+        cpu.bus.guest_write_16(mode + 36, 66);
+        assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
+        assert_eq!(page(&mut cpu), (w, h), "the defaults");
+        cpu.bus.guest_write_16(mode + 36, 148);
+        assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
+        assert_eq!(page(&mut cpu), (h, w), "landscape again");
 
         // A PRINTER_INFO_2 without a DEVMODEA leaves the printer's.
         cpu.bus.guest_write_32(changed + 28, 0);
@@ -840,6 +849,8 @@ mod tests {
         assert_eq!(printer_status(&mut cpu), 0x2_0001);
         assert_eq!(set(&mut cpu, h, 0, 0, 4), (1, 0), "no status");
         assert_eq!(set(&mut cpu, h, 0, 0, 2), (1, 0), "resume");
+        assert_eq!(printer_status(&mut cpu), 0);
+        assert_eq!(set(&mut cpu, h, 0, 1, 4), (1, 0), "not paused by this");
         assert_eq!(printer_status(&mut cpu), 0);
     }
 

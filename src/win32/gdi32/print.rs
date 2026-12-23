@@ -178,9 +178,10 @@ pub fn registry_key() -> String {
 /// The printer's DEVMODEA there, as Windows 98 names it.
 pub const DEFAULT_DEVMODE: &str = "Default DevMode";
 
-/// The least dmSize of a DEVMODEA that changes the printer's: Windows
-/// 3.1's structure. Windows 98 SE makes nothing of one of 66 bytes and
-/// takes one of 148. The sizes between them weren't probed.
+/// The least dmSize of a DEVMODEA whose settings count. One that is
+/// shorter, but for 0, gives the printer the driver's defaults. On Windows
+/// 98 SE one of 66 bytes does that and one of 148 counts
+/// (fixtures/probe-set-printer). The sizes between them weren't probed.
 pub const DEVMODE_LEAST: usize = 68;
 
 /// The dots an inch the printer's pages have now.
@@ -192,10 +193,9 @@ pub fn dpi(cpu: &Cpu) -> u32 {
 /// it, turned to landscape or portrait if `landscape` says which. It is
 /// the one SetPrinter set last, if any, but on the paper and at the
 /// resolution that `[printer]` has now. Its dmFields never name the copies
-/// and the duplex, which the printer can't do: Windows 98 SE's driver
-/// leaves DM_COPIES out so too, and keeps dmCopies as the program set it. A
-/// quality of the program's, such as DMRES_LOW, stays in it and changes
-/// nothing.
+/// and the duplex, which the printer can't do, though dmCopies stays as the
+/// program set it. A quality of the program's, such as DMRES_LOW, stays in
+/// it and changes nothing.
 pub fn devmode(cpu: &mut Cpu, landscape: Option<bool>) -> Vec<u8> {
     let mut m = settings_devmode(cpu);
     let kept = registry::value_data(
