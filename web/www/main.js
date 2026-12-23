@@ -3656,7 +3656,7 @@ function syncSettings() {
     toast("The settings can't be kept: this browser doesn't let the page store them.", 'warn');
   }
   const games = machine.take_saved_games();
-  if (games !== undefined && !remember(gamesKey(), games)) {
+  if (games !== undefined && !foreign.includes('null') && !remember(gamesKey(), games)) {
     toast("The game profiles can't be kept: this browser doesn't let the page store them.", 'warn');
   }
   keepStates();
