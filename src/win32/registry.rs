@@ -740,9 +740,9 @@ impl Registry {
     /// Two values that an installed system can have are left out.
     /// `Identifier`, the processor's name, comes from System Properties as
     /// it opens, which the built-in Windows doesn't have. `Update Status`
-    /// comes with the second start, or with any start that finds the key,
-    /// and its value goes by the processor (7 on a Pentium II, 1 on a
-    /// 486DX2). There is no `~MHz`.
+    /// comes with the second start, and no probe has shown what decides
+    /// its value: 7 in the Pentium II runs, 1 in the 486DX2 runs. There is
+    /// no `~MHz`.
     ///
     /// Impossible Creatures' ICConfig.exe looks for `~MHz` here. It
     /// doesn't check that the key opened, and without the key it asks
@@ -1944,9 +1944,9 @@ mod tests {
 
     /// The processor's key as `fixtures/probe-hardware-key` found it on
     /// Windows 98 SE after the start that makes it: the vendor alone, and
-    /// no key at all without CPUID. Without the key, Impossible Creatures' ICConfig.exe
-    /// never shows its window (#5062). It opens the key by a path with a
-    /// backslash at its end.
+    /// no key at all without CPUID. Without the key, Impossible Creatures'
+    /// ICConfig.exe never shows its window (#5062). It opens the key by a
+    /// path with a backslash at its end.
     #[test]
     fn windows_98_describes_the_processor() {
         use crate::cpu::CpuModel;
