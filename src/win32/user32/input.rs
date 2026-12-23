@@ -2643,8 +2643,13 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                 }
                 let input = &mut user(cpu).input;
-                if hwnd != 0 && input.foreground == queue {
+                if hwnd != 0 && input.foreground == queue && input.closed_front.contains(&queue) {
                     input.closed_front.retain(|&q| q != queue);
+                    if flags & F_SWITCHED != 0 {
+                        cpu.bus.log_string(&format!(
+                            "[W32] Window {hwnd:08X} comes in front, where its program had one before"
+                        ));
+                    }
                 }
                 if hwnd == previous && flags & F_SWITCHED == 0 {
                     return Next::Done(previous);

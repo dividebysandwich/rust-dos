@@ -7501,6 +7501,7 @@ fn a_program_whose_window_in_front_closed_brings_its_next_one_in_front() {
                 "DestroyWindow",
                 "PeekMessageA",
                 "SetForegroundWindow",
+                "DispatchMessageA",
             ],
         ),
         ("KERNEL32.DLL", &["ExitProcess"]),
@@ -7529,8 +7530,14 @@ fn a_program_whose_window_in_front_closed_brings_its_next_one_in_front() {
         a.set_label(&mut pump)?;
         push_args(a, &[l.at(16) as i32, 0, 0, 0, 1])?;
         a.call(l.import(5))?;
+        // Dispatched, or WM_PAINT would come again and again.
+        let mut done = a.create_label();
         a.test(eax, eax)?;
-        a.jne(pump)?;
+        a.je(done)?;
+        a.push(l.at(16) as i32)?;
+        a.call(l.import(7))?;
+        a.jmp(pump)?;
+        a.set_label(&mut done)?;
         a.push(esi)?;
         a.call(l.import(4))?;
         a.xor(ebx, ebx)?;
@@ -7553,7 +7560,7 @@ fn a_program_whose_window_in_front_closed_brings_its_next_one_in_front() {
             a.or(ebx, eax)?;
         }
         a.push(ebx)?;
-        a.call(l.import(7))?;
+        a.call(l.import(8))?;
         a.int3()
     });
     let imports: &[(&str, &[&str])] = &[
