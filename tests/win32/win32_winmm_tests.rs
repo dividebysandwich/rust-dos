@@ -638,6 +638,9 @@ fn check_calls(a: &mut CodeAssembler, l: &Layout, count: i32, bit: u32) -> Resul
     check_eax(a, count, bit)
 }
 
+/// A WAVEFORMATEX: PCM, mono, 22050 Hz, 16 bits.
+const PCM: [u32; 5] = [0x1_0001, 22050, 44100, 0x10_0002, 0];
+
 /// What a program's function does before it counts its call.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Function {
@@ -666,8 +669,7 @@ fn callbacks_program(function: Function) -> Vec<u8> {
             put(data, at as usize + 4 * i, &w.to_le_bytes());
         }
     };
-    // PCM, mono, 22050 Hz, 16 bits.
-    words(&mut data, FORMAT, &[0x1_0001, 22050, 44100, 0x10_0002, 0]);
+    words(&mut data, FORMAT, &PCM);
     // A note's event in 24 ticks.
     words(&mut data, EVENTS, &[24, 0, 0x40_3C90]);
     words(&mut data, SYSEX, &[0x097F_7EF0, 0xF701]);
@@ -819,6 +821,92 @@ fn calls_return_after_the_function_got_their_messages() {
     }
 }
 
+/// waveOutReset with three blocks, whose function calls waveOutReset
+/// itself at its first WOM_DONE. The exit code has bit 0 if the inner
+/// reset returned after the calls for the other two, and bit 1 if the
+/// outer one returned after the function did.
+fn reset_in_function_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const DONE: u32 = 0x08;
+    const LEFT: u32 = 0x0C;
+    const FORMAT: u32 = 0x10;
+    const HEADERS: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        let mut end = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        // WOM_DONE.
+        a.cmp(dword_ptr(esp + 8), 0x3BD)?;
+        a.jne(end)?;
+        a.inc(dword_ptr(l.at(DONE)))?;
+        a.cmp(dword_ptr(l.at(DONE)), 1)?;
+        a.jne(end)?;
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(5))?;
+        a.mov(eax, dword_ptr(l.at(DONE)))?;
+        a.mov(dword_ptr(l.at(LEFT)), eax)?;
+        a.set_label(&mut end)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(2), &[l.at(HANDLE) as i32, -1, format])?;
+        for i in 0..3 {
+            let header = HEADERS + 32 * i;
+            a.mov(dword_ptr(l.at(header)), l.at(SAMPLES) as i32)?;
+            a.mov(dword_ptr(l.at(header + 4)), 44100)?;
+            for import in [3, 4] {
+                a.push(32)?;
+                a.push(l.at(header) as i32)?;
+                a.push(dword_ptr(l.at(HANDLE)))?;
+                a.call(l.import(import))?;
+            }
+        }
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(5))?;
+        a.mov(eax, dword_ptr(l.at(LEFT)))?;
+        check_eax(a, 3, 0)?;
+        a.mov(eax, dword_ptr(l.at(DONE)))?;
+        check_eax(a, 3, 1)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A reset in the function makes the calls for the other blocks before it
+/// returns, as on Windows 98 SE (fixtures/probe-winmm-callbacks).
+#[test]
+fn a_reset_in_the_function_makes_the_calls_that_are_left() {
+    for core in CORES {
+        let files = [("T.EXE", reset_in_function_program())];
+        let mut cpu = machine("reset_in_function", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 3, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 /// waveOutReset while a timer's function waits for an event that the
 /// caller sets after the reset. The exit code has bit 0 if the function
 /// was still waiting then, bit 1 if the reset gave no error, and bit 2 if
@@ -831,7 +919,7 @@ fn reset_in_timer_program() -> Vec<u8> {
     const HEADER: u32 = 0x40;
     const SAMPLES: u32 = 0x100;
     let mut data = vec![0u8; SAMPLES as usize + 44100];
-    for (i, w) in [0x1_0001u32, 22050, 44100, 0x10_0002, 0].iter().enumerate() {
+    for (i, w) in PCM.iter().enumerate() {
         put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
     }
     let imports: &[(&str, &[&str])] = &[

@@ -252,14 +252,19 @@ pub fn posted(cpu: &mut Cpu, callback: &Callback, opens: bool) -> Option<u32> {
 /// The thread waits for an event that the multimedia thread sets when it
 /// comes to the entry queued here, after the calls before it. It doesn't
 /// wait for a timer's function that waits itself, which has a thread of
-/// its own on Windows and might wait for this one (`call_waits`).
+/// its own on Windows and might wait for this one (`call_waits`). When the
+/// function calls waveOutReset, the calls are made inside that one.
 pub fn finished(cpu: &mut Cpu, callback: &Callback) -> Option<u32> {
     let Callback::Function { pid, .. } = *callback else {
         return Some(MMSYSERR_NOERROR);
     };
     // A fault the call left goes to this thread, which has to go on.
-    if cpu.bus.guest_faulted() || function_thread(cpu, callback).is_none() || !busy(cpu, pid) {
+    if cpu.bus.guest_faulted() || !busy(cpu, pid) {
         return Some(MMSYSERR_NOERROR);
+    }
+    if function_thread(cpu, callback).is_none() {
+        // Called from the function itself: the calls are made here.
+        return task::start(cpu, task::MM_CALLBACK, vec![FINISHED, pid], 0);
     }
     let done = object::objects(cpu).add(
         Kind::Event {
@@ -476,8 +481,20 @@ pub fn mm_thread(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The task of a call the multimedia thread makes: its variables are the
-/// function and its arguments.
-pub fn step(_: &mut Cpu, t: &mut Task, _: u32) -> Next {
+/// function and its arguments. With `FINISHED` and a process, it makes the
+/// device's calls queued for that one (`finished`).
+pub fn step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
+    if t.var(0) == FINISHED {
+        let pid = t.var(1);
+        let queued = &mut state(cpu).queued;
+        let next = queued
+            .iter()
+            .position(|q| q.pid == pid && q.address != FINISHED && !is_timer(q));
+        return match next.map(|i| queued.remove(i)) {
+            Some(q) => Next::call(q.address, &q.args, 0),
+            None => Next::Done(MMSYSERR_NOERROR),
+        };
+    }
     match t.step {
         0 => Next::call(t.var(0), &t.vars[1..], 1),
         _ => Next::Done(0),
