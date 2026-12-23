@@ -67,6 +67,8 @@ pub const MF_POPUP: u32 = 0x0010;
 pub const MF_MENUBARBREAK: u32 = 0x0020;
 pub const MF_MENUBREAK: u32 = 0x0040;
 pub const MF_HILITE: u32 = 0x0080;
+/// In WM_MENUSELECT's flags.
+const MF_MOUSESELECT: u32 = 0x8000;
 pub const MF_END: u32 = 0x0080;
 pub const MF_OWNERDRAW: u32 = 0x0100;
 pub const MF_BYPOSITION: u32 = 0x0400;
@@ -2066,6 +2068,12 @@ const M_SYS: u32 = 0x02;
 const M_END: u32 = 0x04;
 const M_HIDE: u32 = 0x08;
 const M_KEY_START: u32 = 0x10;
+/// A menu bar's first item is still to be selected (`begin`): the one at
+/// the point `x`, `y`, or with M_BY_KEY the one the character `x` names.
+const M_START: u32 = 0x20;
+const M_BY_KEY: u32 = 0x40;
+/// The mouse selects, and WM_MENUSELECT says so (MF_MOUSESELECT).
+const M_MOUSE: u32 = 0x80;
 
 /// Where a menu that opens is: WM_INITMENUPOPUP is to be sent, its
 /// window to be made, to be shown, or it shows.
@@ -2262,19 +2270,9 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(0);
         }
         tr.owner = hwnd;
-        tr.mode = if sys { M_SYS } else { 0 };
+        tr.mode = M_START | M_MOUSE | if sys { M_SYS } else { 0 };
         (tr.x, tr.y) = point_of(lparam);
-        open_top(cpu, &mut tr, top);
-        if !sys {
-            layout_bar_now(cpu, hwnd);
-        }
-        match hit(cpu, &tr, (tr.x, tr.y)) {
-            Some((0, Some(i))) => {
-                select(cpu, &mut tr, 0, i, true, false);
-                show_sub_popup(cpu, &mut tr, 0, false);
-            }
-            _ => end(cpu, &mut tr),
-        }
+        tr.queue(WM_ENTERMENULOOP, 0, 0);
         return start(cpu, tr);
     }
     let ch = lparam & 0xFFFF;
@@ -2303,8 +2301,51 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     tr.owner = hwnd;
-    tr.mode = if sys { M_SYS } else { 0 };
-    open_top(cpu, &mut tr, top);
+    tr.mode = M_START | M_BY_KEY | if sys { M_SYS } else { 0 };
+    tr.x = ch as i32;
+    tr.queue(WM_ENTERMENULOOP, 0, 0);
+    start(cpu, tr)
+}
+
+/// The owner was told that tracking of its menu bar or system menu
+/// starts. The menu it has now opens, and after WM_INITMENU, which must
+/// leave the window that menu, its first item is selected. So an owner
+/// may build its bar anew for WM_ENTERMENULOOP, as Flight Simulator 2000
+/// does, but not later (fixtures/probe-menu-bar-rebuilt).
+fn begin(cpu: &mut Cpu, tr: &mut Track) {
+    let sys = tr.mode & M_SYS != 0;
+    let top = if sys {
+        system_bar(cpu, tr.owner)
+    } else {
+        bar_menu(user(cpu), tr.owner)
+    };
+    let Some(open) = tr.levels.first().map(|l| l.menu) else {
+        if get(user(cpu), top).is_some() {
+            open_top(cpu, tr, top);
+        } else {
+            end(cpu, tr);
+        }
+        return;
+    };
+    tr.mode &= !M_START;
+    if open != top {
+        end(cpu, tr);
+        return;
+    }
+    if !sys {
+        layout_bar_now(cpu, tr.owner);
+    }
+    if tr.mode & M_BY_KEY == 0 {
+        match hit(cpu, tr, (tr.x, tr.y)) {
+            Some((0, Some(i))) => {
+                select(cpu, tr, 0, i, true, false);
+                show_sub_popup(cpu, tr, 0, false);
+            }
+            _ => end(cpu, tr),
+        }
+        return;
+    }
+    let ch = std::mem::take(&mut tr.x) as u32;
     if ch != 0 && ch != b' ' as u32 {
         let found = if sys {
             None
@@ -2314,10 +2355,10 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         match found {
             Some(i) => {
-                select(cpu, &mut tr, 0, i, true, false);
-                let r = exec_focused(cpu, &mut tr, 0);
+                select(cpu, tr, 0, i, true, false);
+                let r = exec_focused(cpu, tr, 0);
                 if r != -2 {
-                    finish(cpu, &mut tr, r);
+                    finish(cpu, tr, r);
                 }
             }
             None => {
@@ -2326,17 +2367,16 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
     } else if sys {
-        select(cpu, &mut tr, 0, 0, true, false);
+        select(cpu, tr, 0, 0, true, false);
         if ch == b' ' as u32 {
-            show_sub_popup(cpu, &mut tr, 0, true);
+            show_sub_popup(cpu, tr, 0, true);
         }
     } else {
-        move_selection(cpu, &mut tr, 0, 1);
+        move_selection(cpu, tr, 0, 1);
     }
-    start(cpu, tr)
 }
 
-/// The top menu of the menu bar or system menu is open.
+/// The top menu of the menu bar or system menu is open: WM_INITMENU.
 fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
     if let Some(m) = get_mut(user(cpu), top) {
         clear_focus(m);
@@ -2347,7 +2387,7 @@ fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
         state: L_SHOWN,
         ..Level::default()
     });
-    tr.enter(top);
+    tr.queue(WM_INITMENU, top, 0);
 }
 
 /// TrackPopupMenu(hmenu, flags, x, y, reserved, hwnd, rect).
@@ -2464,7 +2504,28 @@ fn select(cpu: &mut Cpu, tr: &mut Track, lv: usize, index: u32, send: bool, pare
         redraw_bar_items(cpu, tr.owner, &which);
     }
     if send && let Some((wp, lp)) = note {
-        tr.queue(WM_MENUSELECT, wp, lp);
+        let by = if tr.mode & M_MOUSE != 0 {
+            MF_MOUSESELECT << 16
+        } else {
+            0
+        };
+        tr.queue(WM_MENUSELECT, wp | by, lp);
+    }
+}
+
+/// Close the menus open under the open menu `lv` for a key: the owner is
+/// told of the item that opened them.
+fn close_for_key(cpu: &mut Cpu, tr: &mut Track, lv: usize) {
+    if tr.levels.len() <= lv + 1 {
+        return;
+    }
+    close_above(cpu, tr, lv);
+    let h = tr.levels[lv].menu;
+    if let Some(m) = get(user(cpu), h)
+        && let Some(it) = m.items.get(m.focus as usize)
+    {
+        let wp = make_wp(m.focus, it.kind | it.state | (m.flags & MF_SYSMENU));
+        tr.queue(WM_MENUSELECT, wp, h);
     }
 }
 
@@ -2669,6 +2730,7 @@ fn switch_to(cpu: &mut Cpu, tr: &mut Track, lv: usize, i: u32) {
 }
 
 fn mouse(cpu: &mut Cpu, tr: &mut Track, msg: &Msg) {
+    tr.mode |= M_MOUSE;
     let found = hit(cpu, tr, (msg.x, msg.y));
     let right = tr.flags & TPM_RIGHTBUTTON != 0;
     match msg.message {
@@ -2743,6 +2805,7 @@ fn button_up(cpu: &mut Cpu, tr: &mut Track, found: Option<(usize, Option<u32>)>)
 fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     let cur = tr.current();
     let bar = tr.mode & M_POPUP == 0;
+    tr.mode &= !M_MOUSE;
     match vk {
         VK_MENU | VK_F10 => end(cpu, tr),
         VK_HOME | VK_END => {
@@ -2758,7 +2821,7 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
         }
         VK_LEFT => {
             let prev = cur.saturating_sub(1);
-            close_above(cpu, tr, prev);
+            close_for_key(cpu, tr, prev);
             if prev == 0 && bar {
                 move_selection(cpu, tr, 0, -1);
                 if cur > 0 {
@@ -2771,7 +2834,7 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
                 return None;
             }
             if bar {
-                close_above(cpu, tr, 0);
+                close_for_key(cpu, tr, 0);
                 move_selection(cpu, tr, 0, 1);
                 if cur > 0 {
                     show_sub_popup(cpu, tr, 0, true);
@@ -2780,7 +2843,7 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
         }
         VK_ESCAPE => {
             if cur > 0 {
-                close_above(cpu, tr, cur - 1);
+                close_for_key(cpu, tr, cur - 1);
             } else {
                 end(cpu, tr);
             }
@@ -2961,6 +3024,10 @@ fn reconcile(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Next {
         if !tr.sends.is_empty() {
             let [hwnd, msg, wp, lp] = tr.sends.remove(0);
             return super::window::send(cpu, hwnd, msg, wp, lp, S_RUN);
+        }
+        if tr.mode & (M_START | M_END) == M_START {
+            begin(cpu, tr);
+            continue;
         }
         if tr.key != 0 && tr.mode & M_END == 0 {
             let h = tr.levels[tr.current()].menu;
