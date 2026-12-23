@@ -115,7 +115,8 @@ pub struct Input {
     /// they give the foreground to another process.
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The queues, with their processes, whose thread has ended a message
-    /// box owned by a window of another thread of its process. Their
+    /// box owned by a window of another thread of its process, or parted
+    /// from such a thread's queue that stayed in front (`part_owner`). Their
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
@@ -2234,13 +2235,26 @@ pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
 /// The window `hwnd` goes, or is about to lose or change its owner or
 /// parent: its thread no longer shares that one's input queue on its
 /// account.
+///
+/// If the queue was in front and stays so with the other thread, and the
+/// window isn't a child, this thread's next unowned windows open behind
+/// (`Input::boxed`), as they do after a message box. After a child window
+/// Windows 98 SE opened one in front and one behind
+/// (fixtures/probe-thread-activation).
 pub(super) fn part_owner(state: &mut State, hwnd: u32) {
     let shares = |w: &window::Window| w.flags & window::SHARES_INPUT != 0;
     if !state.window(hwnd).is_some_and(shares) {
         return;
     }
     if let Some((from, to)) = state.owner_pair(hwnd) {
+        let window = state.window(hwnd);
+        let owned = window.is_some_and(|w| !window::is_child_style(w.style));
+        let pid = window.map_or(0, |w| w.pid);
+        let in_front = state.input.group_key(from) == state.input.foreground;
         state.part(from, to);
+        if owned && in_front && state.input.group_key(from) != state.input.foreground {
+            state.opens_behind(pid, from);
+        }
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.flags &= !window::SHARES_INPUT;
@@ -2263,6 +2277,14 @@ pub(super) fn part_window(state: &mut State, gone: &[u32]) {
 }
 
 impl State {
+    /// The next unowned windows of the thread of the queue `queue`, in the
+    /// process `pid`, open behind (`shown_behind`).
+    fn opens_behind(&mut self, pid: u32, queue: u32) {
+        if !self.input.boxed.contains(&(pid, queue)) {
+            self.input.boxed.push((pid, queue));
+        }
+    }
+
     /// The threads of `hwnd` and of its owner or parent, in one process, by
     /// their own queues. None for a window without one.
     fn owner_pair(&self, hwnd: u32) -> Option<(u32, u32)> {
@@ -2319,12 +2341,12 @@ impl State {
     /// Where queues with an active window each are joined, the newest
     /// thread's stays active, with its focus, whichever thread attached and
     /// whichever window was in front or activated last. If one of them was
-    /// in front, the one that stays is now. A queue that has yet to hear
-    /// that it isn't in front any more (`EV_DEACTIVATE`) comes after the
-    /// others, which wasn't probed. Another one's active window
+    /// in front, the one that stays is now. Another one's active window
     /// hears that it isn't active any more when its thread next looks for
     /// messages (`EV_LEFT`). All that is as on Windows 98 SE
-    /// (fixtures/probe-thread-activation, `joins.c`). Where a queue is split, each part
+    /// (fixtures/probe-thread-activation, `joins.c`). A queue that has yet
+    /// to hear that it isn't in front any more (`EV_DEACTIVATE`) comes after
+    /// the others here, which no probe tried. Where a queue is split, each part
     /// keeps the active window and the focus that are its own threads', and
     /// the foreground goes with the active window.
     fn retie(&mut self, change: impl FnOnce(&mut Vec<(u32, u32, u32)>)) {
@@ -2404,8 +2426,9 @@ impl State {
             let to = of_window(self, active).or(after(front));
             self.input.foreground = to.unwrap_or(front);
         }
-        // A queue may have another key now.
-        if (self.input.recentred).is_some_and(|r| old_keys.contains(&r.queue)) {
+        if let Some(r) = self.input.recentred
+            && threads.iter().any(|t| t.1 == r.queue && t.2 != r.queue)
+        {
             self.input.recentred = None;
         }
         let queues = &mut self.input.queues;
@@ -2612,9 +2635,7 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
     if pid == 0 || their_pid != pid || state.own_queue(their_pid, their_tid) == queue {
         return;
     }
-    if !state.input.boxed.contains(&(pid, queue)) {
-        state.input.boxed.push((pid, queue));
-    }
+    state.opens_behind(pid, queue);
 }
 
 /// Whether showing `hwnd`, an unowned top-level window of the running
@@ -2622,10 +2643,12 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
 /// On Windows 98 SE a second thread of the program in front shows its
 /// unowned windows so, whether they are made visible or shown with
 /// ShowWindow, once it has ended a message box owned by a window of
-/// another thread of its process (`message_box_ended`). Before that,
-/// they come in front (fixtures/probe-thread-msgbox). Here a newly
-/// started program's windows come in front all the same; no probe ran a
-/// box in a child process (#4539).
+/// another thread of its process (`message_box_ended`), or an owned window
+/// that joined it to such a thread went (`part_owner`). Before that, they
+/// come in front in one probe (fixtures/probe-thread-msgbox) and open behind
+/// in most cases of another (fixtures/probe-thread-activation, `joins.c`).
+/// Here they come in front. A newly started program's windows come in
+/// front all the same; no probe ran a box in a child process (#4539).
 /// So, as on main, does any window while the foreground queue has no
 /// active window and none on its way, which `may_take_foreground` lets
 /// any thread take; the probe didn't try that case.
@@ -5876,8 +5899,8 @@ mod tests {
 
     /// A thread whose window is active and in the foreground is attached to
     /// one that hasn't taken its deactivation yet: the other's window hears
-    /// of it all the same (fixtures/probe-thread-activation,
-    /// "AttachThreadInput"). An activation that is still to come for one of
+    /// of it all the same. (No probe has the threads joined that early.) An
+    /// activation that is still to come for one of
     /// the threads stays in the shared queue.
     #[test]
     fn a_join_keeps_what_the_threads_have_to_hear() {
@@ -5900,7 +5923,8 @@ mod tests {
     }
 
     /// Two threads with an active window each are joined, by AttachThreadInput
-    /// in either direction or by a window that gets an owner or a parent: the
+    /// in either direction or by a window that gets an owner, or whose child
+    /// goes to the other's window with SetParent: the
     /// newer thread's window is active in the joined queue, and in front in
     /// place of the older one's, which hears of it. It stays in front when
     /// the threads part (fixtures/probe-thread-activation, `joins.c`).
@@ -5917,13 +5941,37 @@ mod tests {
             let owner = if on { old } else { 0 };
             window::set_window_long(cpu, &[new, window::GWL_HWNDPARENT as u32, owner]);
         };
+        let parent: Step = |cpu, old, new, on| {
+            let state = user(cpu);
+            let child = state.window(new).unwrap().children[0];
+            let vars = vec![0, child, if on { old } else { new }, 0, 0];
+            let mut t = Task {
+                kind: 0,
+                step: 1,
+                scratch: 0,
+                vars,
+                resume: (0, 0),
+            };
+            window::set_parent_step(cpu, &mut t, 0);
+        };
         for (name, step) in [
+            ("child", parent),
             ("attach", attach),
             ("attach to the older thread", attach_to_old),
             ("owner", owner),
         ] {
             let mut cpu = Cpu::new(std::path::PathBuf::from("."));
             let (old, new) = two_threads_with_windows(&mut cpu);
+            let state = user(&mut cpu);
+            let child = window::Window {
+                pid: 1,
+                tid: 11,
+                parent: new,
+                style: WS_CHILD,
+                ..Default::default()
+            };
+            let child = state.new_window(child).expect("a window");
+            state.window_mut(new).unwrap().children.push(child);
             step(&mut cpu, old, new, true);
             let state = user(&mut cpu);
             assert_eq!(state.queue_key(1, 10), state.queue_key(1, 11), "{name}");
@@ -5935,6 +5983,32 @@ mod tests {
             let state = user(&mut cpu);
             assert_eq!(state.foreground_window(), new, "{name}");
             assert_eq!(state.activation(10).active, 0, "{name}");
+        }
+    }
+
+    /// A thread's window that another thread's owns goes: if the owner is in
+    /// front and stays so, the thread's next unowned windows open behind.
+    /// If the window that goes was in front, they don't
+    /// (fixtures/probe-thread-activation, `joins.c` and `tied.c`).
+    #[test]
+    fn a_thread_that_parts_behind_opens_its_windows_behind() {
+        for owned_in_front in [false, true] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let (main, owned) = two_threads_with_windows(&mut cpu);
+            let state = user(&mut cpu);
+            state.window_mut(owned).unwrap().owner = main;
+            if !owned_in_front {
+                state.activation_mut(11).active = 0;
+            }
+            join_owner(&mut cpu, owned);
+            let state = user(&mut cpu);
+            assert_eq!(state.queue_key(1, 11), state.queue_key(1, 10));
+            let front = if owned_in_front { owned } else { main };
+            assert_eq!(state.foreground_window(), front);
+            part_owner(state, owned);
+            assert_eq!(state.queue_key(1, 11), 11);
+            assert_eq!(state.foreground_window(), front);
+            assert_eq!(state.input.boxed.contains(&(1, 11)), !owned_in_front);
         }
     }
 

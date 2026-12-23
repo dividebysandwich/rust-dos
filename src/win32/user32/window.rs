@@ -3653,7 +3653,7 @@ pub fn set_parent(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+pub(super) fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     let (hwnd, parent, old, visible) = (t.var(1), t.var(2), t.var(3), t.var(4) != 0);
     match t.step {
         0 if visible => Next::call(address_of(cpu, "ShowWindow"), &[hwnd, SW_HIDE], 1),

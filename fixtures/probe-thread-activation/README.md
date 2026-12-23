@@ -84,20 +84,28 @@ focus. Build it like `activation.c`. It writes `C:\PRB\JOINS.TXT`, and
   the owner's thread while that sleeps.
 - When the owner is destroyed, the other thread's window stays, active and
   in front, and the threads stay joined.
-- A new thread's unowned window opened behind `own`, active in its own
-  queue, in the cases where the thread had been joined and in the ones where
-  it hadn't. It came in front if the thread had had a window in front, or if
-  another thread was started after `own` was put in front. The probe doesn't
-  say what decides that.
+- When the thread whose window is in front ends, `own` isn't activated.
+- A thread's unowned window opened behind `own`, active in its own queue,
+  after the thread had been joined, had shown a dialog, or had done neither. It came in front if another thread was started after
+  `own` was put in front, or if the thread had closed a window that was in
+  front. The probe doesn't say what decides that. An owned window of a
+  thread that AttachThreadInput parted opened behind too.
 
 What rust-dos does differently:
 
-- It joins the threads of one process alone. The probes have no windows of
-  two processes.
-- A new thread's unowned window comes in front, unless the thread has shown
-  a message box that another thread's window owns
-  (`fixtures/probe-thread-msgbox`).
+- A window joins the threads of one process alone. The probes have no
+  windows of two processes. AttachThreadInput joins threads of two processes
+  by the same rules as those of one.
+- A thread's unowned window comes in front, unless the thread has shown a
+  message box that another thread's window owns
+  (`fixtures/probe-thread-msgbox`), or parted from a queue that stayed in
+  front as an owned window went. An owned window always comes in front.
 - The threads part when the owner is destroyed.
+- When the thread whose window is in front ends, another window of the
+  program is activated.
+- Of two joined threads, one that has yet to hear that its window isn't in
+  front any more doesn't keep it active, even if it is the newest. No probe
+  tried that.
 - InSendMessage says no in the messages for the window that isn't active any
   more after a join, and SetFocus of another thread's window that isn't
   active moves the focus once.
