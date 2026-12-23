@@ -6940,17 +6940,16 @@ fn owner_handles() -> Vec<u8> {
             a.push(0)?;
             a.call(l.import(0))
         };
-        let mut timer = a.create_label();
+        // The call pushes the address of the timer's function: edi.
         let mut start = a.create_label();
-        a.jmp(start)?;
-        // The timer's function.
-        a.set_label(&mut timer)?;
+        a.call(start)?;
         a.push(7)?;
         a.call(l.import(4))?;
         a.push(eax)?;
         a.call(l.import(5))?;
         a.ret_1(16)?;
         a.set_label(&mut start)?;
+        a.pop(edi)?;
         a.xor(ebx, ebx)?;
         // The first window: esi.
         a.mov(eax, 0x1234_0000)?;
@@ -6984,8 +6983,7 @@ fn owner_handles() -> Vec<u8> {
         a.jnz(next)?;
         a.or(ebx, 4)?;
         a.set_label(&mut next)?;
-        a.lea(eax, ptr(timer))?;
-        a.push(eax)?;
+        a.push(edi)?;
         a.push(50)?;
         a.push(0)?;
         a.push(0)?;

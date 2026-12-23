@@ -1606,7 +1606,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW;
         super::paint::moved(cpu, hwnd, old, &old_shown, true, false, flags);
     }
-    super::input::part_owner(cpu, hwnd);
+    super::input::part_window(user(cpu), &[hwnd]);
     let state = user(cpu);
     for &child in &w.children {
         if let Some(c) = state.window_mut(child) {
@@ -1735,7 +1735,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // one of another queue. A child window's thread shares
                 // the queue until the window is gone.
                 if t.var(D_CHILD) == 0 {
-                    super::input::part_owner(cpu, hwnd);
+                    super::input::part_owner(user(cpu), hwnd);
                 }
                 let state = user(cpu);
                 let Some(w) = state.window(hwnd) else {
@@ -1780,10 +1780,10 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             return Next::call(address_of(cpu, "DestroyWindow"), &[h], 5);
                         }
                         Some((h, _)) => {
+                            super::input::part_owner(state, h);
                             if let Some(w) = state.window_mut(h) {
                                 w.owner = 0;
                             }
-                            super::input::part_owner(cpu, h);
                             continue;
                         }
                         None => {}
@@ -3659,6 +3659,7 @@ fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
         0 if visible => Next::call(address_of(cpu, "ShowWindow"), &[hwnd, SW_HIDE], 1),
         0 | 1 => {
             let state = user(cpu);
+            super::input::part_owner(state, hwnd);
             unlink(state, hwnd);
             if let Some(w) = state.window_mut(hwnd) {
                 w.parent = parent;
@@ -3854,6 +3855,8 @@ pub fn set_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if w.parent != DESKTOP && w.parent != 0 {
                 return set_parent(cpu, &[hwnd, value]);
             }
+            super::input::part_owner(user(cpu), hwnd);
+            let w = user(cpu).window_mut(hwnd).unwrap();
             std::mem::replace(&mut w.owner, value)
         }
         GWL_ID => {

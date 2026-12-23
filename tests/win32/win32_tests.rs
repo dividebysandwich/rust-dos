@@ -4262,6 +4262,13 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
         a.push(200)?;
         a.call(f("Sleep"))?;
         check(a, "GetForegroundWindow", Some(next), 0x04)?;
+        if hidden.is_some() {
+            // The hidden popup goes, and with it the input queue that the
+            // threads shared: the main thread would wait below for this
+            // one, which looks for no messages.
+            a.push(dword_ptr(l.at(OWNER)))?;
+            a.call(f("DestroyWindow"))?;
+        }
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;

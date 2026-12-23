@@ -39,4 +39,5 @@ What it shows:
 - When the first thread answers its WM_ACTIVATE with
   SetForegroundWindow, that gives 0. The log doesn't say why.
 
-The probe has both windows in one process.
+The probe has both windows in one process. rust-dos joins the threads in
+that case alone, and not for windows of two processes.

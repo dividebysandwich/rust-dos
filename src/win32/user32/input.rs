@@ -176,9 +176,11 @@ pub struct Input {
     /// from old states keep their sign until ShowCursor steps them in
     /// 16 bits.
     cursor_counts: Since<WIDE_CURSOR_COUNTS_SAVED, BTreeMap<u32, i32>>,
-    /// The threads AttachThreadInput joined to another's input queue:
-    /// the thread, the queue it shares and how many attaches no detach
-    /// has undone yet.
+    /// The pairs of threads that share an input queue, by AttachThreadInput
+    /// or a window (`join_owner`): the thread, the one it was attached to,
+    /// each by the queue of its own (`State::own_queue`), and how many
+    /// attaches nothing has undone yet. All threads that such pairs connect
+    /// share one queue (`group_key`).
     pub attached: Since<ATTACHED_SAVED, Vec<(u32, u32, u32)>>,
     /// SetCursorPos's last call made while the calling queue hid the
     /// cursor, if the last call was such a one (`Recentring`). Only the
@@ -240,9 +242,9 @@ impl Input {
         if self.win16 == pid {
             self.forget_cursor_count(WIN16_QUEUE);
             self.queues.retain(|a| a.queue != WIN16_QUEUE);
-            // The threads AttachThreadInput joined to it get their own
-            // queues back.
-            self.attached.retain(|a| a.1 != WIN16_QUEUE);
+            // The threads joined to it get their own queues back.
+            self.attached
+                .retain(|a| a.0 != WIN16_QUEUE && a.1 != WIN16_QUEUE);
             if self.foreground == WIN16_QUEUE {
                 self.foreground = 0;
             }
@@ -1561,6 +1563,7 @@ const K_ACTIVATE: u32 = 1;
 const K_CAPTURE: u32 = 2;
 const K_SWITCH: u32 = 3;
 const K_DEACTIVATE: u32 = 4;
+const K_LEFT: u32 = 5;
 
 /// An activation's flags: it brings the queue to the foreground; the
 /// foreground came to the queue from another one, which WM_ACTIVATEAPP
@@ -1595,6 +1598,10 @@ const EV_TASKBAR_RESTORE: u32 = 6;
 /// (`EV_LATE_RETURN`, as `EV_RETURN`).
 const EV_LATE_DEACTIVATE: u32 = 7;
 const EV_LATE_RETURN: u32 = 8;
+/// The thread's window was active in a queue that was joined with another,
+/// which has another active window (`State::retie`): it hears that it isn't
+/// any more. The event has the focus in the place of the other thread.
+const EV_LEFT: u32 = 9;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -1608,13 +1615,40 @@ pub struct Activation {
 }
 
 impl Input {
-    /// The queue AttachThreadInput gave the thread `tid` to share, if
-    /// it has one.
-    fn joined(&self, tid: u32) -> Option<u32> {
-        self.attached
-            .iter()
-            .find(|&&(from, _, _)| from == tid)
-            .map(|&(_, queue, _)| queue)
+    /// The threads that share a queue with the one of the queue `own`, each
+    /// by its own queue.
+    fn group(&self, own: u32) -> Vec<u32> {
+        let mut group = vec![own];
+        let mut at = 0;
+        while at < group.len() {
+            let n = group[at];
+            for &(from, to, _) in self.attached.iter() {
+                for (a, b) in [(from, to), (to, from)] {
+                    if a == n && !group.contains(&b) {
+                        group.push(b);
+                    }
+                }
+            }
+            at += 1;
+        }
+        group
+    }
+
+    /// The queue that the thread of the queue `own` uses: the Win16 tasks'
+    /// if one of them shares it, or else that of a thread others are
+    /// attached to and which isn't attached to one itself.
+    fn group_key(&self, own: u32) -> u32 {
+        let tied = |&(from, to, _): &(u32, u32, u32)| from == own || to == own;
+        if !self.attached.iter().any(tied) {
+            return own;
+        }
+        let group = self.group(own);
+        if group.contains(&WIN16_QUEUE) {
+            return WIN16_QUEUE;
+        }
+        let attaches = |n: u32| self.attached.iter().any(|t| t.0 == n);
+        let last = group.iter().copied().filter(|&n| !attaches(n)).min();
+        last.or(group.iter().copied().min()).unwrap_or(own)
     }
 
     /// The active window and the focus of the queue `queue`.
@@ -1629,13 +1663,19 @@ impl Input {
 
 impl State {
     /// The input queue of the thread `tid` of the process `pid`: the
-    /// thread's own, or for a task of the Win16 process the one they
-    /// share.
+    /// thread's own, the one it shares with others, or for a task of the
+    /// Win16 process the one they share.
     pub fn queue_key(&self, pid: u32, tid: u32) -> u32 {
+        self.input.group_key(self.own_queue(pid, tid))
+    }
+
+    /// The queue that the thread `tid` of the process `pid` has when it is
+    /// attached to no other.
+    fn own_queue(&self, pid: u32, tid: u32) -> u32 {
         if pid != 0 && pid == self.input.win16 {
             WIN16_QUEUE
         } else {
-            self.input.joined(tid).unwrap_or(tid)
+            tid
         }
     }
 
@@ -2005,7 +2045,7 @@ fn taskbar_restore(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
 /// done: its thread does it now, or it has gone stale.
 fn cancel_activation(state: &mut State, queue: u32) {
     for q in &mut state.queues {
-        if q.activation[0] != 0 && q.activation[3] == queue {
+        if !matches!(q.activation[0], 0 | EV_LEFT) && q.activation[3] == queue {
             q.activation = [0; 4];
         }
     }
@@ -2045,6 +2085,11 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
             state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
             let args = [hwnd, F_SWITCHED, other];
             Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_LEFT if state.activation(queue).active != hwnd => {
+            // DeactivateQueue takes it from there.
+            state.queue_mut(tid).activation = [EV_LEFT, hwnd, other, queue];
+            Some(Next::call(address_of(cpu, "DeactivateQueue"), &[0], step))
         }
         EV_DEACTIVATE if !foreground => Some(Next::call(
             address_of(cpu, "DeactivateQueue"),
@@ -2139,141 +2184,212 @@ pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let state = user(cpu);
-    if attach != 0 {
-        state.join_queue((from_pid, from), (to_pid, to));
-        return Some(1);
+    let from = state.own_queue(from_pid, from);
+    let to = state.own_queue(to_pid, to);
+    if attach == 0 {
+        return Some(state.part(from, to) as u32);
     }
-    let queue = state.queue_key(to_pid, to);
-    let shares = |e: &(u32, u32, u32)| e.0 == from && e.1 == queue;
-    if !state.input.attached.iter().any(shares) {
-        return Some(0);
-    }
-    state.part_queue(from_pid, from);
+    state.join(from, to);
+    crate::win32::thread::wake(cpu);
     Some(1)
 }
 
 /// The new window `hwnd` has an owner or a parent of another thread: its
-/// thread shares that thread's input queue until the window goes
-/// (`part_owner`), as if AttachThreadInput had joined them. Windows 98 SE
-/// does so for a window that CreateWindowEx makes, and not for one that
-/// SetParent moves (fixtures/probe-thread-activation). Not for 16-bit
-/// tasks, which share a queue already, or for a client's task (flat.rs),
-/// which takes no messages between its calls.
+/// thread shares that thread's input queue until the window goes or loses
+/// the owner (`part_owner`), as if AttachThreadInput had joined them.
+/// Windows 98 SE does so for a window that CreateWindowEx makes, and not
+/// for one that SetParent moves (fixtures/probe-thread-activation). Not for
+/// windows of two processes, which weren't probed, for 16-bit tasks, which
+/// share a queue already, or for a client's task (flat.rs), which takes no
+/// messages between its calls.
 pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
-    let state = user(cpu);
-    let Some(w) = state.window(hwnd) else {
-        return;
-    };
-    let from = (w.pid, w.tid);
-    let of = if w.owner != 0 { w.owner } else { w.parent };
-    let Some(to) = state.window(of).map(|w| (w.pid, w.tid)) else {
-        return;
-    };
     let win32 = &cpu.bus.win32;
-    let own_queue = |(pid, tid): (u32, u32)| {
-        pid != win32.user.input.win16
-            && !crate::win16::flat::is_client(win32, tid)
-            && crate::win32::thread::find(win32, tid).is_some()
+    let takes_messages = |tid: u32| !crate::win16::flat::is_client(win32, tid);
+    let Some((from, to)) = win32.user.owner_pair(hwnd) else {
+        return;
     };
-    if of == DESKTOP || from.1 == to.1 || !own_queue(from) || !own_queue(to) {
+    if from == to || !takes_messages(from) || !takes_messages(to) {
         return;
     }
     let state = user(cpu);
-    state.join_queue(from, to);
+    state.join(from, to);
     if let Some(w) = state.window_mut(hwnd) {
         w.flags |= window::SHARES_INPUT;
     }
+    crate::win32::thread::wake(cpu);
 }
 
-/// The window `hwnd` goes or loses its owner: its thread no longer shares
-/// the owner's input queue on its account.
-pub(super) fn part_owner(cpu: &mut Cpu, hwnd: u32) {
-    let state = user(cpu);
-    let Some(w) = state.window_mut(hwnd) else {
+/// The window `hwnd` goes, or is about to lose or change its owner or
+/// parent: its thread no longer shares that one's input queue on its
+/// account.
+pub(super) fn part_owner(state: &mut State, hwnd: u32) {
+    let shares = |w: &window::Window| w.flags & window::SHARES_INPUT != 0;
+    if !state.window(hwnd).is_some_and(shares) {
         return;
-    };
-    if w.flags & window::SHARES_INPUT != 0 {
+    }
+    if let Some((from, to)) = state.owner_pair(hwnd) {
+        state.part(from, to);
+    }
+    if let Some(w) = state.window_mut(hwnd) {
         w.flags &= !window::SHARES_INPUT;
-        let (pid, tid) = (w.pid, w.tid);
-        state.part_queue(pid, tid);
+    }
+}
+
+/// The windows `gone` go: they, those they own and their children share no
+/// queue on their account any more.
+pub(super) fn part_window(state: &mut State, gone: &[u32]) {
+    if state.input.attached.is_empty() {
+        return;
+    }
+    for i in 1..state.windows.len() {
+        let hwnd = super::handle(i);
+        let goes = |w: &window::Window| [hwnd, w.owner, w.parent].iter().any(|h| gone.contains(h));
+        if state.window(hwnd).is_some_and(goes) {
+            part_owner(state, hwnd);
+        }
     }
 }
 
 impl State {
-    /// The thread `from` shares the input queue of the thread `to`, each
-    /// given with its process. Joins count.
-    fn join_queue(&mut self, (from_pid, from): (u32, u32), (to_pid, to): (u32, u32)) {
-        let queue = self.queue_key(to_pid, to);
-        let entry = self.input.attached.iter().position(|e| e.0 == from);
-        if let Some(i) = entry {
-            if self.input.attached[i].1 == queue {
-                self.input.attached[i].2 += 1;
-                return;
-            }
-            // Attached to another queue before: it leaves that one.
-            let (_, before, _) = self.input.attached.remove(i);
-            let own = self.queue_key(from_pid, from);
-            self.leave_queue(from, own, before);
-        }
-        let own = self.queue_key(from_pid, from);
-        if self.input.foreground == own && own != queue {
-            let mine = self.activation(own);
-            if mine.active != 0 {
-                let shared = self.activation_mut(queue);
-                shared.active = mine.active;
-                shared.focus = mine.focus;
-            }
-            self.input.foreground = queue;
-        }
-        self.input.attached.push((from, queue, 1));
+    /// The threads of `hwnd` and of its owner or parent, in one process, by
+    /// their own queues. None for a window without one.
+    fn owner_pair(&self, hwnd: u32) -> Option<(u32, u32)> {
+        let w = self.window(hwnd)?;
+        let of = if w.owner != 0 { w.owner } else { w.parent };
+        let to = self
+            .window(of)
+            .filter(|to| of != DESKTOP && to.pid == w.pid)?;
+        let from = self.own_queue(w.pid, w.tid);
+        Some((from, self.own_queue(to.pid, to.tid)))
     }
 
-    /// Undoes one join of the thread `from`. After the last it has a
-    /// queue of its own again.
-    fn part_queue(&mut self, from_pid: u32, from: u32) {
-        let Some(i) = self.input.attached.iter().position(|e| e.0 == from) else {
-            return;
-        };
-        let (_, queue, count) = &mut self.input.attached[i];
-        *count -= 1;
-        if *count > 0 {
-            return;
-        }
-        let queue = *queue;
-        self.input.attached.remove(i);
-        let own = self.queue_key(from_pid, from);
-        self.leave_queue(from, own, queue);
+    /// The thread of the queue `from` shares the queue of the thread of the
+    /// queue `to`. Joins count.
+    fn join(&mut self, from: u32, to: u32) {
+        self.retie(
+            |ties| match ties.iter_mut().find(|t| (t.0, t.1) == (from, to)) {
+                Some(t) => t.2 += 1,
+                None => ties.push((from, to, 1)),
+            },
+        );
     }
 
-    /// The thread `tid`, whose own queue is `own`, no longer shares the
-    /// queue `queue` (AttachThreadInput's detach, or the end of the
-    /// thread it shared it with): the shared queue's active window and
-    /// focus that are the thread's own windows go with it to its own
-    /// queue, and the foreground too when it was on the shared queue.
-    pub(super) fn leave_queue(&mut self, tid: u32, own: u32, queue: u32) {
-        if own == queue {
-            return;
-        }
-        let shared = self.activation(queue);
-        let mine = |hwnd: u32| self.window(hwnd).is_some_and(|w| w.tid == tid);
-        let active = if mine(shared.active) {
-            shared.active
-        } else {
-            0
+    /// Undoes one `join` of `from` and `to`; whether there was one.
+    fn part(&mut self, from: u32, to: u32) -> bool {
+        let Some(i) = (self.input.attached.iter()).position(|t| (t.0, t.1) == (from, to)) else {
+            return false;
         };
-        let focus = if mine(shared.focus) { shared.focus } else { 0 };
-        let theirs = self.activation_mut(queue);
-        if active != 0 {
-            theirs.active = 0;
+        self.retie(|ties| {
+            ties[i].2 -= 1;
+            if ties[i].2 == 0 {
+                ties.remove(i);
+            }
+        });
+        true
+    }
+
+    /// Whether a window of the thread `tid` has to hear that it isn't
+    /// active any more, since its queue was joined with another (`retie`).
+    pub(super) fn has_left(&self, tid: u32) -> bool {
+        let q = self.queues.iter().find(|q| q.tid == tid);
+        q.is_some_and(|q| q.activation[0] == EV_LEFT)
+    }
+
+    /// The thread `tid` ended, and with it what joined it to others.
+    pub(super) fn part_from_all(&mut self, tid: u32) {
+        self.retie(|ties| ties.retain(|t| t.0 != tid && t.1 != tid));
+    }
+
+    /// Change which threads share a queue (`Input::attached`), and take the
+    /// active windows, the focus and the foreground along to the queues the
+    /// threads have then.
+    ///
+    /// Where queues are joined, the one in the foreground keeps its active
+    /// window and focus, or else the one that gives the joined queue its
+    /// name. The attach alone doesn't change the foreground window. Another
+    /// one's active window hears that it isn't active any more when its
+    /// thread next looks for messages (`EV_LEFT`), as on Windows 98 SE
+    /// (fixtures/probe-thread-activation). Where a queue is split, each part
+    /// keeps the active window and the focus that are its own threads', and
+    /// the foreground goes with the active window.
+    fn retie(&mut self, change: impl FnOnce(&mut Vec<(u32, u32, u32)>)) {
+        // Each thread concerned, with its queue before and after.
+        let mut threads: Vec<(u32, u32, u32)> = Vec::new();
+        let ends = |ties: &[(u32, u32, u32)]| -> Vec<u32> {
+            ties.iter().flat_map(|&(from, to, _)| [from, to]).collect()
+        };
+        for own in ends(&self.input.attached) {
+            if !threads.iter().any(|t| t.0 == own) {
+                threads.push((own, self.input.group_key(own), 0));
+            }
         }
-        if focus != 0 {
-            theirs.focus = 0;
+        change(&mut self.input.attached);
+        for own in ends(&self.input.attached) {
+            if !threads.iter().any(|t| t.0 == own) {
+                threads.push((own, own, 0));
+            }
         }
-        let mine = self.activation_mut(own);
-        mine.active = active;
-        mine.focus = focus;
-        if self.input.foreground == queue && active != 0 {
-            self.input.foreground = own;
+        for t in &mut threads {
+            t.2 = self.input.group_key(t.0);
+        }
+        let after = |own: u32| threads.iter().find(|t| t.0 == own).map(|t| t.2);
+        // The queue after of the thread of the window `hwnd`.
+        let of_window = |state: &State, hwnd: u32| {
+            let w = state.window(hwnd)?;
+            after(state.own_queue(w.pid, w.tid))
+        };
+        let distinct = |mut keys: Vec<u32>| {
+            keys.sort_unstable();
+            keys.dedup();
+            keys
+        };
+        let old_keys = distinct(threads.iter().map(|t| t.1).collect());
+        let new_keys = distinct(threads.iter().map(|t| t.2).collect());
+        let old: Vec<Activation> = old_keys.iter().map(|&k| self.activation(k)).collect();
+        let front = self.input.foreground;
+        let mut left = Vec::new();
+        let mut new = Vec::new();
+        for &key in &new_keys {
+            let from_old = |a: &&Activation| threads.iter().any(|t| t.1 == a.queue && t.2 == key);
+            let mut parts: Vec<Activation> = (old_keys.iter().zip(&old))
+                .map(|(&queue, a)| Activation { queue, ..*a })
+                .filter(|a| from_old(&a))
+                .map(|a| {
+                    let own = |hwnd: u32| {
+                        if of_window(self, hwnd) == Some(key) {
+                            hwnd
+                        } else {
+                            0
+                        }
+                    };
+                    let (active, focus) = (own(a.active), own(a.focus));
+                    Activation { active, focus, ..a }
+                })
+                .collect();
+            parts.sort_by_key(|a| (a.active == 0, a.queue != front, a.queue != key));
+            let mut parts = parts.into_iter();
+            let kept = parts.next().unwrap_or_default();
+            new.push(Activation { queue: key, ..kept });
+            left.extend(parts.filter(|a| a.active != 0).map(|a| (a, key)));
+        }
+        if old_keys.contains(&front) {
+            let active = old[old_keys.iter().position(|&k| k == front).unwrap()].active;
+            let to = of_window(self, active).or(after(front));
+            self.input.foreground = to.unwrap_or(front);
+        }
+        let queues = &mut self.input.queues;
+        queues.retain(|a| !old_keys.contains(&a.queue) && !new_keys.contains(&a.queue));
+        queues.extend(new);
+        for q in &mut self.queues {
+            if q.activation[0] != 0 && old_keys.contains(&q.activation[3]) {
+                let of = q.activation[3];
+                q.activation[3] = after(q.tid).or(after(of)).unwrap_or(of);
+            }
+        }
+        for (a, key) in left {
+            if let Some(tid) = self.window(a.active).map(|w| w.tid) {
+                self.queue_mut(tid).activation = [EV_LEFT, a.active, a.focus, key];
+            }
         }
     }
 }
@@ -2453,10 +2569,16 @@ fn other_thread_in_front(cpu: &Cpu) -> bool {
 /// `msgbox.c`). A box that ends another way (WM_QUIT, its window or its
 /// owner destroyed) wasn't probed (#4539).
 pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
-    let queue = current_queue(cpu);
     let pid = super::current_pid(cpu);
-    let theirs = user(cpu).window_queue(owner);
-    if pid == 0 || theirs == 0 || theirs == queue || queue_pid(cpu, theirs) != pid {
+    let tid = current_tid(cpu);
+    // The box still joins the thread's queue with the owner's here.
+    let state = user(cpu);
+    let queue = state.own_queue(pid, tid);
+    let theirs = state.window(owner).map(|w| (w.pid, w.tid));
+    let Some((their_pid, their_tid)) = theirs else {
+        return;
+    };
+    if pid == 0 || their_pid != pid || state.own_queue(their_pid, their_tid) == queue {
         return;
     }
     let boxed = &mut user(cpu).input.boxed;
@@ -2689,6 +2811,17 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         post_activation(cpu, from, EV_DEACTIVATE, 0, tid);
                     }
                 }
+                if hwnd != 0 && from == queue {
+                    // An activation that another thread of the queue still
+                    // had to do would take this one back.
+                    let tid = current_tid(cpu);
+                    for q in &mut user(cpu).queues {
+                        let [kind, _, _, of] = q.activation;
+                        if q.tid != tid && of == queue && matches!(kind, EV_ACTIVATE | EV_SELECT) {
+                            q.activation = [0; 4];
+                        }
+                    }
+                }
                 if hwnd == previous && flags & F_SWITCHED == 0 {
                     return Next::Done(previous);
                 }
@@ -2874,7 +3007,15 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// deactivated, the thread's top-level windows get WM_ACTIVATEAPP, and
 /// the queue is left with no active window and no focus, as Windows
 /// leaves a queue in the background.
+///
+/// With an `EV_LEFT` for the thread, that window alone is deactivated.
 pub fn deactivate_queue(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let tid = current_tid(cpu);
+    let event = &mut user(cpu).queue_mut(tid).activation;
+    if event[0] == EV_LEFT {
+        let [_, hwnd, focus, _] = std::mem::take(event);
+        return task::start(cpu, TASK_INPUT, vec![K_LEFT, hwnd, focus, 0], 0);
+    }
     task::start(cpu, TASK_INPUT, vec![K_DEACTIVATE, args[0], 0, 0], 0)
 }
 
@@ -2955,6 +3096,58 @@ fn deactivate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let focus = std::mem::take(&mut a.focus);
                 if state.is_window(focus) {
                     return activate_send(cpu, focus, WM_KILLFOCUS, 0, 0, 5);
+                }
+                return Next::Done(0);
+            }
+            _ => return Next::Done(0),
+        }
+    }
+}
+
+/// The steps of `EV_LEFT`: the messages for a window that was active, and
+/// for the one that had the focus. Its variables are the window, the focus,
+/// the place in the list of WM_ACTIVATEAPP messages, and the list.
+fn left_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    const LIST: usize = 4;
+    let (hwnd, focus) = (t.var(1), t.var(2));
+    loop {
+        let state = user(cpu);
+        let to = state.active_of(hwnd);
+        let there = state.is_window(hwnd) && to != hwnd;
+        match t.step {
+            0 | 1 if !there => t.step = 4,
+            0 => {
+                let wp = FALSE | iconic(state, hwnd) << 16;
+                return activate_send(cpu, hwnd, WM_NCACTIVATE, wp, to, 1);
+            }
+            1 => {
+                let mut list = Vec::new();
+                let (old, new) = (app_of(state, hwnd), app_of(state, to));
+                if old != new {
+                    activate_app_list(state, old, FALSE, new, &mut list);
+                }
+                for (i, v) in list.into_iter().enumerate() {
+                    t.set(LIST + i, v);
+                }
+                let wp = WA_INACTIVE | iconic(state, hwnd) << 16;
+                return activate_send(cpu, hwnd, WM_ACTIVATE, wp, to, 3);
+            }
+            3 => {
+                let at = LIST + 3 * t.var(3) as usize;
+                if at + 2 >= t.vars.len() {
+                    t.step = 4;
+                    continue;
+                }
+                t.set(3, t.var(3) + 1);
+                let (h, wp, lp) = (t.var(at), t.var(at + 1), t.var(at + 2));
+                if state.is_window(h) {
+                    return activate_send(cpu, h, WM_ACTIVATEAPP, wp, lp, 3);
+                }
+            }
+            4 => {
+                let now = state.focus_of(focus);
+                if state.is_window(focus) && now != focus {
+                    return activate_send(cpu, focus, WM_KILLFOCUS, now, 0, 5);
                 }
                 return Next::Done(0);
             }
@@ -3386,6 +3579,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_ACTIVATE => activate_step(cpu, t, value),
         K_CAPTURE => capture_step(cpu, t, value),
         K_DEACTIVATE => deactivate_step(cpu, t, value),
+        K_LEFT => left_step(cpu, t),
         _ => switch_step(cpu, t),
     }
 }
@@ -5592,6 +5786,61 @@ mod tests {
         assert_eq!(state.input.foreground, 10);
         assert_eq!(state.foreground_window(), mine);
         assert_eq!(state.activation(10).focus, mine);
+    }
+
+    /// Three threads joined in a chain, by a window of each that the next
+    /// one's owns, share one queue in whatever order they are joined. When
+    /// the one in the middle parts from the last, it still shares with the
+    /// first, and a second join of two threads keeps them together.
+    #[test]
+    fn joined_threads_share_one_queue_in_any_order() {
+        for turned in [false, true] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let state = user(&mut cpu);
+            let mut pairs = [(12, 11), (11, 10)];
+            if turned {
+                pairs.reverse();
+            }
+            let keys = |state: &State| [10, 11, 12].map(|tid| state.queue_key(1, tid));
+            for (from, to) in pairs {
+                state.join(from, to);
+            }
+            assert_eq!(keys(state), [10; 3], "turned {turned}");
+            state.join(10, 11);
+            assert!(state.part(11, 10));
+            let k = keys(state);
+            assert!(k[0] == k[1] && k[1] == k[2], "turned {turned}: {k:?}");
+            assert!(state.part(10, 11));
+            assert_eq!(keys(state), [10, 11, 11], "turned {turned}");
+            assert!(!state.part(10, 11));
+            state.part_from_all(11);
+            assert_eq!(keys(state), [10, 11, 12], "turned {turned}");
+        }
+    }
+
+    /// A thread whose window is active and in the foreground is attached to
+    /// one that hasn't taken its deactivation yet: the other's window hears
+    /// of it all the same (fixtures/probe-thread-activation,
+    /// "AttachThreadInput"). An activation that is still to come for one of
+    /// the threads stays in the shared queue.
+    #[test]
+    fn a_join_keeps_what_the_threads_have_to_hear() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, theirs) = two_threads_with_windows(&mut cpu);
+        let state = user(&mut cpu);
+        state.queue_mut(11).activation = [EV_DEACTIVATE, 0, 10, 11];
+        state.join(10, 11);
+        assert_eq!(state.foreground_window(), mine);
+        assert_eq!(
+            state.queue_mut(11).activation,
+            [EV_LEFT, theirs, theirs, 11]
+        );
+        state.part(10, 11);
+        state.queue_mut(10).activation = [EV_ACTIVATE, mine, 11, 10];
+        state.queue_mut(11).activation = [0; 4];
+        state.join(10, 11);
+        assert_eq!(state.queue_mut(10).activation, [EV_ACTIVATE, mine, 11, 11]);
+        assert_eq!(state.input.foreground, 11);
     }
 
     /// An ended thread can't be attached to, and the end of the thread
