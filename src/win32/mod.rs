@@ -80,12 +80,13 @@ pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
-mod olesvr32;
+pub(crate) mod olesvr32;
 mod opengl32;
 mod pace;
 mod pif;
 mod advpack;
 pub(crate) mod realmode;
+mod rasapi32;
 mod regedit;
 mod regsvr32;
 pub(crate) mod registry;
@@ -2154,7 +2155,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     let shipped = with_process(cpu, |process, bus| {
         let base = process.image_base;
         let memory = &process.memory;
-        let shipped = crate::game_fixes::decrypted_code_is_shipped(code, |at, buf| {
+        let shipped = crate::game_fixes::code_is_shipped(code, |at, buf| {
             memory
                 .read(bus, base.wrapping_add(at as u32), buf)
                 .is_some()
@@ -2607,6 +2608,10 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // may go and the next thread or the idle loop takes over.
     thread::charge(cpu);
     memory_hint::ended(cpu, index, code);
+    if let Some(process) = cpu.bus.win32.processes.get(index) {
+        let program = crate::file_trouble::Program::Windows(process.id);
+        crate::file_trouble::ended(cpu, program);
+    }
     if !remove_process(cpu, index, code) {
         return;
     }

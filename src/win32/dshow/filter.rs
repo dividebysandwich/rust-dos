@@ -381,9 +381,11 @@ const THEN_UNLINKED: u32 = 4;
 const THEN_JOINED: u32 = 5;
 
 /// A call's flags in a list: the list stops when it fails, with its
-/// HRESULT; the list's result is what it returns.
+/// HRESULT; the list's result is what it returns; the list's result is
+/// S_FALSE when it returns that.
 const STOP_ON_FAIL: u32 = 0x100;
 const TAKE_RESULT: u32 = 0x200;
+const KEEP_FALSE: u32 = 0x400;
 
 /// The variables a list has before its calls: the job, where the next
 /// call is, the result, what is done after, and its three arguments.
@@ -431,7 +433,7 @@ fn list_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let at = t.var(1) as usize;
         let head = t.var(at);
         t.set(1, (at + 2 + (head & 0xFF) as usize) as u32);
-        if head & TAKE_RESULT != 0 {
+        if head & TAKE_RESULT != 0 || (head & KEEP_FALSE != 0 && value == S_FALSE) {
             t.set(2, value);
         }
         if head & STOP_ON_FAIL != 0 && (value as i32) < 0 {
@@ -455,6 +457,11 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
     let (result, arg, arg2) = (t.var(2), t.var(4), t.var(5));
     match t.var(3) {
         THEN_STATE => {
+            // A filter that answered S_FALSE to Pause or Run hasn't
+            // completed the move, and so the graph hasn't.
+            if result == S_FALSE {
+                super::graph::gets_ready(cpu, arg);
+            }
             moved(cpu, arg, arg2);
             t.retry(cpu);
             Next::Stop
@@ -685,7 +692,7 @@ pub fn graph_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// What IGraphBuilder::Connect returns when it can't connect two pins.
-const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
+pub(super) const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
 
 /// IGraphBuilder::Connect(this, out, in). The upstream pin of the
 /// graph's renderer, once it is free, connects to the program's input
@@ -937,7 +944,7 @@ pub fn change_state(cpu: &mut Cpu, id: u32, state: u32) -> Option<()> {
         STATE_RUNNING => {
             if from == STATE_STOPPED {
                 for &f in &filters {
-                    list.call(cpu, f, FILTER_PAUSE, &[], 0);
+                    list.call(cpu, f, FILTER_PAUSE, &[], KEEP_FALSE);
                 }
                 if given != 0 {
                     list.call(cpu, given, ALLOCATOR_COMMIT, &[], 0);
@@ -946,8 +953,9 @@ pub fn change_state(cpu: &mut Cpu, id: u32, state: u32) -> Option<()> {
             let g = graph(cpu, id)?;
             g.start = now - g.elapsed;
             let start = g.start as u64;
+            let args = [start as u32, (start >> 32) as u32];
             for &f in &filters {
-                list.call(cpu, f, FILTER_RUN, &[start as u32, (start >> 32) as u32], 0);
+                list.call(cpu, f, FILTER_RUN, &args, KEEP_FALSE);
             }
         }
         STATE_PAUSED => {
@@ -955,7 +963,7 @@ pub fn change_state(cpu: &mut Cpu, id: u32, state: u32) -> Option<()> {
                 g.elapsed = now - g.start;
             }
             for &f in &filters {
-                list.call(cpu, f, FILTER_PAUSE, &[], 0);
+                list.call(cpu, f, FILTER_PAUSE, &[], KEEP_FALSE);
             }
             if from == STATE_STOPPED && given != 0 {
                 list.call(cpu, given, ALLOCATOR_COMMIT, &[], 0);

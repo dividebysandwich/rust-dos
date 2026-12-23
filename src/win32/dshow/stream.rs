@@ -35,11 +35,10 @@
 //! read again when it is next wanted, and not the picture decoder, which
 //! starts again at the key frame before the next picture.
 
-use super::filter::{JOB_AMSTREAM, STATE_RUNNING, STATE_STOPPED};
+use super::filter::{JOB_AMSTREAM, STATE_RUNNING, STATE_STOPPED, VFW_E_CANNOT_CONNECT};
 use super::{
-    E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, E_UNEXPECTED, FILE_NOT_FOUND,
-    Kind, MSPID_PRIMARY_AUDIO, MSPID_PRIMARY_VIDEO, S_FALSE, S_OK, VFW_E_UNKNOWN_FILE_TYPE, put32,
-    put64,
+    E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, E_UNEXPECTED, Kind,
+    MSPID_PRIMARY_AUDIO, MSPID_PRIMARY_VIDEO, S_FALSE, S_OK, VFW_E_NOT_FOUND, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -95,6 +94,22 @@ const UNITS_MS: u64 = 10_000;
 /// renderer's volume and balance (`Multi::gain`).
 pub const GAIN_SAVED: u16 = 157;
 
+/// The save-state version from which a DirectDraw media stream keeps the
+/// size SetFormat gave it (`Video::size`).
+pub const SIZE_SAVED: u16 = 228;
+
+/// The size of the pictures of a DirectDraw media stream without a film,
+/// until SetFormat gives one (`fixtures/probe-amstream-no-film`).
+const NO_FILM_SIZE: (u32, u32) = (100, 100);
+
+/// The open's errors for which OpenFile returns VFW_E_NOT_FOUND: no such
+/// file or folder, and an invalid name, such as one with a wildcard. The
+/// others, such as a folder's ERROR_ACCESS_DENIED, come as they are
+/// (`fixtures/probe-amstream-no-film`).
+const NOT_FOUND_ERRORS: [u32; 3] = [2, 3, 123];
+/// ERROR_BAD_PATHNAME, which an empty name gives there.
+const E_BAD_PATHNAME: u32 = 0x8007_00A1;
+
 /// A multimedia stream's state, in its `Kind::Multi`.
 #[derive(Clone, Debug, Default)]
 pub struct Multi {
@@ -141,6 +156,8 @@ pub struct Video {
     pub next: u32,
     /// How many samples it has.
     pub samples: u32,
+    /// The size SetFormat gave, or 0 by 0. A film's is its own.
+    pub size: Since<SIZE_SAVED, (u32, u32)>,
     /// The decoder, which a save state doesn't keep.
     pub pictures: Pictures,
 }
@@ -805,28 +822,36 @@ pub fn get_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put64(cpu, args[1], t).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IMultiMediaStream::GetDuration(this, out).
+/// IMultiMediaStream::GetDuration(this, out): S_FALSE and 0 without a
+/// film.
 pub fn get_duration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
     let Some(m) = media(cpu, id) else {
-        return Some(MS_E_NOSTREAM);
+        return Some(put64(cpu, args[1], 0).map_or_else(|e| e, |_| S_FALSE));
     };
     let t = m.length_ms() as u64 * UNITS_MS;
     Some(put64(cpu, args[1], t).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMultiMediaStream::Seek(this, time (64 bits)): the streams go on from
-/// there.
+/// there. E_NOTIMPL without a film.
 pub fn seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
+    if media(cpu, id).is_none() {
+        return Some(E_NOTIMPL);
+    }
     let t = (args[2] as u64) << 32 | args[1] as u64;
     let t = (t as i64).max(0) as u64;
     Some(seek_to(cpu, id, t).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IMultiMediaStream::GetEndOfStreamEventHandle(this, out).
+/// IMultiMediaStream::GetEndOfStreamEventHandle(this, out): MS_E_BUSY
+/// while the stream runs (`fixtures/probe-amstream-no-film`).
 pub fn get_end_of_stream_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
+    if multi(cpu, id).is_some_and(|m| m.started.is_some()) {
+        return Some(MS_E_BUSY);
+    }
     let handle = multi(cpu, id).map_or(0, |m| m.end_event.0);
     Some(put32(cpu, args[1], handle).map_or_else(|e| e, |_| S_OK))
 }
@@ -983,11 +1008,16 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MS_E_SOURCEALREADYDEFINED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
-    let Some(bytes) = media::open_file(cpu, &path) else {
-        return Some(FILE_NOT_FOUND);
+    if path.is_empty() {
+        return Some(E_BAD_PATHNAME);
+    }
+    let bytes = match media::try_open_file(cpu, &path) {
+        Ok(bytes) => bytes,
+        Err(e) if NOT_FOUND_ERRORS.contains(&e) => return Some(VFW_E_NOT_FOUND),
+        Err(e) => return Some(0x8007_0000 | e & 0xFFFF),
     };
     let Some(media) = Media::parse(&bytes, true) else {
-        return Some(VFW_E_UNKNOWN_FILE_TYPE);
+        return Some(VFW_E_CANNOT_CONNECT);
     };
     let media = Arc::new(media);
     let Some(m) = multi(cpu, id) else {
@@ -1154,11 +1184,14 @@ pub fn dd_get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IDirectDrawMediaStream::SetFormat(this, desc, palette): the pixel
 /// format of the samples it makes. The size, if the description has
-/// one, must be the pictures'.
+/// one, must be that of an open film's pictures. Without a film it is the
+/// size of the surfaces made for samples, and a size without a pixel
+/// format brings back the display's (`fixtures/probe-amstream-no-film`).
 pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
     let (w, h, format) = hr!(picture::read_desc(cpu, args[1]));
-    if let Some((pw, ph)) = picture_size(cpu, id)
+    let film = picture_size(cpu, id);
+    if let Some((pw, ph)) = film
         && ((w != 0 && w != pw) || (h != 0 && h != ph))
     {
         return Some(MS_E_INCOMPATIBLE);
@@ -1173,6 +1206,17 @@ pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if let Some(v) = video(cpu, id) {
             v.format = Some(f);
         }
+    }
+    if film.is_none()
+        && w != 0
+        && h != 0
+        && let Some(v) = video(cpu, id)
+    {
+        if v.samples > 0 {
+            return Some(MS_E_SAMPLEALLOC);
+        }
+        *v.size = (w, h);
+        v.format = format;
     }
     Some(S_OK)
 }
@@ -1273,7 +1317,10 @@ pub fn dd_set_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IDirectDrawMediaStream::CreateSample(this, surface, rect, flags,
 /// out): a sample that draws into the program's surface, at `rect` or
-/// its top left corner, or into one it makes the pictures' size.
+/// its top left corner, or into one it makes the pictures' size. Without
+/// a film it makes one all the same, of SetFormat's size or 100 by 100,
+/// and its updates give the end of the stream: Hell-Copter and Galaga:
+/// Destination Earth use the sample without a look at the results.
 pub fn dd_create_sample(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, surface, rect, _, out] = args[..] else {
         return Some(E_INVALIDARG);
@@ -1288,9 +1335,10 @@ fn new_video_sample(cpu: &mut Cpu, id: u32, surface: u32, rect_at: u32, out: u32
     }
     com::write_out(cpu, out, 0);
     let surface = if surface == 0 {
-        let Some(size) = picture_size(cpu, id) else {
-            return Some(MS_E_NOSTREAM);
-        };
+        let size = picture_size(cpu, id).unwrap_or_else(|| {
+            let set = video(cpu, id).map_or((0, 0), |v| *v.size);
+            if set == (0, 0) { NO_FILM_SIZE } else { set }
+        });
         let dd = match ddraw_of(cpu, id) {
             Ok(dd) => dd,
             Err(e) => return Some(e),
@@ -1885,7 +1933,8 @@ crate::state_fields!(Video {
     ddraw,
     format,
     next,
-    samples
+    samples,
+    size
 } skip {
     pictures
 });

@@ -275,6 +275,8 @@ pub const VFW_E_NO_PALETTE_AVAILABLE: u32 = 0x8004_0220;
 pub const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
 pub const VFW_E_WRONG_STATE: u32 = 0x8004_0227;
 pub const VFW_S_DUPLICATE_NAME: u32 = 0x0004_022D;
+/// IMediaControl's GetState: the graph's move to the state isn't over.
+pub const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
 pub const VFW_S_NO_STOP_TIME: u32 = 0x0004_0270;
 pub const VFW_E_NOT_CONNECTED: u32 = 0x8004_0209;
 pub const VFW_E_NO_ACCEPTABLE_TYPES: u32 = 0x8004_0207;

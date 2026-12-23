@@ -15,12 +15,12 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::disk::{NameFilter, char_device};
+use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_CURRENT_DIRECTORY: u32 = 16;
-const ERROR_NOT_SAME_DEVICE: u32 = 17;
 const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
@@ -650,6 +650,7 @@ pub(super) fn create_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let path = dos_path(&string_at(cpu, args[0])?);
     let done = make_directory(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::MakeFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -663,6 +664,7 @@ pub(super) fn create_directory_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let template = dos_path(&string_at(cpu, args[0])?);
     let path = dos_path(&string_at(cpu, args[1])?);
     let done = make_directory_like(cpu, &template, &path);
+    let done = file_trouble::note(cpu, Asked::MakeFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -837,6 +839,7 @@ pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, args[0])?;
     let path = dos_path(&name);
     let done = unmake_directory(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::RemoveFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -895,6 +898,7 @@ pub(super) fn delete_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = delete(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::Delete, &path, done);
     Some(result(cpu, done))
 }
 
@@ -1029,8 +1033,13 @@ fn copy(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
     if disk.is_directory(to) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // DOS's error of a full disk is 39, Windows's 112 (Windows 98 SE,
+    // WMOVE.EXE of fixtures/probe-msvcrt-wide-files).
     disk.long_name_call(|disk| disk.write_whole_file(to, &data, Some(stamp)))
-        .map_err(|e| e as u32)?;
+        .map_err(|e| match e as u32 {
+            39 => ERROR_DISK_FULL,
+            e => e,
+        })?;
     if attr & 0x01 != 0 {
         let _ = disk.set_file_attribute(to, 0x01);
     }
@@ -1046,7 +1055,32 @@ pub(super) fn copy_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = copy_path(cpu, &from, &to, args[2] != 0);
+    note_copy(cpu, &from, &to, done);
     Some(result(cpu, done))
+}
+
+/// Note a copy of `from` to `to` that failed: the file that wasn't there,
+/// or the one that couldn't be made.
+pub(super) fn note_copy(cpu: &mut Cpu, from: &str, to: &str, done: Result<(), u32>) {
+    if let Err(code) = done {
+        let (asked, path) = match cpu.bus.disk.is_file(from) {
+            true => (Asked::Create, to),
+            false => (Asked::Copy, from),
+        };
+        file_trouble::failed(cpu, asked, path, code);
+    }
+}
+
+/// Note a rename of `from` to `to` that failed, by the name that is in its
+/// way.
+pub(crate) fn note_move(cpu: &mut Cpu, from: &str, to: &str, done: Result<(), u32>) {
+    if let Err(code) = done {
+        let (asked, path) = match cpu.bus.disk.exists(from) {
+            true => (Asked::RenameTo, to),
+            false => (Asked::Rename, from),
+        };
+        file_trouble::failed(cpu, asked, path, code);
+    }
 }
 
 /// Copy the file `from` to `to` (as `dos_path` gives them) as CopyFileA
@@ -1088,17 +1122,29 @@ pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
         .reduce(|a, b| a & b)
 }
 
+/// The path argument at `at` for MoveFileA and GetFileAttributesA, as
+/// `path_arg` gives it, but an empty name fails with ERROR_BAD_PATHNAME
+/// (fixtures/probe-msvcrt-wide-files, WMOVE.EXE).
+fn named_path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
+    if at != 0 && string_at(cpu, at)?.is_empty() {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        return Some(None);
+    }
+    path_arg(cpu, at)
+}
+
 /// MoveFileA(from, to): a file or directory renamed, or a file moved to
 /// another drive (copied, then deleted). The new name mustn't be there,
-/// and Windows 9x refuses to move a file a program has open.
+/// and Windows 9x refuses to rename a file a program has open.
 pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(from) = path_arg(cpu, args[0])? else {
+    let Some(from) = named_path_arg(cpu, args[0])? else {
         return Some(FALSE);
     };
-    let Some(to) = path_arg(cpu, args[1])? else {
+    let Some(to) = named_path_arg(cpu, args[1])? else {
         return Some(FALSE);
     };
     let done = move_path(cpu, &from, &to);
+    note_move(cpu, &from, &to, done);
     Some(result(cpu, done))
 }
 
@@ -1114,20 +1160,22 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
         return Err(not_found(cpu, from_full));
     }
     if has_wildcards(to) {
-        return Err(ERROR_INVALID_NAME);
+        return Err(ERROR_FILE_NOT_FOUND);
     }
     // The same name in another case renames it (`rename_file`).
     let recased = from_full.eq_ignore_ascii_case(to_full);
     if from_full == to_full {
         return Ok(());
     }
+    let same_drive = drive_of(from_full) == drive_of(to_full);
     // Nor one whose program or DLL a process has loaded.
-    if open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from) {
+    let in_use = open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from);
+    if in_use && same_drive {
         return Err(ERROR_ACCESS_DENIED);
     }
     // A file another program made under the new name since a read that
     // lacked it is there (`look_again`), so `name_taken` finds it and the
-    // move fails with ERROR_ALREADY_EXISTS, from another drive too.
+    // move fails, from another drive too.
     cpu.bus.disk.look_again();
     let disk = &mut cpu.bus.disk;
     // So does another of the file's own names: Windows 98 renames "Third
@@ -1136,23 +1184,50 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     // A shown system file doesn't take the name (`name_taken`): the move
     // puts the file in its place, as a copy over it does.
     if disk.name_taken(to) && !itself {
-        return Err(ERROR_ALREADY_EXISTS);
+        // To another drive it is a copy that fails if the name is there.
+        let kept = disk.is_directory(to) || disk.get_file_attribute(to).is_ok_and(|a| a & 1 != 0);
+        return Err(match (same_drive, kept) {
+            (true, _) => ERROR_ALREADY_EXISTS,
+            (false, true) => ERROR_ACCESS_DENIED,
+            (false, false) => ERROR_FILE_EXISTS,
+        });
     }
-    if drive_of(from_full) == drive_of(to_full) {
+    if same_drive {
         disk.long_name_call(|disk| disk.rename_file(from_full, to_full))
             .map_err(|e| e as u32)
-    } else if disk.is_directory(from) {
-        Err(ERROR_NOT_SAME_DEVICE)
+    } else if disk.windows_drive_kind(drive_of(to_full)).is_none() || disk.is_directory(from) {
+        // A folder doesn't move to another drive, and nothing to one that
+        // isn't there (Windows 98 SE, WMOVE.EXE of
+        // fixtures/probe-msvcrt-wide-files, as for the rest here).
+        Err(ERROR_ACCESS_DENIED)
+    } else if to_full
+        .rsplit_once('\\')
+        .is_some_and(|(folder, _)| folder.len() > 2 && !disk.is_directory(folder))
+    {
+        // The write would make the folder on a disk image.
+        Err(ERROR_PATH_NOT_FOUND)
     } else {
-        copy(cpu, from_full, to_full)
-            .and_then(|()| cpu.bus.disk.delete_file(from_full).map_err(|e| e as u32))
+        copy(cpu, from_full, to_full)?;
+        // A read-only file is deleted too, but the first try leaves this
+        // last error. A file in use or on a CD stays, and the move succeeds
+        // all the same.
+        if in_use {
+            set_error(cpu, ERROR_ACCESS_DENIED);
+        } else if delete(cpu, from_full).is_err() {
+            set_error(cpu, ERROR_ACCESS_DENIED);
+            let disk = &mut cpu.bus.disk;
+            if disk.set_file_attribute(from_full, 0).is_ok() {
+                let _ = disk.delete_file(from_full);
+            }
+        }
+        Ok(())
     }
 }
 
 /// GetFileAttributesA(path): FILE_ATTRIBUTE_* as DOS's attributes have
 /// them, or INVALID_FILE_ATTRIBUTES.
 pub(super) fn get_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = path_arg(cpu, args[0])? else {
+    let Some(path) = named_path_arg(cpu, args[0])? else {
         return Some(INVALID_FILE_ATTRIBUTES);
     };
     match attributes(cpu, &path) {
@@ -1168,7 +1243,7 @@ pub(super) fn get_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetFileAttributesA has them.
 pub(super) fn attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
     if has_wildcards(path) {
-        return Err(ERROR_INVALID_NAME);
+        return Err(ERROR_FILE_NOT_FOUND);
     }
     let full = full_path(cpu, path);
     let disk = &cpu.bus.disk;

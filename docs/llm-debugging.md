@@ -544,7 +544,9 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   reply comes once the front end has taken them, or is 400 for a name
   SDL doesn't know. It doesn't queue or wait, and a recording has the
   keys that reach the machine as the window's. Only the program has it,
-  not the libretro core.
+  not the libretro core. They also answer a box that the window opens by
+  itself, such as the one about a game's wrong `GLIDE2X.OVL`; a run with
+  `--hidden` or `--deterministic` has no such box.
 
 ### Scripts that wait for the machine
 
@@ -793,7 +795,11 @@ curl -s "$H/api/log?limit=50&format=text"
     model.
   - `[BIOS] Unhandled INT xx AH=yy`: a BIOS function the emulator doesn't
     implement.
-  - `[DOS] ...`: file operations and program loading.
+  - `[DOS] ...`: file operations and program loading. `Couldn't create`,
+    `Couldn't open` and the like, from `[W32]` too, have the full path, the
+    error and the reason where it is known (`src/file_trouble.rs`).
+  - `[HINT] ...`: the hint shown to the player when a program that couldn't
+    write a file then gives up.
   - Filter with `?grep=Unhandled` or `?grep=TRIPWIRE`.
 
 ### Stop a program at a specific point

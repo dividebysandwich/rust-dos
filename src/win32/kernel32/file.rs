@@ -13,6 +13,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
+use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Wait};
 
@@ -118,8 +119,27 @@ pub(super) fn dos_error(cpu: &mut Cpu, code: u8) -> u32 {
 
 /// Open the file `name` through DOS as CreateFileA does, with `access`,
 /// `share` and `disposition`, as its file table's entry and whether it was
-/// there already; or the error.
+/// there already; or the error, which is noted (`file_trouble`).
 pub(crate) fn open_file(
+    cpu: &mut Cpu,
+    name: &str,
+    access: u32,
+    share: u32,
+    disposition: u32,
+) -> Result<(u16, bool), u32> {
+    let opened = open_through_dos(cpu, name, access, share, disposition);
+    if let Err(code) = opened {
+        let asked = match disposition {
+            CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS => Asked::Create,
+            _ if access & GENERIC_WRITE != 0 => Asked::Write,
+            _ => Asked::Read,
+        };
+        file_trouble::failed(cpu, asked, name, code);
+    }
+    opened
+}
+
+fn open_through_dos(
     cpu: &mut Cpu,
     name: &str,
     access: u32,
@@ -1217,9 +1237,8 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         } else if loaded_module(cpu, &path) {
             Err(ERROR_ACCESS_DENIED)
         } else {
-            cpu.bus
-                .disk
-                .delete_file(&path)
+            let deleted = cpu.bus.disk.delete_file(&path);
+            file_trouble::note_dos(cpu, Asked::Delete, &path, deleted)
                 .map(|()| 1)
                 .map_err(|e| e as u32)
         }

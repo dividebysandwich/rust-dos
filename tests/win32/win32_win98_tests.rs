@@ -999,6 +999,162 @@ fn notes_its_command_line() -> Vec<u8> {
     })
 }
 
+/// WinExec drops the blanks before a program's name, so the program
+/// doesn't get them from GetCommandLineA, and then finds no name in
+/// quotes and none with a blank in its path, which it finds without
+/// blanks in front (fixtures/probe-command-line, on Windows 98 SE). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// a space first, and the package then missed its options.
+#[test]
+fn blanks_before_a_programs_name_are_dropped() {
+    const LINES: [&[u8]; 6] = [
+        b"  R.EXE  -a b \0",
+        b"\tR.EXE\t-c\0",
+        b" \"C:\\R.EXE\" -d\0",
+        b" C:\\A B\\R.EXE -e\0",
+        b"C:\\A B\\R.EXE -f\0",
+        b"\"C:\\R.EXE\" -g\0",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["WinExec", "Sleep"])];
+    let mut data = Vec::new();
+    for line in LINES {
+        data.extend_from_slice(line);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    // The exit code has a bit for each line whose program started.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for i in 0..LINES.len() as u32 {
+            let mut failed = a.create_label();
+            a.push(1)?;
+            a.push(l.at(i * 0x20) as i32)?;
+            a.call(l.import(0))?;
+            a.cmp(eax, 31)?;
+            a.jbe(failed)?;
+            a.or(ebx, 1 << i)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("A B/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("blanks_before_name", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 0b11_0011, "the lines whose program started");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let lines: Vec<&str> = ran.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "R.EXE  -a b ",
+            "R.EXE\t-c",
+            "\"C:\\A B\\R.EXE\" -f",
+            "\"C:\\R.EXE\" -g"
+        ]
+    );
+}
+
+/// A command line of blanks only is a bad path name to CreateProcessA,
+/// and WinExec returns 0 for it (fixtures/probe-command-line, on Windows
+/// 98 SE).
+#[test]
+fn a_command_line_of_blanks_starts_nothing() {
+    const INFO: u32 = 0x10;
+    const PROCESS: u32 = 0x60;
+    let names = &["CreateProcessA", "GetLastError", "WinExec"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0; 0x80];
+    data[..2].copy_from_slice(b"  ");
+    data[INFO as usize] = 68;
+    let caller = program(imports, &data, |a, l| {
+        a.push(l.at(PROCESS) as i32)?;
+        a.push(l.at(INFO) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        a.shl(eax, 8)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    let base = boot_scratch("blank_command_line", &[("T.EXE", caller)]);
+    assert_eq!(run_in(&base, "T.EXE"), 161, "WinExec's result and the error");
+}
+
+/// A program that CreateProcessA starts by its name alone gets its full
+/// path from GetCommandLineA, in quotes when it has a blank
+/// (fixtures/probe-command-line, on Windows 98 SE).
+#[test]
+fn a_program_started_without_a_command_line_gets_its_path() {
+    const NAMES: [&[u8]; 4] = [
+        b"C:\\R.EXE\0",
+        b"C:\\A B\\R.EXE\0",
+        b"R.EXE\0",
+        b"A B\\R.EXE\0",
+    ];
+    const INFO: u32 = 0x80;
+    const PROCESS: u32 = 0xD0;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["CreateProcessA", "Sleep"])];
+    let mut data = Vec::new();
+    for name in NAMES {
+        data.extend_from_slice(name);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    data.resize(0xE0, 0);
+    data[INFO as usize] = 68;
+    // The exit code has a bit for each program that started.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for i in 0..NAMES.len() as u32 {
+            let mut failed = a.create_label();
+            a.push(l.at(PROCESS) as i32)?;
+            a.push(l.at(INFO) as i32)?;
+            for _ in 0..7 {
+                a.push(0)?;
+            }
+            a.push(l.at(i * 0x20) as i32)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.je(failed)?;
+            a.or(ebx, 1 << i)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("A B/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("no_command_line", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 0b1111, "the programs that started");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    assert_eq!(
+        ran.lines().collect::<Vec<_>>(),
+        [
+            "C:\\R.EXE",
+            "\"C:\\A B\\R.EXE\"",
+            "C:\\R.EXE",
+            "\"C:\\A B\\R.EXE\""
+        ]
+    );
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.
@@ -1079,7 +1235,7 @@ fn check_boot_done(base: &std::path::Path, last: Option<&str>) {
         assert!(lines.pop().unwrap().ends_with(last), "{:?}", ran);
     }
     assert_eq!(lines, ["C:\\R.EXE services", "C:\\R.EXE lm", "R.EXE cu"]);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     for name in ["first", "missing", "user", "service"] {
         assert!(!registry.contains(&format!("\"{}\"", name)), "{}", registry);
     }
@@ -1154,7 +1310,7 @@ fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     ];
     let base = boot_scratch("streamci_boot", &files);
     assert_eq!(run_in(&base, "T.EXE"), 0);
-    let saved = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     let class = "{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}";
     let parent = format!(
         "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\DeviceClasses\\\
@@ -1264,7 +1420,7 @@ fn the_program_dos_started_keeps_its_directory_after_the_commands() {
     ];
     let base = boot_scratch("boot_directory", &files);
     assert_eq!(run_in(&base, "D.EXE"), 0);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"cd\""), "the command ran: {}", registry);
     // CD.EXE's directory was its own: D.EXE starts in DOS's, the root.
     assert_eq!(fs::read_to_string(base.join("DIR.TXT")).unwrap(), "C:\\");
@@ -1422,7 +1578,7 @@ fn a_restart_runs_what_the_session_left_for_it() {
     assert!(base.join("WINDOWS").join("WININIT.BAK").exists());
     let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
     assert_eq!(ran, "C:\\R.EXE later\r\n");
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"later\""), "{}", registry);
 }
 

@@ -859,6 +859,31 @@ impl Host for MainHost<'_, '_> {
         save_config(self.cpu, self.saved, settings)
     }
 
+    fn glide_answer(
+        &mut self,
+        file: rust_dos::voodoo::overlay::GlideFile,
+    ) -> Result<bool, String> {
+        // Just downloaded, perhaps.
+        rust_dos::voodoo::overlay::provide(&mut self.cpu.bus);
+        self.cpu.bus.glide.answer(file);
+        let Some(game) = self.game.as_mut() else {
+            return Ok(false);
+        };
+        // For this game's next runs too, apart from other settings changed
+        // and not saved.
+        self.settings.voodoo.glide_file = file;
+        self.cpu.bus.glide.file = file;
+        let mut kept = game.saved.clone();
+        kept.voodoo.glide_file = file;
+        let dir = games_dir(self.saved.file.as_deref()).ok_or("No configuration file")?;
+        let path = dir.join(format!("{}.conf", game.id));
+        let home = rust_dos::hostdirs::home_dir();
+        let saving = config::Saving::Profile(&[]);
+        config::save(&path, &game.saved, &kept, &[], home.as_deref(), saving)?;
+        game.saved = kept;
+        Ok(true)
+    }
+
     fn autoexec(&self) -> Result<Vec<String>, String> {
         config::load_autoexec(&self.config_path()?)
     }

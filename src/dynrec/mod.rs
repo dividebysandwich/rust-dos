@@ -904,10 +904,16 @@ mod engine {
         fn link_guarded(&mut self, p: Pending, to: u32, cpu: &Cpu, at: &At) {
             let page = at.lin_ip >> 12;
             let paging = cpu.cr0 & CR0_PG != 0;
+            // The page as the fetch found it. A return within the page the
+            // code runs in was fetched through the code window, so the TLB
+            // may have lost that page (`jit_fetch` takes such a link
+            // without it), or have it elsewhere by now: no link then.
+            let fetched = at.phys_ip as u32 & !0xFFF;
             let phys = if paging {
                 match cpu.tlb.lookup(page, cpu.cpl == 3) {
+                    Some(phys) if phys & cpu.bus.a20_mask() != fetched => return,
                     Some(phys) => phys,
-                    None => return,
+                    None => fetched,
                 }
             } else {
                 0
@@ -1318,7 +1324,7 @@ mod engine {
                     EXIT_WATCHED | EXIT_NEXT_PAGE => {
                         // The interpreter runs whatever is there now (the
                         // block stays for when the bytes are back), or looks
-                        // the next page up for the instruction itself.
+                        // the pages up for the instruction itself.
                         if kind == EXIT_WATCHED {
                             stats.watched += 1;
                         }

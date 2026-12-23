@@ -21,6 +21,7 @@ pub use draw::{zoom, zoomed};
 mod drives;
 mod games;
 mod glide;
+mod glide_box;
 mod help;
 pub mod hotkey_help;
 mod host;
@@ -256,6 +257,7 @@ impl Page {
                 VoodooAnisotropy,
                 VoodooTextureSampling,
                 VoodooGamma,
+                VoodooGlideFile,
                 VoodooOverlay,
                 PowerVr,
                 PowerVrFilter,
@@ -513,6 +515,8 @@ pub struct ConfigUi {
     /// The question before a board's Glide DOS overlay is downloaded,
     /// and the download going on.
     confirm_glide: Option<&'static crate::voodoo::overlay::Overlay>,
+    /// The question about a game's own overlay (glide_box.rs).
+    glide_box: Option<glide_box::GlideBox>,
     /// The known-good settings' revision and how the configuration in
     /// use compares with them (`Host::known_good`), and the question
     /// before they are restored.
@@ -763,6 +767,7 @@ impl ConfigUi {
             confirm_sc55: None,
             sc55_download: None,
             confirm_glide: None,
+            glide_box: None,
             known_good: None,
             confirm_known_good: false,
             glide_download: None,
@@ -783,6 +788,10 @@ impl ConfigUi {
     /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
         let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
+        // The program waits for the box's answer whatever the setting.
+        if self.open && self.glide_box.is_some() {
+            return true;
+        }
         self.open
             && self.settings.pause_in_settings != PauseInSettings::Never
             && (over || !self.runs_on_page())
@@ -814,6 +823,7 @@ impl ConfigUi {
             && self.manual.is_none()
             && self.chooser.is_none()
             && self.confirm_launch.is_none()
+            && self.glide_box.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
@@ -1003,6 +1013,7 @@ impl ConfigUi {
         self.manual = None;
         self.chooser = None;
         self.confirm_launch = None;
+        self.glide_box = None;
         self.suggest = None;
         self.layer = None;
     }

@@ -30,3 +30,16 @@ exclusive foreground mouse input before showing its window. The second
 office picture at 90 s hashes to `8db2f04f46689405bf16808dd5fecb5a`.
 The player is still in the office at 98 s. On a working build both
 acquisitions succeed and the mouse selects an activity.
+
+## The bridge
+
+    python fixtures/run.py fixtures/bob-the-builder/bridge.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg installed=DIR --arg disc=FILE
+
+`bridge.plan.json` goes on from the office: it opens "Can We Build It?"
+at 91 s and starts "Knock it down" with the crane at 106 s. The hills
+behind the bridge are an 8-bit picture whose background, 4, 4, 4, has to
+become black at 16 bits a pixel, as on Windows 98, so that the game
+leaves it out. The sky then reaches the hills. A black strip over them is
+the fault of issue 5034.
