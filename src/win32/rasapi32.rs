@@ -11,10 +11,10 @@
 //! names the functions that aren't here. Its RAS functions give their
 //! error as the result and leave the last error alone, but for RasDialA
 //! when it finds no entry. (Windows' first RasEnumDevicesA in a process
-//! that succeeds leaves 0, which isn't done here.) The Unicode ones are
+//! that succeeds leaves 0, which isn't done here, #5090.) The Unicode ones are
 //! there and do nothing.
 
-use super::kernel32::virtual_memory::allows;
+use super::kernel32::virtual_memory::{allows, bad_string};
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
 
@@ -65,7 +65,7 @@ static APIS: &[Api] = &[
     stdcall("RasHangUpW", 578, 1, not_implemented),
     stdcall("RasSetEntryDialParamsA", 579, 3, set_entry_dial_params),
     stdcall("RasSetEntryDialParamsW", 580, 3, not_implemented),
-    // Windows 98 exports these four without the A too.
+    // Windows 98 exports these five without the A too.
     stdcall("RasValidateEntryName", 552, 2, validate_entry_name),
     stdcall("RasRenameEntry", 553, 3, rename_entry),
     stdcall("RasDeleteEntry", 554, 2, delete_entry),
@@ -148,7 +148,7 @@ fn list(cpu: &mut Cpu, buffer: u32, bytes: u32, count: u32, sizes: &[u32]) -> u3
 
 /// RasEnumDevicesA(devices, bytes, count): there is no modem. Windows
 /// wants all three writable. How much of the buffer it checks isn't
-/// measured.
+/// measured (#5090).
 fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[buffer, bytes, count] = args else {
         unreachable!()
@@ -212,7 +212,8 @@ fn dial(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     cpu.bus.guest_write_32(connection, 0);
     let sizes = [RASDIALPARAMS_OLD, RASDIALPARAMS];
-    // Windows wants the parameters writable too.
+    // Windows refuses parameters in read-only memory that name no entry.
+    // Those that name one weren't tried (#5090).
     if !reads_size(cpu, params, &sizes) || !allows(cpu, params, 4, true) {
         return Some(ERROR_BUFFER_INVALID);
     }
@@ -366,9 +367,10 @@ fn delete_entry(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ERROR_INVALID_NAME)
 }
 
-/// The string at `at`, if it has 1 to 256 characters.
+/// The string at `at`, if all of it can be read and it has 1 to 256
+/// characters. Windows refuses a name that can't be read without a fault.
 fn name_at(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
-    if at == 0 || !allows(cpu, at, 1, false) {
+    if at == 0 || bad_string(cpu, at, 257, 1) != 0 {
         return None;
     }
     let name = cpu.bus.guest_read_asciiz(at, 257);

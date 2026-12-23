@@ -75,8 +75,8 @@ fn call(line: &str, function: &'static str, args: &[Arg], size: u32, bytes: u32)
     }
 }
 
-/// The calls of the logs that a program can make without a fault: those
-/// with an address for a pointer that can't be read are left out.
+/// The calls of the logs that a program can make without a fault. Those
+/// of the first two with a pointer that can't be read are left out.
 fn calls() -> Vec<Call> {
     let mut all = Vec::new();
     let mut last = Vec::new();
