@@ -291,13 +291,15 @@ impl Edit {
 
     /// The format that WM_SETTEXT's text gets in Rich Edit 1.0, or None
     /// for the control's own: that of the first character that goes, or
-    /// what an empty control was given (fixtures/probe-rich-edit, edge.c).
-    pub fn kept_run(&self) -> Option<Run> {
+    /// what an empty control was given. An emptied control keeps the last
+    /// character's (`emptied`; fixtures/probe-rich-edit, change.c).
+    pub fn kept_run(&self, emptied: bool) -> Option<Run> {
         if self.flags & EF_RICH_10 == 0 {
             return None;
         }
         let f = &self.formats;
-        f.runs.first().or(f.next.first()).cloned()
+        let run = if emptied { f.runs.last() } else { f.runs.first() };
+        run.or(f.next.first()).cloned()
     }
 
     /// Give the new text the format `kept_run` gave, or what is put in
@@ -819,6 +821,13 @@ pub fn forget_formats(cpu: &mut Cpu, hwnd: u32) {
         *e.fore = 0;
     }
     drop_unused(cpu, hwnd);
+}
+
+/// New text of the rich edit `hwnd` has the window text's color.
+pub fn forget_color(cpu: &mut Cpu, hwnd: u32) {
+    if let Some(e) = edit_of(cpu, hwnd) {
+        *e.fore = 0;
+    }
 }
 
 /// The format of the characters from `s` to `e` of the rich edit `hwnd`,

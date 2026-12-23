@@ -330,8 +330,14 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
             rich::hide_selection(cpu, hwnd, wp != 0, rich_10);
             Some(0)
         }
-        user32::message::WM_SETFONT if rich_10 => {
-            rich::forget_formats(cpu, hwnd);
+        // New text gets the window text's color again
+        // (fixtures/probe-rich-edit, rich.c).
+        user32::message::WM_SETFONT => {
+            if rich_10 {
+                rich::forget_formats(cpu, hwnd);
+            } else {
+                rich::forget_color(cpu, hwnd);
+            }
             controls::edit_proc(cpu, args)
         }
         EM_GETCHARFORMAT => Some(get_char_format(cpu, hwnd, wp != 0, lp, rich_10)),
@@ -536,14 +542,14 @@ fn parts_of(
             None if rich_10 && unset => named(b"System", 0, 0x22),
             None if unset => {
                 let (look, fore) = before;
-                if chars.cf == 0 && fore & COLOR_SET != 0 {
+                if !chars.colored && fore & COLOR_SET != 0 {
                     color = Some(fore & 0x00FF_FFFF);
                 }
                 Look {
-                    twips: if chars.size == rtf::PLAIN.size {
-                        look.twips
-                    } else {
+                    twips: if chars.sized {
                         chars.size * 10
+                    } else {
+                        look.twips
                     },
                     effects: look.effects & !chars.cleared | chars.effects,
                     ..look.clone()

@@ -1694,7 +1694,7 @@ impl Ctx {
     }
 
     fn set_text(&mut self, cpu: &mut Cpu, text: &[u8]) {
-        let kept = self.e.kept_run();
+        let kept = self.e.kept_run(text.is_empty());
         self.set_sel(0, u32::MAX, false);
         self.e.formats.forget();
         self.replace_sel(cpu, false, text, false, false);

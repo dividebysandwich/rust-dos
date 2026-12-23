@@ -38,10 +38,10 @@ and run with `tools/guest_probe.py --kind windows`, with
   don't share. With wParam 0 it gives the format of new text, and 1.0
   then leaves the mask as it was.
 - `EM_SETCHARFORMAT` changes the selected characters, all of them
-  (`SCF_ALL`), or the format of new text. 1.0 gives the selection's end
-  for a selection with characters, the text's length and 2 for
-  `SCF_ALL`, and 2 for the format of new text of an empty control. 2.0
-  gives 0 for `SCF_ALL`. Every other answer is 1.
+  (`SCF_ALL`), or the format of new text. 1.0 gives the number of
+  characters selected, the text's length and 2 for `SCF_ALL`, and 2 for
+  the format of new text of an empty control. 2.0 gives 0 for `SCF_ALL`.
+  Every other answer is 1.
 - `EM_GETTEXTRANGE` stops at the text's end. A range of 0 to -1 gives all
   of the text in 2.0 and nothing in 1.0. A range past the end, or of an
   empty text, gives an empty string. 2.0 writes nothing for a range whose ends
@@ -58,8 +58,8 @@ and run with `tools/guest_probe.py --kind windows`, with
   its control words give. `\plain` and a font number that the table lacks
   give the default font in both, or without a font table the control's own.
 - `WM_SETFONT` gives all of the text the font and the window text's color
-  in 1.0. In 2.0 it changes new text, and the text that never had a format
-  of its own.
+  in 1.0. In 2.0 it changes new text, which gets the window text's color
+  too, and the text that never had a format of its own.
 - 1.0 shows its selection before it first has the focus, 2.0 doesn't.
   Both show it when they get the focus and hide it when they lose it.
   `EM_HIDESELECTION` hides or shows it, but 2.0 doesn't hide it while it
@@ -97,9 +97,11 @@ font, its effects and its color.
   that of the text's first run in 1.0, wherever the selection is. In 2.0
   the text stays as it is.
 - `WM_SETTEXT`'s text has the format of the first character that goes in
-  1.0, or the one that an empty control was given for its selection or with
-  `SCF_ALL`. In 2.0 it has that of new text, which `SCF_ALL` sets too and a
-  selection of all of the text doesn't.
+  1.0, or the one that an empty control was given for its selection. (No
+  probe did that with `SCF_ALL`.) A control that `WM_SETTEXT` emptied keeps
+  the last character's format for what is put in. In 2.0 the text has the
+  format of new text, which `SCF_ALL` sets too and a selection of all of
+  the text doesn't.
 - 1.0 takes no size of 0 or less and makes 1638 points of a larger one.
   2.0 keeps what it is given.
 - Neither `EM_SETCHARFORMAT` nor `WM_SETFONT` changes the format rectangle.
@@ -140,6 +142,9 @@ more:
   among them.
 - New text of 2.0 is in the control's own font, which begins at System's
   own size and not at 12 points. Windows' ANSI_FIXED_FONT, set with
-  WM_SETFONT, gives 7.5 points, and 9.75 or 9 on Windows.
+  WM_SETFONT, gives 7.5 points, and 9.75 or 9 on Windows. ANSI_VAR_FONT
+  gives 8.25 points in 2.0, and 9 on Windows.
+- `WM_GETFONT` gives the font that `WM_SETFONT` set. The real controls give
+  another handle.
 - `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
   and LF of 1.0 aren't there.

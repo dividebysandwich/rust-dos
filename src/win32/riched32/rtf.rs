@@ -79,6 +79,9 @@ pub struct Chars {
     pub face: Face,
     /// `\fs`, the size in half points: 24 at first and after `\plain`.
     pub size: i32,
+    /// Whether `\fs` and `\cf` gave the size and the colour.
+    pub sized: bool,
+    pub colored: bool,
     /// `\b`, `\i`, `\ul` and `\strike`, as CHARFORMAT's effects.
     pub effects: u32,
     /// The effects that a control word turned off, as `\b0` does.
@@ -93,6 +96,8 @@ pub struct Chars {
 pub const PLAIN: Chars = Chars {
     face: Face::Default,
     size: 24,
+    sized: false,
+    colored: false,
     effects: 0,
     cleared: 0,
     cf: 0,
@@ -279,11 +284,17 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                             };
                             rgb.get_or_insert([0; 3])[at] = part;
                         }
-                        "cf" => chars.cf = number.unwrap_or(0).max(0) as usize,
+                        "cf" => {
+                            chars.cf = number.unwrap_or(0).max(0) as usize;
+                            chars.colored = true;
+                        }
                         "plain" => *chars = PLAIN,
                         "deff" => default_font = number.unwrap_or(0),
                         "f" => chars.face = Face::Number(number.unwrap_or(0)),
-                        "fs" => chars.size = number.unwrap_or(24).clamp(1, 3276) as i32,
+                        "fs" => {
+                            chars.size = number.unwrap_or(24).clamp(1, 3276) as i32;
+                            chars.sized = true;
+                        }
                         "b" => on(CFE_BOLD, chars),
                         "i" => on(CFE_ITALIC, chars),
                         "ul" | "uld" | "uldb" | "ulw" => on(CFE_UNDERLINE, chars),
@@ -501,15 +512,19 @@ mod tests {
         let first = super::Chars {
             face: super::Face::Number(1),
             size: 36,
+            sized: true,
             cf: 1,
+            colored: true,
             ..super::PLAIN
         };
         let a = super::Chars {
             effects: super::CFE_BOLD | super::CFE_UNDERLINE,
+            cleared: super::CFE_ITALIC,
             ..unset
         };
         let b = super::Chars {
             effects: super::CFE_UNDERLINE,
+            cleared: super::CFE_ITALIC | super::CFE_BOLD,
             offset: -4,
             ..unset
         };
