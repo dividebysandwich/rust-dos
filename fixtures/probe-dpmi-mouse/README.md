@@ -66,12 +66,13 @@ step.
 protected mode. Both clients are called as on Windows 98 SE. What still
 differs:
 
-- the driver has 3 buttons, where 86Box's mouse has 2;
+- the driver has 3 buttons, where 86Box's mouse has 2, and a state of
+  another size;
 - real mode's AX=0014h gives the address of a real-mode entry, which
   real-mode code can call;
-- the 32-bit client's handler gets another ES than its DS at the first
-  event too;
-- AX=0018h and 0019h are missing (#5061).
+- the saved state holds the cursor's shape;
+- AX=0018h and 0019h are missing (#5061);
+- AX=002Ah gives the hot spot in BX and CX, where Windows 98 SE gives 0.
 
 ## Running it
 
