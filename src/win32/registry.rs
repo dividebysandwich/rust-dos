@@ -143,6 +143,37 @@ const SEED: &str = r#"REGEDIT4
 "Prefetch"=dword:000000e4
 "PrefetchTail"=dword:00000080
 
+; The video codecs built in (vfw/codec.rs), as Windows 98 SE lists its own
+; (fixtures/probe-media-resources). Ancient Evil's setup looks for
+; vidc.IV50 here, and F1 Racing Simulation's for vidc.IV32.
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources]
+@=""
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm]
+@="Image Compression"
+"Installer"="C:\\WINDOWS\\SYSTEM\\mmsys.cpl"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.CVID]
+"Description"="Cinepak (TM)"
+"Driver"="iccvid.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV31]
+"Description"="Indeo (TM) R3.1"
+"Driver"="ir32_32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV32]
+"Description"="Indeo (TM) R3.2"
+"Driver"="ir32_32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.MSVC]
+"Description"="Video 1"
+"Driver"="msvidc32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV50]
+"Description"="Indeo video 5.04"
+"Driver"="ir50_32.dll"
+"FriendlyName"="Indeo video 5.04"
+
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
 
@@ -2331,6 +2362,26 @@ mod tests {
             let installed = registry.value(key, "Installed").unwrap();
             assert_eq!(installed.kind, REG_SZ);
             assert_eq!(installed.data, b"1\0");
+        }
+    }
+
+    /// The codecs built in that Windows 98 SE has are where its registry
+    /// lists them. Ancient Evil's setup says that the Indeo 5 drivers
+    /// aren't installed when it can't open vidc.IV50's key. 98 SE
+    /// lists no IV41 driver.
+    #[test]
+    fn the_seed_lists_the_builtin_video_codecs() {
+        let registry = Registry::seeded(None, Win98Se);
+        let icm = "System\\CurrentControlSet\\control\\MediaResources\\icm";
+        for (fourcc, driver) in crate::win32::vfw::codec::INSTALLED {
+            let name = String::from_utf8_lossy(*fourcc).to_ascii_uppercase();
+            let key = registry.find(LOCAL_MACHINE, &format!("{icm}\\vidc.{name}"));
+            if name == "IV41" {
+                assert!(key.is_none());
+                continue;
+            }
+            let driver_value = registry.value(key.unwrap(), "Driver").unwrap();
+            assert_eq!(driver_value.text(), *driver, "{name}");
         }
     }
 
