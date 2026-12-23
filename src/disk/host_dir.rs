@@ -117,9 +117,9 @@ pub(super) type Usage = (u64, Rc<[PathBuf]>, u64);
 /// folder with more, such as a whole disk of the host, is `Tree::Large`:
 /// counting all of it would hold the machine for minutes. The limits are
 /// numbers of things and not a time, so that two runs give the same free
-/// space. The Sims 2, among the largest installed games, has 255 folders
-/// and 2,371 files. A spinning disk took 22 s to list 911 folders that the
-/// host had not read before.
+/// space. Of 44 installed games one has more: Colin McRae Rally, with 656
+/// folders. The Sims 2 has 255 folders and 2,371 files. A spinning disk
+/// took 22 s to list 911 folders that the host had not read before.
 #[cfg(not(test))]
 pub(super) const COUNTED_FOLDERS: u64 = 400;
 #[cfg(not(test))]
