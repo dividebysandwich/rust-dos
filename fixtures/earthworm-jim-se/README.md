@@ -41,7 +41,7 @@ log. 150000 cycles, from 1999-06-01 12:00:00.
 
 ## Results
 
-On Windows with `7255c1345dcfc959d97d069878d66c9d6b48a809`:
+On Windows with `68d1ca8bcbae27e20d1ecb6058da1cbfaea27668`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -76,7 +76,7 @@ On Windows with `7255c1345dcfc959d97d069878d66c9d6b48a809`:
 | 76000 | 76000000003 | 4045570723 | `f1f2eaa298400b112e80bbc7cdc35de1` | `4bb3cd5999a093a168c3d374ce2181bf` | 30196 |
 | 79000 | 79000000003 | 4362225009 | `a6052df18a1414ad510ed76a4e71f7ad` | `928b11ead889d9357c4f6795e49b9996` | 15190 |
 
-Main at `681b3b433a2aad36bf67f673401875ef95cef92a` is back in the window
+Main at `cd4017863b0d06abd0b83c513d46724b633d078b` is back in the window
 at each of those nine stops, with a picture that doesn't change until
 F5, and goes full screen only with F7 and F8:
 

@@ -100,7 +100,7 @@ from 1999-01-01 12:00:00.
   owner enabled, with its edit control focused, after each (#5036).
 - **Limits:** no dialog has its Cancel button disabled
   (`fixtures/probe-propsheet-close` has that).
-- **Results:** on Windows with `7255c1345`, two runs the same:
+- **Results:** on Windows with `68d1ca8bc`, two runs the same:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|

@@ -144,7 +144,7 @@ none, with 28 palettes. The branch's:
 
 ### Results
 
-On Windows with `7255c1345dcfc959d97d069878d66c9d6b48a809`:
+On Windows with `68d1ca8bcbae27e20d1ecb6058da1cbfaea27668`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
@@ -154,5 +154,5 @@ On Windows with `7255c1345dcfc959d97d069878d66c9d6b48a809`:
 | 25000 | 25000000010 | 300954810 | `9e142220ceb42f14643b81a1c1fbfc04` | `29cad506efeccbe25771cfaecaa81f7f` |
 | 28000 | 28000000010 | 301167833 | `9be95d0951183ce4602abb59ceb11507` | `07d0be198ce93c26407db8e854f4ed70` |
 
-Main at `681b3b433a2aad36bf67f673401875ef95cef92a` gives the same
+Main at `cd4017863b0d06abd0b83c513d46724b633d078b` gives the same
 pictures and named answers at every stop.
