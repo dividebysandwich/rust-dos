@@ -2414,7 +2414,13 @@ impl State {
             parts.sort_by_key(|a| {
                 let newest = std::cmp::Reverse(thread(a.active));
                 let late = leaves(a.queue);
-                (a.active == 0, late, newest, a.queue != front, a.queue != key)
+                (
+                    a.active == 0,
+                    late,
+                    newest,
+                    a.queue != front,
+                    a.queue != key,
+                )
             });
             let mut parts = parts.into_iter();
             let kept = parts.next().unwrap_or_default();
