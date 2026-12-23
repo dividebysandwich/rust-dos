@@ -81,18 +81,18 @@ static APIS: &[Api] = &[
     stdcall("DrawDibTime", 16, 2, zero),
     stdcall("DrawDibProfileDisplay", 11, 1, profile_display),
     stdcall("ICInfo", 33, 3, ic_info),
-    stdcall("ICOpen", 37, 3, ic_open),
-    stdcall("ICClose", 22, 1, ic_close),
-    stdcall("ICLocate", 35, 5, ic_locate),
-    stdcall("ICSendMessage", 40, 4, ic_send_message),
+    stdcall("ICOpen", 37, 3, super::driver::ic_open),
+    stdcall("ICClose", 22, 1, super::driver::ic_close),
+    stdcall("ICLocate", 35, 5, super::driver::ic_locate),
+    stdcall("ICSendMessage", 40, 4, super::driver::ic_send_message),
     Api {
         name: "ICDecompress",
         ordinal: 26,
         args: 6,
         conv: Conv::Cdecl,
-        handler: ic_decompress,
+        handler: super::driver::ic_decompress,
     },
-    stdcall("ICGetInfo", 30, 3, ic_get_info),
+    stdcall("ICGetInfo", 30, 3, super::driver::ic_get_info),
     stdcall("VideoForWindowsVersion", 2, 0, video_for_windows_version),
     cdecl("MCIWndCreateA", 45, 4, super::mciwnd::create),
     cdecl("MCIWndCreate", 44, 4, super::mciwnd::create),
@@ -104,6 +104,15 @@ static APIS: &[Api] = &[
     stdcall("ICSeqCompressFrameEnd", 42, 1, super::compress::seq_end),
     stdcall("ICCompressorFree", 25, 1, super::compress::compressor_free),
 ];
+
+/// Where a program calls the function `name`.
+pub(super) fn address_of(cpu: &Cpu, name: &str) -> u32 {
+    let dll = crate::win32::stubs::DLLS
+        .iter()
+        .position(|d| d.name == DLL.name)
+        .expect("MSVFW32 is built in");
+    crate::win32::stub_tables::address(cpu, dll, api_index(name))
+}
 
 /// The place of the function `name` in the table.
 pub fn api_index(name: &str) -> usize {
@@ -134,10 +143,10 @@ fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// ICINFO's size: six DWORDs, then szName[16], szDescription[128] and
 /// szDriver[128] in UTF-16.
-const ICINFO: u32 = 24 + 2 * (16 + 128 + 128);
-const ICTYPE_VIDEO: u32 = u32::from_le_bytes(*b"vidc");
+pub(super) const ICINFO: u32 = 24 + 2 * (16 + 128 + 128);
+pub(super) const ICTYPE_VIDEO: u32 = u32::from_le_bytes(*b"vidc");
 /// ICINFO's dwVersionICM: the ICM version, 1.04.
-const ICVERSION: u32 = 0x0104;
+pub(super) const ICVERSION: u32 = 0x0104;
 
 /// ICInfo(fccType, fccHandler, lpicinfo): whether a codec of the type
 /// (`vidc`, or any with 0) is installed. A handler under 256 is an index
@@ -155,9 +164,9 @@ const ICVERSION: u32 = 0x0104;
 /// such line by index, in the file's order with the FourCC in lower case,
 /// and finds it by its FourCC, whether its driver's file is there or not
 /// (the same probe; its own list is these lines alone). A process keeps
-/// the list by index it read first (`listed_ini_codecs`). No decoder here
-/// takes one that isn't built in, so ICOpen still fails, as it does on
-/// Windows 98 SE without the file. Close Combat's setup installs
+/// the list by index it read first (`listed_ini_codecs`). ICOpen loads
+/// the driver (`driver::ic_open`), and fails without the file, as on
+/// Windows 98 SE. Close Combat's setup installs
 /// `VIDC.YVU9=iyvu9_32.dll`, and the game counts the codecs by index and
 /// stops with "requires Indeo 4.1" unless `yvu9` is among them. A FourCC
 /// that isn't installed fails with the type, the handler and
@@ -206,7 +215,7 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// each FourCC in lower case with its driver's file. A FourCC that a
 /// built-in codec has, or that an earlier line named, is left out, so
 /// each codec is listed once.
-fn ini_codecs(cpu: &mut Cpu) -> Vec<([u8; 4], String)> {
+pub(super) fn ini_codecs(cpu: &mut Cpu) -> Vec<([u8; 4], String)> {
     let mut codecs: Vec<([u8; 4], String)> = Vec::new();
     for (key, value) in crate::win32::kernel32::profile_entries(cpu, b"SYSTEM.INI", b"drivers32") {
         let Some(fourcc) = key
@@ -282,14 +291,14 @@ fn write_info(
 }
 
 /// Whether `kind` is `vidc`, the type of the codecs here, in either case.
-fn video(kind: u32) -> bool {
+pub(super) fn video(kind: u32) -> bool {
     codec::upper(kind) == codec::upper(ICTYPE_VIDEO)
 }
 
 /// The installed codec of FourCC `handler`, compared without regard to
 /// case, as Windows finds `vidc.<FourCC>` among SYSTEM.INI's [drivers32]
 /// keys.
-fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> {
+pub(super) fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> {
     let handler = codec::upper(handler);
     codec::INSTALLED
         .iter()
@@ -299,14 +308,14 @@ fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> 
 /// ICOpen's modes a decompressor takes: ICMODE_DECOMPRESS,
 /// ICMODE_FASTDECOMPRESS and ICMODE_QUERY; and those a compressor
 /// takes, ICMODE_COMPRESS and ICMODE_FASTCOMPRESS.
-const ICMODE_COMPRESS: u32 = 1;
-const ICMODE_FASTCOMPRESS: u32 = 5;
-const ICMODE_DECOMPRESS: u32 = 2;
-const ICMODE_FASTDECOMPRESS: u32 = 3;
+pub(super) const ICMODE_COMPRESS: u32 = 1;
+pub(super) const ICMODE_FASTCOMPRESS: u32 = 5;
+pub(super) const ICMODE_DECOMPRESS: u32 = 2;
+pub(super) const ICMODE_FASTDECOMPRESS: u32 = 3;
 const ICMODE_QUERY: u32 = 4;
 /// ICClose's ICERR_OK and ICERR_BADHANDLE.
-const ICERR_OK: u32 = 0;
-const ICERR_BADHANDLE: u32 = -8i32 as u32;
+pub(super) const ICERR_OK: u32 = 0;
+pub(super) const ICERR_BADHANDLE: u32 = -8i32 as u32;
 
 /// ICOpen(fccType, fccHandler, wMode): a handle to the installed codec,
 /// or 0 when there is none. Microsoft Video 1 opens to compress as well
@@ -450,8 +459,8 @@ const VIDCF_QUALITY: u32 = 1;
 const VIDCF_TEMPORAL: u32 = 4;
 
 /// ICM_GETINFO, and MMSYSERR_INVALPARAM.
-const ICM_GETINFO: u32 = 0x5002;
-const MMSYSERR_INVALPARAM: u32 = 11;
+pub(super) const ICM_GETINFO: u32 = 0x5002;
+pub(super) const MMSYSERR_INVALPARAM: u32 = 11;
 
 /// The name and description of the installed codec of FourCC `fourcc`
 /// (in capitals), as Windows 98's drivers give them. The Indeo drivers'
@@ -498,9 +507,9 @@ const IV50: u32 = u32::from_le_bytes(*b"IV50");
 /// The decompression messages: ICM_DECOMPRESS_GET_FORMAT, _QUERY,
 /// _BEGIN, ICM_DECOMPRESS itself, _END, _SET_PALETTE and _GET_PALETTE.
 const ICM_DECOMPRESS_GET_FORMAT: u32 = 0x400A;
-const ICM_DECOMPRESS_QUERY: u32 = 0x400B;
+pub(super) const ICM_DECOMPRESS_QUERY: u32 = 0x400B;
 const ICM_DECOMPRESS_BEGIN: u32 = 0x400C;
-const ICM_DECOMPRESS: u32 = 0x400D;
+pub(super) const ICM_DECOMPRESS: u32 = 0x400D;
 const ICM_DECOMPRESS_END: u32 = 0x400E;
 const ICM_DECOMPRESS_SET_PALETTE: u32 = 0x401D;
 const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
@@ -693,7 +702,8 @@ fn decompress_query(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 
 /// ICMODE_DECOMPRESS and ICMODE_FASTDECOMPRESS find one, since no codec
 /// here compresses or draws. Biosys finds the decoder of its Microsoft
 /// Video 1 films so, and Outlaw Racers that of its Cinepak ones, and
-/// both stop or show nothing when there is none.
+/// both stop or show nothing when there is none. `driver::ic_locate`
+/// asks the installed codecs too.
 pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, input, output, mode] = args else {
         unreachable!()
@@ -701,20 +711,41 @@ pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !video(kind) || !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS) {
         return Some(0);
     }
-    let compression = read_info(cpu, input).map_or(0, |i| i.compression);
-    let listed = codec::INSTALLED
-        .iter()
-        .map(|(f, _)| u32::from_le_bytes(**f));
-    for fourcc in [handler, compression].into_iter().chain(listed) {
-        let Some((name, _)) = installed(fourcc) else {
-            continue;
-        };
-        let fourcc = codec::upper(u32::from_le_bytes(**name));
-        if decompress_query(cpu, fourcc, input, output) == ICERR_OK {
-            return Some(open(cpu, fourcc));
-        }
+    let compression = compression_at(cpu, input);
+    let found = locate(cpu, handler, input, output, mode)
+        .or_else(|| locate(cpu, compression, input, output, mode))
+        .or_else(|| locate_any(cpu, input, output, mode));
+    Some(found.unwrap_or(0))
+}
+
+/// The biCompression of the BITMAPINFOHEADER at `at`, or 0.
+pub(super) fn compression_at(cpu: &mut Cpu, at: u32) -> u32 {
+    read_info(cpu, at).map_or(0, |i| i.compression)
+}
+
+/// A new handle to the built-in codec `fourcc`, when it decompresses
+/// `input` to `output` and `mode` asks for that.
+pub(super) fn locate(
+    cpu: &mut Cpu,
+    fourcc: u32,
+    input: u32,
+    output: u32,
+    mode: u32,
+) -> Option<u32> {
+    if !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS) {
+        return None;
     }
-    Some(0)
+    let (name, _) = installed(fourcc)?;
+    let fourcc = codec::upper(u32::from_le_bytes(**name));
+    let takes = decompress_query(cpu, fourcc, input, output) == ICERR_OK;
+    takes.then(|| open(cpu, fourcc))
+}
+
+/// `locate` of the first built-in codec that does.
+pub(super) fn locate_any(cpu: &mut Cpu, input: u32, output: u32, mode: u32) -> Option<u32> {
+    codec::INSTALLED
+        .iter()
+        .find_map(|(f, _)| locate(cpu, u32::from_le_bytes(**f), input, output, mode))
 }
 
 /// ICSendMessage(hic, msg, dw1, dw2): the codec's answer. Every codec

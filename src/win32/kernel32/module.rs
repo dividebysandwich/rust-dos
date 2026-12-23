@@ -513,6 +513,12 @@ fn free(cpu: &mut Cpu, module: u32, then: u32, arg: u32) -> Option<u32> {
     None
 }
 
+/// The DOS path of the running process's module at `base`.
+pub(in crate::win32) fn path_of(cpu: &mut Cpu, base: u32) -> Option<String> {
+    let modules = &process(cpu).modules;
+    modules.iter().find(|m| m.base == base).map(|m| m.path.clone())
+}
+
 /// GetModuleFileNameA(module, buffer, size): the module's DOS path, or
 /// with NULL the program's, cut to fit with its NUL. Its length. As on
 /// Windows 95, a module that isn't there gives 0 and an empty string.

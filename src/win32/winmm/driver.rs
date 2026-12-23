@@ -220,17 +220,31 @@ fn send(cpu: &mut Cpu, handle: u32, step: u32, message: u32, p1: u32, p2: u32, r
         return;
     };
     let (proc, id) = (driver.proc, driver.id);
-    let args = [id, handle, message, p1, p2];
-    if !call::call(cpu, proc, &args, call::DRIVER, resume, vec![step, handle]) {
+    // DRV_OPEN's first parameter is a text, which Windows 98 SE leaves
+    // empty (fixtures/probe-vfw-installed-codec).
+    let text = match message {
+        DRV_OPEN => crate::win32::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 4)),
+        _ => None,
+    };
+    if let Some(text) = text {
+        cpu.bus.guest_write_32(text, 0);
+    }
+    let args = [id, handle, message, text.unwrap_or(p1), p2];
+    let data = vec![step, handle, text.unwrap_or(0)];
+    if !call::call(cpu, proc, &args, call::DRIVER, resume, data) {
         crate::win32::fatal(cpu, "a thread's stack isn't there", None);
     }
 }
 
 /// A DriverProc returned `value`: the next step.
 pub(in crate::win32) fn returned(cpu: &mut Cpu, value: u32, call: Call) {
-    let &[step, handle] = call.data.as_slice() else {
+    // A state of an older version has no text.
+    let &[step, handle, ref text @ ..] = call.data.as_slice() else {
         return;
     };
+    if let Some(&text) = text.first().filter(|&&text| text != 0) {
+        crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, text));
+    }
     let resume = call.resume;
     let Some(driver) = find(cpu, handle) else {
         call::finish(cpu, resume, 0);
@@ -292,6 +306,17 @@ fn find(cpu: &mut Cpu, handle: u32) -> Option<&mut Driver> {
         .drivers
         .iter_mut()
         .find(|d| d.pid == pid && d.handle == handle && !d.opening)
+}
+
+/// The DriverProc of the running process's driver `handle`, for a DLL
+/// that calls it itself, as MSVFW32 does its codecs'.
+pub(in crate::win32) fn proc_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    find(cpu, handle).map(|d| d.proc)
+}
+
+/// Where the DLL of the running process's driver `handle` is.
+pub(in crate::win32) fn module_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    find(cpu, handle).map(|d| d.module)
 }
 
 /// CloseDriver(driver, p1, p2): DRV_CLOSE, and for the last driver of its
