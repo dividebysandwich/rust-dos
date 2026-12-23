@@ -2287,11 +2287,13 @@ impl Host for PageHost<'_> {
         for key in self.held.drain().map(|(_, key)| key) {
             keyboard::key_event(&mut self.cpu.bus, key.scan, key.extended, false, None);
         }
+        self.cpu.close_program();
+        self.cpu.load_shell();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        self.cpu.close_program();
-        self.cpu.load_shell();
     }
 
     fn launch_game(&mut self, id: &str) -> Result<String, String> {

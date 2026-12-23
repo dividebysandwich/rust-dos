@@ -2281,6 +2281,237 @@ fn grom_shows_gdi_s_surface_before_a_film() {
     }
 }
 
+/// Read the last of ICConfig's display settings (404B67), in a program made
+/// of the `icconfig-renderer-name` fix's pieces at their RVAs in a file of
+/// the size the fix wants, with `game_fixes` at `fixes`. The list has the
+/// renderers "Dx8 : Hardware TnL" and "Dx8 : Software TnL", local.ini names
+/// `saved`, and has the setting if `whole`. What the code calls is ours:
+/// ConfigFile::GetInt and the C library's _stricmp and strncpy. The program
+/// ends with 1 if it goes on with local.ini's settings, 2 with its
+/// defaults, with 4 more if the name is then the second renderer's, to the
+/// letter, and with 0 if the stack or a register the tool goes on to use
+/// changed.
+fn icconfig_reads_renderer(fixes: bool, saved: &str, whole: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("icconfig-renderer-name").unwrap().kind
+    else {
+        panic!("icconfig-renderer-name patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    const GET_INT: u32 = 0x2000;
+    const STRICMP: u32 = 0x2100;
+    const STRNCPY: u32 = 0x2200;
+    const END: u32 = 0x2300;
+    const SETTING: u32 = 0x4B67;
+    const DEFAULTS: u32 = 0x4B79;
+    const SAVED: u32 = 0x4BBA;
+    // The C library's slots and the list's two pointers, where the tool
+    // has them, then the list, the names and the stack's level.
+    const STRNCPY_SLOT: u32 = 0x9420;
+    const STRICMP_SLOT: u32 = 0x9424;
+    const LIST: u32 = 0xD7E4;
+    const RENDERERS: u32 = 0xE000;
+    const HARDWARE: u32 = 0xE200;
+    const SOFTWARE: u32 = 0xE240;
+    const NAME: u32 = 0xE280;
+    const LEVEL: u32 = 0xE300;
+    const CONFIG: i32 = 0x1234;
+    const NAME_AT: i32 = 0x9C;
+    let va = |rva: u32| BASE + rva;
+    let at = |rva: u32| u64::from(va(rva));
+    let assemble = |rva: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (rva, a.assemble(at(rva)).unwrap())
+    };
+    let ends = |rva: u32, code: i32| {
+        assemble(rva, &|a| {
+            a.mov(eax, code)?;
+            a.jmp(at(END))
+        })
+    };
+    let string = |rva: u32, s: &str| (rva, [s.as_bytes(), &[0]].concat());
+
+    let mut parts = vec![
+        assemble(TEXT, &|a| {
+            a.mov(dword_ptr(at(STRICMP_SLOT)), va(STRICMP))?;
+            a.mov(dword_ptr(at(STRNCPY_SLOT)), va(STRNCPY))?;
+            a.mov(dword_ptr(at(LIST)), va(RENDERERS))?;
+            a.mov(dword_ptr(at(LIST + 4)), va(RENDERERS + 0x100))?;
+            a.mov(dword_ptr(at(RENDERERS)), va(HARDWARE))?;
+            a.mov(dword_ptr(at(RENDERERS + 0x80)), va(SOFTWARE))?;
+            a.sub(esp, 0x200)?;
+            a.mov(dword_ptr(at(LEVEL)), esp)?;
+            a.cld()?;
+            a.mov(esi, va(NAME))?;
+            a.lea(edi, dword_ptr(esp + NAME_AT))?;
+            a.mov(ecx, 0x40)?;
+            a.rep().movsb()?;
+            a.mov(esi, 0x5151)?;
+            a.mov(edi, 0x6161)?;
+            a.mov(ebp, CONFIG)?;
+            a.mov(ebx, va(GET_INT))?;
+            a.jmp(at(SETTING))
+        }),
+        // Member of the settings' file: its object in ECX, two arguments,
+        // the answer in AL alone.
+        assemble(GET_INT, &|a| {
+            let mut other = a.create_label();
+            a.mov(eax, 0x5600)?;
+            a.cmp(ecx, CONFIG)?;
+            a.jne(other)?;
+            a.mov(al, i32::from(whole))?;
+            a.set_label(&mut other)?;
+            a.mov(edx, -1)?;
+            a.ret_1(8)
+        }),
+        assemble(STRICMP, &|a| {
+            let (mut next, mut differ) = (a.create_label(), a.create_label());
+            a.push(ebx)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(edx, dword_ptr(esp + 12))?;
+            a.set_label(&mut next)?;
+            a.movzx(eax, byte_ptr(ecx))?;
+            a.movzx(ebx, byte_ptr(edx))?;
+            a.inc(ecx)?;
+            a.inc(edx)?;
+            a.or(ebx, 0x20)?;
+            a.or(eax, 0x20)?;
+            a.cmp(eax, ebx)?;
+            a.jne(differ)?;
+            // A space or the end: go on after a space.
+            a.cmp(byte_ptr(ecx - 1), 0)?;
+            a.jne(next)?;
+            a.set_label(&mut differ)?;
+            a.sub(eax, ebx)?;
+            a.pop(ebx)?;
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret()
+        }),
+        // Fills all the bytes it is given, with zeros after the string.
+        assemble(STRNCPY, &|a| {
+            let (mut next, mut ended) = (a.create_label(), a.create_label());
+            a.push(esi)?;
+            a.push(edi)?;
+            a.mov(edi, dword_ptr(esp + 12))?;
+            a.mov(esi, dword_ptr(esp + 16))?;
+            a.mov(ecx, dword_ptr(esp + 20))?;
+            a.set_label(&mut next)?;
+            a.mov(al, byte_ptr(esi))?;
+            a.mov(byte_ptr(edi), al)?;
+            a.inc(edi)?;
+            a.test(al, al)?;
+            a.je(ended)?;
+            a.inc(esi)?;
+            a.set_label(&mut ended)?;
+            a.dec(ecx)?;
+            a.jne(next)?;
+            a.pop(edi)?;
+            a.pop(esi)?;
+            a.mov(edx, -1)?;
+            a.ret()
+        }),
+        ends(DEFAULTS, 2),
+        ends(SAVED, 1),
+        assemble(END, &|a| {
+            let (mut other, mut changed, mut done) =
+                (a.create_label(), a.create_label(), a.create_label());
+            a.cmp(esp, dword_ptr(at(LEVEL)))?;
+            a.jne(changed)?;
+            a.cmp(esi, 0x5151)?;
+            a.jne(changed)?;
+            a.cmp(edi, 0x6161)?;
+            a.jne(changed)?;
+            a.mov(esi, va(SOFTWARE))?;
+            a.lea(edi, dword_ptr(esp + NAME_AT))?;
+            a.mov(ecx, "Dx8 : Software TnL".len() as i32 + 1)?;
+            a.repe().cmpsb()?;
+            a.jne(other)?;
+            a.or(eax, 4)?;
+            a.set_label(&mut other)?;
+            a.jmp(done)?;
+            a.set_label(&mut changed)?;
+            a.xor(eax, eax)?;
+            a.set_label(&mut done)?;
+            a.mov(esp, dword_ptr(at(LEVEL)))?;
+            a.add(esp, 0x200)?;
+            a.ret()
+        }),
+        string(HARDWARE, "Dx8 : Hardware TnL"),
+        string(SOFTWARE, "Dx8 : Software TnL"),
+        string(NAME, saved),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        LEVEL + 0x100 - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let name: String = saved.chars().filter(char::is_ascii_alphanumeric).collect();
+    let test = format!("icconfig_{fixes}_{whole}_{name}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn icconfig_finds_the_renderer_that_the_game_saved() {
+    // The game's lower case goes on as it is without the fix, for a lookup
+    // that misses it; the fix gives the list's spelling.
+    assert_eq!(
+        icconfig_reads_renderer(false, "dx8 : software tnl", true),
+        1
+    );
+    assert_eq!(
+        icconfig_reads_renderer(true, "dx8 : software tnl", true),
+        1 | 4
+    );
+    // A renderer that this PC doesn't have: the tool's defaults.
+    assert_eq!(icconfig_reads_renderer(false, "dx8 : other", true), 1);
+    assert_eq!(icconfig_reads_renderer(true, "dx8 : other", true), 2);
+    // The rest stays as the tool has it: its own spelling, and settings
+    // that are missing.
+    for fixes in [false, true] {
+        assert_eq!(
+            icconfig_reads_renderer(fixes, "Dx8 : Software TnL", true),
+            1 | 4
+        );
+        assert_eq!(
+            icconfig_reads_renderer(fixes, "Dx8 : Software TnL", false),
+            2 | 4
+        );
+    }
+}
+
 /// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
 /// length times 4) and 200 time units left, in a program made of the
 /// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
@@ -4104,23 +4335,64 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 /// message boxes so, and they waited for a click instead of Enter.
 #[test]
 fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
+    second_thread_windows("second_thread_foreground", false, None);
+}
+
+/// The same while a popup that the main window owns is in front instead
+/// of the main window (fixtures/probe-thread-msgbox, `owned.c`).
+/// InstallShield 6's wizard opens its pages so, and each page ignored
+/// Enter and took the first click for its activation.
+#[test]
+fn a_second_threads_owned_window_comes_in_front_of_its_owners_popup() {
+    second_thread_windows("second_thread_cover", true, None);
+}
+
+/// The same with a hidden popup of the second thread's between the owned
+/// window and the main window: when the owned window is destroyed, the
+/// main window comes in front, and the popup that was in front before it
+/// doesn't (fixtures/probe-thread-msgbox, `gone.c`).
+#[test]
+fn a_hidden_owners_owner_comes_in_front_when_an_owned_window_is_destroyed() {
+    second_thread_windows("second_thread_hidden_owner", true, Some("DestroyWindow"));
+}
+
+/// When the owned window is hidden instead, the hidden popup's owner
+/// isn't looked at, and the topmost window comes in front (`gone.c`).
+#[test]
+fn a_hidden_owners_owner_stays_behind_when_an_owned_window_is_hidden() {
+    second_thread_windows("second_thread_hidden_owner_hide", true, Some("ShowWindow"));
+}
+
+/// The four tests above; with `cover`, a popup of the main thread that
+/// the main window owns is made last, and is in front. With `hidden`,
+/// the owned window's owner is a hidden popup that the main window owns,
+/// and the call it names makes the owned window go. At the end the main
+/// thread activates an owned window of its own while the second thread's
+/// window is in front, which stays there (`gone.c`).
+fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
         "GetActiveWindow",
         "SetActiveWindow",
         "DestroyWindow",
+        "ShowWindow",
         "PeekMessageA",
         "CreateThread",
         "Sleep",
         "ExitProcess",
     ];
-    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..6]), ("KERNEL32.DLL", &names[6..])];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..7]), ("KERNEL32.DLL", &names[7..])];
     const MSG: u32 = 0x00;
     const MAIN: u32 = 0x20;
     const RESULT: u32 = 0x24;
     const DONE: u32 = 0x28;
+    /// The owner of the windows `create` makes with one.
+    const OWNER: u32 = 0x2C;
     const CLASS: u32 = 0x30;
+    const COVER: u32 = 0x38;
+    /// The second thread's unowned window.
+    const THEIRS: u32 = 0x3C;
     const WS_POPUP: u32 = 0x8000_0000;
     const WS_VISIBLE: u32 = 0x1000_0000;
     let mut data = vec![0u8; 0x40];
@@ -4128,14 +4400,14 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
     let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         // CreateWindowExA(0, "STATIC", NULL, style, x, 0, 10, 10, owner,
-        // ...), into eax; `owner` is the main window or none.
+        // ...), into eax; `owner` is what OWNER holds or none.
         let create =
             |a: &mut CodeAssembler, style: u32, x: i32, owned: bool| -> Result<(), IcedError> {
                 a.push(0)?;
                 a.push(0)?;
                 a.push(0)?;
                 if owned {
-                    a.push(dword_ptr(l.at(MAIN)))?;
+                    a.push(dword_ptr(l.at(OWNER)))?;
                 } else {
                     a.push(0)?;
                 }
@@ -4166,6 +4438,11 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         };
         create(a, WS_POPUP | WS_VISIBLE, 0, false)?;
         a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        if cover {
+            create(a, WS_POPUP | WS_VISIBLE, 60, true)?;
+            a.mov(dword_ptr(l.at(COVER)), eax)?;
+        }
         // CreateThread's last three arguments, then its start address,
         // which the call pushes: the code after it, the thread's.
         a.push(0)?;
@@ -4176,21 +4453,40 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         a.push(100)?;
         a.call(f("Sleep"))?;
         a.xor(ebx, ebx)?;
-        // A hidden window the main window owns, activated.
-        create(a, WS_POPUP, 20, true)?;
+        if hidden.is_some() {
+            create(a, WS_POPUP, 80, true)?;
+            a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        }
+        // A hidden window with an owner, activated, or a visible one
+        // where ShowWindow hides it.
+        let shown = if hidden == Some("ShowWindow") {
+            WS_VISIBLE
+        } else {
+            0
+        };
+        create(a, WS_POPUP | shown, 20, true)?;
         a.mov(esi, eax)?;
         a.push(esi)?;
         a.call(f("SetActiveWindow"))?;
         check(a, "GetForegroundWindow", None, 0x01)?;
         check(a, "GetActiveWindow", None, 0x02)?;
-        a.push(esi)?;
-        a.call(f("DestroyWindow"))?;
+        let next = if hidden == Some("ShowWindow") {
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("ShowWindow"))?;
+            COVER
+        } else {
+            a.push(esi)?;
+            a.call(f("DestroyWindow"))?;
+            MAIN
+        };
         a.push(200)?;
         a.call(f("Sleep"))?;
-        check(a, "GetForegroundWindow", Some(MAIN), 0x04)?;
+        check(a, "GetForegroundWindow", Some(next), 0x04)?;
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
+        a.mov(dword_ptr(l.at(THEIRS)), eax)?;
         check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
@@ -4216,13 +4512,21 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         a.call(f("Sleep"))?;
         a.cmp(dword_ptr(l.at(DONE)), 0)?;
         a.je(pump)?;
-        a.push(dword_ptr(l.at(RESULT)))?;
+        a.mov(ebx, dword_ptr(l.at(RESULT)))?;
+        a.mov(eax, dword_ptr(l.at(MAIN)))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        create(a, WS_POPUP, 20, true)?;
+        a.push(eax)?;
+        a.call(f("SetActiveWindow"))?;
+        check(a, "GetForegroundWindow", Some(THEIRS), 0x20)?;
+        a.push(ebx)?;
         a.call(f("ExitProcess"))
     });
-    let (code, _) = run("second_thread_foreground", image);
+    let (code, _) = run(name, image);
     assert_eq!(
-        code, 0x1F,
-        "bits: owned in front and active, main back, unowned in front and active"
+        code, 0x3F,
+        "bits: owned in front and active, the next one back, unowned in front and active, \
+         the main thread's own stays behind"
     );
 }
 
@@ -4351,6 +4655,175 @@ fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
     });
     let (code, _) = run("second_thread_behind_after_box", image);
     assert_eq!(code, 3, "bits: main still in front, the unowned window active");
+}
+
+/// Win32's GlobalCompact and LocalCompact give 0 however much is free, as
+/// on Windows 98 SE (fixtures/probe-win32-memory-status).
+#[test]
+fn global_and_local_compact_give_0() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GlobalCompact", "LocalCompact"])];
+    let image = program(BASE, false, imports, &[0; 4], |a, l| {
+        a.xor(ebx, ebx)?;
+        for (function, minimum) in [(0, 0), (0, -1), (1, 0)] {
+            a.push(minimum)?;
+            a.call(l.import(function))?;
+            a.or(ebx, eax)?;
+        }
+        a.xor(eax, eax)?;
+        a.test(ebx, ebx)?;
+        a.sete(al)?;
+        a.ret()
+    });
+    assert_eq!(run("compact_gives_0", image).0, 1);
+}
+
+/// The hint that more memory may help shows for as long as a message box
+/// about too little memory is open, and not for one about anything else.
+/// A timer's callback ends each box after 200 ms.
+#[test]
+fn a_box_about_too_little_memory_has_the_hint_while_it_is_open() {
+    use rust_dos::win32::memory_hint;
+    let names: &[&str] = &[
+        "SetTimer",
+        "KillTimer",
+        "GetActiveWindow",
+        "EndDialog",
+        "MessageBoxA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..5]), ("KERNEL32.DLL", &names[5..])];
+    // The batches of the run in which the hint showed, and those after the
+    // last of them.
+    let hinted = |test: &str, text: &str| {
+        let mut data = text.as_bytes().to_vec();
+        data.push(0);
+        let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let mut boxed = a.create_label();
+            a.call(boxed)?;
+            // The callback, whose address the call pushed.
+            a.push(dword_ptr(esp + 12))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.push(1)?;
+            a.push(eax)?;
+            a.call(f("EndDialog"))?;
+            a.ret_1(16)?;
+            a.set_label(&mut boxed)?;
+            a.pop(eax)?;
+            a.push(eax)?;
+            a.push(200)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("SetTimer"))?;
+            a.push(0)?;
+            a.push(l.at(0) as i32)?;
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("MessageBoxA"))?;
+            a.push(eax)?;
+            a.call(f("ExitProcess"))
+        });
+        let mut cpu = machine(test, image);
+        let (mut shown, mut since) = (0, 0);
+        let ended = (0..400).any(|_| {
+            let ended = run_to_exit(&mut cpu, 1);
+            if memory_hint::shown(&cpu).is_some() {
+                (shown, since) = (shown + 1, 0);
+            } else {
+                since += 1;
+            }
+            ended
+        });
+        assert!(ended, "{test}: the program didn't end");
+        assert_eq!(cpu.errorlevel, 1, "{test}: the timer ended the box");
+        (shown, since)
+    };
+    let (shown, since) = hinted("hint_memory_box", "Not enough memory to run.");
+    assert!(shown > 1, "the hint showed in {shown} batches");
+    assert!(since > 0, "the hint was gone at the end");
+    assert_eq!(hinted("hint_other_box", "Please insert the CD.").0, 0);
+}
+
+/// A game without its SAVE folder can't create its saved game and says so
+/// in a box. With an error's icon the hint shows for as long as the box
+/// is open; with none it comes when the program then ends. The program's
+/// call fails as before. A timer's callback ends the box after 200 ms.
+#[test]
+fn a_box_after_a_file_that_could_not_be_made_has_the_hint() {
+    let names: &[&str] = &[
+        "SetTimer",
+        "KillTimer",
+        "GetActiveWindow",
+        "EndDialog",
+        "MessageBoxA",
+        "CreateFileA",
+        "GetLastError",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..5]), ("KERNEL32.DLL", &names[5..])];
+    const MB_ICONHAND: i32 = 0x10;
+    const GENERIC_WRITE: i32 = 0x4000_0000;
+    let hint = "The game can't write C:\\SAVE\\A.SAV\nThe folder C:\\SAVE doesn't exist";
+    for (test, style, in_box, at_end) in [
+        ("file_hint_error", MB_ICONHAND, Some(hint), None),
+        ("file_hint_plain", 0, None, Some(hint)),
+    ] {
+        let data = b"C:\\SAVE\\A.SAV\0Cannot create save game.\0";
+        let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let mut boxed = a.create_label();
+            a.push(0)?;
+            a.push(0x80)?;
+            a.push(2)?; // CREATE_ALWAYS
+            a.push(0)?;
+            a.push(0)?;
+            a.push(GENERIC_WRITE)?;
+            a.push(l.at(0) as i32)?;
+            a.call(f("CreateFileA"))?;
+            a.call(f("GetLastError"))?;
+            a.mov(ebx, eax)?;
+            a.call(boxed)?;
+            // The callback, whose address the call pushed.
+            a.push(dword_ptr(esp + 12))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.push(1)?;
+            a.push(eax)?;
+            a.call(f("EndDialog"))?;
+            a.ret_1(16)?;
+            a.set_label(&mut boxed)?;
+            a.pop(eax)?;
+            a.push(eax)?;
+            a.push(200)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("SetTimer"))?;
+            a.push(style)?;
+            a.push(l.at(14) as i32)?;
+            a.push(l.at(14) as i32)?;
+            a.push(0)?;
+            a.call(f("MessageBoxA"))?;
+            a.push(ebx)?;
+            a.call(f("ExitProcess"))
+        });
+        let mut cpu = machine(test, image);
+        let mut shown = None;
+        let ended = (0..400).any(|_| {
+            let ended = run_to_exit(&mut cpu, 1);
+            if let Some(hint) = rust_dos::file_trouble::shown(&cpu) {
+                shown = Some(hint.to_string());
+            }
+            ended
+        });
+        assert!(ended, "{test}: the program didn't end");
+        assert_eq!(cpu.errorlevel, 3, "{test}: ERROR_PATH_NOT_FOUND");
+        assert_eq!(shown.as_deref(), in_box, "{test}");
+        assert_eq!(rust_dos::file_trouble::shown(&cpu), None, "{test}");
+        assert_eq!(cpu.bus.file_trouble.ended.as_deref(), at_end, "{test}");
+    }
 }
 
 /// A thread sets a timer on a window of the main thread, which waits in
@@ -9158,8 +9631,9 @@ fn load_module_starts_a_program_or_says_why_not() {
 /// spaces in its name: the program is found by the line up to each space
 /// in turn ("V1.0", "V1.0 GAME\C.EXE"), as Windows finds it, and starts.
 /// The folder V1.0 isn't a program, so the search goes on past it. The
-/// program gets its name in quotes, as on Windows 98, so 81h, also when
-/// blanks come before it.
+/// program gets its name in quotes, as on Windows 98, so 81h. With blanks
+/// before it Windows 98 SE takes the name only up to the next one, V1.0,
+/// and starts nothing (fixtures/probe-command-line).
 #[test]
 fn an_unquoted_program_path_with_spaces_is_found() {
     let line = "V1.0 GAME\\C.EXE an argument";
@@ -9167,7 +9641,7 @@ fn an_unquoted_program_path_with_spaces_is_found() {
     assert_eq!(code, 0x81);
     let line = " \tV1.0 GAME\\C.EXE an argument";
     let code = start_child("unquoted_path_blanks", line, "V1.0 GAME/C.EXE", &["V1.0"]);
-    assert_eq!(code, 0x81);
+    assert_eq!(code & 1, 0, "CreateProcessA found a program");
 }
 
 /// A command line naming its program by a relative path, DISK1\C.EXE, as
@@ -12512,8 +12986,8 @@ fn a_full_heap_raises_an_exception_with_heap_generate_exceptions() {
 /// memory succeeds, another one after it too, and the program can touch
 /// every page of both, more than the machine has, and read back what it
 /// wrote, pages it never wrote being zeros. GlobalMemoryStatus's page
-/// file has less room after, and a commit past the memory and the page
-/// file together fails. A bit each in the exit code.
+/// file has less left after, and a commit as large as the memory and the
+/// page file together fails. A bit each in the exit code.
 #[test]
 fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
     const GMEM_ZEROINIT: i32 = 0x40;
@@ -12605,11 +13079,10 @@ fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
             a.jae(more)?;
             a.or(ebx, 8)?;
             a.set_label(&mut more)?;
-            // The memory and the page file's room together, and a page
-            // more, can't be committed; a megabyte can.
-            a.mov(eax, dword_ptr(l.at(0x2C)))?;
-            a.add(eax, dword_ptr(l.at(0x34)))?;
-            a.add(eax, 0x1000)?;
+            // As much as the memory and the page file together can't be
+            // committed; a megabyte can.
+            a.mov(eax, dword_ptr(l.at(0x28)))?;
+            a.add(eax, dword_ptr(l.at(0x30)))?;
             a.push(PAGE_READWRITE)?;
             a.push(MEM_COMMIT_RESERVE)?;
             a.push(eax)?;
@@ -12644,7 +13117,8 @@ fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
 /// much physical memory available as before, and 8 MB less room in the
 /// page file, with a page or so more for the heap's own bytes around the
 /// block (Windows 98's header before it and end marker after it).
-/// Touching a page takes it from the physical memory. A bit each in the
+/// Touching a page takes it from the physical memory, and the page file
+/// has as much left as before, as on Windows 98 SE. A bit each in the
 /// exit code.
 #[test]
 fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
@@ -12683,8 +13157,8 @@ fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
             a.jae(more)?;
             a.or(ebx, 2)?;
             a.set_label(&mut more)?;
-            // A page of it touched: a page less physical memory, a page
-            // more room in the page file.
+            // A page of it touched: a page less physical memory, and as
+            // much left of the page file.
             a.mov(dword_ptr(esi + 0x4000), 1)?;
             a.push(l.at(0x40) as i32)?;
             a.call(l.import(0))?;
@@ -12693,8 +13167,7 @@ fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
             a.cmp(eax, 0x1000)?;
             bit_if_equal(a, 2)?;
             a.mov(eax, dword_ptr(l.at(0x54)))?;
-            a.sub(eax, dword_ptr(l.at(0x34)))?;
-            a.cmp(eax, 0x1000)?;
+            a.cmp(eax, dword_ptr(l.at(0x34)))?;
             bit_if_equal(a, 3)?;
             a.mov(eax, ebx)?;
             a.ret()

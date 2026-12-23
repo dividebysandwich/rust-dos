@@ -670,6 +670,7 @@ CreateFiber
 DeleteFiber
 SwitchToFiber
 FiberEndHandler
+CreateDirectoryExA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -1541,6 +1542,15 @@ _chkesp
 isleadbyte
 ??_Eistream_withassign@@UAEPAXI@Z
 ??_Eostream_withassign@@UAEPAXI@Z
+_stati64
+_fstati64
+_wstati64
+_waccess
+_wrename
+_wfullpath
+_wgetdcwd
+_wgetenv
+_wputenv
 
 DLL USER32.DLL
 RegisterClassA
@@ -2366,6 +2376,12 @@ GetEnhMetaFileBits
 GetEnhMetaFileHeader
 PlayEnhMetaFile
 DeleteEnhMetaFile
+CreateMetaFileA
+CloseMetaFile
+CopyMetaFileA
+CloseEnhMetaFile
+GetEnhMetaFilePaletteEntries
+SetWinMetaFileBits
 
 DLL OLE32.DLL
 CoInitialize
@@ -7514,6 +7530,36 @@ StreamingDeviceSetup
 StreamingDeviceSetupA
 StreamingDeviceSetupW
 
+DLL RASAPI32.DLL
+RasDialA
+RasDialW
+RasEnumConnectionsA
+RasEnumConnectionsW
+RasEnumEntriesA
+RasEnumEntriesW
+RasGetConnectStatusA
+RasGetConnectStatusW
+RasGetEntryDialParamsA
+RasGetEntryDialParamsW
+RasGetErrorStringA
+RasGetErrorStringW
+RasGetProjectionInfoA
+RasGetProjectionInfoW
+RasHangUpA
+RasHangUpW
+RasSetEntryDialParamsA
+RasSetEntryDialParamsW
+RasValidateEntryName
+RasRenameEntry
+RasDeleteEntry
+RasEnumDevices
+RasValidateEntryNameA
+RasRenameEntryA
+RasDeleteEntryA
+RasEnumDevicesA
+RasGetEntryProperties
+RasGetEntryPropertiesA
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -9174,6 +9220,20 @@ MODULE DISPDIB
 DISPLAYDIB
 DISPLAYDIBEX
 WEP
+
+MODULE OLESVR
+WEP
+OLEREGISTERSERVER
+OLEREVOKESERVER
+OLEBLOCKSERVER
+OLEUNBLOCKSERVER
+OLEREGISTERSERVERDOC
+OLEREVOKESERVERDOC
+OLERENAMESERVERDOC
+OLEREVERTSERVERDOC
+OLESAVEDSERVERDOC
+OLEREVOKEOBJECT
+OLEQUERYSERVERVERSION
 
 VARS MSVCRT.DLL
 _iob 640

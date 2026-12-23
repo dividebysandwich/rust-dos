@@ -68,6 +68,7 @@ use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
 use rust_dos::savestate::{self, slots};
+use rust_dos::voodoo::overlay::Tell;
 use rust_dos::win32::installed::Request;
 
 use crate::args::{Args, Command};
@@ -515,6 +516,8 @@ fn main() -> Result<ExitCode, String> {
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
+    // The hint about paging that the messages were given (`Osd::remark`).
+    let mut paging_hint: Option<rust_dos::win32::memory_hint::Hint> = None;
     let mut paused = false;
     // The list of the hotkeys (hotkey_help) over the paused machine while
     // it shows (`HelpPause`); the click that closed it, whose release the
@@ -945,6 +948,34 @@ fn main() -> Result<ExitCode, String> {
         for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
             osd.notify(title, detail, true);
         }
+        // While a program's message box says it lacks memory, and for a
+        // while when it uses more than there is. The settings window,
+        // which the hint sends the player to, hides it: in a picture 640
+        // pixels wide the hint would cover the window's title and tabs.
+        let hint_text = |hint: rust_dos::win32::memory_hint::Hint| {
+            let open = hotkeys
+                .key_text(Action::SettingsWindow)
+                .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());
+            let how = format!("Settings: {open}. Save with F2, then restart Rust-DOS");
+            format!("{}\n{}\n{how}", hint.problem(), hint.answer())
+        };
+        let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
+        // Or while its error box is open after it couldn't write a file.
+        let file = rust_dos::file_trouble::shown(&cpu).filter(|_| !ui.is_open());
+        let file = file.map(str::to_string);
+        osd.set_hint(lacks.map(hint_text).or(file));
+        osd.hold_remark(ui.is_open());
+        if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
+            osd.remark(hint_text(hint));
+            paging_hint = Some(hint);
+        }
+        // Another game may have more memory than the hint says.
+        if paging_hint
+            .take_if(|hint| !rust_dos::win32::memory_hint::paging_holds(&cpu, hint))
+            .is_some()
+        {
+            osd.clear_remark();
+        }
         profile::set_host(Zone::Events);
         let frame_start = std::time::Instant::now();
         if let Some((start, times)) = last_frame {
@@ -993,6 +1024,9 @@ fn main() -> Result<ExitCode, String> {
             // The right button held still for the settings window; its
             // release is swallowed once the window opened.
             match &event {
+                Event::KeyDown { repeat: false, .. } | Event::GamepadButtonDown { .. } => {
+                    osd.key_pressed();
+                }
                 Event::MouseButtonDown { mouse_btn: MouseButton::Right, .. }
                     if settings.mouse_menu_hold && !ui.is_open() && !paused && !steering!() =>
                 {
@@ -2485,6 +2519,11 @@ fn main() -> Result<ExitCode, String> {
         vfx1_host.track(&mut cpu.bus, vfx1_worn, &settings.vfx1, waiting || det.is_some());
         cpu.bus.set_fps_cap(settings.fps_cap);
         cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+        // The box about a game's 3dfx file (`glide_box`) needs somebody to
+        // answer it, and stops the program: not in a run that has to
+        // repeat.
+        let repeats = det.is_some() || dbg.records_input();
+        cpu.bus.glide.tell = if headless || repeats { Tell::Log } else { Tell::Box };
         cpu.bus.set_powervr_filter(settings.powervr_filter);
         cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
         // With a variable refresh rate, each frame runs to a vertical
@@ -2827,6 +2866,28 @@ fn main() -> Result<ExitCode, String> {
             }
             host!().end_game(ended);
             osd.show(format!("{} has ended: your settings are back", name));
+        }
+        // A program waits for the player to choose its Glide overlay.
+        if let Some(question) = &cpu.bus.glide.question
+            && !ui.asks_glide_file()
+        {
+            let mut question = question.clone();
+            // Downloaded since, with the box closed.
+            question.there |= question.wanted.find().is_some();
+            // A window that is open, with the machine running behind it,
+            // may have a list or an editor over the box.
+            if ui.is_open() {
+                toggle_ui!();
+            }
+            toggle_ui!();
+            ui.show_glide_question(&question);
+        } else if cpu.bus.glide.question.is_none() && ui.asks_glide_file() {
+            // The program that waited is gone.
+            toggle_ui!();
+        }
+        let ended = [cpu.bus.glide.hint.take(), cpu.bus.file_trouble.ended.take()];
+        for hint in ended.into_iter().flatten() {
+            osd.show_until_key(hint);
         }
         // A game launched with ways to start it: the window offers them.
         if let Some(id) = choose.take() {
@@ -3452,9 +3513,9 @@ fn rewind_interval(settings: &Settings) -> u64 {
 }
 
 /// What rewind says when one state of `len` bytes takes more than
-/// `rewind_memory` MB, leaving no room for a state before it. The
-/// message is one line, cut at 78 characters in a picture 640 pixels
-/// wide (osd.rs): this one takes 67 at most.
+/// `rewind_memory` MB, leaving no room for a state before it. A message
+/// has room for 78 characters in a line of a picture 640 pixels wide
+/// (osd.rs), and this one takes 67 at most.
 fn rewind_too_big_message(len: usize, rewind_memory: usize) -> String {
     format!(
         "Rewind keeps no states: one takes {} MB, Rewind memory is {} MB",

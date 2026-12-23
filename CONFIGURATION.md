@@ -807,6 +807,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
 | `voodoo_dither` | `true`, `false` | OpenGL: whether it dithers to 16 bits a pixel as the card does where the game dithers. `false` gives a smoother picture, without the card's pattern of dots |
 | `voodoo_readback` | `gpu`, `exact` | OpenGL: what a game reads back from the card's memory. `gpu` gives OpenGL's picture; `exact` gives the card's own pixels, which the software rasterizer then draws as well |
+| `voodoo_glide_file` | `ask`, `card`, `game` | What a DOS game gets whose own `GLIDE2X.OVL` is for the other 3dfx card ([Glide's DOS overlay](#3dfx-voodoo2)) |
 | `voodoo_scale_shader` | `true`, `false` | OpenGL: whether the CRT looks keep one scanline per line of the card's resolution. `false` gives a line per pixel of the bigger picture, finer lines; it matters only above 1x and with a CRT look |
 | `voodoo_texture_sampling` | `default`, `unfiltered` | `default` keeps the game's texture filtering; `unfiltered` takes the nearest texel. DOSBox Staging's `voodoo_bilinear_filtering=false` imports as `unfiltered`, and `true` as `default` |
 | `voodoo_gamma` | `off`, `0.1` to `2` | The gamma Glide gives the card's picture ([3dfx gamma](#3dfx-gamma)) |
@@ -1171,6 +1172,17 @@ did on a real PC. With the Voodoo2 in, the settings window's Emulator
 page downloads the overlay of 3dfx's last Voodoo2 driver (3.02.02,
 "DOS Glide for Voodoo2" in its readme) from the Internet Archive, after
 asking, and Z: has it while the card is a Voodoo2.
+
+A `GLIDE2X.OVL` in the game's own folder comes before the one on Z:. When a
+game opens one that is for the other card, which rust-dos knows for 3dfx's
+last drivers, the game waits and a box offers the file for the card in
+the machine instead, downloading it first if need be, or to go on with the
+game's. The game's files don't change. For a game started from its profile
+the choice is kept there as `voodoo_glide_file`: `card` or `game`, with
+`ask` for the question. If the game goes on with its own file and ends with
+an error, a hint says so until the next key. With `--hidden`,
+`--deterministic` or recorded input there is only a line in the log, and
+the libretro core shows a message.
 
 **Windows 98 SE** needs 3dfx's Voodoo2 driver, which neither Windows 98 nor
 rust-dos comes with: the Windows 98 CD has drivers for the Voodoo Graphics
@@ -2115,21 +2127,26 @@ order.
 
   With `machine=svga_toadforce` it has 128 MB with any `cpu` (64 MB
   with a 386, which takes no more), as the games that card is for ask
-  for it. A `memsize` line sets the memory whatever the `cpu` and the
-  card are, below these sizes too, for a program that runs only with
-  less. The settings window shows `(auto)` beside a size that isn't
-  set, and saving keeps it out of the file, so it follows a later
-  change of `cpu` or `machine`. A file that an earlier version's
-  settings window saved with F2 has a `memsize` line (16, unless it was
-  changed), and that line sets the memory: delete it, or press Delete on
-  the memory's row and then F2, for the default. The log's `MB of
-  memory` line says which of the two the machine started with. Memory
-  above the first megabyte is extended memory for DOS extenders and XMS;
-  XMS 3.0's 32-bit functions and INT 15h E801h/E820h report all of it,
-  HIMEM's older calls and the CMOS at most 64 MB, as on a real machine.
-  Save states and rewind hold all of it, so they grow with it. Windows 95
-  with 512 MB may need its file cache limited (`MaxFileCache` in
-  SYSTEM.INI's `[vcache]`).
+  for it. With `builtin_windows=true`, or in a game profile with
+  `windows=builtin`, it has 64 MB at least, which most Windows 98 games
+  asked for. With `builtin_windows=auto` it doesn't, as the memory is
+  fixed before a Windows program is run. DOS programs have the 64 MB of
+  `builtin_windows=true` too: give one that fails with that much
+  `memsize=16` in its game profile. A `memsize` line sets the memory
+  whatever the `cpu` and the card are, below these sizes too, for a
+  program that runs only with less. The settings window shows `(auto)`
+  beside a size that isn't set, and saving keeps it out of the file, so
+  it follows a later change of `cpu`, `machine` or `builtin_windows`. A
+  file that an earlier version's settings window saved with F2 has a
+  `memsize` line (16, unless it was changed), and that line sets the
+  memory: delete it, or press Delete on the memory's row and then F2, for
+  the default. The log's `MB of memory` line says which of the two the
+  machine started with. Memory above the first megabyte is extended
+  memory for DOS extenders and XMS; XMS 3.0's 32-bit functions and INT
+  15h E801h/E820h report all of it, HIMEM's older calls and the CMOS at
+  most 64 MB, as on a real machine. Save states and rewind hold all of
+  it, so they grow with it. Windows 95 with 512 MB may need its file
+  cache limited (`MaxFileCache` in SYSTEM.INI's `[vcache]`).
 * `ems` gives programs expanded memory (LIM EMS 4.0, INT 67h), which
   many games of the early 1990s want: `true` (the default) or `false`.
   As with EMM386, 16 KB pages of extended memory show through a page
@@ -2418,41 +2435,36 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `windows_shims` gives every program the built-in Windows starts the
   compatibility shims of an older Windows, the behaviours it had that
   Windows 98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has
-  Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as
-  hGDISegment, with each bitmap's object and device BITMAP in it as Windows
-  3.1's GDI kept them, and GDI reading and drawing the bitmap's pixels where
-  its device BITMAP says, which a program may point at its own buffer,
-  Windows 3.1's version, 3.10, which a 16-bit program gets from GetVersion
-  and INT 2Fh AX=1600h instead of Windows 95's 3.95 and 4.0, and Windows
-  3.1's VMM, for 16-bit programs that run code of their own at level 0: an
-  alias of the LDT at 00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives,
-  VMM's pages at 80001000h with its page directory at 80038000h, and one set
-  of debug registers for all 16-bit programs, which they keep until none of
-  them runs, and Windows 3.1's GetTickCount, GetCurrentTime and
-  GetSystemMSecCount, whose milliseconds a 16-bit program finds moving on
-  once a tick of the PC's timer, every 54.925 ms, instead of every
-  millisecond, as do the times of its messages and of its timers' callbacks,
-  and its timers come at those ticks, Windows 3.1's file dialog,
-  which shows a 16-bit program's file name in lower case and lowers it in
-  the program's buffer too, and Windows 3.1's time for a 16-bit
-  program's SetDIBits, CreateDIBitmap, SetDIBitsToDevice and
-  StretchDIBits, which on a desktop of 256 colours match each colour of
-  the picture's table to the DC's palette on every call, and for
-  KERNEL's resource functions, where it charges LoadResource some 7 ms
-  on a 486 for reading a non-discardable resource of 8,100 bytes or
-  more again, as the probe's loop took. A 16-bit program that gets VMM from this setting alone starts
-  without it where it can't be given. `win32s` has
-  those, Win32s's GlobalFlags, which leaves out the lock count, and
-  Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
-  them to the programs known to need them; the setting is for others.
-  Each shim, by its name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`,
-  `Win31Ticks`, `Win31FileDialog`, `GlobalFlagsWithoutLockCount`,
-  `UtRegionSelectors`), is in
-  [docs/compatibility-shims.md](docs/compatibility-shims.md). A 16-bit
-  program that asks for GDI's heap without the shim gets a line in the
-  [log file](REFERENCE.md#log-file) that names it. A change takes effect
-  for the next Win32 program that starts, and for 16-bit programs, which
-  share one process, once none of them runs.
+  a GDI heap for each 32-bit program's 16-bit code, which TOOLHELP's
+  SystemHeapInfo gives it as hGDISegment (every other 16-bit program finds
+  its bitmaps in GDI's own data segment), Windows 3.1's version, 3.10, which
+  a 16-bit program gets from GetVersion and INT 2Fh AX=1600h instead of
+  Windows 95's 3.95 and 4.0, and Windows 3.1's VMM, for 16-bit programs that
+  run code of their own at level 0: an alias of the LDT at 00F7h, which INT
+  2Fh AX=168Ah's "MS-DOS" entry gives, VMM's pages at 80001000h with its
+  page directory at 80038000h, and one set of debug registers for all 16-bit
+  programs, which they keep until none of them runs, and Windows 3.1's
+  GetTickCount, GetCurrentTime and GetSystemMSecCount, whose milliseconds a
+  16-bit program finds moving on once a tick of the PC's timer, every 54.925
+  ms, instead of every millisecond, as do the times of its messages and of
+  its timers' callbacks, and its timers come at those ticks, Windows 3.1's
+  file dialog, which shows a 16-bit program's file name in lower case and
+  lowers it in the program's buffer too, and Windows 3.1's time for a 16-bit
+  program's SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits,
+  which on a desktop of 256 colours match each colour of the picture's table
+  to the DC's palette on every call, and for KERNEL's resource functions,
+  where it charges LoadResource some 7 ms on a 486 for reading a
+  non-discardable resource of 8,100 bytes or more again, as the probe's loop
+  took. A 16-bit program that gets VMM from this setting alone starts
+  without it where it can't be given. `win32s` has those, Win32s's
+  GlobalFlags, which leaves out the lock count, and Win32s's
+  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
+  programs known to need them; the setting is for others. Each shim, by its
+  name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`, `Win31Ticks`,
+  `Win31FileDialog`, `GlobalFlagsWithoutLockCount`, `UtRegionSelectors`), is
+  in [docs/compatibility-shims.md](docs/compatibility-shims.md). A change
+  takes effect for the next Win32 program that starts, and for 16-bit
+  programs, which share one process, once none of them runs.
 * `windows_color_depth` is the depth of the built-in Windows' desktop:
   `auto` (the default) is the display adapter's own, 32 bits a pixel (24 on
   an S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -2725,16 +2737,17 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   soon as the key comes up. `rewind_memory` is the memory the states may
   take in MB (256 by default; 16 to 4096): each state takes only what
   changed since the one after it, so a game that changes little goes back
-  a long way. The newest state is kept whole, so the memory has to hold
-  more than one state of the machine, which grows with its memory and its
-  3D card's: when one state takes more, rewind shows a message once and
-  keeps no states until `rewind_memory` is raised or the hardware changes.
-  `rewind_interval` is the time of the game between two states, in seconds
-  (2 by default; 0.25 to 60). Taking a state holds the emulator up for a
-  moment, longer the larger the machine, so a longer interval makes those
-  moments rarer, and rewind goes back in longer steps. The states start
-  over when a game starts or ends, the hardware changes or a [save
-  state](REFERENCE.md#save-states) is loaded. Off by default.
+  a long way. The newest state is kept whole, so the memory has to hold more
+  than one state of the machine, which grows with its memory, its 3D card's
+  and what a Windows game has written out to the page file (up to 1 GB):
+  when one state takes more, rewind shows a message once and keeps no states
+  until `rewind_memory` is raised or the hardware changes. `rewind_interval`
+  is the time of the game between two states, in seconds (2 by default; 0.25
+  to 60). Taking a state holds the emulator up for a moment, longer the
+  larger the machine, so a longer interval makes those moments rarer, and
+  rewind goes back in longer steps. The states start over when a game starts
+  or ends, the hardware changes or a [save state](REFERENCE.md#save-states)
+  is loaded. Off by default.
 
 #### Startup and the rest
 
@@ -3904,7 +3917,7 @@ profile:
 |---|---|---|
 | `machine` | `svga_voodoo3` | Direct3D, OpenGL and Glide games draw on an emulated 3dfx card. The Voodoo3 has 2D and 3D on one card, so 3D shows in a window too. Of the 3dfx cards, it and the Banshee are the ones Direct3D 8 runs on and OpenGL draws on in a window: on a Voodoo2 add-on card OpenGL draws full screen, and a Voodoo Graphics has none. [docs/3dfx.md](docs/3dfx.md) has the other cards. `GLIDE2X.DLL` and `GLIDE3X.DLL` are there only with a 3dfx card. GDI and DirectDraw games run on it too. A game made for a GeForce-class card, which asks for more than a Voodoo3 has (32-bit color, large textures, hardware transform and lighting), takes `svga_toadforce` ([ToadForce](#toadforce)) |
 | `cpu` | `pentium_ii` | The default 486 has no time stamp counter (RDTSC) or MMX, which many games of the time use: such a game stops with an invalid opcode. The Pentium II has both. With `svga_toadforce` the machine has a Pentium III without the line |
-| `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
+| `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for, and so has any processor in a profile with `windows=builtin`. The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `windows_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `windows_color_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
 | `windows_resolution` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
@@ -4009,9 +4022,10 @@ Windows* on the settings window's Games page lists them, by group, each with
 its icon; shortcuts in the Start Menu's Programs folder itself are in a
 group named Programs. After such a setup ends, the window opens there by
 itself (turn that off with [`open_games_after_setup`](#emulator)). `WIN`
-typed at the prompt opens it any time, and `WIN PROGRAM` runs the program;
-in a batch file, or with the built-in Windows off, `WIN` and `PROGMAN` are
-unknown commands as before, unless a real `WIN.COM` or `PROGMAN.EXE` is
+typed at the prompt opens it any time, and `WIN PROGRAM` runs the program,
+in a batch file too, such as the one Hell Cab's installer makes. `WIN`
+alone in a batch file, and `WIN` and `PROGMAN` with the built-in Windows
+off, are unknown commands, unless a real `WIN.COM` or `PROGMAN.EXE` is
 there.
 
 - **Enter** starts the program, as its shortcut does, with the built-in
@@ -4153,11 +4167,18 @@ last. Go through these in order:
    screen resolution of 800x600 or 1024x768, set `windows_resolution` to
    that size: the desktop starts at 800x600 unless the configuration file
    has a `windows_resolution` line, as one an earlier settings window saved.
-4. **It says there isn't enough memory:** raise `memsize`.
-5. **It can't find its CD or its files:** check its
+4. **It says there isn't enough memory, or virtual memory:** raise
+   `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
+   pick while a game's message box says so in English, and once when a
+   game uses more memory than the PC has.
+5. **It can't save, or ends as it starts to play:** Rust-DOS shows which
+   file the game couldn't write, and why, when the game then shows an
+   error or ends. Make the folder it names, or mount the drive without
+   `-ro`.
+6. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).
-6. **It ends with a message naming a function, or a DLL it can't
+7. **It ends with a message naming a function, or a DLL it can't
    find:** the built-in Windows doesn't have that yet. The last `[W32]`
    lines of the log name it.
 
@@ -4478,6 +4499,7 @@ as Win32s's; its file and other programs don't change.
 | `jungle-jack-opl-delay` | Jungle Jack (with Sound Blaster music) | The scrolling stutters a few times a second, in DOSBox too, and by the same timing on a real PC: the music driver's waits after each FM register write hide the screen's retrace from the game, which then shows a frame twice | Takes the waits out of the driver, `SOUND\SBLASTER.MDI`, which rust-dos's FM chip doesn't need; it writes the same registers and values. Another game with this build of the driver loses the same waits |
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
 | `ishar3-disk-speed-div-zero` | Ishar 3: The Seven Gates of Infinity (GOG `1.00 GOG v2`) | On startup the game exits to DOS with code 1 after switching to graphics mode: its `s.tst` read-speed benchmark divides 9,000,000 by the elapsed 60 Hz ticks without checking for zero, and reads faster than ~9 MB/s (the default `hard_disk_speed=maximum`, `fast` at ~15 MB/s, or a cached drive) take 0 ticks | Patches `START.EXE` as its DOS extender reads it to clamp the elapsed tick count to at least 1, keeping the handle close and fallback path intact |
+| `inventor-labs-bulb-buttons` | InventorLabs (the 1996 CD) | After the light bulb experiment in Edison's lab, the gears from an investigation, or from the diary opened at the experiment, show "Script error: Not a digital video sprite", and after Continue none of the buttons at the bottom works any more. The game never forgets the experiment, and closes it a second time where its film no longer is | Patches EDISON.DIR as the game reads it, so that the experiment is forgotten as it closes |
 | `nfl-football-win31-ticks` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Before a snap or a kickoff the play clock stands still and a click doesn't snap the ball, at `cycles=auto` and at any speed from about 10000 cycles up. The game adds the milliseconds of each frame's GetTickCount divided by 10 to its clock and drops the remainder, so a frame shorter than 10 ms adds nothing. Its clock moves on every millisecond here, and in steps of about 5 ms on Windows 98 SE, so a fast PC stops it there too; on Windows 3.1, which the game was made for, it moves on in steps of 54.925 ms, and the clock runs at any speed. Its helmet animation after the Konami logo also runs through in a fifth of the second reported on Windows for Workgroups 3.11 on a 486 (#4700) | Gives NFL.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks, and Windows 3.1's time for converting its pictures (SetDIBits and its family) and for loading its resources (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `nfl-football-coin-toss-flag` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Choosing File > New at the coin toss leaves the coin toss's waving flag on the screen: it goes on waving over the NFL shield of the title and the training camp, and over the next screens, until the next coin toss. Windows 98 SE shows it too | Patches NFL.EXE's code as the built-in Windows loads it, so that leaving the coin toss stops the animations it left running, as its own buttons do. Windows booted from a disk image runs the game unpatched |
 | `nfl-football-penalty-line` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Some Penalties dialogs leave a red line, 2 pixels wide, at the dialog's right edge beside the referee's box, until the dialog closes. The referee's animation for those penalties places a frame past the box, and draws through a DC of the box's button, which covers the whole dialog. Windows 98 SE draws the line too | Patches NFL.EXE's code as the built-in Windows loads it, so that the animation draws only inside the box. Windows booted from a disk image runs the game unpatched |
@@ -4491,6 +4513,7 @@ as Win32s's; its file and other programs don't change.
 | `lego-island-read-twice` | LEGO Island 1.0 (the English CD with files of 8 August 1997, on the built-in Windows) | Clicking a saved player's name in the registration book as soon as it has opened, about 5 seconds after the click on the book, can stop the game with a page fault | Patches LEGO1.DLL as it loads so that the thread that reads the films from the CD no longer deletes a read that the rest of the game has already taken from it to delete |
 | `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
 | `grom-film-surface` | Grom: Terror in Tibet with the publisher's Patch 1.3, on the built-in Windows | In about half of the runs the film after New game is black and only its sound plays: the game draws it through GDI, which draws on the first of the two buffers that the menu flips between, and the menu's last flip can leave the second one on the screen. The game flips back by a count of its own, which goes wrong when a flip isn't made. Windows 98 SE on an emulated PC draws there too | Patches Grom.exe as it loads so that it shows GDI's buffer (DirectDraw's FlipToGDISurface) before each film, whatever its count says. The fix needs version 1.3: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
+| `icconfig-renderer-name` | Impossible Creatures 1.1 with Patch 3 (GOG's release), the configuration tool ICConfig.exe, on the built-in Windows | Once the renderer has been changed in the game's options, the tool ends with a page fault as it opens: the game then writes the renderer's name in lower case to `local.ini`, the tool looks for its own spelling, doesn't find it and reads past the end of its list. A renderer that the graphics card doesn't have, saved with another card, does the same. Windows 98 SE on an emulated PC with a Voodoo3 shows both | Patches ICConfig.exe as it loads so that it looks the name up without regard to case. For a renderer that isn't there it shows its own default renderer, resolution, colour depth and gamma, as it does without a `local.ini`, and Save writes those; the other settings stay as they were saved |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
@@ -6214,7 +6237,7 @@ It reads no configuration file, and the machine has the default hardware.
 |---|---|
 | `-d, --dir DIR` | The folder that is drive C: (default: the current directory) |
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
-| `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
+| `--mem MB` | The machine's memory, 1 to 256 MB (default 16, or 64 with `--builtin-windows`) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
 | `--builtin-windows` | Have the built-in Windows on from the start, as `builtin_windows=true` does; without it, it starts for the first Windows program (`builtin_windows=auto`) |
 
