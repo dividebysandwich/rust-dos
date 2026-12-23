@@ -698,6 +698,12 @@ pub struct Win32 {
     /// put back keep (`hardware::keep_depth_pick`) until the depth is
     /// set again.
     pub depth_picked: bool,
+    /// The most the page file holds, for a test in which the memory runs
+    /// out; None for what it always has (`memory::PAGE_FILE_BYTES`).
+    pub page_file_bytes: Option<u32>,
+    /// The pages read back lately, for the hint that the programs use
+    /// more memory than the machine has.
+    paging_hint: memory_hint::Paging,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -914,6 +920,8 @@ impl Win32 {
             version: self.version,
             depth: self.depth,
             depth_picked: self.depth_picked,
+            page_file_bytes: self.page_file_bytes,
+            paging_hint: self.paging_hint.over_reset(),
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -2297,6 +2305,8 @@ pub(crate) fn create_process_from(
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
+        // A new session, which hasn't had its hint about paging.
+        cpu.bus.win32.paging_hint = memory_hint::Paging::default();
     }
     // A program whose file a game fix patches as it loads (`game_fixes`:
     // Test Drive 4's race camera). A Win16 program's fixes are its task's
@@ -3310,11 +3320,13 @@ crate::state_fields!(Win32 {
 } skip {
     enabled,
     on_demand,
+    paging_hint,
     guest_dlls,
     guest_replace,
     version,
     depth,
     depth_picked,
+    page_file_bytes,
     desktop,
     locale,
     shims,

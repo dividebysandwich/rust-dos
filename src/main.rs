@@ -515,6 +515,8 @@ fn main() -> Result<ExitCode, String> {
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
+    // The hint about paging that the messages were given (`Osd::remark`).
+    let mut paging_hint: Option<rust_dos::win32::memory_hint::Hint> = None;
     let mut paused = false;
     // The list of the hotkeys (hotkey_help) over the paused machine while
     // it shows (`HelpPause`); the click that closed it, whose release the
@@ -945,18 +947,31 @@ fn main() -> Result<ExitCode, String> {
         for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
             osd.notify(title, detail, true);
         }
-        // While a program's message box says it lacks memory. The settings
-        // window, which the hint sends the player to, hides it: in a
-        // picture 640 pixels wide the hint would cover the window's title
-        // and tabs.
-        let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
-        osd.set_hint(lacks.map(|hint| {
+        // While a program's message box says it lacks memory, and for a
+        // while when it uses more than there is. The settings window,
+        // which the hint sends the player to, hides it: in a picture 640
+        // pixels wide the hint would cover the window's title and tabs.
+        let hint_text = |hint: rust_dos::win32::memory_hint::Hint| {
             let open = hotkeys
                 .key_text(Action::SettingsWindow)
                 .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());
             let how = format!("Settings: {open}. Save with F2, then restart Rust-DOS");
             format!("{}\n{}\n{how}", hint.problem(), hint.answer())
-        }));
+        };
+        let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
+        osd.set_hint(lacks.map(hint_text));
+        osd.hold_remark(ui.is_open());
+        if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
+            osd.remark(hint_text(hint));
+            paging_hint = Some(hint);
+        }
+        // Another game may have more memory than the hint says.
+        if paging_hint
+            .take_if(|hint| !rust_dos::win32::memory_hint::paging_holds(&cpu, hint))
+            .is_some()
+        {
+            osd.clear_remark();
+        }
         profile::set_host(Zone::Events);
         let frame_start = std::time::Instant::now();
         if let Some((start, times)) = last_frame {
