@@ -76,7 +76,14 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
 
 `results-blits-rust-dos.txt` differs in these:
 
-- The screen holds 5:6:5 pixels, and 86Box's card 5:5:5.
+- The screen holds 5:6:5 pixels, and 86Box's card 5:5:5. The entries 10 to
+  245 of rust-dos's system palette are black before a program sets them,
+  and 86Box's have the colors of the desktop.
+- A blit from a 1-bit section to a monochrome bitmap: Windows 98 SE doesn't
+  look at the background color and gives 0 for both of the section's two
+  dark colors. rust-dos compares with the background there too.
+- A `DIBINDEX` as the background of a section of 16 bits or more matches
+  the pixels drawn with it on Windows 98 SE, and none on rust-dos.
 - With a palette selected in an 8-bit window, Windows 98 SE looks for a
   section's color only among that palette's colors. rust-dos also takes
   the 20 static colors.
