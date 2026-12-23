@@ -45,7 +45,21 @@ The cases:
 - 33 to 36, 40: modeless sheets.
 - 37 and 38: a dialog as the owner, enabled and disabled.
 - 41: the desktop window as hwndParent.
-- 42: the close box while the program has disabled Cancel itself.
+- 42 and 50: the close box while the program has disabled Cancel itself,
+  modal and modeless.
+- 43 and 44: WM_QUIT and Cancel with three pages, of which the first two
+  were visited.
+- 45 to 48: a wizard's close box and WM_CLOSE, and both after
+  PSM_CANCELTOCLOSE, where the page then presses Finish. 49 is a modeless
+  sheet's close box after PSM_CANCELTOCLOSE.
+- 51: the page shows a message box, owned by the sheet, on
+  PSN_WIZFINISH.
+- 52: a child of the owner had the focus, and the owner was disabled
+  before.
+- 53 to 56: the owner hidden or minimized, without and with another
+  window of the program.
+- 57: another program is in front as the sheet closes.
+- 58: the sheet in another thread than its parent.
 - S1 to S9 and S12: the single calls that PropertySheetA could be making,
   made by the probe with a popup of the owner active, to tell them apart
   in the log. The popup is named "sheet" there.
@@ -55,7 +69,13 @@ The cases:
   menu with WM_SYSCOMMAND after WM_CANCELMODE came between the press and
   the release: none (S13), to a disabled child that is disabled again
   (S14), to the window with the focus (S15, S18), to its child (S16) and
-  to its parent (S17).
+  to its parent (S17). In S25 and S26 another window has the focus at the
+  release: a child, and a popup whose owner was disabled, as a dialog's.
+- S19 to S21: an owner whose window procedure doesn't pass WM_ACTIVATE on
+  to `DefWindowProc`.
+- S22 to S24: a disabled owner that is minimized, and `SetFocus` of an
+  enabled child of a disabled window.
+- S27: WM_CLOSE to a dialog without a Cancel button.
 
 After each case the probe sets its windows back without logging.
 
@@ -98,7 +118,11 @@ As it closes, in this order (1 to 7, 16, 18, 23):
 
 1. **The parent is activated, still disabled,** if the sheet is the
    active window. The messages are those of `SetActiveWindow` (S1),
-   and of `SetForegroundWindow` (S8), which look the same here. A child
+   and of `SetForegroundWindow` (S8), which look the same here. With
+   another program in front (57) the parent isn't activated in this step
+   and the other program stays in front, so it isn't
+   `SetForegroundWindow`. A hidden or minimized parent is activated too
+   (53 to 56), also with another window on the screen. A child
    window as the parent isn't activated (12, 27), as `SetActiveWindow` of
    one does nothing (S5, S6). With no parent (11, 22), or with another
    window active (20, 21), nothing is.
@@ -109,7 +133,8 @@ As it closes, in this order (1 to 7, 16, 18, 23):
    with it the activation (18 to 20, 23, 24, 37). Cases 11 to 13 show
    that this is `SetFocus`: the window gets a second WM_KILLFOCUS and
    WM_SETFOCUS with itself in wParam, as in S3 and not in S1. A window
-   that is gone is passed over (25).
+   that is gone is passed over (25), and one in a disabled owner is
+   refused the focus (52, S24).
 4. **The sheet is destroyed.** The program gets no WM_ACTIVATEAPP.
 
 A sheet that the page destroyed takes steps 2 and 3 (8, 24). In 8 the
@@ -119,26 +144,31 @@ that isn't made takes step 2 only (14, 15).
 
 How each way to close a sheet gets there:
 
-- WM_QUIT: the pages get PSN_RESET with lParam 0 and no PSN_QUERYCANCEL,
-  PropertySheetA returns 0, and WM_QUIT is in the queue again (7).
+- WM_QUIT: the pages that were made get PSN_RESET with lParam 0 and no
+  PSN_QUERYCANCEL (7, 43), PropertySheetA returns 0, and WM_QUIT is in the
+  queue again. It isn't there yet as the pages get PSN_RESET (43).
 - Finish: the sheet is disabled before PSN_WIZFINISH, enabled again if
   the page refuses, and otherwise stays disabled, also a modeless one
-  (5, 28, 29, 35, 36).
+  (5, 28, 29, 35, 36). A message box that the page shows meanwhile leaves
+  the sheet disabled as it closes, and activates it (51).
 - WM_CLOSE: WM_COMMAND of IDCANCEL comes after it, and then
-  PSN_QUERYCANCEL and PSN_RESET with lParam 0, once each (4, 31, 34).
+  PSN_QUERYCANCEL and PSN_RESET with lParam 0, once each (4, 31, 34, 46).
   That is `DefDlgProc`, which posts it for any dialog, unless its Cancel
-  button is disabled (S10, S11, and 32 for a sheet).
+  button is disabled (S10, S11, S27, and 32 and 48 for sheets).
 - The close box: PSN_QUERYCANCEL and PSN_RESET with lParam 1, without
   WM_CLOSE or WM_COMMAND (30, 40). After PSM_CANCELTOCLOSE it is OK:
   PSN_KILLACTIVE and PSN_APPLY with lParam 1, and PropertySheetA returns
-  1 (39). It still cancels if the program disabled Cancel itself (42).
+  1 (39, 49). It still cancels if the program disabled Cancel itself (42,
+  50). A wizard's close box cancels with lParam 0, also after
+  PSM_CANCELTOCLOSE (45, 47).
 
-Activating a disabled window gives it the focus (S1), which `SetFocus`
-refuses it (S4).
+Activating a disabled window gives it the focus (S1), whatever its window
+procedure does with WM_ACTIVATE (S19, S20), which `SetFocus` refuses it
+(S4). If it is minimized, no window has the focus then (S22, S23).
 
 WM_CANCELMODE doesn't make `DefWindowProc` forget an Alt or F10 that is
 down: its release asks for the menu, whichever window got the message
-(S14 to S18).
+(S14 to S18), and whichever window gets the release (S25, S26).
 
 ## Main and the branch
 
@@ -150,7 +180,9 @@ Windows 98 SE does as each sheet closes. These differences stay:
 - Before `PSCB_INITIALIZED` a wizard of the built-in Windows is active
   and has the focus already, and PSM_SETWIZBUTTONS leaves the focus on
   the page's control, which Windows 98 SE moves to a button of the sheet
-  (5, 6, 28, 29, 35, 36).
+  (5, 6, 28, 29, 35, 36, 45 to 48, 51; #5046).
+- After PSM_SETCURSEL the focus is on the new page's control on Windows
+  98 SE, and on OK in the built-in Windows (43, 44; #5046).
 - As a sheet opens, Windows 98 SE gives the focus to the sheet itself for
   a moment, and then to OK (11, 18, 23, 40, 41). The built-in Windows
   gives it to the page's control at once.
@@ -158,7 +190,16 @@ Windows 98 SE does as each sheet closes. These differences stay:
   `SetActiveWindow(NULL)` (S9) leaves no window active: both are in
   [probe-cbt-activate](../probe-cbt-activate/README.md), with the
   WM_WINDOWPOSCHANGING flags of an activation.
+- As the parent is activated, Windows 98 SE sends the sheet
+  WM_WINDOWPOSCHANGING 0013 and the parent 0003, and no
+  WM_WINDOWPOSCHANGED unless another window was above them (20). The
+  built-in Windows sends the parent 0013 and WM_WINDOWPOSCHANGED 1813
+  (#3848).
+- With another program in front, WM_ACTIVATEAPP doesn't come with the
+  activation that `SetFocus` makes (57), and a parent in another thread
+  isn't activated before the sheet goes (58), as each thread has an input
+  queue of its own (#3848).
 - The window's style has WS_DISABLED already as `EnableWindow(FALSE)`
   sends WM_CANCELMODE. Windows 98 SE sets it after WM_KILLFOCUS.
-- The hook gets HCBT_SETFOCUS at other places as a sheet opens and a
-  button is clicked.
+- The hook gets HCBT_SETFOCUS at other places as a sheet opens, as a
+  button is clicked and as the page destroys the sheet (8).

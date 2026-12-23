@@ -1355,6 +1355,7 @@ start: foreground owner
   page PSN_KILLACTIVE | active sheet, focus OK, owner enabled, sheet visible
   page PSN_APPLY 1 | active sheet, focus OK, owner enabled, sheet visible
   the sheet is enabled, its page 0
+  PSM_GETRESULT 1
   after PropertySheet | active sheet, focus OK, owner enabled, sheet visible
   after the queue is empty | active sheet, focus OK, owner enabled, sheet visible
 34: modeless, WM_CLOSE
@@ -1379,6 +1380,7 @@ start: foreground owner
   page PSN_QUERYCANCEL | active sheet, focus the page's button, owner enabled, sheet visible
   page PSN_RESET 0 | active sheet, focus the page's button, owner enabled, sheet visible
   the sheet is enabled, its page 0
+  PSM_GETRESULT 0
   after PropertySheet | active sheet, focus the page's button, owner enabled, sheet visible
   after the queue is empty | active sheet, focus the page's button, owner enabled, sheet visible
 35: a modeless wizard's Finish
@@ -1400,6 +1402,7 @@ start: foreground owner
   sheet WM_ENABLE 0 | active sheet, focus the page's button, owner enabled, sheet visible
   page PSN_WIZFINISH | active sheet, focus the page's button, owner enabled, sheet visible
   the sheet is disabled, its page 0
+  PSM_GETRESULT 1
   after PropertySheet | active sheet, focus the page's button, owner enabled, sheet visible
   after the queue is empty | active sheet, focus the page's button, owner enabled, sheet visible
 36: a modeless wizard's Finish, refused once
@@ -1426,6 +1429,7 @@ start: foreground owner
   sheet WM_ENABLE 0 | active sheet, focus the page's button, owner enabled, sheet visible
   page PSN_WIZFINISH | active sheet, focus the page's button, owner enabled, sheet visible
   the sheet is disabled, its page 0
+  PSM_GETRESULT 1
   after PropertySheet | active sheet, focus the page's button, owner enabled, sheet visible
   after the queue is empty | active sheet, focus the page's button, owner enabled, sheet visible
 39: the sheet's own close box after PSM_CANCELTOCLOSE
@@ -1528,6 +1532,7 @@ start: foreground owner
   page PSN_QUERYCANCEL | active sheet, focus the page's button, owner enabled, sheet visible
   page PSN_RESET 1 | active sheet, focus the page's button, owner enabled, sheet visible
   the sheet is enabled, its page 0
+  PSM_GETRESULT 0
   after PropertySheet | active sheet, focus the page's button, owner enabled, sheet visible
   after the queue is empty | active sheet, focus the page's button, owner enabled, sheet visible
 41: OK, the desktop window as hwndParent
@@ -1768,10 +1773,764 @@ S18: F10, WM_CANCELMODE to the window with the focus
   owner WM_CANCELMODE | active owner, focus owner, owner enabled, child disabled, no sheet
   owner WM_SYSCOMMAND F100
   after Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+S25: Alt, released in a child that got the focus
+  before Alt | active owner, focus owner, owner enabled, child enabled, no sheet
+  hook gives the focus to child
+  owner WM_KILLFOCUS to child | active owner, focus child, owner enabled, child enabled, no sheet
+  child WM_SETFOCUS from owner | active owner, focus child, owner enabled, child enabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus child, owner enabled, child enabled, no sheet
+S26: Alt, released in a popup that got the focus, the owner disabled
+  before Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+  a popup has the focus | active popup, focus popup, owner disabled, child disabled, popup enabled, no sheet
+  popup WM_SYSCOMMAND F100
+  after Alt | active popup, focus popup, owner disabled, child disabled, popup enabled, no sheet
+S19: SetActiveWindow(owner), the owner disabled, its WM_ACTIVATE not passed on
+  before the call | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_KILLFOCUS to owner | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from sheet | active owner, focus owner, owner disabled, child enabled, sheet visible
+  returned sheet | active owner, focus owner, owner disabled, child enabled, sheet visible
+S20: SetForegroundWindow(owner), the owner disabled, its WM_ACTIVATE not passed on
+  before the call | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_KILLFOCUS to owner | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from sheet | active owner, focus owner, owner disabled, child enabled, sheet visible
+  returned owner | active owner, focus owner, owner disabled, child enabled, sheet visible
+S21: SetActiveWindow(owner), its WM_ACTIVATE not passed on
+  before the call | active sheet, focus sheet, owner enabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner enabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner enabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner enabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner enabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner enabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus sheet, owner enabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner enabled, child enabled, sheet visible
+  hook gives the focus to owner
+  sheet WM_KILLFOCUS to owner | active owner, focus owner, owner enabled, child enabled, sheet visible
+  owner WM_SETFOCUS from sheet | active owner, focus owner, owner enabled, child enabled, sheet visible
+  returned sheet | active owner, focus owner, owner enabled, child enabled, sheet visible
+S22: SetActiveWindow(owner), the owner disabled and minimized
+  before the call | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 2097153 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, sheet visible
+  returned sheet | active owner, focus 0, owner disabled, child enabled, sheet visible
+S23: SetForegroundWindow(owner), the owner disabled and minimized
+  before the call | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 2097153 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, sheet visible
+  returned owner | active owner, focus 0, owner disabled, child enabled, sheet visible
+S24: SetFocus(child), the owner disabled
+  before the call | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  returned 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+43: WM_QUIT, three pages, two of them visited
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  page 0 gets PSN_SETACTIVE, WM_QUIT not in the queue
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_KILLACTIVE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to sheet
+  sheet WM_SETFOCUS from the page's button | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_KILLFOCUS to OK | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page 1 gets PSN_SETACTIVE, WM_QUIT not in the queue
+  page closes the sheet | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page 0 gets PSN_RESET, WM_QUIT not in the queue
+  page PSN_RESET 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page 1 gets PSN_RESET, WM_QUIT not in the queue
+  page PSN_RESET 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from OK | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 0
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  WM_QUIT 7 in the queue
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+44: Cancel, three pages, two of them visited
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  page 0 gets PSN_SETACTIVE, WM_QUIT not in the queue
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_KILLACTIVE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to sheet
+  sheet WM_SETFOCUS from the page's button | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_KILLFOCUS to OK | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page 1 gets PSN_SETACTIVE, WM_QUIT not in the queue
+  page closes the sheet | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook gives the focus to Cancel
+  sheet WM_COMMAND 2
+  page 1 gets PSN_QUERYCANCEL, WM_QUIT not in the queue
+  page PSN_QUERYCANCEL | active sheet, focus Cancel, owner disabled, child enabled, sheet visible
+  page 0 gets PSN_RESET, WM_QUIT not in the queue
+  page PSN_RESET 0 | active sheet, focus Cancel, owner disabled, child enabled, sheet visible
+  page 1 gets PSN_RESET, WM_QUIT not in the queue
+  page PSN_RESET 0 | active sheet, focus Cancel, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus Cancel, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus Cancel, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus Cancel, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus Cancel, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus Cancel, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus Cancel, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from Cancel | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 0
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+45: a wizard's own close box
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  hook gives the focus to unknown
+  hook activates unknown
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ACTIVATE 0 unknown | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active sheet, focus a control, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_QUERYCANCEL | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_RESET 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from the page's button | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 0
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+46: WM_CLOSE to a wizard
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  hook gives the focus to unknown
+  hook activates unknown
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ACTIVATE 0 unknown | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active sheet, focus a control, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_CLOSE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_COMMAND 2
+  page PSN_QUERYCANCEL | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_RESET 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from the page's button | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 0
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+47: a wizard's own close box after PSM_CANCELTOCLOSE
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  hook gives the focus to unknown
+  hook activates unknown
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ACTIVATE 0 unknown | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active sheet, focus a control, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page sent PSM_CANCELTOCLOSE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_QUERYCANCEL | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_RESET 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from the page's button | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 0
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+48: WM_CLOSE to a wizard after PSM_CANCELTOCLOSE
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  hook gives the focus to unknown
+  hook activates unknown
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ACTIVATE 0 unknown | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active sheet, focus a control, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page sent PSM_CANCELTOCLOSE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_CLOSE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page still has its sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_CANCELMODE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ENABLE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_WIZFINISH | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from the page's button | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+49: modeless, its close box after PSM_CANCELTOCLOSE
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus owner, owner enabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus owner, owner enabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  owner WM_KILLFOCUS to the page's button | active sheet, focus the page's button, owner enabled, child enabled, sheet hidden
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner enabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner enabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  PropertySheet returned sheet
+  page sent PSM_CANCELTOCLOSE | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page PSN_KILLACTIVE | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page still has its sheet | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  the sheet is enabled, its page 0
+  PSM_GETRESULT 1
+  after PropertySheet | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  after the queue is empty | active sheet, focus OK, owner enabled, child enabled, sheet visible
+50: modeless, its close box, Cancel disabled by the program
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus owner, owner enabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus owner, owner enabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  owner WM_KILLFOCUS to the page's button | active sheet, focus the page's button, owner enabled, child enabled, sheet hidden
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner enabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner enabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  PropertySheet returned sheet
+  page disabled Cancel | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page PSN_QUERYCANCEL | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page PSN_RESET 1 | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page still has its sheet | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner enabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  the sheet is enabled, its page 0
+  PSM_GETRESULT 1
+  after PropertySheet | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  after the queue is empty | active sheet, focus OK, owner enabled, child enabled, sheet visible
+51: a wizard's Finish with a message box
+  before PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  hook gives the focus to unknown
+  hook activates unknown
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ACTIVATE 0 unknown | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active sheet, focus a control, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_CANCELMODE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ENABLE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page PSN_WIZFINISH | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  the sheet is disabled
+  sheet WM_CANCELMODE | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to unknown
+  hook activates unknown
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 unknown | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  box is open | active unknown, focus unknown, owner disabled, child enabled, sheet visible
+  hook gives the focus to unknown
+  hook activates sheet
+  sheet WM_WINDOWPOSCHANGING 0013 | active sheet, focus unknown, owner disabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1813 | active sheet, focus unknown, owner disabled, child enabled, sheet visible
+  sheet WM_NCACTIVATE 1 | active sheet, focus unknown, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 1 unknown | active sheet, focus unknown, owner disabled, child enabled, sheet visible
+  sheet WM_SETFOCUS from unknown | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  page after the box | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  the sheet is disabled
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus sheet, owner disabled, child enabled, sheet visible
+  sheet WM_KILLFOCUS to owner | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from sheet | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+52: OK, a child of the owner had the focus, the owner disabled before
+  before PropertySheet | active owner, focus child, owner disabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus child, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus child, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus child, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus child, owner disabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus child, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus child, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus child, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  child WM_KILLFOCUS to the page's button | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from OK | active owner, focus owner, owner disabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner disabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner disabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner disabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner disabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner disabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner disabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active owner, focus owner, owner disabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner disabled, child enabled, no sheet
+53: OK, the owner hidden
+  before PropertySheet | active 0, focus 0, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active 0, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active 0, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active 0, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active 0, focus 0, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  sheet WM_ACTIVATEAPP 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  owner WM_ACTIVATEAPP 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 0 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 181B | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from OK | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, child enabled, no sheet
+54: OK, the owner hidden, the program has another window
+  before PropertySheet | active other, focus other, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active other, focus other, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active other, focus other, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active other, focus other, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active other, focus other, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  other WM_NCACTIVATE 0 | active other, focus other, owner disabled, child enabled, sheet hidden
+  other WM_ACTIVATE 0 sheet | active other, focus other, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus other, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 other | active sheet, focus other, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  other WM_KILLFOCUS to the page's button | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 181B | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_SETFOCUS from OK | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  hook gives the focus to other
+  hook activates other
+  owner WM_NCACTIVATE 0 | active owner, focus owner, owner enabled, child enabled, sheet visible
+  owner WM_ACTIVATE 0 other | active owner, focus owner, owner enabled, child enabled, sheet visible
+  other WM_WINDOWPOSCHANGING 0013 | active other, focus owner, owner enabled, child enabled, sheet visible
+  other WM_WINDOWPOSCHANGED 1813 | active other, focus owner, owner enabled, child enabled, sheet visible
+  other WM_NCACTIVATE 1 | active other, focus owner, owner enabled, child enabled, sheet visible
+  other WM_ACTIVATE 1 owner | active other, focus owner, owner enabled, child enabled, sheet visible
+  hook gives the focus to other
+  owner WM_KILLFOCUS to other | active other, focus other, owner enabled, child enabled, sheet visible
+  other WM_SETFOCUS from owner | active other, focus other, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active other, focus other, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active other, focus other, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active other, focus other, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active other, focus other, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active other, focus other, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active other, focus other, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active other, focus other, owner enabled, child enabled, no sheet
+  after the queue is empty | active other, focus other, owner enabled, child enabled, no sheet
+55: OK, the owner minimized, the program has another window
+  before PropertySheet | active other, focus other, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active other, focus other, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active other, focus other, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active other, focus other, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active other, focus other, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  other WM_NCACTIVATE 0 | active other, focus other, owner disabled, child enabled, sheet hidden
+  other WM_ACTIVATE 0 sheet | active other, focus other, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus other, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 other | active sheet, focus other, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  other WM_KILLFOCUS to the page's button | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 2097153 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus 0, owner enabled, child enabled, sheet visible
+  hook gives the focus to other
+  hook activates other
+  owner WM_NCACTIVATE 2097152 | active owner, focus 0, owner enabled, child enabled, sheet visible
+  owner WM_ACTIVATE 0 other | active owner, focus 0, owner enabled, child enabled, sheet visible
+  other WM_WINDOWPOSCHANGING 0013 | active other, focus 0, owner enabled, child enabled, sheet visible
+  other WM_WINDOWPOSCHANGED 1813 | active other, focus 0, owner enabled, child enabled, sheet visible
+  other WM_NCACTIVATE 1 | active other, focus 0, owner enabled, child enabled, sheet visible
+  other WM_ACTIVATE 1 owner | active other, focus 0, owner enabled, child enabled, sheet visible
+  hook gives the focus to other
+  other WM_SETFOCUS from 0 | active other, focus other, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active other, focus other, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active other, focus other, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active other, focus other, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active other, focus other, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active other, focus other, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active other, focus other, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active other, focus other, owner enabled, child enabled, no sheet
+  after the queue is empty | active other, focus other, owner enabled, child enabled, no sheet
+56: OK, the owner minimized
+  before PropertySheet | active owner, focus 0, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus 0, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 2097152 | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  hook gives the focus to OK
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0013 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_WINDOWPOSCHANGED 1813 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 2097153 | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus 0, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus 0, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus 0, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus 0, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus 0, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus 0, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus 0, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active owner, focus 0, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus 0, owner enabled, child enabled, no sheet
+57: OK, another program in front
+  before PropertySheet | active owner, focus owner, foreground owner, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, foreground owner, owner disabled, child enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, foreground owner, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, foreground owner, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, foreground owner, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus 0, foreground owner, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus 0, foreground owner, owner disabled, child enabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus 0, foreground owner, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, foreground sheet, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus 0, foreground sheet, owner disabled, child enabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, foreground sheet, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, foreground sheet, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, foreground sheet, owner disabled, child enabled, sheet visible
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, foreground unknown, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATE 0 unknown | active sheet, focus the page's button, foreground unknown, owner disabled, child enabled, sheet visible
+  sheet WM_ACTIVATEAPP 0 | active sheet, focus the page's button, foreground unknown, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATEAPP 0 | active sheet, focus the page's button, foreground unknown, owner disabled, child enabled, sheet visible
+  page has another program in front of it | active 0, focus 0, foreground unknown, owner disabled, child enabled, sheet visible
+  page closes the sheet | active 0, focus 0, foreground unknown, owner disabled, child enabled, sheet visible
+  page PSN_KILLACTIVE | active 0, focus 0, foreground unknown, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active 0, focus 0, foreground unknown, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active 0, focus 0, foreground unknown, owner enabled, child enabled, sheet visible
+  hook gives the focus to owner
+  hook activates owner
+  owner WM_NCACTIVATE 0 | active owner, focus 0, foreground unknown, owner enabled, child enabled, sheet visible
+  owner WM_ACTIVATE 1 0 | active owner, focus 0, foreground unknown, owner enabled, child enabled, sheet visible
+  hook gives the focus to owner
+  owner WM_SETFOCUS from 0 | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, foreground unknown, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active owner, focus owner, foreground unknown, owner enabled, child enabled, no sheet
+  after the queue is empty | active owner, focus owner, foreground unknown, owner enabled, child enabled, no sheet
+  owner WM_ACTIVATEAPP 1 | active owner, focus owner, foreground owner, owner enabled, child enabled, no sheet
+  owner WM_NCACTIVATE 1 | active owner, focus owner, foreground owner, owner enabled, child enabled, no sheet
+  owner WM_ACTIVATE 1 owner | active owner, focus owner, foreground owner, owner enabled, child enabled, no sheet
 S10: WM_CLOSE to a dialog
-  button made
+  Cancel button made
   posted WM_COMMAND 2
 S11: WM_CLOSE to a dialog whose Cancel is disabled
-  button made
+  Cancel button made
   posted no WM_COMMAND
+S27: WM_CLOSE to a dialog without a Cancel button
+  Cancel button missing
+  posted WM_COMMAND 2
+58: OK, the parent in another thread
+the sheet's thread
+  before PropertySheet | active 0, focus 0, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner disabled, child enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus owner, owner disabled, child enabled, no sheet
+  callback PSCB_PRECREATE | active 0, focus 0, owner disabled, child enabled, no sheet
+  callback PSCB_INITIALIZED | active 0, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATEAPP 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 1 0 | active sheet, focus 0, owner disabled, child enabled, sheet hidden
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0053 | active sheet, focus the page's button, owner disabled, child enabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  owner WM_NCACTIVATE 0 | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATE 0 sheet | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_ACTIVATEAPP 0 | active owner, focus owner, owner disabled, child enabled, sheet visible
+  owner WM_KILLFOCUS to 0 | active 0, focus 0, owner disabled, child enabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, child enabled, sheet visible
+  sheet WM_COMMAND 1
+  page PSN_KILLACTIVE | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  page PSN_APPLY 1 | active sheet, focus OK, owner disabled, child enabled, sheet visible
+  owner WM_ENABLE 1 | active 0, focus 0, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active sheet, focus OK, owner enabled, child enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active sheet, focus OK, owner enabled, child enabled, sheet hidden
+  sheet WM_NCACTIVATE 0 | active sheet, focus OK, owner enabled, child enabled, sheet hidden
+  sheet WM_ACTIVATE 0 0 | active sheet, focus OK, owner enabled, child enabled, sheet hidden
+  sheet WM_ACTIVATEAPP 0 | active sheet, focus OK, owner enabled, child enabled, sheet hidden
+  sheet WM_DESTROY | active 0, focus 0, owner enabled, child enabled, sheet hidden
+  page WM_DESTROY | active 0, focus 0, owner enabled, child enabled, sheet hidden
+  sheet WM_NCDESTROY | active 0, focus 0, owner enabled, child enabled, sheet hidden
+  PropertySheet returned 1
+  after PropertySheet | active 0, focus 0, owner enabled, child enabled, no sheet
+  hook activates owner
+  owner WM_ACTIVATEAPP 1 | active owner, focus 0, owner enabled, child enabled, no sheet
+  owner WM_NCACTIVATE 1 | active owner, focus 0, owner enabled, child enabled, no sheet
+  owner WM_ACTIVATE 1 0 | active owner, focus 0, owner enabled, child enabled, no sheet
+  hook gives the focus to owner
+  owner WM_SETFOCUS from 0 | active owner, focus owner, owner enabled, child enabled, no sheet
+  after the queue is empty | active 0, focus 0, owner enabled, child enabled, no sheet
+  the thread ended
 done

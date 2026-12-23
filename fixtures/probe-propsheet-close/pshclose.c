@@ -19,6 +19,12 @@ static HWND activate_first, destroy_first;
 static int cancel_to_close, refuse_finish, refuse_cancel;
 /* Whether the sheet is a wizard, and whether its parent is the desktop. */
 static int wizard, desktop_parent;
+/* How many pages the sheet has. With three, the second is visited and the
+   third isn't, and each notification says which page got it. */
+static int pages = 1;
+/* A message box on PSN_WIZFINISH, another program in front as the sheet
+   closes, and no DefWindowProc for WM_ACTIVATE. */
+static int finish_box, front, show_front, swallow_activate;
 
 static void put(const char *fmt, ...)
 {
@@ -74,6 +80,8 @@ static void event(const char *who, const char *what)
     put("  %s %s", who, what);
     put(" | active %s,", name(GetActiveWindow()));
     put(" focus %s,", name(GetFocus()));
+    if (show_front)
+        put(" foreground %s,", name(GetForegroundWindow()));
     put(" owner %s,", IsWindowEnabled(owner) ? "enabled" : "disabled");
     if (child)
         put(" child %s,", IsWindowEnabled(child) ? "enabled" : "disabled");
@@ -140,6 +148,10 @@ static int alt_test;
 
 static LRESULT CALLBACK main_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (swallow_activate && m == WM_ACTIVATE) {
+        watch(name(h), m, w, l);
+        return 0;
+    }
     if (alt_test && m == WM_SYSCOMMAND) {
         put("  %s WM_SYSCOMMAND %04X\r\n", name(h), (int)w);
         return 0;
@@ -191,13 +203,37 @@ static int CALLBACK sheet_callback(HWND h, UINT m, LPARAM l)
     return 0;
 }
 
+/* Clicks the box's button, half a second after it opens. */
+static void CALLBACK press_box(HWND h, UINT m, UINT_PTR id, DWORD t)
+{
+    HWND b = FindWindowA("#32770", "Box");
+    if (b == 0)
+        return;
+    KillTimer(0, id);
+    event("box", "is open");
+    PostMessageA(FindWindowExA(b, 0, "Button", 0), BM_CLICK, 0, 0);
+}
+
+static int going;
+
+static int pump(int ms);
+
 static BOOL CALLBACK page_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
-    static int going;
+    if (pages > 1 && m == WM_NOTIFY && !quiet) {
+        int c = (int)((NMHDR *)l)->code;
+        MSG q;
+        if (c == PSN_RESET || c == PSN_QUERYCANCEL || c == PSN_SETACTIVE)
+            put("  page %d gets %s, WM_QUIT %s\r\n", (int)GetWindowLongA(h, DWL_USER),
+                c == PSN_RESET ? "PSN_RESET" : c == PSN_SETACTIVE ? "PSN_SETACTIVE"
+                                                                  : "PSN_QUERYCANCEL",
+                PeekMessageA(&q, 0, WM_QUIT, WM_QUIT, PM_NOREMOVE) ? "in the queue"
+                                                                   : "not in the queue");
+    }
     switch (m) {
     case WM_INITDIALOG:
         page = h;
-        going = 0;
+        SetWindowLongA(h, DWL_USER, ((PROPSHEETPAGEA *)l)->lParam);
         SetTimer(h, 1, 20000, 0);
         return TRUE;
     case WM_TIMER:
@@ -232,6 +268,14 @@ static BOOL CALLBACK page_proc(HWND h, UINT m, WPARAM w, LPARAM l)
             event("page", "PSN_KILLACTIVE");
         else if (code == PSN_WIZFINISH) {
             event("page", "PSN_WIZFINISH");
+            if (finish_box) {
+                finish_box = 0;
+                put("  the sheet is %s\r\n", IsWindowEnabled(sheet) ? "enabled" : "disabled");
+                SetTimer(0, 0, 500, press_box);
+                MessageBoxA(sheet, "Text", "Box", MB_OK);
+                event("page", "after the box");
+                put("  the sheet is %s\r\n", IsWindowEnabled(sheet) ? "enabled" : "disabled");
+            }
             if (refuse_finish) {
                 refuse_finish = 0;
                 SetWindowLongA(h, DWL_MSGRESULT, 1);
@@ -250,6 +294,25 @@ static BOOL CALLBACK page_proc(HWND h, UINT m, WPARAM w, LPARAM l)
             }
             PostMessageA(h, WM_GO, w + 1, 0);
             return TRUE;
+        }
+        if (pages > 1 && GetWindowLongA(h, DWL_USER) == 0) {
+            SendMessageA(sheet, PSM_SETCURSEL, 1, 0);
+            PostMessageA(page, WM_GO, 0, 0);
+            return TRUE;
+        }
+        if (front) {
+            STARTUPINFOA si = {sizeof si};
+            PROCESS_INFORMATION pi;
+            char me[MAX_PATH + 8];
+            int i;
+            front = 0;
+            me[0] = '"';
+            i = 1 + GetModuleFileNameA(0, me + 1, MAX_PATH);
+            lstrcpyA(me + i, "\" front");
+            CreateProcessA(0, me, 0, 0, FALSE, 0, 0, 0, &si, &pi);
+            for (i = 0; i < 40 && FindWindowA("PshFront", 0) != GetForegroundWindow(); i++)
+                pump(100);
+            event("page", "has another program in front of it");
         }
         if (destroy_first) {
             event("page", "destroys the window that had the focus");
@@ -275,8 +338,8 @@ static BOOL CALLBACK page_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         } else if (cancel_to_close == 2) {
             cancel_to_close = 0;
             event("page", "still has its sheet");
-            how = BY_CLICK;
-            button = IDOK;
+            how = wizard ? BY_PRESS : BY_CLICK;
+            button = wizard ? PSBTN_FINISH : IDOK;
         }
         event("page", "closes the sheet");
         if (how == BY_CLICK)
@@ -371,12 +434,12 @@ static int to_close;
 
 static void run(const char *what, HWND parent, DWORD flags, int how_, int button_)
 {
-    PROPSHEETPAGEA p;
+    PROPSHEETPAGEA p[3];
     PROPSHEETHEADERA h;
     int r;
     unsigned i;
     for (i = 0; i < sizeof p; i++)
-        ((char *)&p)[i] = 0;
+        ((char *)p)[i] = 0;
     for (i = 0; i < sizeof h; i++)
         ((char *)&h)[i] = 0;
     how = how_;
@@ -385,18 +448,24 @@ static void run(const char *what, HWND parent, DWORD flags, int how_, int button
     wizard = (flags & PSH_WIZARD) != 0;
     desktop_parent = parent == GetDesktopWindow();
     sheet = page = 0;
-    p.dwSize = PROPSHEETPAGEA_V1_SIZE;
-    p.dwFlags = PSP_DLGINDIRECT;
-    p.hInstance = GetModuleHandleA(0);
-    p.pResource = make();
-    p.pfnDlgProc = page_proc;
+    going = 0;
+    for (i = 0; i < 3; i++) {
+        /* The pages lie one after the other by the size they give. */
+        PROPSHEETPAGEA *q = (PROPSHEETPAGEA *)((char *)p + i * PROPSHEETPAGEA_V1_SIZE);
+        q->dwSize = PROPSHEETPAGEA_V1_SIZE;
+        q->dwFlags = PSP_DLGINDIRECT;
+        q->hInstance = GetModuleHandleA(0);
+        q->pResource = make();
+        q->pfnDlgProc = page_proc;
+        q->lParam = i;
+    }
     h.dwSize = PROPSHEETHEADERA_V1_SIZE;
     h.dwFlags = PSH_PROPSHEETPAGE | PSH_USECALLBACK | PSH_NOAPPLYNOW | flags;
     h.hwndParent = parent;
-    h.hInstance = p.hInstance;
+    h.hInstance = GetModuleHandleA(0);
     h.pszCaption = "Sheet";
-    h.nPages = 1;
-    h.ppsp = &p;
+    h.nPages = pages;
+    h.ppsp = p;
     h.pfnCallback = sheet_callback;
     to_close = 0;
     put("%s\r\n", what);
@@ -408,6 +477,7 @@ static void run(const char *what, HWND parent, DWORD flags, int how_, int button
         put("  the sheet is %s, its page %s\r\n",
             !IsWindow(sheet) ? "gone" : IsWindowEnabled(sheet) ? "enabled" : "disabled",
             name((HWND)SendMessageA(sheet, PSM_GETCURRENTPAGEHWND, 0, 0)));
+        put("  PSM_GETRESULT %d\r\n", (int)SendMessageA(sheet, PSM_GETRESULT, 0, 0));
     } else
         put("  PropertySheet returned %d\r\n", r);
     event("after", "PropertySheet");
@@ -418,6 +488,8 @@ static void run(const char *what, HWND parent, DWORD flags, int how_, int button
     if (sheet && IsWindow(sheet))
         DestroyWindow(sheet);
     sheet = page = 0;
+    pages = 1;
+    ShowWindow(owner, SW_SHOWNORMAL);
     EnableWindow(owner, TRUE);
     if (child)
         EnableWindow(child, TRUE);
@@ -433,9 +505,14 @@ static void run(const char *what, HWND parent, DWORD flags, int how_, int button
 static void single(const char *what, int disabled, int call)
 {
     HWND h;
+    /* With the owner minimized the popup has no owner, or it would be
+       hidden. */
+    int minimized = disabled == 2;
     quiet = 1;
+    if (minimized)
+        ShowWindow(owner, SW_SHOWMINNOACTIVE);
     sheet = CreateWindowExA(0, "PshClose", "popup", WS_POPUP | WS_CAPTION | WS_VISIBLE, 60, 60,
-                            150, 100, owner, 0, GetModuleHandleA(0), 0);
+                            150, 100, minimized ? 0 : owner, 0, GetModuleHandleA(0), 0);
     sheet_proc = (WNDPROC)SetWindowLongA(sheet, GWL_WNDPROC, (LONG)sheet_sub);
     SetActiveWindow(sheet);
     SetFocus(sheet);
@@ -457,6 +534,8 @@ static void single(const char *what, int disabled, int call)
         h = SetForegroundWindow(owner) ? owner : 0;
     else if (call == 5)
         h = SetActiveWindow(0);
+    else if (call == 7)
+        h = SetFocus(child);
     else {
         h = SetActiveWindow(owner);
         event("the owner", "is active");
@@ -467,6 +546,7 @@ static void single(const char *what, int disabled, int call)
     quiet = 1;
     DestroyWindow(sheet);
     sheet = 0;
+    ShowWindow(owner, SW_SHOWNORMAL);
     EnableWindow(owner, TRUE);
     SetActiveWindow(owner);
     SetFocus(owner);
@@ -483,7 +563,7 @@ static void alt(const char *what, int child_focus, int between)
     HWND f = child_focus ? child : owner;
     int f10 = between == 4;
     quiet = 1;
-    EnableWindow(child, child_focus);
+    EnableWindow(child, child_focus || between == 5);
     SetFocus(f);
     pump(200);
     quiet = 0;
@@ -500,6 +580,21 @@ static void alt(const char *what, int child_focus, int between)
         SendMessageA(owner, WM_CANCELMODE, 0, 0);
     else if (between == 3)
         SendMessageA(child, WM_CANCELMODE, 0, 0);
+    else if (between == 5) {
+        SetFocus(child);
+        f = child;
+    } else if (between == 6) {
+        /* What opening a modal dialog does. */
+        quiet = 1;
+        EnableWindow(owner, FALSE);
+        popup = CreateWindowExA(0, "PshClose", "popup",
+                                WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 60, 60, 150,
+                                100, owner, 0, GetModuleHandleA(0), 0);
+        SetFocus(popup);
+        f = popup;
+        quiet = 0;
+        event("a popup", "has the focus");
+    }
     if (f10)
         SendMessageA(f, WM_SYSKEYUP, VK_F10, 0xC0440001);
     else
@@ -507,6 +602,11 @@ static void alt(const char *what, int child_focus, int between)
     alt_test = 0;
     event("after", "Alt");
     quiet = 1;
+    EnableWindow(owner, TRUE);
+    if (popup) {
+        DestroyWindow(popup);
+        popup = 0;
+    }
     EnableWindow(child, TRUE);
     SetFocus(owner);
     pump(200);
@@ -515,18 +615,18 @@ static void alt(const char *what, int child_focus, int between)
 
 /* What DefDlgProc makes of WM_CLOSE, with a Cancel button and with a
    disabled one. */
-static void dialog_close(const char *what, int disabled)
+static void dialog_close(const char *what, int disabled, int id)
 {
     DLGTEMPLATE *t = make_owner();
     MSG m;
     HWND h;
     /* The button's id, after the template's three words and its title. */
-    ((DLGITEMTEMPLATE *)(tmpl + 7))->id = IDCANCEL;
+    ((DLGITEMTEMPLATE *)(tmpl + 7))->id = id;
     h = CreateDialogIndirectParamA(GetModuleHandleA(0), t, owner, owner_dlg, 0);
     put("%s\r\n", what);
     if (disabled)
         EnableWindow(GetDlgItem(h, IDCANCEL), FALSE);
-    put("  button %s\r\n", GetDlgItem(h, IDCANCEL) ? "made" : "missing");
+    put("  Cancel button %s\r\n", GetDlgItem(h, IDCANCEL) ? "made" : "missing");
     pump(100);
     SendMessageA(h, WM_CLOSE, 0, 0);
     if (PeekMessageA(&m, h, WM_COMMAND, WM_COMMAND, PM_REMOVE))
@@ -535,6 +635,31 @@ static void dialog_close(const char *what, int disabled)
         put("  posted no WM_COMMAND\r\n");
     DestroyWindow(h);
     pump(100);
+}
+
+/* A sheet in this thread, whose parent is the first thread's window. The
+   states in the lines are of the thread that logs them. */
+static DWORD WINAPI other_thread(void *unused)
+{
+    run("the sheet's thread", owner, 0, BY_CLICK, IDOK);
+    return 0;
+}
+
+/* The other program of case 57: a window in front for six seconds. */
+static void be_in_front(void)
+{
+    WNDCLASSA wc = {0};
+    HWND h;
+    wc.lpfnWndProc = DefWindowProcA;
+    wc.hInstance = GetModuleHandleA(0);
+    wc.lpszClassName = "PshFront";
+    RegisterClassA(&wc);
+    h = CreateWindowExA(0, "PshFront", "front", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 350, 200, 200,
+                        150, 0, 0, wc.hInstance, 0);
+    SetForegroundWindow(h);
+    pump(6000);
+    DestroyWindow(h);
+    ExitProcess(0);
 }
 
 static HWND window(const char *title, DWORD style, HWND parent, int x)
@@ -547,6 +672,12 @@ void start(void)
 {
     WNDCLASSA wc = {0};
     INITCOMMONCONTROLSEX ic = {sizeof ic, ICC_TAB_CLASSES};
+    {
+        const char *c = GetCommandLineA();
+        int n = lstrlenA(c);
+        if (n > 6 && lstrcmpA(c + n - 6, " front") == 0)
+            be_in_front();
+    }
     CreateDirectoryA("C:\\PSHCLOSE", 0);
     log_file = CreateFileA("C:\\PSHCLOSE\\PSHCLOSE.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0,
                            CREATE_ALWAYS, 0, 0);
@@ -733,9 +864,90 @@ void start(void)
     alt("S16: Alt, WM_CANCELMODE to a child, its parent with the focus", 0, 3);
     alt("S17: Alt, WM_CANCELMODE to the parent of the window with the focus", 1, 2);
     alt("S18: F10, WM_CANCELMODE to the window with the focus", 0, 4);
+    alt("S25: Alt, released in a child that got the focus", 0, 5);
+    alt("S26: Alt, released in a popup that got the focus, the owner disabled", 0, 6);
+
+    swallow_activate = 1;
+    single("S19: SetActiveWindow(owner), the owner disabled, its WM_ACTIVATE not passed on", 1,
+           0);
+    single("S20: SetForegroundWindow(owner), the owner disabled, its WM_ACTIVATE not passed on",
+           1, 4);
+    single("S21: SetActiveWindow(owner), its WM_ACTIVATE not passed on", 0, 0);
+    swallow_activate = 0;
+    single("S22: SetActiveWindow(owner), the owner disabled and minimized", 2, 0);
+    single("S23: SetForegroundWindow(owner), the owner disabled and minimized", 2, 4);
+    single("S24: SetFocus(child), the owner disabled", 1, 7);
+
+    pages = 3;
+    run("43: WM_QUIT, three pages, two of them visited", owner, 0, BY_QUIT, 0);
+    pages = 3;
+    run("44: Cancel, three pages, two of them visited", owner, 0, BY_CLICK, IDCANCEL);
+    run("45: a wizard's own close box", owner, PSH_WIZARD, BY_SC_CLOSE, 0);
+    run("46: WM_CLOSE to a wizard", owner, PSH_WIZARD, BY_CLOSE, 0);
+    to_close = 1;
+    run("47: a wizard's own close box after PSM_CANCELTOCLOSE", owner, PSH_WIZARD, BY_SC_CLOSE,
+        0);
+    to_close = 1;
+    run("48: WM_CLOSE to a wizard after PSM_CANCELTOCLOSE", owner, PSH_WIZARD, BY_CLOSE, 0);
+    to_close = 1;
+    run("49: modeless, its close box after PSM_CANCELTOCLOSE", owner, PSH_MODELESS, BY_SC_CLOSE,
+        0);
+    to_close = 3;
+    run("50: modeless, its close box, Cancel disabled by the program", owner, PSH_MODELESS,
+        BY_SC_CLOSE, 0);
+    finish_box = 1;
+    run("51: a wizard's Finish with a message box", owner, PSH_WIZARD, BY_PRESS, PSBTN_FINISH);
     quiet = 1;
-    dialog_close("S10: WM_CLOSE to a dialog", 0);
-    dialog_close("S11: WM_CLOSE to a dialog whose Cancel is disabled", 1);
+    SetFocus(child);
+    EnableWindow(owner, FALSE);
+    quiet = 0;
+    run("52: OK, a child of the owner had the focus, the owner disabled before", owner, 0,
+        BY_CLICK, IDOK);
+    quiet = 1;
+    ShowWindow(owner, SW_HIDE);
+    pump(200);
+    quiet = 0;
+    run("53: OK, the owner hidden", owner, 0, BY_CLICK, IDOK);
+    quiet = 1;
+    other = window("other", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 300);
+    ShowWindow(owner, SW_HIDE);
+    SetActiveWindow(other);
+    pump(200);
+    quiet = 0;
+    run("54: OK, the owner hidden, the program has another window", owner, 0, BY_CLICK, IDOK);
+    quiet = 1;
+    ShowWindow(owner, SW_SHOWMINNOACTIVE);
+    SetActiveWindow(other);
+    pump(200);
+    quiet = 0;
+    run("55: OK, the owner minimized, the program has another window", owner, 0, BY_CLICK,
+        IDOK);
+    quiet = 1;
+    DestroyWindow(other);
+    other = 0;
+    ShowWindow(owner, SW_SHOWMINNOACTIVE);
+    pump(200);
+    quiet = 0;
+    run("56: OK, the owner minimized", owner, 0, BY_CLICK, IDOK);
+    front = show_front = 1;
+    run("57: OK, another program in front", owner, 0, BY_PRESS, PSBTN_OK);
+    pump(6000);
+    show_front = 0;
+    quiet = 1;
+    dialog_close("S10: WM_CLOSE to a dialog", 0, IDCANCEL);
+    dialog_close("S11: WM_CLOSE to a dialog whose Cancel is disabled", 1, IDCANCEL);
+    dialog_close("S27: WM_CLOSE to a dialog without a Cancel button", 0, 100);
+
+    put("58: OK, the parent in another thread\r\n");
+    quiet = 0;
+    {
+        DWORD id;
+        HANDLE t = CreateThread(0, 0, other_thread, 0, 0, &id);
+        int i;
+        for (i = 0; i < 300 && WaitForSingleObject(t, 0) == WAIT_TIMEOUT; i++)
+            pump(100);
+        put("  the thread %s\r\n", i < 300 ? "ended" : "hangs");
+    }
 
     put("done\r\n");
     CloseHandle(log_file);
