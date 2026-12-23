@@ -2508,12 +2508,16 @@ pub fn pattern_of(cpu: &mut Cpu, handle: u32) -> Option<Pattern> {
     })
 }
 
-/// A DIB pattern brush's pattern from the packed DIB at `at`.
+/// A DIB pattern brush's pattern from the packed DIB at `at`: none for
+/// one without pixels.
 pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Pattern> {
     let info = read_info(cpu, at, usage, 0)?;
     let bits = at + info.header_size + table_bytes(&info, usage);
     let s = read_dib(cpu, &info, bits, 0, info.abs_height() as u32)?;
     let (w, h) = (info.width.min(8), info.abs_height().min(8));
+    if w < 1 || h < 1 {
+        return None;
+    }
     let mut pixels = Vec::with_capacity((w * h) as usize);
     for y in 0..h {
         // The pattern's rows from the image's top.
@@ -2523,8 +2527,8 @@ pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Patte
         }
     }
     Some(Pattern {
-        width: w.max(1),
-        height: h.max(1),
+        width: w,
+        height: h,
         pixels,
         mono: false,
     })
