@@ -444,6 +444,79 @@ fn a_bitmap_shows_its_values_through_explicit_entries() {
     assert_eq!(screen_pixels(cpu)[..63], entries[..]);
 }
 
+/// SetPixel's value of each of `colors` in a DIB section of `bpp` bits
+/// whose DIB_PAL_COLORS table has zeros, or 0, 1, 2 and so on for
+/// `identity`, and the section's first two colors. `entries` are the
+/// palette selected before the section is made, or after it.
+fn section_values(
+    bpp: u32,
+    identity: bool,
+    entries: &[u32],
+    before: bool,
+    colors: &[u32],
+) -> (Vec<u8>, [u32; 2]) {
+    let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
+    let cpu = &mut cpu;
+    let hpal = logical_palette(cpu, entries);
+    let mem = dc::create_compatible_dc(cpu, &[0]).unwrap();
+    if before {
+        palette::select_palette(cpu, &[mem, hpal, 0]);
+    }
+    let header = [40, 32, 32u32.wrapping_neg(), 1 | bpp << 16, 0, 0, 0, 0, 0, 0];
+    for (i, w) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, *w);
+    }
+    for i in 0..1 << bpp {
+        let index = if identity { i as u16 } else { 0 };
+        cpu.bus.guest_write_16(SCRATCH + 40 + 2 * i, index);
+    }
+    let args = [mem, SCRATCH, 1, 0, 0, 0];
+    let section = bitmap::create_dib_section(cpu, &args).unwrap();
+    dc::select_object(cpu, &[mem, section]);
+    if !before {
+        palette::select_palette(cpu, &[mem, hpal, 0]);
+    }
+    let values = colors
+        .iter()
+        .map(|&color| {
+            draw::set_pixel(cpu, &[mem, 0, 0, color]);
+            let s = Surface::load(cpu, Target::Bitmap(section), 0, 1).unwrap();
+            s.data[0] >> (8 - bpp)
+        })
+        .collect();
+    let s = Surface::load(cpu, Target::Bitmap(section), 0, 1).unwrap();
+    (values, [s.colors[0], s.colors[1]])
+}
+
+/// The PALETTEINDEX of a PC_EXPLICIT entry draws the number the entry
+/// names in a DIB section, whatever color the section has there, and an
+/// index past the palette's end is its first entry, as Windows 98 SE
+/// draws them (fixtures/probe-dib-explicit-palette). Brandish 4's text is
+/// PALETTEINDEX(1) in a section whose two colors are both black, and
+/// didn't show.
+#[test]
+fn an_explicit_entry_draws_its_number_in_a_dib_section() {
+    const INDEX: u32 = 0x0100_0000;
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let colors = [INDEX, INDEX + 1, INDEX + 2, INDEX + 3, 0, 1, 0xFF_FFFF];
+    for bpp in [1, 4, 8] {
+        let palette = [explicit(0), explicit(1)];
+        let (values, table) = section_values(bpp, false, &palette, false, &colors);
+        assert_eq!(values, [0, 1, 0, 0, 0, 0, 0], "{bpp} bits, 0 and 1");
+        assert_eq!(table, [0, 0]);
+        let palette = [explicit(1), explicit(0)];
+        let (values, _) = section_values(bpp, false, &palette, false, &colors);
+        assert_eq!(values, [1, 0, 1, 1, 0, 0, 0], "{bpp} bits, 1 and 0");
+    }
+    // Entries without the flag draw the nearest color of the table, and
+    // an explicit entry in the table is the system palette's color.
+    let white_black = [0xFF_FFFF, 0];
+    let (values, table) = section_values(1, true, &white_black, true, &colors[..4]);
+    assert_eq!((values, table), (vec![0, 1, 0, 0], [0xFF_FFFF, 0]));
+    let (_, table) = section_values(1, true, &[explicit(1), explicit(0)], true, &[]);
+    assert_eq!(table, [0x80, 0]);
+}
+
 /// Blits of every kind a fast path could take or has to leave to the
 /// one that works a pixel at a time: tiles, the whole screen, ones cut
 /// by the screen's and the DIB's edges, through a clip region of several

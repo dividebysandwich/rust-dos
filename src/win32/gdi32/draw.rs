@@ -370,6 +370,12 @@ pub fn value_through(
             ),
         };
     }
+    if s.bpp <= 8
+        && !s.mono
+        && let Some(index) = dc::explicit_index(cpu, canvas_dc, color)
+    {
+        return index & ((1 << s.bpp) - 1);
+    }
     let color = dc::resolve_color(cpu, canvas_dc, color);
     if s.mono {
         let sum = (color & 0xFF) + ((color >> 8) & 0xFF) + ((color >> 16) & 0xFF);

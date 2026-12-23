@@ -1306,18 +1306,33 @@ pub fn pixel_format(cpu: &mut Cpu, dc: &Dc) -> (u32, [u32; 3]) {
     }
 }
 
+/// The entry of the DC's palette that a PALETTEINDEX color means: its
+/// first for an index past its end (fixtures/probe-dib-explicit-palette).
+fn palette_entry(cpu: &mut Cpu, dc: &Dc, color: u32) -> Option<[u8; 4]> {
+    if color >> 24 != 1 {
+        return None;
+    }
+    let entries = &gdi(cpu).palette(dc.attrs.palette)?.entries;
+    let index = (color & 0xFFFF) as usize;
+    entries.get(index).or(entries.first()).copied()
+}
+
+/// The number that `color` names in the DC when it is the PALETTEINDEX of
+/// a PC_EXPLICIT entry. A DIB section's pixels get the number itself,
+/// whatever its color table has there. Brandish 4 draws its characters
+/// that way, in a section whose table has black twice.
+pub fn explicit_index(cpu: &mut Cpu, dc: &Dc, color: u32) -> Option<u32> {
+    let e = palette_entry(cpu, dc, color)?;
+    let explicit = e[3] & super::palette::PC_EXPLICIT != 0;
+    explicit.then(|| u16::from_le_bytes([e[0], e[1]]) as u32)
+}
+
 /// The RGB color a COLORREF means in the DC: PALETTEINDEX takes the
 /// entry of its palette, PALETTERGB the color.
 pub fn resolve_color(cpu: &mut Cpu, dc: &Dc, color: u32) -> u32 {
     match color >> 24 {
         1 => {
-            // An index past the palette's end wraps around it.
-            let index = (color & 0xFFFF) as usize;
-            let entry = gdi(cpu)
-                .palette(dc.attrs.palette)
-                .filter(|p| !p.entries.is_empty())
-                .map(|p| p.entries[index % p.entries.len()])
-                .unwrap_or([0; 4]);
+            let entry = palette_entry(cpu, dc, color).unwrap_or([0; 4]);
             entry[0] as u32 | (entry[1] as u32) << 8 | (entry[2] as u32) << 16
         }
         _ => color & 0xFFFFFF,
