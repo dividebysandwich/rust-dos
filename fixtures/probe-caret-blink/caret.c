@@ -65,8 +65,13 @@ static void saw(UINT message)
         ++times[i];
 }
 
+/* The 118h that the window procedure got. */
+static int reached;
+
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
+    if (m == 0x118)
+        ++reached;
     return DefWindowProcA(w, m, wp, lp);
 }
 
@@ -156,6 +161,10 @@ static void loop(DWORD length, BOOL dispatch, UINT low, UINT high)
             told = TRUE;
             put("    118h: the caret's window %d, wParam %lX, lParam set %d", m.hwnd == window,
                 (long)m.wParam, m.lParam != 0);
+            reached = 0;
+            put("    DispatchMessage: %ld, window procedure called %d times",
+                (long)DispatchMessageA(&m), reached);
+            continue;
         }
         if (dispatch || m.message != 0x118)
             DispatchMessageA(&m);
@@ -314,10 +323,23 @@ void start(void)
     at(3000);
     finish("the window painted at 700");
     begin();
+    at(300);
+    InvalidateRect(window, NULL, TRUE);
+    UpdateWindow(window);
+    at(3000);
+    finish("the window painted at 300");
+    begin();
     at(700);
     EnableWindow(window, FALSE);
     at(3000);
     finish("the window disabled at 700");
+    EnableWindow(window, TRUE);
+    SetFocus(window);
+    begin();
+    at(300);
+    EnableWindow(window, FALSE);
+    at(3000);
+    finish("the window disabled at 300");
     EnableWindow(window, TRUE);
     SetFocus(window);
     begin();
@@ -327,6 +349,12 @@ void start(void)
     finish("the focus taken away at 700");
     SetFocus(window);
     begin();
+    at(300);
+    SetFocus(NULL);
+    at(3000);
+    finish("the focus taken away at 300");
+    SetFocus(window);
+    begin();
     at(700);
     for (n = 0; PeekMessageA(&m, NULL, 0, 0, PM_REMOVE); ++n)
         ;
@@ -334,9 +362,17 @@ void start(void)
     m.message = 0x118;
     m.wParam = 0xFFFF;
     m.lParam = 0;
+    reached = 0;
     DispatchMessageA(&m);
+    i = reached;
     at(3000);
     finish("118h of our own dispatched at 700, wParam FFFF, lParam 0");
+    put("    window procedure called %d times", i);
+    begin();
+    at(300);
+    DestroyCaret();
+    at(3000);
+    finish("DestroyCaret at 300");
 
     places();
     for (i = 0; i < 5; ++i) {
@@ -354,6 +390,17 @@ void start(void)
     SetCaretBlinkTime(200);
     at(3000);
     finish("SetCaretBlinkTime 200 at 700");
+    SetCaretBlinkTime(530);
+    begin();
+    at(300);
+    SetCaretBlinkTime(200);
+    at(3000);
+    finish("SetCaretBlinkTime 200 at 300");
+    for (i = 0; i < 4; ++i) {
+        static const UINT large[] = {0xFFFE, 0xFFFF, 0x10000, 100000};
+        n = SetCaretBlinkTime(large[i]);
+        put("SetCaretBlinkTime %u: %lu, GetCaretBlinkTime %u", large[i], n, GetCaretBlinkTime());
+    }
     SetCaretBlinkTime(530);
     put("GetCaretBlinkTime %u", GetCaretBlinkTime());
     put("done");

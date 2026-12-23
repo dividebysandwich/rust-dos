@@ -10,9 +10,11 @@ in milliseconds since ShowCaret, and the messages that the loop took:
 - with SetCaretPos to the same and to another place, HideCaret, ShowCaret
   and a second CreateCaret at several times, and with the window painted,
   disabled or without the focus;
-- with SetCaretBlinkTime of 200, 1000, 1, 0 and FFFFFFFFh ms.
+- with SetCaretBlinkTime of 200, 1000, 1, 0 and FFFFFFFFh ms;
+- after DestroyCaret.
 
-It also logs GetCaretPos after CreateCaret and DestroyCaret.
+A line has up to 40 changes. The probe also logs GetCaretPos after
+CreateCaret and DestroyCaret.
 
 ## Results
 
@@ -20,8 +22,10 @@ It also logs GetCaretPos after CreateCaret and DestroyCaret.
 machine of `docs/guest-probes.md`.
 
 - The blinks are messages 118h (WM_SYSTIMER) for the caret's window in its
-  thread's queue, with wParam FFFFh and an address in lParam.
-  DispatchMessage inverts the caret. In a thread that takes no messages,
+  thread's queue, with wParam FFFFh and an lParam that isn't 0.
+  DispatchMessage inverts the caret and returns 1, and the window
+  procedure isn't called. A message 118h with an lParam of 0 goes to the
+  window procedure and leaves the caret. In a thread that takes no messages,
   leaves them in the queue or doesn't dispatch them, the caret stays.
 - GetCaretBlinkTime is 500. As with the other timers of Windows 98, the
   messages come at the PC's timer ticks, here 550 ms apart.
@@ -34,10 +38,10 @@ machine of `docs/guest-probes.md`.
   hidden goes on blinking unseen, and ShowCaret shows it only if it isn't
   away then. Painting the window, disabling it and taking the focus from it
   change nothing either.
-- SetCaretBlinkTime returns 1, also for 0, and starts the time again.
-  After FFFFFFFFh, GetCaretBlinkTime gives FFFFh, and the caret didn't
-  blink in the 2.5 seconds logged. With 1 or 0 the messages come at every
-  tick.
+- SetCaretBlinkTime returns 1, also for 0, and starts the time again. It
+  keeps 16 bits: GetCaretBlinkTime gives 34464 after 100000 and 65535 after
+  FFFFFFFFh, with which the caret didn't blink in the 2.5 seconds logged.
+  With 1 or 0 the messages come at every tick.
 
 ## What rust-dos does
 
@@ -46,8 +50,8 @@ and comes in the same cases as on Windows 98 SE. Still different:
 
 - The messages come 500 ms apart, and 10 ms apart for a time of 0 or 1,
   since rust-dos's timers don't wait for the PC's ticks.
-- lParam is 0. A message 118h that a program makes with an lParam of 0 and
-  dispatches inverts the caret. Windows ignores it.
+- So there are more messages in the same time, of the probe's own timer
+  (113h) too. The mouse's messages (200h) and 1Dh came on Windows alone.
 
 On main the caret never blinks, GetCaretBlinkTime gives 530, and CreateCaret
 puts the caret at (0, 0).

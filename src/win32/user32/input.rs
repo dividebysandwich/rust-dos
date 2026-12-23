@@ -35,6 +35,7 @@ use super::{
 use crate::cpu::Cpu;
 use crate::savestate::{Lost, Since};
 use crate::win32::Win32;
+use crate::win32::gdi32::dc::{DCX_CACHE, DCX_USESTYLE};
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::task::{self, Next, Task};
 use std::collections::BTreeMap;
@@ -3977,13 +3978,14 @@ pub fn get_double_click_time(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// The id of the caret's system timer: Wine's SYSTEM_TIMER_CARET.
 pub const ID_CARET: u32 = 0xFFFF;
 
+/// The lParam of the caret's timer messages, where Windows 98 SE has an
+/// address: a 118h that a program makes with an lParam of 0 doesn't blink
+/// the caret (fixtures/probe-caret-blink). Nothing is at this one.
+pub const CARET_PROC: u32 = 0xFFFF_0118;
+
 /// The milliseconds between two blinks where no program set them, as the
 /// Windows 98 SE of fixtures/probe-caret-blink has them.
 const BLINK_TIME: u32 = 500;
-
-/// SetCaretBlinkTime(INFINITE): GetCaretBlinkTime gives FFFFh, and the
-/// caret stays as it is.
-const NO_BLINKING: u32 = 0xFFFF;
 
 /// Count the time to the caret's next blink from now. The blinks are a
 /// system timer's messages in the queue of the window's thread
@@ -3996,11 +3998,7 @@ fn start_blinking(cpu: &mut Cpu) {
         return;
     }
     let time = blink_time(cpu);
-    if time == NO_BLINKING {
-        super::message::kill_system_timer(cpu, &[hwnd, ID_CARET]);
-    } else {
-        super::message::set_system_timer(cpu, &[hwnd, ID_CARET, time, 0]);
-    }
+    super::message::set_system_timer(cpu, &[hwnd, ID_CARET, time, CARET_PROC]);
 }
 
 fn blink_time(cpu: &mut Cpu) -> u32 {
@@ -4027,7 +4025,9 @@ fn toggle_caret(cpu: &mut Cpu) {
     if c.hwnd == 0 || !user(cpu).is_visible(c.hwnd) {
         return;
     }
-    let hdc = super::paint::window_dc(cpu, c.hwnd, 0, None);
+    // A DC of the cache: the window's own has the program's clip region
+    // and mapping, which a blink in the middle of its work must not meet.
+    let hdc = super::paint::window_dc(cpu, c.hwnd, DCX_CACHE | DCX_USESTYLE, None);
     if hdc == 0 {
         return;
     }
@@ -4056,6 +4056,7 @@ fn toggle_caret(cpu: &mut Cpu) {
         gdi32::draw::invert_device_rect(cpu, hdc, r);
     }
     super::paint::release_dc(cpu, &[c.hwnd, hdc]);
+    super::paint::caret_changed(cpu, c.hwnd, r);
     let caret = &mut user(cpu).caret;
     caret.on = !caret.on;
 }
@@ -4184,9 +4185,10 @@ pub fn get_caret_blink_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// SetCaretBlinkTime(ms): for every caret from now on. One there is counts
-/// its next blink from now.
+/// its next blink from now. Windows 98 SE keeps 16 bits of the time, so
+/// that INFINITE is 65535 ms (fixtures/probe-caret-blink).
 pub fn set_caret_blink_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    user(cpu).caret.blink.0 = Some(args[0].min(NO_BLINKING));
+    user(cpu).caret.blink.0 = Some(args[0] & 0xFFFF);
     start_blinking(cpu);
     Some(TRUE)
 }
@@ -4571,7 +4573,7 @@ mod tests {
             t
         };
         let dispatch = |cpu: &mut Cpu| {
-            write_words(cpu, 0x5000, &[hwnd, 0x118, ID_CARET, 0, 0, 0, 0]);
+            write_words(cpu, 0x5000, &[hwnd, 0x118, ID_CARET, CARET_PROC, 0, 0, 0]);
             super::super::message::dispatch_message(cpu, &[0x5000]);
             user(cpu).caret.on
         };
@@ -4602,9 +4604,10 @@ mod tests {
         assert_eq!(set_caret_blink_time(&mut cpu, &[200]), Some(TRUE));
         assert_eq!(timer(&mut cpu), Some((ID_CARET, 200)));
         assert!(!user(&mut cpu).caret.on, "another time");
-        // INFINITE stops the blinking, and the time outlives the caret.
+        // The time keeps 16 bits, and outlives the caret.
+        set_caret_blink_time(&mut cpu, &[100_000]);
+        assert_eq!(timer(&mut cpu), Some((ID_CARET, 34464)));
         set_caret_blink_time(&mut cpu, &[u32::MAX]);
-        assert_eq!(timer(&mut cpu), None);
         destroy_caret(&mut cpu, &[]);
         assert_eq!(get_caret_blink_time(&mut cpu, &[]), Some(0xFFFF));
         set_caret_blink_time(&mut cpu, &[300]);
