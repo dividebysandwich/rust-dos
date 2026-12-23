@@ -167,6 +167,51 @@ fn objects_take_places_in_the_metafile() {
     );
 }
 
+/// The records that make a hatched brush and a font ("a pen, three
+/// brushes, a font and the pen again"). The font's last word is what
+/// Windows 98 SE's memory had.
+#[test]
+fn a_hatched_brush_and_a_font_are_recorded_as_16_bit_structures() {
+    let mut m = Machine::new("record-font");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let brush = m.call("CreateHatchBrush", &[4, 0x0A_0B0C]);
+    m.call("SelectObject", &[hdc, brush]);
+    let mut log = [0u32; 15];
+    log[0] = -12i32 as u32;
+    log[4] = 700;
+    log[5] = 1;
+    log[7..9].copy_from_slice(&[u32::from_le_bytes(*b"Aria"), b'l' as u32]);
+    let log = m.words(0x7000, &log);
+    let font = m.call("CreateFontIndirectA", &[log]);
+    m.call("SelectObject", &[hdc, font]);
+    let made: Vec<_> = close(&mut m, hdc)
+        .into_iter()
+        .filter(|r| r.0 & 0xFF >= 0xFA)
+        .collect();
+    let font = vec![0xFFF4, 0, 0, 0, 700, 1, 0, 0, 0, 0x7241, 0x6169, 0x006C, 0];
+    assert_eq!(made, [(0x02FC, vec![2, 0x0B0C, 0x0A, 4]), (0x02FB, font)]);
+}
+
+/// "PolyPolygon" and "PolyPolygon of closed polygons": each polygon ends
+/// with its first point.
+#[test]
+fn polygons_are_closed_in_the_record() {
+    let mut m = Machine::new("record-polygons");
+    let points = [1, 2, 30, 4, 5, 60, 7, 8, 90, 91];
+    let closed = [1, 2, 30, 4, 5, 60, 1, 2, 7, 8, 90, 91, 7, 8];
+    let words: Vec<u16> = [2, 4, 3]
+        .into_iter()
+        .chain(closed.map(|v| v as u16))
+        .collect();
+    for (points, counts) in [(&points[..], [3, 2]), (&closed[..], [4, 3])] {
+        let hdc = m.call("CreateMetaFileA", &[0]);
+        let points = m.words(0x7000, points);
+        let counts = m.words(0x7100, &counts);
+        assert_eq!(m.call("PolyPolygon", &[hdc, points, counts, 2]), 1);
+        assert_eq!(close(&mut m, hdc), [(0x0538, words.clone())]);
+    }
+}
+
 /// PaintRgn's region: its bounds and scans, in Windows 98 SE's words but
 /// for the count and the four after the end, which hold what its memory
 /// had.

@@ -6,8 +6,10 @@
 //! function without a record here fails on it as on a handle that is no
 //! DC, which is what 98 SE's does.
 
+use super::{
+    BS_HATCHED, ERROR_INVALID_PARAMETER, FALSE, TRUE, metafile, palette, print, set_error,
+};
 use super::{Brush, Kind, Pattern, Region, add, bitmap, dc, delete_object, draw, font, gdi};
-use super::{ERROR_INVALID_PARAMETER, FALSE, TRUE, metafile, palette, print, set_error};
 use crate::cpu::Cpu;
 use crate::win32::kernel32::files;
 
@@ -161,16 +163,30 @@ fn points(cpu: &mut Cpu, args: &[u32], function: u16) -> Option<u32> {
     Some(TRUE)
 }
 
-/// PolyPolygon(hdc, points, counts, number).
+/// PolyPolygon(hdc, points, counts, number). Windows 98 SE ends each
+/// polygon that isn't closed with its first point
+/// (fixtures/probe-metafile-record).
 fn polygons(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[3] > 0x7FFF {
         return Some(FALSE);
     }
     let counts = read(cpu, args[2], args[3])?;
     let total: u32 = counts.iter().map(|&c| c as u32).sum();
+    let given = read(cpu, args[1], total * 2)?;
+    let mut given = given.as_slice();
     let mut params = vec![low(args[3])];
-    params.extend(&counts);
-    params.extend(read(cpu, args[1], total * 2)?);
+    let mut points = Vec::new();
+    for count in counts {
+        let (polygon, rest) = given.split_at(count as usize * 2);
+        given = rest;
+        let open = polygon
+            .first_chunk::<2>()
+            .filter(|&first| !polygon.ends_with(first));
+        params.push(count + open.is_some() as u16);
+        points.extend(polygon);
+        points.extend(open.into_iter().flatten());
+    }
+    params.extend(points);
     emit(cpu, args[0], 0x0538, &params);
     Some(TRUE)
 }
@@ -426,10 +442,12 @@ fn create_record(cpu: &mut Cpu, handle: u32) -> Option<(u16, Vec<u16>)> {
                 .map(|c| u16::from_le_bytes([c[0], c[1]]))
                 .collect();
             let face = &log[28..];
+            // The name with its zero, and a word more, as Windows 98 SE
+            // has it (fixtures/probe-metafile-record).
             let length = face.iter().position(|&b| b == 0).unwrap_or(face.len());
             p.extend(packed(&log[20..28]));
-            p.extend(packed(&face[..length]));
-            p.extend([0, 0]);
+            p.extend(packed(&[&face[..length], &[0]].concat()));
+            p.push(0);
             Some((0x02FB, p))
         }
         Kind::Palette { palette } => {
@@ -447,7 +465,10 @@ fn create_record(cpu: &mut Cpu, handle: u32) -> Option<(u16, Vec<u16>)> {
 }
 
 fn brush_record(brush: &Brush) -> (u16, Vec<u16>) {
-    if let Some(p) = &brush.pattern {
+    // A hatched brush has its pattern too, and is recorded as a LOGBRUSH.
+    if let Some(p) = &brush.pattern
+        && brush.style != BS_HATCHED
+    {
         // The pattern as a DIB with DIB_RGB_COLORS.
         let mut params = vec![super::BS_PATTERN as u16, 0];
         params.extend(pattern_dib(p));

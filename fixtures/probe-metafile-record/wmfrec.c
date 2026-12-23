@@ -73,6 +73,8 @@ static const BYTE pixels[24] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 1
     20, 21, 22, 23, 24};
 static const POINT points[5] = {{1, 2}, {30, 4}, {5, 60}, {7, 8}, {90, 91}};
 static const int counts[2] = {3, 2};
+static const POINT closed[7] = {{1, 2}, {30, 4}, {5, 60}, {1, 2}, {7, 8}, {90, 91}, {7, 8}};
+static const int closed_counts[2] = {4, 3};
 static const RECT box = {3, 4, 50, 60};
 static const INT widths[3] = {9, 10, 11};
 
@@ -208,6 +210,7 @@ static const char *call(int which, HDC dc, LONG *r)
         CASE(88, "DrawEdge", DrawEdge(dc, (RECT *)&box, EDGE_RAISED, BF_RECT))
         CASE(89, "DrawIcon", DrawIcon(dc, 1, 2, LoadIconA(NULL, (LPCSTR)IDI_APPLICATION)))
         CASE(90, "PlayMetaFile of another", 0)
+        CASE(91, "PolyPolygon of closed polygons", PolyPolygon(dc, closed, closed_counts, 2))
     }
     return NULL;
 }
@@ -426,6 +429,7 @@ static void converted(void)
 
 static void win_bits(void)
 {
+    HDC(WINAPI * create)(HDC, LPCSTR, const RECT *, LPCSTR);
     METAFILEPICT mp = {MM_ANISOTROPIC, 2540, 1270, NULL};
     HDC dc = CreateMetaFileA(NULL);
     HMETAFILE m;
@@ -491,7 +495,13 @@ static void win_bits(void)
     DeleteMetaFile(m);
 
     put("- an enhanced metafile with a palette");
-    dc = CreateEnhMetaFileA(screen, NULL, NULL, NULL);
+    /* Found by name, so that the probe goes on in a system without it. */
+    create = (void *)GetProcAddress(GetModuleHandleA("GDI32.DLL"), "CreateEnhMetaFileA");
+    if (!create) {
+        put("  no CreateEnhMetaFileA");
+        return;
+    }
+    dc = create(screen, NULL, NULL, NULL);
     SelectPalette(dc, palette, FALSE);
     RealizePalette(dc);
     Rectangle(dc, 1, 2, 3, 4);
