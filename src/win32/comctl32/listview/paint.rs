@@ -32,7 +32,6 @@ const CDIS_SELECTED: u32 = 0x0001;
 const CDIS_FOCUS: u32 = 0x0010;
 const CDIS_HOT: u32 = 0x0040;
 
-const ODT_LISTVIEW: u32 = 102;
 const ODA_DRAWENTIRE: u32 = 0x0001;
 const ODS_SELECTED: u32 = 0x0001;
 const ODS_FOCUS: u32 = 0x0010;
@@ -397,6 +396,11 @@ fn refresh_pre(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
     let owner_draw = lv.style & LVS_OWNERDRAWFIXED != 0 && lv.view == LV_VIEW_DETAILS;
     let mut queue = Vec::new();
     if owner_draw {
+        // The parent gets the DC with this alone set, once, so colors
+        // it sets for one item stay for the next
+        // (fixtures/probe-listview-owner-draw). FireTeam draws its
+        // messages on a black list so, and sets only the text's color.
+        gfx::set_bk_mode(cpu, hdc, TRANSPARENT);
         queue = visible.iter().map(|&i| (i, -1)).collect();
     } else if lv.view == LV_VIEW_DETAILS {
         let o = layout::origin(cpu, c.hwnd, &lv);
@@ -735,7 +739,7 @@ fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
     let lparam = lv.items.get(item as usize).map_or(0, |it| it.lparam);
     let o = layout::origin(cpu, c.hwnd, lv);
     let p = layout::item_origin(cpu, lv, item);
-    let left = p.0 + o.0;
+    let left = p.0 + o.0 - layout::REPORT_MARGINX;
     let top = p.1 + o.1;
     let rc = Rect::new(left, top, left + lv.item_width, top + lv.item_height);
     let mut ods = 0;
@@ -793,9 +797,10 @@ fn owner_draw2(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
     put(cpu, c.hwnd, lv.clone());
     let mut ops = Vec::new();
     if mode & CDRF_SKIPDEFAULT == 0 {
-        let (text, bk) = custom_draw_colors(cpu, c.scratch);
-        let hdc = lv.paint.hdc;
-        prepaint_setup(cpu, &lv, hdc, text, bk, false, false);
+        if c.word(0) != 0 {
+            let (text, bk) = custom_draw_colors(cpu, c.scratch);
+            prepaint_setup(cpu, &lv, lv.paint.hdc, text, bk, false, false);
+        }
         let id = id_of(cpu, c.hwnd);
         let msg = user32::message::WM_DRAWITEM;
         ops.push(send_op(cpu, lv.notify, msg, Arg::V(id), Arg::S(S_AUX)));
