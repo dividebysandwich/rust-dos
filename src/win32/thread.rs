@@ -919,6 +919,12 @@ pub fn give_way_to(cpu: &mut Cpu, tid: u32) -> bool {
     true
 }
 
+/// The thread `tid` runs when the running one stops, with a new turn and
+/// ahead of the threads preempted before, if it is ready then.
+pub fn runs_next(win32: &mut Win32, tid: u32) {
+    win32.preempted.push((tid, 0));
+}
+
 /// The ready thread of the highest priority, if it is higher than `mine`,
 /// the first in the threads' order of those of that priority: Windows
 /// gives the processor to the highest one ready, so a thread of

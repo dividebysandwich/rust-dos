@@ -1011,6 +1011,55 @@ fn a_reset_does_not_wait_for_a_timers_function() {
     }
 }
 
+/// waveOutReset and waveOutClose return when the thread of the functions
+/// has ended, as it has while the DLLs' entry points run at the process's
+/// end: here the function ends it. The exit code is 2 after both calls.
+#[test]
+fn a_reset_does_not_wait_for_a_thread_that_ended() {
+    const HANDLE: u32 = 0x04;
+    const FORMAT: u32 = 0x10;
+    let mut data = vec![0u8; 0x40];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess", "ExitThread"]),
+        (
+            "WINMM.dll",
+            &["waveOutOpen", "waveOutReset", "waveOutClose"],
+        ),
+    ];
+    let image = program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(3), &[l.at(HANDLE) as i32, -1, format])?;
+        call(a, l.import(0), &[50])?;
+        for import in [4, 5] {
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+            a.inc(ebx)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    for core in CORES {
+        let files = [("T.EXE", image.clone())];
+        let mut cpu = machine("reset_thread_ended", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 2, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 const CD_COMMANDS: [&str; 8] = [
     "open cdaudio alias cd",
     "set cd time format tmsf",

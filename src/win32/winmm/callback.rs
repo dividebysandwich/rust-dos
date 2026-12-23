@@ -226,12 +226,17 @@ pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: [u32; 5]) {
 /// message, and doesn't wait for it: waveOutOpen, midiOutLongMsg and
 /// others. The multimedia thread takes the processor at once if its
 /// priority is higher than the caller's, and the call returns when that
-/// thread waits or its turn ends. waveOutOpen and midiOutOpen do more after
-/// the message on Windows 98, so their function has it first at any
-/// priority of the caller (`opens`; fixtures/probe-winmm-callbacks).
+/// thread waits or its turn ends. waveOutOpen and midiOutOpen (`opens`)
+/// return to a caller of the thread's own priority only after the function
+/// has (fixtures/probe-winmm-callbacks).
 pub fn posted(cpu: &mut Cpu, callback: &Callback, opens: bool) -> Option<u32> {
-    if let Some((tid, higher)) = function_thread(cpu, callback)
-        && (higher || opens)
+    let thread = function_thread(cpu, callback);
+    if opens && thread.is_some_and(|(_, higher)| !higher) {
+        return finished(cpu, callback);
+    }
+    // A fault the call left goes to this thread, which has to go on.
+    if let Some((tid, true)) = thread
+        && !cpu.bus.guest_faulted()
     {
         cpu.set_eax(MMSYSERR_NOERROR);
         if thread::give_way_to(cpu, tid) {
@@ -262,10 +267,11 @@ pub fn finished(cpu: &mut Cpu, callback: &Callback) -> Option<u32> {
     if cpu.bus.guest_faulted() || !busy(cpu, pid) {
         return Some(MMSYSERR_NOERROR);
     }
-    if function_thread(cpu, callback).is_none() {
+    let Some((tid, _)) = function_thread(cpu, callback) else {
         // Called from the function itself: the calls are made here.
         return task::start(cpu, task::MM_CALLBACK, vec![FINISHED, pid], 0);
-    }
+    };
+    let caller = crate::win32::user32::current_tid(cpu);
     let done = object::objects(cpu).add(
         Kind::Event {
             manual: true,
@@ -273,18 +279,21 @@ pub fn finished(cpu: &mut Cpu, callback: &Callback) -> Option<u32> {
         },
         None,
     );
-    queue_call(cpu, pid, FINISHED, [done, 0, 0, 0, 0]);
+    queue_call(cpu, pid, FINISHED, [done, caller, 0, 0, 0]);
     let wait = Wait {
         objects: vec![done],
         ..Wait::default()
     };
     // Ends with WAIT_OBJECT_0, which is MMSYSERR_NOERROR.
     thread::block(cpu, wait);
+    // The thread that `block` chose would use up its turn first.
+    thread::give_way_to(cpu, tid);
     None
 }
 
 /// The address of a queued entry that isn't a call: the event in its first
-/// argument is set and released.
+/// argument is set and released, and the thread in the second, which
+/// waited for it, runs next.
 const FINISHED: u32 = 0;
 
 /// The multimedia thread that calls the function `callback`, and whether
@@ -299,6 +308,9 @@ fn function_thread(cpu: &mut Cpu, callback: &Callback) -> Option<(u32, bool)> {
     let (p, t) = thread::find(win32, tid)?;
     let (q, u) = thread::caller(win32)?;
     let running = &win32.processes[q].threads[u];
+    if win32.processes[p].threads[t].exit_code.is_some() {
+        return None;
+    }
     let higher = win32.processes[p].threads[t].priority > running.priority;
     (running.id != tid).then_some((tid, higher))
 }
@@ -314,7 +326,13 @@ fn busy(cpu: &mut Cpu, pid: u32) -> bool {
     let Some((p, t)) = thread::find(&cpu.bus.win32, own.tid) else {
         return false;
     };
-    match &cpu.bus.win32.processes[p].threads[t].wait {
+    let thread = &cpu.bus.win32.processes[p].threads[t];
+    // ExitProcess ends the other threads before the DLLs' entry points run,
+    // which may close a device.
+    if thread.exit_code.is_some() {
+        return false;
+    }
+    match &thread.wait {
         // Its own wait for work, which nothing has ended.
         Some(wait) if wait.objects == [own.wake] => false,
         Some(_) => !*own.in_timer,
@@ -455,6 +473,7 @@ pub fn mm_thread(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         if q.address == FINISHED {
             set_event(cpu, q.args[0]);
             object::objects(cpu).release(q.args[0]);
+            thread::runs_next(&mut cpu.bus.win32, q.args[1]);
             return Some(0);
         }
         let mut vars = vec![q.address];
