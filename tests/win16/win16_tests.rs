@@ -1116,6 +1116,41 @@ fn a_programs_import_from_a_self_loading_library_has_its_address() {
 }
 
 #[test]
+fn a_self_loading_librarys_segments_outlive_the_task_that_started_its_importer() {
+    // The program starts CHILD.EXE, which imports SELF.DLL's VALUE, and
+    // ends. The library's loader ran in the program's task, but Windows
+    // 98 gives the blocks it allocated to the new task, as it gives it a
+    // self-loading program's (fixtures/probe-win16-self-loading). The
+    // child yields until the program has ended, then calls VALUE.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", 166) // WinExec
+        .emit(&[0xB0, 0x10]) // mov al,10h
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    code.patch(path_at, path);
+
+    let mut child = Code::new();
+    for _ in 0..8 {
+        child.call("KERNEL", 29); // Yield
+    }
+    child.call("SELF", 1).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+    let (exit, log) = win16::run_with("self_loading_owner", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+        std::fs::write(dir.join("CHILD.EXE"), child).unwrap();
+    });
+    // The child ends last, with VALUE's 42.
+    assert_eq!(exit, 42, "{log}");
+    let started = log.find(" ended with exit code 10");
+    let called = log.find(" ended with exit code 2A");
+    assert!(started.is_some() && started < called, "{log}");
+}
+
+#[test]
 fn win_exec_runs_a_self_loading_programs_loader_before_it_returns_the_instance() {
     // WinExec("C:\SELFPROG.EXE") from a task: the program's loader runs
     // in the calling task, as Windows 98 runs BootApp inside LoadModule,

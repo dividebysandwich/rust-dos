@@ -1528,10 +1528,11 @@ fn write_tables(cpu: &mut Cpu, db: u16, parsed: &ne::Module, segments: &[Segment
 /// database while it runs.
 pub(super) fn segment_selector(cpu: &Cpu, m: &Module16, n: u8) -> Option<u16> {
     let i = (n as usize).checked_sub(1)?;
-    let sel = if m.unbooted && i < m.segments.len() {
-        global::handle_to_sel(db_segment(cpu, m.handle, n as u16).1)
-    } else {
-        m.segments.get(i)?.selector
+    let sel = match m.segments.get(i)?.selector {
+        0 if m.flags & ne::SELFLOAD != 0 => {
+            global::handle_to_sel(db_segment(cpu, m.handle, n as u16).1)
+        }
+        sel => sel,
     };
     (sel != 0).then_some(sel)
 }
@@ -1554,7 +1555,7 @@ fn fill_loader_table(cpu: &mut Cpu, sel: u16) {
 }
 
 /// Whether the module `handle` loads its own segments and its loader
-/// hasn't run yet.
+/// hasn't started yet.
 fn is_unbooted(cpu: &Cpu, handle: u16) -> bool {
     super::module_index(cpu, handle).is_some_and(|i| cpu.bus.win32.win16.modules[i].unbooted)
 }
@@ -1640,6 +1641,9 @@ fn run_loader(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<
     let Some(index) = super::module_index(cpu, module) else {
         return;
     };
+    // From here on, so that a library that the loader loads, and that
+    // imports from this module, doesn't start the loader again.
+    cpu.bus.win32.win16.modules[index].unbooted = false;
     let m = &cpu.bus.win32.win16.modules[index];
     let (name, path) = (m.name.clone(), m.path.clone());
     let loader = m.segments.first().map_or(0, |s| s.selector);
@@ -1690,8 +1694,10 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
         .is_some_and(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE == 0);
     // A program's BootApp gives its instance, the handle of its automatic
     // data segment, or an error below 32, which LoadModule gives back
-    // (fixtures/probe-win16-self-loading: 0 gives 8).
-    if program && done == 0 && then != 0 && (value as u16) < 32 {
+    // (fixtures/probe-win16-self-loading: 0 gives 8). One that another
+    // module imports from goes on as a library does.
+    let imported = then as u16 == super::thunk::THEN_LIBRARY_BOOTED;
+    if program && !imported && done == 0 && then != 0 && (value as u16) < 32 {
         let code = match value as u16 {
             0 => 8,
             code => code,
@@ -1783,7 +1789,6 @@ fn take_segments(cpu: &mut Cpu, index: usize) {
         0 => 0,
         n => m.segments.get(n - 1).map_or(0, |s| s.handle),
     };
-    m.unbooted = false;
     let name = m.name.clone();
     if missing.is_empty() {
         cpu.bus

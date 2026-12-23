@@ -48,6 +48,10 @@ library isn't in the repository.
   function, which the setup's loader relocates its imports with.
 - SELFN (`selfn.c`) is an ordinary program that imports DUNZIP. It logs
   the address its import got.
+- SELFM is SELFP16 with SELFD.DLL as its second module, a library that
+  `mkself.py` writes from `loader.asm` and `libcode.asm`. Its loader
+  doesn't call SetOwner for the blocks it allocates, as DUNZIP.DLL's
+  does. SELFPAR also loads SELFD.DLL itself.
 
 `build.sh` builds everything with fasm and Open Watcom 2.0 (set
 `WATCOM` to its folder).
@@ -80,8 +84,9 @@ the two commands' logs on rust-dos's built-in Windows (`--rust-dos`),
 on the build of the pull request that added the probe.
 
 `results-win98se-86box-library.txt` and `results-rust-dos-library.txt`
-are the logs of the same command with SELFLIB.EXE, SELFI.EXE, SELFN.EXE
-and DUNZIP.DLL put in `C:\PRB` and `--run 'C:\PRB\SELFLIB.EXE'`.
+are the logs of the same command with SELFLIB.EXE, SELFI.EXE, SELFM.EXE,
+SELFN.EXE, SELFD.DLL and DUNZIP.DLL put in `C:\PRB` and
+`--run 'C:\PRB\SELFLIB.EXE'`.
 
 Handles, selectors and BP differ from run to run.
 
@@ -127,9 +132,14 @@ Handles, selectors and BP differ from run to run.
   131 (`GetProcAddress USER #275 = 17DF:0498` and the lines after it).
 - A library that loads its own segments has them before the loader of a
   program that imports from it runs: GetProcAddress gives SELFI's
-  BootApp an address (`BootApp ... proc=268F:A44A`).
+  BootApp an address (`BootApp ... proc=268F:A44A`). SELFD's BootApp runs
+  before SELFM's (`module=2747` is SELFD, `module=267F` SELFM), in the
+  same task, the parent's.
+- The blocks SELFD's loader allocated belong to SELFM's task
+  (`owner=2676`), and to the parent's when the parent loads SELFD
+  (`owner=279E`).
 - An ordinary program's import from such a library has the function's
-  address: `SELFN import=2677A44A GetProcAddress=2677A44A`.
+  address: `SELFN import=24EFA44A GetProcAddress=24EFA44A`.
 
 ## rust-dos
 
@@ -148,3 +158,5 @@ differences:
 - The segment table's flags keep the file's bits (`flags=1C16` where
   Windows has 5456), block sizes are rounded less (1500h where Windows
   has 1900h), and TOOLHELP's task database is 200h bytes, not 220h.
+- DUNZIP.DLL's third segment has a block as soon as its loader has run.
+  On Windows 98 its handle has none yet (`found=0`).

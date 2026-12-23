@@ -216,9 +216,8 @@ pub struct Module16 {
     /// The resources LoadResource loaded: (resource handle, block), and
     /// (resource handle, 0) for a PRELOAD resource once it has been read.
     pub loaded: Vec<(u16, u16)>,
-    /// Whether it loads its own segments and its loader hasn't run yet
-    /// (module.rs): its database's segment table has the segments the
-    /// loader made.
+    /// Whether it loads its own segments and its loader hasn't started
+    /// yet (module.rs).
     pub unbooted: bool,
     /// For a system module whose code segment is from an older table, of
     /// a state that was loaded (`builtin::mend_order`): the offset of each

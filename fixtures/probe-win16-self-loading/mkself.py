@@ -2,12 +2,15 @@
 History's) named NAME, from loader.bin and code.bin, which fasm makes
 from loader.asm and code.asm.
 
-    python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT.EXE [MODULE]
+    python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT [MODULE]
+    python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT library
 
 BOOT_LOADS, a number, goes into the loader at 3Fh: the options of
 loader.asm's boot_loads, which say what its BootApp loads itself and
-returns. MODULE is
-a second module that the program refers to, after KERNEL.
+returns. MODULE is a second module that the program refers to, after
+KERNEL. With "library" the file is a library without exports, whose
+loader segment is moveable: Windows 98 doesn't load one whose loader is
+fixed.
 
 Segment 1 is the loader, fixed and preloaded, which Windows loads and
 relocates: the far pointers of its table at 4 and 8 point to its
@@ -57,8 +60,10 @@ def main():
         loader_relocs.append(relocation_import(0x40 + 4 * i, 1, ordinal))
 
     # (data, flags, minimum allocation, relocations)
+    library = sys.argv[6:] == ["library"]
+    fixed = 0x0C40 | 0x0100
     segments = [
-        (loader, 0x0C40 | 0x0100, len(loader), loader_relocs),
+        (loader, fixed | 0x10 if library else fixed, len(loader), loader_relocs),
         (code, 0x1C10, len(code), []),
         (data, 0x0C51, 0x100, []),
     ]
@@ -71,7 +76,7 @@ def main():
     mod_refs = res_names + len(resident)
     imported = b"\0"
     references = b""
-    modules = ["KERNEL"] + sys.argv[6:]
+    modules = ["KERNEL"] + ([] if library else sys.argv[6:])
     for module in modules:
         references += struct.pack("<H", len(imported))
         imported += bytes([len(module)]) + module.encode()
@@ -100,8 +105,9 @@ def main():
     header[2] = 5
     header[3] = 10
     struct.pack_into("<HH", header, 0x04, entry, len(entry_table))
-    struct.pack_into("<HHHH", header, 0x0C, 0x0B0A, 3, 0x400, 0x1000)
-    struct.pack_into("<HHHH", header, 0x14, 0, 2, 0, 3)
+    struct.pack_into("<HHHH", header, 0x0C, 0x8B09 if library else 0x0B0A, 3, 0x400,
+                     0 if library else 0x1000)
+    struct.pack_into("<HHHH", header, 0x14, 0, 2, 0, 0 if library else 3)
     struct.pack_into("<HHH", header, 0x1C, len(segments), len(modules), len(nonresident))
     struct.pack_into(
         "<HHHHH", header, 0x22, seg_table, res_table, res_names, mod_refs, imp_names

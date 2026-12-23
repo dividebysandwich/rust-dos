@@ -16,8 +16,11 @@
  * segments once the first task has ended. Run as SELFSML.EXE, a copy,
  * it starts only SELFP12, whose loader gives the automatic data segment
  * no room for the stack. As SELFLIB.EXE it starts SELFI and SELFN, which
- * import from DUNZIP.DLL, a library that loads its own segments, and logs
- * that library's segments too. (WIN.INI's run= line takes no arguments.)
+ * import from DUNZIP.DLL, a library that loads its own segments, and
+ * SELFM, which imports from SELFD.DLL, one whose loader leaves its
+ * blocks' owner as MyAlloc made it. It logs those libraries' segments
+ * too. Last, it loads SELFD.DLL itself. (WIN.INI's run= line takes no
+ * arguments.)
  */
 #include <windows.h>
 #include <toolhelp.h>
@@ -131,10 +134,14 @@ static void run(const char *name, int how, int wait)
         }
         segments(module);
     }
-    module = GetModuleHandle("DUNZIP");
-    if (module) {
-        log_line("DUNZIP.DLL:");
-        segments(module);
+    for (i = 0; i < 2; i++) {
+        static const char *libraries[] = {"DUNZIP", "SELFD"};
+        module = GetModuleHandle(libraries[i]);
+        if (module) {
+            sprintf(line, "%s.DLL:", libraries[i]);
+            log_line(line);
+            segments(module);
+        }
     }
 
     if (!wait)
@@ -147,6 +154,21 @@ static void run(const char *name, int how, int wait)
     log_line(line);
     if (module)
         segments(module);
+}
+
+/* Load the library `name` and log its segments. */
+static void library(const char *name)
+{
+    char path[40];
+    HINSTANCE h;
+
+    sprintf(path, "C:\\PRB\\%s.DLL", name);
+    h = LoadLibrary(path);
+    sprintf(line, "Parent LoadLibrary %s = %04X, module=%04X", name, (WORD)h,
+            (WORD)GetModuleHandle(name));
+    log_line(line);
+    if (h > HINSTANCE_ERROR)
+        segments(GetModuleHandle(name));
 }
 
 /* The tasks of the module `module`. */
@@ -206,6 +228,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     } else if (strstr(path, "SELFLIB") != NULL) {
         run("SELFI", 0, 1);
         run("SELFN", 0, 1);
+        run("SELFM", 0, 1);
+        library("SELFD");
     } else {
         run("SELFP2", 0, 1);
         run("SELFPE", 0, 1);
