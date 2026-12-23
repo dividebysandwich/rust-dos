@@ -828,9 +828,23 @@ fn dpmi_real_mode_code_calls_back_into_a_task_that_calls_real_mode_again() {
 /// segment 2. Segment 2 has VALUE, which returns 42. With `dgroup`,
 /// segment 2 is instead the library's automatic data segment.
 fn self_loading_dll(dgroup: bool) -> Vec<u8> {
+    self_loading_dll_that_loads(dgroup, None)
+}
+
+/// `self_loading_dll`, whose BootApp gives `value` and does nothing else.
+fn failing_self_loading_dll(value: u8) -> Vec<u8> {
+    let mut dll = self_loading_dll(false);
+    let boot = [0x55, 0x8B, 0xEC, 0x1E, 0x56, 0x8E, 0x5E, 0x08]; // BootApp's start
+    let at = dll.windows(8).position(|w| w == boot).unwrap();
+    dll[at..at + 6].copy_from_slice(&[0xB8, value, 0x00, 0xCA, 0x04, 0x00]); // mov ax, value; retf 4
+    dll
+}
+
+/// `self_loading_dll`, whose BootApp first loads the library `loads`.
+fn self_loading_dll_that_loads(dgroup: bool, loads: Option<&[u8]>) -> Vec<u8> {
     let mut b = ne::Builder::new("SELF", ne::LIBMODULE | ne::SELFLOAD | ne::PROTMODE);
     let kernel = b.import_module("KERNEL");
-    b.segment(loader_segment(kernel, 1));
+    b.segment(loader_segment(kernel, 1, loads));
     b.segment(ne::SegmentSpec {
         // VALUE: mov ax, 42; retf.
         data: vec![0xB8, 0x2A, 0x00, 0xCB],
@@ -863,8 +877,9 @@ fn self_loading_dll(dgroup: bool) -> Vec<u8> {
 /// allocates the `segments` segments after it with the MyAlloc KERNEL
 /// put in the table, each as big as its minimum allocation, and writes
 /// their handles into the module database; LoadAppSeg reads a segment
-/// from the file into its block through a data alias.
-fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
+/// from the file into its block through a data alias. BootApp first
+/// calls LoadLibrary for `loads`, if it is given.
+fn loader_segment(kernel: u16, segments: u8, loads: Option<&[u8]>) -> ne::SegmentSpec {
     let mut relocations = Vec::new();
     let mut code = vec![0u8; 0x28];
     code[..2].copy_from_slice(b"A0");
@@ -880,6 +895,8 @@ fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
         });
         code.extend_from_slice(&[0x9A, 0xFF, 0xFF, 0x00, 0x00]);
     };
+    let name = code.len() as u16;
+    code.extend_from_slice(loads.unwrap_or_default());
     // BootApp(module, file).
     let boot = code.len() as u16;
     code.extend_from_slice(&[
@@ -888,6 +905,10 @@ fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
         0x8E, 0x5E, 0x08, // mov ds, [bp+8] (the module database)
         0x8B, 0x36, 0x22, 0x00, // mov si, [22h] (the segment table)
     ]);
+    if loads.is_some() {
+        code.extend_from_slice(&[0x0E, 0x68, name as u8, (name >> 8) as u8]); // push cs; push name
+        call(&mut code, 95); // LoadLibrary
+    }
     for _ in 0..segments {
         code.extend_from_slice(&[
             0x83, 0xC6, 0x0A, // add si, 10 (the next segment's entry)
@@ -1045,7 +1066,7 @@ fn self_loading_program(imports: &[&str]) -> Vec<u8> {
     for module in imports {
         b.import_module(module);
     }
-    b.segment(loader_segment(kernel, 2));
+    b.segment(loader_segment(kernel, 2, None));
     let code = b.segment(ne::SegmentSpec {
         data: vec![
             0x8C, 0xD8, // mov ax, ds
@@ -1113,6 +1134,112 @@ fn a_programs_import_from_a_self_loading_library_has_its_address() {
         std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
     });
     assert_eq!(exit, 42, "{log}");
+}
+
+#[test]
+fn an_import_from_a_library_whose_loader_runs_is_relocated_once() {
+    // SELF.DLL's loader loads M.DLL, whose CALL calls SELF's VALUE. The
+    // import has no address until the loader has ended. The program loads
+    // both and calls CALL: VALUE's 42 is the exit code.
+    let mut b = ne::Builder::new("M", ne::LIBMODULE | ne::PROTMODE);
+    let library = b.import_module("SELF");
+    b.segment(ne::SegmentSpec {
+        // CALL: call far VALUE; retf.
+        data: vec![0x9A, 0xFF, 0xFF, 0x00, 0x00, 0xCB],
+        flags: CODE,
+        alloc: 0,
+        relocations: vec![ne::Relocation {
+            source: ne::ADDR_FARPTR,
+            additive: false,
+            offset: 1,
+            target: ne::Target::Ordinal {
+                module: library,
+                ordinal: 1,
+            },
+        }],
+    });
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: 1,
+            offset: 0,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.export("CALL", 1, true);
+    let importer = b.build();
+
+    let mut code = Code::new();
+    let self_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95); // LoadLibrary
+    let m_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95);
+    code.emit(&[0x50]); // push ax
+    let call_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 50); // GetProcAddress
+    code.emit(&[0x52, 0x50, 0x8B, 0xEC, 0xFF, 0x5E, 0x00]); // push dx; push ax; call far [bp]
+    code.exit_al();
+    for (at, text) in [
+        (self_at, &b"SELF.DLL\0"[..]),
+        (m_at, b"M.DLL\0"),
+        (call_at, b"CALL\0"),
+    ] {
+        let here = code.here();
+        code.emit(text);
+        code.patch(at, here);
+    }
+    let (exit, log) = win16::run_with("self_loading_loads", program(&code, CODE), |_, dir| {
+        let library = self_loading_dll_that_loads(false, Some(b"M.DLL\0"));
+        std::fs::write(dir.join("SELF.DLL"), library).unwrap();
+        std::fs::write(dir.join("M.DLL"), importer).unwrap();
+    });
+    assert_eq!(exit, 42, "{log}");
+    let loaded = log.find("Loaded M (");
+    let ended = log.find("The loader of SELF loaded its segments");
+    assert!(loaded.is_some() && loaded < ended, "{log}");
+}
+
+#[test]
+fn a_library_whose_boot_app_gives_0_fails_load_library_and_its_importers_start() {
+    // As on Windows 98 (fixtures/probe-win16-self-loading): LoadLibrary
+    // gives 0, and WinExec of a program that imports from the library
+    // gives 8. The exit code is the sum of both.
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95); // LoadLibrary
+    code.emit(&[0x8B, 0xF0]); // mov si, ax
+    let child_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+    code.emit(&[0x03, 0xC6]).exit_al(); // add ax, si
+    for (at, text) in [(dll_at, &b"SELF.DLL\0"[..]), (child_at, b"C:\\CHILD.EXE\0")] {
+        let here = code.here();
+        code.emit(text);
+        code.patch(at, here);
+    }
+    let mut child = Code::new();
+    child.call("SELF", 1).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+    let (exit, log) = win16::run_with("self_loading_boot_0", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(0)).unwrap();
+        std::fs::write(dir.join("CHILD.EXE"), child).unwrap();
+    });
+    assert_eq!(exit, 8, "{log}");
+    assert!(!log.contains(" of CHILD starts at "), "{log}");
+}
+
+#[test]
+fn load_library_gives_1_when_the_librarys_boot_app_does() {
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95).exit_al(); // LoadLibrary
+    let here = code.here();
+    code.emit(b"SELF.DLL\0");
+    code.patch(dll_at, here);
+    let (exit, log) = win16::run_with("self_loading_boot_1", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(1)).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
 }
 
 #[test]

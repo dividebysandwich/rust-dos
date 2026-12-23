@@ -152,6 +152,9 @@ pub struct State {
     pub comm: Vec<comm::Port>,
     /// What the 16-bit OLE modules keep (ole2.rs).
     pub ole: crate::savestate::Since<{ ole2::OLE16 }, ole2::Ole16>,
+    /// The loaders of self-loading modules that run, and the imports
+    /// that wait for them (module.rs).
+    pub loaders: crate::savestate::Since<{ module::LOADERS_SAVED }, module::Loaders>,
     /// The Universal Thunks and their selectors (universal.rs).
     pub universal: crate::savestate::Since<{ universal::UT_SAVED }, universal::Universal>,
     /// SETUPX's open INF files, LDIDs and copy queue (setupx.rs).
@@ -806,6 +809,7 @@ crate::state_fields!(State {
     exit_code,
     comm,
     ole,
+    loaders,
     universal,
     setupx,
     notifications,

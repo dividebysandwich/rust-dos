@@ -4,13 +4,14 @@ from loader.asm and code.asm.
 
     python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT [MODULE]
     python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT library
+    python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT fixed
 
 BOOT_LOADS, a number, goes into the loader at 3Fh: the options of
 loader.asm's boot_loads, which say what its BootApp loads itself and
 returns. MODULE is a second module that the program refers to, after
 KERNEL. With "library" the file is a library without exports, whose
-loader segment is moveable: Windows 98 doesn't load one whose loader is
-fixed.
+loader segment is moveable; with "fixed" it is one whose loader segment
+is fixed, as a program's is.
 
 Segment 1 is the loader, fixed and preloaded, which Windows loads and
 relocates: the far pointers of its table at 4 and 8 point to its
@@ -60,10 +61,11 @@ def main():
         loader_relocs.append(relocation_import(0x40 + 4 * i, 1, ordinal))
 
     # (data, flags, minimum allocation, relocations)
-    library = sys.argv[6:] == ["library"]
+    library = sys.argv[6:] in (["library"], ["fixed"])
+    moveable = sys.argv[6:] == ["library"]
     fixed = 0x0C40 | 0x0100
     segments = [
-        (loader, fixed | 0x10 if library else fixed, len(loader), loader_relocs),
+        (loader, fixed | 0x10 if moveable else fixed, len(loader), loader_relocs),
         (code, 0x1C10, len(code), []),
         (data, 0x0C51, 0x100, []),
     ]

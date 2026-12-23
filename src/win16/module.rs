@@ -886,6 +886,21 @@ pub fn parsed_of(cpu: &Cpu, m: &Module16) -> Option<ne::Module> {
     }
 }
 
+/// The W32 section's version that saves `Loaders`.
+pub const LOADERS_SAVED: u16 = 225;
+
+/// What the loaders of self-loading modules leave for later.
+#[derive(Clone, Debug, Default)]
+pub struct Loaders {
+    /// The modules whose loader has started and not ended.
+    running: Vec<u16>,
+    /// The modules with imports still as their file has them (`relocate`),
+    /// each with the library whose loader they wait for.
+    waiting: Vec<(u16, u16)>,
+}
+
+crate::state_fields!(Loaders { running, waiting });
+
 /// Write the relocations `relocations` of a segment, whose bytes are
 /// `bytes`, of the module `parsed` (whose segments are `segments` and
 /// whose imports `deps`). The imports from a library whose own loader
@@ -906,7 +921,7 @@ fn relocate(
     let self_handle = cpu.bus.win32.win16.modules[index].handle;
     let waiting: Vec<bool> = deps
         .iter()
-        .map(|&d| is_unbooted(cpu, d) && d != self_handle)
+        .map(|&d| waits_for_loader(cpu, d) && d != self_handle)
         .collect();
     for r in relocations {
         let from = match &r.target {
@@ -920,6 +935,11 @@ fn relocate(
             None => from.is_some_and(|i| waiting.get(i) == Some(&true)),
         };
         if skip {
+            let library = from.and_then(|i| deps.get(i)).copied().unwrap_or(0);
+            let waiting = &mut cpu.bus.win32.win16.loaders.waiting;
+            if booted.is_none() && !waiting.contains(&(self_handle, library)) {
+                waiting.push((self_handle, library));
+            }
             continue;
         }
         let address = match &r.target {
@@ -1284,6 +1304,11 @@ pub(crate) fn recount_users(modules: &mut [Module16]) {
 fn unload(cpu: &mut Cpu, index: usize) {
     free_classes(cpu, index);
     let m = cpu.bus.win32.win16.modules.remove(index);
+    let loaders = &mut cpu.bus.win32.win16.loaders;
+    loaders.running.retain(|&module| module != m.handle);
+    loaders
+        .waiting
+        .retain(|&(importer, library)| importer != m.handle && library != m.handle);
     // The tasks of it that ended hold neither it nor its data segment
     // from now on, whose handles a module loaded later may get.
     for t in &mut cpu.bus.win32.win16.tasks {
@@ -1560,6 +1585,12 @@ fn is_unbooted(cpu: &Cpu, handle: u16) -> bool {
     super::module_index(cpu, handle).is_some_and(|i| cpu.bus.win32.win16.modules[i].unbooted)
 }
 
+/// Whether the module `handle` loads its own segments and its loader
+/// hasn't ended yet, so that its functions have no addresses.
+fn waits_for_loader(cpu: &Cpu, handle: u16) -> bool {
+    is_unbooted(cpu, handle) || cpu.bus.win32.win16.loaders.running.contains(&handle)
+}
+
 /// Whether a loader has to run before the module `handle` can: its own,
 /// or that of a library it imports from, directly or not.
 pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
@@ -1644,6 +1675,7 @@ fn run_loader(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<
     // From here on, so that a library that the loader loads, and that
     // imports from this module, doesn't start the loader again.
     cpu.bus.win32.win16.modules[index].unbooted = false;
+    cpu.bus.win32.win16.loaders.running.push(module);
     let m = &cpu.bus.win32.win16.modules[index];
     let (name, path) = (m.name.clone(), m.path.clone());
     let loader = m.segments.first().map_or(0, |s| s.selector);
@@ -1711,6 +1743,20 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
         }
         return super::thunk::THENS[then as usize](cpu, code as u32, &rest, ctx);
     }
+    if !program
+        && done == 0
+        && (value as u16) < 32
+        && let Some(result) = library_failed(cpu, module, value as u16, then as u16, &rest, ctx)
+    {
+        cpu.bus.log_string(&format!(
+            "[W16] The loader of module {:04X} failed: BootApp returned {:04X}",
+            module, value as u16
+        ));
+        if file != 0xFFFF {
+            let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
+        }
+        return result;
+    }
     if let Some(index) = super::module_index(cpu, module) {
         let count = cpu.bus.win32.win16.modules[index].segments.len() as u16;
         if done != 0 && value as u16 != 0 {
@@ -1743,6 +1789,42 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
         let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
     }
     booted(cpu, module, then as u16, rest, ctx)
+}
+
+/// The BootApp of the library `module` gave `value`, below 32, before
+/// `then` with `rest`: what the call that needed the library gives, or
+/// None where the library goes on. On Windows 98
+/// (fixtures/probe-win16-self-loading) LoadLibrary gives the value and the
+/// entry point doesn't run; with 0 the library goes, and with 1 it stays.
+/// WinExec of a program that imports from a library whose BootApp gives 0
+/// gives 8.
+#[allow(clippy::option_option)]
+fn library_failed(
+    cpu: &mut Cpu,
+    module: u16,
+    value: u16,
+    then: u16,
+    rest: &[u32],
+    ctx: &mut Context,
+) -> Option<Option<u32>> {
+    use super::thunk::{THEN_EXEC_BOOTED, THEN_LIBRARY_BOOTED, THEN_LIBS, THENS};
+    if then == THEN_LIBS && rest.first() == Some(&(module as u32)) {
+        if value == 0 {
+            release(cpu, module);
+        } else if let Some(index) = super::module_index(cpu, module) {
+            take_segments(cpu, index);
+        }
+        return Some(Some(value as u32));
+    }
+    // The start that waits for it, behind any other loaders'.
+    let (mut then, mut rest) = (then, rest);
+    while then == THEN_LIBRARY_BOOTED && rest.len() >= 2 {
+        (then, rest) = (rest[1] as u16, &rest[2..]);
+    }
+    if value != 0 || then != THEN_EXEC_BOOTED {
+        return None;
+    }
+    Some(THENS[then as usize](cpu, 8, rest, ctx))
 }
 
 /// The loaders `module` needed have run (`boot`): a library's init goes
@@ -1799,9 +1881,15 @@ fn take_segments(cpu: &mut Cpu, index: usize) {
             name, missing
         ));
     }
-    for importer in 0..cpu.bus.win32.win16.modules.len() {
-        let m = &cpu.bus.win32.win16.modules[importer];
-        if importer != index && m.builtin.is_none() && m.deps.contains(&db) {
+    let loaders = &mut cpu.bus.win32.win16.loaders;
+    loaders.running.retain(|&module| module != db);
+    let (now, later) = std::mem::take(&mut loaders.waiting)
+        .into_iter()
+        .partition(|&(_, library)| library == db);
+    loaders.waiting = later;
+    let now: Vec<(u16, u16)> = now;
+    for (importer, _) in now {
+        if let Some(importer) = super::module_index(cpu, importer) {
             relocate_imports(cpu, importer, db);
         }
     }

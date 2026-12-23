@@ -1767,9 +1767,9 @@ fn exec_error(cpu: &mut Cpu, path: &str, message: &str) -> u16 {
 /// The loader of a program `exec` started ran in the calling task
 /// (`module::boot`), and gave `value`, an error below 32 or else 32 or
 /// more. The program's task is made now, with the segments the loader
-/// loaded, and given the blocks the loader allocated, and those of the
-/// libraries loaded with it, which Windows 98 has the new task own
-/// (fixtures/probe-win16-self-loading). The
+/// loaded, and given the blocks of the segments the loader allocated,
+/// and of those of the libraries loaded with it, which Windows 98 has
+/// the new task own (fixtures/probe-win16-self-loading). The
 /// caller, whose context is `ctx`, then gets what `exec` gives, as
 /// WinExec, LoadModule or EXEC gives it (`data`'s first word,
 /// `EXEC_BY_KERNEL` or `EXEC_BY_DOS`).

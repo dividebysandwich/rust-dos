@@ -134,8 +134,9 @@ static void run(const char *name, int how, int wait)
         }
         segments(module);
     }
-    for (i = 0; i < 2; i++) {
-        static const char *libraries[] = {"DUNZIP", "SELFD"};
+    for (i = 0; i < 4; i++) {
+        static const char *libraries[] = {"DUNZIP", "SELFD", "SELFL2",
+                                          "SELFLE"};
         module = GetModuleHandle(libraries[i]);
         if (module) {
             sprintf(line, "%s.DLL:", libraries[i]);
@@ -230,6 +231,13 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         run("SELFN", 0, 1);
         run("SELFM", 0, 1);
         library("SELFD");
+    } else if (strstr(path, "SELFRES") != NULL) {
+        run("SELFO", 0, 1);
+        library("SELFL2");
+        library("SELFLE");
+        library("SELFLF");
+        run("SELFM2", 0, 1);
+        run("SELFME", 0, 1);
     } else {
         run("SELFP2", 0, 1);
         run("SELFPE", 0, 1);

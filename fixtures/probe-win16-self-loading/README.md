@@ -37,7 +37,7 @@ SELFP12 case) starts them and logs what it sees; its comment says in
 what order. All write `C:\PRB\SELF.TXT`, each line with
 the file closed after it, so the lines are in the order they ran.
 
-`selfpar.c` run as SELFLIB.EXE, another copy, starts the two programs
+`selfpar.c` run as SELFLIB.EXE, another copy, starts three programs
 that import from a library that loads its own segments. The library is
 DUNZIP.DLL from the root of the disc of Monty Python's Complete Waste of
 Time, whose setup imports from it and loads its own segments too. The
@@ -51,7 +51,16 @@ library isn't in the repository.
 - SELFM is SELFP16 with SELFD.DLL as its second module, a library that
   `mkself.py` writes from `loader.asm` and `libcode.asm`. Its loader
   doesn't call SetOwner for the blocks it allocates, as DUNZIP.DLL's
-  does. SELFPAR also loads SELFD.DLL itself.
+  does. SELFLIB also loads SELFD.DLL itself.
+
+SELFRES.EXE, another copy, asks what such a library's BootApp can return:
+
+- SELFO (`selfn.c` too) is an ordinary program that imports from DUNZIP
+  and SELFD, and yields 100 times.
+- SELFL2.DLL and SELFLE.DLL have the loaders of SELFP2 and SELFPE, whose
+  BootApp gives 1 and 0. SELFLF.DLL is SELFD with the loader's segment
+  fixed. SELFRES loads all three.
+- SELFM2 and SELFME are SELFM with SELFL2 and SELFLE in SELFD's place.
 
 `build.sh` builds everything with fasm and Open Watcom 2.0 (set
 `WATCOM` to its folder).
@@ -86,7 +95,10 @@ on the build of the pull request that added the probe.
 `results-win98se-86box-library.txt` and `results-rust-dos-library.txt`
 are the logs of the same command with SELFLIB.EXE, SELFI.EXE, SELFM.EXE,
 SELFN.EXE, SELFD.DLL and DUNZIP.DLL put in `C:\PRB` and
-`--run 'C:\PRB\SELFLIB.EXE'`.
+`--run 'C:\PRB\SELFLIB.EXE'`. `results-win98se-86box-imports.txt` and
+`results-rust-dos-imports.txt` are those with SELFRES.EXE, SELFO.EXE,
+SELFM2.EXE, SELFME.EXE, SELFD.DLL, SELFL2.DLL, SELFLE.DLL, SELFLF.DLL and
+DUNZIP.DLL, and `--run 'C:\PRB\SELFRES.EXE'`.
 
 Handles, selectors and BP differ from run to run.
 
@@ -119,9 +131,10 @@ Handles, selectors and BP differ from run to run.
   (`LoadAppSeg seg=0003 file=FFFF`), owned by the module and typed as
   a DGROUP (`owner=24AF type=1`). Its SI is the first task's instance
   (`si=26DE`).
-- The registers at the entry point, with SP 0 in the header: AX, DX and
-  BP 0, BX 1400h, CX 0400h (the heap), SI the previous instance or 0,
-  DI the instance, DS and SS the DGROUP, ES the PDB, and SP 1500h:
+- The registers at the entry point, with SP 0 in the header: AX and BP
+  0, DX 0 but once (SELFI's is E8AC), BX 1400h, CX 0400h (the heap), SI
+  the previous instance or 0, DI the instance, DS and SS the DGROUP, ES
+  the PDB, and SP 1500h:
   `Entry ... ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=24CE bp=0000`,
   `Entry2 sp0=1500 ... ss=24CF ds=24CF ... es=2657`. BX is the header's
   stack and heap added, and SP the minimum allocation and both.
@@ -140,6 +153,22 @@ Handles, selectors and BP differ from run to run.
   (`owner=279E`).
 - An ordinary program's import from such a library has the function's
   address: `SELFN import=24EFA44A GetProcAddress=24EFA44A`.
+- An ordinary program's task gets the blocks of such a library too: with
+  SELFO, which Windows loads itself, SELFD's belong to `26BE`, SELFO's
+  task.
+- The entry point of a library runs after its loader, with AX 1, ES and
+  SI 0, DX and DS its DGROUP, CX its heap and DI its instance: at
+  InitTask for SELFO, whose task logs `Entry task=26BE`, and before
+  LoadLibrary returns for the parent. SELFM doesn't call InitTask, and
+  SELFD's entry point never runs for it.
+- A library's BootApp that returns 0 (SELFLE) makes LoadLibrary give 0,
+  and WinExec of a program that imports from it 8 (`Parent WinExec SELFME
+  = 0008`). The program's own loader doesn't run, and both modules go.
+- One that returns 1 (SELFL2) makes LoadLibrary give 1. Its entry point
+  doesn't run, and the module stays loaded (`module=267F`). A program that
+  imports from it starts then (SELFM2).
+- LoadLibrary gives 0 for SELFLF, which is SELFD with its loader's
+  segment fixed, and its loader doesn't run.
 
 ## rust-dos
 
@@ -159,4 +188,11 @@ differences:
   Windows has 5456), block sizes are rounded less (1500h where Windows
   has 1900h), and TOOLHELP's task database is 200h bytes, not 220h.
 - DUNZIP.DLL's third segment has a block as soon as its loader has run.
-  On Windows 98 its handle has none yet (`found=0`).
+  On Windows 98 its handle has none yet (`found=0`). Its fourth has the
+  type of a DGROUP, where Windows gives that of a code segment.
+- A library's entry point gets ES and AX with its DGROUP, and BX and DX 0,
+  where Windows 98 has ES 0, AX 1 and DX the DGROUP (#5132).
+- The loaders run with the caller's DS, where Windows 98 has another
+  selector (`ds=015F`).
+- SELFLF loads, although its loader's segment is fixed.
+- The task's saved SP differs, as its stack holds other things.
