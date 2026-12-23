@@ -4,8 +4,8 @@
  * cursor's shape (0009h) and a state buffer (0016h, 0017h). It logs the
  * registers the handler gets for real mouse events, which MOVER.EXE
  * makes, and the handler that the driver gives real mode, with AX=0014h
- * through INT 31h AX=0300h. Writes C:\PRB\DPMOUSE.TXT, or
- * DPMOUS32.TXT for the 32-bit client. */
+ * through INT 31h AX=0300h. The 16-bit client writes C:\PRB\DPMOUSE.TXT,
+ * and the 32-bit one adds to it. */
 #include <dos.h>
 #include <fcntl.h>
 #include <i86.h>
@@ -21,11 +21,32 @@ static int out;
 volatile W calls, h_ax, h_bx, h_cx, h_dx, h_si, h_di, h_ds, h_es, h_ss, h_cs, h_fl;
 static W data_sel, code_sel;
 
+/* DOS takes EDX and ECX from a 32-bit client. */
+static void write(int file, const char *s, W n);
+#pragma aux write = \
+    ".386" \
+    "movzx edx, dx" \
+    "movzx ecx, cx" \
+    "mov ah, 40h" \
+    "int 21h" \
+    parm [bx] [dx] [cx] modify [ax cx dx];
+
 static void put(const char *s)
 {
-    unsigned n;
-    _dos_write(out, s, strlen(s), &n);
+    write(out, s, strlen(s));
 }
+
+static void lseek_end(int file);
+#pragma aux lseek_end = \
+    "xor cx, cx" \
+    "xor dx, dx" \
+    "mov ax, 4202h" \
+    "int 21h" \
+    parm [bx] modify [ax cx dx];
+
+/* DOS closes the log. The C library's own exit loads a segment. */
+static void end(void);
+#pragma aux end = "mov ax, 4C00h" "int 21h" aborts;
 
 static void hex(W v)
 {
@@ -207,22 +228,25 @@ void main(int argc, char **argv)
     W i, n;
 
     bits32 = argc > 1;
-    _dos_creat(bits32 ? "C:\\PRB\\DPMOUS32.TXT" : "C:\\PRB\\DPMOUSE.TXT", 0, &out);
+    if (!bits32)
+        _dos_creat("C:\\PRB\\DPMOUSE.TXT", 0, &out);
+    else if (!_dos_open("C:\\PRB\\DPMOUSE.TXT", 1, &out))
+        lseek_end(out);
     r.x.ax = 0x1687;
     int86x(0x2F, &r, &r, &s);
     if (r.x.ax) {
         put("no DPMI host\r\ndone\r\n");
-        return;
+        end();
     }
     entry = (void (__far *)(void))MK_FP(s.es, r.x.di);
     if (r.x.si && _dos_allocmem(r.x.si, &host)) {
         put("no memory for the host\r\ndone\r\n");
-        return;
+        end();
     }
     host_seg = (W)host;
     if (switch_modes(bits32)) {
         put("the switch failed\r\ndone\r\n");
-        return;
+        end();
     }
     code_sel = cs_now();
     data_sel = ds_now();
@@ -331,6 +355,6 @@ void main(int argc, char **argv)
         item("dx", r_dx);
         line();
     }
-    put("done\r\n");
-    _dos_close(out);
+    put(bits32 ? "done\r\n" : "\r\n");
+    end();
 }
