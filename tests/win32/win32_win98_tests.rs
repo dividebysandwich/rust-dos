@@ -1037,6 +1037,68 @@ fn blanks_before_a_programs_name_are_dropped() {
     );
 }
 
+/// A program that CreateProcessA starts by its name alone gets its full
+/// path from GetCommandLineA, in quotes when it has a blank
+/// (fixtures/probe-command-line, on Windows 98 SE).
+#[test]
+fn a_program_started_without_a_command_line_gets_its_path() {
+    const NAMES: [&[u8]; 4] = [
+        b"C:\\R.EXE\0",
+        b"C:\\A B\\R.EXE\0",
+        b"R.EXE\0",
+        b"A B\\R.EXE\0",
+    ];
+    const INFO: u32 = 0x80;
+    const PROCESS: u32 = 0xD0;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["CreateProcessA", "Sleep"])];
+    let mut data = Vec::new();
+    for name in NAMES {
+        data.extend_from_slice(name);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    data.resize(0xE0, 0);
+    data[INFO as usize] = 68;
+    // The exit code has a bit for each program that started.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for i in 0..NAMES.len() as u32 {
+            let mut failed = a.create_label();
+            a.push(l.at(PROCESS) as i32)?;
+            a.push(l.at(INFO) as i32)?;
+            for _ in 0..7 {
+                a.push(0)?;
+            }
+            a.push(l.at(i * 0x20) as i32)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.je(failed)?;
+            a.or(ebx, 1 << i)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("A B/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("no_command_line", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 0b1111, "the programs that started");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    assert_eq!(
+        ran.lines().collect::<Vec<_>>(),
+        [
+            "C:\\R.EXE",
+            "\"C:\\A B\\R.EXE\"",
+            "C:\\R.EXE",
+            "\"C:\\A B\\R.EXE\""
+        ]
+    );
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.

@@ -69,7 +69,8 @@ impl ProgramInLine<'_> {
     /// The C runtime skips an unquoted program name up to its first blank
     /// to find WinMain's command line, and would take the rest of the
     /// path for arguments. That line is built anew, so blanks before the
-    /// name go; any other line is given as it is.
+    /// name go; any other line is given as it is. CreateProcessA has
+    /// already dropped the blanks before the name (`spawn_in`).
     pub fn command_line(&self, line: &str) -> String {
         if self.quoted || !self.name.contains([' ', '\t']) {
             return line.to_string();
@@ -83,6 +84,8 @@ impl ProgramInLine<'_> {
 /// the line up to each space or tab in turn, the shortest first, until
 /// one is a program (`find_program`). "C:\Program Files\Game\Game.exe -x"
 /// tries C:\Program, C:\Program Files\Game\Game.exe and stops there.
+/// Blanks before the name are skipped; CreateProcessA has a rule of its
+/// own for a line that has them (`program_after_blanks`).
 pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
     let line = line.trim_start();
     if let Some(rest) = line.strip_prefix('"') {
@@ -113,9 +116,10 @@ pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<Progra
 /// The program of a command line that began with blanks, which `line`
 /// no longer has. Windows 98 SE drops them, so the program doesn't see
 /// them in GetCommandLineA, and then takes the name only up to the next
-/// blank, with its quotes as part of it: with a blank in front,
-/// "C:\PRB\CHILD.EXE" in quotes and C:\PRB\A B\CHILD.EXE aren't found,
-/// by CreateProcessA or WinExec (fixtures/probe-command-line). LEGO
+/// blank: with a blank in front, C:\PRB\A B\CHILD.EXE starts C:\PRB\A.EXE
+/// or nothing. It finds no name in quotes there, such as
+/// "C:\PRB\CHILD.EXE". CreateProcessA, WinExec and ShellExecuteA of a
+/// registered command do the same (fixtures/probe-command-line). LEGO
 /// Creator: Knights' Kingdom's setup starts DirectX Media's package with
 /// " dxmedia -NQ -id:legocreator", whose parser takes the text up to the
 /// first blank as its own name.
