@@ -2053,6 +2053,218 @@ fn fur_fighters_pool_reset_empties_the_effect_list_first() {
     assert_eq!(fur_fighters_pool_reset(true, false), 1 | 4 | 8 | 16);
 }
 
+/// Start Grom's film once (434AF3), in a program made of the
+/// `grom-film-surface` fix's pieces at their RVAs in a file of the size
+/// the fix wants, with `game_fixes` at `fixes`. GetDC gives `dc`, the
+/// pointer shows as `pointer` says, and the film starts if `starts`. What
+/// the code calls is ours: GetDC, the DirectDraw object's
+/// FlipToGDISurface, the pointer's switch (434710) and the film's start
+/// (4E23E0). The program ends with bits for what happened: 1
+/// FlipToGDISurface ran, 2 the pointer's switch, 4 the film's start, 8
+/// with its seven arguments and its object as the game gives them, 16
+/// after FlipToGDISurface, 32 the film plays, 64 it didn't start, 128
+/// there was no DC. It ends with 0 if the stack isn't level.
+fn grom_film_start(fixes: bool, dc: u32, pointer: bool, starts: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("grom-film-surface").unwrap().kind
+    else {
+        panic!("grom-film-surface patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    const GET_DC: u32 = 0x2000;
+    const FLIP_TO_GDI: u32 = 0x2100;
+    const END: u32 = 0x2200;
+    const SWITCH_POINTER: u32 = 0x34710;
+    const FILM: u32 = 0x34AF3;
+    const PLAYS: u32 = 0x34B65;
+    const NOT_STARTED: u32 = 0x34C67;
+    const NO_DC: u32 = 0x34C7E;
+    const START: u32 = 0xE23E0;
+    // The renderer's pointer, the byte for the pointer that shows, the
+    // film's last argument and GetDC's slot, where the game keeps them, our
+    // objects and our marks, all in the section's zeros.
+    const RENDERER: u32 = 0x1AD470;
+    const SHOWN: u32 = 0x1B8A45;
+    const LAST_ARGUMENT: u32 = 0x1BEC68;
+    const GET_DC_SLOT: u32 = 0x1FBEC0;
+    const OBJECT: u32 = 0x1FC000;
+    const DIRECT_DRAW: u32 = 0x1FC300;
+    const METHODS: u32 = 0x1FC400;
+    const MARKS: u32 = 0x1FC500;
+    const LEVEL: u32 = 0x1FC504;
+    const WINDOW: u32 = 0x404;
+    let va = |rva: u32| BASE + rva;
+    let at = |rva: u32| u64::from(va(rva));
+    let assemble = |rva: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (rva, a.assemble(at(rva)).unwrap())
+    };
+    let ends = |rva: u32, bit: i32| {
+        assemble(rva, &|a| {
+            a.mov(ecx, bit)?;
+            a.jmp(at(END))
+        })
+    };
+
+    let mut parts = vec![
+        // The game's frame: five arguments of the caller's, 1 to 5, from
+        // [ebp+0Ch], and the locals.
+        assemble(TEXT, &|a| {
+            a.mov(dword_ptr(at(RENDERER)), va(OBJECT))?;
+            a.mov(dword_ptr(at(OBJECT + 4)), WINDOW)?;
+            a.mov(dword_ptr(at(OBJECT + 0x248)), va(DIRECT_DRAW))?;
+            a.mov(dword_ptr(at(DIRECT_DRAW)), va(METHODS))?;
+            a.mov(dword_ptr(at(METHODS + 0x28)), va(FLIP_TO_GDI))?;
+            a.mov(dword_ptr(at(GET_DC_SLOT)), va(GET_DC))?;
+            a.mov(dword_ptr(at(LAST_ARGUMENT)), 6)?;
+            a.mov(byte_ptr(at(SHOWN)), i32::from(pointer))?;
+            for i in (0..=5).rev() {
+                a.push(i)?;
+            }
+            a.push(0)?;
+            a.push(ebp)?;
+            a.mov(ebp, esp)?;
+            a.sub(esp, 0x200)?;
+            a.mov(dword_ptr(at(LEVEL)), esp)?;
+            a.jmp(at(FILM))
+        }),
+        assemble(GET_DC, &|a| {
+            let mut other = a.create_label();
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(esp + 4), WINDOW)?;
+            a.jne(other)?;
+            a.mov(eax, dc)?;
+            a.set_label(&mut other)?;
+            // As the real one may.
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret_1(4)
+        }),
+        assemble(FLIP_TO_GDI, &|a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 4), va(DIRECT_DRAW))?;
+            a.jne(other)?;
+            a.or(dword_ptr(at(MARKS)), 1)?;
+            a.set_label(&mut other)?;
+            a.mov(eax, -1)?;
+            a.mov(ecx, -1)?;
+            a.ret_1(4)
+        }),
+        assemble(SWITCH_POINTER, &|a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 4), 0)?;
+            a.jne(other)?;
+            a.or(dword_ptr(at(MARKS)), 2)?;
+            a.set_label(&mut other)?;
+            a.ret()
+        }),
+        assemble(START, &|a| {
+            let mut other = a.create_label();
+            let mut before = a.create_label();
+            a.or(dword_ptr(at(MARKS)), 4)?;
+            a.lea(eax, dword_ptr(ebp - 0x1F0))?;
+            a.cmp(ecx, eax)?;
+            a.jne(other)?;
+            a.cmp(dword_ptr(esp + 4), dc)?;
+            a.jne(other)?;
+            for i in 1..=6 {
+                a.cmp(dword_ptr(esp + 4 + 4 * i), i)?;
+                a.jne(other)?;
+            }
+            a.or(dword_ptr(at(MARKS)), 8)?;
+            a.set_label(&mut other)?;
+            a.test(dword_ptr(at(MARKS)), 1)?;
+            a.je(before)?;
+            a.or(dword_ptr(at(MARKS)), 16)?;
+            a.set_label(&mut before)?;
+            // The game's start answers in AL alone.
+            a.mov(eax, 0x1234_5600 | u32::from(starts))?;
+            a.ret_1(0x1C)
+        }),
+        ends(PLAYS, 32),
+        ends(NOT_STARTED, 64),
+        ends(NO_DC, 128),
+        assemble(END, &|a| {
+            let mut level = a.create_label();
+            a.mov(eax, dword_ptr(at(MARKS)))?;
+            a.or(eax, ecx)?;
+            a.cmp(esp, dword_ptr(at(LEVEL)))?;
+            a.je(level)?;
+            a.xor(eax, eax)?;
+            a.set_label(&mut level)?;
+            a.mov(esp, ebp)?;
+            a.pop(ebp)?;
+            a.add(esp, 28)?;
+            a.ret()
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        LEVEL + 0x100 - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("grom_film_start_{fixes}_{dc}_{pointer}_{starts}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn grom_shows_gdi_s_surface_before_a_film() {
+    // The game starts the film without a look at which buffer is shown;
+    // the fix shows GDI's first.
+    assert_eq!(grom_film_start(false, 7, true, true), 2 | 4 | 8 | 32);
+    assert_eq!(
+        grom_film_start(true, 7, true, true),
+        1 | 2 | 4 | 8 | 16 | 32
+    );
+    // The rest stays as the game has it.
+    for fixes in [false, true] {
+        let shown = if fixes { 1 | 16 } else { 0 };
+        assert_eq!(
+            grom_film_start(fixes, 7, false, true),
+            shown | 4 | 8 | 32,
+            "no pointer to hide"
+        );
+        assert_eq!(
+            grom_film_start(fixes, 7, true, false),
+            shown | 2 | 4 | 8 | 64,
+            "a film that doesn't start"
+        );
+        assert_eq!(grom_film_start(fixes, 0, true, true), 128, "no DC");
+    }
+}
+
 /// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
 /// length times 4) and 200 time units left, in a program made of the
 /// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
