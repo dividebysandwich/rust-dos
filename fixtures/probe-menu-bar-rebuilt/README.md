@@ -97,3 +97,8 @@ message at the end.
   is open, and Windows before the WM_MENUSELECT.
 - WM_MENUSELECT for the system menu's first item has flags 2081h, and
   2087h on Windows.
+- With a title selected by F10 and no menu open, the pointer opens the menu
+  of the title it goes to, and past the last title it takes the selection
+  away. Windows only selects the title, and keeps it selected past the last.
+- A click past the last title ends the tracking once. Windows tracks again
+  for that click and ends at once, so both messages of the loop come twice.
