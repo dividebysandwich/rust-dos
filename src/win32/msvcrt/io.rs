@@ -944,9 +944,7 @@ fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let found = if path.contains(['*', '?']) || matches!(path.as_bytes(), [_, b':']) {
         // Refused before FindFirstFileA is asked: the last error stays.
         Err(None)
-    } else if path.is_empty() {
-        Err(Some(ERROR_BAD_PATHNAME))
-    } else if path == "\\\\" {
+    } else if path.is_empty() || path == "\\\\" {
         Err(Some(ERROR_BAD_PATHNAME))
     } else if matches!(path.as_bytes(), [_, b':', b'\\', b'\\']) {
         Err(Some(ERROR_BAD_NETPATH))

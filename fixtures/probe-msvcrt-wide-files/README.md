@@ -20,11 +20,12 @@ of an empty name and of wildcards and for the `_stat` of names of a root,
 and reads a variable back through KERNEL32, `getenv` and `_wgetenv` after
 `_putenv` and `_wputenv`.
 
-OpenWatcom's `wcl386 -bt=nt -l=nt` builds each. `tools/guest_probe.py`
-ran them as `C:\WFILE.EXE` and `C:\WMOVE.EXE`, with their logs beside
-them, on Windows 98 SE in 86Box, whose time zone is Pacific, the second
-with a CD that holds one file (`--cd`) and an empty 1.44 MB floppy. `results-win98se-86box.txt` and
-`results-wmove-win98se-86box.txt` are the logs.
+OpenWatcom's `wcl386 -bt=nt -l=nt` builds each. `tools/guest_probe.py` ran
+them as `C:\WFILE.EXE` and `C:\WMOVE.EXE`, with their logs beside them, on
+Windows 98 SE in 86Box, whose time zone is Pacific, the second with a CD
+that holds one file (`--cd`) and an empty 1.44 MB floppy.
+`results-win98se-86box.txt` and `results-wmove-win98se-86box.txt` are the
+logs.
 
 What Windows 98 SE does:
 
@@ -74,11 +75,11 @@ Not done as there: `_stat` of a root and `_getdcwd` of a drive by its number
 leave the last error 2 on success, and here as it was. st_atime is the date
 the file was last read, at midnight, and st_ctime the time it was made,
 where rust-dos gives the time of the last write for all three, as its drives
-keep only that one. `NUL` has a `_stat` on Windows, with a size of 201.
-A drive that rust-dos's `SUBST` makes counts as a disk of its own here, so
+keep only that one. `NUL` has a `_stat` on Windows, with a size of 201. A
+drive that rust-dos's `SUBST` makes counts as a disk of its own here, so
 `MoveFileA` copies an open file from it and refuses a folder.
 `DefineDosDeviceA` isn't there, so `WMOVE.EXE` stops at it on the built-in
 Windows. Without that line, all but its lines for S: can be compared. In
-those the attributes differ too, as a drive here gives a plain file 20h or
-0 where Windows gives 80h, and `FindFirstFileA` of an empty name leaves 3
+those the attributes differ too, as a drive here gives a plain file 20h or 0
+where Windows gives 80h, and `FindFirstFileA` of an empty name leaves 3
 where Windows leaves 161.
