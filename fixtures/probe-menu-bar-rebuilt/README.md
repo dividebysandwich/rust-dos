@@ -73,6 +73,23 @@ message at the end.
   bar whose menu closed, then for the next one. The flags have
   MF_MOUSESELECT for the click and the pointer.
 - Left on the first title and Right on the last go to the system menu, and
-  Right from there to the first title. WM_INITMENU doesn't come again.
+  Left from there to the last title, Right to the first. WM_NEXTMENU comes
+  first, and WM_INITMENU doesn't come again. An owner-drawn title is drawn
+  unselected as the system menu gets the selection.
+- While the system menu is open, the pointer and a click on the bar do
+  nothing.
+- When a letter opens a menu under a pointer that rests there, the menu's
+  first item stays selected.
 
-The built-in Windows makes the menus 81 pixels wide, Windows 98 SE 83.
+## What rust-dos does otherwise
+
+- It makes these menus 81 pixels wide, and Windows 98 SE 83.
+- CreateMenu right after DestroyMenu gives the old handle again, and
+  tracking then goes on in the new bar. Made in WM_INITMENUPOPUP, its menu
+  opens at the window's corner. On Windows 98 SE no menu opens in the log of
+  `barmenu.c`, which does the same.
+- DrawMenuBar in WM_INITMENU measures a changed owner-drawn item again.
+- It doesn't send WM_NEXTMENU.
+- In the first case of `barmore.c` (Left, Left, Right, Down) one Esc ends
+  the tracking on Windows 98 SE, and rust-dos needs two, as Windows does in
+  all the other cases with the same keys but one.

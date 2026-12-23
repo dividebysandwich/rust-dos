@@ -1287,6 +1287,13 @@ fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     ))
 }
 
+/// Whether the point (`x`, `y`) on the screen is on the menu bar of
+/// `hwnd`.
+fn on_bar(state: &State, hwnd: u32, (x, y): (i32, i32)) -> bool {
+    let (wx, wy) = state.window_origin(hwnd);
+    bar_rect(state, hwnd).is_some_and(|r| r.contains(x - wx, y - wy))
+}
+
 /// The system menu button of `hwnd` on the screen.
 fn sys_button(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
@@ -2371,6 +2378,10 @@ fn begin(cpu: &mut Cpu, tr: &mut Track) {
         } else if by_key && tr.x == 0 {
             // F10 with neither sends nothing more.
             tr.mode |= M_END;
+            let state = user(cpu);
+            if state.input.capture == tr.owner {
+                state.input.capture = 0;
+            }
         } else {
             end(cpu, tr);
         }
@@ -2391,7 +2402,9 @@ fn begin(cpu: &mut Cpu, tr: &mut Track) {
         }
         return;
     }
-    let ch = std::mem::take(&mut tr.x) as u32;
+    let ch = tr.x as u32;
+    // The pointer may rest where the menu opens.
+    (tr.x, tr.y) = user(cpu).input.cursor;
     if ch != 0 && ch != b' ' as u32 {
         let found = if sys {
             None
@@ -2841,13 +2854,18 @@ fn switch_to(cpu: &mut Cpu, tr: &mut Track, lv: usize, i: u32) {
 /// A mouse message while tracking; `before` is where the pointer was at
 /// the message before it. A menu window that goes sends WM_MOUSEMOVE to
 /// a pointer that stands still. On a menu bar that selects nothing, so
-/// Right and Left aren't taken back (fixtures/probe-menu-bar-rebuilt).
+/// Right and Left aren't taken back, and nor does a pointer that rests
+/// where a menu opens (fixtures/probe-menu-bar-rebuilt).
 fn mouse(cpu: &mut Cpu, tr: &mut Track, msg: &Msg, before: (i32, i32)) {
     if msg.message == WM_MOUSEMOVE && tr.mode & M_POPUP == 0 && before == (msg.x, msg.y) {
         return;
     }
-    tr.mode |= M_MOUSE;
     let found = hit(cpu, tr, (msg.x, msg.y));
+    // The menu bar does nothing while the system menu is open.
+    if found.is_none() && tr.mode & M_SYS != 0 && on_bar(user(cpu), tr.owner, (msg.x, msg.y)) {
+        return;
+    }
+    tr.mode |= M_MOUSE;
     let right = tr.flags & TPM_RIGHTBUTTON != 0;
     match msg.message {
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => button_down(cpu, tr, found),
@@ -3043,8 +3061,11 @@ fn menu_char(cpu: &mut Cpu, tr: &mut Track, value: u32) {
 fn got(cpu: &mut Cpu, tr: &mut Track, value: u32, scratch: u32) -> Next {
     let msg = Msg::read(cpu, scratch);
     let before = (tr.x, tr.y);
-    tr.x = msg.x;
-    tr.y = msg.y;
+    // The pointer's place in another message doesn't count as its move.
+    if (WM_MOUSEMOVE..=WM_MBUTTONDBLCLK).contains(&msg.message) {
+        tr.x = msg.x;
+        tr.y = msg.y;
+    }
     if value == 0 || value == NONE {
         // WM_QUIT ends tracking and stays for the program's loop.
         if msg.message == WM_QUIT {
@@ -3317,7 +3338,7 @@ fn next_owner_draw(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Option<Next> 
         .filter(|l| l.hwnd != 0 && l.state == L_SHOWN)
         .map(|l| (l.menu, l.hwnd, None))
         .collect();
-    if tr.mode & (M_POPUP | M_SYS) == 0 {
+    if tr.mode & M_POPUP == 0 {
         let h = bar_menu(user(cpu), tr.owner);
         if h != 0 {
             let bar = bar_rect(user(cpu), tr.owner).unwrap_or_default();
@@ -3833,6 +3854,7 @@ mod tests {
             id: bar,
             style: WS_CAPTION | WS_SYSMENU,
             rect: Rect::new(20, 20, 440, 220),
+            client: Rect::new(24, 70, 436, 216),
             ..Window::default()
         };
         let hwnd = state.new_window(w).expect("a window");
@@ -3877,6 +3899,15 @@ mod tests {
         assert_eq!(focus(user(&mut cpu), bar), 0, "it stands still");
         mouse(&mut cpu, &mut tr, &msg, (msg.x + 1, msg.y));
         assert_eq!(focus(user(&mut cpu), bar), 1);
+        // Neither the pointer nor a click on the bar does anything while
+        // the system menu is open.
+        move_bar(&mut cpu, &mut tr, 1);
+        for message in [WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP] {
+            let msg = Msg { message, ..msg };
+            mouse(&mut cpu, &mut tr, &msg, (msg.x + 1, msg.y));
+            assert_eq!((tr.levels[0].menu, tr.mode & M_END), (sys, 0));
+            assert_eq!(focus(user(&mut cpu), sys), 0);
+        }
     }
 
     /// Tracking from a state older than `OWNER_DRAWN` has scratch space
