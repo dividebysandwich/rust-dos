@@ -273,6 +273,16 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
     }
 }
 
+/// The caret of the window `hwnd` came or went at `r`, in the window's
+/// client coordinates: a menu or a dialog over it kept the pixels as they
+/// were.
+pub fn caret_changed(cpu: &mut Cpu, hwnd: u32, r: Rect) {
+    let state = user(cpu);
+    let client = state.screen_client(hwnd);
+    let at = r.offset(client.left, client.top).intersect(&client);
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
+}
+
 /// The window tree changed: nothing is kept that depends on it, as
 /// visible regions are worked out when a DC draws, so this only wakes
 /// the threads, whose windows may need painting now.
