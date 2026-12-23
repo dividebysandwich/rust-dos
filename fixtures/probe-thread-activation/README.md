@@ -39,5 +39,22 @@ What it shows:
 - When the first thread answers its WM_ACTIVATE with
   SetForegroundWindow, that gives 0. The log doesn't say why.
 
+`tied.c` has the main thread activate a window of its own while the second
+thread's unowned window (`theirs`) is in front and that thread looks for
+no messages. The second thread's hidden popup (`mid`), which the main
+window owns, joins the threads or is gone. Build it like `activation.c`.
+It writes `C:\PRB\TIED.TXT`, and `results-tied-win98se-86box.txt` is its
+log from the same Windows:
+
+- While the threads are joined, SetActiveWindow, or CreateWindowEx of a
+  visible window, waits until the second thread looks for messages: 6 s
+  in the cases where it did after 6 s, and still after 15 s in the one
+  where it never did.
+- With `mid` destroyed, the call returns at once. If `theirs` was made
+  before that, it stays in front.
+- If `mid` was destroyed first, `theirs` opened behind the main thread's
+  window. rust-dos keeps to that whenever a thread parts from a queue that
+  stays in front without it.
+
 The probe has both windows in one process. rust-dos joins the threads in
 that case alone, and not for windows of two processes.

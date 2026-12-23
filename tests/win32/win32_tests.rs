@@ -4262,19 +4262,21 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
         a.push(200)?;
         a.call(f("Sleep"))?;
         check(a, "GetForegroundWindow", Some(next), 0x04)?;
-        if hidden.is_some() {
-            // The hidden popup goes, and with it the input queue that the
-            // threads shared: the main thread would wait below for this
-            // one, which looks for no messages.
-            a.push(dword_ptr(l.at(OWNER)))?;
-            a.call(f("DestroyWindow"))?;
-        }
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
         a.mov(dword_ptr(l.at(THEIRS)), eax)?;
         check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
+        if hidden.is_some() {
+            // The hidden popup goes, and with it the input queue that the
+            // threads share. The main thread's SetActiveWindow below would
+            // wait for this thread, which looks for no messages, for ever
+            // on Windows 98 SE too (fixtures/probe-thread-activation,
+            // `tied.c`).
+            a.push(dword_ptr(l.at(OWNER)))?;
+            a.call(f("DestroyWindow"))?;
+        }
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
         a.mov(dword_ptr(l.at(DONE)), 1)?;
         let mut idle = a.create_label();

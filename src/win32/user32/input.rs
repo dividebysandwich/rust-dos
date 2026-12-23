@@ -115,7 +115,8 @@ pub struct Input {
     /// they give the foreground to another process.
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The queues, with their processes, whose thread has ended a message
-    /// box owned by a window of another thread of its process. Their
+    /// box owned by a window of another thread of its process, or parted
+    /// from such a thread's queue that stayed in front (`part_owner`). Their
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
@@ -2222,13 +2223,22 @@ pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
 /// The window `hwnd` goes, or is about to lose or change its owner or
 /// parent: its thread no longer shares that one's input queue on its
 /// account.
+///
+/// If the queue was in front and stays so with the other thread, this one's
+/// next unowned windows open behind (`Input::boxed`), as they do after a
+/// message box (fixtures/probe-thread-activation, `tied.c`).
 pub(super) fn part_owner(state: &mut State, hwnd: u32) {
     let shares = |w: &window::Window| w.flags & window::SHARES_INPUT != 0;
     if !state.window(hwnd).is_some_and(shares) {
         return;
     }
     if let Some((from, to)) = state.owner_pair(hwnd) {
+        let pid = state.window(hwnd).map_or(0, |w| w.pid);
+        let in_front = state.input.group_key(from) == state.input.foreground;
         state.part(from, to);
+        if in_front && state.input.group_key(from) != state.input.foreground {
+            state.opens_behind(pid, from);
+        }
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.flags &= !window::SHARES_INPUT;
@@ -2251,6 +2261,14 @@ pub(super) fn part_window(state: &mut State, gone: &[u32]) {
 }
 
 impl State {
+    /// The next unowned windows of the thread of the queue `queue`, in the
+    /// process `pid`, open behind (`shown_behind`).
+    fn opens_behind(&mut self, pid: u32, queue: u32) {
+        if !self.input.boxed.contains(&(pid, queue)) {
+            self.input.boxed.push((pid, queue));
+        }
+    }
+
     /// The threads of `hwnd` and of its owner or parent, in one process, by
     /// their own queues. None for a window without one.
     fn owner_pair(&self, hwnd: u32) -> Option<(u32, u32)> {
@@ -2581,10 +2599,7 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
     if pid == 0 || their_pid != pid || state.own_queue(their_pid, their_tid) == queue {
         return;
     }
-    let boxed = &mut user(cpu).input.boxed;
-    if !boxed.contains(&(pid, queue)) {
-        boxed.push((pid, queue));
-    }
+    state.opens_behind(pid, queue);
 }
 
 /// Whether showing `hwnd`, an unowned top-level window of the running
@@ -5841,6 +5856,31 @@ mod tests {
         state.join(10, 11);
         assert_eq!(state.queue_mut(10).activation, [EV_ACTIVATE, mine, 11, 11]);
         assert_eq!(state.input.foreground, 11);
+    }
+
+    /// A thread's window that another thread's owns goes: if the owner is in
+    /// front and stays so, the thread's next unowned windows open behind.
+    /// If the window that goes was in front, they don't
+    /// (fixtures/probe-thread-activation, `tied.c`).
+    #[test]
+    fn a_thread_that_parts_behind_opens_its_windows_behind() {
+        for owned_in_front in [false, true] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let (main, owned) = two_threads_with_windows(&mut cpu);
+            user(&mut cpu).window_mut(owned).unwrap().owner = main;
+            join_owner(&mut cpu, owned);
+            let state = user(&mut cpu);
+            assert_eq!(state.queue_key(1, 11), state.queue_key(1, 10));
+            assert_eq!(state.foreground_window(), main);
+            if owned_in_front {
+                state.activation_mut(10).active = owned;
+            }
+            part_owner(state, owned);
+            assert_eq!(state.queue_key(1, 11), 11);
+            let front = if owned_in_front { owned } else { main };
+            assert_eq!(state.foreground_window(), front);
+            assert_eq!(state.input.boxed.contains(&(1, 11)), !owned_in_front);
+        }
     }
 
     /// An ended thread can't be attached to, and the end of the thread
