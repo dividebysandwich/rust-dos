@@ -1185,6 +1185,114 @@ fn windows_sees_a_larger_hard_disk() {
     assert_eq!(disk.windows_free_space(5), Err(0x0F));
 }
 
+/// A folder of `folders` folders with `files` files of a cluster each,
+/// mounted as C:.
+fn drive_of(name: &str, folders: u64, files: u64) -> (PathBuf, DiskController) {
+    let base = scratch(name);
+    for d in 0..folders {
+        let dir = base.join(format!("c/D{d}"));
+        fs::create_dir_all(&dir).unwrap();
+        for f in 0..files {
+            fs::write(dir.join(format!("F{f}")), [0u8; 4096]).unwrap();
+        }
+    }
+    let disk = DiskController::new(base.join("c"));
+    (base, disk)
+}
+
+/// The free clusters that the built-in Windows and DOS see on C:.
+fn free_on_c(disk: &DiskController) -> (u32, u32) {
+    let windows = disk.windows_free_space(3).unwrap();
+    (windows.1, disk.get_disk_free_space32(3).unwrap().1)
+}
+
+/// Mounting a whole disk of the host (#4285): its files aren't all
+/// counted for the free space, which took minutes and held the machine at
+/// DIR's last line. Past a number of folders or files the count stops for
+/// good, and the drive has a fixed amount in use.
+#[test]
+fn a_drive_with_too_many_files_is_not_counted() {
+    use super::host_dir::{COUNTED_FILES, COUNTED_FOLDERS};
+    for (name, folders, files) in [
+        ("large_folders", COUNTED_FOLDERS * 3, 0),
+        ("large_files", 10, COUNTED_FILES),
+    ] {
+        let (_, disk) = drive_of(name, folders, files);
+        // 64 MB in use.
+        assert_eq!(free_on_c(&disk), (0xF_0000 - 0x4000, 65_518 - 0x1000));
+        let work = disk.free_space_work();
+        assert!(work.0 <= COUNTED_FOLDERS + 1, "{name}: {work:?}");
+        disk.host_dirs.expire();
+        assert_eq!(free_on_c(&disk), (0xF_0000 - 0x4000, 65_518 - 0x1000));
+        assert_eq!(disk.free_space_work(), work, "{name}");
+    }
+    // One folder less is counted.
+    let (_, disk) = drive_of("counted_folders", COUNTED_FOLDERS, 1);
+    let used = 2 * COUNTED_FOLDERS as u32;
+    assert_eq!(free_on_c(&disk), (0xF_0000 - used, 65_518 - used));
+}
+
+/// Sierra's installer takes a drive whose free space doesn't drop as it
+/// writes for a compressed one. On a drive too large to count, what the
+/// guest writes, grows, moves and deletes changes the free space by what
+/// it takes, and nothing else is looked at.
+#[test]
+fn free_space_moves_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_moves", COUNTED_FOLDERS * 3, 1);
+    // A file open for writing before the drive was found to be large.
+    let early = disk.create_file("C:\\EARLY.DAT", PSP).unwrap();
+    let (empty, dos) = free_on_c(&disk);
+    let work = disk.free_space_work();
+    disk.write_file(early, &[1; 4096]).unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 1);
+    assert!(disk.close_file(early));
+
+    // A new file, written in two parts.
+    disk.create_directory("C:\\SETUP").unwrap();
+    let file = disk.create_file("C:\\SETUP\\TEST.DAT", PSP).unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 2);
+    disk.write_file(file, &[1; 0x4000]).unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 6);
+    disk.write_file(file, &[1; 0x4000]).unwrap();
+    assert_eq!(free_on_c(&disk), (empty - 10, dos - 4));
+    assert!(disk.close_file(file));
+
+    // Its folder under another name holds it still.
+    disk.rename_file("C:\\SETUP", "C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 10);
+    disk.rename_file("C:\\GAME\\TEST.DAT", "C:\\TEST.DAT").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 10);
+    disk.delete_file("C:\\TEST.DAT").unwrap();
+    disk.remove_directory("C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 1);
+
+    // A file that was there before.
+    disk.delete_file("C:\\D1\\F0").unwrap();
+    disk.delete_file("C:\\EARLY.DAT").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty + 1);
+    assert_eq!(disk.free_space_work().0, work.0, "no folder is listed");
+
+    // Mounted again, it is looked at again.
+    let (path, options) = (base.join("c"), MountOptions::default());
+    disk.mount(2, &path, options, true).unwrap();
+    assert_eq!(free_on_c(&disk), (empty, dos));
+}
+
+/// A drive that was counted goes on being counted as a program installs a
+/// little more than is counted at first, so that its free space doesn't
+/// jump in the middle.
+#[test]
+fn a_counted_drive_may_grow_past_the_limit() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (_, mut disk) = drive_of("grows", COUNTED_FOLDERS - 1, 0);
+    let before = free_on_c(&disk).0;
+    for d in 0..5 {
+        disk.create_directory(&format!("C:\\NEW{d}")).unwrap();
+    }
+    assert_eq!(free_on_c(&disk).0, before - 5);
+}
+
 /// The built-in Windows counts a CD in clusters of 16 sectors, as many
 /// as fill the volume its primary descriptor gives, none of them free:
 /// Windows 98 SE gives Drakan's disc of 199641 sectors as 16 sectors of

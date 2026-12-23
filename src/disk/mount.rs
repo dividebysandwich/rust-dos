@@ -153,6 +153,7 @@ impl DiskController {
         let unwritable = overlaid.as_ref().is_some_and(|o| o.upper.is_none());
 
         self.close_drive_files(drive);
+        self.host_dirs.mounted(&root);
         self.drives[drive as usize] = Some(Drive {
             kind,
             storage: Storage::Host(root),

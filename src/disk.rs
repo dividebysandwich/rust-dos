@@ -32,7 +32,7 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-use host_dir::{DirCount, HostDirCache, SearchKey};
+use host_dir::{DirCount, HostDirCache, SearchKey, Size};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
