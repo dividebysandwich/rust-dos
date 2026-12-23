@@ -102,7 +102,9 @@ pub const SIZE_SAVED: u16 = 223;
 /// until SetFormat gives one (`fixtures/probe-amstream-no-film`).
 const NO_FILM_SIZE: (u32, u32) = (100, 100);
 
-/// What opening a folder gives.
+/// What opening a folder gives: CreateFileA's error, and OpenFile's
+/// result.
+const ERROR_ACCESS_DENIED: u32 = 5;
 const E_ACCESSDENIED: u32 = 0x8007_0005;
 
 /// A multimedia stream's state, in its `Kind::Multi`.
@@ -999,13 +1001,10 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MS_E_SOURCEALREADYDEFINED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
-    let Some(bytes) = media::open_file(cpu, &path) else {
-        let folder = crate::win32::kernel32::is_directory(cpu, &path);
-        return Some(if folder {
-            E_ACCESSDENIED
-        } else {
-            VFW_E_NOT_FOUND
-        });
+    let bytes = match media::try_open_file(cpu, &path) {
+        Ok(bytes) => bytes,
+        Err(ERROR_ACCESS_DENIED) => return Some(E_ACCESSDENIED),
+        Err(_) => return Some(VFW_E_NOT_FOUND),
     };
     let Some(media) = Media::parse(&bytes, true) else {
         return Some(VFW_E_CANNOT_CONNECT);
@@ -1175,7 +1174,9 @@ pub fn dd_get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IDirectDrawMediaStream::SetFormat(this, desc, palette): the pixel
 /// format of the samples it makes. The size, if the description has
-/// one, must be the pictures'.
+/// one, must be that of an open film's pictures. Without a film, it is
+/// the size of the surfaces made for samples, with a pixel format beside
+/// it (`fixtures/probe-amstream-ddraw`, A4) or not, which no probe shows.
 pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
     let (w, h, format) = hr!(picture::read_desc(cpu, args[1]));
@@ -1193,10 +1194,13 @@ pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         if let Some(v) = video(cpu, id) {
             v.format = Some(f);
-            if w != 0 && h != 0 {
-                *v.size = (w, h);
-            }
         }
+    }
+    if w != 0
+        && h != 0
+        && let Some(v) = video(cpu, id)
+    {
+        *v.size = (w, h);
     }
     Some(S_OK)
 }

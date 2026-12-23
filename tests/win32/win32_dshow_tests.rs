@@ -758,7 +758,24 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
     const MMS_GET_DURATION: i32 = 36;
     const MMS_SEEK: i32 = 40;
     const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
-    let exe = program(IMPORTS, &data(), |a, l| {
+    const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
+    const E_ACCESSDENIED: u32 = 0x8007_0005;
+    const NAMES: u32 = 0x300;
+    // A folder and a file that isn't a film. The probe has no empty name,
+    // which must not count as the current folder.
+    let names = [
+        (".", E_ACCESSDENIED),
+        ("TEXT.AVI", VFW_E_CANNOT_CONNECT),
+        ("", VFW_E_NOT_FOUND),
+    ];
+    let mut data = data();
+    for (k, (name, _)) in names.iter().enumerate() {
+        for (i, c) in name.encode_utf16().enumerate() {
+            let at = NAMES as usize + 0x20 * k + 2 * i;
+            data[at..at + 2].copy_from_slice(&c.to_le_bytes());
+        }
+    }
+    let exe = program(IMPORTS, &data, |a, l| {
         let mut fail = a.create_label();
         call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
         let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
@@ -770,6 +787,11 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         let args = [Ptr(FILE), Imm(0)];
         let open = (MMS, MMS_OPEN_FILE);
         method(a, l, fail, 5, open, &args, VFW_E_NOT_FOUND)?;
+        for (k, &(_, result)) in names.iter().enumerate() {
+            let k = k as u32;
+            let args = [Ptr(NAMES + 0x20 * k), Imm(0)];
+            method(a, l, fail, 40 + k, open, &args, result)?;
+        }
         let args = [Ptr(G_VIDEO), Ptr(STREAM)];
         method(a, l, fail, 6, (MMS, MMS_GET_MEDIA_STREAM), &args, S_OK)?;
         let args = [Ptr(G_IID_DDSTREAM), Ptr(DDSTREAM)];
@@ -802,21 +824,29 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         method(a, l, fail, 20, (SURFACE, RELEASE), &[], 1)?;
         method(a, l, fail, 21, (SAMPLE, RELEASE), &[], 0)?;
 
-        // DDSD_HEIGHT and DDSD_WIDTH beside the pixel format.
-        a.mov(dword_ptr(l.at(FORMAT + 4)), 0x1006)?;
-        a.mov(dword_ptr(l.at(FORMAT + 8)), 24)?;
-        a.mov(dword_ptr(l.at(FORMAT + 12)), 48)?;
-        let args = [Ptr(FORMAT), Imm(0)];
-        method(a, l, fail, 22, (DDSTREAM, DDSTREAM_SET_FORMAT), &args, S_OK)?;
-        method(a, l, fail, 23, create, &sample, S_OK)?;
-        method(a, l, fail, 24, get_surface, &surface, S_OK)?;
-        for (step, at, size) in [(25, 8, 48), (26, 12, 24)] {
-            a.mov(eax, dword_ptr(l.at(RECT + at)))?;
-            expect(a, fail, step, size)?;
+        // DDSD_HEIGHT and DDSD_WIDTH, beside the pixel format and alone,
+        // which the probes don't try.
+        let sizes: [(u32, u32, u32, u32); 2] = [(22, 0x1006, 48, 24), (30, 6, 40, 20)];
+        for (step, flags, width, height) in sizes {
+            a.mov(dword_ptr(l.at(FORMAT + 4)), flags)?;
+            a.mov(dword_ptr(l.at(FORMAT + 8)), height)?;
+            a.mov(dword_ptr(l.at(FORMAT + 12)), width)?;
+            let args = [Ptr(FORMAT), Imm(0)];
+            let set_format = (DDSTREAM, DDSTREAM_SET_FORMAT);
+            method(a, l, fail, step, set_format, &args, S_OK)?;
+            method(a, l, fail, step + 1, create, &sample, S_OK)?;
+            method(a, l, fail, step + 2, get_surface, &surface, S_OK)?;
+            a.mov(eax, dword_ptr(l.at(RECT + 8)))?;
+            expect(a, fail, step + 3, width)?;
+            a.mov(eax, dword_ptr(l.at(RECT + 12)))?;
+            expect(a, fail, step + 4, height)?;
+            method(a, l, fail, step + 5, (SURFACE, RELEASE), &[], 1)?;
+            method(a, l, fail, step + 6, (SAMPLE, RELEASE), &[], 0)?;
         }
         exit(a, l, &mut fail, Imm(0))
     });
-    let mut cpu = machine("stream_no_film", exe, &[]);
+    let text = b"This isn't a film.".to_vec();
+    let mut cpu = machine("stream_no_film", exe, &[("TEXT.AVI", text)]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }

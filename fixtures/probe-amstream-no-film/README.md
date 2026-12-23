@@ -26,9 +26,9 @@ root, with an image that `docs/real-behaviour.md` describes:
 
 ## What Windows does
 
-- `CreateSample` makes a sample whether a film is open or not. A surface it
-  makes itself is 100 by 100, in the desktop's format and in system memory.
-  `probe-amstream-ddraw` shows that `SetFormat` changes that size.
+- `CreateSample` makes a sample. A surface it makes itself is 100 by 100,
+  in the desktop's format and in system memory. `probe-amstream-ddraw`
+  shows that `SetFormat` changes that size.
 - `Update` returns MS_E_NOTRUNNING on a stopped stream, and at once
   MS_S_ENDOFSTREAM on a running one. `CompletionStatus` then returns the
   same.
