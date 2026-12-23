@@ -7545,6 +7545,11 @@ RasEnumDevicesA
 RasGetEntryProperties
 RasGetEntryPropertiesA
 
+DLL AVICAP32.DLL
+capCreateCaptureWindowA
+capGetDriverDescriptionA
+CapWndProc
+
 MODULE KERNEL
 CallReturn16
 Thunk16

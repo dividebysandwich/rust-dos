@@ -570,8 +570,10 @@ pub fn dos_command_tail(cpu: &mut Cpu) -> String {
 /// A stub for `function` of the built-in DLL `dll`, which it doesn't have
 /// yet: calling it ends the program, saying what it needed, or fails the
 /// call when guest code calls it (`super::missing`), the stub popping the
-/// `arg_bytes` of a stdcall function. Returns the stub's address. Err
-/// when the process has all the stubs its ids have room for
+/// `arg_bytes` of a stdcall function. Returns the stub's address, the one
+/// it has if an earlier import made it with these arguments: a program that
+/// tries again to load a DLL that can't load would run out of stubs
+/// otherwise. Err when the process has all the stubs its ids have room for
 /// (`MAX_MISSING`), saying so, or there is no memory for the stub.
 fn missing_stub(
     bus: &mut Bus,
@@ -582,6 +584,17 @@ fn missing_stub(
     function: &str,
     arg_bytes: u16,
 ) -> Result<u32, LoadError> {
+    for (i, (d, f)) in process.missing.iter().enumerate() {
+        let address = process.missing_base + i as u32 * STUB;
+        let mut code = [0; STUB as usize];
+        if d == dll
+            && f == function
+            && memory.read(bus, address, &mut code).is_some()
+            && code[..] == missing_code(i as u32, arg_bytes)[..]
+        {
+            return Ok(address);
+        }
+    }
     let index = process.missing.len() as u32;
     if index >= MAX_MISSING {
         return Err(LoadError {
@@ -618,16 +631,20 @@ fn missing_stub_at(
         process.stub_pages.push(page >> 12);
     }
     let address = process.missing_base + at;
-    let id = FIRST_MISSING + index;
-    let stub = match u8::try_from(arg_bytes / 4) {
-        Ok(args) if args > 0 => stubs::stub(id, args, stubs::Conv::Stdcall),
-        _ => stubs::stub(id, 0, stubs::Conv::Cdecl),
-    };
-    memory.write(bus, address, &stub)?;
+    memory.write(bus, address, &missing_code(index, arg_bytes))?;
     process
         .missing
         .push((dll.to_string(), function.to_string()));
     Some(address)
+}
+
+/// The code of the stub `index` of `missing_stub_at`.
+fn missing_code(index: u32, arg_bytes: u16) -> [u8; STUB as usize] {
+    let id = FIRST_MISSING + index;
+    match u8::try_from(arg_bytes / 4) {
+        Ok(args) if args > 0 => stubs::stub(id, args, stubs::Conv::Stdcall),
+        _ => stubs::stub(id, 0, stubs::Conv::Cdecl),
+    }
 }
 
 /// Why a load failed: the error LoadLibrary gives, and the message the

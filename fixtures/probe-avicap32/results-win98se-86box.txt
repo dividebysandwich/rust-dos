@@ -1,0 +1,114 @@
+loaded 1
+W: 0 0
+description -1: 0 "" "" last 7
+description 0: 0 "" "" last 7
+description 1: 0 "" "" last 7
+description 2: 0 "" "" last 7
+description 3: 0 "" "" last 7
+description 4: 0 "" "" last 7
+description 5: 0 "" "" last 7
+description 6: 0 "" "" last 7
+description 7: 0 "" "" last 7
+description 8: 0 "" "" last 7
+description 9: 0 "" "" last 7
+description 10: 0 "" "" last 7
+description 11: 0 "" "" last 7
+description 0 without buffers: 0 last 7
+  parent gets 210 004D0001
+window 0: 1 last 2
+  class "ClsCapWin" text "Capture" style 50000000 ex 00000000 id 77 rect 54,83 160x120
+  class info 1 style 500B extra 0 20 brush 0000000d
+  pixels 000000 FFFFFFFF
+  set error callback 1
+  error callback: id 0 ""
+  set status callback 1
+  status callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 0: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 1: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 2: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 3: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 4: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 5: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 6: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 7: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 8: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 9: 0
+  caps 0 first EE
+  status 0: EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE
+  driver name 0
+  error callback: id 0 ""
+  preview 0
+  grab 0
+  copy 0
+  video format 0
+  disconnect 0
+  parent gets 210 004D0002
+  destroyed 1
+window 1: 1 last 2
+  class "ClsCapWin" text "Capture" style 94000000 ex 00000000 id 0 rect 10,20 160x120
+  class info 1 style 500B extra 0 20 brush 0000000d
+  pixels 000000 FFFFFFFF
+  set error callback 1
+  error callback: id 0 ""
+  set status callback 1
+  status callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 0: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 1: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 2: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 3: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 4: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 5: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 6: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 7: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 8: 0
+  error callback: id 0 ""
+  error callback: id 418 "Capture driver is not installed properly."
+  connect 9: 0
+  caps 0 first EE
+  status 0: EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE
+  driver name 0
+  error callback: id 0 ""
+  preview 0
+  grab 0
+  copy 0
+  video format 0
+  disconnect 0
+  destroyed 1
+window 2: 0 last 7
+done

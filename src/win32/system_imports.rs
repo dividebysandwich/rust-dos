@@ -18,7 +18,8 @@
 //! comes from the same directory on the Windows 98 SE reference
 //! machine, read as fixtures/probe-mfc42-dialog describes, and STREAMCI
 //! from the probe in fixtures/probe-streamci-setup. RASAPI32's are in
-//! a log of fixtures/probe-rasapi32. Delay-load imports, which Windows
+//! a log of fixtures/probe-rasapi32, and AVICAP32's in
+//! fixtures/probe-avicap32. Delay-load imports, which Windows
 //! loads only when they are first called, are left out. A DLL that
 //! imports nothing (KERNEL32.DLL, IMM32.DLL), or that Windows 98 SE
 //! doesn't have (GLIDE2X.DLL, GLIDE3X.DLL, WING32.DLL), has no entry. The
@@ -57,6 +58,17 @@ static IMPORTS: &[(&str, &[&str])] = &[
             "OLEAUT32.DLL",
             "DDRAW.DLL",
             "MSVCRT.DLL",
+        ],
+    ),
+    (
+        "AVICAP32.DLL",
+        &[
+            "KERNEL32.DLL",
+            "USER32.DLL",
+            "GDI32.DLL",
+            "WINMM.DLL",
+            "MSVFW32.DLL",
+            "MSVCRT20.DLL",
         ],
     ),
     (

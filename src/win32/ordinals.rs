@@ -48,6 +48,7 @@ static LISTS: &[(&str, &str)] = &[
     ("ADVAPI32.DLL", include_str!("ordinals/advapi32_dll.txt")),
     ("ADVPACK.DLL", include_str!("ordinals/advpack_dll.txt")),
     ("AMSTREAM.DLL", include_str!("ordinals/amstream_dll.txt")),
+    ("AVICAP32.DLL", include_str!("ordinals/avicap32_dll.txt")),
     ("AVIFIL32.DLL", include_str!("ordinals/avifil32_dll.txt")),
     ("COMCTL32.DLL", include_str!("ordinals/comctl32_dll.txt")),
     ("COMDLG32.DLL", include_str!("ordinals/comdlg32_dll.txt")),

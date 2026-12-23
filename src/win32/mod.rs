@@ -14,6 +14,7 @@
 //! AH=4Ch, so the shell or the program that started it goes on.
 
 pub(crate) mod advapi32;
+mod avicap32;
 pub(crate) mod boot;
 mod cabinet;
 pub(crate) mod call;
