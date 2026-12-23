@@ -301,8 +301,8 @@ impl DiskController {
         }
         self.check_writable(drive)?;
         if let Ok(meta) = hostfs::metadata(&path) {
-            // Files can be made in a read-only directory of DOS or Windows,
-            // and not in a Unix folder without the write permission.
+            // Windows makes files in a read-only directory, which a Unix
+            // folder without the write permission doesn't allow.
             let want_ro = (attr & 0x01) != 0 && !(cfg!(unix) && meta.is_dir);
             if meta.readonly != want_ro {
                 self.host_dirs.touched(&path);

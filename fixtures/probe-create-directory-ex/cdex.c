@@ -3,7 +3,7 @@
 #include <windows.h>
 static HANDLE file;
 static void line(char *fmt, ...) {
-  char text[512];
+  char text[1024];
   DWORD wrote;
   va_list ap;
   va_start(ap, fmt);
@@ -63,7 +63,44 @@ static void secured(char *what, char *from, char *to) {
   r = from ? CreateDirectoryExA(from, to, (void *)1) : CreateDirectoryA(to, (void *)1);
   line("%s: %d error %lu", what, r, GetLastError());
 }
+static void from_cd(char *what, char *from, char *to) {
+  int r;
+  SetLastError(0x1234);
+  r = CreateDirectoryExA(from, to, NULL);
+  line("like %s, %d error %lu, attributes %lx", what, r, GetLastError(), GetFileAttributesA(to));
+}
+/* A name of `length` characters: `start`, then `c` to the end. */
+static void longer(char *name, char *start, int length, char c) {
+  int i = lstrlenA(start);
+  lstrcpyA(name, start);
+  for (; i < length; i++) name[i] = c;
+  name[length] = 0;
+}
 void start(void) {
+  /* TH is hidden, and U and V in it have no attribute. */
+  static char *names[] = {
+      "C:\\CDX\\TH\\...",     "C:\\CDX\\TH\\ ",       "C:\\CDX\\TH\\U\\...",
+      "C:\\CDX\\TH\\U\\ ",     "C:\\CDX\\TH\\U\\V\\...", "C:\\CDX\\TH\\U\\....",
+      "C:\\CDX\\TH\\... ",    "C:\\CDX\\TH\\. ",      "C:\\CDX\\TH\\.. ",
+      "C:\\CDX\\TH\\ .",      "C:\\CDX\\TH\\  ",      "... ",
+      ". ",                     "C:\\...",               "C:\\ ",
+      "C:\\CDX\\...\\X1",     "C:\\CDX\\ \\X2",       "C:\\A*B\\X",
+      "C:\\A|B\\X",           "C:\\A:B\\X",           "C:\\A\"B\\X",
+      "C:\\NONE\\A*B",        "C:\\NONE\\A|B",        "C:\\NONE\\A:B",
+      "Q:\\A*B",              "Q:\\A|B",              "C:\\NONE\\NUL",
+      "C:\\NONE\\CON",        "Q:\\NUL",              "C:\\CDX\\A>B",
+      "C:\\CDX\\NUL.TXT",     "NUL.TXT",               "NUL:",
+      "NUL\\",                "C:\\CDX\\NUL\\",       "CON",
+      "PRN",                    "AUX",                    "COM1",
+      "COM2",                   "COM4",                   "COM5",
+      "LPT1",                   "LPT3",                   "LPT4",
+      "CLOCK$",                 "C:\\CDX\\COM1.A",      "\\\\a",
+      "\\\\",                 "\\\\server\\share\\X", "\\\\server",
+      "C:\\CDX\\A\001B",     "C:\\CDX\\A\037B",     "C:\\CDX\\A\tB",
+      "C:\\CDX\\A/B",         "C:\\CDX\\\\X3",        "C:\\CDX\\X4.",
+      "C:\\CDX\\X5 ",         "C:\\CDX\\ X6",         "\\",
+      "C:X7",                   "C:\\CDX\\T\\..\\X8",   "1:\\X",
+      "CC:\\X"};
   static char *bad[] = {"C:\\CDX\\T",   "C:\\CDX\\F",  "C:\\CDX\\NONE\\X",
                         "C:\\CDX\\A*B", "",            NULL,
                         "C:\\",         "C:\\CDX\\.",  "Q:\\X",
@@ -177,6 +214,86 @@ void start(void) {
   crt("C:\\CDX\\K2\\");
   for (j = 0; j < 12; j++) crt(bad[j]);
   for (j = 0; j < 13; j++) crt(more[j]);
+  line("== long names");
+  {
+    static char name[400], other[400];
+    static int sizes[] = {244, 245, 246, 247, 248, 249, 255, 256, 257, 258, 259, 260, 261, 262};
+    for (j = 0; j < 14; j++) {
+      longer(name, "C:\\CDX\\", sizes[j], 'P');
+      plain(name);
+      longer(name, "C:\\CDX\\", sizes[j], 'E');
+      copy("C:\\CDX\\T", name);
+      longer(name, "C:\\CDX\\", sizes[j], 'M');
+      crt(name);
+    }
+    /* A name relative to C:\CDX, and one with a backslash after it. */
+    longer(name, "", 238, 'R');
+    plain(name);
+    longer(name, "", 241, 'R');
+    plain(name);
+    longer(name, "", 245, 'R');
+    plain(name);
+    longer(name, "", 252, 'R');
+    plain(name);
+    longer(name, "C:\\CDX\\", 246, 'B');
+    lstrcatA(name, "\\");
+    plain(name);
+    longer(name, "C:\\CDX\\", 247, 'B');
+    lstrcatA(name, "\\");
+    plain(name);
+    longer(name, "C:\\CDX\\", 300, 'M');
+    crt(name);
+    /* Long names that can't be made for another reason too. */
+    longer(name, "C:\\NONE\\", 300, 'X');
+    plain(name);
+    longer(name, "Q:\\", 300, 'X');
+    plain(name);
+    longer(name, "C:\\CDX\\*", 300, 'X');
+    plain(name);
+    longer(name, "C:\\CDX\\|", 300, 'X');
+    plain(name);
+    /* Long templates. */
+    longer(name, "C:\\CDX\\", 250, 'T');
+    copy(name, "C:\\CDX\\L1");
+    longer(name, "C:\\CDX\\", 259, 'T');
+    copy(name, "C:\\CDX\\L2");
+    longer(name, "C:\\CDX\\", 260, 'T');
+    copy(name, "C:\\CDX\\L3");
+    longer(name, "C:\\CDX\\", 300, 'T');
+    copy(name, "C:\\CDX\\L4");
+    longer(other, "C:\\CDX\\", 300, 'N');
+    copy(name, other);
+    copy("C:\\CDX\\MISSING", other);
+  }
+  line("== more names");
+  CreateDirectoryA("C:\\CDX\\TH\\U", NULL);
+  CreateDirectoryA("C:\\CDX\\TH\\U\\V", NULL);
+  for (j = 0; j < sizeof names / sizeof *names; j++) {
+    plain(names[j]);
+    copy("C:\\CDX\\T", names[j]);
+    wsprintfA(name, "C:\\CDX\\P%d", j);
+    copy(names[j], name);
+    crt(names[j]);
+  }
+  /* A CD's root, first folder and first file as templates. */
+  if (GetDriveTypeA("D:\\") == DRIVE_CDROM && (h = FindFirstFileA("D:\\*.*", &found)) != INVALID_HANDLE_VALUE) {
+    static char name[300];
+    int dirs = 0, files = 0;
+    line("== a CD");
+    line("the CD's root has the attributes %lx", GetFileAttributesA("D:\\"));
+    from_cd("its root", "D:\\", "C:\\CDX\\D0");
+    do {
+      int dir = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+      if (found.cFileName[0] == '.' || (dir ? dirs++ : files++)) continue;
+      wsprintfA(name, "D:\\%s", found.cFileName);
+      line("its first %s has the attributes %lx", dir ? "folder" : "file", GetFileAttributesA(name));
+      from_cd(dir ? "its first folder" : "its first file", name, dir ? "C:\\CDX\\D1" : "C:\\CDX\\D2");
+    } while (FindNextFileA(h, &found));
+    FindClose(h);
+    plain("D:\\NEW");
+    copy("C:\\CDX\\T", "D:\\NEW");
+    crt("D:\\NEW");
+  }
   line("done");
   CloseHandle(file);
   ExitProcess(0);

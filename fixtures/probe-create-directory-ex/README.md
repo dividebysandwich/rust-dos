@@ -17,36 +17,48 @@ attribute, read-only, hidden, system, archive, and with all four.
   NULL or can't be read, or security attributes that can't), then the
   template, then the new name.
 - **A template that isn't there** gives 2, or 3 if its folder isn't there
-  either. An empty name, or one with a `|` or `<`, gives 161. One with a
-  wildcard, a quote or a second colon gives 2, and so does a device.
+  either. One with a wildcard gives 2, and so does one whose last part has
+  a quote or a second colon, or is a device in a folder that is there. A
+  path of 260 characters or more gives 206.
 - **The new name's errors** are the same in both calls: 183 for one that
-  exists, a drive's root included, 161 for an empty name or one with a `|`
-  or `<`, 3 for a wildcard, a quote, a second colon or a missing folder or
-  drive, 5 for a device and 206 for a path of 300 characters.
-- **A name of dots or of spaces** is the folder it is in: 183 as a new
-  name, and a template that works. One of dots and a space gives 5.
+  exists, a drive's root included, 3 for a wildcard, a quote, a second
+  colon or a missing folder or drive, 5 for a device in a folder that is
+  there (`NUL`, `NUL.TXT` or `NUL\` alike) and 112 on a CD.
+- **206 comes first** for a new directory whose full path has more than 246
+  characters, without a backslash at its end: before a bad character, a
+  missing folder and a missing drive.
+- **161** is for an empty name, one with a `|`, `<`, `>` or a control
+  character, a drive that is no letter, and a server's name alone, as new
+  name or template. A path on a server gives 5 on this machine, which has
+  no network. `LPT4` gives 3.
+- **Dots and spaces:** a last part of only spaces, or of spaces and then a
+  dot, is the folder it is in. `...` is two folders up from there and
+  `....` three. Dots and then a space give 5. TH is hidden and the
+  folders U and V in it aren't, so the attributes show which folder it is.
+- **A CD's** root and folders give no attributes, and its files
+  read-only.
 - **A read-only directory** still takes new files.
 - **msvcrt's _mkdir** gives CreateDirectoryA's errors, with errno 17 for
-  183, 2 for 3 and 161, 13 for 5 and 22 for 87.
+  183, 2 for 3, 161 and 206, 13 for 5, 28 for 112 and 22 for 87.
 - **CreateDirectoryExW** isn't implemented there (120).
 
-rust-dos treats `>` as `<`, and any name of 260 characters or more as too
-long, which weren't measured. Windows 95 wasn't measured either, nor were
-network paths and names on a read-only disk. A folder of the host keeps
-only the read-only attribute, and on Linux and macOS none.
+Windows 95 wasn't measured, nor were a machine with a network and
+write-protected floppies. A folder of the host keeps only the read-only
+attribute, and on Linux and macOS none.
 
 The test `win32_create_directory_tests` replays the calls of the log, but
-for CreateDirectoryExW's. It runs on a folder of the host, so a unit test
-in `src/win32/kernel32/path.rs` checks the other attributes on a disk
-image.
+for CreateDirectoryExW's and the CD's. It runs on a folder of the host, so
+unit tests in `src/win32/kernel32/path.rs` check the other attributes on a
+disk image, and a CD.
 
 ## Running it
 
 Use an x86 Visual Studio developer prompt in an empty private folder.
 `$root` is the checkout, `$image` a Windows 98 SE image, `$box` 86Box's
-executable and `$work` a new folder.
+executable, `$work` a new folder and `$cd` a CD's image with a folder and a
+file in its root.
 
 ```powershell
 rust-dos-lock shared --name cdex-build -- cmd.exe /c "$root/fixtures/probe-create-directory-ex/build.cmd"
-rust-dos-lock shared --name cdex -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "cdex.exe=C:\CDEX.EXE" --run 'C:\CDEX.EXE' --log 'C:\CDX.TXT' --done done --work $work --out results-win98se.txt
+rust-dos-lock shared --name cdex -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "cdex.exe=C:\CDEX.EXE" --run 'C:\CDEX.EXE' --log 'C:\CDX.TXT' --done done --cd $cd --work $work --out results-win98se.txt
 ```

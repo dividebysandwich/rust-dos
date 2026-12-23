@@ -88,6 +88,10 @@ fn calls() -> Vec<Call> {
         } else {
             continue;
         };
+        // The CD's lines: a unit test in kernel32/path.rs has a CD.
+        if path.starts_with("D:") {
+            continue;
+        }
         // The numbers after "error", "attributes", "errno" and "doserrno".
         let words: Vec<_> = answer.split(' ').collect();
         let number = |i: usize| words[i].parse::<i32>().unwrap() as u32;
@@ -113,7 +117,7 @@ fn calls() -> Vec<Call> {
 /// The probe's directories and files, in the program's drive C:.
 fn templates(drive: &Path) {
     let root = drive.join("CDX");
-    for name in ["T/SUB", "TR", "TH", "TS", "TA", "TALL"] {
+    for name in ["T/SUB", "TR", "TH/U/V", "TS", "TA", "TALL"] {
         fs::create_dir_all(root.join(name)).unwrap();
     }
     for name in ["F", "FH", "T/INSIDE.TXT"] {
@@ -133,7 +137,7 @@ fn set_read_only(path: &Path, on: bool) {
 #[test]
 fn create_directory_matches_win98se_probe() {
     let calls = calls();
-    assert!(calls.len() > 100, "{} calls read from the log", calls.len());
+    assert!(calls.len() > 400, "{} calls read from the log", calls.len());
     let mut b = Builder::exe(BASE);
     b.subsystem(pe::SUBSYSTEM_CONSOLE);
     let kernel32: Vec<Imp> = KERNEL32.iter().map(|n| Imp::Name(n)).collect();
