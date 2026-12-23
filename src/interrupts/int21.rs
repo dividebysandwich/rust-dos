@@ -171,10 +171,10 @@ pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Ve
 /// Patch `bytes`, just read from the open file `sft`, as the game fix of
 /// `game_fixes::Kind::FileAtRead` for the file does, if there is one and it
 /// is on. The first read of a file that could have one, by its name and
-/// size, reads the whole file to check it, and `Bus::read_fixes` keeps the
-/// answer. A read whose bytes show that a file found to be the game's was
-/// written since checks the file again. A whole file that can't be read is
-/// tried again at the next read.
+/// size, also reads the bytes that the fix compares, and `Bus::read_fixes`
+/// keeps the answer. A read whose bytes show that a file found to be the
+/// game's was written since checks the file again. A file whose bytes
+/// can't be read is tried again at the next read.
 fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     if !bus.game_fixes {
         return;
@@ -197,10 +197,15 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
             fix
         }
         _ => {
-            let Some(file) = whole_file(bus, sft, size) else {
+            let mut failed = false;
+            let fix = crate::game_fixes::read_fix(&path, size as usize, |at, buf| {
+                let read = read_at(bus, sft, at, buf);
+                failed |= !read;
+                read
+            });
+            if failed {
                 return;
-            };
-            let fix = crate::game_fixes::read_fix(&path, &file);
+            }
             bus.read_fixes.insert((key, size), fix);
             if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
                 bus.log_string(&format!(
@@ -221,16 +226,24 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
-/// The `size` bytes of the open file `sft`, read without moving its
-/// position or charging the drive, or None if they can't be read.
-fn whole_file(bus: &mut crate::bus::Bus, sft: u16, size: u32) -> Option<Vec<u8>> {
-    let position = bus.disk.seek_file(sft, 0, 1).ok()?;
+/// Fill `buf` from `at` in the open file `sft`, without moving its position
+/// or charging the drive, and say whether that worked.
+fn read_at(bus: &mut crate::bus::Bus, sft: u16, at: usize, buf: &mut [u8]) -> bool {
+    let Ok(position) = bus.disk.seek_file(sft, 0, 1) else {
+        return false;
+    };
     let read = bus
         .disk
-        .seek_file(sft, 0, 0)
-        .and_then(|_| bus.disk.read_file(sft, size as usize));
+        .seek_file(sft, at as i64, 0)
+        .and_then(|_| bus.disk.read_file(sft, buf.len()));
     let _ = bus.disk.seek_file(sft, position as i64, 0);
-    read.ok().filter(|file| file.len() == size as usize)
+    match read {
+        Ok(bytes) if bytes.len() == buf.len() => {
+            buf.copy_from_slice(&bytes);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Read up to `count` bytes of the open file `sft` from `offset`, charging
