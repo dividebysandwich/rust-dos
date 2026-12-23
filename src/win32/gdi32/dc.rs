@@ -10,7 +10,7 @@
 use super::region::{
     COMPLEXREGION, ERROR, NULLREGION, Op, RGN_AND, RGN_COPY, RGN_DIFF, SIMPLEREGION,
 };
-use super::surface::Target;
+use super::surface::{self, Surface, Target};
 use super::{
     ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, GDI_ERROR, Kind, Rect, Region, State,
     TRUE, add, gdi, init, set_error,
@@ -1251,6 +1251,9 @@ pub fn get_graphics_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetNearestColor(hdc, color): on a 32-bit display, the color itself;
 /// on a palette device, the system palette's color the DC draws it with.
+/// A plain RGB gives its nearest static color with SYSPAL_NOSTATIC too,
+/// where the entry it draws with has a color of the program's
+/// (fixtures/probe-mono-mask-palette).
 pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(super::CLR_INVALID);
@@ -1264,6 +1267,11 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => super::palette::palette_device(cpu),
     };
     if device {
+        if !matches!(args[1] >> 24, 1 | 2) {
+            let statics = super::static_colors();
+            let index = super::surface::nearest(statics, args[1] & 0xFF_FFFF);
+            return Some(statics[index as usize]);
+        }
         let map = super::palette::DeviceMap::new(cpu, dc.attrs.palette);
         let index = super::draw::device_value(&map, args[1]);
         return Some(super::palette::system_colors(cpu)[index as usize & 0xFF]);
@@ -1277,7 +1285,25 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let sum = (color & 0xFF) + ((color >> 8) & 0xFF) + ((color >> 16) & 0xFF);
         return Some(if sum >= 384 { 0xFFFFFF } else { 0 });
     }
+    // At 16 bits a pixel, the color GetPixel gives of the pixel that a
+    // SetPixel of this one makes (fixtures/probe-dib-to-16bit,
+    // `GetNearestColor`).
+    let (bpp, masks) = pixel_format(cpu, &dc);
+    if bpp == 16 {
+        let s = Surface::memory(1, 1, 16, Vec::new(), masks);
+        return Some(s.color_ref_of(s.value_of(color)));
+    }
     Some(color & 0xFFFFFF)
+}
+
+/// The bits a pixel of what the DC draws on, and at 16 of them the masks
+/// of its colors. A printer has 0 bits here.
+pub fn pixel_format(cpu: &mut Cpu, dc: &Dc) -> (u32, [u32; 3]) {
+    match dc.kind {
+        MEMORY => surface::format(cpu, dc.attrs.bitmap).unwrap_or_default(),
+        PRINTER => (0, [0; 3]),
+        _ => (device_depth(cpu), surface::ddb_masks(cpu, 16)),
+    }
 }
 
 /// The RGB color a COLORREF means in the DC: PALETTEINDEX takes the
