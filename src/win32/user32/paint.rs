@@ -2400,6 +2400,15 @@ fn brush_of(cpu: &mut Cpu, hdc: u32, brush: u32) -> u32 {
     brush
 }
 
+/// The brush that FillRect and FrameRect were given for a metafile DC, or
+/// for a system color's number plus one that color's.
+fn metafile_brush(cpu: &mut Cpu, brush: u32) -> u32 {
+    match brush {
+        1..=25 => sysparams::brush(cpu, brush - 1),
+        _ => brush,
+    }
+}
+
 /// The device rectangle of the logical rectangle `r` on `hdc`.
 fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
     let dc = gdi32::gdi(cpu).dc(hdc)?;
@@ -2408,6 +2417,11 @@ fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
 
 /// Fill the logical rectangle `r` of `hdc` with `brush`.
 pub fn fill(cpu: &mut Cpu, hdc: u32, r: Rect, brush: u32) -> bool {
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let r = [r.left, r.top, r.width(), r.height()];
+        return gdi32::record::fill(cpu, hdc, &[r], Some(brush));
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return false;
@@ -2437,6 +2451,18 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if r.is_empty() {
         return Some(TRUE);
     }
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let (w, h) = (r.width(), r.height());
+        let sides = [
+            [r.left, r.top, w, 1],
+            [r.left, r.bottom - 1, w, 1],
+            [r.left, r.top + 1, 1, h - 2],
+            [r.right - 1, r.top + 1, 1, h - 2],
+        ];
+        let done = gdi32::record::fill(cpu, hdc, &sides, Some(brush));
+        return Some(done as u32);
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return Some(FALSE);
@@ -2455,6 +2481,10 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// InvertRect(hdc, rect).
 pub fn invert_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::read(cpu, args[1]);
+    if gdi32::record::recording(cpu, args[0]) {
+        let r = [r.left, r.top, r.width(), r.height()];
+        return Some(gdi32::record::fill(cpu, args[0], &[r], None) as u32);
+    }
     let Some(d) = device_rect(cpu, args[0], r) else {
         return Some(FALSE);
     };

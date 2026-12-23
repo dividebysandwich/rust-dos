@@ -1,0 +1,1311 @@
+- the DC
+  type 4, handle 1
+  GetDeviceCaps 0: 0
+  GetDeviceCaps 2: 5
+  GetDeviceCaps 4: 0
+  GetDeviceCaps 6: 0
+  GetDeviceCaps 8: 0
+  GetDeviceCaps 10: 0
+  GetDeviceCaps 12: 0
+  GetDeviceCaps 14: 0
+  GetDeviceCaps 16: 0
+  GetDeviceCaps 18: 0
+  GetDeviceCaps 22: 0
+  GetDeviceCaps 24: 0
+  GetDeviceCaps 28: 0
+  GetDeviceCaps 30: 0
+  GetDeviceCaps 32: 0
+  GetDeviceCaps 34: 0
+  GetDeviceCaps 36: 0
+  GetDeviceCaps 38: 0
+  GetDeviceCaps 40: 0
+  GetDeviceCaps 88: 0
+  GetDeviceCaps 90: 0
+  GetDeviceCaps 104: 0
+  DeleteDC: 0, error 1234
+  its type then 4
+- what each call records
+  nothing: 0, error 1234
+    header 0001 0009 0300 000C 0000 0000 0003 0000 0000, 24 bytes
+  SetMapMode 8: 1, error 1234
+    0103, 4: 0008
+  SetWindowOrgEx: 101, error 1234
+    020B, 5: 0006 0005
+  SetWindowExtEx: 101, error 1234
+    020C, 5: 00C8 0064
+  SetViewportOrgEx: 101, error 1234
+    020D, 5: 0008 0007
+  SetViewportExtEx: 101, error 1234
+    020E, 5: 0190 012C
+  OffsetWindowOrgEx: 1, error 1234
+    020F, 5: 0002 0001
+  OffsetViewportOrgEx: 1, error 1234
+    0211, 5: 0002 0001
+  ScaleWindowExtEx: 1, error 1234
+    0410, 7: 0004 0003 0002 0001
+  ScaleViewportExtEx: 1, error 1234
+    0412, 7: 0004 0003 0002 0001
+  SaveDC: 1, error 1234
+    001E, 3:
+  SaveDC, RestoreDC -1: 1, error 1234
+    001E, 3:
+    0127, 4: FFFF
+  RestoreDC with nothing saved: 1, error 1234
+    0127, 4: FFFF
+  SetBkMode: 1, error 1234
+    0102, 4: 0001
+  SetBkColor: 1, error 1234
+    0201, 5: 2233 0011
+  SetTextColor: 1, error 1234
+    0209, 5: 5566 0044
+  SetTextAlign: 1, error 1234
+    012E, 4: 0006
+  SetROP2: 1, error 1234
+    0104, 4: 0007
+  SetPolyFillMode: 1, error 1234
+    0106, 4: 0002
+  SetStretchBltMode: 1, error 1234
+    0107, 4: 0003
+  SetTextCharacterExtra: 1, error 1234
+    0108, 4: 0002
+  SetTextJustification: 1, error 1234
+    020A, 5: 0002 000A
+  SetMapperFlags: 1, error 1234
+    0231, 5: 0001 0000
+  MoveToEx: 101, error 1234
+    0214, 5: 000C 000B
+  LineTo: 1, error 1234
+    0213, 5: 000E 000D
+  Rectangle: 1, error 1234
+    041B, 7: 0028 001E 0002 0001
+  RoundRect: 1, error 1234
+    061C, 9: 0006 0005 0028 001E 0002 0001
+  Ellipse: 1, error 1234
+    0418, 7: 0028 001E 0002 0001
+  Arc: 1, error 1234
+    0817, 11: 0008 0007 0006 0005 0028 001E 0002 0001
+  Chord: 1, error 1234
+    0830, 11: 0008 0007 0006 0005 0028 001E 0002 0001
+  Pie: 1, error 1234
+    081A, 11: 0008 0007 0006 0005 0028 001E 0002 0001
+  Polygon: 1, error 1234
+    0324, 10: 0003 0001 0002 001E 0004 0005 003C
+  Polyline: 1, error 1234
+    0325, 10: 0003 0001 0002 001E 0004 0005 003C
+  PolyPolygon: 1, error 1234
+    0538, 20: 0002 0004 0003 0001 0002 001E 0004 0005 003C 0001 0002 0007 0008 005A 005B 0007 0008
+  PolylineTo: 0, error 6
+  PolyBezier: 0, error 6
+  PatBlt: 1, error 1234
+    061D, 9: 0021 00F0 0028 001E 0002 0001
+  BitBlt from memory: 1, error 1234
+    0940, 39: 0020 00CC 0000 0000 0002 0004 0002 0001 0028 0000 0004 0000 0002 0000 0001 0001 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 FFFF 00FF 00A0 0000 0050 0000
+  BitBlt with no source: 1, error 1234
+    0940, 12: 0042 0000 0000 0000 0000 0002 0004 0002 0001
+  StretchBlt from memory: 1, error 1234
+    0B41, 41: 0020 00CC 0002 0004 0000 0000 0004 0008 0002 0001 0028 0000 0004 0000 0002 0000 0001 0001 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 FFFF 00FF 00A0 0000 0050 0000
+  StretchDIBits: 1, error 1234
+    header 0001 0009 0300 003A 0000 0000 002E 0000 0000, 116 bytes
+    0F43, 46: 0020 00CC 0000 0002 0004 0000 0000 0004 0008 0002 0001 0028 0000 0004 0000 0002 0000 0001 0018 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0201 0403 0605 0807 0A09 0C0B 0E0D 100F 1211 1413 1615 1817
+  SetDIBitsToDevice: 1, error 1234
+    0D33, 44: 0000 0002 0000 0000 0000 0002 0004 0002 0001 0028 0000 0004 0000 0002 0000 0001 0018 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0201 0403 0605 0807 0A09 0C0B 0E0D 100F 1211 1413 1615 1817
+  SetPixel: 1, error 1234
+    041F, 7: 8899 0077 0002 0001
+  SetPixelV: 1, error 1234
+    041F, 7: 8899 0077 0002 0001
+  FloodFill: 0, error 1234
+    0548, 8: 0000 0203 0001 0002 0001
+  ExtFloodFill: 0, error 1234
+    0548, 8: 0001 0203 0001 0002 0001
+  TextOutA: 1, error 1234
+    0521, 8: 0003 644F 0064 0002 0001
+  ExtTextOutA, no box: 1, error 1234
+    0A32, 9: 0002 0001 0004 0000 7645 6E65
+  ExtTextOutA, box and widths: 1, error 1234
+    0A32, 16: 0002 0001 0003 0006 0003 0004 0032 003C 644F 0064 0009 000A 000B
+  ExtTextOutA, only a box: 1, error 1234
+    0A32, 11: 0000 0000 0000 0002 0003 0004 0032 003C
+  TextOutW: 1, error 1234
+    0A32, 9: 0002 0001 0003 0000 644F 0064
+  DrawTextA: 0, error 6
+  FillRect: 1, error 1234
+    02FC, 7: 0000 0506 0004 0000
+    012D, 4: 0000
+    061D, 9: 0021 00F0 0038 002F 0004 0003
+    02FC, 7: 0000 FFFF 00FF 0000
+    012D, 4: 0001
+  FrameRect: 1, error 1234
+    02FC, 7: 0000 0506 0004 0000
+    012D, 4: 0000
+    061D, 9: 0021 00F0 0001 002F 0004 0003
+    061D, 9: 0021 00F0 0001 002F 003B 0003
+    061D, 9: 0021 00F0 0036 0001 0005 0003
+    061D, 9: 0021 00F0 0036 0001 0005 0031
+    02FC, 7: 0000 FFFF 00FF 0000
+    012D, 4: 0001
+  InvertRect: 1, error 1234
+    061D, 9: 0009 0055 0038 002F 0004 0003
+  FillRgn: 1, error 1234
+    06FF, 24: 0000 0006 0000 0000 002A 0001 0002 0005 0006 0046 0050 0002 0006 0050 0005 0046 0002 0000 0000 0000 0000
+    02FC, 7: 0000 0506 0004 0000
+    0228, 5: 0000 0001
+  FrameRgn: 0, error 6
+  PaintRgn: 1, error 1234
+    06FF, 24: 0000 0006 0000 0000 002A 0001 0002 0005 0006 0046 0050 0002 0006 0050 0005 0046 0002 0000 0000 0000 0000
+    012B, 4: 0000
+  InvertRgn: 1, error 1234
+    06FF, 24: 0000 0006 0000 0000 002A 0001 0002 0005 0006 0046 0050 0002 0006 0050 0005 0046 0002 0000 0000 0000 0000
+    012A, 4: 0000
+  SelectClipRgn: 1, error 1234
+    06FF, 24: 0000 0006 0000 0000 002A 0001 0002 0005 0006 0046 0050 0002 0006 0050 0005 0046 0002 0000 0000 0000 0000
+    012D, 4: 0000
+  SelectClipRgn none: 0, error 1234
+  ExtSelectClipRgn: 0, error 6
+  IntersectClipRect: 1, error 1234
+    0416, 7: 0028 001E 0002 0001
+  ExcludeClipRect: 1, error 1234
+    0415, 7: 0028 001E 0002 0001
+  OffsetClipRgn: 1, error 1234
+    0220, 5: 0002 0001
+  SelectPalette: 1, error 1234
+    00F7, 9: 0300 0002 0201 0003 0504 0006
+    0234, 4: 0000
+  SelectPalette, RealizePalette: 1, error 1234
+    00F7, 9: 0300 0002 0201 0003 0504 0006
+    0234, 4: 0000
+    0035, 3:
+  Escape MFCOMMENT: 1, error 1234
+    0626, 7: 000F 0004 6F6E 6574
+  GetTextExtentPoint32A: FFFFFF00, error 6
+  GetCurrentPositionEx: FFFFFF00, error 6
+  GetWindowOrgEx: FFFFFF00, error 6
+  GetViewportExtEx: FFFFFF00, error 6
+  GetMapMode: 0, error 6
+  GetBkColor: FFFFFFFF, error 6
+  GetPixel: FFFFFFFF, error 6
+  GetClipBox: 0, error 6
+  GetCurrentObject pen: 0, error 6
+  CreateCompatibleDC: 0, error 6
+  CreateCompatibleBitmap: 0, error 6
+  LPtoDP: FFFFFF00, error 6
+  GetTextMetricsA: 0, error 6
+  a pen selected and the old one back: 1, error 1234
+    02FA, 9: 0002 0001 0000 0203 0001 0000
+    012D, 4: 0000
+    0213, 5: 0001 0001
+    02FA, 9: 0000 0000 0000 0000 0000 0000
+    012D, 4: 0001
+  a pen, three brushes, a font and the pen again: 1, error 1234
+    header 0001 0009 0300 0078 0000 0005 002D 0000 0000, 240 bytes
+    02FA, 9: 0002 0001 0000 0203 0001 0000
+    012D, 4: 0000
+    02FC, 7: 0000 0506 0004 0000
+    012D, 4: 0001
+    02FC, 7: 0002 0B0C 000A 0004
+    012D, 4: 0002
+    0142, 45: 0003 0000 0028 0000 0008 0000 0008 0000 0001 0001 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 FFFF 00FF
+    012D, 4: 0003
+    02FB, 16: FFF4 0000 0000 0000 02BC 0001 0000 0000 0000 7241 6169 006C 0000
+    012D, 4: 0004
+    012D, 4: 0000
+  a pen deleted, then another: 1, error 1234
+    02FA, 9: 0000 0001 0000 0001 0000 0000
+    012D, 4: 0000
+    02FA, 9: 0000 0000 0000 0000 0000 0000
+    012D, 4: 0001
+    01F0, 4: 0000
+    02FA, 9: 0001 0000 0000 0002 0000 0000
+    012D, 4: 0000
+    012D, 4: 0001
+    01F0, 4: 0000
+  SelectObject region: 1, error 1234
+    06FF, 24: 0000 0006 0000 0000 002A 0001 0002 0005 0006 0046 0050 0002 0006 0050 0005 0046 0002 0000 0000 0000 0000
+    012D, 4: 0000
+  SelectObject bitmap: 0, error 1234
+  BeginPath: 0, error 6
+  SetArcDirection: 0, error 6
+  DrawEdge: 1, error 1234
+  DrawIcon: 0, error 1414
+  PlayMetaFile of another: 1, error 1234
+    041B, 7: 0004 0003 0002 0001
+  PolyPolygon of closed polygons: 1, error 1234
+    0538, 20: 0002 0004 0003 0001 0002 001E 0004 0005 003C 0001 0002 0007 0008 005A 005B 0007 0008
+- closing and copying
+  type of the metafile 9, of the DC 0
+  CloseMetaFile again: 0, error 1234
+  CloseMetaFile of a memory DC: 0, error 1234
+  the memory DC's type then 10
+  CloseEnhMetaFile of a memory DC: 0, error 1234
+  CopyMetaFileA to memory: 1, another 1
+    header 0001 0009 0300 0013 0000 0000 0007 0000 0000, 38 bytes
+    041B, 7: 0004 0003 0002 0001
+  CopyMetaFileA to a file: 1, type 9
+    header 0001 0009 0300 0013 0000 0000 0007 0000 0000, 38 bytes
+    041B, 7: 0004 0003 0002 0001
+  its GetMetaFileBitsEx
+    header 0001 0009 0300 0013 0000 0000 0007 0000 0000, 38 bytes
+    041B, 7: 0004 0003 0002 0001
+  CopyMetaFileA to a missing folder: 0, error 1234
+  CopyMetaFileA of a deleted one: 0, error 1234
+  CreateMetaFileA with a file: 1
+  closed: 1
+    header 0001 0009 0300 0013 0000 0000 0007 0000 0000, 38 bytes
+    041B, 7: 0004 0003 0002 0001
+  after DeleteMetaFile the file has
+    header 0001 0009 0300 0013 0000 0000 0007 0000 0000, 38 bytes
+    041B, 7: 0004 0003 0002 0001
+  CreateMetaFileA in a missing folder: 0, error 1234
+- SetWinMetaFileBits
+  8, 2540 x 1270: 1, error 1234
+    bounds 10 10 85 37, frame 0 0 2540 1270
+    428 bytes, 15 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 70, 128 bytes: 74 43494447 80000001 300 6DAA48E7 0 5C 90001 2E0300 10000 9 40000
+    record 17, 12 bytes: 8
+    record 11, 16 bytes: 60 30
+    record 9, 16 bytes: 60 30
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 59 27
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  the same, no DC: 1, error 1234
+    bounds 10 10 85 37, frame 0 0 2540 1270
+    428 bytes, 15 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 70, 128 bytes: 74 43494447 80000001 300 6DAA48E7 0 5C 90001 2E0300 10000 9 40000
+    record 17, 12 bytes: 8
+    record 11, 16 bytes: 60 30
+    record 9, 16 bytes: 60 30
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 59 27
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  no METAFILEPICT: 1, error 1234
+    bounds 64 96 575 383, frame 1690 2540 15184 10134
+    428 bytes, 15 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 70, 128 bytes: 74 43494447 80000001 300 6DA9D8EB 0 5C 90001 2E0300 10000 9 40000
+    record 17, 12 bytes: 8
+    record 11, 16 bytes: 280 1E0
+    record 9, 16 bytes: 280 1E0
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 5A 28
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  7, 2540 x 1270: 1, error 1234
+    bounds 5 5 42 18, frame 0 0 2540 1270
+    300 bytes, 14 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 17, 12 bytes: 7
+    record 11, 16 bytes: 60 30
+    record 9, 16 bytes: 60 30
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 58 26
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  8, -4 x -2: 1, error 1234
+    bounds 64 96 575 383, frame 1690 2540 15184 10134
+    428 bytes, 15 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 70, 128 bytes: 74 43494447 80000001 300 6DA9D8EB 0 5C 90001 2E0300 10000 9 40000
+    record 17, 12 bytes: 8
+    record 11, 16 bytes: 280 1E0
+    record 9, 16 bytes: 280 1E0
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 5A 28
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  8, 0 x 0: 1, error 1234
+    bounds 64 96 575 383, frame 1690 2540 15184 10134
+    428 bytes, 15 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 70, 128 bytes: 74 43494447 80000001 300 6DA9D8EB 0 5C 90001 2E0300 10000 9 40000
+    record 17, 12 bytes: 8
+    record 11, 16 bytes: 280 1E0
+    record 9, 16 bytes: 280 1E0
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 5A 28
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  1, 100 x 50: 1, error 1234
+    bounds 0 0 0 0, frame 0 0 0 0
+    300 bytes, 14 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 17, 12 bytes: 1
+    record 11, 16 bytes: 280 1E0
+    record 9, 16 bytes: 280 1E0
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: 0 0 0 0
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  2, 100 x 50: 1, error 1234
+    bounds 10 19 85 76, frame 264 503 2245 2011
+    300 bytes, 14 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 17, 12 bytes: 2
+    record 11, 16 bytes: 280 1E0
+    record 9, 16 bytes: 280 1E0
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 59 28
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  7, -4 x -2: 1, error 1234
+    bounds 48 72 431 287, frame 1268 1905 11381 7594
+    300 bytes, 14 records, 2 handles, palette 0, device 640 x 480, mm 169 x 127
+    record 1, 88 bytes:
+    record 17, 12 bytes: 7
+    record 11, 16 bytes: 280 1E0
+    record 9, 16 bytes: 280 1E0
+    record 17, 12 bytes: 8
+    record 10, 16 bytes: 0 0
+    record 9, 16 bytes: 64 32
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 43, 24 bytes: A A 5A 28
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+    GetEnhMetaFilePaletteEntries, size: 0, error 1234
+    8 entries: 0, 0 0 0 0, 0 0 0 0
+    1 entry: 0
+  10 bytes: 0, error 13
+  a header of zeros: 0, error 13
+- an enhanced metafile with a palette
+  no CreateEnhMetaFileA
+- each call converted
+  SetMapMode 8: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 17, 12 bytes: 8
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetWindowOrgEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 10, 16 bytes: 5 6
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetWindowExtEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 9, 16 bytes: 64 C8
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetViewportOrgEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 12, 16 bytes: 7 8
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetViewportExtEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 11, 16 bytes: 12C 190
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  OffsetWindowOrgEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 10, 16 bytes: 1 2
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  OffsetViewportOrgEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 12, 16 bytes: 1 2
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ScaleWindowExtEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 32, 24 bytes: 1 2 3 4
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ScaleViewportExtEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 31, 24 bytes: 1 2 3 4
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SaveDC: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 33, 8 bytes:
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 8000000D
+    record 34, 12 bytes: FFFFFFFF
+    record 14, 20 bytes: 0 10 14
+  SaveDC, RestoreDC -1: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 33, 8 bytes:
+    record 34, 12 bytes: FFFFFFFF
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  RestoreDC with nothing saved: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetBkMode: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 18, 12 bytes: 1
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetBkColor: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 25, 12 bytes: 112233
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetTextColor: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 24, 12 bytes: 445566
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetTextAlign: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 22, 12 bytes: 6
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetROP2: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 20, 12 bytes: 7
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetPolyFillMode: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 19, 12 bytes: 2
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetStretchBltMode: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 21, 12 bytes: 3
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetTextCharacterExtra: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetTextJustification: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetMapperFlags: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 16, 12 bytes: 1
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  MoveToEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  LineTo: bounds 0 0 6 7, 1 handles, palette 0
+    record 54, 16 bytes: D E
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Rectangle: bounds 0 1 13 18, 1 handles, palette 0
+    record 43, 24 bytes: 0 2 1B 26
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  RoundRect: bounds 0 1 13 18, 1 handles, palette 0
+    record 44, 32 bytes: 0 2 1B 26 5 6
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Ellipse: bounds 0 1 13 18, 1 handles, palette 0
+    record 42, 24 bytes: 0 2 1B 26
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Arc: bounds 0 1 13 18, 1 handles, palette 0
+    record 45, 40 bytes: 0 2 1B 26 5 6 7 8
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Chord: bounds 0 1 13 18, 1 handles, palette 0
+    record 46, 40 bytes: 0 2 1B 26 5 6 7 8
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Pie: bounds 0 1 13 18, 1 handles, palette 0
+    record 47, 40 bytes: 0 2 1B 26 5 6 7 8
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Polygon: bounds 0 1 14 29, 1 handles, palette 0
+    record 86, 40 bytes: 0 1 E 1D 3 20001 4001E 3C0005
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  Polyline: bounds 0 1 14 29, 1 handles, palette 0
+    record 87, 40 bytes: 0 1 E 1D 3 20001 4001E 3C0005
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PolyPolygon: bounds 0 1 43 44, 1 handles, palette 0
+    record 91, 68 bytes: 0 1 2B 2C 2 7 4 3 20001 4001E 3C0005 20001 80007 5B005A 80007
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PolylineTo: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PolyBezier: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PatBlt: bounds 0 1 14 19, 1 handles, palette 0
+    record 77, 108 bytes: 0 1 E 13 1 2 1E 28 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  BitBlt from memory: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  BitBlt with no source: bounds 0 1 1 1, 1 handles, palette 0
+    record 77, 108 bytes: 0 1 1 1 1 2 4 2 42 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  StretchBlt from memory: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  StretchDIBits: bounds 0 1 3 2, 1 handles, palette 0
+    record 81, 144 bytes: 0 1 3 2 1 2 0 0 4 2 50 28 78 18 0 CC0020 8 4 28 4 2 180001 0 0 0 0 0 0 4030201 8070605 C0B0A09 100F0E0D 14131211 18171615
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetDIBitsToDevice: bounds 1 2 2 2, 1 handles, palette 0
+    record 81, 144 bytes: 1 2 2 2 2 4 0 0 4 2 50 28 78 18 0 CC0020 4 2 28 4 2 180001 0 0 0 0 0 0 4030201 8070605 C0B0A09 100F0E0D 14131211 18171615
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetPixel: bounds 0 1 0 1, 1 handles, palette 0
+    record 15, 20 bytes: 1 2 778899
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetPixelV: bounds 0 1 0 1, 1 handles, palette 0
+    record 15, 20 bytes: 1 2 778899
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  FloodFill: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 53, 24 bytes: 1 2 10203 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ExtFloodFill: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 53, 24 bytes: 1 2 10203 1
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  TextOutA: bounds 0 1 25 16, 1 handles, palette 0
+    record 84, 96 bytes: 0 1 19 10 1 414ACCCD 414ACCCD 1 2 3 4C 0 0 0 0 0 54 64004F 64 15 11 10
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ExtTextOutA, no box: bounds 0 1 32 16, 1 handles, palette 0
+    record 84, 100 bytes: 0 1 20 10 1 414ACCCD 414ACCCD 1 2 4 4C 0 0 0 0 0 54 760045 6E0065 13 10 11 11
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ExtTextOutA, box and widths: bounds 0 1 13 16, 1 handles, palette 0
+    record 84, 96 bytes: 0 1 D 10 1 414ACCCD 414ACCCD 1 2 3 4C 6 3 4 32 3C 54 64004F 64 8 B A
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ExtTextOutA, only a box: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 84, 76 bytes: 0 0 FFFFFFFF FFFFFFFF 1 414ACCCD 414ACCCD 0 0 0 4C 2 3 4 32 3C 4C
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  TextOutW: bounds 0 1 25 16, 1 handles, palette 0
+    record 84, 96 bytes: 0 1 19 10 1 414ACCCD 414ACCCD 1 2 3 4C 0 0 0 0 0 54 64004F 64 15 11 10
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  DrawTextA: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  FillRect: bounds 1 2 23 28, 2 handles, palette 0
+    record 39, 24 bytes: 1 0 40506 0
+    record 37, 12 bytes: 1
+    record 77, 108 bytes: 1 2 17 1C 3 4 2F 38 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000000
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+  FrameRect: bounds 1 2 23 28, 2 handles, palette 0
+    record 39, 24 bytes: 1 0 40506 0
+    record 37, 12 bytes: 1
+    record 77, 108 bytes: 0 0 FFFFFFFF FFFFFFFF 3 4 2F 1 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 77, 108 bytes: 1 1C 17 1C 3 3B 2F 1 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 77, 108 bytes: 1 2 1 1B 3 5 1 36 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 77, 108 bytes: 0 0 FFFFFFFF FFFFFFFF 31 5 1 36 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000000
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+  InvertRect: bounds 1 2 23 28, 1 handles, palette 0
+    record 77, 108 bytes: 1 2 17 1C 3 4 2F 38 550009 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  FillRgn: bounds 2 3 33 37, 2 handles, palette 0
+    record 39, 24 bytes: 1 0 40506 0
+    record 71, 80 bytes: 2 3 21 25 30 1 20 1 1 10 5 6 46 50 5 6 46 50
+    record 75, 16 bytes: 0 5
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+  FrameRgn: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PaintRgn: bounds 2 3 33 37, 1 handles, palette 0
+    record 74, 76 bytes: 2 3 21 25 30 20 1 1 10 5 6 46 50 5 6 46 50
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  InvertRgn: bounds 2 3 33 37, 1 handles, palette 0
+    record 73, 76 bytes: 2 3 21 25 30 20 1 1 10 5 6 46 50 5 6 46 50
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SelectClipRgn: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 64 bytes: 30 5 20 1 1 10 5 6 46 50 5 6 46 50
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SelectClipRgn none: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ExtSelectClipRgn: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  IntersectClipRect: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 30, 24 bytes: 1 2 1E 28
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  ExcludeClipRect: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 29, 24 bytes: 1 2 1E 28
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  OffsetClipRgn: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 26, 16 bytes: 1 2
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SelectPalette: bounds 0 0 -1 -1, 2 handles, palette 2
+    record 49, 24 bytes: 1 20300 30201 60504
+    record 48, 12 bytes: 1
+    record 48, 12 bytes: 8000000F
+    record 75, 16 bytes: 0 5
+    record 40, 12 bytes: 1
+    record 14, 28 bytes: 2 10 30201 60504 1C
+  SelectPalette, RealizePalette: bounds 0 0 -1 -1, 2 handles, palette 2
+    record 49, 24 bytes: 1 20300 30201 60504
+    record 48, 12 bytes: 1
+    record 52, 8 bytes:
+    record 48, 12 bytes: 8000000F
+    record 75, 16 bytes: 0 5
+    record 40, 12 bytes: 1
+    record 14, 28 bytes: 2 10 30201 60504 1C
+  Escape MFCOMMENT: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetTextExtentPoint32A: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetCurrentPositionEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetWindowOrgEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetViewportExtEx: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetMapMode: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetBkColor: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetPixel: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetClipBox: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetCurrentObject pen: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  CreateCompatibleDC: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  CreateCompatibleBitmap: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  LPtoDP: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  GetTextMetricsA: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  a pen selected and the old one back: bounds 0 0 0 0, 2 handles, palette 0
+    record 38, 28 bytes: 1 2 1 0 10203
+    record 37, 12 bytes: 1
+    record 54, 16 bytes: 1 1
+    record 75, 16 bytes: 0 5
+    record 37, 12 bytes: 80000007
+    record 40, 12 bytes: 1
+    record 14, 20 bytes: 0 10 14
+  a pen, three brushes, a font and the pen again: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  a pen deleted, then another: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SelectObject region: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 64 bytes: 30 5 20 1 1 10 5 6 46 50 5 6 46 50
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SelectObject bitmap: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  BeginPath: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  SetArcDirection: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  DrawEdge: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PlayMetaFile of another: bounds 0 0 -1 -1, 1 handles, palette 0
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+  PolyPolygon of closed polygons: bounds 0 1 43 44, 1 handles, palette 0
+    record 91, 68 bytes: 0 1 2B 2C 2 7 4 3 20001 4001E 3C0005 20001 80007 5B005A 80007
+    record 75, 16 bytes: 0 5
+    record 14, 20 bytes: 0 10 14
+- each call played
+  nothing: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetMapMode 8: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 8, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetWindowOrgEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 6 7 132 105
+    window 5 6, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetWindowExtEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetViewportOrgEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: -6 -7 120 91
+    window 0 0, 1 x 1, viewport 7 8, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetViewportExtEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  OffsetWindowOrgEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 2 3 128 101
+    window 1 2, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  OffsetViewportOrgEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 0 -1 126 97
+    window 0 0, 1 x 1, viewport 1 2, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ScaleWindowExtEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ScaleViewportExtEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SaveDC: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SaveDC, RestoreDC -1: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  RestoreDC with nothing saved: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetBkMode: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 1 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetBkColor: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 112233, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetTextColor: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 445566, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetTextAlign: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 6, rop 13, fill 1, stretch 1, extra 0
+  SetROP2: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 7, fill 1, stretch 1, extra 0
+  SetPolyFillMode: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 2, stretch 1, extra 0
+  SetStretchBltMode: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 3, extra 0
+  SetTextCharacterExtra: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 2
+  SetTextJustification: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetMapperFlags: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  MoveToEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 11 12
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  LineTo: 1, error 1234
+    13 pixels, 1 1 to 12 13, crc CB1593E9
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 13 14
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Rectangle: 1, error 1234
+    1102 pixels, 1 2 to 29 39, crc DB4C12A8
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  RoundRect: 1, error 1234
+    1098 pixels, 1 2 to 29 39, crc 59875219
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Ellipse: 1, error 1234
+    874 pixels, 1 2 to 29 39, crc F5E185EF
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Arc: 1, error 1234
+    93 pixels, 1 2 to 29 39, crc 73E1E824
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Chord: 1, error 1234
+    874 pixels, 1 2 to 29 39, crc F5E185EF
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Pie: 1, error 1234
+    872 pixels, 1 2 to 29 39, crc F037BE94
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Polygon: 1, error 1234
+    910 pixels, 1 2 to 30 60, crc 89F86C4B
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Polyline: 1, error 1234
+    85 pixels, 1 2 to 30 59, crc 793D67DE
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PolyPolygon: 1, error 1234
+    978 pixels, 1 2 to 90 91, crc DDE02BDC
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PolylineTo: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PolyBezier: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PatBlt: 1, error 1234
+    1200 pixels, 1 2 to 30 41, crc 3EC17B44
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  BitBlt from memory: 1, error 1234
+    4 pixels, 1 2 to 4 3, crc BECA6A48
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  BitBlt with no source: 1, error 1234
+    8 pixels, 1 2 to 4 3, crc 83C6942B
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  StretchBlt from memory: 1, error 1234
+    16 pixels, 1 2 to 8 5, crc 07CE6655
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  StretchDIBits: 1, error 1234
+    32 pixels, 1 2 to 8 5, crc 369EE353
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetDIBitsToDevice: 1, error 1234
+    8 pixels, 1 2 to 4 3, crc B851ABF0
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetPixel: 1, error 1234
+    1 pixels, 1 2 to 1 2, crc B9D578CF
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetPixelV: 1, error 1234
+    1 pixels, 1 2 to 1 2, crc B9D578CF
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  FloodFill: 1, error 1234
+    12348 pixels, 1 1 to 126 98, crc EA9AB9F2
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ExtFloodFill: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  TextOutA: 1, error 1234
+    112 pixels, 2 5 to 25 14, crc 046B9396
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ExtTextOutA, no box: 1, error 1234
+    114 pixels, 2 5 to 32 14, crc B66F2657
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ExtTextOutA, box and widths: 1, error 1234
+    106 pixels, 3 5 to 26 14, crc C84E86AC
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ExtTextOutA, only a box: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  TextOutW: 1, error 1234
+    112 pixels, 2 5 to 25 14, crc 046B9396
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  DrawTextA: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  FillRect: 1, error 1234
+    2632 pixels, 3 4 to 49 59, crc C0C4F23A
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  FrameRect: 1, error 1234
+    202 pixels, 3 4 to 49 59, crc 7483C251
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  InvertRect: 1, error 1234
+    2632 pixels, 3 4 to 49 59, crc FC2CC780
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  FillRgn: 1, error 1234
+    4810 pixels, 5 6 to 69 79, crc 0AEFD07F
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  FrameRgn: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PaintRgn: 1, error 1234
+    4810 pixels, 5 6 to 69 79, crc 5D910179
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  InvertRgn: 1, error 1234
+    4810 pixels, 5 6 to 69 79, crc 703C81CE
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SelectClipRgn: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SelectClipRgn none: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ExtSelectClipRgn: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  IntersectClipRect: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  ExcludeClipRect: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  OffsetClipRgn: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SelectPalette: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SelectPalette, RealizePalette: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  Escape MFCOMMENT: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetTextExtentPoint32A: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetCurrentPositionEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetWindowOrgEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetViewportExtEx: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetMapMode: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetBkColor: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetPixel: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetClipBox: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetCurrentObject pen: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  CreateCompatibleDC: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  CreateCompatibleBitmap: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  LPtoDP: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  GetTextMetricsA: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  a pen selected and the old one back: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 1 1
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  a pen, three brushes, a font and the pen again: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  a pen deleted, then another: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SelectObject region: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SelectObject bitmap: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  BeginPath: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SetArcDirection: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  DrawEdge: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PlayMetaFile of another: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  PolyPolygon of closed polygons: 1, error 1234
+    978 pixels, 1 2 to 90 91, crc DDE02BDC
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  a region selected, then a rectangle: 1, error 1234
+    4810 pixels, 5 6 to 69 79, crc 5D910179
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  a pattern brush selected, then a rectangle: 1, error 1234
+    4499 pixels, 1 1 to 99 89, crc 8A394270
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  a flood fill: 1, error 1234
+    12348 pixels, 1 1 to 126 98, crc 40A5F09B
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: 1 1 127 99
+    window 0 0, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+  SaveDC without RestoreDC: 1, error 1234
+    0 pixels, 128 100 to -1 -1, crc A7D6B029
+    pen 1, brush 1, font 1, palette 1 as before; clip 2: -8 -8 118 90
+    window -9 -9, 1 x 1, viewport 0 0, 1 x 1, position 0 0
+    map 1, bk 2 FFFFFF, text 0, align 0, rop 13, fill 1, stretch 1, extra 0
+- old values
+  SetWindowOrgEx: 1, 1 0
+  SetViewportOrgEx: 1, 1 0
+  SetWindowExtEx: 1, 1 0
+  SetViewportExtEx: 1, 1 0
+  OffsetWindowOrgEx: 1, 1 0
+  OffsetViewportOrgEx: 1, 1 0
+  ScaleWindowExtEx: 1, 1 0
+  ScaleViewportExtEx: 1, 1 0
+  MoveToEx: 1, 1 0
+  SetWindowOrgEx: 1, 1 0
+  SetViewportOrgEx: 1, 1 0
+  SetWindowExtEx: 1, 1 0
+  SetViewportExtEx: 1, 1 0
+  OffsetWindowOrgEx: 1, 1 0
+  OffsetViewportOrgEx: 1, 1 0
+  ScaleWindowExtEx: 1, 1 0
+  ScaleViewportExtEx: 1, 1 0
+  MoveToEx: 1, 1 0
+  SetWindowOrgEx: 1, 1 0
+  SetViewportOrgEx: 1, 1 0
+  SetWindowExtEx: 1, 1 0
+  SetViewportExtEx: 1, 1 0
+  OffsetWindowOrgEx: 1, 1 0
+  OffsetViewportOrgEx: 1, 1 0
+  ScaleWindowExtEx: 1, 1 0
+  ScaleViewportExtEx: 1, 1 0
+  MoveToEx: 1, 1 0
+  a stock pen selected, deleted: 1, and selected
+    02FA, 9: 0000 0000 0000 FFFF 00FF 0000
+    012D, 4: 0000
+    012D, 4: 0000
+done

@@ -48,6 +48,25 @@ fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     }
 }
 
+/// The palette in the end record of the enhanced metafile `handle`, by
+/// its entries' bytes; None for another handle.
+pub fn palette_entries(cpu: &mut Cpu, handle: u32) -> Option<Vec<[u8; 4]>> {
+    const END: u32 = 14;
+    let data = metafile(cpu, handle)?;
+    let mut at = 0;
+    while let (Some(kind), Some(size)) = (dword(&data, at), dword(&data, at + 4)) {
+        if kind == END || size < 8 {
+            break;
+        }
+        at = at.saturating_add(size as usize);
+    }
+    let count = dword(&data, at + 8).unwrap_or(0) as usize;
+    let first = at + dword(&data, at + 12).unwrap_or(0) as usize;
+    let end = first.saturating_add(count.saturating_mul(4));
+    let bytes = data.get(first..end).unwrap_or(&[]);
+    Some(bytes.as_chunks::<4>().0.to_vec())
+}
+
 /// The frame of the enhanced metafile `handle`, in hundredths of a
 /// millimeter.
 pub fn frame(cpu: &mut Cpu, handle: u32) -> Option<Rect> {
