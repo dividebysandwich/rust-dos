@@ -344,9 +344,10 @@ fn create_task(
         .map(|t| t.instance)
         .next_back()
         .unwrap_or(0);
-    // A program that loads its own segments has its instance once its
-    // loader has run (`boot_program`).
-    let booting = m.unbooted;
+    // A program that loads its own segments, or imports from a library
+    // that does, has its instance once the loaders have run
+    // (`boot_program`).
+    let booting = module::needs_boot(cpu, m.handle);
     let instance = if booting {
         0
     } else {
@@ -1713,8 +1714,8 @@ pub fn exec(
             return Err(exec_error(cpu, &path, &message));
         }
     };
-    if cpu.bus.win32.win16.modules[index].unbooted {
-        let module = cpu.bus.win32.win16.modules[index].handle;
+    let module = cpu.bus.win32.win16.modules[index].handle;
+    if module::needs_boot(cpu, module) {
         let mut data = vec![caller, show as u32, parent as u32, module as u32];
         data.push(inits.len() as u32);
         data.extend(inits.iter().map(|&h| h as u32));

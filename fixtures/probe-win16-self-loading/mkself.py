@@ -2,11 +2,12 @@
 History's) named NAME, from loader.bin and code.bin, which fasm makes
 from loader.asm and code.asm.
 
-    python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT.EXE
+    python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT.EXE [MODULE]
 
 BOOT_LOADS, a number, goes into the loader at 3Fh: the options of
 loader.asm's boot_loads, which say what its BootApp loads itself and
-returns.
+returns. MODULE is
+a second module that the program refers to, after KERNEL.
 
 Segment 1 is the loader, fixed and preloaded, which Windows loads and
 relocates: the far pointers of its table at 4 and 8 point to its
@@ -25,7 +26,7 @@ SHIFT = 4
 DESCRIPTION = b"Self-loading program probe"
 
 # KERNEL's ordinals in the order of the loader's imports at 40h.
-IMPORTS = [36, 84, 82, 16, 18, 19, 175, 176, 177, 29, 37]
+IMPORTS = [36, 84, 82, 16, 18, 19, 175, 176, 177, 29, 37, 50]
 
 FARPTR = 3
 INTERNAL = 0
@@ -68,8 +69,13 @@ def main():
     res_names = res_table
     resident = bytes([len(name)]) + name + struct.pack("<H", 0) + b"\0"
     mod_refs = res_names + len(resident)
-    imported = b"\0" + bytes([6]) + b"KERNEL"
-    imp_names = mod_refs + 2
+    imported = b"\0"
+    references = b""
+    modules = ["KERNEL"] + sys.argv[6:]
+    for module in modules:
+        references += struct.pack("<H", len(imported))
+        imported += bytes([len(module)]) + module.encode()
+    imp_names = mod_refs + len(references)
     entry = imp_names + len(imported)
     entry_table = b"\0"
     nonresident = bytes([len(DESCRIPTION)]) + DESCRIPTION + struct.pack("<H", 0) + b"\0"
@@ -96,7 +102,7 @@ def main():
     struct.pack_into("<HH", header, 0x04, entry, len(entry_table))
     struct.pack_into("<HHHH", header, 0x0C, 0x0B0A, 3, 0x400, 0x1000)
     struct.pack_into("<HHHH", header, 0x14, 0, 2, 0, 3)
-    struct.pack_into("<HHH", header, 0x1C, len(segments), 1, len(nonresident))
+    struct.pack_into("<HHH", header, 0x1C, len(segments), len(modules), len(nonresident))
     struct.pack_into(
         "<HHHHH", header, 0x22, seg_table, res_table, res_names, mod_refs, imp_names
     )
@@ -116,7 +122,7 @@ def main():
     out += bytes(ne - len(out))
     out += header
     out += b"".join(seg_entries)
-    out += resident + struct.pack("<H", 1) + imported + entry_table
+    out += resident + references + imported + entry_table
     assert len(out) == nonres_at
     out += nonresident
     out += bytes(pos - len(out))

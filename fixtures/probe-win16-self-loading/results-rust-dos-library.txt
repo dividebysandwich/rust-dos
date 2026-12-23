@@ -1,0 +1,34 @@
+Parent task=0557 instance=0537 version=05005F03
+GetProcAddress USER #275 = 0000:0000
+GetProcAddress GDI #105 = 0000:0000
+GetProcAddress GDI #129 = 0000:0000
+GetProcAddress GDI #130 = 0000:0000
+GetProcAddress GDI #131 = 0000:0000
+Parent WinExec SELFI starts
+BootApp task=0557 ss=0537 bp=243C sslim=295F ds=0537 module=056F file=0005 proc=0597:A44A
+BootApp MyAlloc seg=0002 dx:ax=058E:0000 before=0000 flags=1C12 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=05AE:0000 before=0000 flags=0C53 minalloc=0100
+LoadAppSeg seg=0003 file=0005 task=0557 ss=0537 bp=23A0 handle=05AE sel=05AF lim=14FF read=0020
+LoadAppSeg seg=0002 file=0005 task=0557 ss=0537 bp=23A0 handle=058E sel=058F lim=005F read=0044
+Entry task=05B7 pdb=05BF cs=058F ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=05AE bp=0000
+Entry2 sp0=1500 sslim=14FF ss=05AF ds=05AF dslim=14FF es=05BF data=4744
+Parent WinExec SELFI = 05AE
+Parent module=056F
+Task 05B7 instance=05AE ss:sp=05AF:14FC stacktop=0000 stackbottom=0000
+Segment 1 flags=0D46 minalloc=05E0 handle=0577 found=1 owner=056F type=3 size=000005E0 locks=0
+Segment 2 flags=1C16 minalloc=0044 handle=058E found=1 owner=05B7 type=0 size=00000060 locks=0
+  its owner 05B7 found=1 type=4 owner=05B7 size=00000200
+Segment 3 flags=0C57 minalloc=0100 handle=05AE found=1 owner=05B7 type=0 size=00001500 locks=0
+  its owner 05B7 found=1 type=4 owner=05B7 size=00000200
+DUNZIP.DLL:
+Segment 1 flags=0D56 minalloc=09F2 handle=0586 found=1 owner=057F type=3 size=00000A00 locks=0
+Segment 2 flags=1C5E minalloc=E31F handle=0596 found=1 owner=057F type=3 size=0000E320 locks=0
+Segment 3 flags=0C77 minalloc=8008 handle=059F found=1 owner=057F type=2 size=00008020 locks=0
+Segment 4 flags=0C7F minalloc=2E72 handle=05A6 found=1 owner=057F type=1 size=00003E80 locks=0
+Parent after 100 yields: module=0000
+Parent WinExec SELFN starts
+SELFN import=0577A44A GetProcAddress=0577A44A
+Parent WinExec SELFN = 059F
+Parent module=0000
+Parent after 0 yields: module=0000
+done

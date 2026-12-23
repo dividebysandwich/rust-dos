@@ -15,7 +15,9 @@
  * starts SELFP16 twice, with WinExec and then LoadModule, and logs the
  * segments once the first task has ended. Run as SELFSML.EXE, a copy,
  * it starts only SELFP12, whose loader gives the automatic data segment
- * no room for the stack. (WIN.INI's run= line takes no arguments.)
+ * no room for the stack. As SELFLIB.EXE it starts SELFI and SELFN, which
+ * import from DUNZIP.DLL, a library that loads its own segments, and logs
+ * that library's segments too. (WIN.INI's run= line takes no arguments.)
  */
 #include <windows.h>
 #include <toolhelp.h>
@@ -129,6 +131,11 @@ static void run(const char *name, int how, int wait)
         }
         segments(module);
     }
+    module = GetModuleHandle("DUNZIP");
+    if (module) {
+        log_line("DUNZIP.DLL:");
+        segments(module);
+    }
 
     if (!wait)
         return;
@@ -196,6 +203,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     GetModuleFileName(inst, path, sizeof path);
     if (strstr(path, "SELFSML") != NULL) {
         run("SELFP12", 0, 1);
+    } else if (strstr(path, "SELFLIB") != NULL) {
+        run("SELFI", 0, 1);
+        run("SELFN", 0, 1);
     } else {
         run("SELFP2", 0, 1);
         run("SELFPE", 0, 1);

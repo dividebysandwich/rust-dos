@@ -37,6 +37,18 @@ SELFP12 case) starts them and logs what it sees; its comment says in
 what order. All write `C:\PRB\SELF.TXT`, each line with
 the file closed after it, so the lines are in the order they ran.
 
+`selfpar.c` run as SELFLIB.EXE, another copy, starts the two programs
+that import from a library that loads its own segments. The library is
+DUNZIP.DLL from the root of the disc of Monty Python's Complete Waste of
+Time, whose setup imports from it and loads its own segments too. The
+library isn't in the repository.
+
+- SELFI is SELFP16 with DUNZIP.DLL as its second module. Its BootApp
+  logs first what GetProcAddress gives for that module's DUNZIP
+  function, which the setup's loader relocates its imports with.
+- SELFN (`selfn.c`) is an ordinary program that imports DUNZIP. It logs
+  the address its import got.
+
 `build.sh` builds everything with fasm and Open Watcom 2.0 (set
 `WATCOM` to its folder).
 
@@ -66,6 +78,10 @@ SELFP12. That run never ends (below), and
 it gave up. `results-rust-dos.txt` and `results-rust-dos-small.txt` are
 the two commands' logs on rust-dos's built-in Windows (`--rust-dos`),
 on the build of the pull request that added the probe.
+
+`results-win98se-86box-library.txt` and `results-rust-dos-library.txt`
+are the logs of the same command with SELFLIB.EXE, SELFI.EXE, SELFN.EXE
+and DUNZIP.DLL put in `C:\PRB` and `--run 'C:\PRB\SELFLIB.EXE'`.
 
 Handles, selectors and BP differ from run to run.
 
@@ -109,6 +125,11 @@ Handles, selectors and BP differ from run to run.
   SELFP12's entry point never logs.
 - GetProcAddress finds USER's ordinal 275 and GDI's 105, 129, 130 and
   131 (`GetProcAddress USER #275 = 17DF:0498` and the lines after it).
+- A library that loads its own segments has them before the loader of a
+  program that imports from it runs: GetProcAddress gives SELFI's
+  BootApp an address (`BootApp ... proc=268F:A44A`).
+- An ordinary program's import from such a library has the function's
+  address: `SELFN import=2677A44A GetProcAddress=2677A44A`.
 
 ## rust-dos
 

@@ -1038,10 +1038,13 @@ fn load_library_gives_the_data_segment_a_self_loading_dlls_loader_made() {
 /// automatic data segment, which has its stack at its end and 42 in its
 /// first byte. The code checks that DS and SS are that segment, as
 /// Windows starts a program, and ends with the byte as its exit code; 1
-/// if DS isn't SS.
-fn self_loading_program() -> Vec<u8> {
+/// if DS isn't SS. It refers to the modules `imports` after KERNEL.
+fn self_loading_program(imports: &[&str]) -> Vec<u8> {
     let mut b = ne::Builder::new("SELFPROG", ne::SELFLOAD | ne::PROTMODE | ne::MULTIPLEDATA);
     let kernel = b.import_module("KERNEL");
+    for module in imports {
+        b.import_module(module);
+    }
     b.segment(loader_segment(kernel, 2));
     let code = b.segment(ne::SegmentSpec {
         data: vec![
@@ -1075,12 +1078,41 @@ fn a_self_loading_program_starts_with_the_segments_its_loader_loaded() {
     // The program's loader loads its code and its automatic data
     // segment, and the program starts at its entry point with DS and SS
     // that segment: its first byte, 42, is the exit code.
-    let (exit, log) = win16::run_with("self_loading_program", self_loading_program(), |_, _| {});
+    let (exit, log) = win16::run_with("self_loading_program", self_loading_program(&[]), |_, _| {});
     assert_eq!(exit, 42, "{log}");
     assert!(
         log.contains("The loader of SELFPROG loaded its segments"),
         "{log}"
     );
+}
+
+#[test]
+fn a_self_loading_librarys_loader_runs_before_that_of_the_program_that_imports_it() {
+    // A program's loader relocates its imports, so the library's
+    // functions need addresses by then: Windows 98's GetProcAddress gives
+    // BootApp one (fixtures/probe-win16-self-loading). The setup of
+    // Monty Python's Complete Waste of Time is such a program.
+    let exe = self_loading_program(&["SELF"]);
+    let (exit, log) = win16::run_with("self_loading_import", exe, |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    });
+    assert_eq!(exit, 42, "{log}");
+    let library = log.find("The loader of SELF loaded its segments");
+    let program = log.find("Calling the loader of SELFPROG");
+    assert!(library.is_some() && library < program, "{log}");
+}
+
+#[test]
+fn a_programs_import_from_a_self_loading_library_has_its_address() {
+    // An ordinary program that calls SELF.DLL's VALUE, by ordinal, whose
+    // 42 is the exit code: the library's loader allocates the segment
+    // the import refers to after the program is loaded.
+    let mut code = Code::new();
+    code.call("SELF", 1).exit_al();
+    let (exit, log) = win16::run_with("import_self_loading", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    });
+    assert_eq!(exit, 42, "{log}");
 }
 
 #[test]
@@ -1106,7 +1138,7 @@ fn win_exec_runs_a_self_loading_programs_loader_before_it_returns_the_instance()
     code.emit(b"C:\\SELFPROG.EXE\0");
     code.patch(path_at, path);
     let (exit, log) = win16::run_with("self_loading_exec", program(&code, CODE), |_, base| {
-        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program()).unwrap();
+        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program(&[])).unwrap();
     });
     assert_eq!(exit, 0x10, "{log}");
     let booted = log.find("The loader of SELFPROG loaded its segments");

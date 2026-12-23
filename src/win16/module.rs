@@ -19,9 +19,11 @@
 //! calls its BootApp with the module and the open file, then its
 //! LoadAppSeg for each segment BootApp didn't load. The loader writes
 //! the segments' handles into the module database. A library's loader
-//! runs before its entry point, a program's when its task first runs,
-//! which then starts at its entry point with the stack and automatic
-//! data segment the loader allocated (`task::boot_program`).
+//! runs before its entry point, and before the loader of a module that
+//! imports from it, whose imports get their addresses then. A program's
+//! runs when its task first runs, which then starts at its entry point
+//! with the stack and automatic data segment the loader allocated
+//! (`task::boot_program`).
 //!
 //! The relocations, the prologues and the self-loading are ported from
 //! Wine's krnl386 ne_segment.c and ne_module.c (LGPL 2.1 or later,
@@ -667,6 +669,7 @@ fn load_file(
             &mut bytes,
             &relocations,
             index,
+            None,
         );
         if !seg.is_data() {
             patch_prologues(&parsed, i as u8 + 1, &mut bytes, dgroup_sel);
@@ -885,7 +888,11 @@ pub fn parsed_of(cpu: &Cpu, m: &Module16) -> Option<ne::Module> {
 
 /// Write the relocations `relocations` of a segment, whose bytes are
 /// `bytes`, of the module `parsed` (whose segments are `segments` and
-/// whose imports `deps`).
+/// whose imports `deps`). The imports from a library whose own loader
+/// hasn't run yet have no addresses: they stay as the file has them
+/// until it has, and are written then (`relocate_imports`), with
+/// `booted` that library, the only one whose relocations are written.
+#[allow(clippy::too_many_arguments)]
 fn relocate(
     cpu: &mut Cpu,
     parsed: &ne::Module,
@@ -894,9 +901,27 @@ fn relocate(
     bytes: &mut [u8],
     relocations: &[ne::Relocation],
     index: usize,
+    booted: Option<u16>,
 ) {
     let self_handle = cpu.bus.win32.win16.modules[index].handle;
+    let waiting: Vec<bool> = deps
+        .iter()
+        .map(|&d| is_unbooted(cpu, d) && d != self_handle)
+        .collect();
     for r in relocations {
+        let from = match &r.target {
+            ne::Target::Ordinal { module, .. } | ne::Target::Name { module, .. } => {
+                (*module as usize).checked_sub(1)
+            }
+            _ => None,
+        };
+        let skip = match booted {
+            Some(library) => from.and_then(|i| deps.get(i)) != Some(&library),
+            None => from.is_some_and(|i| waiting.get(i) == Some(&true)),
+        };
+        if skip {
+            continue;
+        }
         let address = match &r.target {
             ne::Target::Ordinal { module, ordinal } => {
                 let dep = (*module as usize)
@@ -1400,6 +1425,7 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
         &mut bytes,
         &relocations,
         index,
+        None,
     );
     if let Some(a) = global::get(cpu, handle) {
         super::poke(cpu, a.base, &bytes);
@@ -1529,22 +1555,88 @@ fn fill_loader_table(cpu: &mut Cpu, sel: u16) {
 
 /// Whether the module `handle` loads its own segments and its loader
 /// hasn't run yet.
-pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
+fn is_unbooted(cpu: &Cpu, handle: u16) -> bool {
     super::module_index(cpu, handle).is_some_and(|i| cpu.bus.win32.win16.modules[i].unbooted)
+}
+
+/// Whether a loader has to run before the module `handle` can: its own,
+/// or that of a library it imports from, directly or not.
+pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
+    is_unbooted(cpu, handle) || unbooted_library(cpu, handle).is_some()
+}
+
+/// The first library whose loader hasn't run yet of those the module
+/// `handle` imports from, directly or not, those a library imports from
+/// before it.
+fn unbooted_library(cpu: &Cpu, handle: u16) -> Option<u16> {
+    fn find(cpu: &Cpu, handle: u16, seen: &mut Vec<u16>) -> Option<u16> {
+        if seen.contains(&handle) {
+            return None;
+        }
+        seen.push(handle);
+        let m = &cpu.bus.win32.win16.modules[super::module_index(cpu, handle)?];
+        m.deps
+            .iter()
+            .find_map(|&dep| find(cpu, dep, seen))
+            .or_else(|| m.unbooted.then_some(handle))
+    }
+    find(cpu, handle, &mut Vec::new()).filter(|&library| library != handle)
+}
+
+/// Run the loaders that have to run before the module `module` can
+/// (`needs_boot`): those of the libraries it imports from, one at a time
+/// (`then_library_booted` comes back here after each), then its own.
+/// The libraries' first, since a loader relocates its module's imports:
+/// on Windows 98 GetProcAddress gives a program's BootApp the address of
+/// a function of a self-loading library, and an ordinary program's
+/// import from one is relocated too
+/// (fixtures/probe-win16-self-loading). The libraries' entry points
+/// still run later, at the task's InitTask or LoadLibrary's end.
+///
+/// Then, for a library, `task::call_lib_init` goes on with `then` and
+/// `data`, the context `resume` after it. For a program, `then` goes on
+/// with `data` (`task::then_exec_booted`), or with `then` 0, in a task
+/// that booted it, the program starts at its entry point
+/// (`task::enter_booted`).
+pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u32>) {
+    let Some(library) = unbooted_library(cpu, module) else {
+        run_loader(cpu, module, resume, then, data);
+        return;
+    };
+    let mut chained = vec![module as u32, then as u32];
+    chained.extend(data);
+    run_loader(
+        cpu,
+        library,
+        resume,
+        super::thunk::THEN_LIBRARY_BOOTED,
+        chained,
+    );
+}
+
+/// The loader of a library that a module imports from has run (`boot`):
+/// `data` is that module, and the `then` and data for when it can run.
+pub fn then_library_booted(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+    let &[module, then, ..] = data else {
+        return Some(ctx.gpr[super::thunk::EAX]);
+    };
+    let (module, then, rest) = (module as u16, then as u16, data[2..].to_vec());
+    if needs_boot(cpu, module) {
+        boot(cpu, module, *ctx, then, rest);
+        return None;
+    }
+    booted(cpu, module, then, rest, ctx)
 }
 
 /// Run the loader of the self-loading module `module`, as KRNL386 does
 /// before its entry point runs: BootApp(module, file) with the module's
 /// file open, then LoadAppSeg(module, file, n) for each segment n the
-/// loader hasn't loaded (`then_boot`). Then, for a library,
-/// `task::call_lib_init` goes on with `then` and `data`, the context
-/// `resume` after it. For a program, `then` goes on with `data`
-/// (`task::then_exec_booted`), or with `then` 0, in a task that booted
-/// it, the program starts at its entry point (`task::enter_booted`).
+/// loader hasn't loaded (`then_boot`). Then `then` and `data` go on as
+/// `boot` has them.
 ///
 /// Windows loads the segments BootApp leaves when a fault finds one not
 /// present; here, as in Wine, they all load before the entry point.
-pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u32>) {
+fn run_loader(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u32>) {
     let Some(index) = super::module_index(cpu, module) else {
         return;
     };
@@ -1581,7 +1673,7 @@ pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u3
     );
 }
 
-/// The loader of a self-loading module returned (`boot`): `data` is the
+/// The loader of a self-loading module returned (`run_loader`): `data` is the
 /// module, its file, the segment LoadAppSeg loaded (0 after BootApp), and
 /// the `then` and data of the init it is for. LoadAppSeg returns the
 /// segment's handle, which goes into the module database, as Wine has
@@ -1644,13 +1736,22 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
     if file != 0xFFFF {
         let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
     }
+    booted(cpu, module, then as u16, rest, ctx)
+}
+
+/// The loaders `module` needed have run (`boot`): a library's init goes
+/// on, unless another module's loader waits for it, or a program starts.
+fn booted(cpu: &mut Cpu, module: u16, then: u16, rest: Vec<u32>, ctx: &mut Context) -> Option<u32> {
+    if then == super::thunk::THEN_LIBRARY_BOOTED {
+        return then_library_booted(cpu, 0, &rest, ctx);
+    }
     let library = super::module_index(cpu, module)
         .is_none_or(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE != 0);
     if library {
-        super::task::call_lib_init(cpu, module, *ctx, then as u16, rest);
+        super::task::call_lib_init(cpu, module, *ctx, then, rest);
     } else if then != 0 {
-        let dgroup = super::module_index(cpu, module)
-            .map_or(0, |i| cpu.bus.win32.win16.modules[i].dgroup);
+        let dgroup =
+            super::module_index(cpu, module).map_or(0, |i| cpu.bus.win32.win16.modules[i].dgroup);
         return super::thunk::THENS[then as usize](cpu, dgroup.max(32) as u32, &rest, ctx);
     } else {
         super::task::enter_booted(cpu, ctx);
@@ -1660,6 +1761,7 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
 
 /// The self-loading module at `index` takes the segments its loader
 /// loaded from its database, and its automatic data segment's handle.
+/// The modules that import from it get its functions' addresses.
 fn take_segments(cpu: &mut Cpu, index: usize) {
     let db = cpu.bus.win32.win16.modules[index].handle;
     let count = cpu.bus.win32.win16.modules[index].segments.len();
@@ -1691,6 +1793,48 @@ fn take_segments(cpu: &mut Cpu, index: usize) {
             "[W16] The loader of {} didn't load segments {:?}",
             name, missing
         ));
+    }
+    for importer in 0..cpu.bus.win32.win16.modules.len() {
+        let m = &cpu.bus.win32.win16.modules[importer];
+        if importer != index && m.builtin.is_none() && m.deps.contains(&db) {
+            relocate_imports(cpu, importer, db);
+        }
+    }
+}
+
+/// Write the relocations of the module at `index` to the library
+/// `library`, whose loader hadn't run when the module was loaded
+/// (`relocate`). A self-loading module's own loader relocates all but
+/// its first segment.
+fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
+    let m = cpu.bus.win32.win16.modules[index].clone();
+    let Some(parsed) = parsed_of(cpu, &m) else {
+        return;
+    };
+    let loaded = if m.flags & ne::SELFLOAD != 0 {
+        1
+    } else {
+        m.segments.len()
+    };
+    for (seg, s) in parsed.segments.iter().zip(&m.segments).take(loaded) {
+        let relocations = seg.relocations(&m.file).unwrap_or_default();
+        let Some(base) = global::get(cpu, s.handle).map(|a| a.base) else {
+            continue;
+        };
+        let Some(mut bytes) = super::peek(cpu, base, s.size as usize) else {
+            continue;
+        };
+        relocate(
+            cpu,
+            &parsed,
+            &m.segments,
+            &m.deps,
+            &mut bytes,
+            &relocations,
+            index,
+            Some(library),
+        );
+        super::poke(cpu, base, &bytes);
     }
 }
 
