@@ -50,7 +50,9 @@ Below, "main" is the first and "the branch" the second.
 
 ## Results
 
-- **A child window shown is erased at once.** CreateWindow of a
+- **A child window shown is erased at once** in a parent with
+  WS_CLIPCHILDREN, as all the parents here have (a parent without it is
+  in `fixtures/probe-shown-child-erase`). CreateWindow of a
   visible child (every case, as the windows are made), ShowWindow of a
   hidden child (C, D) and WM_MDIRESTORE of a hidden MDI child (E) send
   the child WM_NCPAINT and WM_ERASEBKGND before they return, before

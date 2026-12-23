@@ -858,6 +858,16 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
     super::window::is_child_style(w.style) && class_style & super::class::CS_PARENTDC != 0
 }
 
+/// Whether `hwnd` has WS_CLIPCHILDREN. What Windows erases at once in such
+/// a window it erases in the children too. Those of any other window wait
+/// for their own BeginPaint, as the window's WM_PAINT may still draw over
+/// them (fixtures/probe-shown-child-erase).
+pub fn clips_children(state: &State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .is_some_and(|w| w.style & WS_CLIPCHILDREN != 0)
+}
+
 /// Invalidate the part `area` of the screen in `hwnd` and its children,
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
@@ -1268,6 +1278,18 @@ pub fn moved(
         // (Galapagos, #2682).
         if super::window::frame_changed_in_place(flags, was_visible, old, new) {
             area = area.diff(&Region::from_rect(state.screen_client(hwnd)));
+        }
+        // A child shown in a parent without WS_CLIPCHILDREN has the parent
+        // paint under it too (fixtures/probe-shown-child-erase). It isn't
+        // probed for a child that moves or grows, which leaves the parent
+        // alone here.
+        let parent = state.parent(hwnd);
+        if !was_visible && !top_level && !clips_children(state, parent) {
+            let under = shown_region(state, hwnd);
+            let flags = RDW_INVALIDATE | RDW_ERASE | RDW_NOCHILDREN;
+            with_paint_status(state, parent, |state| {
+                redraw_in(state, parent, &under, flags, false, false)
+            });
         }
         invalidate_screen(state, hwnd, &area);
     }

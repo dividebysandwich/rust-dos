@@ -1,15 +1,16 @@
-//! A child window shown is erased before the call that shows it returns:
-//! on Windows 98 SE, CreateWindow of a visible child and ShowWindow of a
-//! hidden one send it, and its visible children, WM_NCPAINT and
-//! WM_ERASEBKGND then (fixtures/probe-setredraw-children). Visual Basic 3
-//! validates a form it just showed with WM_SETREDRAW FALSE to its MDI
-//! client, so that erase is all the form gets (Mordor, #3901). A parent
-//! with an erase pending erases first, as on Windows the parent's
-//! WM_ERASEBKGND comes before the child's: a parent without
-//! WS_CLIPCHILDREN that erased later would paint over the child. The
-//! program is a PE file made with rust-dos-pe's builder, its code
-//! assembled with iced. It sets a bit of its exit code for each check
-//! that passes.
+//! What is erased as a child window is shown, before the call that shows it
+//! returns. On Windows 98 SE a parent with WS_CLIPCHILDREN has the child
+//! erased then (WM_NCPAINT and WM_ERASEBKGND), and the child's own children
+//! if the child has the style too. In a parent without it, the parent is
+//! erased under the child, and the child waits for its BeginPaint, after
+//! the parent's WM_PAINT (fixtures/probe-setredraw-children and
+//! fixtures/probe-shown-child-erase). Visual Basic 3 validates a form it
+//! just showed with WM_SETREDRAW FALSE to its MDI client, so the erase at
+//! once is all the form gets (Mordor, #3901). The Tower II's settings page
+//! draws its controls in WM_ERASEBKGND, and its dialog paints over the page
+//! afterwards. The program is a PE file made with rust-dos-pe's builder,
+//! its code assembled with iced. It sets a bit of its exit code for each
+//! check that passes.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -29,12 +30,14 @@ const USER32: &[&str] = &[
     "DefWindowProcA",
     "ShowWindow",
     "InvalidateRect",
+    "UpdateWindow",
 ];
 
 const WM_ERASEBKGND: i32 = 0x14;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
+const WS_CLIPCHILDREN: u32 = 0x0200_0000;
 const SW_SHOW: u32 = 5;
 
 /// The data: the class's name, its WNDCLASS, the erases counted, the
@@ -47,20 +50,35 @@ const PARENT: u32 = 0x64;
 const PARENT_ERASES: u32 = 0x68;
 const PARENT_SEEN: u32 = 0x6c;
 
-/// The bits of the exit code: a visible child was erased within its
-/// CreateWindowEx; a hidden child shown was erased within ShowWindow,
-/// with its visible child; that child wasn't erased as it was made, its
-/// parent hidden; a child shown in a parent with an erase pending was
-/// erased after the parent.
+/// The bits of the exit code. CREATED: a visible child was erased within
+/// its CreateWindowEx, or not, as `Case::created` says. NOT_WHILE_HIDDEN: a
+/// visible child made in a hidden one wasn't erased. SHOWN: that hidden
+/// child shown was erased within ShowWindow with its child, or not, as
+/// `Case::shown` says. PAINTED: UpdateWindow of the parent erased the rest,
+/// each window once. PARENT_ERASED: the parent was erased in the ShowWindow if it
+/// has no WS_CLIPCHILDREN, though it was painted before. PARENT_FIRST: a
+/// parent with an erase pending was erased before the child shown in it.
 const CREATED: u32 = 1;
 const SHOWN: u32 = 2;
 const NOT_WHILE_HIDDEN: u32 = 4;
 const PARENT_FIRST: u32 = 8;
+const PAINTED: u32 = 16;
+const PARENT_ERASED: u32 = 32;
+
+/// The styles of the parent and of the child shown in it, and how many
+/// windows are erased at once as a visible child is made and as the hidden
+/// one, which has a visible child of its own, is shown.
+struct Case {
+    parent: u32,
+    child: u32,
+    created: i32,
+    shown: i32,
+}
 
 /// The program: the window procedure counts the WM_ERASEBKGND of the
 /// parent and of the other windows apart, and the main code makes the
 /// windows and checks the counts.
-fn program() -> Vec<u8> {
+fn program(case: &Case) -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[NAME as usize..][..10].copy_from_slice(b"ShowErase\0");
     let mut b = Builder::exe(BASE);
@@ -130,7 +148,7 @@ fn program() -> Vec<u8> {
             0,
             at + NAME,
             0,
-            WS_POPUP | WS_VISIBLE,
+            WS_POPUP | WS_VISIBLE | case.parent,
             0,
             0,
             200,
@@ -144,21 +162,32 @@ fn program() -> Vec<u8> {
         a.mov(var(PARENT), eax)?;
         a.mov(esi, eax)?;
         a.mov(var(ERASES), 0)?;
-        // A visible child, erased as it is made.
+        // A visible child.
         window(a, WS_CHILD | WS_VISIBLE, 10, esi)?;
-        check(a, 1, CREATED)?;
+        check(a, case.created, CREATED)?;
+        a.push(esi)?;
+        a.call(import("UpdateWindow"))?;
+        a.mov(var(ERASES), 0)?;
         // A hidden child with a visible child of its own, neither erased
-        // as they are made; shown, both are erased.
-        window(a, WS_CHILD, 70, esi)?;
+        // as they are made, then shown.
+        window(a, WS_CHILD | case.child, 70, esi)?;
         a.mov(edi, eax)?;
         window(a, WS_CHILD | WS_VISIBLE, 5, edi)?;
         check(a, 0, NOT_WHILE_HIDDEN)?;
+        a.mov(var(PARENT_ERASES), 0)?;
         a.push(SW_SHOW as i32)?;
         a.push(edi)?;
         a.call(import("ShowWindow"))?;
-        check(a, 2, SHOWN)?;
-        // The parent invalidated to be erased; it has no
-        // WS_CLIPCHILDREN. A hidden child shown then is erased after it.
+        check(a, case.shown, SHOWN)?;
+        let mut no = a.create_label();
+        a.cmp(var(PARENT_ERASES), 1)?;
+        a.jne(no)?;
+        a.or(ebx, PARENT_ERASED as i32)?;
+        a.set_label(&mut no)?;
+        a.push(esi)?;
+        a.call(import("UpdateWindow"))?;
+        check(a, 2 - case.shown, PAINTED)?;
+        // The parent invalidated to be erased, then a hidden child shown.
         a.push(1)?;
         a.push(0)?;
         a.push(esi)?;
@@ -209,7 +238,29 @@ fn run(test: &str, program: Vec<u8>) -> u8 {
 }
 
 #[test]
-fn a_child_window_shown_is_erased_before_the_call_returns() {
-    let all = CREATED | SHOWN | NOT_WHILE_HIDDEN | PARENT_FIRST;
-    assert_eq!(run("shown", program()) as u32, all);
+fn a_child_of_a_parent_that_clips_it_is_erased_as_it_is_shown() {
+    let all = CREATED | SHOWN | NOT_WHILE_HIDDEN | PARENT_FIRST | PAINTED;
+    let case = |child, shown| Case {
+        parent: WS_CLIPCHILDREN,
+        child,
+        created: 1,
+        shown,
+    };
+    assert_eq!(run("clips", program(&case(0, 1))) as u32, all);
+    let both = program(&case(WS_CLIPCHILDREN, 2));
+    assert_eq!(run("both_clip", both) as u32, all);
+}
+
+#[test]
+fn a_child_of_a_parent_that_draws_under_it_waits_for_its_beginpaint() {
+    let all = CREATED | SHOWN | NOT_WHILE_HIDDEN | PAINTED | PARENT_ERASED;
+    for child in [0, WS_CLIPCHILDREN] {
+        let case = Case {
+            parent: 0,
+            child,
+            created: 0,
+            shown: 0,
+        };
+        assert_eq!(run("no_clip", program(&case)) as u32, all, "{child:x}");
+    }
 }
