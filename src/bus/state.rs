@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 221;
+const WIN32_VERSION: u16 = 227;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -135,13 +135,22 @@ const WIN32_VERSION: u16 = 221;
 /// Win16 program gave WIN87EM is missing through 219
 /// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
 /// PSM_CANCELTOCLOSE through 220
-/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`).
+/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Versions through 222
+/// have no metafile DCs (`gdi32::record`). Whether the caret blinked away
+/// and SetCaretBlinkTime's time are missing through 223
+/// (`user32::input::CARET_BLINK_SAVED`). The loaders of self-loading Win16
+/// modules that run, and the imports that wait for them, are missing
+/// through 224 (`win16::module::LOADERS_SAVED`). The 16-bit OLESVR's
+/// servers are missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
+/// Versions through 226 have one fog range for a Direct3D device's light
+/// and render states, and don't say whether its view was set
+/// (`d3d::device::LIGHT_FOG_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 82] = [
+const WIN32_LOADS: [u16; 88] = [
     136,
     137,
     138,
@@ -223,6 +232,12 @@ const WIN32_LOADS: [u16; 82] = [
     218,
     219,
     220,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1348,6 +1363,8 @@ impl Bus {
         // DOS's Ctrl+C code in the ROM, which a state of an older build
         // lacks.
         crate::bios::write_break_code(self);
+        // The DPMI host's entry points there, of which it may lack some.
+        crate::dpmi::install_rom(self);
     }
 
     /// `after_load` for a state loaded into the machine that saved it,
@@ -1434,7 +1451,7 @@ impl Bus {
 
 #[cfg(test)]
 mod tests {
-    use super::WIN32_VERSION;
+    use super::{WIN32_LOADS, WIN32_VERSION};
     use std::path::Path;
 
     /// The layouts the W32 section has had, oldest first: its version and
@@ -1636,6 +1653,12 @@ mod tests {
         (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
+        (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
+        (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
+        (224, 0xA7B6_F11B_225A_E90E), // the caret's blinking
+        (225, 0x9B1F_DADB_BB91_A03A), // a self-loading module's waiting imports
+        (226, 0xC74B_0C04_59C7_1F4F), // the 16-bit OLESVR's servers
+        (227, 0xC74B_0C04_59C7_1F4F), // Direct3D's vertex fog range and whether its view was set
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
@@ -1728,6 +1751,18 @@ mod tests {
              past {version} if it is still there, and add its version with {now:#X} to \
              WIN32_LAYOUTS, leaving the lines above it",
         );
+    }
+
+    /// A raise of WIN32_VERSION that leaves the version before out of
+    /// WIN32_LOADS would refuse the states that version saved.
+    #[test]
+    fn the_w32_versions_since_136_load() {
+        for &(version, _) in WIN32_LAYOUTS.iter().filter(|l| l.0 >= 136) {
+            assert!(
+                WIN32_LOADS.contains(&version),
+                "WIN32_LOADS lacks version {version}, whose states then don't load",
+            );
+        }
     }
 
     #[test]

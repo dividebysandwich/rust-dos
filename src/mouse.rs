@@ -403,9 +403,9 @@ impl MouseState {
         self.mickey_y = 0;
         self.mickey_accum_x = 0;
         self.mickey_accum_y = 0;
+        // The handler's address stays, without events: AX=0014h gives it
+        // back on Windows 98 SE (fixtures/probe-dpmi-mouse).
         self.callback_mask = 0;
-        self.callback_cs = 0;
-        self.callback_ip = 0;
         self.pending_callback_events = 0;
         self.graphics_cursor = None;
         self.text_cursor = TextCursor::default();
@@ -699,7 +699,8 @@ pub fn clear_callback_busy(bus: &mut crate::bus::Bus) {
 /// RETF. The caller controls IF gating. Returns true when the handler was
 /// entered.
 ///
-/// The handler is real-mode code. In real mode the stub runs on the
+/// The handler is real-mode code, or a DPMI client's, which the host
+/// enters from there (dpmi/mouse.rs). In real mode the stub runs on the
 /// program's stack, as an interrupt would. In protected mode it runs only
 /// for a client of the built-in DPMI host, which runs it in real mode as
 /// it runs the real-mode handler of a hardware interrupt, such as the IRQ

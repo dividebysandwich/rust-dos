@@ -2783,7 +2783,8 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    if (m.message == WM_TIMER || m.message == WM_SYSTIMER) && m.lparam != 0 {
+    let caret = m.message == WM_SYSTIMER && m.lparam == super::input::CARET_PROC;
+    if (m.message == WM_TIMER || m.message == WM_SYSTIMER) && m.lparam != 0 && !caret {
         // A timer's callback, if the timer is there.
         let state = user(cpu);
         let found = state
@@ -2821,6 +2822,11 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if m.message == WM_SYSTIMER && m.wparam == super::track::ID_TRACK_MOUSE {
         super::track::hover_timer(cpu, m.hwnd);
         return Some(0);
+    }
+    // The caret's too, with 1 for the result (fixtures/probe-caret-blink).
+    if caret {
+        super::input::blink(cpu, m.hwnd);
+        return Some(1);
     }
     let proc = w.proc;
     if !callable(proc) {
@@ -2950,6 +2956,14 @@ fn broadcast(
 pub fn notify_all(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> Option<u32> {
     let windows = user(cpu).top_levels();
     broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM, windows)
+}
+
+/// WM_SYSCOLORCHANGE to every top-level window, at the end of
+/// SetSysColors, which returns TRUE: the calling thread's windows get it
+/// before the call returns (fixtures/probe-win16-sys-colors).
+pub fn sys_colors_changed(cpu: &mut Cpu) -> Option<u32> {
+    let windows = user(cpu).top_levels();
+    broadcast(cpu, WM_SYSCOLORCHANGE, 0, 0, BROADCAST_NOTIFY, windows)
 }
 
 /// The variables of a broadcast: the message, its parameters, how the
@@ -3498,7 +3512,9 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         };
-        if w.pid != pid {
+        // The caret's timer starts again when any process sets the time.
+        let caret = system && proc == super::input::CARET_PROC;
+        if w.pid != pid && !caret {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         }

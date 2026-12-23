@@ -44,11 +44,11 @@ use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_
 use super::super::super::{Format, current_pid, display, state, voodoo};
 use super::super::device::{
     Device, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SPECULARENABLE, RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND,
-    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA,
-    TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
-    TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER,
-    TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
+    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_DIFFUSE, TA_TEXTURE, TA_TFACTOR, TOP_ADD,
+    TOP_BLENDCURRENTALPHA, TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE,
+    TOP_SELECTARG1, TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1,
+    TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER,
+    TSS_MINFILTER, TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
@@ -450,12 +450,16 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         state(cpu).surface(id)?;
         Some(id)
     };
+    // A stage whose COLOROP is DISABLE does nothing, ALPHAOP included,
+    // so the texture bound to it isn't drawn. Croc 2 draws its plain
+    // coloured triangles so (fixtures/probe-d3d-stage-disable).
     let uses_texture = |stage: u32| {
-        let op = d.stage(stage, TSS_COLOROP);
+        if d.stage(stage, TSS_COLOROP) == TOP_DISABLE {
+            return false;
+        }
         let aop = d.stage(stage, TSS_ALPHAOP);
-        let color = op != TOP_DISABLE
-            && (d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
-                || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE);
+        let color = d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
+            || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE;
         let alpha = aop != TOP_DISABLE
             && (d.stage(stage, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
                 || d.stage(stage, TSS_ALPHAARG2) & 0xF == TA_TEXTURE);
@@ -529,11 +533,21 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     }
     // A keyed texture on the upstream unit alone isn't drawn.
     let keyed = keyed && textured;
+    // A keyed texel of stage 0 is left out by its alpha, which the product
+    // of the textures' alphas has to keep.
+    let modulated = modulates_diffuse(d).filter(|_| !keyed);
     if textured {
         if loaded[1] {
             api::tex_combine(cpu, 1, local(), 0, local(), 0, false, false);
             let (f, factor) = tmu_function(d.stage(1, TSS_COLOROP), d, 1, false);
-            let (af, afactor) = tmu_function(d.stage(1, TSS_ALPHAOP), d, 1, true);
+            // A product with the diffuse alpha is the frame buffer unit's
+            // (`stage_alpha`), of what the units give for the other one.
+            let alpha_op = match modulated {
+                Some(1) => TOP_SELECTARG2,
+                Some(_) => TOP_SELECTARG1,
+                None => d.stage(1, TSS_ALPHAOP),
+            };
+            let (af, afactor) = tmu_function(alpha_op, d, 1, true);
             api::tex_combine(cpu, 0, f, factor, af, afactor, false, false);
         } else {
             api::tex_combine(cpu, 0, local(), 0, local(), 0, false, false);
@@ -575,7 +589,9 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     // A keyed copy whose texels keep their alpha, under a test that
     // leaves out alpha 0: the key's, or the program's.
     let graded = keyed && graded && !(program_test && passes_zero);
-    fbi_combine(cpu, d, textured, diffuse_alpha, keyed, graded, tested);
+    let both = loaded[0] && loaded[1];
+    let alpha = stage_alpha(d, both, diffuse_alpha, modulated.is_some());
+    fbi_combine(cpu, d, textured, alpha, keyed, graded, tested);
     if d.state(RS_SPECULARENABLE) != 0 {
         card.specular = if textured {
             Specular::Pass {
@@ -713,9 +729,75 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
     }
 }
 
+/// Which of stage 1's alpha arguments, 1 or 2, is the diffuse alpha that
+/// it modulates the other one by.
+fn modulates_diffuse(d: &Device) -> Option<u32> {
+    let diffuse = |state| d.stage(1, state) & 0xF == TA_DIFFUSE;
+    if d.stage(1, TSS_ALPHAOP) != TOP_MODULATE || alpha_has_factor(d) {
+        return None;
+    }
+    match (diffuse(TSS_ALPHAARG1), diffuse(TSS_ALPHAARG2)) {
+        (true, false) => Some(1),
+        (false, true) => Some(2),
+        _ => None,
+    }
+}
+
+/// The alpha operation the frame buffer unit does, with its arguments:
+/// stage 0's, on the texture units' result as the texture. `both`: the
+/// two units have a texture each. `diffuse_alpha` makes stage 0's alpha
+/// the diffuse one, for a stage 0 on its own: with two textures its
+/// texture without alpha counts as opaque.
+///
+/// A stage 0 that is off leaves the diffuse alpha. With two textures so
+/// does a stage 1 whose ALPHAOP is DISABLE or selects the diffuse alpha, or
+/// is SELECTARG2 or MODULATE of the diffuse alpha and the texture's, in
+/// this order, whatever stage 0 does. A stage 1 that modulates by the
+/// diffuse alpha (`modulated`) takes no other from stage 0. An ALPHAOP of
+/// DISABLE on stage 0 alone leaves the texture units' alpha, without the
+/// diffuse one. 3dfx's drivers for the Voodoo3 have it so
+/// (fixtures/probe-d3d-stage-disable, "two stages", whose stage 0 has
+/// CURRENT for its second argument; #5072 lists what it doesn't cover). A
+/// stage 0 whose alpha arguments have the texture factor keeps its
+/// operation, but for the DISABLE. OpenGL's units come here too, with a
+/// stage 0 that brings in the color's alpha by SELECTARG2 or MODULATE.
+fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool, modulated: bool) -> (u32, u32, u32) {
+    let (a1, a2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let op = d.stage(0, TSS_ALPHAOP);
+    let arguments = [TSS_ALPHAARG1, TSS_ALPHAARG2].map(|state| d.stage(1, state) & 0xF);
+    let takes_diffuse = !alpha_has_factor(d)
+        && match d.stage(1, TSS_ALPHAOP) {
+            TOP_DISABLE => true,
+            TOP_SELECTARG1 => arguments[0] == TA_DIFFUSE,
+            TOP_SELECTARG2 => arguments[1] == TA_DIFFUSE || arguments == [TA_DIFFUSE, TA_TEXTURE],
+            TOP_MODULATE => arguments == [TA_DIFFUSE, TA_TEXTURE],
+            _ => false,
+        };
+    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && takes_diffuse {
+        (TOP_DISABLE, a1, a2)
+    } else if diffuse_alpha && !both {
+        (TOP_SELECTARG2, a1, a2)
+    } else if both && modulated {
+        (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE)
+    } else if both && op == TOP_DISABLE {
+        (TOP_SELECTARG1, TA_TEXTURE, a2)
+    } else {
+        (op, a1, a2)
+    }
+}
+
+/// Whether stage 0's alpha operation has the texture factor as an
+/// argument.
+fn alpha_has_factor(d: &Device) -> bool {
+    d.stage(0, TSS_ALPHAOP) != TOP_DISABLE
+        && [TSS_ALPHAARG1, TSS_ALPHAARG2]
+            .iter()
+            .any(|&state| d.stage(0, state) & 0xF == TA_TFACTOR)
+}
+
 /// The color and alpha combine units for stage 0's operations: the
 /// texture units' result is the texture, the iterated color the diffuse
-/// color. `diffuse_alpha` makes stage 0's alpha the diffuse one.
+/// color. `alpha`: the alpha operation and its arguments (`stage_alpha`).
 /// `keyed`: the texture is a keyed copy, whose keyed texels have alpha 0
 /// and the others their alpha's top bit (1 for a texture without
 /// alpha), and the alpha test leaves out what comes to 0.
@@ -727,7 +809,7 @@ fn fbi_combine(
     cpu: &mut Cpu,
     d: &Device,
     textured: bool,
-    diffuse_alpha: bool,
+    alpha: (u32, u32, u32),
     keyed: bool,
     graded: bool,
     alpha_tested: bool,
@@ -761,6 +843,11 @@ fn fbi_combine(
         if matches!(op, TOP_SELECTARG1 | TOP_SELECTARG2) {
             let arg = if op == TOP_SELECTARG1 { a1 } else { a2 };
             return (scale, COMBINE_FACTOR_ONE, it, other_of(arg));
+        }
+        if op == TOP_DISABLE {
+            // An ALPHAOP of DISABLE leaves the diffuse alpha, whatever its
+            // arguments are (fixtures/probe-d3d-stage-disable).
+            return (scale, COMBINE_FACTOR_ONE, it, other_it);
         }
         if !any_texture {
             if (arg_is_factor(a1) || arg_is_factor(a2))
@@ -815,12 +902,7 @@ fn fbi_combine(
         }
     };
     let (a1, a2) = (d.stage(0, TSS_COLORARG1), d.stage(0, TSS_COLORARG2));
-    let alpha_op = if diffuse_alpha {
-        TOP_SELECTARG2
-    } else {
-        d.stage(0, TSS_ALPHAOP)
-    };
-    let (aa1, aa2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let (alpha_op, aa1, aa2) = alpha;
     if [a1, a2, aa1, aa2].into_iter().any(arg_is_factor) {
         api::constant_color_value(cpu, d.state(RS_TEXTUREFACTOR));
     }
@@ -2540,5 +2622,49 @@ mod tests {
         assert_eq!(texture_format(&s, true, &binary), api::TEXFMT_ARGB_1555);
         let opaque = super::super::super::texture::argb_entries(0x4, &entries);
         assert_eq!(texture_format(&s, true, &opaque), api::TEXFMT_ARGB_1555);
+    }
+
+    /// Stage 0's texture has no alpha, under TEXTUREMAPBLEND's MODULATE
+    /// (`diffuse_alpha`). On its own the texture takes the diffuse alpha.
+    /// With a second texture the units' alpha stays, and 3dfx's drivers
+    /// for the Voodoo3 bring in the diffuse one only where stage 1 asks for
+    /// it (fixtures/probe-d3d-stage-disable, "without alpha").
+    #[test]
+    fn an_opaque_texture_takes_the_diffuse_alpha_only_on_its_own() {
+        let mut d = Device::new(6, 0, 0, 0, 2);
+        let mut set = |n: u32, op, a1, a2| {
+            for (kind, value) in [(TSS_ALPHAOP, op), (TSS_ALPHAARG1, a1), (TSS_ALPHAARG2, a2)] {
+                d.stages[(n * 32 + kind) as usize] = value;
+            }
+            d.stages[(n * 32 + TSS_COLOROP) as usize] = TOP_MODULATE;
+        };
+        const CURRENT: u32 = 1;
+        let alpha = |d: &Device, both| stage_alpha(d, both, true, modulates_diffuse(d).is_some());
+        set(0, TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        set(1, TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        assert_eq!(alpha(&d, false).0, TOP_SELECTARG2);
+        let texture = (TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        assert_eq!(alpha(&d, true), texture);
+        d.stages[(32 + TSS_ALPHAOP) as usize] = TOP_MODULATE;
+        assert_eq!(alpha(&d, true), texture);
+        d.stages[(32 + TSS_ALPHAARG2) as usize] = TA_DIFFUSE;
+        let product = (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE);
+        assert_eq!(alpha(&d, true), product);
+    }
+
+    /// OpenGL's two units with textures without alpha, a wall and its
+    /// light map under GL_MODULATE: the pixel's alpha is glColor's.
+    #[test]
+    fn two_opaque_units_of_opengl_keep_the_colors_alpha() {
+        const CURRENT: u32 = 1;
+        let mut d = Device::new(6, 0, 0, 0, 2);
+        for unit in [0, 32] {
+            d.stages[(unit + TSS_COLOROP) as usize] = TOP_MODULATE;
+            d.stages[(unit + TSS_ALPHAOP) as usize] = TOP_SELECTARG2;
+            d.stages[(unit + TSS_ALPHAARG1) as usize] = TA_TEXTURE;
+            d.stages[(unit + TSS_ALPHAARG2) as usize] = CURRENT;
+        }
+        let alpha = (TOP_SELECTARG2, TA_TEXTURE, CURRENT);
+        assert_eq!(stage_alpha(&d, true, false, false), alpha);
     }
 }
