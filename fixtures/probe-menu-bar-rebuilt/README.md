@@ -4,9 +4,14 @@ Flight Simulator 2000 gives its window a new menu bar each time it gets
 WM_ENTERMENULOOP. `barmenu.c` does the same in WM_ENTERMENULOOP, in
 WM_INITMENU and in WM_INITMENUPOPUP. The new bar is drawn or not, its first
 title is as wide as the old one's or wider, and the old bar is destroyed
-after the new one is made or before it. Each case is run by a click on the
-second title and by its letter. The program logs WM_MENUSELECT, where the
-bar's items are and where the menu is, then the same after Right and Down.
+after the new one is made or before it, or stays. Other cases change an
+owner-drawn item, take the bar away, or put the system menu back
+(`GetSystemMenu` with TRUE).
+
+Each case is run by a click on the second title (or on the system menu's
+button), by its letter, and by F10. The program logs WM_MENUSELECT,
+WM_MEASUREITEM and WM_EXITMENULOOP, where the bar's items are and where the
+menu is, then the same after Right and Down.
 
 Build it with `build.sh`. `results-win98se-86box.txt` is its log on Windows
 98 SE (English) on 86Box 6.0, run with `tools/guest_probe.py`:
@@ -24,19 +29,28 @@ message at the end.
 
 ## Results
 
-- Made anew in WM_ENTERMENULOOP, the new bar is the one used. A click opens
-  the menu of the item that is under it in the new bar (the first, once
-  that is wider), at the item's place there. A letter opens the item that
-  has it.
-- In WM_INITMENU, no menu opens. After a click the window gets only the
-  WM_MENUSELECT of the end, and after a letter none.
-- With the old bar destroyed first in WM_INITMENU, a letter opens the menu
-  in the new bar, and a click opens none. The new bar may have the old
-  one's handle then, which the program didn't log.
-- In WM_INITMENUPOPUP, the item is selected in the new bar, and tracking
-  ends before the menu shows.
-- When Right or Left goes to another menu, or Esc closes one, the window
-  gets WM_MENUSELECT for the item of the bar whose menu closed, then for
-  the next one.
+- In WM_ENTERMENULOOP, the bar that the window has afterwards is the one
+  used. A click opens the menu of the item under it in that bar. A letter
+  opens the item that has it, and F10 selects the first.
+- With no bar left then, a click or a letter ends in WM_MENUSELECT with FFFF
+  and WM_EXITMENULOOP. F10 goes on to the system menu.
+- From WM_INITMENU on, that menu is used for as long as it exists, also when
+  the window has another bar or none: its items open at their places in it,
+  and WM_MENUSELECT names it.
+- A bar destroyed in WM_INITMENU ends the tracking. After a click the window
+  gets WM_MENUSELECT with FFFF and WM_EXITMENULOOP, and after a letter or
+  F10 neither.
+- In an earlier run, the case that destroys the bar first and uses a letter
+  opened the new bar's menu. That run logged no handles. In this one the new
+  bar has another handle, and no menu opens.
+- A bar destroyed in WM_INITMENUPOPUP: the item was selected before it, and
+  the menu doesn't show. The window gets WM_MENUSELECT with FFFF and
+  WM_EXITMENULOOP.
+- An owner-drawn item that changes keeps its place. It isn't measured again
+  before the bar is drawn.
+- The system menu opens after it was put back in either message.
+- When Right goes to another menu, or Esc closes one, the window gets
+  WM_MENUSELECT for the item of the bar whose menu closed, then for the next
+  one.
 
 The built-in Windows makes the menus 81 pixels wide, Windows 98 SE 83.

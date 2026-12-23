@@ -14,12 +14,15 @@ const SC_KEYMENU: u32 = 0xF100;
 const WM_ENTERMENULOOP: u32 = 0x0211;
 const WM_INITMENU: u32 = 0x0116;
 const WM_INITMENUPOPUP: u32 = 0x0117;
+const WM_MENUSELECT: u32 = 0x011F;
 
 /// The new bar's first title is wider, so the point that names the old
 /// bar's second item is on the new one's first. Rebuilt for
 /// WM_ENTERMENULOOP, the menu that opens is the new bar's, by the mouse
 /// and by a letter that only the new bar has. Rebuilt for WM_INITMENU,
-/// no menu opens by a click.
+/// no menu opens, and the window gets WM_MENUSELECT once after a click,
+/// for the end, and never after a letter. When the old bar still exists
+/// then, its menu opens.
 #[test]
 fn a_menu_bar_rebuilt_as_its_menu_opens_is_the_one_used() {
     let path = std::env::temp_dir().join(format!("rust-dos-menu-bar-{}", std::process::id()));
@@ -44,7 +47,8 @@ fn a_menu_bar_rebuilt_as_its_menu_opens_is_the_one_used() {
 
 /// Exits with 0, or with the number of the first step that went wrong:
 /// 1 by the mouse and 2 by a letter, rebuilt for WM_ENTERMENULOOP, and 3
-/// by the mouse, rebuilt for WM_INITMENU.
+/// by the mouse and 4 by a letter, rebuilt for WM_INITMENU, and 5 by the
+/// mouse so, with the old bar kept.
 fn program() -> Result<Vec<u8>, IcedError> {
     let mut image = Builder::exe(BASE);
     let user = [
@@ -71,25 +75,34 @@ fn program() -> Result<Vec<u8>, IcedError> {
     // The texts, then the class (its name at 0), then the variables.
     let mut bytes = b"MenuBar\0&File\0\0\0&Second\0&Long first title\0\0\0\0".to_vec();
     let (class_name, old_first, second, new_first) = (0, 8, 16, 24);
-    bytes.resize(48 + 40 + 24, 0);
+    bytes.resize(48 + 40 + 32, 0);
     let data = BASE + image.section(".data", &bytes, DATA);
     let class = data + 48;
     let var = |i: u32| dword_ptr((data + 88 + i * 4) as u64);
     // The message that rebuilds the bar, the first title's address, the
-    // bar, its first menu, the menu that opened and how many did.
-    let (when, title, bar, first, opened, count) = (var(0), var(1), var(2), var(3), var(4), var(5));
+    // bar, its first menu, the menu that opened, how many did and how
+    // many WM_MENUSELECT came, and whether the old bar is kept.
+    let (when, title, bar, first) = (var(0), var(1), var(2), var(3));
+    let (opened, count, selects, keep) = (var(4), var(5), var(6), var(7));
     let code = image.next_rva();
 
     let mut a = CodeAssembler::new(32)?;
     let mut start = a.create_label();
+    let mut kept = a.create_label();
     let mut make = a.create_label();
     let mut fail = a.create_label();
 
     // The window procedure follows the call, which leaves its address.
     a.call(start)?;
     let mut popup = a.create_label();
+    let mut other = a.create_label();
     let mut default = a.create_label();
     a.mov(eax, dword_ptr(esp + 8))?;
+    a.cmp(eax, WM_MENUSELECT as i32)?;
+    a.jne(other)?;
+    a.inc(selects)?;
+    a.jmp(default)?;
+    a.set_label(&mut other)?;
     a.cmp(eax, WM_INITMENUPOPUP as i32)?;
     a.je(popup)?;
     a.cmp(eax, when)?;
@@ -149,7 +162,12 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.push(esi)?;
     a.call(api("SetMenu"))?;
     // The old bar's handle is still on the stack.
+    a.pop(eax)?;
+    a.cmp(keep, 0)?;
+    a.jne(kept)?;
+    a.push(eax)?;
     a.call(api("DestroyMenu"))?;
+    a.set_label(&mut kept)?;
     a.pop(ebp)?;
     a.pop(edi)?;
     a.ret()?;
@@ -184,16 +202,21 @@ fn program() -> Result<Vec<u8>, IcedError> {
     // A click at (58, 32) in the window, on the bar, or Alt+L.
     let click = (0x00A1, 5, (60 + 32) << 16 | (60 + 58));
     let letter = (0x0112, SC_KEYMENU, b'l' as u32);
+    // How many menus open, and with none how many WM_MENUSELECT come.
     let steps = [
-        (WM_ENTERMENULOOP, click, 1),
-        (WM_ENTERMENULOOP, letter, 1),
-        (WM_INITMENU, click, 0),
+        (WM_ENTERMENULOOP, click, 1, None),
+        (WM_ENTERMENULOOP, letter, 1, None),
+        (WM_INITMENU, click, 0, Some(1)),
+        (WM_INITMENU, letter, 0, Some(0)),
+        (WM_INITMENU, click, 1, None),
     ];
-    for (i, (message, (msg, wp, lp), menus)) in steps.into_iter().enumerate() {
+    for (i, (message, (msg, wp, lp), menus, notes)) in steps.into_iter().enumerate() {
         a.mov(ebx, i as i32 + 1)?;
         a.mov(title, (data + old_first) as i32)?;
         a.call(make)?;
         a.mov(count, 0)?;
+        a.mov(selects, 0)?;
+        a.mov(keep, (i == 4) as i32)?;
         a.mov(when, message as i32)?;
         for arg in [lp, wp, msg] {
             a.push(arg as i32)?;
@@ -208,6 +231,14 @@ fn program() -> Result<Vec<u8>, IcedError> {
         if menus != 0 {
             a.mov(eax, opened)?;
             a.cmp(eax, first)?;
+            if i == 4 {
+                a.je(fail)?;
+            } else {
+                a.jne(fail)?;
+            }
+        }
+        if let Some(notes) = notes {
+            a.cmp(selects, notes)?;
             a.jne(fail)?;
         }
     }
