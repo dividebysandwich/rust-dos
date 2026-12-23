@@ -1,0 +1,40 @@
+# CTL3D32.DLL on Windows 98 SE
+
+`ctl3d.c` loads the CTL3D32.DLL that Windows 98 SE has in its system
+folder, version 2.31, and calls its functions around a dialog with ten or
+so controls. It logs what they return, which windows got another
+procedure, the colors in each control, and the pixels around the corners
+of the controls (`k` black, `g` the shadow color, `.` the button color,
+`w` white, `?` outside the screen or the DC). It writes
+`C:\PRB\CTL3D.TXT`. The Wise installer of 1998 loads the DLL and paints
+its pages in the button color only when it finds Ctl3dRegister.
+
+It is built with MinGW-w64 (`i686-w64-mingw32-gcc-win32 -O1 -mwindows -o
+ctl3dprb.exe ctl3d.c -lgdi32`). The program starts `ctl3d310.exe` at its
+end, a copy whose subsystem version in the PE header is 3.10 in place of
+4.0, for dialogs without Windows 95's look. `tools/guest_probe.py` ran
+both on an English Windows 98 SE in 86Box 6.0, and
+`results-win98se-86box.txt` is their log:
+
+- `Ctl3dRegister` gave 0 after one `Ctl3dUnregister` too many, and 1 when
+  called again. `Ctl3dUnregister` always gives 1. `Ctl3dEnabled` and
+  `Ctl3dColorChange` give 1 while registered.
+- `Ctl3dSubclassDlg` and `Ctl3dSubclassDlgEx` change the procedures of the
+  static, edit and list box controls that the flags name, and not those of
+  buttons and combo boxes. The second changes the dialog's too, and its
+  face gets the button color. `Ctl3dSubclassCtl` gives 0 for a button and a
+  combo box.
+- An edit control and a list box with a border get a sunken frame: the
+  outer lines a pixel outside the control, the inner ones in the place of
+  its border. A black frame or rectangle and a black-filled one are sunken
+  frames, a white frame a raised one, and a gray rectangle an etched one.
+- `Ctl3dCtlColorEx` gives a brush in the button color for a dialog, a
+  static control and a button, and 0 for an edit control and a list box.
+- After `Ctl3dAutoSubclass`, a dialog of a program for 3.10 without
+  DS_3DLOOK gets all of that by itself, for controls made in
+  WM_INITDIALOG too. One with DS_3DLOOK, and a program for 4.0, get
+  nothing.
+- A dialog's own frame doesn't change.
+
+The built-in one has the functions the probe called, and
+`Ctl3dDlgFramePaint`, which wasn't probed.

@@ -1626,6 +1626,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if t.var(C_PROC) == 0 && !msgbox {
                 return goto(114);
             }
+            crate::win32::ctl3d32::dialog_made(cpu, hwnd);
             let focus = if t.var(C_STYLE) & DS_CONTROL != 0 {
                 0
             } else {

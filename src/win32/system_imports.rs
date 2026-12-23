@@ -472,6 +472,7 @@ static IMPORTS: &[(&str, &[&str])] = &[
             "RPCRT4.DLL",
         ],
     ),
+    ("CTL3D32.DLL", &["KERNEL32.DLL", "USER32.DLL", "GDI32.DLL"]),
     (
         "URLMON.DLL",
         &[
