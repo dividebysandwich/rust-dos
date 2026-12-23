@@ -132,15 +132,23 @@ pub fn dos_iret() -> u32 {
 }
 
 /// Put the shell's code back in a state of a build that cleared it as an
-/// .EXE started: the IRET of INT 01h, 03h and 04h is in it. A booted
-/// system has no shell, and a program that took the machine over from DOS
-/// needs none: it has all three vectors elsewhere.
+/// .EXE started: the IRET of INT 01h, 03h and 04h is in it. Put the mouse
+/// driver's INT 33h handler into one of a build that didn't have it in low
+/// memory: the prompt points the vector at it. A booted system has neither,
+/// and a program that took the machine over from DOS needs none: it has
+/// all three vectors elsewhere.
 pub fn repair_code(bus: &mut crate::bus::Bus) {
     let code = get_shell_code();
     let at = crate::cpu::SHELL_SEGMENT as usize * 16 + ORIGIN as usize;
     let used = [1, 3, 4].iter().any(|&v| bus.read_32(v * 4) == dos_iret());
-    if used && bus.boot.is_none() && bus.ram()[at..at + code.len()].iter().all(|&b| b == 0) {
+    if !used || bus.boot.is_some() {
+        return;
+    }
+    if bus.ram()[at..at + code.len()].iter().all(|&b| b == 0) {
         bus.load_bytes(at, &code);
+    }
+    if bus.read_32(crate::dos_data::address(crate::dos_data::MOUSE_ENTRY)) == 0 {
+        crate::mouse::install_entry(bus);
     }
 }
 

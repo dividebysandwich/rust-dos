@@ -210,8 +210,9 @@ fn marks() -> [usize; 3] {
 
 #[test]
 fn a_programs_start_and_end_leave_what_is_below_the_first_mcb() {
-    // As MS-DOS 6.22 does (fixtures/probe-dos-load-memory), for a .COM and
-    // an .EXE: MOV AX, 4C00h; INT 21h.
+    // MS-DOS 6.22 clears none of it and keeps the mark at 0600h
+    // (fixtures/probe-dos-load-memory), for a .COM and an .EXE:
+    // MOV AX, 4C00h; INT 21h.
     const END: &[u8] = &[0xB8, 0x00, 0x4C, 0xCD, 0x21];
     let files: [(&str, &[u8]); 2] = [("END.COM", END), ("ENDX.EXE", &exe(END))];
     let base = scratch("low_memory", &files);
@@ -238,7 +239,8 @@ fn a_programs_start_and_end_leave_what_is_below_the_first_mcb() {
 fn a_program_finds_the_free_memory_as_it_was() {
     // MS-DOS 6.22 and Windows 98 SE clear none of it, neither above the
     // program nor behind the image in its own segment. They write its PSP
-    // up to 7Bh, with zeros at 42h to 4Fh, and leave 7Ch to 7Fh.
+    // up to 7Bh, with zeros at 42h to 4Fh from the prompt, and leave 7Ch
+    // to 7Fh.
     const END: &[u8] = &[0xB8, 0x00, 0x4C, 0xCD, 0x21];
     let files: [(&str, &[u8]); 2] = [("END.COM", END), ("ENDX.EXE", &exe(END))];
     let mut cpu = Cpu::new(scratch("free_memory", &files));
@@ -298,7 +300,8 @@ fn dos_starts_over_after_a_program_that_was_stopped() {
 
 #[test]
 fn a_state_with_the_shells_code_cleared_gets_it_back() {
-    // As older builds saved one in an .EXE that the shell started.
+    // As older builds saved one in an .EXE that the shell started. The
+    // mouse driver's handler wasn't in low memory in some.
     let base = scratch("old_state", &[("INTS.EXE", &ints_exe())]);
     let mut cpu = Cpu::new(base);
     cpu.load_shell();
@@ -308,9 +311,14 @@ fn a_state_with_the_shells_code_cleared_gets_it_back() {
     for i in 0..code.len() {
         cpu.bus.write_8(SHELL_SEGMENT as usize * 16 + 0x100 + i, 0);
     }
+    let mouse = dos_data::address(dos_data::MOUSE_ENTRY);
+    let handler = cpu.bus.read_32(mouse);
+    assert_ne!(handler, 0);
+    cpu.bus.write_32(mouse, 0);
     let state = rust_dos::savestate::machine::save(&cpu);
     rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
     assert_eq!(cpu.bus.read_8(at), 0xCF);
+    assert_eq!(cpu.bus.read_32(mouse), handler);
 }
 
 #[test]

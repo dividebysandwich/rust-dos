@@ -736,9 +736,9 @@ pub fn windows_keyboard(bus: &mut Bus, on: bool) {
 
 /// Put the default vectors back where they point into memory the shell
 /// takes back: conventional or upper memory outside `keep` (the memory of
-/// resident programs, whose hooks must survive). DOS itself never puts
-/// vectors back when a program ends, only INT 22h-24h from the PSP
-/// (fixtures/probe-dos-load-memory). The shell does for these because a
+/// resident programs, whose hooks must survive). DOS leaves INT 01h, 03h
+/// and 04h at the code of a program that has ended
+/// (fixtures/probe-dos-load-memory). The shell puts vectors back because a
 /// frontend can stop a program before it unhooks, and the next program is
 /// loaded over that memory, so such a vector would call into something
 /// else. A vector that points at the BIOS's or the video BIOS's ROM still

@@ -1393,11 +1393,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         }
                     }
 
-                    // Write Command Tail to PSP+0x80
-                    let end = 1 + tail[0] as usize;
-                    if let Some(end) = tail.get_mut(end) {
-                        *end = 0x0D;
-                    }
+                    // The command tail, as the parent has it: DOS puts no CR
+                    // behind it (fixtures/probe-dos-load-memory).
                     cpu.bus.guest_write_bytes(psp_phys + 0x80, &tail);
 
                     if mode == 0x01 {

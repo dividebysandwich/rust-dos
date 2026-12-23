@@ -595,6 +595,9 @@ pub struct Cpu {
     /// itself (AH=4Ch, 31h and their like): `load_shell` then leaves DOS's
     /// memory as it is, and starts it over in every other case.
     pub ended_itself: bool,
+    /// Set when the DPMI host ends a client that can't go on: DOS's memory
+    /// starts over once the shell is back, though DOS ends the program.
+    pub client_aborted: bool,
     /// The secondary COMMAND.COMs running, the innermost last.
     pub secondary_shells: Vec<crate::command_com::SecondaryShell>,
     /// Set while a command line of a secondary COMMAND.COM runs: what it
@@ -914,6 +917,7 @@ impl Cpu {
             startup: crate::boot::Startup::default(),
             reboot: false,
             ended_itself: false,
+            client_aborted: false,
             secondary_shells: Vec::new(),
             secondary: None,
             stdout_capture: None,
@@ -1886,6 +1890,7 @@ impl Cpu {
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
         let ended_itself = std::mem::take(&mut self.ended_itself);
+        let client_aborted = std::mem::take(&mut self.client_aborted);
         self.bus.glide.forget_programs();
         self.bus.file_trouble.forget_programs();
         // The shell's program has ended: COMMAND.COM reloads its
@@ -1946,9 +1951,10 @@ impl Cpu {
         // as MS-DOS clears none of it (fixtures/probe-dos-load-memory):
         // DOS's data, which resident programs may have changed, and what
         // programs leave each other at 0500h. DOS starts over in memory
-        // that a booted system had, and also when no program ended itself:
-        // one that was stopped may have left it in any state.
-        let mut afresh = booted || !ended_itself;
+        // that a booted system had, and also when no program ended itself or
+        // a DPMI client was ended: one that was stopped may have left it in
+        // any state.
+        let mut afresh = booted || !ended_itself || client_aborted;
         if afresh {
             let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
             self.bus.fill_ram(0x0500..first_mcb, 0);
@@ -2676,7 +2682,7 @@ impl Cpu {
         self.bus.guest_write_16(stack, 0);
 
         // Setup PSP (Program Segment Prefix) at CS:0000
-        let psp_phys = self.start_psp(load_segment, top);
+        let psp_phys = self.start_psp(placement, load_segment, top);
 
         // [0x06] Bytes in Segment (CP/M compatibility)
         self.bus.guest_write_bytes(psp_phys + 6, &[0x03, 0x00]);
@@ -2710,12 +2716,21 @@ impl Cpu {
 
     /// Start the PSP of a program at the segment `psp`, whose memory ends
     /// at the segment `top`, and return its address. DOS writes all of it
-    /// up to 7Bh, much of it as 0, but not 7Ch to 7Fh, nor what is behind
-    /// the command tail of a program from the prompt
+    /// up to 7Bh, and leaves 7Ch to 7Fh. Bytes that it has no use for are
+    /// 0 in a program from the prompt, and a child gets its parent's
     /// (fixtures/probe-dos-load-memory).
-    fn start_psp(&mut self, psp: u16, top: u16) -> u32 {
+    fn start_psp(&mut self, placement: Placement, psp: u16, top: u16) -> u32 {
         let at = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_fill(at, 0x7C, 0);
+        if matches!(placement, Placement::Child(_)) {
+            let parent = self.get_physical_addr(self.current_psp, 0) as u32;
+            for unused in [0x3C..0x40, 0x42..0x50, 0x53..0x5C] {
+                for i in unused {
+                    let byte = self.bus.guest_read_8(parent + i);
+                    self.bus.guest_write_8(at + i, byte);
+                }
+            }
+        }
         // 00h: INT 20h, which ends the program.
         self.bus.guest_write_bytes(at, &[0xCD, 0x20]);
         // 02h: the end of conventional memory, or of the block allocated
@@ -2870,7 +2885,7 @@ impl Cpu {
         self.set_sp(init_sp);
 
         let top = self.memory_top(placement, load_segment);
-        let psp_phys = self.start_psp(load_segment, top);
+        let psp_phys = self.start_psp(placement, load_segment, top);
 
         // Offset 0x80: empty command tail, filled in by the caller.
         self.set_command_tail(load_segment, "");
