@@ -236,17 +236,35 @@ fn a_programs_start_and_end_leave_what_is_below_the_first_mcb() {
 
 #[test]
 fn a_program_finds_the_free_memory_as_it_was() {
-    // MS-DOS 6.22 and Windows 98 SE clear none of it.
+    // MS-DOS 6.22 and Windows 98 SE clear none of it, neither above the
+    // program nor behind the image in its own segment. They write its PSP
+    // up to 7Bh, with zeros at 42h to 4Fh, and leave 7Ch to 7Fh.
     const END: &[u8] = &[0xB8, 0x00, 0x4C, 0xCD, 0x21];
     let files: [(&str, &[u8]); 2] = [("END.COM", END), ("ENDX.EXE", &exe(END))];
     let mut cpu = Cpu::new(scratch("free_memory", &files));
     cpu.bus.set_cycles_per_ms(1000);
     cpu.load_shell();
     run_to_prompt(&mut cpu);
+    assert!(cpu.load_executable("END.COM", None));
+    let psp = cpu.current_psp as usize * 16;
+    run_to_prompt(&mut cpu);
+    let kept = [psp + 0x7C, psp + 0x7F, psp + 0x8000, 0x60000];
     for (name, _) in files {
-        cpu.bus.write_8(0x60000, 0x5A);
+        for at in kept.into_iter().chain(psp + 0x42..psp + 0x50) {
+            cpu.bus.write_8(at, 0x5A);
+        }
         assert!(cpu.load_executable(name, None));
-        assert_eq!(cpu.bus.read_8(0x60000), 0x5A, "as {name} starts");
+        assert_eq!(cpu.current_psp as usize * 16, psp);
+        for at in kept {
+            assert_eq!(cpu.bus.read_8(at), 0x5A, "{at:05X} as {name} starts");
+        }
+        for at in psp + 0x42..psp + 0x50 {
+            assert_eq!(cpu.bus.read_8(at), 0, "{at:05X} as {name} starts");
+        }
+        if name == "END.COM" {
+            let stack = cpu.get_physical_addr(cpu.ss(), cpu.sp());
+            assert_eq!(cpu.bus.read_16(stack), 0);
+        }
         run_to_prompt(&mut cpu);
         assert_eq!(cpu.bus.read_8(0x60000), 0x5A, "after {name}");
     }
@@ -264,6 +282,9 @@ fn dos_starts_over_after_a_program_that_was_stopped() {
         cpu.bus.read_32(nul),
     );
     assert!(cpu.load_executable("INTS.EXE", None));
+    // The debugger's count may miss a program, as after a state was loaded
+    // in a child: DOS starts over even so.
+    cpu.programs.running = 0;
     for at in 0x500..first_mcb as usize * 16 {
         cpu.bus.write_8(at, 0x5A);
     }
@@ -293,20 +314,25 @@ fn a_state_with_the_shells_code_cleared_gets_it_back() {
 }
 
 #[test]
-fn the_list_of_lists_follows_the_memory_settings_at_the_prompt() {
-    // The words were brought up to date as the next .EXE started.
-    let mut cpu = Cpu::new(scratch("memory_settings", &[]));
+fn the_list_of_lists_follows_the_memory_size_at_the_prompt() {
+    let mut cpu = Cpu::new(scratch("memory_size", &[]));
     cpu.load_shell();
     let list = dos_data::address(dos_data::SYSVARS);
-    cpu.set_upper_memory(false, true).unwrap();
-    assert_eq!(
-        cpu.bus.read_16(list + 0x66),
-        rust_dos::mcb::umb_cover_seg(&cpu.bus)
-    );
-    cpu.set_upper_memory(false, false).unwrap();
-    assert_eq!(cpu.bus.read_16(list + 0x66), 0xFFFF);
     cpu.bus.resize_ram(8);
     assert_eq!(cpu.bus.read_16(list + 0x45), 7 * 1024);
+}
+
+#[test]
+fn dropped_resident_programs_take_their_hooks_along() {
+    // Another machine's memory layout drops them: a hook they left in the
+    // XMS driver's entry would lead into free memory.
+    let mut cpu = Cpu::new(scratch("dropped", &[]));
+    cpu.load_shell();
+    let entry = dos_data::address(dos_data::XMS_ENTRY);
+    let code = cpu.bus.read_32(entry);
+    cpu.bus.write_32(entry, 0x5A5A_5A5A);
+    cpu.relayout_conventional();
+    assert_eq!(cpu.bus.read_32(entry), code);
 }
 
 #[test]

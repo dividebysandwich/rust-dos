@@ -591,6 +591,10 @@ pub struct Cpu {
     /// RebootShell: the machine reboots instead of only the shell
     /// starting again.
     pub reboot: bool,
+    /// Set with the state RebootShell by the shell's program as it ends
+    /// itself (AH=4Ch, 31h and their like): `load_shell` then leaves DOS's
+    /// memory as it is, and starts it over in every other case.
+    pub ended_itself: bool,
     /// The secondary COMMAND.COMs running, the innermost last.
     pub secondary_shells: Vec<crate::command_com::SecondaryShell>,
     /// Set while a command line of a secondary COMMAND.COM runs: what it
@@ -909,6 +913,7 @@ impl Cpu {
             almanac: Default::default(),
             startup: crate::boot::Startup::default(),
             reboot: false,
+            ended_itself: false,
             secondary_shells: Vec::new(),
             secondary: None,
             stdout_capture: None,
@@ -1093,6 +1098,7 @@ impl Cpu {
         if psp > cover {
             self.resident_upper.push(psp);
             self.bus.xms.keep_resident();
+            self.ended_itself = true;
             self.bus.log_string(&format!("[DOS] TSR: resident in upper memory at {:04X}", psp));
             return;
         }
@@ -1107,11 +1113,13 @@ impl Cpu {
                 s.saturating_add(1).saturating_add(m.size)
             });
         if end >= crate::mcb::low_end(&self.bus) {
+            // What it hooked goes with it (`ended_itself` stays unset).
             self.bus
                 .log_string("[DOS] TSR: no memory left above it, not keeping it resident");
             return;
         }
         self.resident_end = end;
+        self.ended_itself = true;
         self.bus.xms.keep_resident();
         self.bus.log_string(&format!(
             "[DOS] TSR: resident up to {:04X}, programs now load at {:04X}",
@@ -1213,6 +1221,7 @@ impl Cpu {
             return true;
         }
         self.errorlevel = code;
+        self.ended_itself = true;
         self.state = CpuState::RebootShell;
         false
     }
@@ -1848,6 +1857,9 @@ impl Cpu {
         crate::mcb::build_upper(&mut self.bus);
         self.resident_end = crate::mcb::first_free(&self.bus);
         self.resident_upper.clear();
+        // What the resident programs hooked in DOS's data goes with them.
+        crate::dos_data::write(&mut self.bus);
+        crate::dos_data::write_driver_code(&mut self.bus);
         self.bus.log_string(&format!(
             "[DOS] Conventional memory for this machine: {} KB from {:04X}, resident programs dropped",
             (crate::mcb::conventional_end(&self.bus) - self.resident_end - 1) as usize * 16 / 1024,
@@ -1873,6 +1885,7 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        let ended_itself = std::mem::take(&mut self.ended_itself);
         self.bus.glide.forget_programs();
         self.bus.file_trouble.forget_programs();
         // The shell's program has ended: COMMAND.COM reloads its
@@ -1933,9 +1946,9 @@ impl Cpu {
         // as MS-DOS clears none of it (fixtures/probe-dos-load-memory):
         // DOS's data, which resident programs may have changed, and what
         // programs leave each other at 0500h. DOS starts over in memory
-        // that a booted system had, and also after a program that was
-        // stopped, which may have left it in any state.
-        let afresh = booted || aborted;
+        // that a booted system had, and also when no program ended itself:
+        // one that was stopped may have left it in any state.
+        let mut afresh = booted || !ended_itself;
         if afresh {
             let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
             self.bus.fill_ram(0x0500..first_mcb, 0);
@@ -1950,6 +1963,7 @@ impl Cpu {
             None => {
                 self.bus
                     .log_string("[DOS] MCB chain corrupt, dropping resident programs");
+                afresh = true; // What they hooked in DOS's data goes too.
                 crate::mcb::init_empty(&mut self.bus);
                 self.resident_end = crate::mcb::first_free(&self.bus);
             }
@@ -1968,6 +1982,7 @@ impl Cpu {
         );
         if !crate::mcb::release_upper(&mut self.bus, &resident) {
             self.bus.log_string("[DOS] Upper memory chain corrupt, dropping the programs loaded high");
+            afresh = true;
             self.resident_upper.clear();
         }
 
@@ -2623,7 +2638,7 @@ impl Cpu {
         let start_offset = 0x100; // COM files always start at 100h
         // The program's segment is its block, up to 64 KB: EXEC may have
         // given a COM child a smaller one with another block's MCB right
-        // after it, which the clearing below and the stack mustn't reach.
+        // after it, which the stack mustn't reach.
         let top = self.memory_top(placement, load_segment);
         let segment_bytes = ((top - load_segment) as usize * 16).min(0x10000);
         if top - load_segment < program_paras(bytes) {
@@ -2633,10 +2648,6 @@ impl Cpu {
             ));
             return false;
         }
-
-        // Clear the program's segment (simulating clean load)
-        let phys_start_seg = self.get_physical_addr(load_segment, 0) as u32;
-        self.bus.guest_fill(phys_start_seg, segment_bytes, 0);
 
         // Re-install the HLE Interrupt Vectors — but ONLY for the top-level
         // load. A nested EXEC (segment.is_some()) must preserve the parent's
@@ -2660,16 +2671,12 @@ impl Cpu {
         self.set_ss(load_segment); // Stack is in the same segment
         self.set_ip(0x100); // Entry Point
         self.set_sp((segment_bytes - 2) as u16); // End of the segment
+        // DOS pushes a 0, so that a RET ends the program through PSP:0000.
+        let stack = self.get_physical_addr(load_segment, self.sp()) as u32;
+        self.bus.guest_write_16(stack, 0);
 
         // Setup PSP (Program Segment Prefix) at CS:0000
-        let psp_phys = self.get_physical_addr(load_segment, 0) as u32;
-
-        // Offset 0x00: INT 20h (Exit Program)
-        self.bus.guest_write_bytes(psp_phys, &[0xCD, 0x20]);
-
-        // Offset 0x02: Top of Memory (Segment): the end of conventional
-        // memory (640 KB), or of the block allocated for the program.
-        self.bus.guest_write_16(psp_phys + 2, top);
+        let psp_phys = self.start_psp(load_segment, top);
 
         // [0x06] Bytes in Segment (CP/M compatibility)
         self.bus.guest_write_bytes(psp_phys + 6, &[0x03, 0x00]);
@@ -2699,6 +2706,22 @@ impl Cpu {
             crate::mcb::init_for_program(&mut self.bus, load_segment, top - load_segment);
         }
         true
+    }
+
+    /// Start the PSP of a program at the segment `psp`, whose memory ends
+    /// at the segment `top`, and return its address. DOS writes all of it
+    /// up to 7Bh, much of it as 0, but not 7Ch to 7Fh, nor what is behind
+    /// the command tail of a program from the prompt
+    /// (fixtures/probe-dos-load-memory).
+    fn start_psp(&mut self, psp: u16, top: u16) -> u32 {
+        let at = self.get_physical_addr(psp, 0) as u32;
+        self.bus.guest_fill(at, 0x7C, 0);
+        // 00h: INT 20h, which ends the program.
+        self.bus.guest_write_bytes(at, &[0xCD, 0x20]);
+        // 02h: the end of conventional memory, or of the block allocated
+        // for the program, which tells it how much memory it has.
+        self.bus.guest_write_16(at + 2, top);
+        at
     }
 
     // EXE loader
@@ -2846,16 +2869,8 @@ impl Cpu {
         self.set_ip(init_ip);
         self.set_sp(init_sp);
 
-        let psp_phys = self.get_physical_addr(load_segment, 0) as u32;
-
-        // Offset 0x00: INT 20h (Exit Program Instruction)
-        self.bus.guest_write_bytes(psp_phys, &[0xCD, 0x20]);
-
-        // Offset 0x02: Top of Memory (Segment)
-        // Programs read this to know how much RAM they have: the end of
-        // conventional memory (640KB), or of the block allocated for them.
         let top = self.memory_top(placement, load_segment);
-        self.bus.guest_write_16(psp_phys + 2, top);
+        let psp_phys = self.start_psp(load_segment, top);
 
         // Offset 0x80: empty command tail, filled in by the caller.
         self.set_command_tail(load_segment, "");

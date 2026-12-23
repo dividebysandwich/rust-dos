@@ -83,6 +83,7 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         // The session's count of running programs goes with the state's
         // machine: one, if a program runs in it.
         cpu.programs.running = u32::from(!cpu.program.is_empty());
+        cpu.ended_itself = false;
     }
     cpu.forget_caches();
     cpu.bus.after_load();

@@ -1241,6 +1241,10 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cmd_tail.push(cpu.bus.guest_read_8(cmd_phys + 1 + i as u32));
                 }
 
+                // DOS copies all of the 128 bytes that a tail can have.
+                let mut tail = [0u8; 0x80];
+                cpu.bus.guest_read_bytes(cmd_phys, &mut tail);
+
                 // The two FCBs of the parameter block (at +06h and +0Ah).
                 let mut fcbs = [[0u8; 16]; 2];
                 for (i, fcb) in fcbs.iter_mut().enumerate() {
@@ -1277,7 +1281,6 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     .next()
                     .is_some_and(|name| name.eq_ignore_ascii_case("COMMAND.COM"));
                 let target_filename = if is_command_com { "Z:\\COMMAND.COM".to_string() } else { filename.clone() };
-                let target_cmd_tail_bytes = cmd_tail.clone();
 
                 // DOS 3.0+ puts a word count of 1 and the program's fully
                 // qualified path after the environment. Programs find their
@@ -1391,10 +1394,11 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     }
 
                     // Write Command Tail to PSP+0x80
-                    let tail_len = target_cmd_tail_bytes.len() as u32;
-                    cpu.bus.guest_write_8(psp_phys + 0x80, tail_len as u8);
-                    cpu.bus.guest_write_bytes(psp_phys + 0x81, &target_cmd_tail_bytes);
-                    cpu.bus.guest_write_8(psp_phys + 0x81 + tail_len, 0x0D);
+                    let end = 1 + tail[0] as usize;
+                    if let Some(end) = tail.get_mut(end) {
+                        *end = 0x0D;
+                    }
+                    cpu.bus.guest_write_bytes(psp_phys + 0x80, &tail);
 
                     if mode == 0x01 {
                         // Hand the child's entry point and stack, with the

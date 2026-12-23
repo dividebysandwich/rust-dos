@@ -84,6 +84,8 @@ crate::state_fields!(Cpu {
     line_editor, shell_settings,
     // The session's, and set only from a reset to the shell handling it.
     startup, reboot,
+    // As `reboot`: without it, DOS's memory starts over (`load_shell`).
+    ended_itself,
     // The host's, as the history.
     edit_clipboard, mode_switches, exceptions, exception_log, exception_places,
     exception_places_per_vector,
