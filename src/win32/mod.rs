@@ -2155,7 +2155,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     let shipped = with_process(cpu, |process, bus| {
         let base = process.image_base;
         let memory = &process.memory;
-        let shipped = crate::game_fixes::decrypted_code_is_shipped(code, |at, buf| {
+        let shipped = crate::game_fixes::code_is_shipped(code, |at, buf| {
             memory
                 .read(bus, base.wrapping_add(at as u32), buf)
                 .is_some()
