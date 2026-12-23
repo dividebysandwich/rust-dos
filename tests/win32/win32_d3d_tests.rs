@@ -772,6 +772,116 @@ fn process_vertices_transforms_and_lights_into_screen_vertices() {
     }
 }
 
+/// Direct3D 7's ProcessVertices writes the vertex fog's factor as the
+/// specular color's alpha, which a draw with fog on takes: vertices 5, 15
+/// and 25 deep, through fog from 10 to 20. It does so without lighting and
+/// with D3DPV_DONOTCOPYDATA too, and D3DVOP_LIGHT lights with
+/// D3DRENDERSTATE_LIGHTING off. The colors are those of Windows 98 SE
+/// (fixtures/probe-d3d7-process-vertices, from 1D2). Flying Heroes' chests
+/// and trees were flat shapes in the fog's color without the factor.
+#[test]
+fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
+    const D3DFVF_SPECULAR: u32 = 0x80;
+    const FOGENABLE: u32 = 28;
+    const SPECULARENABLE: u32 = 29;
+    const FOGVERTEXMODE: u32 = 140;
+    const LIGHTING: u32 = 137;
+    let mut d = data();
+    target_desc(&mut d, DESC, 124, 64, 64);
+    put32(&mut d, VB_DESC, 16);
+    let colors = D3DFVF_DIFFUSE | D3DFVF_SPECULAR;
+    put32(&mut d, VB_DESC + 8, D3DFVF_XYZ | D3DFVF_NORMAL | colors);
+    put32(&mut d, VB_DESC + 12, 3);
+    put32(&mut d, VB_DESC + 16, 16);
+    put32(&mut d, VB_DESC + 24, D3DFVF_XYZRHW | colors);
+    put32(&mut d, VB_DESC + 28, 12);
+    put32(&mut d, VIEW + 8, 64);
+    put32(&mut d, VIEW + 12, 64);
+    put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
+    // A directional light along +z, its diffuse and specular white.
+    put32(&mut d, LIGHT, 3);
+    put_f32s(&mut d, LIGHT + 4, &[1.0; 8]);
+    put_f32s(&mut d, LIGHT + 64, &[0.0, 0.0, 1.0]);
+    // The material's power. Its colors are the vertices'.
+    put_f32s(&mut d, MATERIAL + 64, &[1.0]);
+    for (i, deep) in [5.0, 15.0, 25.0].into_iter().enumerate() {
+        let at = VERTICES + 32 * i as u32;
+        put_f32s(&mut d, at, &[0.0, 0.0, deep, 0.0, 0.0, -1.0]);
+        put32(&mut d, at + 24, 0x8040_6020);
+        put32(&mut d, at + 28, 0x4010_2030);
+    }
+    let light = D3DVOP_TRANSFORM | D3DVOP_LIGHT;
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, true, false)?;
+        let args = [Arg::At(IID_D3D7), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D7_CREATE_DEVICE, &args)?;
+        let args = [Arg::At(VB_DESC), Arg::At(SOURCE), Arg::I(0)];
+        c.com(a, l, D3D, D3D7_CREATE_VERTEX_BUFFER, &args)?;
+        let args = [Arg::At(VB_DESC + 16), Arg::At(DEST), Arg::I(0)];
+        c.com(a, l, D3D, D3D7_CREATE_VERTEX_BUFFER, &args)?;
+        let args = [Arg::I(0), Arg::At(LOCKED), Arg::I(0)];
+        c.com(a, l, SOURCE, VB_LOCK, &args)?;
+        copy(a, l, VERTICES, LOCKED, 96)?;
+        c.com(a, l, SOURCE, VB_UNLOCK, &[])?;
+        c.com(a, l, DEVICE, DEV7_SET_VIEWPORT, &[Arg::At(VIEW)])?;
+        c.com(a, l, DEVICE, DEV7_SET_LIGHT, &[Arg::I(0), Arg::At(LIGHT)])?;
+        c.com(a, l, DEVICE, DEV7_LIGHT_ENABLE, &[Arg::I(0), Arg::I(1)])?;
+        c.com(a, l, DEVICE, DEV7_SET_MATERIAL, &[Arg::At(MATERIAL)])?;
+        // FOGSTART and FOGEND, D3DFOG_LINEAR.
+        let states = [(36, 10f32.to_bits()), (37, 20f32.to_bits())];
+        for (s, v) in states.into_iter().chain([(FOGVERTEXMODE, 3), (LIGHTING, 0)]) {
+            c.com(a, l, DEVICE, DEV7_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])?;
+        }
+        // The fog, the operations and D3DPV_DONOTCOPYDATA of each three.
+        let cases = [
+            (1, D3DVOP_TRANSFORM, 0),
+            (1, D3DVOP_TRANSFORM, 1),
+            (0, D3DVOP_TRANSFORM, 0),
+            (0, light, 1),
+        ];
+        for (i, (fog, op, flags)) in cases.into_iter().enumerate() {
+            for (s, v) in [(FOGENABLE, fog), (SPECULARENABLE, 1 - fog)] {
+                c.com(a, l, DEVICE, DEV7_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])?;
+            }
+            let args = [
+                Arg::I(op),
+                Arg::I(3 * i as u32),
+                Arg::I(3),
+                Arg::Val(SOURCE),
+                Arg::I(0),
+                Arg::Val(DEVICE),
+                Arg::I(flags),
+            ];
+            c.com(a, l, DEST, VB_PROCESS_VERTICES, &args)?;
+        }
+        let args = [Arg::I(0), Arg::At(LOCKED), Arg::I(0)];
+        c.com(a, l, DEST, VB_LOCK, &args)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("process_fog", exe);
+    run_until_done(&mut cpu, data);
+    let n = peek(&cpu, data + CALLS);
+    let r = results(&cpu, data, n);
+    assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    let at = peek(&cpu, data + LOCKED);
+    let colors = |case: u32| {
+        [0, 1, 2].map(|i| {
+            let v = at + 24 * (3 * case + i);
+            (peek(&cpu, v + 16), peek(&cpu, v + 20))
+        })
+    };
+    let fogged = [0xFF10_2030, 0x8010_2030, 0x0010_2030];
+    assert_eq!(colors(0), fogged.map(|s| (0x8040_6020, s)), "fog");
+    assert_eq!(colors(1), fogged.map(|s| (0, s)), "fog, no copy");
+    assert_eq!(colors(2), [(0x8040_6020, 0x4010_2030); 3], "no fog");
+    assert_eq!(colors(3), [(0x8040_6020, 0x4010_2030); 3], "lit, no copy");
+}
+
 /// D3DVBCAPS_DONOTCLIP.
 const D3DVBCAPS_DONOTCLIP: u32 = 0x1;
 const D3DVOP_CLIP: u32 = 0x4;

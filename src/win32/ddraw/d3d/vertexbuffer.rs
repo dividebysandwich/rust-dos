@@ -14,8 +14,8 @@
 //! near plane would be drawn across the screen.
 
 use super::super::{DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
-use super::draw::{device_setup, read_vertices};
-use super::pipeline::{self, Layout, Vertex};
+use super::draw::{device_setup, device_version, read_vertices};
+use super::pipeline::{self, Layout, Processed, Vertex};
 use super::{D3D_OK, D3DERR_VERTEXBUFFEROPTIMIZED, probe, write_dwords};
 use crate::cpu::Cpu;
 use crate::win32::{com, kernel32};
@@ -237,7 +237,15 @@ fn process(
     if index > d.count || vertices.len() as u32 > d.count - index {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let (did, setup) = hr!(device_setup(cpu, device, layout, op & D3DVOP_LIGHT != 0));
+    let version = hr!(device_version(cpu, device));
+    // Direct3D 7 transforms the x, y and z of a vertex that has an rhw too
+    // (fixtures/probe-d3d7-process-vertices).
+    let layout = &Layout {
+        rhw: layout.rhw && version != 7,
+        ..*layout
+    };
+    let light = op & D3DVOP_LIGHT != 0;
+    let (did, setup) = hr!(device_setup(cpu, device, layout, light));
     let processed = pipeline::process(&setup, vertices, layout);
     let end = d.memory + d.count * dl.size;
     let clip = op & (D3DVOP_CLIP | D3DVOP_TRANSFORM) == D3DVOP_CLIP | D3DVOP_TRANSFORM
@@ -257,7 +265,7 @@ fn process(
         };
         let room = (end - base).min(16) / 4;
         write_dwords(cpu, base, &screen.map(f32::to_bits)[..room as usize]);
-        let lit = op & D3DVOP_LIGHT != 0 && setup.lighting.is_some();
+        let lit = light && setup.lighting.is_some();
         let copy = flags & D3DPV_DONOTCOPYDATA == 0;
         if let Some(at) = dl.diffuse
             && (lit || copy)
@@ -269,15 +277,17 @@ fn process(
             };
             cpu.bus.guest_write_32(base + at, c);
         }
-        if let Some(at) = dl.specular
-            && (lit || copy)
-        {
-            let c = if lit {
-                pipeline::color(p.specular)
+        if let Some(at) = dl.specular {
+            let c = if version == 7 {
+                specular7(&setup, p, v, copy)
+            } else if lit {
+                Some(pipeline::color(p.specular))
             } else {
-                v.specular.unwrap_or(0)
+                copy.then(|| v.specular.unwrap_or(0))
             };
-            cpu.bus.guest_write_32(base + at, c);
+            if let Some(c) = c {
+                cpu.bus.guest_write_32(base + at, c);
+            }
         }
         if copy {
             for t in 0..dl.textures {
@@ -319,6 +329,27 @@ fn process(
         flags,
     );
     Some(D3D_OK)
+}
+
+/// The specular color Direct3D 7's ProcessVertices writes for the source
+/// vertex `v`, processed to `p`, or None to leave the buffer's. Its red,
+/// green and blue are the highlight of a lit vertex while
+/// D3DRENDERSTATE_SPECULARENABLE is on, else the source's, or 0. Its alpha
+/// is the vertex fog's factor while vertex fog is on, lit or not. Those two
+/// are written with D3DPV_DONOTCOPYDATA too, unlike a copy of the source's
+/// (`copy`) (Windows 98 SE, fixtures/probe-d3d7-process-vertices). Flying
+/// Heroes draws such a buffer with fog on: an alpha of 0 is all fog.
+fn specular7(setup: &pipeline::Setup, p: &Processed, v: &Vertex, copy: bool) -> Option<u32> {
+    let shines = setup.lighting.as_ref().is_some_and(|l| l.specular);
+    let fogged = setup.fog.is_some();
+    if !(shines || fogged || copy) {
+        return None;
+    }
+    let made = pipeline::color(p.specular);
+    let own = v.specular.unwrap_or(0);
+    let rgb = if shines { made } else { own } & 0x00FF_FFFF;
+    let alpha = if shines || fogged { made } else { own } & 0xFF00_0000;
+    Some(alpha | rgb)
 }
 
 #[cfg(test)]

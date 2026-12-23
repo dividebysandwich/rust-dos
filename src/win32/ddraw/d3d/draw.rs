@@ -270,7 +270,8 @@ fn setup_of(
     }
     let handle = d.light_states[LIGHTSTATE_MATERIAL];
     let ramp = d.model == D3DCOLOR_MONO;
-    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
+    let lighting = s(RS_LIGHTING) != 0 || version == 7 && flags & LIGHT_ALWAYS != 0;
+    let lit = lights(version, layout, flags, lighting, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -1446,7 +1447,19 @@ pub fn compute_sphere_visibility(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The device of the `version` whose state ProcessVertices uses.
+/// D3DDP_ flag of this module's own: Direct3D 7 lights the vertices
+/// whatever D3DRENDERSTATE_LIGHTING says, as its ProcessVertices does with
+/// D3DVOP_LIGHT (fixtures/probe-d3d7-process-vertices).
+const LIGHT_ALWAYS: u32 = 0x8000_0000;
+
+/// The version of the device interface that ProcessVertices is given.
+pub fn device_version(cpu: &mut Cpu, device_iface: u32) -> Result<u32, u32> {
+    let (vtable, _) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
+    Ok(version(vtable))
+}
+
+/// The device whose state ProcessVertices uses, by its interface: its id
+/// and the setup, with lighting if `lit`.
 pub fn device_setup(
     cpu: &mut Cpu,
     device_iface: u32,
@@ -1454,9 +1467,9 @@ pub fn device_setup(
     lit: bool,
 ) -> Result<(u32, Setup), u32> {
     let (vtable, id) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
-    let flags = if lit { 0 } else { D3DDP_DONOTLIGHT };
-    let mut setup = setup(cpu, Pass::Process, id, version(vtable), layout, flags)
-        .ok_or(DDERR_INVALIDPARAMS)?;
+    let flags = if lit { LIGHT_ALWAYS } else { D3DDP_DONOTLIGHT };
+    let mut setup =
+        setup(cpu, Pass::Process, id, version(vtable), layout, flags).ok_or(DDERR_INVALIDPARAMS)?;
     if !lit {
         setup.lighting = None;
     }
