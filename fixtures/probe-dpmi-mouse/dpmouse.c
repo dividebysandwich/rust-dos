@@ -23,6 +23,8 @@ volatile W h_fs, h_gs, h_vi;
 /* Whether the handler asks for the virtual interrupt state. */
 W ask_vi;
 static W data_sel, code_sel;
+/* The data's segment in real mode. */
+static W real_data;
 /* Another selector of the data segment, which `wait` runs with. */
 static W data_alias;
 
@@ -281,34 +283,22 @@ static void set(W fn, W cx, W es, W dx)
     int33();
 }
 
-static W screen_sel;
-static W segment_sel(W seg);
-#pragma aux segment_sel = "mov ax, 2" "int 31h" parm [bx] value [ax];
-static void mode(W ax);
-#pragma aux mode = "int 10h" parm [ax] modify [bx cx dx si di];
-
-/* Show the cursor and count the pixels that aren't black: the most of 40
- * looks, since the mouse moves meanwhile. */
-static void drawn(const char *what)
+/* Whether the driver's state, of `n` bytes, has the shape's 32 words. */
+static void shape_saved(const char *when, W n)
 {
-    unsigned char __far *p = MK_FP(screen_sel, 0);
-    W i, j, n, most = 0;
+    W i;
 
-    set(1, 0, 0, 0);
-    r_ax = 4;
-    r_cx = 320;
-    r_edx = 100;
+    memset(state, 0, sizeof state);
+    r_ax = 0x16;
+    r_bx = n;
+    r_es = data_sel;
+    r_edx = (W)state;
     int33();
-    for (j = 0; j < 40; ++j) {
-        for (i = n = 0; i < 64000; ++i)
-            n += p[i] != 0;
-        if (n > most)
-            most = n;
-    }
-    set(2, 0, 0, 0);
-    put(what);
-    put(": ");
-    item("pixels", most);
+    for (i = 0; i + sizeof shape <= n && memcmp(state + i, shape, sizeof shape); ++i)
+        ;
+    put("the shape in the state, ");
+    put(when);
+    put(i + sizeof shape <= n ? ": yes" : ": no");
     line();
 }
 
@@ -325,6 +315,7 @@ void main(int argc, char **argv)
     W i, n;
 
     bits32 = argc > 1;
+    real_data = ds_now();
     if (!bits32)
         _dos_creat("C:\\PRB\\DPMOUSE.TXT", 0, &out);
     else if (!_dos_open("C:\\PRB\\DPMOUSE.TXT", 1, &out))
@@ -498,18 +489,24 @@ void main(int argc, char **argv)
     line();
     old_one();
 
-    /* What the cursor draws in mode 13h: the default one, and a shape by
-     * selector that is a block. */
-    mode(0x13);
-    screen_sel = segment_sel(0xA000);
-    set(0, 0, 0, 0);
-    drawn("the default cursor in mode 13h");
-    for (i = 0; i < 32; ++i)
-        shape[i] = i < 16 ? 0 : i < 20 ? 0xFFFF : 0;
-    set(0x09, 0, data_sel, (W)shape);
-    drawn("AX=0009h with 4 full rows by selector");
-    set(0, 0, 0, 0);
-    mode(3);
+    /* The shape in the driver's saved state. */
+    if (n && n <= sizeof state) {
+        for (i = 0; i < 32; ++i)
+            shape[i] = 0xA501 + i * 0x0103;
+        set(0, 0, 0, 0);
+        shape_saved("after a reset", n);
+        set(0x09, 0, data_sel, (W)shape);
+        shape_saved("after AX=0009h by selector", n);
+        for (i = 0; i < 32; ++i)
+            shape[i] ^= 0x3C00;
+        memset(&rm, 0, sizeof rm);
+        rm.eax = 9;
+        rm.es = real_data;
+        rm.edx = (W)shape;
+        call_31(0x300, 0x33);
+        shape_saved("after real mode's AX=0009h by segment", n);
+        set(0, 0, 0, 0);
+    }
 
     data_alias = alias_of(data_sel);
     ask_vi = 1;
