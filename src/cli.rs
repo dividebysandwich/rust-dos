@@ -23,7 +23,7 @@ pub struct RunOptions {
     /// Instructions per emulated millisecond.
     pub cycles: u32,
     /// The machine's memory in MB, or None for the default of the
-    /// machine's CPU (`config::default_memsize`).
+    /// machine's CPU and `win32` (`config::default_memsize`).
     pub memory_mb: Option<usize>,
     /// Print the text screen at the end if nothing went through DOS's
     /// console: for programs that write to the screen's memory.

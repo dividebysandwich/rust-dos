@@ -47,6 +47,9 @@ struct Frame {
     /// `%0`, the name the file was started by, and its parameters; a
     /// pipe's files.
     params: Vec<String>,
+    /// A batch file's whole path, in capitals, when `Cpu::start_batch_file`
+    /// started it. Not saved: empty in a state loaded.
+    path: String,
     /// How far SHIFT has moved the parameters along.
     shift: usize,
     /// The debugger's mark on the lines it queued (`append_marked`), which
@@ -70,6 +73,7 @@ impl Frame {
             lines,
             pc: 0,
             params,
+            path: String::new(),
             shift: 0,
             mark: None,
             echo_before: None,
@@ -264,6 +268,19 @@ impl Batch {
             }
             self.push(frame);
         }
+    }
+
+    /// The whole path of the batch file `start_file` just started.
+    pub fn started_from(&mut self, path: String) {
+        if let Some(frame) = self.frames.last_mut() {
+            frame.path = path;
+        }
+    }
+
+    /// Whether the batch file with the whole path `path` runs. A file has
+    /// its frame while its last line runs.
+    pub fn runs(&self, path: &str) -> bool {
+        self.frames.iter().any(|f| f.path == path)
     }
 
     /// Run these lines next, before the rest of what is queued.
@@ -600,7 +617,8 @@ crate::state_enum!(FrameKind { FrameKind::File, FrameKind::Lines, FrameKind::For
 /// (savestate/machine.rs).
 const ECHO_SAVED: u16 = 4;
 
-// The debugger's marks are the session's: a frame loaded has none.
+// The debugger's marks and the files' whole paths are the session's: a
+// frame loaded has none.
 impl State for Frame {
     fn save(&self, w: &mut Writer) {
         let Self {
@@ -608,6 +626,7 @@ impl State for Frame {
             lines,
             pc,
             params,
+            path: _,
             shift,
             mark: _,
             echo_before,
@@ -625,6 +644,7 @@ impl State for Frame {
             lines,
             pc,
             params,
+            path,
             shift,
             mark,
             echo_before,
@@ -635,6 +655,7 @@ impl State for Frame {
         params.load(r)?;
         shift.load(r)?;
         *mark = None;
+        path.clear();
         // An older CPU section has no ECHO in the frames: a batch file
         // CALLed in such a state leaves ECHO as it is when it ends, as
         // rust-dos did then. Bytes outside a section are in this

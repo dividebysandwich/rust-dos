@@ -704,26 +704,29 @@ All output goes through the emulated video hardware (`screen.rs`):
   wide as its glyph there. Its sizes over 8 points are drawn from the
   outlines of the bundled Liberation Sans, one bit a pixel, with columns
   beside the stems dropped or doubled where Windows' width differs
-  (`gdi32/sans.rs`). The System font's 16-pixel size, VGASYS.FON's, is
-  drawn with the glyphs of Wine's System font (`gdi32/system16.rs`, from
-  `tools/gen_system_glyphs.py`), which has VGASYS.FON's widths. The
-  characters code page 437 lacks (Central European, Cyrillic, Greek, Turkish
-  and Baltic letters) are drawn from FreeDOS's CPIDOS fonts in the same
-  three sizes, which `tools/gen_cpi_glyphs.py` extracts into
-  `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those of its
-  character set's code page; the raster faces have the system locale's
-  character set, Arial, Times New Roman and Courier New the six of WGL4, and
-  the font mapper weighs the character set over the face as Windows does.
-  Arial, Times New Roman and Courier New move on by Windows 98's widths
-  (`gdi32/truetype.bin`) and are drawn from the outlines of Windows' own
-  font files where the machine has them (the `windows_fonts` setting,
-  `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
-  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
-  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
-  listed with the built-in ones, a font that names one is drawn with its
-  glyphs at the nearest size, and a save state keeps their bytes. With
-  `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps a
-  system palette in the DAC as Windows does on a 256-colour display:
+  (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.
+  MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have glyphs
+  drawn for them (`gdi32/small.rs`); which size a height gets and the widths
+  are Windows' (`fixtures/probe-raster-widths`). The System font's 16-pixel
+  size, VGASYS.FON's, is drawn with the glyphs of Wine's System font
+  (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  VGASYS.FON's widths. The characters code page 437 lacks (Central European,
+  Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
+  CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
+  extracts into `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those
+  of its character set's code page; the raster faces have the system
+  locale's character set, Arial, Times New Roman and Courier New the six of
+  WGL4, and the font mapper weighs the character set over the face as
+  Windows does. Arial, Times New Roman and Courier New move on by Windows
+  98's widths (`gdi32/truetype.bin`) and are drawn from the outlines of
+  Windows' own font files where the machine has them (the `windows_fonts`
+  setting, `gdi32/outlines.rs`), else of the Liberation fonts, which have
+  the same advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT
+  resources of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their
+  faces are listed with the built-in ones, a font that names one is drawn
+  with its glyphs at the nearest size, and a save state keeps their bytes.
+  With `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps
+  a system palette in the DAC as Windows does on a 256-colour display:
   palettes realized in the foreground or the background, `PC_RESERVED`
   entries for `AnimatePalette`, `SetSystemPaletteUse`, and
   `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE` for the windows

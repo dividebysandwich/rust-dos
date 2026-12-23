@@ -225,9 +225,10 @@ fn a_supplied_dispdib_loads_instead_of_the_builtin_fallback() {
 }
 
 /// KERNEL, USER and GDI are programs by their files' flags, but WinExec
-/// of their files starts nothing: the built-in modules have no program
-/// code. The program ends with 2 if WinExec failed, 3 if it started a
-/// task.
+/// of their files starts nothing: it gives the loaded module's instance,
+/// as on Windows 98 SE and Windows for Workgroups 3.11
+/// (fixtures/probe-win16-gdi-bitmap). The program ends with 2 if WinExec
+/// failed, 3 if it gave a handle.
 #[test]
 fn a_system_module_file_does_not_start() {
     let mut code = Code::new();
@@ -242,5 +243,6 @@ fn a_system_module_file_does_not_start() {
     code.exit_al();
     strings(&mut code, &[(at, "C:\\WINDOWS\\SYSTEM\\USER.EXE")]);
     let (exit, log) = run("system_file_winexec", program(&code, CODE));
-    assert_eq!(exit, 2, "{log}");
+    assert_eq!(exit, 3, "{log}");
+    assert!(log.contains("USER.EXE is a loaded library's name"), "{log}");
 }

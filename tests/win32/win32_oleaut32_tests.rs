@@ -91,6 +91,7 @@ fn run(test: &str, core: CoreMode, program: &[u8]) -> (u8, String) {
     for _ in 0..20_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(&cpu);
             return (cpu.errorlevel, printed(&cpu));
         }
     }

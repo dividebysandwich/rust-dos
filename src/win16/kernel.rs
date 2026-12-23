@@ -10,6 +10,7 @@ use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
 use crate::win32::shims::Shim;
+use crate::win32::shims::win31::gdi_heap;
 use rust_dos_ne as ne;
 
 pub static MODULE: Def = Def {
@@ -596,11 +597,13 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. A non-discardable resource is
 /// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let sel = resource::lock_global(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
 
 fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let sel = global::lock(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
@@ -615,6 +618,7 @@ fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GlobalHandle: the handle in AX, the selector in DX.
 fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let h = global::handle_of(cpu, args[0] as u16);
     Some(if h == 0 {
         0
@@ -634,6 +638,7 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
+    gdi_heap::reached(cpu, sel);
     global::lock(cpu, global::handle_of(cpu, sel));
     Some(sel as u32)
 }
@@ -651,7 +656,9 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// What the memory manager says of the machine's memory, in pages, as
 /// TOOLHELP's MemManInfo and DPMI's function 0500h give it on Windows
 /// 98 SE (fixtures/probe-win16-memmaninfo): the fields of both, in
-/// their order, the largest free block's bytes first.
+/// their order, the largest free block's bytes first. The two differ in
+/// the ninth, the swap file's pages: MemManInfo gives as many as the RAM
+/// has (`swap_file_pages`), DPMI all it may grow to (`page_file_pages`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MemoryInfo {
     pub largest_free: u32,
@@ -663,10 +670,11 @@ pub struct MemoryInfo {
     pub total_pages: u32,
     pub free_linear_pages: u32,
     pub swap_file_pages: u32,
+    pub page_file_pages: u32,
 }
 
 impl MemoryInfo {
-    /// Its fields as MEMMANINFO and DPMI's structure have them.
+    /// Its fields as MEMMANINFO has them.
     pub fn fields(&self) -> [u32; 9] {
         [
             self.largest_free,
@@ -680,19 +688,27 @@ impl MemoryInfo {
             self.swap_file_pages,
         ]
     }
+
+    /// Its fields as the structure of DPMI's function 0500h has them.
+    pub fn dpmi_fields(&self) -> [u32; 9] {
+        let mut fields = self.fields();
+        fields[8] = self.page_file_pages;
+        fields
+    }
 }
 
-/// The memory as Windows 98 SE reports it, from the built-in Windows'
-/// pool of physical pages and its page file. There, with 64 MB, the
-/// total is the machine's pages, the swap file is as large, and what
-/// can be allocated (MaxPagesAvailable and FreeLinearSpace, and in
-/// bytes LargestFreeBlock) is what is left of both; here that is what a
-/// program can commit (`Pool::commit_room`). The linear space is the
-/// paging file's pages and the memory's together, and the lockable and
-/// unlocked pages are about as many as the free ones. The page file is
-/// twice the RAM, so the figures for what can be allocated come out at
-/// about three times the RAM, where Windows 98 SE gives twice; the
-/// probe's README lists each figure that differs.
+/// The memory as Windows 98 SE reports it to a Win16 program
+/// (fixtures/probe-win16-memmaninfo), from the built-in Windows' pool of
+/// physical pages and its page file. There, with 64 MB and with 128, the
+/// total is the machine's pages, the swap file is as large, and what can
+/// be allocated (MaxPagesAvailable and FreeLinearSpace, and in bytes
+/// LargestFreeBlock) is both together, though the swap file can grow far
+/// past that and GlobalMemoryStatus says so. Here it is that too, or
+/// what a program can commit (`Pool::commit_room`) once that is less.
+/// The linear space is the memory's pages and all those the swap file may
+/// grow to (about 461260 there with 16 to 128 MB), which DPMI 0500h gives
+/// as the swap file's. The lockable and unlocked pages are about as many
+/// as the free ones. The probe's README lists each figure that differs.
 pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
     let page = crate::win32::memory::PAGE;
     let total = cpu.bus.ram().len() as u32 / page;
@@ -707,18 +723,20 @@ pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
         };
     };
     let free = pool.available() / page;
-    let room = pool.commit_room();
-    let swap = pool.page_file.size;
+    let file = pool.page_file.size;
+    let swap = file.min(total);
+    let room = pool.commit_room().min(total + swap);
     MemoryInfo {
         largest_free: room.saturating_mul(page),
         max_pages_available: room,
         max_pages_lockable: free,
-        total_linear_pages: swap.saturating_add(total),
+        total_linear_pages: file.saturating_add(total),
         total_unlocked_pages: free.saturating_add(pool.page_file.pageable_len() as u32),
         free_pages: free,
         total_pages: total,
         free_linear_pages: room,
         swap_file_pages: swap,
+        page_file_pages: file,
     }
 }
 
@@ -732,11 +750,11 @@ pub fn free_space(cpu: &Cpu) -> u32 {
         .saturating_mul(crate::win32::memory::PAGE)
 }
 
-/// GlobalCompact(minimum): the largest block that can be allocated, no
-/// more than GlobalAlloc's limit of 16 MB less 64 KB, which is what
-/// Windows 98 SE answers while memory is free.
+/// GlobalCompact(minimum): what GetFreeSpace gives, no more than
+/// GlobalAlloc's limit of 16 MB less 64 KB, as Windows 98 SE answers with
+/// 16 MB of RAM and with more (fixtures/probe-win16-memmaninfo).
 fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(memory_info(cpu).largest_free.min(global::MAX_ALLOC))
+    Some(free_space(cpu).min(global::MAX_ALLOC))
 }
 
 fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -754,6 +772,7 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     global::lock(cpu, args[0] as u16);
     Some(global::handle_to_sel(args[0] as u16) as u32)
 }
@@ -1859,7 +1878,7 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         None => (line, ""),
     };
     let ctx = Context::of(cpu);
-    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_KERNEL);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_WIN_EXEC);
     exec_result(cpu, ctx, started, true)
 }
 
@@ -2515,7 +2534,8 @@ mod tests {
     /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
     /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,
     /// dwMaxPagesLockable, dwTotalLinearSpace, dwTotalUnlockedPages,
-    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages.
+    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages. In
+    /// the last one's place DPMI has all the swap file may grow to.
     #[test]
     fn memory_info_fields_are_in_memmaninfos_order() {
         let info = MemoryInfo {
@@ -2528,15 +2548,18 @@ mod tests {
             total_pages: 7,
             free_linear_pages: 8,
             swap_file_pages: 9,
+            page_file_pages: 10,
         };
         assert_eq!(info.fields(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(info.dpmi_fields(), [1, 2, 3, 4, 5, 6, 7, 8, 10]);
     }
 
     /// With a pool, the figures hang together as on Windows 98 SE: the
     /// total is the RAM's pages, the free ones are no more than that,
-    /// what can be allocated is the pool's free pages and the page file
+    /// the swap file is as large as the RAM, what can be allocated is both
     /// together, GetFreeSpace is no more than the RAM, and GlobalCompact
-    /// no more than GlobalAlloc's limit.
+    /// no more than GlobalAlloc's limit. The linear space and DPMI's swap
+    /// file have the page file's full size, 1 GB whatever the RAM is.
     #[test]
     fn memory_info_comes_from_the_pool_and_page_file() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -2548,12 +2571,21 @@ mod tests {
         let info = memory_info(&cpu);
         assert_eq!(info.total_pages, ram / page);
         assert!(info.free_pages > 0 && info.free_pages <= info.total_pages);
-        assert_eq!(info.swap_file_pages, ram / page * 2);
-        assert!(info.max_pages_available > info.free_pages);
+        assert_eq!(info.swap_file_pages, ram / page);
+        assert_eq!(info.max_pages_available, ram / page * 2);
         assert_eq!(info.largest_free, info.max_pages_available * page);
-        assert_eq!(info.total_linear_pages, info.swap_file_pages + info.total_pages);
+        let file = (1 << 30) / page;
+        assert_eq!(info.total_linear_pages, file + info.total_pages);
+        assert_eq!(info.dpmi_fields()[8], file);
         assert_eq!(free_space(&cpu), info.total_pages * page);
         assert_eq!(global_compact(&mut cpu, &[0]), Some(global::MAX_ALLOC));
+
+        // With less RAM than GlobalAlloc's limit, GlobalCompact gives what
+        // GetFreeSpace does.
+        let mut small = Cpu::with_memory(std::path::PathBuf::from("."), 8);
+        crate::win32::memory::init_test_pool(&mut small.bus);
+        assert_eq!(free_space(&small), 8 << 20);
+        assert_eq!(global_compact(&mut small, &[0]), Some(8 << 20));
     }
 
     /// DirectedYield hands its turn to the task it names, before another

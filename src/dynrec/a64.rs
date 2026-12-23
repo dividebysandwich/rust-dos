@@ -851,11 +851,17 @@ enum Slow {
         lazy: bool,
         join: DynamicLabel,
     },
-    /// Link `slot`'s guard (at `g` in the block) didn't find its page in the
-    /// TLB: if the link is made, `jit_fetch` looks the page up and the
-    /// guard checks again from `back`, else the link's `stub`. X1 is the
-    /// block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, stub: DynamicLabel, slot: usize, g: u32 },
+    /// Link `slot`'s guard didn't find its page in the TLB: if the link is
+    /// made, `jit_fetch` looks the page up and the guard checks again from
+    /// `back`, or a return within the page the code runs in goes on from
+    /// `go`, else the link's `stub`. X1 is the block.
+    Fetch {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        go: DynamicLabel,
+        stub: DynamicLabel,
+        slot: usize,
+    },
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.
@@ -2127,7 +2133,7 @@ impl Gen<'_> {
                     }
                     dynasm!(self.ops ; .arch aarch64 ; b =>join);
                 }
-                Slow::Fetch { at, back, stub, slot, g } => {
+                Slow::Fetch { at, back, go, stub, slot } => {
                     let off = slot as u32 * 8;
                     dynasm!(self.ops
                         ; .arch aarch64
@@ -2136,10 +2142,8 @@ impl Gen<'_> {
                         ; ldr x2, [x1, DATA_STUBS as u32 + off]
                         ; cmp x0, x2
                         ; b.eq =>stub
-                        ; ldr w3, [x1, g + GUARD_EIP as u32]
-                        ; and w2, w3, 0xFFF
-                        ; ldr w4, [x1, g + GUARD_PAGE as u32]
-                        ; orr w2, w2, w4, lsl 12
+                        ; mov x2, x1
+                        ; movz w3, slot as u32
                         ; mov x0, x19
                         ; mov x1, x20
                         ; ldr x16, [x20, CTX_FETCH as u32]
@@ -2148,8 +2152,10 @@ impl Gen<'_> {
                     self.data_x1();
                     dynasm!(self.ops
                         ; .arch aarch64
-                        ; cbz w0, =>stub
-                        ; b =>back
+                        ; cmp w0, FETCH_CHECK
+                        ; b.eq =>back
+                        ; b.hi =>go
+                        ; b =>stub
                     );
                 }
                 Slow::Dev { at, back, slow, t, addr, size } => {
@@ -4660,6 +4666,7 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_cs] ; cmp w2, w3 ; b.ne =>stub);
         self.field(Access::Ldr32, 2, layout::A20_MASK);
         dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_a20] ; cmp w2, w3 ; b.ne =>stub);
+        let go = self.ops.new_dynamic_label();
         self.field(Access::Ldr32, 2, layout::CR0);
         dynasm!(self.ops
             ; .arch aarch64
@@ -4667,10 +4674,10 @@ impl Gen<'_> {
             ; ldr w3, [x1, g_paging]
             ; cmp w2, w3
             ; b.ne =>stub
-            ; cbz w2, >go
+            ; cbz w2, =>go
         );
         let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-        self.slow.push(Slow::Fetch { at: fetch, back, stub, slot, g });
+        self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
         dynasm!(self.ops
             ; .arch aarch64
             ; =>back
@@ -4700,7 +4707,7 @@ impl Gen<'_> {
             ; ldr w3, [x1, g_phys]
             ; cmp w5, w3
             ; b.ne =>stub
-            ; go:
+            ; =>go
         );
         self.link_jump(slot);
     }

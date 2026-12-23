@@ -28,6 +28,10 @@ fn drive_info(spec: &MountSpec) -> DriveInfo {
 
 /// Records what the window asks for.
 struct FakeHost {
+    /// The Glide overlays chosen (`glide_answer`).
+    glide_files: Vec<crate::voodoo::overlay::GlideFile>,
+    /// Whether a game's profile keeps the choice.
+    keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
     applied: Vec<Settings>,
     /// How many times the machine was reset.
@@ -122,6 +126,8 @@ impl FakeHost {
         z.kind = DriveKind::Virtual;
         z.mount = None;
         Self {
+            glide_files: Vec::new(),
+            keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
             resets: 0,
@@ -180,6 +186,11 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
+    fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
+        self.glide_files.push(file);
+        Ok(self.keeps_glide_file)
+    }
+
     fn installed_programs(&self) -> Vec<crate::win32::installed::InstalledGroup> {
         self.installed.clone()
     }
@@ -3547,6 +3558,94 @@ fn the_sound_canvas_download_asks_first() {
     // The window is still open.
     assert!(ui.open);
     let _ = std::fs::remove_dir_all(&empty);
+}
+
+#[test]
+fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
+    use crate::voodoo::overlay::{GlideFile, Question};
+    let mut host = FakeHost::new();
+    let asked = |host: &FakeHost, there| {
+        let mut ui = opened(host);
+        ui.settings.pause_in_settings = crate::config::PauseInSettings::Never;
+        ui.show_glide_question(&Question::sample(there));
+        ui
+    };
+    let mut ui = asked(&host, true);
+    assert!(ui.pauses_machine());
+    // Nothing but a choice closes it.
+    keys(&mut ui, &mut host, &[UiKey::Esc, UiKey::Tab, UiKey::Help]);
+    assert!(ui.is_open() && ui.asks_glide_file() && host.glide_files.is_empty());
+    // A click on the second choice, at any size of picture.
+    for (width, height) in [(320, 200), (640, 480), (1024, 768)] {
+        let mut ui = asked(&host, true);
+        ui.draw(&mut Frame::new(width, height));
+        let (row, col) = ui
+            .hits
+            .iter()
+            .find(|hit| matches!(hit.target, Target::Row(1)))
+            .map(|hit| (hit.row, hit.col))
+            .unwrap();
+        let layout = ui.layout.unwrap();
+        let (x, y) = (layout.x + col * 8 + 4, layout.y + row * layout.cell_h + 4);
+        ui.click(x as i32, y as i32, &mut host);
+        assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+        assert!(!ui.is_open());
+    }
+    // The first choice is the card's file.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    assert!(!ui.is_open() && ui.take_notice().is_none());
+    // Kept in the game's profile: where to change it.
+    host.keeps_glide_file = true;
+    let mut ui = asked(&host, true);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    let label = super::item::Item::VoodooGlideFile.label();
+    assert!(ui.take_notice().unwrap().contains(label.trim()));
+    // Not downloaded yet: the question first, whose Esc goes back.
+    let mut ui = asked(&host, false);
+    keys(&mut ui, &mut host, &[UiKey::Enter, UiKey::Esc]);
+    assert!(host.glide_files.is_empty() && ui.glide_download.is_none());
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+}
+
+#[test]
+fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
+    use crate::voodoo::overlay::{GlideFile, Question};
+    let mut host = FakeHost::new();
+    // A download under way, for the box's first choice.
+    let mut downloading = |host: &mut FakeHost| {
+        let mut ui = opened(host);
+        ui.show_glide_question(&Question::sample(false));
+        let (done, result) = std::sync::mpsc::channel();
+        ui.glide_download = Some(result);
+        ui.key(UiKey::Enter, host);
+        (ui, done)
+    };
+    // The program gets the file once it is there.
+    let (mut ui, done) = downloading(&mut host);
+    ui.poll_glide_download(&mut host);
+    assert!(ui.asks_glide_file() && host.glide_files.is_empty());
+    done.send(Ok("GLIDE2X-VOODOO2.OVL".into())).unwrap();
+    ui.poll_glide_download(&mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    assert!(!ui.is_open());
+    // Esc goes back to the choice, which then has the file.
+    let (mut ui, done) = downloading(&mut host);
+    ui.key(UiKey::Esc, &mut host);
+    done.send(Ok("GLIDE2X-VOODOO2.OVL".into())).unwrap();
+    ui.poll_glide_download(&mut host);
+    assert!(ui.asks_glide_file() && host.glide_files.is_empty());
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    // One that fails: the choice again, and the game's own still there.
+    let (mut ui, done) = downloading(&mut host);
+    done.send(Err("no connection".to_string())).unwrap();
+    ui.poll_glide_download(&mut host);
+    assert!(ui.asks_glide_file() && host.glide_files.is_empty());
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
 }
 
 #[test]

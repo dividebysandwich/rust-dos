@@ -98,6 +98,7 @@ fn run(cpu: &mut Cpu) -> u8 {
     for _ in 0..50_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return cpu.errorlevel;
         }
     }
@@ -421,7 +422,7 @@ fn a_filter_graph_plays_a_movie_to_its_end() {
         method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
         let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
         method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
-        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         // EC_COMPLETE, within the five seconds.
         let args = [Imm(5000), Ptr(VALUE)];
         method(
@@ -473,7 +474,7 @@ fn a_running_graph_sets_its_event_at_the_end() {
         method(a, l, fail, 6, (EVENT, EVENT_GET_EVENT_HANDLE), &args, S_OK)?;
         push(a, l, &[Imm(100)])?;
         a.call(l.import(SLEEP))?;
-        method(a, l, fail, 7, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 7, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         // WAIT_OBJECT_0 within the five seconds: the clip is 480 ms.
         call(a, l, fail, 8, WAIT, &[Val(HANDLE), Imm(5000)], 0)?;
         let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
@@ -511,12 +512,126 @@ fn a_program_can_end_while_its_graph_plays() {
         method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
         push(a, l, &[Imm(100)])?;
         a.call(l.import(SLEEP))?;
-        method(a, l, fail, 5, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 5, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         push(a, l, &[Imm(100)])?;
         a.call(l.import(SLEEP))?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("graph-exit", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// What IMediaControl answers, as on Windows 98 SE
+/// (fixtures/probe-dshow-run): a graph without filters neither runs nor
+/// pauses, and a stopped one with a movie answers S_FALSE, as its renderers
+/// aren't ready yet. Flying Heroes gives its movies up when Run answers
+/// S_OK. GetState with a timeout waits for the renderers of a pause.
+#[test]
+fn a_stopped_graph_answers_that_it_gets_ready() {
+    const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        // Another graph, with the movie if `file`.
+        let graph = |a: &mut CodeAssembler, step: u32, file: bool| {
+            let args = [
+                Ptr(G_CLSID_GRAPH),
+                Imm(0),
+                Imm(1),
+                Ptr(G_IID_GRAPH),
+                Ptr(GRAPH),
+            ];
+            call(a, l, fail, step, CO_CREATE, &args, S_OK)?;
+            let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+            method(a, l, fail, step, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+            if file {
+                let args = [Ptr(FILE), Imm(0)];
+                method(a, l, fail, step, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+            }
+            Ok::<_, IcedError>(())
+        };
+        let control = |a: &mut CodeAssembler, step: u32, call: i32, answer: u32| {
+            method(a, l, fail, step, (CONTROL, call), &[], answer)
+        };
+        // GetState with the timeout `wait`: its answer and the state.
+        let state = |a: &mut CodeAssembler, step: u32, wait: u32, answer: u32, state: u32| {
+            let args = [Imm(wait), Ptr(VALUE)];
+            let get_state = (CONTROL, CONTROL_GET_STATE);
+            method(a, l, fail, step, get_state, &args, answer)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 1, state)
+        };
+        let sleep = |a: &mut CodeAssembler, ms: u32| {
+            push(a, l, &[Imm(ms)])?;
+            a.call(l.import(SLEEP))
+        };
+        // Nothing in the graph.
+        graph(a, 2, false)?;
+        control(a, 10, CONTROL_RUN, E_NOINTERFACE)?;
+        control(a, 11, CONTROL_PAUSE, E_NOINTERFACE)?;
+        state(a, 12, 0, S_OK, 0)?;
+        control(a, 14, CONTROL_STOP_WHEN_READY, E_NOINTERFACE)?;
+        // Paused from its stop, and run once the pause is over.
+        graph(a, 19, true)?;
+        control(a, 20, CONTROL_PAUSE, S_FALSE)?;
+        state(a, 21, 0, VFW_S_STATE_INTERMEDIATE, 1)?;
+        state(a, 23, 2000, S_OK, 1)?;
+        control(a, 25, CONTROL_RUN, S_OK)?;
+        state(a, 26, 0, S_OK, 2)?;
+        control(a, 28, CONTROL_STOP, S_OK)?;
+        state(a, 29, 0, S_OK, 0)?;
+        // Run again, a film without sound is ready at once.
+        control(a, 31, CONTROL_RUN, S_FALSE)?;
+        state(a, 32, 0, S_OK, 2)?;
+        control(a, 34, CONTROL_RUN, S_OK)?;
+        // Run from its stop, which GetState calls intermediate for longer.
+        graph(a, 39, true)?;
+        control(a, 40, CONTROL_RUN, S_FALSE)?;
+        state(a, 41, 0, VFW_S_STATE_INTERMEDIATE, 2)?;
+        sleep(a, 10)?;
+        state(a, 43, 0, VFW_S_STATE_INTERMEDIATE, 2)?;
+        sleep(a, 100)?;
+        state(a, 45, 0, S_OK, 2)?;
+        control(a, 47, CONTROL_PAUSE, S_OK)?;
+        state(a, 48, 0, S_OK, 1)?;
+        // A Pause before the first one is over doesn't start it again.
+        graph(a, 50, true)?;
+        control(a, 51, CONTROL_PAUSE, S_FALSE)?;
+        for (step, ms, answer) in [(52, 1, S_FALSE), (53, 9, S_OK)] {
+            sleep(a, ms)?;
+            control(a, step, CONTROL_PAUSE, answer)?;
+        }
+        // Another Run right away, and one after a GetState with a timeout,
+        // which waits for the renderers and still says intermediate.
+        graph(a, 54, true)?;
+        control(a, 55, CONTROL_RUN, S_FALSE)?;
+        control(a, 56, CONTROL_RUN, S_FALSE)?;
+        state(a, 57, u32::MAX, VFW_S_STATE_INTERMEDIATE, 2)?;
+        control(a, 59, CONTROL_RUN, S_OK)?;
+        state(a, 60, 0, S_OK, 2)?;
+        // A pause is over within the shortest timeout, and the graph then
+        // stops at once.
+        graph(a, 62, true)?;
+        control(a, 63, CONTROL_PAUSE, S_FALSE)?;
+        state(a, 64, 1, S_OK, 1)?;
+        control(a, 66, CONTROL_STOP_WHEN_READY, S_OK)?;
+        state(a, 67, 0, S_OK, 0)?;
+        // Stopped once it is ready, and stopped at once.
+        graph(a, 70, true)?;
+        control(a, 71, CONTROL_STOP_WHEN_READY, S_FALSE)?;
+        state(a, 72, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
+        state(a, 74, 2000, VFW_S_STATE_INTERMEDIATE, 0)?;
+        control(a, 76, CONTROL_STOP, S_OK)?;
+        state(a, 77, 0, S_OK, 0)?;
+        // The same for a graph whose pause isn't over.
+        graph(a, 80, true)?;
+        control(a, 81, CONTROL_PAUSE, S_FALSE)?;
+        control(a, 82, CONTROL_STOP_WHEN_READY, S_FALSE)?;
+        state(a, 83, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-answers", exe, &[("CLIP.AVI", clip())]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
@@ -1068,6 +1183,7 @@ const VFW_E_TYPE_NOT_ACCEPTED: u32 = 0x8004_022A;
 const EVENT_EX_IID: [u8; 16] = quartz(0x56A8_68C0);
 const GRAPH_ADD_FILTER: i32 = 12;
 const CONTROL_STOP: i32 = 36;
+const CONTROL_STOP_WHEN_READY: i32 = 60;
 
 fn renderer_data() -> Vec<u8> {
     let mut d = vec![0u8; R_SIZE];
@@ -1250,7 +1366,10 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
                 a.xor(eax, eax)?;
                 a.ret_1(12)?;
             } else {
-                a.xor(eax, eax)?;
+                // The renderer with its own allocator has no picture to
+                // show yet as it pauses.
+                let waits = given && k == 1;
+                a.mov(eax, if waits { S_FALSE } else { S_OK })?;
                 a.ret_1(4)?;
             }
         }
@@ -1700,7 +1819,9 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
         check(a, l, fail, 17, R_FORMAT + 88, 0xF800)?;
         a.movzx(eax, word_ptr(l.at(R_FORMAT + 62)))?;
         expect(a, fail, 18, 16)?;
-        method(a, l, fail, 19, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        // The movie has no sound: the graph's answer is the renderer's.
+        let answer = if given { S_FALSE } else { S_OK };
+        method(a, l, fail, 19, (CONTROL, CONTROL_RUN), &[], answer)?;
         let args = [Imm(5000), Ptr(R_CODE)];
         method(
             a,
@@ -2179,7 +2300,8 @@ fn transform_and_renderer(direct: bool) {
         check(a, l, fail, 30, T_OUT + PIN_CONNECTS, 2)?;
         check(a, l, fail, 31, T_OUT + PIN_PEER, at(T_RENDERER_IN))?;
         check(a, l, fail, 32, T_RENDERER_IN + PIN_DISCONNECTS, 1)?;
-        // The renderer pauses first.
+        // The renderer pauses first. Both filters answer S_OK, and so
+        // does the graph.
         method(a, l, fail, 11, (CONTROL, CONTROL_PAUSE), &[], S_OK)?;
         check(a, l, fail, 12, T_RENDERER + FILTER_PAUSED, 1)?;
         check(a, l, fail, 13, T_TRANSFORM + FILTER_PAUSED, 2)?;
@@ -2603,7 +2725,7 @@ fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
         // Closed while the graph runs: a wait ends with that.
         let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
         method(a, l, fail, 31, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
-        method(a, l, fail, 32, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 32, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
         call(a, l, fail, 33, SEND_MESSAGE, &args, 0)?;
         let wait = (EVENT, EVENT_WAIT_FOR_COMPLETION);
