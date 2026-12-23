@@ -381,8 +381,9 @@ fn printer_status(cpu: &mut Cpu) -> u32 {
 /// be null. TRUE sets the last error to 0. Levels 3 and 4 fail with
 /// ERROR_NOT_SUPPORTED and leave `needed` alone. Windows 98 SE has no
 /// other level either, but answers TRUE with 0 bytes needed when there is
-/// no buffer, and faults when there is one; here that gives TRUE too, and
-/// the buffer is left alone.
+/// no buffer, and faults when there is one; here that gives TRUE and 0
+/// bytes needed too, and the buffer is left alone. It also faults at level
+/// 2 for a null buffer with a size, which is one too small here.
 fn get_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[printer, level, buffer, size, needed] = args else {
         unreachable!()
@@ -434,13 +435,15 @@ fn set_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     match level {
         0 => {
+            let old = printer_status(cpu);
             let status = match command {
                 0 => return fail(cpu, ERROR_INVALID_PRINTER_COMMAND),
-                1 => PRINTER_STATUS_PAUSED,
-                2 => 0,
-                3 => printer_status(cpu),
-                // The status itself is in `info`'s place.
-                4 => info,
+                1 => old | PRINTER_STATUS_PAUSED,
+                2 => old & !PRINTER_STATUS_PAUSED,
+                3 => old,
+                // The status itself is in `info`'s place. A paused printer
+                // stays paused.
+                4 => info | old & PRINTER_STATUS_PAUSED,
                 _ => return fail(cpu, ERROR_INVALID_PARAMETER),
             };
             set(cpu, STATUS, REG_DWORD, status.to_le_bytes().to_vec());
@@ -752,14 +755,20 @@ mod tests {
 
         // A DEVMODEA that says nothing of the orientation leaves it, and so
         // does one too short to be one. The printer still can't print
-        // copies, and says so (DC_FIELDS).
+        // copies, and says so (DC_FIELDS), but keeps the number. The
+        // printer's own orientation counts without its bit in dmFields.
         let fields = print::driver_fields(&cpu);
         cpu.bus.guest_write_32(mode + 40, 0x100);
+        cpu.bus.guest_write_16(mode + 54, 3);
+        assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
+        assert_eq!(page(&mut cpu), (h, w), "landscape without its field");
+        cpu.bus.guest_write_16(mode + ORIENTATION, 1);
         let both = DM_OUT_BUFFER | DM_IN_BUFFER;
         let args = [0, PRINTER_HANDLE, 0, out, mode, both];
         assert_eq!(document_properties_a(&mut cpu, &args), Some(IDOK));
         assert_eq!(cpu.bus.guest_read_16(out + ORIENTATION), 2);
         assert!(print::landscape(&mut cpu, mode));
+        cpu.bus.guest_write_16(mode + ORIENTATION, 2);
         cpu.bus.guest_write_32(mode + 40, 0x101);
         assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
         let name = 0x7000;
@@ -767,7 +776,8 @@ mod tests {
             .guest_write_bytes(name, format!("{DEVICE}\0").as_bytes());
         let ask = [name, 0, 1, 0, 0];
         assert_eq!(device_capabilities_a(&mut cpu, &ask), Some(fields));
-        assert_eq!(devmode(&mut cpu, None)[41] & 1, 0, "DM_COPIES");
+        let kept_mode = devmode(&mut cpu, None);
+        assert_eq!((kept_mode[41] & 1, kept_mode[54]), (0, 3), "copies");
         cpu.bus.guest_write_16(mode + 36, 0);
         assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
         assert_eq!(page(&mut cpu), (h, w), "still landscape");
@@ -825,6 +835,10 @@ mod tests {
         assert_eq!(set(&mut cpu, h, 0, 0, 5), (0, ERROR_INVALID_PARAMETER));
         assert_eq!(set(&mut cpu, h, 0, 0, 1), (1, 0), "pause");
         assert_eq!(printer_status(&mut cpu), PRINTER_STATUS_PAUSED);
+        assert_eq!(set(&mut cpu, h, 0, 0x2_0000, 4), (1, 0), "toner low");
+        assert_eq!(set(&mut cpu, h, 0, 0, 3), (1, 0), "purge");
+        assert_eq!(printer_status(&mut cpu), 0x2_0001);
+        assert_eq!(set(&mut cpu, h, 0, 0, 4), (1, 0), "no status");
         assert_eq!(set(&mut cpu, h, 0, 0, 2), (1, 0), "resume");
         assert_eq!(printer_status(&mut cpu), 0);
     }

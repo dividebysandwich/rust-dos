@@ -25,8 +25,8 @@ driver's files that `fixtures/probe-set-printer` names in
 - The sizes of papers are in tenths of a millimetre, the width first.
   `DC_MINEXTENT` and `DC_MAXEXTENT` have the width in the low word.
 - 0, 14 (`DC_FILEDEPENDENCIES`), 21, 22 and 25 to 30 give -1.
-- The DEVMODE changes only `DC_TRUETYPE`, from 3 to 2, once it asks for
-  landscape and 150 dots an inch.
+- A DEVMODE that asks for landscape, 150 dots an inch and 3 copies changes
+  only `DC_TRUETYPE`, from 3 to 2, of the capabilities 1 to 18.
 - The port isn't looked at. Another printer's name, the driver's name, an
   empty one and a null pointer give -1. The last error is never set.
 

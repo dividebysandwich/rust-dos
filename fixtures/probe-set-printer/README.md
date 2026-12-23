@@ -24,15 +24,25 @@ printer", and logs:
   and after some the values of the printer's registry key;
 - `SetPrinterA` at the other levels, and the commands of level 0.
 
+With `-DMORE` it logs instead:
+
+- what a DC, ResetDC, `DocumentPropertiesA` with an input and the Print
+  dialog do with a DEVMODE whose `dmFields` name the orientation or don't,
+  while the printer's own is landscape or portrait;
+- `SetPrinterA` with an orientation without its field, with copies, with a
+  `dmSize` of 0, 40, 46, 66 and 148, and with a null comment and location
+  after others;
+- the status after each command, while the printer is paused.
+
 Build it with MinGW-w64 (`i686-w64-mingw32-gcc -O1 -mwindows -o
-setprn.exe setprn.c -lwinspool`) and run it with `tools/guest_probe.py`
+setprn.exe setprn.c -lwinspool -lcomdlg32`) and run it with `tools/guest_probe.py`
 (`docs/guest-probes.md`) as `C:\PRB\SETPRN.EXE`. Put `HPPCL.DRV`,
 `UNIDRV.DLL`, `UNIDRV.HLP`, `ICONLIB.DLL`, `FINSTALL.DLL` and
 `FINSTALL.HLP` in `C:\WINDOWS\SYSTEM` first. They are in the cabinets of
 the Windows 98 SE CD and aren't part of this folder.
 
-`results-win98se-86box.txt` is its log on an English Windows 98 SE in
-86Box 6.0:
+`results-win98se-86box.txt` and `results-more-win98se-86box.txt` are its
+logs on an English Windows 98 SE in 86Box 6.0:
 
 - Windows 98 SE has PRINTER_INFO_1, 2 and 5. Strings that are empty are
   null pointers. PRINTER_INFO_1's description is the printer's name, its
@@ -52,17 +62,27 @@ the Windows 98 SE CD and aren't part of this folder.
   null PRINTER_INFO_2 or an unknown command, and with 1803 for command 0
   at level 0. Pausing shows as status 1.
 
+- All four calls take the printer's own orientation when the DEVMODE's
+  `dmFields` don't name one. The printer's own counts without its field.
+- The driver leaves `DM_COPIES` out of `dmFields` and keeps `dmCopies`.
+- A DEVMODE with a `dmSize` of up to 66 changes nothing in a new DC. One of
+  148 does.
+- A null comment or location clears the one that was there.
+- A paused printer stays paused after a purge and after a status is set,
+  which goes on top. The status is the registry key's `Status`.
+
 What the built-in one does differently:
 
 - Where Windows 98 SE faults in `GetPrinterA`, it answers TRUE and leaves
-  the buffer alone.
+  the buffer alone, or fails with 122 for a null buffer with a size.
+- `GetPrinterA` never gives a DEVMODE that was too short back.
 - The strings and the DEVMODE follow the structure in the buffer. Windows
   98 SE puts them at the buffer's end.
 - Its printer prints on the paper and at the resolution that
   `[printer]` names, so a DEVMODE's paper and dots an inch aren't kept,
   while a quality such as DMRES_LOW is kept and changes nothing.
-- Its DEVMODE has no part of the driver's own, and never the copies, the
-  duplex or the collation that a program sets: the printer prints one copy.
+- Its DEVMODE has no part of the driver's own, and its `dmFields` name
+  neither copies nor duplex nor collation: the printer prints one copy.
 - `SetPrinterA` looks at the DEVMODE, the comment and the location alone.
   The other members of PRINTER_INFO_2 and 5, such as the priority, the
   attributes and the share name, stay as they were.

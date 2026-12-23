@@ -17,13 +17,18 @@ url.c`) and run it with `tools/guest_probe.py` (`docs/guest-probes.md`),
 as `C:\PRB\URL.EXE`.
 
 `results-win98se-86box.txt` is its log on an English Windows 98 SE in
-86Box 6.0, whose URLMON.DLL is 5.0.2614.3500:
+86Box 6.0. Its URLMON.DLL is 5.0.2614.3500 (`fixtures/probe-ie-version`),
+and the file's import table names OLE32, SHLWAPI, USER32, GDI32, ADVAPI32,
+KERNEL32 and VERSION, in this order (read with pefile; it loads four more
+DLLs late):
 
 - `DllCanUnloadNow` gives `S_OK` in a process that made none of the DLL's
   objects, and leaves the last error alone.
 - `DllRegisterServer` gives `S_OK`. The keys are there before the first
-  call, and it makes them again after `DllUnregisterServer`. The first
-  call leaves last error 0, the one after `DllUnregisterServer` 4242.
+  call. `DllUnregisterServer` removes the class and the `file` handler's
+  key and leaves the `http` one, and the next `DllRegisterServer` makes
+  the two again. The first call leaves last error 0, the one after
+  `DllUnregisterServer` 4242.
 
 The built-in one gives the same results and leaves the last error alone.
 It writes no keys: the built-in Windows has none of the DLL's protocol

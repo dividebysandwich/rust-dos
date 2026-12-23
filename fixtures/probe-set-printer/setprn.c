@@ -4,6 +4,7 @@
  * C:\PRB\SETPRN.EXE writes C:\PRB\SETPRN.TXT. The files of Windows' HP LaserJet
  * Series II driver have to be in the system folder (README.md). */
 #include <windows.h>
+#include <commdlg.h>
 #include <winspool.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -242,6 +243,143 @@ static void set(const char *what, HANDLE h, DWORD level, void *info, DWORD comma
     state("after", name);
 }
 
+#ifdef MORE
+static void size(const char *what, HDC dc)
+{
+    put("    %s: %d by %d", what, GetDeviceCaps(dc, HORZRES), GetDeviceCaps(dc, VERTRES));
+}
+
+/* Presses OK in the Print dialog. */
+static void CALLBACK ok(HWND w, UINT m, UINT_PTR id, DWORD t)
+{
+    HWND dialog = GetActiveWindow();
+    (void)w, (void)m, (void)t;
+    if (dialog) {
+        KillTimer(0, id);
+        PostMessageA(dialog, WM_COMMAND, IDOK, 0);
+    }
+}
+
+/* What the calls that take a DEVMODE do with one whose dmFields lacks the
+ * orientation, while the printer's own is landscape or portrait. */
+static void unnamed(HANDLE h, char *name, int printers)
+{
+    static BYTE in[4096];
+    DEVMODEA *d = (void *)in;
+    PRINTER_INFO_2A *p = (void *)big;
+    int o, set_too;
+    get2(h, big);
+    p->pDevMode->dmFields |= DM_ORIENTATION;
+    p->pDevMode->dmOrientation = printers;
+    put("the printer is %s: %d", printers == 2 ? "landscape" : "portrait", put_info(h, 2, big, 0));
+    for (set_too = 0; set_too < 2; set_too++)
+        for (o = 1; o <= 2; o++) {
+            PRINTDLGA pd;
+            HDC dc;
+            LONG r;
+            DocumentPropertiesA(0, h, name, d, 0, DM_OUT_BUFFER);
+            d->dmOrientation = o;
+            if (!set_too)
+                d->dmFields &= ~DM_ORIENTATION;
+            put("  a DEVMODE with orientation %d, fields %08lX", o, d->dmFields);
+            dc = CreateDCA(0, name, 0, d);
+            size("CreateDC", dc);
+            DeleteDC(dc);
+            dc = CreateDCA(0, name, 0, 0);
+            ResetDCA(dc, d);
+            size("ResetDC", dc);
+            DeleteDC(dc);
+            memset(other, 0, sizeof other);
+            r = DocumentPropertiesA(0, h, name, (DEVMODEA *)other, d, DM_IN_BUFFER | DM_OUT_BUFFER);
+            put("    DocumentProperties: %ld", r);
+            devmode("   ", 0, (DEVMODEA *)other);
+            memset(&pd, 0, sizeof pd);
+            pd.lStructSize = sizeof pd;
+            pd.Flags = PD_RETURNDC;
+            pd.hDevMode = GlobalAlloc(GHND, d->dmSize + d->dmDriverExtra);
+            memcpy(GlobalLock(pd.hDevMode), d, d->dmSize + d->dmDriverExtra);
+            GlobalUnlock(pd.hDevMode);
+            SetTimer(0, 0, 500, ok);
+            r = PrintDlgA(&pd);
+            put("    PrintDlg: %ld error %lX", r, CommDlgExtendedError());
+            if (r) {
+                size("its DC", pd.hDC);
+                devmode("   ", 0, GlobalLock(pd.hDevMode));
+                DeleteDC(pd.hDC);
+            }
+        }
+}
+
+/* The comment and the location after a null one, and the status. */
+static void rest(HANDLE h, char *name)
+{
+    static const WORD sizes[] = {0, 40, 46, 66, 148};
+    PRINTER_INFO_2A *p = (void *)big;
+    BOOL r;
+    DWORD e, i;
+    get2(h, big);
+    p->pDevMode->dmFields &= ~DM_ORIENTATION;
+    p->pDevMode->dmOrientation = 2;
+    set("level 2, landscape without its field", h, 2, big, 0, name);
+    get2(h, big);
+    p->pDevMode->dmFields |= DM_ORIENTATION | DM_COPIES;
+    p->pDevMode->dmOrientation = 1;
+    p->pDevMode->dmCopies = 3;
+    set("level 2, portrait and 3 copies", h, 2, big, 0, name);
+    get2(h, big);
+    put("  copies %d fields %08lX", p->pDevMode->dmCopies, p->pDevMode->dmFields);
+    for (i = 0; i < 5; i++) {
+        get2(h, big);
+        p->pDevMode->dmFields = DM_ORIENTATION;
+        p->pDevMode->dmOrientation = 2;
+        p->pDevMode->dmSize = sizes[i];
+        p->pDevMode->dmDriverExtra = 0;
+        put("dmSize %d, landscape", sizes[i]);
+        set("level 2", h, 2, big, 0, name);
+        get2(h, big);
+        if (p->pDevMode) {
+            p->pDevMode->dmFields |= DM_ORIENTATION;
+            p->pDevMode->dmOrientation = 1;
+            put("  portrait again %d", put_info(h, 2, big, 0));
+        }
+    }
+    get2(h, big);
+    p->pComment = "A comment";
+    p->pLocation = "A place";
+    put_info(h, 2, big, 0);
+    get2(h, big);
+    put("comment %s location %s", text(big, p->pComment), text(big, p->pLocation));
+    p->pComment = p->pLocation = 0;
+    r = put_info(h, 2, big, 0);
+    get2(h, big);
+    put("set to null %d: comment %s location %s", r, text(big, p->pComment),
+        text(big, p->pLocation));
+    r = put_info(h, 5, 0, 0);
+    e = GetLastError();
+    put("SetPrinter level 5, null: %d error %lu", r, e);
+    msgs[0] = 0;
+    put("pause %d", put_info(h, 0, 0, PRINTER_CONTROL_PAUSE));
+    pump();
+    put("  messages%s", msgs[0] ? msgs : " none");
+    get2(h, big);
+    put("  status %08lX", p->Status);
+    key(name);
+    put("purge %d", put_info(h, 0, 0, PRINTER_CONTROL_PURGE));
+    get2(h, big);
+    put("  status %08lX", p->Status);
+    for (i = 0; i < 3; i++) {
+        static const DWORD status[] = {PRINTER_STATUS_TONER_LOW, 0x12345678, 0};
+        r = put_info(h, 0, (void *)status[i], PRINTER_CONTROL_SET_STATUS);
+        e = GetLastError();
+        get2(h, big);
+        put("set status %08lX: %d error %lu, status %08lX", status[i], r, e, p->Status);
+    }
+    put("resume %d", put_info(h, 0, 0, PRINTER_CONTROL_RESUME));
+    get2(h, big);
+    put("  status %08lX", p->Status);
+}
+#endif
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     static char *name = "Probe printer";
@@ -289,6 +427,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     state("at first", name);
     short_infos(h);
     key(name);
+#ifdef MORE
+    unnamed(h, name, 2);
+    unnamed(h, name, 1);
+    rest(h, name);
+    put("done");
+    return 0;
+#endif
 
     /* Sizes and errors. */
     for (level = 0; level <= 9; level++) {

@@ -178,9 +178,10 @@ pub fn registry_key() -> String {
 /// The printer's DEVMODEA there, as Windows 98 names it.
 pub const DEFAULT_DEVMODE: &str = "Default DevMode";
 
-/// The least dmSize of a DEVMODEA that SetPrinter takes: up to its
-/// dmYResolution.
-pub const DEVMODE_LEAST: usize = 66;
+/// The least dmSize of a DEVMODEA that changes the printer's: Windows
+/// 3.1's structure. Windows 98 SE makes nothing of one of 66 bytes and
+/// takes one of 148. The sizes between them weren't probed.
+pub const DEVMODE_LEAST: usize = 68;
 
 /// The dots an inch the printer's pages have now.
 pub fn dpi(cpu: &Cpu) -> u32 {
@@ -190,9 +191,11 @@ pub fn dpi(cpu: &Cpu) -> u32 {
 /// The printer's DEVMODEA, as PrintDlg, GetPrinter and EnumPrinters give
 /// it, turned to landscape or portrait if `landscape` says which. It is
 /// the one SetPrinter set last, if any, but on the paper and at the
-/// resolution that `[printer]` has now, and without the copies and the
-/// duplex that the printer can't do. A quality of the program's, such as
-/// DMRES_LOW, stays in it and changes nothing.
+/// resolution that `[printer]` has now. Its dmFields never name the copies
+/// and the duplex, which the printer can't do: Windows 98 SE's driver
+/// leaves DM_COPIES out so too, and keeps dmCopies as the program set it. A
+/// quality of the program's, such as DMRES_LOW, stays in it and changes
+/// nothing.
 pub fn devmode(cpu: &mut Cpu, landscape: Option<bool>) -> Vec<u8> {
     let mut m = settings_devmode(cpu);
     let kept = registry::value_data(
@@ -241,12 +244,13 @@ pub fn devmode(cpu: &mut Cpu, landscape: Option<bool>) -> Vec<u8> {
     m
 }
 
-/// Whether the printer's own DEVMODEA asks for landscape.
+/// Whether the printer's own DEVMODEA asks for landscape, even if its
+/// dmFields don't name the orientation, as on Windows 98 SE
+/// (fixtures/probe-set-printer).
 fn default_landscape(cpu: &mut Cpu) -> bool {
     let m = devmode(cpu, None);
     let at = DM_ORIENTATION_AT as usize;
-    m[DM_FIELDS as usize] & DM_ORIENTATION as u8 != 0
-        && m[at..at + 2] == DMORIENT_LANDSCAPE.to_le_bytes()
+    m[at..at + 2] == DMORIENT_LANDSCAPE.to_le_bytes()
 }
 
 /// The dmFields of what the printer can do (DC_FIELDS), whatever SetPrinter

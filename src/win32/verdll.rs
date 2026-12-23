@@ -589,7 +589,7 @@ fn builtin_node(
         "WINTRUST" => [5, 131, 1877, 3],
         "IPHLPAPI" => [5, 0, 1717, 2],
         // Windows 98 SE's, from Internet Explorer 5.
-        "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" => [5, 0, 2614, 3500],
+        "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" | "URLMON" => [5, 0, 2614, 3500],
         // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).
         "IEXPLORE" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
