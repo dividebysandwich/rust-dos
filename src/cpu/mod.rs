@@ -2720,8 +2720,9 @@ impl Cpu {
     /// at the segment `top`, and return its address. A child gets its
     /// parent's in the bytes that DOS has no use for. Up to 7Bh they are 0
     /// in a program from the prompt (fixtures/probe-dos-load-memory). 7Ch
-    /// to 7Fh, behind the second FCB, are COMMAND.COM's then. rust-dos has
-    /// none, and leaves what was in memory there.
+    /// to 7Fh, behind the second FCB, are written then by DOS or by
+    /// COMMAND.COM, with what the probe can't tell. rust-dos leaves what
+    /// was in memory there.
     fn start_psp(&mut self, placement: Placement, psp: u16, top: u16) -> u32 {
         let at = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_fill(at, 0x7C, 0);

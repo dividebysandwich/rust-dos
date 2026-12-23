@@ -1,9 +1,10 @@
 ; OWN.COM and OWNX.EXE: after FILL.COM, what a program finds in its PSP
 ; and in the memory behind its image that it hasn't written. Appends to
 ; C:\PRB\OWN.TXT: the segments of its PSP and its parent's, the ranges of
-; the PSP's bytes that hold FILL's A5h, 5Ah and 3Ch, and 00h, how much of the 64 KB from the PSP on, behind the image,
-; holds A5h, 00h or something else, and the word at SS:SP. It says nothing
-; about the other bytes of the PSP.
+; the PSP's bytes that hold FILL's A5h, 5Ah and 3Ch, and 00h, how much of
+; the 64 KB from the PSP on, behind the image, holds A5h, 00h or something
+; else, and the word at SS:SP. It says nothing about the other bytes of
+; the PSP.
 
 start:  mov     bp, sp
         mov     bp, [bp]        ; the word at SS:SP

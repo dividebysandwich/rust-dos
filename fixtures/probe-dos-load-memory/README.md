@@ -13,7 +13,8 @@ and at 8000:0000, runs the three interrupts and leaves new marks. Its
 comment gives the letters that `P.BAT` passes. The log counts the
 paragraphs that changed, and says where, but not what they hold. BIG.EXE
 asks for more memory than there is, BAD.EXE's header is longer than its
-file, and DIV.COM writes a line to the log and divides by zero.
+file, and DIV.COM writes a line to the log and divides by zero. DIVP.COM
+starts DIV.COM as its child, and logs what AH=4Dh gives for it.
 
 ## Results
 
@@ -112,7 +113,7 @@ P=fixtures/probe-dos-load-memory
 python tools/guest_probe.py --kind dos --image <system>.img \
   --put $P/PRB.COM=C:\\PRB\\PRB.COM --put $P/PRBX.EXE=C:\\PRB\\PRBX.EXE \
   --put $P/BIG.EXE=C:\\PRB\\BIG.EXE --put $P/BAD.EXE=C:\\PRB\\BAD.EXE \
-  --put $P/DIV.COM=C:\\PRB\\DIV.COM \
+  --put $P/DIV.COM=C:\\PRB\\DIV.COM --put $P/DIVP.COM=C:\\PRB\\DIVP.COM \
   --put $P/P.BAT=C:\\PRB\\P.BAT --run 'CALL C:\PRB\P.BAT' \
   --log C:\\PRB\\PRB.TXT --done done --out results.txt
 ```
