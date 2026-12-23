@@ -262,6 +262,7 @@ fn process(
     let clip = op & (D3DVOP_CLIP | D3DVOP_TRANSFORM) == D3DVOP_CLIP | D3DVOP_TRANSFORM
         && d.caps & DONOTCLIP == 0
         && dl.rhw;
+    let copy = flags & D3DPV_DONOTCOPYDATA == 0;
     for (i, (p, v)) in processed.iter().zip(vertices).enumerate() {
         let base = d.memory + (index + i as u32) * dl.size;
         let screen = if op & D3DVOP_TRANSFORM == 0 {
