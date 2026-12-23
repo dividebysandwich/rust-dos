@@ -4,7 +4,8 @@
 //! What each call records and returns is Windows 98 SE's, from
 //! fixtures/probe-metafile-record. A metafile DC isn't a `Kind::Dc`, so a
 //! function without a record here fails on it as on a handle that is no
-//! DC, which is what 98 SE's does.
+//! DC. 98 SE's fail too, but leave no error. DrawTextA, DrawEdge and
+//! DrawIcon, which have records there, fail here (#5109).
 
 use super::{
     BS_HATCHED, ERROR_INVALID_PARAMETER, FALSE, TRUE, metafile, palette, print, set_error,
@@ -385,8 +386,10 @@ fn text_record(cpu: &mut Cpu, hdc: u32, x: u32, y: u32, text: &[u8]) {
 }
 
 /// ExtTextOut's record: `options` with ETO_OPAQUE or ETO_CLIPPED for a
-/// rectangle, and `dx` the advances at that address, if there are any.
-fn ext_text(cpu: &mut Cpu, args: &[u32], text: &[u8]) -> Option<u32> {
+/// rectangle, and `dx` the advances at that address, if there are any: one
+/// for each character, whose bytes `sizes` counts. A double-byte one's is
+/// the lead byte's, as `font::ext_text_out_w` draws it.
+fn ext_text(cpu: &mut Cpu, args: &[u32], text: &[u8], sizes: &[usize]) -> Option<u32> {
     const BOX: u32 = 0x6;
     let options = if args[4] == 0 {
         args[3] & !BOX
@@ -399,7 +402,11 @@ fn ext_text(cpu: &mut Cpu, args: &[u32], text: &[u8]) -> Option<u32> {
     }
     params.extend(packed(text));
     if args[7] != 0 && !text.is_empty() {
-        params.extend(read(cpu, args[7], text.len() as u32)?);
+        let advances = read(cpu, args[7], sizes.len() as u32)?;
+        for (advance, &size) in advances.into_iter().zip(sizes) {
+            params.push(advance);
+            params.extend(std::iter::repeat_n(0, size - 1));
+        }
     }
     emit(cpu, args[0], 0x0A32, &params);
     Some(TRUE)
@@ -408,19 +415,19 @@ fn ext_text(cpu: &mut Cpu, args: &[u32], text: &[u8]) -> Option<u32> {
 /// ExtTextOutA(hdc, x, y, options, rect, text, count, dx).
 fn ext_text_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let bytes = read_bytes(cpu, args[5], args[6] & 0xFFFF)?;
-    ext_text(cpu, args, &bytes)
+    ext_text(cpu, args, &bytes, &vec![1; bytes.len()])
 }
 
 /// ExtTextOutW, whose text the record has in the ANSI code page.
 fn ext_text_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let bytes = font::ansi_of_wide(cpu, args[0], args[5], args[6] & 0xFFFF)?;
-    ext_text(cpu, args, &bytes)
+    let (bytes, sizes) = font::sized_ansi_of_wide(cpu, args[0], args[5], args[6] & 0xFFFF)?;
+    ext_text(cpu, args, &bytes, &sizes)
 }
 
 /// TextOutW(hdc, x, y, text, count), which records an ExtTextOut.
 fn text_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let bytes = font::ansi_of_wide(cpu, args[0], args[3], args[4] & 0xFFFF)?;
-    ext_text(cpu, &[args[0], args[1], args[2], 0, 0, 0, 0, 0], &bytes)
+    ext_text(cpu, &[args[0], args[1], args[2], 0, 0, 0, 0, 0], &bytes, &[])
 }
 
 /// The record that makes the pen, brush, font or palette `handle`.

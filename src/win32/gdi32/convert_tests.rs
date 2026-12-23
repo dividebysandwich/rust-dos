@@ -104,6 +104,21 @@ fn a_picture_of_any_aspect_keeps_the_metafile_in_a_comment() {
     assert_eq!(rest, expected);
 }
 
+/// "PolyPolygon of closed polygons": the counts and points as they are.
+#[test]
+fn a_poly_polygon_isnt_closed_again() {
+    let mut m = Machine::new("convert-polypolygon");
+    let points = [2, 4, 3, 1, 2, 30, 4, 5, 60, 1, 2, 7, 8, 90, 91, 7, 8];
+    let emf = converted(&mut m, &metafile(&[(0x0538, &points)], 0), None);
+    let records = records(&emf);
+    let polygons = records.iter().find(|r| r.0 == 91).unwrap();
+    let points = [
+        0x2_0001, 0x4_001E, 0x3C_0005, 0x2_0001, 0x8_0007, 0x5B_005A, 0x8_0007,
+    ];
+    assert_eq!(polygons.1[4..8], [2, 7, 4, 3]);
+    assert_eq!(polygons.1[8..], points);
+}
+
 /// The bounds and the frame for the other mapping modes and extents of
 /// the METAFILEPICT.
 #[test]

@@ -212,9 +212,14 @@ fn playing_leaves_the_clip_region_as_it_was() {
     let region = m.call("CreateRectRgn", &[5, 6, 70, 80]);
     m.call("SelectClipRgn", &[hdc, region]);
     m.call("OffsetClipRgn", &[hdc, 1, 2]);
+    m.call("PatBlt", &[hdc, 0, 0, 90, 90, 0x42]);
     let metafile = m.call("CloseMetaFile", &[hdc]);
+    m.clear();
     m.call("IntersectClipRect", &[screen, 1, 1, 127, 99]);
     m.call("PlayMetaFile", &[screen, metafile]);
+    // Black in the metafile's region alone, which ends at 71, 82.
+    assert_eq!(m.call("GetPixel", &[screen, 70, 81]), 0);
+    assert_eq!(m.call("GetPixel", &[screen, 72, 81]), 0xFF_FFFF);
     let rect = m.words(0x7000, &[0; 4]);
     m.call("GetClipBox", &[screen, rect]);
     let now = [0, 4, 8, 12].map(|i| m.cpu.bus.guest_read_32(rect + i));
@@ -339,8 +344,8 @@ fn a_recorded_metafile_draws_what_was_recorded() {
     assert_eq!(shots[0], shots[1]);
 }
 
-/// Every drawing call draws the same through a metafile: PlayMetaFile
-/// plays each record that a metafile DC writes.
+/// Drawing calls draw the same through a metafile. 98 SE's own drawing of
+/// the records is in the probe's log ("each call played").
 #[test]
 fn each_drawing_call_plays_back_as_it_draws() {
     type Draw = fn(&mut Machine, u32);
@@ -451,6 +456,39 @@ fn each_drawing_call_plays_back_as_it_draws() {
         });
         assert!(shots[0].iter().any(|&b| b != 0xFF), "{name} drew nothing");
         assert!(shots[0] == shots[1], "{name} plays differently");
+    }
+}
+
+/// A pattern brush whose DIB has no pixels makes no object, and what is
+/// drawn with it doesn't stop the emulator. A file can hold such a record.
+#[test]
+fn a_pattern_without_pixels_makes_no_brush() {
+    let mut m = Machine::new("record-no-pattern");
+    let screen = m.hdc;
+    for (width, height) in [(0, 8), (8, 0)] {
+        let dib = [
+            40, 0, width, 0, height, 0, 1, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let mut pattern = vec![5, 0];
+        pattern.extend(dib);
+        let mut data = vec![1u16, 9, 0x300, 0, 0, 1, 25, 0, 0];
+        let records: [(u16, &[u16]); 4] = [
+            (0x0142, &pattern),
+            (0x012D, &[0]),
+            (0x061D, &[0x21, 0xF0, 9, 9, 0, 0]),
+            (0, &[]),
+        ];
+        for (function, params) in records {
+            data.extend([3 + params.len() as u16, 0, function]);
+            data.extend(params);
+        }
+        data[3] = data.len() as u16;
+        let at = m.words(0x3000, &[]);
+        let bytes: Vec<u8> = data.iter().flat_map(|w| w.to_le_bytes()).collect();
+        m.cpu.bus.guest_write_bytes(at, &bytes);
+        let metafile = m.call("SetMetaFileBitsEx", &[bytes.len() as u32, at]);
+        assert_ne!(metafile, 0);
+        assert_eq!(m.call("PlayMetaFile", &[screen, metafile]), 1);
     }
 }
 

@@ -2761,7 +2761,18 @@ pub fn ext_text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[5] == 0 {
         return ext_text_out_of(cpu, args, Vec::new(), None);
     }
-    let (units, page) = wide_in_font_page(cpu, args[0], args[5], args[6])?;
+    let (text, sizes) = sized_ansi_of_wide(cpu, args[0], args[5], args[6])?;
+    ext_text_out_of(cpu, args, text, Some(sizes))
+}
+
+/// `ansi_of_wide`, with how many bytes each character has.
+pub(super) fn sized_ansi_of_wide(
+    cpu: &mut Cpu,
+    hdc: u32,
+    at: u32,
+    count: u32,
+) -> Option<(Vec<u8>, Vec<usize>)> {
+    let (units, page) = wide_in_font_page(cpu, hdc, at, count)?;
     let mut text = Vec::with_capacity(units.len());
     let mut sizes = Vec::with_capacity(units.len());
     for &c in &units {
@@ -2771,7 +2782,7 @@ pub fn ext_text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .push_to(&mut text);
         sizes.push(text.len() - before);
     }
-    ext_text_out_of(cpu, args, text, Some(sizes))
+    Some((text, sizes))
 }
 
 /// GetCharWidthA(hdc, first, last, widths) and GetCharWidth32A: the

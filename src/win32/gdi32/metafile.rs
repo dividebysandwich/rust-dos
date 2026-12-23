@@ -128,8 +128,11 @@ pub fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// through GDI's own functions. The objects its records make are deleted
 /// at the end, and the DC gets back the pen, brush, font, palette and clip
 /// region it had, as on Windows 98 SE (fixtures/probe-metafile-record,
-/// "each call played"). Its other settings stay as the records left them. Records this doesn't know are left out: escapes, changes
-/// to a palette's entries, and bitmaps of a device's own format.
+/// "each call played"). Its other settings stay as the records left them.
+/// Records this doesn't know are left out: escapes, changes to a palette's
+/// entries, and bitmaps of a device's own format. The bitmap of a BitBlt
+/// or StretchBlt is drawn, which Windows didn't do with the probe's of one
+/// bit a pixel.
 pub fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, handle] = args else { unreachable!() };
     let Some(data) = metafile(cpu, handle) else {
@@ -153,6 +156,7 @@ pub fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         objects: Vec::new(),
         selected: Vec::new(),
         palette: 0,
+        saves: MOST_SAVED,
     };
     let clip = gdi(cpu).dc(hdc).map(|d| d.attrs.clip.clone());
     for (function, p) in &records {
@@ -199,7 +203,13 @@ struct Player {
     selected: Vec<(u32, u32)>,
     /// The palette the DC had before a record selected one, 0 for none.
     palette: u32,
+    /// How many more rectangles of clip regions SaveDC may keep.
+    saves: usize,
 }
+
+/// A malformed metafile could have SaveDC keep copies of a large clip
+/// region until the host's memory is gone.
+const MOST_SAVED: usize = 0x10_0000;
 
 impl Player {
     /// Put `bytes` in the scratch memory, from its start plus `offset`.
@@ -279,7 +289,12 @@ impl Player {
         use super::{bitmap, dc, draw, font, palette, rgn};
         match function {
             0x001E => {
-                dc::save_dc(cpu, &[hdc]);
+                let clip = gdi(cpu).dc(hdc).and_then(|d| d.attrs.clip.as_ref());
+                let rects = 1 + clip.map_or(0, |c| c.rects.len());
+                if let Some(left) = self.saves.checked_sub(rects) {
+                    self.saves = left;
+                    dc::save_dc(cpu, &[hdc]);
+                }
             }
             0x0127 => {
                 dc::restore_dc(cpu, &[hdc, s(0)]);
@@ -393,16 +408,16 @@ impl Player {
                 dc::offset_clip_rgn(cpu, &call(2));
             }
             0x020F => {
-                dc::offset_window_org_ex(cpu, &[hdc, s(1), s(0), 0]);
+                dc::offset_window_org_16(cpu, &[hdc, s(1), s(0), 0]);
             }
             0x0211 => {
-                dc::offset_viewport_org_ex(cpu, &[hdc, s(1), s(0), 0]);
+                dc::offset_viewport_org_16(cpu, &[hdc, s(1), s(0), 0]);
             }
             0x0410 => {
-                dc::scale_window_ext_ex(cpu, &[hdc, s(3), s(2), s(1), s(0), 0]);
+                dc::scale_window_ext_16(cpu, &[hdc, s(3), s(2), s(1), s(0), 0]);
             }
             0x0412 => {
-                dc::scale_viewport_ext_ex(cpu, &[hdc, s(3), s(2), s(1), s(0), 0]);
+                dc::scale_viewport_ext_16(cpu, &[hdc, s(3), s(2), s(1), s(0), 0]);
             }
             0x0108 => {
                 dc::set_text_character_extra(cpu, &call(1));
