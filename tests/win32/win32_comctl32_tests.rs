@@ -62,6 +62,9 @@ const EM_GETSEL: u32 = 0x00B0;
 /// keeps the number of WM_COMMAND messages it got, and the last one's
 /// wParam and lParam.
 const RECORD: u32 = 0x1A00;
+/// How many WM_ACTIVATEAPP messages `Arg::Recorder` got.
+const ACTIVATE_APPS: u32 = RECORD + 0xC;
+const WM_ACTIVATEAPP: u32 = 0x001C;
 /// Where `Arg::Once` counts its calls, finds the name it types
 /// (TYPED_SIZE bytes), and keeps the text of the message box it found,
 /// BOX_SIZE bytes.
@@ -221,7 +224,12 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ),
     (
         "USER32.DLL",
-        &["SetActiveWindow", "PostQuitMessage", "PeekMessageA"],
+        &[
+            "SetActiveWindow",
+            "PostQuitMessage",
+            "PeekMessageA",
+            "SetWindowLongA",
+        ],
     ),
 ];
 
@@ -584,6 +592,11 @@ fn program_with(
     a.mov(eax, dword_ptr(esp + 16)).unwrap();
     a.mov(dword_ptr(l.at(RECORD + 8)), eax).unwrap();
     a.set_label(&mut pass).unwrap();
+    let mut other = a.create_label();
+    a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP).unwrap();
+    a.jne(other).unwrap();
+    a.inc(dword_ptr(l.at(ACTIVATE_APPS))).unwrap();
+    a.set_label(&mut other).unwrap();
     a.jmp(import(&l, "DefWindowProcA")).unwrap();
     code.extend(a.assemble(recorder as u64).unwrap());
     // CBN_SELCHANGE, LBN_DBLCLK, LBN_SELCHANGE, IDOK, IDOK after
@@ -4020,6 +4033,7 @@ const PSH_PARENT: u32 = PSH_HEADER + 8;
 #[test]
 fn a_modal_property_sheet_gives_its_owner_the_activation() {
     use Arg::*;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
     let calls = [
         call("InitCommonControls", &[]),
         parent(),
@@ -4044,8 +4058,11 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
         call("GetActiveWindow", &[]),
         call("EnableWindow", &[Res(1), I(1)]),
         call("EnableWindow", &[Res(2), I(1)]),
-        // WM_QUIT ends the sheet.
         call("InterlockedExchange", &[At(PSH_PARENT), Res(1)]),
+        // WM_ACTIVATEAPP, counted while a sheet opens and closes.
+        call("SetWindowLongA", &[Res(1), I(GWL_WNDPROC), Recorder]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        // WM_QUIT ends the sheet, and stays in the queue.
         call("PostQuitMessage", &[I(0)]),
         call("PropertySheetA", &[At(PSH_HEADER)]),
         call("GetActiveWindow", &[]),
@@ -4065,9 +4082,12 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
     assert_eq!(r[17], owner);
     assert_eq!(r[18], 0, "the child's top-level window was enabled");
     assert_ne!(r[19], 0, "the child stays disabled");
-    assert_eq!(r[22], 0, "WM_QUIT ends the sheet with 0");
-    assert_eq!(r[23], owner);
-    assert_eq!(r[24], 0, "the owner was enabled");
+    assert_ne!(r[21], 0, "the owner's procedure is replaced");
+    assert_eq!(r[22], 1, "OK ends the sheet");
+    assert_eq!(r[24], 0, "WM_QUIT ends the sheet with 0");
+    assert_eq!(r[25], owner);
+    assert_eq!(r[26], 0, "the owner was enabled");
+    assert_eq!(peek(&cpu, at + ACTIVATE_APPS), 0, "WM_ACTIVATEAPP");
 }
 
 /// WM_CLOSE leaves a sheet's closing to the IDCANCEL that DefDlgProc
@@ -4124,6 +4144,84 @@ fn a_property_sheet_takes_the_ways_to_close_it_apart() {
     assert_ne!(r[9], 0, "Finish disabled the sheet");
     assert_eq!(r[14], 0, "no IDCANCEL with Cancel disabled");
     assert_ne!(r[18], 0, "IDCANCEL with Cancel enabled");
+}
+
+/// The close box is OK only after PSM_CANCELTOCLOSE
+/// (fixtures/probe-propsheet-close, cases 39 and 42, on Windows 98 SE).
+/// It cancels a sheet whose Cancel button the program disabled itself: OK
+/// would tell the pages to apply what the player wanted to leave.
+#[test]
+fn a_close_box_is_ok_only_after_psm_canceltoclose() {
+    use Arg::*;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_CANCELTOCLOSE: u32 = 0x046B;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const PSM_GETRESULT: u32 = 0x0487;
+    const WM_SYSCOMMAND: u32 = 0x0112;
+    const SC_CLOSE: u32 = 0xF060;
+    const IDOK: u32 = 1;
+    const IDCANCEL: u32 = 2;
+    let calls = [
+        call("InitCommonControls", &[]),
+        // Cancel, disabled by the program.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetDlgItem", &[Res(1), I(IDCANCEL)]),
+        call("EnableWindow", &[Res(2), I(0)]),
+        send(1, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(1, PSM_GETRESULT, I(0), I(0)),
+        call("DestroyWindow", &[Res(1)]),
+        // PSM_CANCELTOCLOSE.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(8, PSM_CANCELTOCLOSE, I(0), I(0)),
+        send(8, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(8, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(8, PSM_GETRESULT, I(0), I(0)),
+    ];
+    let d = sheet_data(&calls, PSH_MODELESS);
+    let (cpu, at) = run("propsheet_close_box", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert!(r[1] != 0 && r[1] != u32::MAX, "the sheet is made");
+    assert_ne!(r[2], 0, "it has a Cancel button");
+    assert_eq!(r[3], 0, "which was enabled");
+    assert_eq!((r[5], r[6]), (0, 0), "the close box cancels the sheet");
+    assert_eq!((r[11], r[12]), (0, IDOK), "after PSM_CANCELTOCLOSE, OK");
+}
+
+/// WM_CANCELMODE leaves an Alt that is down its menu bar, whichever
+/// window gets it (fixtures/probe-propsheet-close, S14 and S15, on
+/// Windows 98 SE). Disabling a window that is disabled already sends it
+/// one, so a program that disables a button again while Alt is down
+/// would lose the menu.
+#[test]
+fn wm_cancelmode_leaves_alt_its_menu_bar() {
+    use Arg::*;
+    use rust_dos::win32::user32;
+    const S_BUTTON: u32 = FREE;
+    const WM_SYSKEYDOWN: u32 = 0x0104;
+    const WM_CANCELMODE: u32 = 0x001F;
+    const VK_MENU: u32 = 0x12;
+    // Alt's scan code, with the bit that says Alt is down.
+    const ALT_DOWN: u32 = 0x2038_0001;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_BUTTON, 0, 40, 20, 1, 1),
+        call("EnableWindow", &[Res(2), I(0)]),
+        call("SetFocus", &[Res(1)]),
+        send(1, WM_SYSKEYDOWN, I(VK_MENU), I(ALT_DOWN)),
+        call("EnableWindow", &[Res(2), I(0)]),
+        send(1, WM_CANCELMODE, I(0), I(0)),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, S_BUTTON, b"Button\0");
+    let (mut cpu, at) = run("alt_cancel_mode", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[2], 0, "the button is made");
+    assert_ne!(r[6], 0, "it was disabled already");
+    let keys = user32::user(&mut cpu).input.menu_keys;
+    assert_eq!(keys, 1, "Alt's release still opens the menu bar");
 }
 
 /// Activating a disabled window gives it the focus, which SetFocus

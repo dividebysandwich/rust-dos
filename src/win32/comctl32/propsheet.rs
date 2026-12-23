@@ -39,6 +39,7 @@ use super::misc::{heap_alloc, heap_free, process_heap};
 use super::script::{self, Arg, Ctx, Op, Script};
 use super::{PROPSHEET, kernel32, state, tab};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::gdi32::Rect;
 use crate::win32::nls;
 use crate::win32::user32::message::{
@@ -260,6 +261,9 @@ crate::state_fields!(Page {
     has_help
 });
 
+/// The W32 section version that first saves `Sheet::cancel_to_close`.
+const CANCEL_TO_CLOSE_SAVED: u16 = 221;
+
 /// A property sheet.
 #[derive(Clone, Debug, Default)]
 pub struct Sheet {
@@ -289,6 +293,10 @@ pub struct Sheet {
     /// The dialog was destroyed, while PropertySheetA still runs its
     /// loop.
     pub destroyed: bool,
+    /// The program sent PSM_CANCELTOCLOSE, so the close box acts as OK
+    /// (case 39). It cancels a sheet whose Cancel button the program
+    /// disabled itself (case 42).
+    pub cancel_to_close: Since<CANCEL_TO_CLOSE_SAVED, bool>,
 }
 
 crate::state_fields!(Sheet {
@@ -311,7 +319,8 @@ crate::state_fields!(Sheet {
     width,
     height,
     template,
-    destroyed
+    destroyed,
+    cancel_to_close
 });
 
 /// What the module keeps, in COMCTL32's `State`: the sheets by their
@@ -979,7 +988,8 @@ pub fn property_sheet(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     sheet.template = template;
     // A modal sheet disables its parent's top-level window (cases 12 and
     // 27), before any callback, and even if it is disabled already (case
-    // 9). It enables it as it closes only if it wasn't (cases 9 and 15).
+    // 9), but never the desktop (case 41). It enables the window as it
+    // closes only if it wasn't disabled before (cases 9 and 15).
     let mut disable = 0;
     let mut owner = 0;
     let mut focus = 0;
@@ -987,7 +997,9 @@ pub fn property_sheet(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         focus = user32::input::focus(cpu);
         let state = user32::user(cpu);
         let top = state.top_level(parent);
-        if let Some(w) = state.window(top) {
+        if top != user32::DESKTOP
+            && let Some(w) = state.window(top)
+        {
             disable = top;
             owner = if w.style & WS_DISABLED == 0 { top } else { 0 };
         }
@@ -2374,16 +2386,12 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     s.result = 1;
     match msg {
         WM_DESTROY => s.ops = clean_up(cpu, hwnd, id),
-        // The sheet's close box: PSN_RESET's lParam is 1, and WM_CLOSE isn't
-        // sent (case 30). After PSM_CANCELTOCLOSE, it is OK (case 39).
-        // WM_CLOSE itself is DefDlgProc's, which posts IDCANCEL (cases 4
-        // and 34).
+        // The sheet's close box: PSN_RESET's lParam is 1, and WM_CLOSE
+        // isn't sent (case 30). After PSM_CANCELTOCLOSE, it is OK (case
+        // 39). WM_CLOSE itself is DefDlgProc's, which posts IDCANCEL
+        // (cases 4 and 34).
         WM_SYSCOMMAND if wp & 0xFFF0 == SC_CLOSE => {
-            let cancel = item(cpu, hwnd, IDCANCEL);
-            let disabled = user32::user(cpu)
-                .window(cancel)
-                .is_some_and(|w| w.style & WS_DISABLED != 0);
-            s.ops = if disabled {
+            s.ops = if *sheet.cancel_to_close {
                 apply(id, 1, IDOK)
             } else {
                 vec![then_op(T_CANCEL, &[id, 1])]
@@ -2429,6 +2437,9 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         PSM_SETCURSEL => s.ops = kill_active(cpu, &sheet, T_PSM_SETCUR, &[id, wp, lp]),
         PSM_CANCELTOCLOSE => {
+            let mut sheet = sheet;
+            *sheet.cancel_to_close = true;
+            put(cpu, id, sheet);
             let cancel = item(cpu, hwnd, IDCANCEL);
             let ok = item(cpu, hwnd, IDOK);
             s.ops.push(user(cpu, "EnableWindow", &[cancel, 0]));
