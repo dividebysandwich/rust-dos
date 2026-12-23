@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 220;
+const WIN32_VERSION: u16 = 221;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -133,13 +133,15 @@ const WIN32_VERSION: u16 = 220;
 /// textures are missing through 217 (`VISUALS_SAVED` there), and textures
 /// made from surfaces through 218 (`SURFACES_SAVED`). The control word a
 /// Win16 program gave WIN87EM is missing through 219
-/// (`win16::misc::EM_CONTROL_SAVED`).
+/// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
+/// PSM_CANCELTOCLOSE through 220
+/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 81] = [
+const WIN32_LOADS: [u16; 82] = [
     136,
     137,
     138,
@@ -220,6 +222,7 @@ const WIN32_LOADS: [u16; 81] = [
     217,
     218,
     219,
+    220,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -279,7 +282,8 @@ impl Bus {
             hold: _,
             frame_cap,
             notices: _,
-            glide_hint: _,
+            glide: _,
+            file_trouble: _,
             ide,
             fdc,
             net,
@@ -735,7 +739,8 @@ impl Bus {
             hold: _,
             frame_cap,
             notices: _,
-            glide_hint: _,
+            glide,
+            file_trouble,
             ide,
             fdc,
             net,
@@ -900,6 +905,10 @@ impl Bus {
             log_backlog: _,
             audio_hook: _,
         } = self;
+        // It doesn't have the programs' Glide files: one that waited for
+        // the player's choice asks again.
+        glide.forget_programs();
+        file_trouble.forget_programs();
         let mut section = r.section(b"RAM ", RAM_VERSION)?;
         let len = section.count()?;
         if len != ram.len() {
@@ -1626,6 +1635,7 @@ mod tests {
         (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
         (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
+        (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

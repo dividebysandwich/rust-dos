@@ -11,6 +11,7 @@ use crate::win32::task::{self, Next, Task};
 use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
@@ -69,7 +70,8 @@ impl ProgramInLine<'_> {
     /// The C runtime skips an unquoted program name up to its first blank
     /// to find WinMain's command line, and would take the rest of the
     /// path for arguments. That line is built anew, so blanks before the
-    /// name go; any other line is given as it is.
+    /// name go; any other line is given as it is. CreateProcessA has
+    /// already dropped the blanks before the name (`spawn_in`).
     pub fn command_line(&self, line: &str) -> String {
         if self.quoted || !self.name.contains([' ', '\t']) {
             return line.to_string();
@@ -83,6 +85,8 @@ impl ProgramInLine<'_> {
 /// the line up to each space or tab in turn, the shortest first, until
 /// one is a program (`find_program`). "C:\Program Files\Game\Game.exe -x"
 /// tries C:\Program, C:\Program Files\Game\Game.exe and stops there.
+/// Blanks before the name are skipped; CreateProcessA has a rule of its
+/// own for a line that has them (`program_after_blanks`).
 pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
     let line = line.trim_start();
     if let Some(rest) = line.strip_prefix('"') {
@@ -102,6 +106,31 @@ pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<Progra
         .filter(|&i| i > 0 && !line[..i].ends_with([' ', '\t']))
         .find_map(|end| Some((find_program(cpu, &line[..end])?, end)))?;
     let (name, args) = line.split_at(end);
+    Some(ProgramInLine {
+        path,
+        name,
+        args,
+        quoted: false,
+    })
+}
+
+/// The program of a command line that began with blanks, which `line`
+/// no longer has. Windows 98 SE drops them, so the program doesn't see
+/// them in GetCommandLineA, and then takes the name only up to the next
+/// blank: with a blank in front, C:\PRB\A B\CHILD.EXE starts C:\PRB\A.EXE
+/// or nothing. It finds no name in quotes there, such as
+/// "C:\PRB\CHILD.EXE". CreateProcessA, WinExec and ShellExecuteExA of a
+/// file with a registered command do the same, and the first two start a
+/// batch file so too (fixtures/probe-command-line). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// " dxmedia -NQ -id:legocreator", whose parser takes the text up to the
+/// first blank as its own name.
+fn program_after_blanks<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
+    let (name, args) = line.split_at(line.find([' ', '\t']).unwrap_or(line.len()));
+    if name.is_empty() || name.contains('"') {
+        return None;
+    }
+    let path = find_program(cpu, name)?;
     Some(ProgramInLine {
         path,
         name,
@@ -277,12 +306,28 @@ fn spawn_in(
         (Some(app), line) => {
             let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
             let arguments = line.map_or("", arguments_in);
-            let line = line.map_or_else(|| path.clone(), str::to_string);
+            let line = match line {
+                Some(line) => line.to_string(),
+                // Without a line, the program gets its path, in quotes
+                // if it has a blank (fixtures/probe-command-line).
+                None if path.contains([' ', '\t']) => format!("\"{path}\""),
+                None => path.clone(),
+            };
             (path, line, arguments, app)
         }
         (None, Some(line)) => {
-            let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
-            let command_line = found.command_line(line);
+            let name_on = line.trim_start_matches([' ', '\t']);
+            if name_on.is_empty() {
+                // A line of blanks only (fixtures/probe-command-line).
+                return Err(ERROR_BAD_PATHNAME);
+            }
+            let found = if name_on.len() == line.len() {
+                program_in_line(cpu, line)
+            } else {
+                program_after_blanks(cpu, name_on)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            let command_line = found.command_line(name_on);
             (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
@@ -621,6 +666,7 @@ fn exec_result(cpu: &mut Cpu, spawned: Result<[u32; 4], u32>) -> Option<u32> {
             Some(33)
         }
         Err(ERROR_FILE_NOT_FOUND | ERROR_INVALID_PARAMETER) => Some(ERROR_FILE_NOT_FOUND),
+        Err(ERROR_BAD_PATHNAME) => Some(0),
         // WinExec's 0: the system is out of memory or resources.
         Err(ERROR_NOT_ENOUGH_MEMORY) => Some(0),
         Err(_) => Some(ERROR_BAD_FORMAT),

@@ -68,6 +68,7 @@ use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
 use rust_dos::savestate::{self, slots};
+use rust_dos::voodoo::overlay::Tell;
 use rust_dos::win32::installed::Request;
 
 use crate::args::{Args, Command};
@@ -959,7 +960,10 @@ fn main() -> Result<ExitCode, String> {
             format!("{}\n{}\n{how}", hint.problem(), hint.answer())
         };
         let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
-        osd.set_hint(lacks.map(hint_text));
+        // Or while its error box is open after it couldn't write a file.
+        let file = rust_dos::file_trouble::shown(&cpu).filter(|_| !ui.is_open());
+        let file = file.map(str::to_string);
+        osd.set_hint(lacks.map(hint_text).or(file));
         osd.hold_remark(ui.is_open());
         if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
             osd.remark(hint_text(hint));
@@ -1020,6 +1024,9 @@ fn main() -> Result<ExitCode, String> {
             // The right button held still for the settings window; its
             // release is swallowed once the window opened.
             match &event {
+                Event::KeyDown { repeat: false, .. } | Event::GamepadButtonDown { .. } => {
+                    osd.key_pressed();
+                }
                 Event::MouseButtonDown { mouse_btn: MouseButton::Right, .. }
                     if settings.mouse_menu_hold && !ui.is_open() && !paused && !steering!() =>
                 {
@@ -2512,6 +2519,11 @@ fn main() -> Result<ExitCode, String> {
         vfx1_host.track(&mut cpu.bus, vfx1_worn, &settings.vfx1, waiting || det.is_some());
         cpu.bus.set_fps_cap(settings.fps_cap);
         cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+        // The box about a game's 3dfx file (`glide_box`) needs somebody to
+        // answer it, and stops the program: not in a run that has to
+        // repeat.
+        let repeats = det.is_some() || dbg.records_input();
+        cpu.bus.glide.tell = if headless || repeats { Tell::Log } else { Tell::Box };
         cpu.bus.set_powervr_filter(settings.powervr_filter);
         cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
         // With a variable refresh rate, each frame runs to a vertical
@@ -2854,6 +2866,28 @@ fn main() -> Result<ExitCode, String> {
             }
             host!().end_game(ended);
             osd.show(format!("{} has ended: your settings are back", name));
+        }
+        // A program waits for the player to choose its Glide overlay.
+        if let Some(question) = &cpu.bus.glide.question
+            && !ui.asks_glide_file()
+        {
+            let mut question = question.clone();
+            // Downloaded since, with the box closed.
+            question.there |= question.wanted.find().is_some();
+            // A window that is open, with the machine running behind it,
+            // may have a list or an editor over the box.
+            if ui.is_open() {
+                toggle_ui!();
+            }
+            toggle_ui!();
+            ui.show_glide_question(&question);
+        } else if cpu.bus.glide.question.is_none() && ui.asks_glide_file() {
+            // The program that waited is gone.
+            toggle_ui!();
+        }
+        let ended = [cpu.bus.glide.hint.take(), cpu.bus.file_trouble.ended.take()];
+        for hint in ended.into_iter().flatten() {
+            osd.show_until_key(hint);
         }
         // A game launched with ways to start it: the window offers them.
         if let Some(id) = choose.take() {

@@ -66,6 +66,7 @@ impl Item {
             VoodooScaleShader => ("emulator", &["voodoo_scale_shader"]),
             VoodooMsaa => ("emulator", &["voodoo_msaa"]),
             VoodooDither => ("emulator", &["voodoo_dither"]),
+            VoodooGlideFile => ("emulator", &["voodoo_glide_file"]),
             VoodooAnisotropy => ("emulator", &["voodoo_anisotropy"]),
             VoodooTextureSampling => ("emulator", &["voodoo_texture_sampling"]),
             VoodooGamma => ("emulator", &["voodoo_gamma"]),

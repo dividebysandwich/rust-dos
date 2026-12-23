@@ -1764,12 +1764,13 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
-                        let next = super::input::other_window(cpu, hwnd);
+                        let next = super::input::other_window(cpu, hwnd, super::input::DESTROYED);
                         t.set(D_NEXT, next);
                         t.step = 10;
                     }
                     let step = t.step;
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], step);
+                    let args = [hwnd, super::input::DESTROYED];
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, step);
                 }
             }
             10 => {
@@ -2250,7 +2251,8 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
                     t.step = 6;
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 6);
+                    let args = [hwnd, super::input::HIDDEN];
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 6);
                 }
                 t.step = 6;
             }
@@ -2328,9 +2330,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // The window ActivateOtherWindow picks. One of
                         // another thread is activated by that thread
                         // later, so the foreground window isn't it yet.
-                        let next = super::input::other_window(cpu, hwnd);
+                        let next = super::input::other_window(cpu, hwnd, super::input::HIDDEN);
                         t.set(S_ACTIVATED, next);
-                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 4);
+                        let args = [hwnd, super::input::HIDDEN];
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 4);
                     }
                 }
                 // A window with a palette was minimized. Windows 98 passes
@@ -3276,7 +3279,9 @@ pub fn is_window_enabled(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows 98 SE sends a dialog disabled by a message box its WM_ENABLE
 /// and WM_ACTIVATE with the focus still on the button that had it, which
 /// the dialog saves and gives back as the box closes
-/// (fixtures/probe-savebits-static).
+/// (fixtures/probe-savebits-static). Disabling a window that is disabled
+/// already does the same without WM_ENABLE (fixtures/probe-propsheet-close,
+/// cases 9 and 38, and S12).
 pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, enable) = (args[0], args[1] != 0);
     let Some(w) = get(cpu, hwnd) else {
@@ -3293,7 +3298,7 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         1
     };
-    if enable != was_disabled {
+    if enable && !was_disabled {
         return Some(previous);
     }
     let focus = super::input::focus(cpu);
@@ -3305,22 +3310,18 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             w.style |= WS_DISABLED;
         }
     }
-    if !enable && focus == hwnd {
-        // WM_CANCELMODE, then the focus goes nowhere, then WM_ENABLE.
-        task::start(
-            cpu,
-            TASK_MISC,
-            vec![MISC_ENABLE, hwnd, enable as u32, previous, 1],
-            0,
-        )
-    } else {
-        task::start(
-            cpu,
-            TASK_MISC,
-            vec![MISC_ENABLE, hwnd, enable as u32, previous, 0],
-            0,
-        )
-    }
+    // WM_CANCELMODE, then the focus goes nowhere, then WM_ENABLE.
+    let unfocus = (!enable && focus == hwnd) as u32;
+    let unchanged = (enable != was_disabled) as u32;
+    let vars = vec![
+        MISC_ENABLE,
+        hwnd,
+        enable as u32,
+        previous,
+        unfocus,
+        unchanged,
+    ];
+    task::start(cpu, TASK_MISC, vars, 0)
 }
 
 /// The small tasks of this module, by their first variable.
@@ -3339,7 +3340,7 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             match t.step {
                 0 if t.var(2) == 0 => send(cpu, hwnd, WM_CANCELMODE, 0, 0, 1),
                 0 | 1 if t.var(4) != 0 => Next::call(address_of(cpu, "SetFocus"), &[0], 2),
-                0..=2 => send(cpu, hwnd, WM_ENABLE, t.var(2), 0, 3),
+                0..=2 if t.var(5) == 0 => send(cpu, hwnd, WM_ENABLE, t.var(2), 0, 3),
                 _ => Next::Done(t.var(3)),
             }
         }

@@ -153,6 +153,8 @@ pub(super) enum Item {
     VoodooAnisotropy,
     VoodooTextureSampling,
     VoodooGamma,
+    /// What a game gets for a GLIDE2X.OVL of another card's.
+    VoodooGlideFile,
     /// Fetch Glide's DOS overlay (GLIDE2X.OVL).
     VoodooOverlay,
     PowerVr,
@@ -496,6 +498,7 @@ impl Item {
             VoodooAnisotropy => "3dfx anisotropic filtering",
             VoodooTextureSampling => "3dfx texture sampling",
             VoodooGamma => "3dfx gamma",
+            VoodooGlideFile => "  Another card's GLIDE2X.OVL",
             VoodooOverlay => "  Download Glide's DOS overlay...",
             PowerVr => "PowerVR card",
             PowerVrFilter => "PowerVR filtering",
@@ -793,6 +796,7 @@ impl Item {
             Item::Sc55Roms | Item::Sc55Model => s.sound.midisynth == MidiSynth::Sc55,
             // Until there are ROMs.
             Item::Sc55Download => s.sound.midisynth == MidiSynth::Sc55 && sc55_found(s).is_none(),
+            Item::VoodooGlideFile => add_on_overlay(s).is_some(),
             // DOS games' Glide for the add-on card, until it is there.
             Item::VoodooOverlay => add_on_overlay(s).is_some_and(|o| o.find().is_none()),
             Item::VoodooScale | Item::VoodooMsaa | Item::VoodooDither | Item::VoodooAnisotropy => voodoo_opengl(s),
@@ -823,7 +827,7 @@ impl Item {
             | Renderer
             | Win32SetupList
             | ToadForceGamma
-            | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooOverlay | PowerVrFilter => Applies::Now,
+            | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooGlideFile | VoodooOverlay | PowerVrFilter => Applies::Now,
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
             Post => Applies::NextStart,
@@ -1012,6 +1016,12 @@ impl Item {
             .to_string(),
             VoodooScaleShader => on_off(s.voodoo.scale_shader),
             VoodooDither => on_off(s.voodoo.dither),
+            VoodooGlideFile => match s.voodoo.glide_file {
+                crate::voodoo::overlay::GlideFile::Ask => "Ask",
+                crate::voodoo::overlay::GlideFile::Card => "Use the card's",
+                crate::voodoo::overlay::GlideFile::Game => "Use the game's",
+            }
+            .to_string(),
             VoodooMsaa => match s.voodoo.msaa {
                 1 => "Off".to_string(),
                 n => format!("{}x MSAA", n),

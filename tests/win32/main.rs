@@ -54,6 +54,7 @@ mod win32_combo_dropdown_tests;
 mod win32_comctl32_tests;
 mod win32_com_server_tests;
 mod win32_comm_tests;
+mod win32_create_directory_tests;
 mod win32_d3d8_tests;
 mod win32_d3d9_tests;
 mod win32_d3d_tests;

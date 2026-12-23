@@ -199,6 +199,8 @@ impl Core {
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
+        // No window to ask in (`glide_box`).
+        cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
             let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
@@ -272,6 +274,7 @@ impl Core {
                 saved_drives,
                 notices: Vec::new(),
                 memory_hint: None,
+                file_hint: None,
                 program_closed: false,
             },
             content,
@@ -447,6 +450,14 @@ impl Core {
             m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));
         }
         m.memory_hint = hint;
+        // And while its error box is open after it couldn't write a file,
+        // or once it has ended.
+        let file = rust_dos::file_trouble::shown(&m.cpu).map(str::to_string);
+        let news = file.clone().filter(|_| m.file_hint != file);
+        m.file_hint = file;
+        for hint in [news, m.cpu.bus.file_trouble.ended.take()].into_iter().flatten() {
+            m.notices.push(hint.replace('\n', ". "));
+        }
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);

@@ -11,9 +11,11 @@
 use super::{
     ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER,
     ERROR_PATH_NOT_FOUND, FALSE, INVALID_HANDLE_VALUE, ReadAt, TRUE, set_error, string_at,
+    virtual_memory,
 };
 use crate::cpu::Cpu;
-use crate::disk::NameFilter;
+use crate::disk::{NameFilter, char_device};
+use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
@@ -23,13 +25,18 @@ const ERROR_NOT_SAME_DEVICE: u32 = 17;
 const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
+const ERROR_DISK_FULL: u32 = 112;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
 const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
+const FILE_ATTRIBUTE_READONLY: u32 = 0x01;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+/// Read-only, hidden, system and archive.
+const SETTABLE_ATTRIBUTES: u32 = 0x27;
 const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF;
 
 /// Where Windows 95 is, as far as programs ask.
@@ -639,11 +646,151 @@ pub(super) fn is_root(full: &str) -> bool {
 
 /// CreateDirectoryA(path, security).
 pub(super) fn create_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = path_arg(cpu, args[0])? else {
+    if !directory_args(cpu, &args[..1], args[1]) {
         return Some(FALSE);
-    };
+    }
+    let path = dos_path(&string_at(cpu, args[0])?);
     let done = make_directory(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::MakeFolder, &path, done);
     Some(result(cpu, done))
+}
+
+/// CreateDirectoryExA(template, path, security): a directory with the
+/// attributes of `template`, which can be a file
+/// (fixtures/probe-create-directory-ex).
+pub(super) fn create_directory_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !directory_args(cpu, &args[..2], args[2]) {
+        return Some(FALSE);
+    }
+    let template = dos_path(&string_at(cpu, args[0])?);
+    let path = dos_path(&string_at(cpu, args[1])?);
+    let done = make_directory_like(cpu, &template, &path);
+    let done = file_trouble::note(cpu, Asked::MakeFolder, &path, done);
+    Some(result(cpu, done))
+}
+
+/// Make the directory `path` with the attributes of `template`, both as
+/// `dos_path` gives them.
+fn make_directory_like(cpu: &mut Cpu, template: &str, path: &str) -> Result<(), u32> {
+    let attr = template_attributes(cpu, template)?;
+    make_directory(cpu, path)?;
+    match attr & SETTABLE_ATTRIBUTES {
+        0 => Ok(()),
+        attr => set_attributes(cpu, path, attr),
+    }
+}
+
+/// Whether the names at `names` and the security attributes of a call
+/// that makes a directory can be read, NULL being no name: if not, the
+/// error is set.
+fn directory_args(cpu: &mut Cpu, names: &[u32], security: u32) -> bool {
+    const SECURITY_ATTRIBUTES: u32 = 12;
+    let bad = |cpu: &mut Cpu, at| virtual_memory::bad_string(cpu, at, u32::MAX, 1) != FALSE;
+    let good = names.iter().all(|&at| at != 0 && !bad(cpu, at))
+        && (security == 0
+            || virtual_memory::allows(cpu, security, SECURITY_ATTRIBUTES, false));
+    if !good {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+    }
+    good
+}
+
+/// The longest full path a new directory can have, without a backslash
+/// at its end.
+const MAX_DIRECTORY: usize = 246;
+
+/// What a directory's name is given for: CreateDirectoryExA's template or
+/// the new directory. Their errors differ.
+#[derive(Clone, Copy, PartialEq)]
+enum NameOf {
+    Template,
+    New,
+}
+
+/// The full path a directory's name (as `dos_path` gives it) stands for,
+/// or the error of Windows 98 SE, which checks in this order
+/// (fixtures/probe-create-directory-ex).
+fn directory_name(cpu: &mut Cpu, path: &str, of: NameOf) -> Result<String, u32> {
+    // A name that can't be there, and one of a device.
+    let (limit, odd, device) = match of {
+        NameOf::Template => (MAX_PATH - 1, ERROR_FILE_NOT_FOUND, ERROR_FILE_NOT_FOUND),
+        NameOf::New => (MAX_DIRECTORY, ERROR_PATH_NOT_FOUND, ERROR_ACCESS_DENIED),
+    };
+    // A server's name alone is no path, and rust-dos has no network.
+    if let Some(network) = path.strip_prefix("\\\\") {
+        return Err(if network.split('\\').count() > 2 {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_BAD_PATHNAME
+        });
+    }
+    let full = full_path(cpu, path);
+    // A char is one of the program's bytes.
+    if trim_slash(&full).chars().count() > limit {
+        return Err(ERROR_FILENAME_EXCED_RANGE);
+    }
+    let bad_drive = matches!(path.as_bytes(), [d, b':', ..] if !d.is_ascii_alphabetic());
+    if path.is_empty() || bad_drive || path.contains(|c| c < ' ' || matches!(c, '|' | '<' | '>')) {
+        return Err(ERROR_BAD_PATHNAME);
+    }
+    if has_wildcards(path) {
+        return Err(odd);
+    }
+    let (drive, rest) = full.split_at(3);
+    let mut parts = Vec::new();
+    for part in rest.split('\\').filter(|part| !part.is_empty()) {
+        let dots = part.trim_end_matches(' ');
+        if dots.is_empty() || !part.trim_end_matches(['.', ' ']).is_empty() {
+            // Only spaces: the folder it is in.
+            if !dots.is_empty() {
+                parts.push(part);
+            }
+        } else if dots.contains(' ') {
+            // Spaces before the dots: the folder it is in too.
+        } else if dots.len() < part.len() {
+            return Err(ERROR_ACCESS_DENIED);
+        } else {
+            // "..." is two folders up, "...." three.
+            parts.truncate(parts.len().saturating_sub(dots.len() - 1));
+        }
+    }
+    let Some((leaf, folders)) = parts.split_last() else {
+        return Ok(drive.to_string());
+    };
+    // A quote, or a colon that ends no drive.
+    let quoted = |part: &str| part.contains(['"', ':']);
+    if quoted(leaf) {
+        return Err(odd);
+    }
+    if folders.iter().any(|part| quoted(part)) {
+        return Err(ERROR_PATH_NOT_FOUND);
+    }
+    let lpt4 = leaf.eq_ignore_ascii_case("LPT4");
+    if lpt4 || char_device(leaf).is_some() {
+        let folder = format!("{drive}{}", folders.join("\\"));
+        let there = attributes(cpu, &folder).is_ok_and(|a| a & FILE_ATTRIBUTE_DIRECTORY != 0);
+        return Err(if there && !lpt4 { device } else { ERROR_PATH_NOT_FOUND });
+    }
+    Ok(format!("{drive}{}", parts.join("\\")))
+}
+
+/// The attributes of CreateDirectoryExA's template.
+fn template_attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
+    let full = directory_name(cpu, path, NameOf::Template)?;
+    let attr = attributes(cpu, &full)?;
+    // On a CD, Windows' files don't have the archive attribute, and its
+    // folders aren't read-only either.
+    let not_on_cd = if attr & FILE_ATTRIBUTE_DIRECTORY != 0 {
+        FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_READONLY
+    } else {
+        FILE_ATTRIBUTE_ARCHIVE
+    };
+    Ok(if is_cd(cpu, &full) { attr & !not_on_cd } else { attr })
+}
+
+/// Whether the full path `full` is on a CD-ROM drive.
+fn is_cd(cpu: &Cpu, full: &str) -> bool {
+    cpu.bus.disk.drive_kind(drive_of(full)) == Some(crate::disk::DriveKind::CdRom)
 }
 
 /// TRUE for `Ok`, or FALSE with the error set.
@@ -657,25 +804,30 @@ fn result(cpu: &mut Cpu, done: Result<(), u32>) -> u32 {
     }
 }
 
-/// Make the directory `path` (as `dos_path` gives it).
+/// Make the directory `path` (as `dos_path` gives it). The errors are
+/// Windows 98 SE's (fixtures/probe-create-directory-ex).
 pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
-    if has_wildcards(path) {
-        return Err(ERROR_INVALID_NAME);
-    }
-    let full = full_path(cpu, path);
-    let full = trim_slash(&full);
+    let full = directory_name(cpu, path, NameOf::New)?;
+    let on_cd = is_cd(cpu, &full);
     let disk = &mut cpu.bus.disk;
-    if is_root(full) {
-        return Err(ERROR_ACCESS_DENIED);
+    if is_root(&full) {
+        return Err(if disk.is_mounted(drive_of(&full)) {
+            ERROR_ALREADY_EXISTS
+        } else {
+            ERROR_PATH_NOT_FOUND
+        });
     }
     // A folder another program made since a read that lacked it is there
     // (`look_again`), and the call fails with ERROR_ALREADY_EXISTS.
     // `create_directory` looks again too, but answers access denied.
     disk.look_again();
-    if disk.exists(full) {
+    if disk.exists(&full) {
         return Err(ERROR_ALREADY_EXISTS);
     }
-    disk.long_name_call(|disk| disk.create_directory(full))
+    if on_cd {
+        return Err(ERROR_DISK_FULL);
+    }
+    disk.long_name_call(|disk| disk.create_directory(&full))
         .map_err(u32::from)
 }
 
@@ -688,6 +840,7 @@ pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, args[0])?;
     let path = dos_path(&name);
     let done = unmake_directory(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::RemoveFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -746,6 +899,7 @@ pub(super) fn delete_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = delete(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::Delete, &path, done);
     Some(result(cpu, done))
 }
 
@@ -897,7 +1051,32 @@ pub(super) fn copy_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = copy_path(cpu, &from, &to, args[2] != 0);
+    note_copy(cpu, &from, &to, done);
     Some(result(cpu, done))
+}
+
+/// Note a copy of `from` to `to` that failed: the file that wasn't there,
+/// or the one that couldn't be made.
+pub(super) fn note_copy(cpu: &mut Cpu, from: &str, to: &str, done: Result<(), u32>) {
+    if let Err(code) = done {
+        let (asked, path) = match cpu.bus.disk.is_file(from) {
+            true => (Asked::Create, to),
+            false => (Asked::Copy, from),
+        };
+        file_trouble::failed(cpu, asked, path, code);
+    }
+}
+
+/// Note a rename of `from` to `to` that failed, by the name that is in its
+/// way.
+pub(crate) fn note_move(cpu: &mut Cpu, from: &str, to: &str, done: Result<(), u32>) {
+    if let Err(code) = done {
+        let (asked, path) = match cpu.bus.disk.exists(from) {
+            true => (Asked::RenameTo, to),
+            false => (Asked::Rename, from),
+        };
+        file_trouble::failed(cpu, asked, path, code);
+    }
 }
 
 /// Copy the file `from` to `to` (as `dos_path` gives them) as CopyFileA
@@ -950,6 +1129,7 @@ pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = move_path(cpu, &from, &to);
+    note_move(cpu, &from, &to, done);
     Some(result(cpu, done))
 }
 
@@ -1044,7 +1224,7 @@ pub(super) fn set_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let attr = if args[1] == FILE_ATTRIBUTE_NORMAL {
         0
     } else {
-        args[1] & 0x27
+        args[1] & SETTABLE_ATTRIBUTES
     };
     let done = set_attributes(cpu, &path, attr);
     Some(result(cpu, done))
@@ -1266,4 +1446,85 @@ pub(super) fn find_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     object::close(cpu, args[0]);
     Some(TRUE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A FAT volume keeps the hidden, system and archive attributes too,
+    /// which a folder of the host doesn't, so the ones CreateDirectoryExA
+    /// copies show there.
+    #[test]
+    fn a_new_directory_takes_its_templates_attributes() {
+        let dir = crate::test_dir::path("create-directory-ex-fat");
+        std::fs::create_dir(&dir).unwrap();
+        let image = dir.join("d.img");
+        crate::diskimage::DiskImage::blank_hard_disk("d.img", 8 << 20, Some("D"))
+            .unwrap()
+            .copy_to(&image)
+            .unwrap();
+        let mut cpu = Cpu::new(dir);
+        // As a program's call has it (`stubs::call`).
+        cpu.bus.disk.set_long_name_call(true);
+        let options = crate::disk::MountOptions::default();
+        cpu.bus
+            .disk
+            .mount(crate::disk::DRIVE_D, &image, options, false)
+            .unwrap();
+        for attr in [0, 0x01, 0x02, 0x04, 0x20, 0x27] {
+            let (template, new) = (format!("D:\\T{attr}"), format!("D:\\A new one {attr}"));
+            make_directory(&mut cpu, &template).unwrap();
+            set_attributes(&mut cpu, &template, attr).unwrap();
+            make_directory_like(&mut cpu, &template, &new).unwrap();
+            assert_eq!(attributes(&mut cpu, &new), Ok(0x10 | attr));
+        }
+    }
+
+    /// A CD's folders give a new directory no attributes, and its files
+    /// read-only alone. No directory can be made on one.
+    #[test]
+    fn a_cd_has_templates_and_no_room() {
+        let dir = crate::test_dir::path("create-directory-ex-cd");
+        let cd = dir.join("cd");
+        std::fs::create_dir_all(cd.join("FOLDER")).unwrap();
+        std::fs::write(cd.join("FILE.TXT"), b"").unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.disk.set_long_name_call(true);
+        let options = crate::disk::MountOptions {
+            kind: crate::disk::DriveKind::CdRom,
+            read_only: true,
+            ..Default::default()
+        };
+        cpu.bus
+            .disk
+            .mount(crate::disk::DRIVE_D, &cd, options, false)
+            .unwrap();
+        for (template, attr) in [("D:\\", 0), ("D:\\FOLDER", 0), ("D:\\FILE.TXT", 0x01)] {
+            let given = template_attributes(&mut cpu, template).unwrap();
+            assert_eq!(given & SETTABLE_ATTRIBUTES, attr, "{template}");
+        }
+        let made = make_directory_like(&mut cpu, "D:\\FOLDER", "D:\\NEW");
+        assert_eq!(made, Err(ERROR_DISK_FULL));
+        let there = make_directory(&mut cpu, "D:\\FOLDER");
+        assert_eq!(there, Err(ERROR_ALREADY_EXISTS));
+    }
+
+    /// The limit is on the program's bytes: those from 80h up take two
+    /// each in a `String` here.
+    #[test]
+    fn a_name_of_high_bytes_can_be_as_long_as_one_of_letters() {
+        let dir = crate::test_dir::path("create-directory-high");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        let long = |bytes: &[u8]| format!("C:\\{}", crate::dosstr::from_bytes(bytes));
+        let outer = long(&[0xE9; 70]);
+        assert_eq!(make_directory(&mut cpu, &outer), Ok(()));
+        let inner = crate::dosstr::from_bytes(&[0xE9; 70]);
+        let full = format!("{outer}\\{inner}");
+        assert!(full.len() > MAX_PATH);
+        assert_eq!(make_directory(&mut cpu, &full), Ok(()));
+        let over = make_directory(&mut cpu, &long(&[b'L'; MAX_DIRECTORY - 2]));
+        assert_eq!(over, Err(ERROR_FILENAME_EXCED_RANGE));
+    }
 }

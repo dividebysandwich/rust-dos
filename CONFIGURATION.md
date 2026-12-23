@@ -807,6 +807,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
 | `voodoo_dither` | `true`, `false` | OpenGL: whether it dithers to 16 bits a pixel as the card does where the game dithers. `false` gives a smoother picture, without the card's pattern of dots |
 | `voodoo_readback` | `gpu`, `exact` | OpenGL: what a game reads back from the card's memory. `gpu` gives OpenGL's picture; `exact` gives the card's own pixels, which the software rasterizer then draws as well |
+| `voodoo_glide_file` | `ask`, `card`, `game` | What a DOS game gets whose own `GLIDE2X.OVL` is for the other 3dfx card ([Glide's DOS overlay](#3dfx-voodoo2)) |
 | `voodoo_scale_shader` | `true`, `false` | OpenGL: whether the CRT looks keep one scanline per line of the card's resolution. `false` gives a line per pixel of the bigger picture, finer lines; it matters only above 1x and with a CRT look |
 | `voodoo_texture_sampling` | `default`, `unfiltered` | `default` keeps the game's texture filtering; `unfiltered` takes the nearest texel. DOSBox Staging's `voodoo_bilinear_filtering=false` imports as `unfiltered`, and `true` as `default` |
 | `voodoo_gamma` | `off`, `0.1` to `2` | The gamma Glide gives the card's picture ([3dfx gamma](#3dfx-gamma)) |
@@ -1171,6 +1172,17 @@ did on a real PC. With the Voodoo2 in, the settings window's Emulator
 page downloads the overlay of 3dfx's last Voodoo2 driver (3.02.02,
 "DOS Glide for Voodoo2" in its readme) from the Internet Archive, after
 asking, and Z: has it while the card is a Voodoo2.
+
+A `GLIDE2X.OVL` in the game's own folder comes before the one on Z:. When a
+game opens one that is for the other card, which rust-dos knows for 3dfx's
+last drivers, the game waits and a box offers the file for the card in
+the machine instead, downloading it first if need be, or to go on with the
+game's. The game's files don't change. For a game started from its profile
+the choice is kept there as `voodoo_glide_file`: `card` or `game`, with
+`ask` for the question. If the game goes on with its own file and ends with
+an error, a hint says so until the next key. With `--hidden`,
+`--deterministic` or recorded input there is only a line in the log, and
+the libretro core shows a message.
 
 **Windows 98 SE** needs 3dfx's Voodoo2 driver, which neither Windows 98 nor
 rust-dos comes with: the Windows 98 CD has drivers for the Voodoo Graphics
@@ -4163,10 +4175,14 @@ last. Go through these in order:
    `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
    pick while a game's message box says so in English, and once when a
    game uses more memory than the PC has.
-5. **It can't find its CD or its files:** check its
+5. **It can't save, or ends as it starts to play:** Rust-DOS shows which
+   file the game couldn't write, and why, when the game then shows an
+   error or ends. Make the folder it names, or mount the drive without
+   `-ro`.
+6. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).
-6. **It ends with a message naming a function, or a DLL it can't
+7. **It ends with a message naming a function, or a DLL it can't
    find:** the built-in Windows doesn't have that yet. The last `[W32]`
    lines of the log name it.
 
@@ -4499,6 +4515,7 @@ as Win32s's; its file and other programs don't change.
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
 | `lego-island-read-twice` | LEGO Island 1.0 (the English CD with files of 8 August 1997, on the built-in Windows) | Clicking a saved player's name in the registration book as soon as it has opened, about 5 seconds after the click on the book, can stop the game with a page fault | Patches LEGO1.DLL as it loads so that the thread that reads the films from the CD no longer deletes a read that the rest of the game has already taken from it to delete |
 | `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
+| `icconfig-renderer-name` | Impossible Creatures 1.1 with Patch 3 (GOG's release), the configuration tool ICConfig.exe, on the built-in Windows | Once the renderer has been changed in the game's options, the tool ends with a page fault as it opens: the game then writes the renderer's name in lower case to `local.ini`, the tool looks for its own spelling, doesn't find it and reads past the end of its list. A renderer that the graphics card doesn't have, saved with another card, does the same. Windows 98 SE on an emulated PC with a Voodoo3 shows both | Patches ICConfig.exe as it loads so that it looks the name up without regard to case. For a renderer that isn't there it shows its own default renderer, resolution, colour depth and gamma, as it does without a `local.ini`, and Save writes those; the other settings stay as they were saved |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |

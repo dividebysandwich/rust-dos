@@ -406,6 +406,7 @@ impl Settings {
                 gpu_reads: config
                     .voodoo_readback_gpu
                     .unwrap_or(default.voodoo.gpu_reads),
+                glide_file: config.voodoo_glide_file.unwrap_or(default.voodoo.glide_file),
             },
             powervr: config.powervr.unwrap_or(default.powervr),
             powervr_filter: config.powervr_filter.unwrap_or(default.powervr_filter),
@@ -668,6 +669,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             "voodoo_readback",
             Some(if settings.voodoo.gpu_reads { "gpu" } else { "exact" }.to_string()),
         ),
+        (Emulator, "voodoo_glide_file", Some(settings.voodoo.glide_file.name().to_string())),
         (Emulator, "voodoo_msaa", Some(match settings.voodoo.msaa {
             1 => "off".to_string(),
             n => n.to_string(),
