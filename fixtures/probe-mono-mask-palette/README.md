@@ -50,12 +50,16 @@ What they show, the same on both:
   wraps the index around the palette's end.
 - In a window, pens and the text color of a blit from a monochrome bitmap
   draw with the same entries, and WHITENESS and BLACKNESS store 255 and 0.
+  (BLACKNESS reads 30 with the palette in the background on Windows for
+  Workgroups, perhaps from the copy that reads it.)
   Only the pen of RGB(10, 200, 77) with SYSPAL_NOSTATIC draws 7 on Windows
   98 SE, where the text color, SetPixel and the built-in Windows give 6.
 - GetNearestColor of a plain RGB with SYSPAL_NOSTATIC is its nearest static
   color on Windows 98 SE, though the entry it draws with has another color.
   On Windows for Workgroups it is the color of that entry. The built-in
-  Windows does what Windows 98 SE does.
+  Windows does what Windows 98 SE does. The default palette with
+  SYSPAL_NOSTATIC, and a palette in the background on Windows 98 SE, are not
+  measured for GetNearestColor (#5114).
 - WHITENESS and R2_WHITE store 255, BLACKNESS and R2_BLACK 0, though the
   palette has a white at 20 and a black at 30. So the mask of a picture
   cleared with WHITENESS has its background.
