@@ -1,0 +1,205 @@
+GetVersion C0000A04, process heap 00410000
+DirectDrawCreate 00000000
+IDirectDraw4 00000000
+SetCooperativeLevel 00000000
+windowed
+ plain off-screen, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00000840: at 0042E558, region 00410000 of 110000h bytes, 1E558h into it (the process heap's handle is in it); writable: 1E558h in front, AA8h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00001800: at 00430568, region 00410000 of 110000h bytes, 20568h into it (the process heap's handle is in it); writable: 20568h in front, A98h after
+    in a block of the process heap: 8h into it, 2008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 256x256: CreateSurface 00000000
+  level 0, 256x256, pitch 512, caps 00001800: at 00432570, region 00410000 of 110000h bytes, 22570h into it (the process heap's handle is in it); writable: 22570h in front, A90h after
+    in a block of the process heap: 4h into it, 20008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 8x8: CreateSurface 00000000
+  level 0, 8x8, pitch 16, caps 00001800: at 00452580, region 00410000 of 110000h bytes, 42580h into it (the process heap's handle is in it); writable: 42580h in front, A00h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 64, caps 00001800: at 00452608, region 00410000 of 110000h bytes, 42608h into it (the process heap's handle is in it); writable: 42608h in front, 9F8h after
+    in a block of the process heap: 4h into it, 1008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 128x128: CreateSurface 00000000
+  level 0, 128x128, pitch 512, caps 00001800: at 00453618, region 00410000 of 110000h bytes, 43618h into it (the process heap's handle is in it); writable: 43618h in front, 9E8h after
+    in a block of the process heap: 8h into it, 10008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ mipmap of 4 levels, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00401808: at 00463620, region 00410000 of 110000h bytes, 53620h into it (the process heap's handle is in it); writable: 53620h in front, 19E0h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 1, 32x32, pitch 64, caps 00401808: at 00465630, region 00410000 of 110000h bytes, 55630h into it (the process heap's handle is in it); writable: 55630h in front, 11D0h after
+    in a block of the process heap: 8h into it, 808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 2, 16x16, pitch 32, caps 00401808: at 00465E38, region 00410000 of 110000h bytes, 55E38h into it (the process heap's handle is in it); writable: 55E38h in front, FC8h after
+    in a block of the process heap: 4h into it, 208h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 3, 8x8, pitch 16, caps 00401808: at 00466048, region 00410000 of 110000h bytes, 56048h into it (the process heap's handle is in it); writable: 56048h in front, F38h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ mipmap of 4 levels, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00401808: at 004660D0, region 00410000 of 110000h bytes, 560D0h into it (the process heap's handle is in it); writable: 560D0h in front, F30h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 1, 32x32, pitch 64, caps 00401808: at 004680E0, region 00410000 of 110000h bytes, 580E0h into it (the process heap's handle is in it); writable: 580E0h in front, 720h after
+    in a block of the process heap: 8h into it, 808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 2, 16x16, pitch 32, caps 00401808: at 004688E8, region 00410000 of 110000h bytes, 588E8h into it (the process heap's handle is in it); writable: 588E8h in front, 518h after
+    in a block of the process heap: 4h into it, 208h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 3, 8x8, pitch 16, caps 00401808: at 00468AF8, region 00410000 of 110000h bytes, 58AF8h into it (the process heap's handle is in it); writable: 58AF8h in front, 488h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ mipmap of 9 levels, 256x256: CreateSurface 00000000
+  level 0, 256x256, pitch 512, caps 00401808: at 00468B80, region 00410000 of 110000h bytes, 58B80h into it (the process heap's handle is in it); writable: 58B80h in front, B480h after
+    in a block of the process heap: 4h into it, 20008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 1, 128x128, pitch 256, caps 00401808: at 00488B90, region 00410000 of 110000h bytes, 78B90h into it (the process heap's handle is in it); writable: 78B90h in front, 3470h after
+    in a block of the process heap: 8h into it, 8008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 2, 64x64, pitch 128, caps 00401808: at 00490B98, region 00410000 of 110000h bytes, 80B98h into it (the process heap's handle is in it); writable: 80B98h in front, 1468h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 3, 32x32, pitch 64, caps 00401808: at 00492BA8, region 00410000 of 110000h bytes, 82BA8h into it (the process heap's handle is in it); writable: 82BA8h in front, C58h after
+    in a block of the process heap: 8h into it, 808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 4, 16x16, pitch 32, caps 00401808: at 004933B0, region 00410000 of 110000h bytes, 833B0h into it (the process heap's handle is in it); writable: 833B0h in front, A50h after
+    in a block of the process heap: 4h into it, 208h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 5, 8x8, pitch 16, caps 00401808: at 004935C0, region 00410000 of 110000h bytes, 835C0h into it (the process heap's handle is in it); writable: 835C0h in front, 9C0h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 6, 4x4, pitch 8, caps 00401808: at 00510FB8, region 00410000 of 110000h bytes, 100FB8h into it (the process heap's handle is in it); writable: FB8h in front, 28h after
+    in a block of the process heap: 8h into it, 28h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 7, 2x2, pitch 8, caps 00401808: at 00510FE0, region 00410000 of 110000h bytes, 100FE0h into it (the process heap's handle is in it); writable: FE0h in front, 10h after
+    in a block of the process heap: 4h into it, 20h bytes, Ch after the pixels, flags 1
+    the row after the last can be read and written
+  level 8, 1x1, pitch 8, caps 00401808: at 00493648, region 00410000 of 110000h bytes, 83648h into it (the process heap's handle is in it); writable: 83648h in front, 9B0h after
+    in a block of the process heap: 4h into it, 10h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture that is allocated on load, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 04001800: at 00493660, region 00410000 of 110000h bytes, 83660h into it (the process heap's handle is in it); writable: 83660h in front, 9A0h after
+    in a block of the process heap: 8h into it, 2008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ compressed texture, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 0, caps 00001800: at 00495668, region 00410000 of 110000h bytes, 85668h into it (the process heap's handle is in it); writable: 85668h in front, 198h after
+    in a block of the process heap: 4h into it, 808h bytes, 4h after the pixels, flags 1
+ Z buffer, 320x240: CreateSurface 00000000
+  level 0, 320x240, pitch 640, caps 00020800: at 00495E78, region 00410000 of 110000h bytes, 85E78h into it (the process heap's handle is in it); writable: 85E78h in front, 988h after
+    in a block of the process heap: 8h into it, 25808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ off-screen render target, 320x240: CreateSurface 00000000
+  level 0, 320x240, pitch 640, caps 00002840: at 004BB680, region 00410000 of 110000h bytes, AB680h into it (the process heap's handle is in it); writable: AB680h in front, 180h after
+    in a block of the process heap: 4h into it, 25808h bytes, 4h after the pixels, flags 1
+    only 180h bytes after the last row can be read
+ system memory alone, 64x64: CreateSurface 88760091
+ system memory alone, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 64, caps 00000800: at 004E0E88, region 00410000 of 110000h bytes, D0E88h into it (the process heap's handle is in it); writable: D0E88h in front, 178h after
+    in a block of the process heap: 0h into it, 1000h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+SetCooperativeLevel 00000000
+SetDisplayMode 640x480x16 00000000
+full screen, 16 bits a pixel
+ plain off-screen, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00000840: at 0042E558, region 00410000 of 110000h bytes, 1E558h into it (the process heap's handle is in it); writable: 1E558h in front, AA8h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00001800: at 00430568, region 00410000 of 110000h bytes, 20568h into it (the process heap's handle is in it); writable: 20568h in front, A98h after
+    in a block of the process heap: 8h into it, 2008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 256x256: CreateSurface 00000000
+  level 0, 256x256, pitch 512, caps 00001800: at 00432570, region 00410000 of 110000h bytes, 22570h into it (the process heap's handle is in it); writable: 22570h in front, A90h after
+    in a block of the process heap: 4h into it, 20008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 8x8: CreateSurface 00000000
+  level 0, 8x8, pitch 16, caps 00001800: at 00452580, region 00410000 of 110000h bytes, 42580h into it (the process heap's handle is in it); writable: 42580h in front, A00h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 64, caps 00001800: at 00452608, region 00410000 of 110000h bytes, 42608h into it (the process heap's handle is in it); writable: 42608h in front, 9F8h after
+    in a block of the process heap: 4h into it, 1008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture, 128x128: CreateSurface 00000000
+  level 0, 128x128, pitch 512, caps 00001800: at 00453618, region 00410000 of 110000h bytes, 43618h into it (the process heap's handle is in it); writable: 43618h in front, 9E8h after
+    in a block of the process heap: 8h into it, 10008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ mipmap of 4 levels, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00401808: at 00463620, region 00410000 of 110000h bytes, 53620h into it (the process heap's handle is in it); writable: 53620h in front, 19E0h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 1, 32x32, pitch 64, caps 00401808: at 00465630, region 00410000 of 110000h bytes, 55630h into it (the process heap's handle is in it); writable: 55630h in front, 11D0h after
+    in a block of the process heap: 8h into it, 808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 2, 16x16, pitch 32, caps 00401808: at 00465E38, region 00410000 of 110000h bytes, 55E38h into it (the process heap's handle is in it); writable: 55E38h in front, FC8h after
+    in a block of the process heap: 4h into it, 208h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 3, 8x8, pitch 16, caps 00401808: at 00466048, region 00410000 of 110000h bytes, 56048h into it (the process heap's handle is in it); writable: 56048h in front, F38h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ mipmap of 4 levels, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00401808: at 004660D0, region 00410000 of 110000h bytes, 560D0h into it (the process heap's handle is in it); writable: 560D0h in front, F30h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 1, 32x32, pitch 64, caps 00401808: at 004680E0, region 00410000 of 110000h bytes, 580E0h into it (the process heap's handle is in it); writable: 580E0h in front, 720h after
+    in a block of the process heap: 8h into it, 808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 2, 16x16, pitch 32, caps 00401808: at 004688E8, region 00410000 of 110000h bytes, 588E8h into it (the process heap's handle is in it); writable: 588E8h in front, 518h after
+    in a block of the process heap: 4h into it, 208h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 3, 8x8, pitch 16, caps 00401808: at 00468AF8, region 00410000 of 110000h bytes, 58AF8h into it (the process heap's handle is in it); writable: 58AF8h in front, 488h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ mipmap of 9 levels, 256x256: CreateSurface 00000000
+  level 0, 256x256, pitch 512, caps 00401808: at 00468B80, region 00410000 of 110000h bytes, 58B80h into it (the process heap's handle is in it); writable: 58B80h in front, B480h after
+    in a block of the process heap: 4h into it, 20008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 1, 128x128, pitch 256, caps 00401808: at 00488B90, region 00410000 of 110000h bytes, 78B90h into it (the process heap's handle is in it); writable: 78B90h in front, 3470h after
+    in a block of the process heap: 8h into it, 8008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 2, 64x64, pitch 128, caps 00401808: at 00490B98, region 00410000 of 110000h bytes, 80B98h into it (the process heap's handle is in it); writable: 80B98h in front, 1468h after
+    in a block of the process heap: 4h into it, 2008h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 3, 32x32, pitch 64, caps 00401808: at 00492BA8, region 00410000 of 110000h bytes, 82BA8h into it (the process heap's handle is in it); writable: 82BA8h in front, C58h after
+    in a block of the process heap: 8h into it, 808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 4, 16x16, pitch 32, caps 00401808: at 004933B0, region 00410000 of 110000h bytes, 833B0h into it (the process heap's handle is in it); writable: 833B0h in front, A50h after
+    in a block of the process heap: 4h into it, 208h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+  level 5, 8x8, pitch 16, caps 00401808: at 004935C0, region 00410000 of 110000h bytes, 835C0h into it (the process heap's handle is in it); writable: 835C0h in front, 9C0h after
+    in a block of the process heap: 8h into it, 88h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 6, 4x4, pitch 8, caps 00401808: at 00510FB8, region 00410000 of 110000h bytes, 100FB8h into it (the process heap's handle is in it); writable: FB8h in front, 28h after
+    in a block of the process heap: 8h into it, 28h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+  level 7, 2x2, pitch 8, caps 00401808: at 00510FE0, region 00410000 of 110000h bytes, 100FE0h into it (the process heap's handle is in it); writable: FE0h in front, 10h after
+    in a block of the process heap: 4h into it, 20h bytes, Ch after the pixels, flags 1
+    the row after the last can be read and written
+  level 8, 1x1, pitch 8, caps 00401808: at 00493648, region 00410000 of 110000h bytes, 83648h into it (the process heap's handle is in it); writable: 83648h in front, 9B0h after
+    in a block of the process heap: 4h into it, 10h bytes, 4h after the pixels, flags 1
+    the row after the last can be read and written
+ texture that is allocated on load, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 04001800: at 00493660, region 00410000 of 110000h bytes, 83660h into it (the process heap's handle is in it); writable: 83660h in front, 9A0h after
+    in a block of the process heap: 8h into it, 2008h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ compressed texture, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 0, caps 00001800: at 00495668, region 00410000 of 110000h bytes, 85668h into it (the process heap's handle is in it); writable: 85668h in front, 198h after
+    in a block of the process heap: 4h into it, 808h bytes, 4h after the pixels, flags 1
+ Z buffer, 320x240: CreateSurface 00000000
+  level 0, 320x240, pitch 640, caps 00020800: at 00495E78, region 00410000 of 110000h bytes, 85E78h into it (the process heap's handle is in it); writable: 85E78h in front, 988h after
+    in a block of the process heap: 8h into it, 25808h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+ off-screen render target, 320x240: CreateSurface 00000000
+  level 0, 320x240, pitch 640, caps 00002840: at 004BB680, region 00410000 of 110000h bytes, AB680h into it (the process heap's handle is in it); writable: AB680h in front, 180h after
+    in a block of the process heap: 4h into it, 25808h bytes, 4h after the pixels, flags 1
+    only 180h bytes after the last row can be read
+ system memory alone, 64x64: CreateSurface 88760091
+ system memory alone, 64x64: CreateSurface 00000000
+  level 0, 64x64, pitch 128, caps 00000800: at 004E0E88, region 00410000 of 110000h bytes, D0E88h into it (the process heap's handle is in it); writable: D0E88h in front, 178h after
+    in a block of the process heap: 0h into it, 2000h bytes, 0h after the pixels, flags 1
+    the row after the last can be read and written
+done
