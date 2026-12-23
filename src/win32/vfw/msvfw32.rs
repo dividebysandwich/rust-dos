@@ -103,10 +103,12 @@ static APIS: &[Api] = &[
     stdcall("ICSeqCompressFrame", 41, 5, super::compress::seq_frame),
     stdcall("ICSeqCompressFrameEnd", 42, 1, super::compress::seq_end),
     stdcall("ICCompressorFree", 25, 1, super::compress::compressor_free),
+    // For MCI, AVIFIL32 and DrawDib, which isn't exported.
+    stdcall("FilmOpen", 0, 3, super::driver::film_open),
 ];
 
 /// Where a program calls the function `name`.
-pub(super) fn address_of(cpu: &Cpu, name: &str) -> u32 {
+pub(crate) fn address_of(cpu: &Cpu, name: &str) -> u32 {
     let dll = crate::win32::stubs::DLLS
         .iter()
         .position(|d| d.name == DLL.name)

@@ -198,7 +198,7 @@ fn state(cpu: &mut Cpu) -> &mut State {
 
 /// Queue the call of `address` with `args` for the multimedia thread of
 /// the process `pid`, and wake the thread.
-pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: [u32; 5]) {
+pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: impl AsRef<[u32]>) {
     let Some(wake) = state(cpu)
         .threads
         .iter()
@@ -210,7 +210,7 @@ pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: [u32; 5]) {
     state(cpu).queued.push(Queued {
         pid,
         address,
-        args: args.to_vec(),
+        args: args.as_ref().to_vec(),
     });
     set_event(cpu, wake);
 }

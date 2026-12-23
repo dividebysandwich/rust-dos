@@ -58,6 +58,19 @@ impl Media {
         }
     }
 
+    /// Whether its pictures take a codec that the program installed.
+    pub fn needs_codec(&self) -> bool {
+        matches!(&self.video, Kind::Avi(v) if v.needs_codec())
+    }
+
+    /// The file's sound without its pictures, or None when it has none.
+    pub fn sound_only(&self) -> Option<Media> {
+        Some(Media {
+            audio: Some(self.audio.clone()?),
+            ..Media::default()
+        })
+    }
+
     /// The length in milliseconds: the video's, or the audio's without
     /// video.
     pub fn length_ms(&self) -> u32 {

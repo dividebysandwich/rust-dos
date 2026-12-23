@@ -220,6 +220,7 @@ const PUT: &[Keyword] = &[
     (&["frame"], 0x0008_0000, Arg::None),
     (&["video"], 0x0010_0000, Arg::None),
     (&["window"], video::MCI_DGV_PUT_WINDOW, Arg::None),
+    (&["client"], video::MCI_DGV_PUT_CLIENT, Arg::None),
     (&["at"], video::MCI_DGV_RECT, Arg::Rect),
 ];
 

@@ -27,6 +27,7 @@ const VIDS: u32 = u32::from_le_bytes(*b"vids");
 const AUDS: u32 = u32::from_le_bytes(*b"auds");
 const BI_RGB: u32 = 0;
 const BI_RLE8: u32 = 1;
+const BI_BITFIELDS: u32 = 3;
 
 /// The largest picture decoded.
 const MAX_SIZE: u32 = 1024;
@@ -45,9 +46,50 @@ pub struct Video {
     top_down: bool,
     /// An 8-bit picture's colours, as blue, green and red.
     palette: Vec<[u8; 3]>,
+    /// For a film that no codec here decodes, which plays with one that
+    /// the program installed (film.rs): the stream's fccHandler and its
+    /// format as the file has it.
+    installed: Option<(u32, Vec<u8>)>,
 }
 
 impl Video {
+    /// Whether it takes an installed codec to play it.
+    pub fn needs_codec(&self) -> bool {
+        self.installed.is_some()
+    }
+
+    /// The stream's fccHandler, 0 for a film the codecs here decode.
+    pub fn handler(&self) -> u32 {
+        self.installed.as_ref().map_or(0, |i| i.0)
+    }
+
+    /// The stream's BITMAPINFO, empty for such a film.
+    pub fn format_bytes(&self) -> Vec<u8> {
+        self.installed.as_ref().map_or(Vec::new(), |i| i.1.clone())
+    }
+
+    /// The size of its largest frame.
+    pub fn largest_frame(&self) -> u32 {
+        self.chunks.iter().map(|c| c.size).max().unwrap_or(0)
+    }
+
+    /// The bytes of the frame `n`, as far as the file has them, and
+    /// whether it is a key frame.
+    pub fn frame(&self, n: u32) -> (&[u8], bool) {
+        let c = &self.chunks[n as usize];
+        (bytes(&self.data, c), c.flags & AVIIF_KEYFRAME != 0)
+    }
+
+    /// The frame to decode next on the way to `target`, by a codec that
+    /// decoded `at` last.
+    pub fn next_frame(&self, at: Option<u32>, target: u32) -> u32 {
+        let key = key_frame(self, target);
+        match at {
+            Some(at) if at < target && at + 1 >= key => at + 1,
+            _ => key,
+        }
+    }
+
     /// The bytes of its frames.
     pub fn bytes(&self) -> usize {
         self.chunks.iter().map(|c| c.size as usize).sum()
@@ -130,7 +172,10 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
             BI_RLE8 => bits == 8,
             _ => codec::supported(&format),
         };
-        if plays && (1..=MAX_SIZE).contains(&w) && (1..=MAX_SIZE).contains(&h) {
+        // MCIAVI looks for a codec that the program installed.
+        let installed = (!plays && !directshow && compression > BI_BITFIELDS)
+            .then(|| (le32(&s.header, 4).unwrap_or(0), f.clone()));
+        if (plays || installed.is_some()) && (1..=MAX_SIZE).contains(&w) && (1..=MAX_SIZE).contains(&h) {
             let mut palette = Vec::new();
             if bits == 8 {
                 let size = le32(f, 0)? as usize;
@@ -155,6 +200,7 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
                 format,
                 top_down: height < 0 && compression == BI_RGB,
                 palette,
+                installed,
             });
         }
     }
@@ -348,6 +394,23 @@ fn goes_on(at: u32, key: u32, n: u32) -> bool {
 /// The rows of a bottom-up DIB, from the top.
 fn flip(dib: &[u8], stride: usize) -> Vec<u8> {
     dib.chunks_exact(stride).rev().flatten().copied().collect()
+}
+
+/// The bottom-up DIB of the header and colours `info`, `size` large, as
+/// 24-bit rows from the top. `read` gives its bits, of the length it is
+/// asked for.
+pub fn picture_of(
+    info: &[u8],
+    size: (u32, u32),
+    read: &mut dyn FnMut(usize) -> Vec<u8>,
+) -> Option<Vec<u8>> {
+    let video = Video {
+        bits: le16(info, 14)?,
+        palette: codec::Format::parse(info)?.palette,
+        ..Video::default()
+    };
+    let bits = read(dib_stride(size.0 as i32, video.bits as u32) * size.1 as usize);
+    uncompressed(&video, size, &bits)
 }
 
 /// An uncompressed frame as 24-bit rows from the top.
