@@ -1,0 +1,568 @@
+version c0000a04 nCmdShow 10 startup flags 1 show 1
+hidden, show command 0
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 0 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 1
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 43
+    changing 0,0 0x0 flags 3
+    activate 1
+    changed 100,120 320x220 flags 1843
+    size 0 312x193
+    move 104,143
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 2
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    changing 3000,3000 160x24 flags 8160
+    changing 0,0 0x0 flags 3
+    activate 1
+    changed 3000,3000 160x24 flags 8164
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+hidden, show command 3
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    changing -4,-4 648x460 flags 8060
+    changing 0,0 0x0 flags 3
+    activate 1
+    changed -4,-4 648x460 flags 8064
+    move 0,19
+    size 2 640x433
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 4
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 57
+    changed 100,120 320x220 flags 1857
+    size 0 312x193
+    move 104,143
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 5
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 43
+    changing 0,0 0x0 flags 3
+    activate 1
+    changed 100,120 320x220 flags 1847
+    size 0 312x193
+    move 104,143
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 6
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    changing 3000,3000 160x24 flags 8174
+    changed 3000,3000 160x24 flags 8174
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+hidden, show command 7
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    changing 3000,3000 160x24 flags 8170
+    changed 3000,3000 160x24 flags 8170
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+hidden, show command 8
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 53
+    changed 100,120 320x220 flags 1857
+    size 0 312x193
+    move 104,143
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 9
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 43
+    changing 0,0 0x0 flags 3
+    activate 1
+    changed 100,120 320x220 flags 1847
+    size 0 312x193
+    move 104,143
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 10
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 43
+    changing 0,0 0x0 flags 3
+    activate 1
+    changed 100,120 320x220 flags 1843
+    size 0 312x193
+    move 104,143
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 11
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 0 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+hidden, show command 12
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 1c
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 0 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 0
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+    showwindow 0 0
+    changing 0,0 0x0 flags 83
+    changed 100,120 320x220 flags 1887
+    activate 0
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 0 active 0 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 1
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 2
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+    changing 3000,3000 160x24 flags 8160
+    changed 3000,3000 160x24 flags 8124
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+shown, show command 3
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+    changing -4,-4 648x460 flags 8020
+    changed -4,-4 648x460 flags 8024
+    move 0,19
+    size 2 640x433
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 4
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 5
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 6
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+    changing 3000,3000 160x24 flags 8170
+    changed 3000,3000 160x24 flags 8130
+    move 3000,3000
+    size 1 0x0
+    activate 0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+shown, show command 7
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+    changing 3000,3000 160x24 flags 8170
+    changed 3000,3000 160x24 flags 8130
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+shown, show command 8
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+    showwindow 1 0
+    changing 0,0 0x0 flags 53
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 9
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 10
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 11
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+shown, show command 12
+    changing 100,120 320x220 flags 14
+    changed 100,120 320x220 flags 14
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+minimized, show command 0
+    showwindow 0 0
+    changing 0,0 0x0 flags 83
+    changed 3000,3000 160x24 flags 1887
+    size 1 0x0
+    move 3000,3000
+    activate 0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 0 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 1
+    changing 100,120 320x220 flags 8120
+    changed 100,120 320x220 flags 8124
+    move 104,143
+    size 0 312x193
+    activate 1
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 2
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 3
+    changing -4,-4 648x488 flags 8120
+    changed -4,-4 648x460 flags 8124
+    move 0,19
+    size 2 640x433
+    activate 1
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 4
+    changing 100,120 320x220 flags 8130
+    changed 100,120 320x220 flags 8134
+    move 104,143
+    size 0 312x193
+    activate 1
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 5
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 6
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 7
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 8
+    showwindow 1 0
+    changing 0,0 0x0 flags 53
+    size 1 0x0
+    move 3000,3000
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 9
+    changing 100,120 320x220 flags 8120
+    changed 100,120 320x220 flags 8124
+    move 104,143
+    size 0 312x193
+    activate 1
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 10
+    changing 100,120 320x220 flags 8120
+    changed 100,120 320x220 flags 8124
+    move 104,143
+    size 0 312x193
+    activate 1
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 11
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized, show command 12
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+maximized, show command 0
+    showwindow 0 0
+    changing 0,0 0x0 flags 83
+    changed -4,-4 648x460 flags 1887
+    size 2 640x433
+    move 0,19
+    activate 0
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 0 active 0 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 1
+    changing 100,120 320x220 flags 8020
+    changed 100,120 320x220 flags 8024
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 2
+    changing 3000,3000 160x24 flags 8160
+    changed 3000,3000 160x24 flags 8124
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+maximized, show command 3
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 4
+    changing 100,120 320x220 flags 8030
+    changed 100,120 320x220 flags 8034
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 5
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 6
+    changing 3000,3000 160x24 flags 8170
+    changed 3000,3000 160x24 flags 8130
+    move 3000,3000
+    size 1 0x0
+    activate 0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+maximized, show command 7
+    changing 3000,3000 160x24 flags 8170
+    changed 3000,3000 160x24 flags 8130
+    move 3000,3000
+    size 1 0x0
+  returned 1 error 0
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 3000,3000 max -1,-1 normal 100,120 320x220
+maximized, show command 8
+    showwindow 1 0
+    changing 0,0 0x0 flags 53
+    size 2 640x433
+    move 0,19
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 9
+    changing 100,120 320x220 flags 8020
+    changed 100,120 320x220 flags 8024
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 10
+    changing 100,120 320x220 flags 8020
+    changed 100,120 320x220 flags 8024
+    move 104,143
+    size 0 312x193
+  returned 1 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 11
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+maximized, show command 12
+  returned 1 error 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 7,9 max -1,-1 normal 100,120 320x220
+  then SW_SHOWNORMAL:
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+minimized position, flags 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+minimized position, flags 1
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,120 320x220 | flags 0 show 1 min 7,9 max -1,-1 normal 100,120 320x220
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 100,120 320x220
+placed at 20000,20000 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 340,252 300x200
+placed at 600,400 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 600,400 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 600,400 300x200
+placed at 639,100 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 639,100 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 639,100 300x200
+placed at 640,100 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 640,100 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 640,100 300x200
+placed at 700,100 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,100 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 340,100 300x200
+placed at -299,100 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect -299,100 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal -299,100 300x200
+placed at -300,100 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect -300,100 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal -300,100 300x200
+placed at -500,-500 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 0,0 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 0,0 300x200
+placed at 100,-199 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,-199 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 100,-199 300x200
+placed at 100,-200 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,-200 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 100,-200 300x200
+placed at 100,451 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,451 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 100,451 300x200
+placed at 100,452 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,452 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 100,452 300x200
+placed at 100,470 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,252 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 100,252 300x200
+placed at 100,480 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,252 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 100,252 300x200
+placed at 900,100 800x600
+  iconic 0 zoomed 0 visible 1 active 1 rect 0,0 652x492 | flags 0 show 1 min 0,0 max -1,-1 normal 0,0 652x492
+placed at -900,100 800x600
+  iconic 0 zoomed 0 visible 1 active 1 rect 0,0 652x492 | flags 0 show 1 min 0,0 max -1,-1 normal 0,0 652x492
+placed at 100,900 300x600
+  iconic 0 zoomed 0 visible 1 active 1 rect 100,0 300x492 | flags 0 show 1 min 0,0 max -1,-1 normal 100,0 300x492
+minimized, placed at 20000,20000
+  iconic 1 zoomed 0 visible 1 active 1 | flags 0 show 2 min 3000,3000 max -1,-1 normal 340,252 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+child placed at 20,30 70x50: 20,30 70x50
+child placed at 2000,3000 70x50: 2000,3000 70x50
+length 0: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+done

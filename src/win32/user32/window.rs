@@ -2364,12 +2364,14 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
         w.flags &= !RESTORE_MAX;
     }
     w.style = (w.style | WS_MINIMIZE) & !WS_MAXIMIZE;
-    let (x, y) = if w.icon_pos.0 >= 0 {
-        w.icon_pos
-    } else {
-        let (_, sh) = super::sysparams::screen_size(cpu);
-        (0, sh - m(58))
-    };
+    // Windows 98 SE minimizes to its own place whatever ptMinPosition a
+    // program set, and GetWindowPlacement gives that place from then on
+    // (fixtures/probe-set-window-placement).
+    let (_, sh) = super::sysparams::screen_size(cpu);
+    let (x, y) = (0, sh - m(58));
+    if let Some(w) = user(cpu).window_mut(hwnd) {
+        w.icon_pos = (x, y);
+    }
     Rect::sized(x, y, m(57), m(58))
 }
 
@@ -2411,6 +2413,7 @@ pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32))
         let w = state.window_mut(hwnd).unwrap();
         w.rect = w.rect.offset(x - r.left, y - r.top);
         w.client = w.client.offset(x - r.left, y - r.top);
+        w.icon_pos = (x, y);
         super::paint::tree_changed(cpu);
         if visible {
             let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
@@ -3384,27 +3387,28 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             _ => Next::Done(t.var(3)),
         },
         MISC_PLACEMENT => match t.step {
-            0 => {
+            // A window that isn't minimized or maximized goes to its place
+            // first, whatever the show command: Windows 98 SE moves a
+            // hidden one too.
+            0 if t.var(4) != 0 => {
+                let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+                let [l, top, r, b] = [5, 6, 7, 8].map(|i| t.var(i));
+                let (w, h) = (r.wrapping_sub(l), b.wrapping_sub(top));
+                let args = [t.var(1), 0, l, top, w, h, flags];
+                Next::call(address_of(cpu, "SetWindowPos"), &args, 1)
+            }
+            0 | 1 => {
                 let (hwnd, cmd) = (t.var(1), t.var(2));
-                Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 1)
+                Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 2)
             }
             _ => {
                 let (hwnd, flags) = (t.var(1), t.var(3));
-                let [l, top, r, b] = [4, 5, 6, 7].map(|i| t.var(i) as i32);
-                let Some(w) = user(cpu).window_mut(hwnd) else {
-                    return Next::Done(TRUE);
-                };
-                // ShowWindow kept the rectangle of a window it minimized
-                // or maximized from its normal size as the normal one:
-                // the placement's rcNormalPosition is where a restore
-                // puts it instead.
-                if w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
-                    w.normal = Rect::new(l, top, r, b);
-                }
                 // For a window that is now minimized, the flags say
                 // whether SW_RESTORE maximizes it: Windows 98 SE takes
                 // WPF_RESTORETOMAXIMIZED, and its absence, from them.
-                if w.style & WS_MINIMIZE != 0 {
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && w.style & WS_MINIMIZE != 0
+                {
                     if flags & WPF_RESTORETOMAXIMIZED != 0 {
                         w.flags |= RESTORE_MAX;
                     } else {
@@ -4458,49 +4462,65 @@ pub fn get_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// SetWindowPlacement(hwnd, placement).
+/// SetWindowPlacement(hwnd, placement): on Windows 98 SE, SetWindowPos
+/// to rcNormalPosition, then ShowWindow with the show command. A minimized
+/// or maximized window only keeps the rectangle for when it is restored.
+/// FALSE for a structure of another length
+/// (fixtures/probe-set-window-placement). Flight Simulator 2000 creates
+/// its window at 20000, 20000 and gives it its place with SW_SHOWDEFAULT.
 pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
-    if get(cpu, hwnd).is_none() {
+    let words = read_words(cpu, args[1], 7);
+    if words[0] != 44 {
         return Some(FALSE);
     }
-    let words = read_words(cpu, args[1], 7);
-    let normal = Rect::read(cpu, args[1] + 28);
-    let state = user(cpu);
-    let w = state.window_mut(hwnd).unwrap();
-    w.normal = normal;
-    w.icon_pos = (words[3] as i32, words[4] as i32);
-    if w.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
-        let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-        let r = normal;
-        let cmd = words[2];
-        if cmd == SW_SHOWNORMAL || cmd == SW_RESTORE {
-            return set_window_pos(
-                cpu,
-                &[
-                    hwnd,
-                    0,
-                    r.left as u32,
-                    r.top as u32,
-                    r.width() as u32,
-                    r.height() as u32,
-                    flags,
-                ],
-            );
-        }
+    let Some(w) = get(cpu, hwnd) else {
+        return Some(FALSE);
+    };
+    let sized = w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0;
+    let child = is_child_style(w.style);
+    let mut normal = Rect::read(cpu, args[1] + 28);
+    if !child {
+        normal = onto_the_work_area(cpu, normal);
     }
-    let (l, t, r, b) = (normal.left, normal.top, normal.right, normal.bottom);
+    let w = user(cpu).window_mut(hwnd).unwrap();
+    if sized {
+        w.normal = normal;
+    }
+    // A minimized window keeps the place it was minimized to.
+    if w.style & WS_MINIMIZE == 0 {
+        w.icon_pos = (words[3] as i32, words[4] as i32);
+    }
     let vars = vec![
         MISC_PLACEMENT,
         hwnd,
         words[2],
         words[1],
-        l as u32,
-        t as u32,
-        r as u32,
-        b as u32,
+        u32::from(!sized),
+        normal.left as u32,
+        normal.top as u32,
+        normal.right as u32,
+        normal.bottom as u32,
     ];
     task::start(cpu, TASK_MISC, vars, 0)
+}
+
+/// Where SetWindowPlacement puts a top-level window asked for `r`: one
+/// wholly off the work area moves the least that brings it back on, to the
+/// top left corner if it is larger. One that touches the work area's edge
+/// or reaches into it stays (fixtures/probe-set-window-placement).
+fn onto_the_work_area(cpu: &Cpu, r: Rect) -> Rect {
+    let work = super::sysparams::work_area(cpu);
+    if r.left <= work.right
+        && r.right >= work.left
+        && r.top <= work.bottom
+        && r.bottom >= work.top
+    {
+        return r;
+    }
+    let x = r.left.min(work.right - r.width()).max(work.left);
+    let y = r.top.min(work.bottom - r.height()).max(work.top);
+    r.offset(x - r.left, y - r.top)
 }
 
 /// BringWindowToTop(hwnd).

@@ -3178,6 +3178,66 @@ fn set_window_placement_says_whether_a_restore_maximizes() {
     assert_eq!(rect, [10, 20, 110, 70], "the placement's normal rectangle");
 }
 
+/// `screen_window`'s window, given its place by SetWindowPlacement with
+/// SW_SHOWDEFAULT, wholly off the screen, and with a structure of length
+/// 0, each followed by GetWindowRect to `PIXELS` on.
+fn placement_moves_program() -> (Vec<u8>, u32) {
+    const SW_SHOWNORMAL: u32 = 1;
+    const SW_SHOWDEFAULT: u32 = 10;
+    const M_SET_WINDOW_PLACEMENT: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &["CreateWindowExA", "SetWindowPlacement", "GetWindowRect"],
+    );
+    let mut d = screen_data();
+    let placements = [
+        (MODE, 44, SW_SHOWDEFAULT, [10, 20, 110, 70]),
+        (MODE + 0x40, 44, SW_SHOWNORMAL, [20000, 20000, 20100, 20050]),
+        (MODE2, 0, SW_SHOWNORMAL, [30, 40, 130, 90]),
+    ];
+    for (at, length, cmd, normal) in placements {
+        let words = [length, 0, cmd, !0, !0, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, at + 4 * i, v);
+        }
+    }
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        for (i, (at, ..)) in (0..).zip(placements) {
+            let place = [Arg::Val(HWND), Arg::At(at)];
+            c.api(a, l, M_SET_WINDOW_PLACEMENT, &place)?;
+            let rect = [Arg::Val(HWND), Arg::At(PIXELS + 16 * i)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        }
+        finish(a, l)
+    })
+}
+
+#[test]
+fn set_window_placement_moves_the_window_with_any_show_command() {
+    // Windows 98 SE moves the window with SW_SHOWDEFAULT too, brings one
+    // that is wholly off the work area back onto it, and refuses a
+    // structure of another length (fixtures/probe-set-window-placement).
+    // Flight Simulator 2000 places its window with SW_SHOWDEFAULT.
+    let (program, data) = placement_moves_program();
+    let mut cpu = machine("placement_moves", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 7);
+    assert!(r[0] != 0, "{r:?}");
+    assert_eq!([r[1], r[3], r[5]], [1, 1, 0], "what it returns");
+    let rect = |n: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + PIXELS + 16 * n + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(0), [10, 20, 110, 70], "SW_SHOWDEFAULT");
+    let (w, h) = (640, 480);
+    assert_eq!(rect(1), [w - 100, h - 50, w, h], "back on the screen");
+    assert_eq!(rect(2), rect(1), "a refused structure moves nothing");
+}
+
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
 /// it: full screen at 800x600 from the window, which is minimized, then
 /// the DirectDraw object released, which gives the desktop's mode back;

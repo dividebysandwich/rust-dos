@@ -1,0 +1,44 @@
+# What SetWindowPlacement does
+
+`place2.c` calls SetWindowPlacement on a window that is hidden, shown,
+minimized and maximized, with each show command from 0 to 12, and logs
+to `PLACE2.TXT` beside itself what the call returns, the messages the
+window gets, where it is and what GetWindowPlacement says. Then it does
+the same after SW_SHOWNORMAL. Last, it sets ptMinPosition with and
+without WPF_SETMINPOSITION, gives normal rectangles partly and wholly
+off the screen, places a child window, and passes a length of 0.
+
+Microsoft Flight Simulator 2000 creates its window at 20000, 20000 and
+gives it its place with SetWindowPlacement and the show command from
+WinMain, which is 10 (SW_SHOWDEFAULT) when a DOS box starts it.
+
+## Building
+
+With OpenWatcom:
+
+    wcl386 -bt=nt -l=nt_win -fe=place2.exe place2.c
+
+## The run
+
+Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 through
+`tools/guest_probe.py`, on its standard Windows machine at 640x480. Its
+log is `results-win98se-86box.txt`. The work area is 640x452, above the
+taskbar.
+
+## Results
+
+- A window that is neither minimized nor maximized goes to
+  rcNormalPosition first (SetWindowPos with SWP_NOZORDER and
+  SWP_NOACTIVATE), whatever the show command, and even if it is hidden.
+  Then comes what ShowWindow does with the show command.
+- A minimized or maximized window keeps rcNormalPosition for when it is
+  restored, and only does what ShowWindow does.
+- A top-level window's rectangle that lies beyond an edge of the work
+  area moves the least that brings it back on: 20000, 20000 becomes
+  340, 252 for 300x200. One that touches the edge or reaches over it
+  stays as given. A child window's rectangle always stays.
+- ptMinPosition is given back by GetWindowPlacement until the window is
+  minimized. The window is minimized to 3000, 3000 (the taskbar shows
+  it) with WPF_SETMINPOSITION and without, and GetWindowPlacement gives
+  that place from then on.
+- With a length other than 44 (here 0) it returns 0 and does nothing.
