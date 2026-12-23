@@ -495,6 +495,9 @@ const IEXPLORE_SEED: &str = r#"REGEDIT4
 /// Ringe's quiz doesn't start without it (#4193).
 const INTERNET_EXPLORER: &str = "Software\\Microsoft\\Internet Explorer";
 
+/// The processor's key, which `Registry::describe_processor` fills in.
+const PROCESSOR: &str = "Hardware\\Description\\System\\CentralProcessor\\0";
+
 /// A value of Internet Explorer's key: its name, type and data.
 type IeValue = (&'static str, u32, &'static [u8]);
 
@@ -724,6 +727,35 @@ impl Registry {
         values.extend(besides);
         self.key_mut(key).values = values;
         self.changed();
+    }
+
+    /// The processor's key, as Windows 98 SE makes it at each start
+    /// (`fixtures/probe-hardware-key`, in 86Box): it writes
+    /// `VendorIdentifier`, CPUID's vendor, over what is there and leaves
+    /// the key's other values alone. Its `Identifier`, on an installed
+    /// system with a Pentium II, is the only name a probe has shown, so
+    /// other processors get none. There is no `~MHz`, which is Windows
+    /// NT's. The key of a 386 or 486, which have no CPUID, is empty: no
+    /// probe ran on one.
+    ///
+    /// Impossible Creatures' ICConfig.exe looks for `~MHz` here. It
+    /// doesn't check that the key opened, and without the key it asks
+    /// RegEnumValueA for the next value of a null key forever (#5062).
+    fn describe_processor(&mut self, model: crate::cpu::CpuModel) {
+        use crate::cpu::CpuModel;
+
+        let key = self.create(LOCAL_MACHINE, PROCESSOR).0;
+        if model >= CpuModel::Pentium {
+            let vendor = if model.is_amd() {
+                "AuthenticAMD"
+            } else {
+                "GenuineIntel"
+            };
+            self.keep_text(key, "VendorIdentifier", vendor);
+        }
+        if model == CpuModel::PentiumII && self.value(key, "Identifier").is_none() {
+            self.keep_text(key, "Identifier", "Pentium(r) II Processor");
+        }
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -1409,6 +1441,9 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
+        if version.is_98() {
+            registry.describe_processor(cpu.model);
+        }
         registry.sync_printer(printer_present);
         registry.read_or_saved();
         cpu.bus.win32.registry = registry;
@@ -1903,6 +1938,53 @@ mod tests {
         assert_eq!(registry.value(config, "Default").unwrap().text(), "");
         assert!(registry.child(config, DEVICE).is_none());
         assert!(registry.child(machine, DEVICE).is_none());
+    }
+
+    /// The processor's key as `fixtures/probe-hardware-key` found it on
+    /// Windows 98 SE. Without it, Impossible Creatures' ICConfig.exe
+    /// never shows its window (#5062). It opens the key by a path with a
+    /// backslash at its end.
+    #[test]
+    fn windows_98_describes_the_processor() {
+        use crate::cpu::CpuModel;
+
+        let path = format!("{PROCESSOR}\\");
+        let values = |registry: &Registry| -> Vec<(String, String)> {
+            let key = registry.find(LOCAL_MACHINE, &path).expect("the key");
+            let values = &registry.key(key).values;
+            values.iter().map(|v| (v.name.clone(), v.text())).collect()
+        };
+        let named = |values: &[(&str, &str)]| -> Vec<(String, String)> {
+            let owned = |&(name, text): &(&str, &str)| (name.to_string(), text.to_string());
+            values.iter().map(owned).collect()
+        };
+        let intel = ("VendorIdentifier", "GenuineIntel");
+        for (model, expected) in [
+            (CpuModel::I486, &[][..]),
+            (CpuModel::K6_2, &[("VendorIdentifier", "AuthenticAMD")]),
+            (
+                CpuModel::PentiumII,
+                &[intel, ("Identifier", "Pentium(r) II Processor")],
+            ),
+            (CpuModel::PentiumIII, &[intel]),
+        ] {
+            let mut cpu = Cpu::new(crate::test_dir::path("registry-processor"));
+            cpu.bus.win32.os = Win98Se;
+            cpu.model = model;
+            assert_eq!(values(get(&mut cpu)), named(expected), "{model:?}");
+        }
+
+        // The values that are there: Windows writes the vendor again and
+        // keeps the rest.
+        let mut registry = Registry::empty();
+        registry.import(&format!(
+            "REGEDIT4\n\n[HKEY_LOCAL_MACHINE\\{PROCESSOR}]\n\
+             \"VendorIdentifier\"=\"planted vendor\"\n\
+             \"Identifier\"=\"planted name\"\n\"Planted\"=\"here\"\n"
+        ));
+        registry.describe_processor(CpuModel::PentiumII);
+        let kept = [intel, ("Identifier", "planted name"), ("Planted", "here")];
+        assert_eq!(values(&registry), named(&kept));
     }
 
     #[test]
