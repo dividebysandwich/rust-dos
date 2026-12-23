@@ -9,9 +9,10 @@
 //! and no entry's name is known. The answers are Windows 98 SE's with
 //! Dial-Up Networking installed (fixtures/probe-rasapi32), whose README
 //! names the functions that aren't here. Its RAS functions give their
-//! error as the result and leave the last error alone, but for the first
-//! RasEnumDevicesA, which leaves 0 as it loads what it needs. The Unicode
-//! ones are there and do nothing.
+//! error as the result and leave the last error alone, but for RasDialA
+//! when it finds no entry. (Windows' first RasEnumDevicesA in a process
+//! that succeeds leaves 0, which isn't done here.) The Unicode ones are
+//! there and do nothing.
 
 use super::kernel32::virtual_memory::allows;
 use super::stubs::{Api, Conv, Dll};
@@ -83,9 +84,11 @@ const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_INVALID_NAME: u32 = 123;
 const ERROR_INVALID_USER_BUFFER: u32 = 1784;
-/// The first RAS error, and the last number RasGetErrorString looks up.
+/// The first RAS error, the last one with a text, and the last number for
+/// which RasGetErrorString leaves an empty string.
 const RASBASE: u32 = 600;
-const LAST_STRING: u32 = 751;
+const LAST_TEXT: u32 = 750;
+const LAST_EMPTY: u32 = 756;
 const ERROR_BUFFER_TOO_SMALL: u32 = 603;
 const ERROR_INVALID_SIZE: u32 = 632;
 const ERROR_CANNOT_OPEN_PHONEBOOK: u32 = 621;
@@ -143,7 +146,9 @@ fn list(cpu: &mut Cpu, buffer: u32, bytes: u32, count: u32, sizes: &[u32]) -> u3
     SUCCESS
 }
 
-/// RasEnumDevicesA(devices, bytes, count): there is no modem.
+/// RasEnumDevicesA(devices, bytes, count): there is no modem. Windows
+/// wants all three writable. How much of the buffer it checks isn't
+/// measured.
 fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[buffer, bytes, count] = args else {
         unreachable!()
@@ -155,7 +160,7 @@ fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let room = cpu.bus.guest_read_32(bytes);
     if room != 0 {
         let sized = buffer != 0
-            && allows(cpu, buffer, 4, false)
+            && allows(cpu, buffer, 4, true)
             && cpu.bus.guest_read_32(buffer) == RASDEVINFO;
         if !sized {
             return Some(ERROR_INVALID_USER_BUFFER);
@@ -182,13 +187,13 @@ fn get_connect_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// RasGetProjectionInfoA(connection, protocol, projection, bytes): no
 /// handle is a connection's, which Windows finds before it reads the
-/// projection's size.
-fn get_projection_info(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(if args[2] == 0 || args[3] == 0 {
-        ERROR_BUFFER_INVALID
-    } else {
-        ERROR_INVALID_HANDLE
-    })
+/// projection's size, but after it reads the bytes.
+fn get_projection_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[2] == 0 || args[3] == 0 {
+        return Some(ERROR_BUFFER_INVALID);
+    }
+    cpu.bus.guest_read_32(args[3]);
+    Some(ERROR_INVALID_HANDLE)
 }
 
 /// RasHangUpA(connection): no handle is a connection's.
@@ -198,26 +203,29 @@ fn hang_up(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// RasDialA(extensions, phone book, parameters, notifier type, notifier,
 /// connection): the phone book has no entry to dial, and a number without
-/// an entry's name fails the same way. No connection was started, so the
-/// notifier isn't called.
+/// an entry's name fails the same way. That leaves the last error 6, and
+/// the notifier, of any type, isn't called.
 fn dial(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (params, connection) = (args[2], args[5]);
     if connection == 0 {
         return Some(ERROR_BUFFER_INVALID);
     }
     cpu.bus.guest_write_32(connection, 0);
-    let sized = has_size(cpu, params, &[RASDIALPARAMS_OLD, RASDIALPARAMS]);
-    Some(if sized {
-        ERROR_CANNOT_FIND_PHONEBOOK_ENTRY
-    } else {
-        ERROR_BUFFER_INVALID
-    })
+    let sizes = [RASDIALPARAMS_OLD, RASDIALPARAMS];
+    // Windows wants the parameters writable too.
+    if !reads_size(cpu, params, &sizes) || !allows(cpu, params, 4, true) {
+        return Some(ERROR_BUFFER_INVALID);
+    }
+    if !cpu.bus.guest_faulted() {
+        super::set_last_error(cpu, ERROR_INVALID_HANDLE);
+    }
+    Some(ERROR_CANNOT_FIND_PHONEBOOK_ENTRY)
 }
 
 /// RasGetEntryDialParamsA(phone book, parameters, password found): no
 /// entry has the name in the parameters.
 fn get_entry_dial_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let sized = has_size(cpu, args[1], &[RASDIALPARAMS]);
+    let sized = reads_size(cpu, args[1], &[RASDIALPARAMS]);
     Some(if sized && args[2] != 0 {
         ERROR_CANNOT_FIND_PHONEBOOK_ENTRY
     } else {
@@ -227,7 +235,7 @@ fn get_entry_dial_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// RasSetEntryDialParamsA(phone book, parameters, remove the password).
 fn set_entry_dial_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(if has_size(cpu, args[1], &[RASDIALPARAMS]) {
+    Some(if reads_size(cpu, args[1], &[RASDIALPARAMS]) {
         ERROR_CANNOT_FIND_PHONEBOOK_ENTRY
     } else {
         ERROR_BUFFER_INVALID
@@ -257,7 +265,7 @@ fn get_entry_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(bytes, RASENTRY);
         return Some(ERROR_BUFFER_TOO_SMALL);
     }
-    let device_bad = device_room != 0 && device != 0 && !allows(cpu, device, 1, true);
+    let device_bad = device_room != 0 && device != 0 && !allows(cpu, device, device_room, true);
     if !has_size(cpu, entry, &[RASENTRY]) || !allows(cpu, entry, RASENTRY, true) || device_bad {
         return Some(ERROR_INVALID_USER_BUFFER);
     }
@@ -283,6 +291,12 @@ fn has_size(cpu: &mut Cpu, at: u32, sizes: &[u32]) -> bool {
     at != 0 && allows(cpu, at, 4, false) && sizes.contains(&cpu.bus.guest_read_32(at))
 }
 
+/// Whether the structure at `at` starts with one of `sizes`. A pointer
+/// that can't be read faults, but for NULL.
+fn reads_size(cpu: &mut Cpu, at: u32, sizes: &[u32]) -> bool {
+    at != 0 && sizes.contains(&cpu.bus.guest_read_32(at))
+}
+
 /// RasGetErrorStringA(error, buffer, bytes): the text of a RAS error, cut
 /// to fit. An error that isn't RAS's, or a buffer with no room for a
 /// character, fails with ERROR_INVALID_PARAMETER.
@@ -293,13 +307,12 @@ fn get_error_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if buffer == 0 {
         return Some(ERROR_BUFFER_INVALID);
     }
-    if !(RASBASE..=LAST_STRING).contains(&error) || bytes == 0 {
+    if !(RASBASE..=LAST_EMPTY).contains(&error) || bytes == 0 {
         return Some(ERROR_INVALID_PARAMETER);
     }
-    // 751 has no text, and leaves the buffer an empty string.
     let mut text = match error {
-        LAST_STRING => Vec::new(),
-        _ => error_text(error).into_bytes(),
+        ..=LAST_TEXT => error_text(error).into_bytes(),
+        _ => Vec::new(),
     };
     text.truncate(bytes as usize - 1);
     let empty = text.is_empty();
@@ -335,10 +348,11 @@ fn validate_entry_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// RasRenameEntryA(phone book, old name, new name): with two names that
-/// could be entries', Windows finds no phone book.
+/// RasRenameEntryA(phone book, old name, new name): with a new name that
+/// could be an entry's, Windows finds no phone book. Of the old name it
+/// checks the length alone.
 fn rename_entry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let names = is_entry_name(cpu, args[1]) && is_entry_name(cpu, args[2]);
+    let names = name_at(cpu, args[1]).is_some() && is_entry_name(cpu, args[2]);
     Some(if names {
         ERROR_CANNOT_OPEN_PHONEBOOK
     } else {
@@ -352,14 +366,23 @@ fn delete_entry(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ERROR_INVALID_NAME)
 }
 
-/// Whether the string at `at` can be a phone-book entry's name: 1 to 256
-/// characters, not all spaces, with no tab and none of `\/:*?"<>|`.
-fn is_entry_name(cpu: &mut Cpu, at: u32) -> bool {
+/// The string at `at`, if it has 1 to 256 characters.
+fn name_at(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
     if at == 0 || !allows(cpu, at, 1, false) {
-        return false;
+        return None;
     }
     let name = cpu.bus.guest_read_asciiz(at, 257);
-    name.len() <= 256
-        && name.iter().any(|&c| c != b' ')
-        && !name.iter().any(|c| b"\\/:*?\"<>|\t".contains(c))
+    (1..=256).contains(&name.len()).then_some(name)
+}
+
+/// Whether the string at `at` can be a phone-book entry's name: 1 to 256
+/// characters, not all spaces, with no control character (01h to 1Fh) and
+/// none of `\/:*?"<>|`.
+fn is_entry_name(cpu: &mut Cpu, at: u32) -> bool {
+    name_at(cpu, at).is_some_and(|name| {
+        name.iter().any(|&c| c != b' ')
+            && !name
+                .iter()
+                .any(|&c| c < b' ' || b"\\/:*?\"<>|".contains(&c))
+    })
 }

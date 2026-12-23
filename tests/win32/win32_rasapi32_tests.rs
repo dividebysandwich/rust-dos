@@ -1,4 +1,4 @@
-//! RASAPI32 against the log of `fixtures/probe-rasapi32` on Windows 98 SE
+//! RASAPI32 against the logs of `fixtures/probe-rasapi32` on Windows 98 SE
 //! with Dial-Up Networking installed and nothing to dial.
 //!
 //! Dominant Species asks it whether an Internet connection is open, and
@@ -9,9 +9,10 @@ use iced_x86::code_asm::*;
 use rust_dos_pe::{self as pe, Builder, Imp};
 
 const BASE: u32 = 0x40_0000;
-const LOGS: [&str; 2] = [
+const LOGS: [&str; 3] = [
     include_str!("../../fixtures/probe-rasapi32/results-win98se.txt"),
     include_str!("../../fixtures/probe-rasapi32/results-more-win98se.txt"),
+    include_str!("../../fixtures/probe-rasapi32/results-rest-win98se.txt"),
 ];
 const KERNEL32: &[&str] = &[
     "SetLastError",
@@ -25,7 +26,8 @@ const KERNEL32: &[&str] = &[
 const FILL: u32 = 0xCCCC_CCCC;
 
 /// An argument: a number, the probe's buffer, a place later in it, its
-/// byte count, its count, the byte count of a device's data, or a string.
+/// byte count, its count, the byte count of a device's data, a string, a
+/// number in memory that can't be written, or no memory.
 #[derive(Clone, Copy)]
 enum Arg {
     N(i32),
@@ -35,11 +37,14 @@ enum Arg {
     Count,
     DeviceCb,
     S(&'static str),
+    ReadOnly(u32),
+    Nowhere,
 }
-use Arg::{Buf, Cb, Count, DeviceCb, Later, N, S};
+use Arg::{Buf, Cb, Count, DeviceCb, Later, N, Nowhere, ReadOnly, S};
 
 /// One call of the logs: the start of its line, the function and its
-/// arguments, the buffer's first dword, and the byte count.
+/// arguments, the buffer's first dword, and the byte count. A line that
+/// starts with "3 " is the third log's.
 struct Call {
     line: String,
     function: &'static str,
@@ -52,6 +57,8 @@ struct Call {
     device: u32,
     /// Only the result is that of the line, which is another call's.
     result_only: bool,
+    /// The result, which the third log has in one line for many calls.
+    result: Option<u32>,
 }
 
 fn call(line: &str, function: &'static str, args: &[Arg], size: u32, bytes: u32) -> Call {
@@ -64,6 +71,7 @@ fn call(line: &str, function: &'static str, args: &[Arg], size: u32, bytes: u32)
         named: false,
         device: 512,
         result_only: false,
+        result: None,
     }
 }
 
@@ -649,8 +657,155 @@ fn calls() -> Vec<Call> {
     ] {
         all.push(call(line, "RasEnumDevices", devices, size, 152));
     }
+    third_log(&mut all);
     all.extend(last);
     all
+}
+
+/// The third probe's calls, which leave out those that fault.
+fn third_log(all: &mut Vec<Call>) {
+    let book = S("C:\\NONE.PBK");
+    let (none, other) = (S("None"), S("Other"));
+    let mut add = |line: &str, function, args: &[Arg], size| {
+        let dials = line.starts_with("dial");
+        let bytes = if dials { 0x5555 } else { 1768 };
+        let mut c = call(&format!("3 {line}"), function, args, size, bytes);
+        c.named = size == 1052 || dials;
+        all.push(c);
+    };
+    let f = "RasEnumDevicesA";
+    for (line, args, size) in [
+        ("devices, NULL cb", [Buf, N(0), Count], 152),
+        ("devices, bad size", [Buf, Cb, Count], 4),
+        ("devices, the second", [Buf, Cb, Count], 152),
+        ("devices, cb read-only", [Buf, ReadOnly(152), Count], 152),
+        (
+            "devices, cb read-only and 0",
+            [Buf, ReadOnly(0), Count],
+            152,
+        ),
+        ("devices, count read-only", [Buf, Cb, ReadOnly(0)], 152),
+        ("devices, buffer read-only", [ReadOnly(152), Cb, Count], 0),
+    ] {
+        add(line, f, &args, size);
+    }
+    let f = "RasGetEntryPropertiesA";
+    for (line, entry, bytes, device) in [
+        ("cb read-only", Buf, ReadOnly(1768), N(0)),
+        ("cb read-only and 0", Buf, ReadOnly(0), N(0)),
+        ("entry read-only", ReadOnly(1768), Cb, Later),
+        ("device buffer read-only", Buf, Cb, ReadOnly(1)),
+    ] {
+        let args = [N(0), S(""), entry, bytes, device, DeviceCb];
+        add(&format!("properties, {line}"), f, &args, 1768);
+    }
+    let f = "RasGetEntryDialParamsA";
+    for (line, args, size) in [
+        ("get params", [N(0), Buf, Count], 1052),
+        ("get params, dwSize 0", [N(0), Buf, Count], 0),
+        ("get params, NULL flag", [N(0), Buf, N(0)], 1052),
+        (
+            "get params, params read-only",
+            [N(0), ReadOnly(1052), Count],
+            1052,
+        ),
+        ("get params, bad flag", [N(0), Buf, Nowhere], 1052),
+        ("get params, named book", [book, Buf, Count], 1052),
+    ] {
+        add(line, f, &args, size);
+    }
+    let f = "RasSetEntryDialParamsA";
+    add("set params", f, &[N(0), Buf, N(0)], 1052);
+    add("set params, dwSize 0", f, &[N(0), Buf, N(0)], 0);
+    let args = [N(0x1234), ReadOnly(160)];
+    add("status, read-only", "RasGetConnectStatusA", &args, 0);
+    let args = [N(0x1234), N(0x8021), Nowhere, Cb];
+    add("projection, bad buffer", "RasGetProjectionInfoA", &args, 40);
+    let f = "RasGetErrorStringA";
+    add("error string 5, bad buffer", f, &[N(5), Nowhere, N(512)], 0);
+    let f = "RasValidateEntryNameA";
+    add("validate None", f, &[N(0), none], 0);
+    add("validate a*b", f, &[N(0), S("a*b")], 0);
+    add("validate, bad pointer", f, &[N(0), Nowhere], 0);
+    add("validate, bad book", f, &[Nowhere, none], 0);
+    for (line, book, old, new) in [
+        ("rename None", N(0), none, other),
+        ("rename None, named book", book, none, other),
+        ("rename, bad old", N(0), Nowhere, other),
+        ("rename, bad new", N(0), none, Nowhere),
+        ("rename to a*b", N(0), none, S("a*b")),
+        ("rename ''", N(0), S(""), other),
+        ("rename 'a*b'", N(0), S("a*b"), other),
+        ("rename '  '", N(0), S("  "), other),
+        (
+            "rename 257 characters",
+            N(0),
+            S("a".repeat(257).leak()),
+            other,
+        ),
+        (
+            "rename 256 characters",
+            N(0),
+            S("a".repeat(256).leak()),
+            other,
+        ),
+    ] {
+        add(line, "RasRenameEntryA", &[book, old, new], 0);
+    }
+    let f = "RasDeleteEntryA";
+    add("delete 'a*b'", f, &[N(0), S("a*b")], 0);
+    add("delete, named book", f, &[book, none], 0);
+    add("delete, bad name", f, &[N(0), Nowhere], 0);
+    for (line, ext, book, params, kind, notifier, size) in [
+        ("dial", N(0), N(0), Buf, 0, N(0), 1052),
+        ("dial, dwSize 0", N(0), N(0), Buf, 0, N(0), 0),
+        (
+            "dial, params read-only",
+            N(0),
+            N(0),
+            ReadOnly(1052),
+            0,
+            N(0),
+            1052,
+        ),
+        // A notifier that is called would fault.
+        ("dial function 0", N(0), N(0), Buf, 0, Nowhere, 1052),
+        ("dial function 1", N(0), N(0), Buf, 1, Nowhere, 1052),
+        ("dial function 2", N(0), N(0), Buf, 2, Nowhere, 1052),
+        ("dial named book", N(0), book, Buf, 0, N(0), 1052),
+        ("dial bad extensions", Nowhere, N(0), Buf, 0, N(0), 1052),
+    ] {
+        let args = [ext, book, params, N(kind), notifier, Cb];
+        add(line, "RasDialA", &args, size);
+    }
+    // One line has the bytes whose names Windows refuses.
+    for (line, inside) in [("names X fail:", false), ("names aXb fail:", true)] {
+        let bytes = LOGS[2].lines().find_map(|l| l.strip_prefix(line)).unwrap();
+        let (bytes, _) = bytes.split_once(',').unwrap();
+        let bad: Vec<u8> = bytes
+            .split_whitespace()
+            .map(|b| u8::from_str_radix(b, 16).unwrap())
+            .collect();
+        // A str holds only ASCII bytes as they are.
+        for byte in 1..0x80u8 {
+            let name = match inside {
+                true => format!("a{}b", byte as char),
+                false => (byte as char).to_string(),
+            };
+            let args = &[N(0), S(name.leak())];
+            let name = format!("{line} {byte:02x}");
+            let mut c = call(&name, "RasValidateEntryNameA", args, 0, 0);
+            c.result = Some(if bad.contains(&byte) { 123 } else { 0 });
+            all.push(c);
+        }
+    }
+    for error in [756, 757] {
+        let args = &[N(error), Buf, N(512)];
+        let name = format!("error string {error}");
+        let mut c = call(&name, "RasGetErrorStringA", args, FILL, 0);
+        c.result = Some(87);
+        all.push(c);
+    }
 }
 
 /// The number after the word `field` in `answer`, in base `radix`.
@@ -666,8 +821,15 @@ fn number(answer: &str, field: &str, radix: u32) -> Option<u32> {
 /// the buffer's first dword and the byte count of a device's data; None for
 /// what the line doesn't have.
 fn expected(call: &Call) -> [Option<u32>; 6] {
-    let start = format!("{}: ", call.line);
-    let answer = LOGS
+    if let Some(result) = call.result {
+        return [Some(result), Some(0x1234), None, None, None, None];
+    }
+    let (logs, line) = match call.line.strip_prefix("3 ") {
+        Some(line) => (&LOGS[2..], line),
+        None => (&LOGS[..2], call.line.as_str()),
+    };
+    let start = format!("{line}: ");
+    let answer = logs
         .iter()
         .flat_map(|log| log.lines())
         .find_map(|line| line.strip_prefix(&start))
@@ -681,8 +843,8 @@ fn expected(call: &Call) -> [Option<u32>; 6] {
         Some((answer, rest)) => (format!("{answer} {rest}"), rest.split(' ').next()),
         None => (answer.to_string(), None),
     };
-    // The first RasEnumDevicesA that Windows answers loads what it needs,
-    // which leaves 0.
+    // A process's first RasEnumDevicesA that succeeds leaves 0 on Windows.
+    // rust-dos leaves the last error alone.
     let first = matches!(
         call.line.as_str(),
         "RasEnumDevicesA dwSize 152" | "devices sized, cb 1"
@@ -690,7 +852,10 @@ fn expected(call: &Call) -> [Option<u32>; 6] {
     [
         Some(result),
         number(&answer, "error", 10).filter(|_| !first),
-        number(&answer, "cb", 10).or(number(&answer, "connection", 16)),
+        match line.starts_with("dial") {
+            true => number(&answer, "connection", 16),
+            false => number(&answer, "cb", 10),
+        },
         number(&answer, "count", 16),
         number(&answer, "size", 16),
         device.map(|bytes| bytes.parse().unwrap()),
@@ -721,6 +886,18 @@ fn rasapi32_answers_as_windows_98_with_nothing_to_dial() {
     const EACH: usize = 7;
     let mut data = vec![0u8; RESULTS + calls.len() * EACH * 4];
     let out = put_str(&mut data, "C:\\OUT.BIN");
+    // The numbers that can't be written.
+    let mut constants = Vec::new();
+    let constants_at = BASE + b.next_rva();
+    for arg in calls.iter().flat_map(|c| &c.args) {
+        if let ReadOnly(n) = *arg
+            && !constants.contains(&n)
+        {
+            constants.push(n);
+        }
+    }
+    let bytes: Vec<u8> = constants.iter().flat_map(|n| n.to_le_bytes()).collect();
+    b.section(".rdata", &bytes, pe::SCN_INITIALIZED_DATA | pe::SCN_READ);
     let data_rva = b.next_rva();
     let at = |offset: u32| (BASE + data_rva + offset) as i32;
     let args: Vec<Vec<i32>> = calls
@@ -734,6 +911,12 @@ fn rasapi32_answers_as_windows_98_with_nothing_to_dial() {
                 DeviceCb => at(DEVICE as u32),
                 Count => at(COUNT as u32),
                 S(s) => at(put_str(&mut data, s)),
+                ReadOnly(n) => {
+                    let i = constants.iter().position(|c| *c == n).unwrap();
+                    (constants_at as usize + i * 4) as i32
+                }
+                // Between the program's images and its DLLs.
+                Nowhere => 0x6000_0000,
             };
             call.args.iter().map(place).collect()
         })
@@ -827,6 +1010,8 @@ fn rasapi32_answers_as_windows_98_with_nothing_to_dial() {
     assert_eq!(text("string cb 1")[0], 0);
     assert!(text("string from 600").iter().all(u8::is_ascii_graphic));
     assert_eq!(text("string 9999"), FILL.to_le_bytes());
+    assert_eq!(text("error string 756")[0], 0);
+    assert_eq!(text("error string 757"), FILL.to_le_bytes());
     // What the last call says a new entry starts with: the dwords that
     // aren't 0, and nothing after the structure.
     let mut entry = LOGS[1].lines().skip_while(|l| !l.starts_with("defaults: "));
