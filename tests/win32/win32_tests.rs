@@ -3876,7 +3876,7 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 /// message boxes so, and they waited for a click instead of Enter.
 #[test]
 fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
-    second_thread_windows("second_thread_foreground", false, false);
+    second_thread_windows("second_thread_foreground", false, None);
 }
 
 /// The same while a popup that the main window owns is in front instead
@@ -3885,35 +3885,45 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
 /// Enter and took the first click for its activation.
 #[test]
 fn a_second_threads_owned_window_comes_in_front_of_its_owners_popup() {
-    second_thread_windows("second_thread_cover", true, false);
+    second_thread_windows("second_thread_cover", true, None);
 }
 
 /// The same with a hidden popup of the second thread's between the owned
-/// window and the main window: when the owned window goes, the main
-/// window comes in front, and the popup that was in front before it
-/// doesn't. So it is on Windows 98 SE for a message box
-/// (fixtures/probe-thread-msgbox, `owned.c`).
+/// window and the main window: when the owned window is destroyed, the
+/// main window comes in front, and the popup that was in front before it
+/// doesn't (fixtures/probe-thread-msgbox, `gone.c`).
 #[test]
-fn a_hidden_owners_owner_comes_in_front_when_an_owned_window_goes() {
-    second_thread_windows("second_thread_hidden_owner", true, true);
+fn a_hidden_owners_owner_comes_in_front_when_an_owned_window_is_destroyed() {
+    second_thread_windows("second_thread_hidden_owner", true, Some("DestroyWindow"));
 }
 
-/// The three tests above; with `cover`, a popup of the main thread that
+/// When the owned window is hidden instead, the hidden popup's owner
+/// isn't looked at, and the topmost window comes in front (`gone.c`).
+#[test]
+fn a_hidden_owners_owner_stays_behind_when_an_owned_window_is_hidden() {
+    second_thread_windows("second_thread_hidden_owner_hide", true, Some("ShowWindow"));
+}
+
+/// The four tests above; with `cover`, a popup of the main thread that
 /// the main window owns is made last, and is in front. With `hidden`,
-/// the owned window's owner is a hidden popup that the main window owns.
-fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
+/// the owned window's owner is a hidden popup that the main window owns,
+/// and the call it names makes the owned window go. At the end the main
+/// thread activates an owned window of its own while the second thread's
+/// window is in front, which stays there (`gone.c`).
+fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
         "GetActiveWindow",
         "SetActiveWindow",
         "DestroyWindow",
+        "ShowWindow",
         "PeekMessageA",
         "CreateThread",
         "Sleep",
         "ExitProcess",
     ];
-    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..6]), ("KERNEL32.DLL", &names[6..])];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..7]), ("KERNEL32.DLL", &names[7..])];
     const MSG: u32 = 0x00;
     const MAIN: u32 = 0x20;
     const RESULT: u32 = 0x24;
@@ -3921,6 +3931,9 @@ fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
     /// The owner of the windows `create` makes with one.
     const OWNER: u32 = 0x2C;
     const CLASS: u32 = 0x30;
+    const COVER: u32 = 0x38;
+    /// The second thread's unowned window.
+    const THEIRS: u32 = 0x3C;
     const WS_POPUP: u32 = 0x8000_0000;
     const WS_VISIBLE: u32 = 0x1000_0000;
     let mut data = vec![0u8; 0x40];
@@ -3969,6 +3982,7 @@ fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
         a.mov(dword_ptr(l.at(OWNER)), eax)?;
         if cover {
             create(a, WS_POPUP | WS_VISIBLE, 60, true)?;
+            a.mov(dword_ptr(l.at(COVER)), eax)?;
         }
         // CreateThread's last three arguments, then its start address,
         // which the call pushes: the code after it, the thread's.
@@ -3980,7 +3994,7 @@ fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
         a.push(100)?;
         a.call(f("Sleep"))?;
         a.xor(ebx, ebx)?;
-        if hidden {
+        if hidden.is_some() {
             create(a, WS_POPUP, 80, true)?;
             a.mov(dword_ptr(l.at(OWNER)), eax)?;
         }
@@ -3991,14 +4005,23 @@ fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
         a.call(f("SetActiveWindow"))?;
         check(a, "GetForegroundWindow", None, 0x01)?;
         check(a, "GetActiveWindow", None, 0x02)?;
-        a.push(esi)?;
-        a.call(f("DestroyWindow"))?;
+        let next = if hidden == Some("ShowWindow") {
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("ShowWindow"))?;
+            COVER
+        } else {
+            a.push(esi)?;
+            a.call(f("DestroyWindow"))?;
+            MAIN
+        };
         a.push(200)?;
         a.call(f("Sleep"))?;
-        check(a, "GetForegroundWindow", Some(MAIN), 0x04)?;
+        check(a, "GetForegroundWindow", Some(next), 0x04)?;
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
+        a.mov(dword_ptr(l.at(THEIRS)), eax)?;
         check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
@@ -4024,13 +4047,21 @@ fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
         a.call(f("Sleep"))?;
         a.cmp(dword_ptr(l.at(DONE)), 0)?;
         a.je(pump)?;
-        a.push(dword_ptr(l.at(RESULT)))?;
+        a.mov(ebx, dword_ptr(l.at(RESULT)))?;
+        a.mov(eax, dword_ptr(l.at(MAIN)))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        create(a, WS_POPUP, 20, true)?;
+        a.push(eax)?;
+        a.call(f("SetActiveWindow"))?;
+        check(a, "GetForegroundWindow", Some(THEIRS), 0x20)?;
+        a.push(ebx)?;
         a.call(f("ExitProcess"))
     });
     let (code, _) = run(name, image);
     assert_eq!(
-        code, 0x1F,
-        "bits: owned in front and active, main back, unowned in front and active"
+        code, 0x3F,
+        "bits: owned in front and active, the next one back, unowned in front and active, \
+         the main thread's own stays behind"
     );
 }
 

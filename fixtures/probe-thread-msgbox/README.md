@@ -79,12 +79,23 @@ activation and then given the focus with SetFocus. The main thread hides
 `cover` afterwards, as the setup does, and the log says which window
 took Enter.
 
+`gone.c` shows which window comes in front when an owned window goes
+whose owner (`mid`) is hidden, disabled, minimized or in order. `main`
+owns `mid`, or a second hidden window between them (`deep`), and in two
+states `main` is minimized or disabled too. `peer`, which nobody owns, is
+in front before, and so just below the window that goes. That is a
+message box closed by EndDialog, or a popup destroyed or hidden, in the
+main thread and in a second one that makes `mid` and the popup itself.
+`mid` stays until the log is written. In the last cases a second thread's
+window (`theirs`) is in front while the main thread shows or activates a
+popup that `main` owns, or opens a box.
+
 ## What Windows 98 SE does
 
 `results-win98se-86box.txt`, `created-win98se-86box.txt`,
-`first-win98se-86box.txt` and `owned-win98se-86box.txt` are the logs
-from Windows 98 SE in 86Box, on the standard machine of
-`docs/guest-probes.md`.
+`first-win98se-86box.txt`, `owned-win98se-86box.txt` and
+`gone-win98se-86box.txt` are the logs from Windows 98 SE in 86Box, on the
+standard machine of `docs/guest-probes.md`.
 
 - **A box or window that the main window owns comes in front.** The
   box takes the foreground and Enter closes it, in every case with the
@@ -96,9 +107,20 @@ from Windows 98 SE in 86Box, on the standard machine of
   owner or the window in front disabled, and after an earlier box. It
   keeps the foreground when `cover` is hidden, and takes Enter.
   SetFocus brings an owned window in front too, in every case.
-- **When a box owned by `mine` goes, `main` is in front**, the owner of
-  the hidden `mine`, also when `cover` or `peer` was in front before the
-  box.
+- **When an owned window goes, its own owner comes in front if it is
+  visible and enabled**, minimized or not (`gone.c`). If it isn't:
+  - a message box makes it active and brings it in front all the same,
+    hidden or not, and enables it;
+  - a destroyed window brings its owner's owner in front, if that is
+    visible and enabled, minimized or not, and no owner further up;
+  - a hidden window looks at no further owner.
+
+  Else the topmost window left comes in front. It is so in both threads.
+  In `owned.c` the thread destroys the hidden `mine` after its box, so
+  `main` is in front in the end.
+- **An owned window of the main thread stays behind a second thread's
+  window** that no window of the main thread owns (`gone.c`), as does its
+  message box.
 - **A new second thread's unowned window comes in front when it is
   made visible.** In every case of `created.c` the thread's window
   takes the foreground, whatever its style, whether the main thread
@@ -158,8 +180,8 @@ Build from this directory in an x86 Visual Studio tools prompt with
 `build.cmd`. Run them with `tools/guest_probe.py` as in
 `docs/guest-probes.md`: put the executable at `C:\PRB\MSGBOX.EXE`, run
 it, read `C:\PRB\MSGBOX.TXT` and wait for `done`, and the same with
-`CREATED.EXE` and `CREATED.TXT`, `FIRST.EXE` and `FIRST.TXT`, and
-`OWNED.EXE` and `OWNED.TXT`.
+`CREATED.EXE` and `CREATED.TXT`, `FIRST.EXE` and `FIRST.TXT`,
+`OWNED.EXE` and `OWNED.TXT`, and `GONE.EXE` and `GONE.TXT`.
 
 ```
 python tools/guest_probe.py --kind windows --image w98se.img \

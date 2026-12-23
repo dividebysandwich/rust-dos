@@ -1537,8 +1537,8 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
 // its focus, and its active window is drawn active and raised. A thread
 // whose queue isn't in the foreground changes its own active window and
 // focus behind the foreground one, except that a newly started program,
-// and an owned window while another thread of its process is in front,
-// may take the foreground on activation (`launcher_foreground`). It
+// and a window with an owner in the thread of its process that is in
+// front, may take the foreground on activation (`launcher_foreground`). It
 // also moves when SetForegroundWindow may move it, when a click
 // activates a window, and when the foreground thread's active window
 // goes and the next window is another thread's. The queue it leaves and
@@ -2323,8 +2323,8 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// DirectDraw before acquiring the foreground mouse. Waiting for
 /// ShowWindow loses that acquisition.
 ///
-/// An owned window takes the foreground from another thread of its
-/// process too: on Windows 98 SE a message box that a second thread
+/// A window takes the foreground from another thread of its process that
+/// owns it too: on Windows 98 SE a message box that a second thread
 /// opens for the main thread's window comes in front with the keyboard,
 /// as does an owned window it activates (fixtures/probe-thread-msgbox).
 /// F1 Championship Season 2000's setup waited for a click on its last
@@ -2338,21 +2338,26 @@ fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     }
 }
 
-/// Whether `hwnd`'s top-level window has an owner in the running
-/// process, while the foreground queue is another thread's of that
-/// process. The owner needn't be the window in front: it may be behind
-/// it, be disabled, be owned by it or own it, or be the running
-/// thread's own (fixtures/probe-thread-msgbox, `owned.c`).
-/// InstallShield 6's wizard opens its pages for the setup's main window
-/// while a disabled popup of the main thread is in front. An owner in
-/// another process wasn't probed and doesn't count.
+/// Whether the foreground queue is another thread's of the running
+/// process and has an owner of `hwnd`'s top-level window, or an owner of
+/// that owner and so on. The owner needn't be the window in front: it may
+/// be behind it, be disabled, or be owned by it (fixtures/
+/// probe-thread-msgbox, `owned.c`). InstallShield 6's wizard opens its
+/// pages for the setup's main window while a disabled popup of the main
+/// thread is in front. A window whose owners are all the running thread's
+/// own stays behind (`gone.c`).
 fn owned_beside_front(cpu: &Cpu, hwnd: u32) -> bool {
     if !other_thread_in_front(cpu) {
         return false;
     }
     let state = &cpu.bus.win32.user;
-    let owner = state.window(state.top_level(hwnd)).map_or(0, |w| w.owner);
-    state.is_window(owner) && queue_pid(cpu, state.window_queue(owner)) == super::current_pid(cpu)
+    let owner = |h: u32| state.window(h).map_or(0, |w| w.owner);
+    // More steps than there are windows would be a loop.
+    let limit = state.top_levels().len();
+    std::iter::successors(Some(owner(state.top_level(hwnd))), |&h| Some(owner(h)))
+        .take(limit)
+        .take_while(|&h| h != 0)
+        .any(|h| state.window_queue(h) == state.input.foreground)
 }
 
 /// Whether the foreground queue is another thread's of the running
@@ -2394,8 +2399,9 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
 /// unowned windows so, whether they are made visible or shown with
 /// ShowWindow, once it has ended a message box owned by a window of
 /// another thread of its process (`message_box_ended`). Before that,
-/// they come in front (fixtures/probe-thread-msgbox). Owned windows and
-/// a newly started program's come in front all the same.
+/// they come in front (fixtures/probe-thread-msgbox). Here a newly
+/// started program's windows come in front all the same; no probe ran a
+/// box in a child process (#4539).
 /// So, as on main, does any window while the foreground queue has no
 /// active window and none on its way, which `may_take_foreground` lets
 /// any thread take; the probe didn't try that case.
@@ -2418,8 +2424,8 @@ pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
 /// the running thread's queue can be activated. A background queue
 /// stays behind unless the program has just started, no queue is in
-/// the foreground, or the window has an owner and another thread of the
-/// same process is in front (`launcher_foreground`).
+/// the foreground, or a thread of the same process is in front that has an
+/// owner of the window (`launcher_foreground`).
 pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
     let queue = current_queue(cpu);
@@ -3039,15 +3045,16 @@ fn restore_minimized_disabled_click(cpu: &mut Cpu, hwnd: u32, time: u32, x: i32,
     }
 }
 
-/// ActivateOtherWindow(hwnd): `hwnd`, the running thread's active
-/// window, is going away. Its owner, or the first other top-level window
-/// that can be, becomes active. In the foreground that may be another
-/// thread's window, whose queue the foreground then goes to; a queue in
-/// the background keeps to its own windows.
+/// ActivateOtherWindow(hwnd, how): `hwnd`, the running thread's active
+/// window, is going away (`HIDDEN` and the others say how). Its owner, or
+/// the first other top-level window that can be, becomes active. In the
+/// foreground that may be another thread's window, whose queue the
+/// foreground then goes to; a queue in the background keeps to its own
+/// windows.
 pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let hwnd = args[0];
+    let (hwnd, how) = (args[0], args[1]);
     let queue = current_queue(cpu);
-    let next = other_window(cpu, hwnd);
+    let next = other_window(cpu, hwnd, how);
     let state = user(cpu);
     let target = state.window_queue(next);
     if next == 0 || target == queue {
@@ -3060,25 +3067,34 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     start_switch(cpu, 0, Some(to_tid), None)
 }
 
-/// The nearest of `hwnd`'s owners that `usable` accepts: its owner, else
-/// that window's owner, and so on, or 0 for none. On Windows 98 SE, when
-/// a message box goes whose owner is a hidden window, the window in front
-/// is the hidden window's owner, even with another popup above it
-/// (fixtures/probe-thread-msgbox, `owned.c`).
-fn nearest_owner(state: &State, hwnd: u32, usable: impl Fn(u32) -> bool) -> u32 {
-    let owner = |h: u32| state.window(h).map_or(0, |w| w.owner);
-    // More steps than there are windows would be a loop.
-    let limit = state.top_levels().len();
-    std::iter::successors(Some(owner(hwnd)), |&h| Some(owner(h)))
-        .take(limit)
-        .take_while(|&h| h != 0)
-        .find(|&h| usable(h))
-        .unwrap_or(0)
+/// Why a window goes, for ActivateOtherWindow: it is hidden or minimized,
+/// it is destroyed, or it is a dialog that EndDialog ended.
+pub const HIDDEN: u32 = 0;
+pub const DESTROYED: u32 = 1;
+pub const DIALOG_ENDED: u32 = 2;
+
+/// The owner that is activated when `hwnd` goes as `how` says, or 0 for
+/// none, where `usable` accepts a visible and enabled window. On Windows
+/// 98 SE (fixtures/probe-thread-msgbox, `gone.c`) a window that is hidden
+/// leaves only its own owner, and one that is destroyed also that
+/// window's owner, but none further up. The end of a message box makes its
+/// owner active even when that is hidden.
+fn next_owner(state: &State, hwnd: u32, how: u32, usable: impl Fn(u32) -> bool) -> u32 {
+    let owner_of = |h: u32| state.window(h).map_or(0, |w| w.owner);
+    let owner = owner_of(hwnd);
+    if usable(owner) {
+        return owner;
+    }
+    match how {
+        DESTROYED => Some(owner_of(owner)).filter(|&h| usable(h)).unwrap_or(0),
+        DIALOG_ENDED if state.is_window(owner) && owner != DESKTOP => owner,
+        _ => 0,
+    }
 }
 
 /// The window ActivateOtherWindow activates when `hwnd`, the running
 /// thread's active window, goes, or 0 for none.
-pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
+pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     let queue = current_queue(cpu);
     let state = &cpu.bus.win32.user;
     let foreground = state.input.foreground == queue;
@@ -3090,9 +3106,9 @@ pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
             && can_activate_minimized(state, h)
             && (foreground || state.window_queue(h) == queue)
     };
-    let owner = nearest_owner(state, hwnd, usable_min);
+    let owner = next_owner(state, hwnd, how, usable_min);
     let tops = state.top_levels();
-    if owner != 0 {
+    if owner != 0 && (foreground || state.window_queue(owner) == queue) {
         owner
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h
@@ -3116,7 +3132,7 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
     let usable = |h: u32| h != hwnd && can_activate(state, h) && state.window_queue(h) == queue;
     let usable_min =
         |h: u32| h != hwnd && can_activate_minimized(state, h) && state.window_queue(h) == queue;
-    let owner = nearest_owner(state, hwnd, usable_min);
+    let owner = next_owner(state, hwnd, DESTROYED, usable_min);
     let tops = state.top_levels();
     let next = if owner != 0 {
         owner

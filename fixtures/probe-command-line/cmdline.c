@@ -137,6 +137,16 @@ static void open_with(const char *command)
     CloseHandle(ended);
 }
 
+/* A batch file that logs its arguments. */
+static void batch(void)
+{
+    static const char text[] = "@echo   B.BAT gets [%1] [%2]>>C:\\PRB\\CMDLINE.TXT\r\n";
+    DWORD n;
+    HANDLE h = CreateFileA("C:\\PRB\\B.BAT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    WriteFile(h, text, sizeof(text) - 1, &n, NULL);
+    CloseHandle(h);
+}
+
 void start(void)
 {
     static const char *const lines[] = {
@@ -198,6 +208,16 @@ void start(void)
     open_with("\"C:\\PRB\\CHILD.EXE\" \"%1\"");
     open_with(" \"C:\\PRB\\CHILD.EXE\" \"%1\"");
     open_with(" C:\\PRB\\CHILD.EXE %1");
+    open_with(" C:\\PRB\\A B\\CHILD.EXE %1");
+    create(NULL, "");
+    create(NULL, "  ");
+    exec("  ");
+    create(NULL, "CHILD\"x\" -a b");
+    create(NULL, " CHILD\"x\" -a b");
+    batch();
+    create(NULL, "C:\\PRB\\B.BAT a b");
+    create(NULL, " C:\\PRB\\B.BAT a b");
+    exec(" C:\\PRB\\B.BAT a b");
     line("done");
     ExitProcess(0);
 }

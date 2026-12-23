@@ -1059,6 +1059,40 @@ fn blanks_before_a_programs_name_are_dropped() {
     );
 }
 
+/// A command line of blanks only is a bad path name to CreateProcessA,
+/// and WinExec returns 0 for it (fixtures/probe-command-line, on Windows
+/// 98 SE).
+#[test]
+fn a_command_line_of_blanks_starts_nothing() {
+    const INFO: u32 = 0x10;
+    const PROCESS: u32 = 0x60;
+    let names = &["CreateProcessA", "GetLastError", "WinExec"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0; 0x80];
+    data[..2].copy_from_slice(b"  ");
+    data[INFO as usize] = 68;
+    let caller = program(imports, &data, |a, l| {
+        a.push(l.at(PROCESS) as i32)?;
+        a.push(l.at(INFO) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        a.shl(eax, 8)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    let base = boot_scratch("blank_command_line", &[("T.EXE", caller)]);
+    assert_eq!(run_in(&base, "T.EXE"), 161, "WinExec's result and the error");
+}
+
 /// A program that CreateProcessA starts by its name alone gets its full
 /// path from GetCommandLineA, in quotes when it has a blank
 /// (fixtures/probe-command-line, on Windows 98 SE).

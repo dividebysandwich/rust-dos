@@ -11,6 +11,7 @@ use crate::win32::task::{self, Next, Task};
 use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
@@ -118,8 +119,9 @@ pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<Progra
 /// them in GetCommandLineA, and then takes the name only up to the next
 /// blank: with a blank in front, C:\PRB\A B\CHILD.EXE starts C:\PRB\A.EXE
 /// or nothing. It finds no name in quotes there, such as
-/// "C:\PRB\CHILD.EXE". CreateProcessA, WinExec and ShellExecuteA of a
-/// registered command do the same (fixtures/probe-command-line). LEGO
+/// "C:\PRB\CHILD.EXE". CreateProcessA, WinExec and ShellExecuteExA of a
+/// file with a registered command do the same, and the first two start a
+/// batch file so too (fixtures/probe-command-line). LEGO
 /// Creator: Knights' Kingdom's setup starts DirectX Media's package with
 /// " dxmedia -NQ -id:legocreator", whose parser takes the text up to the
 /// first blank as its own name.
@@ -315,6 +317,10 @@ fn spawn_in(
         }
         (None, Some(line)) => {
             let name_on = line.trim_start_matches([' ', '\t']);
+            if name_on.is_empty() {
+                // A line of blanks only (fixtures/probe-command-line).
+                return Err(ERROR_BAD_PATHNAME);
+            }
             let found = if name_on.len() == line.len() {
                 program_in_line(cpu, line)
             } else {
@@ -660,6 +666,7 @@ fn exec_result(cpu: &mut Cpu, spawned: Result<[u32; 4], u32>) -> Option<u32> {
             Some(33)
         }
         Err(ERROR_FILE_NOT_FOUND | ERROR_INVALID_PARAMETER) => Some(ERROR_FILE_NOT_FOUND),
+        Err(ERROR_BAD_PATHNAME) => Some(0),
         // WinExec's 0: the system is out of memory or resources.
         Err(ERROR_NOT_ENOUGH_MEMORY) => Some(0),
         Err(_) => Some(ERROR_BAD_FORMAT),

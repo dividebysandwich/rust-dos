@@ -14,9 +14,11 @@ name with and without quotes, folder and extension, and a folder with a
 blank in its name. More cases name the program in CreateProcessA's
 first argument, with a command line, an empty one and none, by its full
 path and by a relative one. In others a program `C:\PRB\A.EXE` has the
-name that the path `C:\PRB\A B\CHILD.EXE` starts with. The last cases
-open a file with ShellExecuteExA whose type has a command with and
-without a leading blank.
+name that the path `C:\PRB\A B\CHILD.EXE` starts with. More cases open a
+file with ShellExecuteExA whose type has a command with and without a
+leading blank. The last ones have a line that is empty or blanks only, a
+quote inside the name, and a batch file, `C:\PRB\B.BAT`, that logs its
+arguments.
 
 ## What Windows 98 SE does
 
@@ -44,7 +46,15 @@ CreateProcessA.
 ShellExecuteExA of a file whose registered command starts with a blank
 starts the program when its name has no quotes, and shows a "Program Not
 Found" dialog when it has, SEE_MASK_FLAG_NO_UI or not. The probe cancels
-the dialog, and the call fails with error 1223.
+the dialog, and the call fails with error 1223. After the blank, the
+name ends at the next one there too: `C:\PRB\A.EXE` starts for
+` C:\PRB\A B\CHILD.EXE %1`.
+
+A line that is empty or blanks only fails with error 161 from
+CreateProcessA, and WinExec returns 0 for blanks. A batch file starts
+with the same arguments with and without a leading blank. `CHILD"x" -a b`
+starts CHILD with the line `"CHILD"x"" -a b`, and nothing with a blank in
+front.
 
 ## What rust-dos does
 
@@ -52,8 +62,9 @@ the dialog, and the call fails with error 1223.
 blanks stayed in the program's line, the quoted names and the path with
 a blank started after them, and a path with a blank had no quotes where
 there was no command line. `results-rust-dos-branch.txt` is from the
-built-in Windows with these rules. It is Windows 98 SE's log but for the
-dialog: ShellExecuteExA fails there with error 5 at once (#5059).
+built-in Windows with these rules. It is Windows 98 SE's log but for two
+lines, which are as on main (#5059): ShellExecuteExA fails with error 5
+at once instead of showing the dialog, and `CHILD"x" -a b` isn't found.
 
 ## Running it
 
