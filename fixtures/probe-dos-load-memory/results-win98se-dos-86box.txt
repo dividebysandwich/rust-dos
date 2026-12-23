@@ -154,6 +154,7 @@ run D, EXE
   mark at 0600h: kept
   mark in free memory: kept
   INT 3, 1 and 4 came back
+DIV.COM divides by zero
 run E, EXE
   paragraphs changed: 42, now zero: 0, of 441
   where: 00C0-00C0 00CF-00CF 00D1-00D1 00E1-00E4 00FC-0100 0104-0105 011D-0120 0122-0122 0124-0129 0141-0142 014E-015A 0177-0177

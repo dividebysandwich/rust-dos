@@ -154,9 +154,10 @@ run D, EXE
   mark at 0600h: kept
   mark in free memory: kept
   INT 3, 1 and 4 came back
+DIV.COM divides by zero
 run E, EXE
-  paragraphs changed: 46, now zero: 0, of 515
-  where: 0071-0071 0082-0083 00C2-00C2 0105-0105 0117-0117 011C-011C 011E-011E 012E-0131 0149-014D 014F-0152 016A-016D 016F-016F
+  paragraphs changed: 41, now zero: 0, of 515
+  where: 0117-0117 011C-011C 011E-011E 012E-0131 0149-014D 014F-0152 016A-016D 016F-016F 0171-0176 018B-0190 01A2-01A7 0201-0201
   INT 1 1172:01AC, an IRET
   INT 3 1172:01AC, an IRET
   INT 4 1172:01AC, an IRET
@@ -164,8 +165,8 @@ run E, EXE
   mark in free memory: kept
   INT 3, 1 and 4 came back
 the prompt
-  paragraphs changed: 41, now zero: 0, of 515
-  where: 0071-0071 0083-0083 00C2-00C2 0117-0117 011C-011C 0123-0123 0126-0126 0128-0128 012A-012A 012E-0131 0135-0135 0146-0146
+  paragraphs changed: 38, now zero: 0, of 515
+  where: 0117-0117 011C-011C 0123-0123 0126-0126 0128-0128 012A-012A 012E-0131 0135-0135 0146-0146 0148-014C 0152-0152 016A-016F
   INT 1 1172:01AC, an IRET
   INT 3 1172:01AC, an IRET
   INT 4 1172:01AC, an IRET

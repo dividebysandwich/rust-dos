@@ -13,7 +13,7 @@ and at 8000:0000, runs the three interrupts and leaves new marks. Its
 comment gives the letters that `P.BAT` passes. The log counts the
 paragraphs that changed, and says where, but not what they hold. BIG.EXE
 asks for more memory than there is, BAD.EXE's header is longer than its
-file, and DIV.COM divides by zero.
+file, and DIV.COM writes a line to the log and divides by zero.
 
 ## Results
 
@@ -36,20 +36,23 @@ ends, all three systems leave them there, in memory that is free again.
 
 `O.BAT` runs OWN.COM and OWNX.EXE (`own.inc`) after FILL.COM has filled the
 free memory with A5h, from the prompt and as FILL's children. For a child,
-FILL marks what DOS could copy from it with 5Ah (`fill.asm`). MS-DOS 6.22
-and Windows 98 SE do the same:
+FILL marks what DOS could copy from it with 5Ah, and 7Ch to 7Fh of its own
+PSP with 3Ch (`fill.asm`). MS-DOS 6.22 and Windows 98 SE in its DOS mode do
+the same:
 
 - Behind the program's image all is as FILL left it, for a .COM too. The
   word at SS:SP of a .COM is 0.
-- DOS writes the PSP up to 7Bh. It has no use for 3Ch to 3Fh, 42h to 4Fh
-  and 53h to 5Bh: a child gets them from its parent's PSP, and a program
-  from the prompt has zeros there.
-- It leaves 7Ch to 7Fh as they were, and doesn't take what is behind the
-  parent's second FCB for them.
+- DOS has no use for 3Ch to 3Fh, 42h to 4Fh, 53h to 5Bh and 7Ch to 7Fh of
+  a PSP. A child gets them from its parent's PSP. It doesn't get what is
+  behind the parent's second FCB.
+- A program from the prompt has zeros in the first three, and A5h in 7Ch
+  to 7Fh.
 - A child gets all 128 bytes that its parent's pointer leads to as its
-  command tail, with no CR added. From the prompt, the bytes behind the tail
-  hold A5h. The log can't tell whether DOS left them or COMMAND.COM passed
-  them on from memory that FILL had filled.
+  command tail, with no CR added. From the prompt, the bytes behind the
+  tail hold A5h.
+- On MS-DOS, the PSP of a program from the prompt is where FILL's was, and
+  FILL wrote 5Ah over 7Ch to FFh as it ended. So the A5h there was written
+  after that, by DOS or by COMMAND.COM.
 
 ## What rust-dos does
 
@@ -63,11 +66,10 @@ at a byte 00h and both marks gone, and the prompt cleared 0600h too.
 
 A program's own memory is as on the two systems, too
 (`results-own-rust-dos.txt`): the memory behind the image, the PSP's bytes
-from 7Ch on, those a child has from its parent, the word at a .COM's SS:SP
-and a child's command tail. From the prompt, 7Ch to 7Fh and what is behind
-the tail hold 5Ah instead of A5h: the PSP is where FILL's was, and rust-dos
-leaves there what FILL wrote as it ended. On the real systems the 5Ah is
-gone, for a reason the log doesn't show.
+that a child has from its parent, the word at a .COM's SS:SP and a child's
+command tail. From the prompt, 7Ch to 7Fh and what is behind the tail hold
+5Ah instead of A5h: the PSP is where FILL's was, and rust-dos, whose shell
+has nothing to hand on there, leaves what FILL wrote as it ended.
 
 rust-dos differs from the three systems in this:
 
@@ -81,12 +83,11 @@ rust-dos differs from the three systems in this:
   prompt (#5147). 2Eh to 31h are 0 until the program's first DOS call. The
   other zeros that only one side has are parts of addresses and of DOS's
   version.
-- After a program that didn't end itself (closed by the player, a frontend
-  or the debugger, or ended by a crash, a divide overflow included), and
-  after a system booted from a disk, DOS's memory starts over, since such a
-  program may have left it in any state. It also does when a program that
-  wants to stay resident leaves no memory above it, and isn't kept. That is
-  rust-dos's own choice.
+- After a program that DOS didn't end (closed by the player, a frontend or
+  the debugger, or ended by a processor fault), and after a system booted
+  from a disk, DOS's memory starts over, since such a program may have left
+  it in any state. It also does when a program that wants to stay resident
+  leaves no memory above it, and isn't kept. That is rust-dos's own choice.
 
 ## Files
 

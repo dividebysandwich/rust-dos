@@ -85,8 +85,8 @@ run 7, EXE
   INT 3 0070:0465, an IRET
   INT 4 0070:0465, an IRET
   after EXEC of C:\PRB\BIG.EXE, error 8
-  paragraphs changed: 15, now zero: 0, of 441
-  where: 00D1-00D1 00FB-00FB 00FD-00FD 0105-0105 011D-011D 0121-0121 0124-0125 0156-015A 01B5-01B6
+  paragraphs changed: 18, now zero: 0, of 441
+  where: 00D1-00D1 00D6-00D6 00D9-00D9 00DD-00DD 00FB-00FB 00FD-00FD 0105-0105 011D-011D 0121-0121 0124-0125 0156-015A 01B5-01B6
   INT 1 0070:0465, an IRET
   INT 3 0070:0465, an IRET
   INT 4 0070:0465, an IRET
@@ -154,9 +154,10 @@ run D, EXE
   mark at 0600h: kept
   mark in free memory: kept
   INT 3, 1 and 4 came back
+DIV.COM divides by zero
 run E, EXE
-  paragraphs changed: 7, now zero: 0, of 441
-  where: 00D6-00D6 00D9-00D9 00DD-00DD 00FB-00FB 0120-0120 0128-0128 01C2-01C2
+  paragraphs changed: 4, now zero: 0, of 441
+  where: 00FB-00FB 0120-0120 0128-0128 01C2-01C2
   INT 1 0D7C:01AC, an IRET
   INT 3 0D7C:01AC, an IRET
   INT 4 0D7C:01AC, an IRET

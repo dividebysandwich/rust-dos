@@ -4,7 +4,8 @@
 ; With a program's name it gives the memory back and starts the program as
 ; its child. 5Ah then marks what DOS could copy from FILL for the child:
 ; what is behind the command tail, which has no CR, and behind the second
-; FCB, and the unused bytes of FILL's own PSP. Built with FASM.
+; FCB, and the unused bytes of FILL's own PSP up to 5Bh. 7Ch to 7Fh of
+; that PSP hold 3Ch. Built with FASM.
         org     100h
         cli
         mov     sp, stack_end
@@ -46,6 +47,10 @@
         rep     stosb
         mov     di, 53h
         mov     cx, 5Ch - 53h
+        rep     stosb
+        mov     di, 7Ch
+        mov     cx, 80h - 7Ch
+        mov     al, 3Ch
         rep     stosb
         mov     bx, (stack_end + 15) / 16
         mov     ah, 4Ah

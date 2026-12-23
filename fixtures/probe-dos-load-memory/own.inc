@@ -1,7 +1,7 @@
 ; OWN.COM and OWNX.EXE: after FILL.COM, what a program finds in its PSP
 ; and in the memory behind its image that it hasn't written. Appends to
-; C:\PRB\OWN.TXT: the ranges of the PSP's bytes that hold FILL's A5h, its
-; 5Ah and 00h, how much of the 64 KB from the PSP on, behind the image,
+; C:\PRB\OWN.TXT: the segments of its PSP and its parent's, the ranges of
+; the PSP's bytes that hold FILL's A5h, 5Ah and 3Ch, and 00h, how much of the 64 KB from the PSP on, behind the image,
 ; holds A5h, 00h or something else, and the word at SS:SP. It says nothing
 ; about the other bytes of the PSP.
 
@@ -59,11 +59,22 @@ start:  mov     bp, sp
         je      .who
         mov     si, t_prompt
 .who:   call    text
+        mov     si, t_psp
+        call    text
+        mov     ax, [psp]
+        call    hex4
+        mov     si, t_parent
+        call    text
+        mov     ax, word [copy + 16h]
+        call    hex4
         mov     si, t_free
         mov     ah, 0A5h
         call    ranges
         mov     si, t_five
         mov     ah, 5Ah
+        call    ranges
+        mov     si, t_own
+        mov     ah, 3Ch
         call    ranges
         mov     si, t_null
         xor     ah, ah
@@ -173,6 +184,9 @@ hex2:   push    ax
 name_log db     'C:\PRB\OWN.TXT', 0
 t_child  db     ', a child', 0
 t_prompt db     ', from the prompt', 0
+t_psp    db     13, 10, '  PSP at ', 0
+t_parent db     ', the parent''s at ', 0
+t_own    db     13, 10, '  PSP bytes 3Ch: ', 0
 t_free   db     13, 10, '  PSP bytes A5h: ', 0
 t_five   db     13, 10, '  PSP bytes 5Ah: ', 0
 t_null   db     13, 10, '  PSP bytes 00h: ', 0
