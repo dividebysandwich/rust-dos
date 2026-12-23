@@ -1,0 +1,53 @@
+{
+ "cycles": 3000,
+ "start_time": "1994-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "intro": {
+   "window": "none",
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   },
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ]
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "shot": "prompt",
+   "input": [
+    {
+     "type": "type",
+     "text": "intro\n"
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "slide"
+  }
+ ]
+}
