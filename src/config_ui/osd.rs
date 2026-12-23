@@ -39,6 +39,8 @@ pub struct Osd {
     busy: Option<String>,
     /// A message that shows until `clear_lasting`.
     lasting: Option<String>,
+    /// A message that shows until the next key (`key_pressed`).
+    until_key: Option<String>,
     /// What may help with what the program shows, under the others, for
     /// as long as `set_hint` gives it.
     hint: Option<String>,
@@ -69,6 +71,7 @@ impl Osd {
     pub fn is_empty(&self) -> bool {
         self.busy.is_none()
             && self.lasting.is_none()
+            && self.until_key.is_none()
             && self.hint.is_none()
             && self.remark.is_none()
             && self.passing.is_none()
@@ -113,6 +116,16 @@ impl Osd {
         self.lasting = Some(text.into());
     }
 
+    /// Show `text` until the player presses a key or a button.
+    pub fn show_until_key(&mut self, text: impl Into<String>) {
+        self.until_key = Some(text.into());
+    }
+
+    /// The player pressed a key or a button.
+    pub fn key_pressed(&mut self) {
+        self.until_key = None;
+    }
+
     pub fn clear_lasting(&mut self) {
         self.lasting = None;
     }
@@ -143,6 +156,7 @@ impl Osd {
         let covered = self.busy.is_some()
             || self.passing.is_some()
             || self.lasting.is_some()
+            || self.until_key.is_some()
             || self.hint.is_some()
             || self.remark_held;
         let Some(remark) = self.remark.as_mut() else { return };
@@ -219,6 +233,7 @@ impl Osd {
         self.passing
             .as_ref()
             .map(|(text, _)| text.as_str())
+            .or(self.until_key.as_deref())
             .or(self.lasting.as_deref())
             .or(self.hint.as_deref())
             .or(self.remark.as_ref().filter(|_| !self.remark_held).map(|r| r.text.as_str()))
@@ -400,6 +415,19 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    #[test]
+    fn a_hint_stays_until_a_key() {
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_until_key("The game ended with an error");
+        osd.show_at("Game has ended", start);
+        assert_eq!(osd.text_at(start), Some("Game has ended"));
+        let later = start + Duration::from_secs(600);
+        assert_eq!(osd.text_at(later), Some("The game ended with an error"));
+        osd.key_pressed();
+        assert!(osd.text_at(later).is_none() && osd.is_empty());
     }
 
     #[test]

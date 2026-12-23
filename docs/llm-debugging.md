@@ -532,7 +532,9 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   reply comes once the front end has taken them, or is 400 for a name
   SDL doesn't know. It doesn't queue or wait, and a recording has the
   keys that reach the machine as the window's. Only the program has it,
-  not the libretro core.
+  not the libretro core. They also answer a box that the window opens by
+  itself, such as the one about a game's wrong `GLIDE2X.OVL`; a run with
+  `--hidden` or `--deterministic` has no such box.
 
 ### Scripts that wait for the machine
 

@@ -42,6 +42,13 @@ pub trait Host {
     }
     /// Reset the machine, as Ctrl+Alt+Del does.
     fn reset_machine(&mut self) {}
+    /// The player chose which GLIDE2X.OVL the program that waits for it
+    /// gets (glide_box.rs): it goes on, and the choice is kept in the
+    /// profile of the game, if it was started from one: whether it was.
+    /// The error is about the profile alone.
+    fn glide_answer(&mut self, _file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
+        Ok(false)
+    }
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())

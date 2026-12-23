@@ -644,6 +644,21 @@ pub(crate) fn read_console(cpu: &mut Cpu, count: usize, buffer: (u16, u16)) -> O
 /// console takes at most before it waits again.
 const BIOS_KEYS: usize = 16;
 
+/// The file an open of `filename` with the access `mode` gets, another for
+/// the wrong board's Glide overlay, unless it is opened to write. None
+/// while the call waits for the player to choose.
+fn glide_file(cpu: &mut Cpu, filename: String, mode: u8) -> Option<String> {
+    use crate::voodoo::overlay::{Opening, opening};
+    if mode & 7 != 0 {
+        return Some(filename);
+    }
+    match opening(cpu, &filename) {
+        Opening::Given => Some(filename),
+        Opening::Instead(file) => Some(file),
+        Opening::Waits => None,
+    }
+}
+
 pub fn handle(cpu: &mut Cpu) {
     let ah = cpu.get_ah();
     dos_data::enter_dos(cpu);
@@ -674,7 +689,8 @@ pub fn handle(cpu: &mut Cpu) {
     // calls in this range that don't report through CF leave it as the
     // caller had it.
     let reports_cf = !matches!(ah, 0x4C | 0x4D | 0x50 | 0x51 | 0x54 | 0x55 | 0x59 | 0x62);
-    if (0x39..=0x6C).contains(&ah) && reports_cf && cpu.get_cpu_flag(CpuFlags::CF) {
+    let reports_cf = reports_cf && (0x39..=0x6C).contains(&ah);
+    if reports_cf && !cpu.hle_retry && cpu.get_cpu_flag(CpuFlags::CF) {
         cpu.last_dos_error = cpu.ax();
     }
     dos_data::leave_dos(cpu);
@@ -1740,6 +1756,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let addr = cpu.get_physical_addr(cpu.ds(), cpu.dx());
             let filename = read_asciiz_string(&mut cpu.bus, addr);
             let mode = cpu.get_al();
+            let Some(filename) = glide_file(cpu, filename, mode) else { return };
 
             let psp = cpu.current_psp;
             // To write, not a file a Windows process has loaded (`in_use`).
@@ -2871,6 +2888,14 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             }
             let mode = cpu.get_reg8(Register::BL);
             let action = cpu.get_dl();
+            let filename = match action {
+                // To open the file there, and only that.
+                0x01 => match glide_file(cpu, filename, mode) {
+                    Some(filename) => filename,
+                    None => return,
+                },
+                _ => filename,
+            };
             if action & 0x0F == 2 || action >> 4 == 1 {
                 cpu.bus.disk.look_again();
             }

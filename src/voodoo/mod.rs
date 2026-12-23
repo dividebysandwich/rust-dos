@@ -322,6 +322,9 @@ pub struct VoodooSettings {
     /// (`voodoo_readback=gpu`), or what the software renderer draws from
     /// the same commands (`exact`).
     pub gpu_reads: bool,
+    /// What a GLIDE2X.OVL of a game's that is for another board gives
+    /// (`voodoo_glide_file`).
+    pub glide_file: overlay::GlideFile,
 }
 
 impl Default for VoodooSettings {
@@ -337,6 +340,7 @@ impl Default for VoodooSettings {
             gamma: None,
             dither: true,
             gpu_reads: true,
+            glide_file: overlay::GlideFile::Ask,
         }
     }
 }

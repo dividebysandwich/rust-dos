@@ -356,6 +356,7 @@ impl Item {
             VoodooDither => "voodoo-dither",
             VoodooAnisotropy => "voodoo-anisotropy",
             VoodooGamma => "voodoo-gamma",
+            VoodooGlideFile => "voodoo-glide-file",
             VoodooOverlay => "voodoo-overlay",
             PowerVr => "powervr",
             PowerVrFilter => "powervr-filter",
