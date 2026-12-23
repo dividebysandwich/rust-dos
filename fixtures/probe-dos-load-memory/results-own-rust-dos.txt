@@ -1,25 +1,33 @@
 OWN.COM, from the prompt
+  PSP at 05AA, the parent's at 0000
   PSP bytes A5h: 
   PSP bytes 5Ah: 7C-7F 82-FF 
+  PSP bytes 3Ch: 
   PSP bytes 00h: 04-05 07-09 0C-0C 10-10 14-14 16-17 1B-1B 2E-31 33-33 35-35 3C-3F 41-4F 53-5C 68-6C 78-7B 80-80 
-  behind the image, from PSP:0A40 to PSP:FDFF: A5h F3C0, 00h 0000, other 0000 bytes
+  behind the image, from PSP:0A90 to PSP:FDFF: A5h F370, 00h 0000, other 0000 bytes
   word at SS:SP: 0000
 OWNX.EXE, from the prompt
+  PSP at 05AA, the parent's at 0000
   PSP bytes A5h: 
   PSP bytes 5Ah: 7C-7F 82-FF 
+  PSP bytes 3Ch: 
   PSP bytes 00h: 04-09 0C-0C 10-10 14-14 16-17 1B-1B 2E-31 33-33 35-35 3C-3F 41-4F 53-5C 68-6C 78-7B 80-80 
-  behind the image, from PSP:0A40 to PSP:FDFF: A5h F3C0, 00h 0000, other 0000 bytes
+  behind the image, from PSP:0A90 to PSP:FDFF: A5h F370, 00h 0000, other 0000 bytes
   word at SS:SP: A5A5
 OWN.COM, a child
-  PSP bytes A5h: 7C-7F 
+  PSP at 05E9, the parent's at 05AA
+  PSP bytes A5h: 
   PSP bytes 5Ah: 3C-3F 42-4F 53-5B 83-FF 
+  PSP bytes 3Ch: 7C-7F 
   PSP bytes 00h: 04-05 07-09 10-10 14-14 1B-1B 2E-31 33-33 35-35 41-41 5C-7B 
-  behind the image, from PSP:0A40 to PSP:FDFF: A5h F3C0, 00h 0000, other 0000 bytes
+  behind the image, from PSP:0A90 to PSP:FDFF: A5h F370, 00h 0000, other 0000 bytes
   word at SS:SP: 0000
 OWNX.EXE, a child
-  PSP bytes A5h: 7C-7F 
+  PSP at 05E9, the parent's at 05AA
+  PSP bytes A5h: 
   PSP bytes 5Ah: 3C-3F 42-4F 53-5B 83-FF 
+  PSP bytes 3Ch: 7C-7F 
   PSP bytes 00h: 04-09 10-10 14-14 1B-1B 2E-31 33-33 35-35 41-41 5C-7B 
-  behind the image, from PSP:0A40 to PSP:FDFF: A5h F3C0, 00h 0000, other 0000 bytes
+  behind the image, from PSP:0A90 to PSP:FDFF: A5h F370, 00h 0000, other 0000 bytes
   word at SS:SP: A5A5
 done
