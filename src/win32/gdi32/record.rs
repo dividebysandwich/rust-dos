@@ -175,7 +175,7 @@ fn polygons(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let given = read(cpu, args[1], total * 2)?;
     let mut given = given.as_slice();
     let mut params = vec![low(args[3])];
-    let mut points = Vec::new();
+    let mut points: Vec<u16> = Vec::new();
     for count in counts {
         let (polygon, rest) = given.split_at(count as usize * 2);
         given = rest;
