@@ -3845,7 +3845,7 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 /// message boxes so, and they waited for a click instead of Enter.
 #[test]
 fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
-    second_thread_windows(false);
+    second_thread_windows("second_thread_foreground", false, false);
 }
 
 /// The same while a popup that the main window owns is in front instead
@@ -3854,12 +3854,23 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
 /// Enter and took the first click for its activation.
 #[test]
 fn a_second_threads_owned_window_comes_in_front_of_its_owners_popup() {
-    second_thread_windows(true);
+    second_thread_windows("second_thread_cover", true, false);
 }
 
-/// The two tests above; with `cover`, a popup of the main thread that
-/// the main window owns is made last, and is in front.
-fn second_thread_windows(cover: bool) {
+/// The same with a hidden popup of the second thread's between the owned
+/// window and the main window: when the owned window goes, the main
+/// window comes in front, and the popup that was in front before it
+/// doesn't. So it is on Windows 98 SE for a message box
+/// (fixtures/probe-thread-msgbox, `owned.c`).
+#[test]
+fn a_hidden_owners_owner_comes_in_front_when_an_owned_window_goes() {
+    second_thread_windows("second_thread_hidden_owner", true, true);
+}
+
+/// The three tests above; with `cover`, a popup of the main thread that
+/// the main window owns is made last, and is in front. With `hidden`,
+/// the owned window's owner is a hidden popup that the main window owns.
+fn second_thread_windows(name: &str, cover: bool, hidden: bool) {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
@@ -3876,6 +3887,8 @@ fn second_thread_windows(cover: bool) {
     const MAIN: u32 = 0x20;
     const RESULT: u32 = 0x24;
     const DONE: u32 = 0x28;
+    /// The owner of the windows `create` makes with one.
+    const OWNER: u32 = 0x2C;
     const CLASS: u32 = 0x30;
     const WS_POPUP: u32 = 0x8000_0000;
     const WS_VISIBLE: u32 = 0x1000_0000;
@@ -3884,14 +3897,14 @@ fn second_thread_windows(cover: bool) {
     let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         // CreateWindowExA(0, "STATIC", NULL, style, x, 0, 10, 10, owner,
-        // ...), into eax; `owner` is the main window or none.
+        // ...), into eax; `owner` is what OWNER holds or none.
         let create =
             |a: &mut CodeAssembler, style: u32, x: i32, owned: bool| -> Result<(), IcedError> {
                 a.push(0)?;
                 a.push(0)?;
                 a.push(0)?;
                 if owned {
-                    a.push(dword_ptr(l.at(MAIN)))?;
+                    a.push(dword_ptr(l.at(OWNER)))?;
                 } else {
                     a.push(0)?;
                 }
@@ -3922,6 +3935,7 @@ fn second_thread_windows(cover: bool) {
         };
         create(a, WS_POPUP | WS_VISIBLE, 0, false)?;
         a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
         if cover {
             create(a, WS_POPUP | WS_VISIBLE, 60, true)?;
         }
@@ -3935,7 +3949,11 @@ fn second_thread_windows(cover: bool) {
         a.push(100)?;
         a.call(f("Sleep"))?;
         a.xor(ebx, ebx)?;
-        // A hidden window the main window owns, activated.
+        if hidden {
+            create(a, WS_POPUP, 80, true)?;
+            a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        }
+        // A hidden window with an owner, activated.
         create(a, WS_POPUP, 20, true)?;
         a.mov(esi, eax)?;
         a.push(esi)?;
@@ -3978,7 +3996,6 @@ fn second_thread_windows(cover: bool) {
         a.push(dword_ptr(l.at(RESULT)))?;
         a.call(f("ExitProcess"))
     });
-    let name = ["second_thread_foreground", "second_thread_cover"][usize::from(cover)];
     let (code, _) = run(name, image);
     assert_eq!(
         code, 0x1F,

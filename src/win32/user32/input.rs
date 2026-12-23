@@ -3049,6 +3049,22 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     start_switch(cpu, 0, Some(to_tid), None)
 }
 
+/// The nearest of `hwnd`'s owners that `usable` accepts: its owner, else
+/// that window's owner, and so on, or 0 for none. On Windows 98 SE, when
+/// a message box goes whose owner is a hidden window, the window in front
+/// is the hidden window's owner, even with another popup above it
+/// (fixtures/probe-thread-msgbox, `owned.c`).
+fn nearest_owner(state: &State, hwnd: u32, usable: impl Fn(u32) -> bool) -> u32 {
+    let owner = |h: u32| state.window(h).map_or(0, |w| w.owner);
+    // More steps than there are windows would be a loop.
+    let limit = state.top_levels().len();
+    std::iter::successors(Some(owner(hwnd)), |&h| Some(owner(h)))
+        .take(limit)
+        .take_while(|&h| h != 0)
+        .find(|&h| usable(h))
+        .unwrap_or(0)
+}
+
 /// The window ActivateOtherWindow activates when `hwnd`, the running
 /// thread's active window, goes, or 0 for none.
 pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
@@ -3063,9 +3079,9 @@ pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
             && can_activate_minimized(state, h)
             && (foreground || state.window_queue(h) == queue)
     };
-    let owner = state.window(hwnd).map_or(0, |w| w.owner);
+    let owner = nearest_owner(state, hwnd, usable_min);
     let tops = state.top_levels();
-    if owner != 0 && usable_min(owner) {
+    if owner != 0 {
         owner
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h
@@ -3089,9 +3105,9 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
     let usable = |h: u32| h != hwnd && can_activate(state, h) && state.window_queue(h) == queue;
     let usable_min =
         |h: u32| h != hwnd && can_activate_minimized(state, h) && state.window_queue(h) == queue;
-    let owner = state.window(hwnd).map_or(0, |w| w.owner);
+    let owner = nearest_owner(state, hwnd, usable_min);
     let tops = state.top_levels();
-    let next = if usable_min(owner) {
+    let next = if owner != 0 {
         owner
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h

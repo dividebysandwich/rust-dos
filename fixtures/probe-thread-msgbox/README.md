@@ -71,10 +71,13 @@ popup that `main` owns (`cover`) and an unowned window (`peer`), and
 brings one of them in front. The second thread then makes a window
 visible, shows or activates one, or opens a message box. The owner is
 `main`, `cover`, `peer` or a popup of the second thread's own that
-`main` owns (`mine`), and in one case the window in front or the owner is
-disabled. In the last cases the thread has ended a box owned by `main`
-first. The main thread hides `cover` afterwards, as the setup does, and
-the log says which window took Enter.
+`main` owns (`mine`), which stays hidden, and in one case the window in
+front or the owner is disabled. In some cases the thread has ended a box
+owned by `main` first. Two more boxes are owned by `mine` with `cover`
+and with `peer` in front. In the last cases the window is shown without
+activation and then given the focus with SetFocus. The main thread hides
+`cover` afterwards, as the setup does, and the log says which window
+took Enter.
 
 ## What Windows 98 SE does
 
@@ -92,6 +95,10 @@ from Windows 98 SE in 86Box, on the standard machine of
   main thread's windows is in front, whoever owns the window, with the
   owner or the window in front disabled, and after an earlier box. It
   keeps the foreground when `cover` is hidden, and takes Enter.
+  SetFocus brings an owned window in front too, in every case.
+- **When a box owned by `mine` goes, `main` is in front**, the owner of
+  the hidden `mine`, also when `cover` or `peer` was in front before the
+  box.
 - **A new second thread's unowned window comes in front when it is
   made visible.** In every case of `created.c` the thread's window
   takes the foreground, whatever its style, whether the main thread
@@ -139,9 +146,6 @@ but for these cases:
   for which there is no evidence yet (#4524);
 - a box with no owner, as the thread's first window, stays behind the
   main window, where Windows 98 SE brings it in front (#4539);
-- in `owned.c`, after the box that the second thread's own popup owns,
-  `cover` is in front once the popup is gone, where Windows 98 SE has
-  `main` there;
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows
   98 SE gives 15000 (#4542), and at the start no window is in front,
   where Windows 98 SE has a window of its shell there.

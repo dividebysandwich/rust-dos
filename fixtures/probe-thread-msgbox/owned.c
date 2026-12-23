@@ -81,6 +81,8 @@ static HWND owner_of(void)
     case 5: /* the other window, `main` in front */
         return peer;
     case 6: /* the second thread's own window, which `main` owns */
+    case 8: /* the same with `cover` in front */
+    case 9: /* the same with `peer` in front */
         mine = window(main_window, WS_POPUP, "mine");
         return mine;
     }
@@ -106,6 +108,11 @@ static DWORD WINAPI second(void *unused)
             ShowWindow(own, SW_SHOWNORMAL);
         if (how == 2)
             SetActiveWindow(own);
+        if (how == 4) {
+            ShowWindow(own, SW_SHOWNA);
+            record("shown inactive");
+            SetFocus(own);
+        }
         record("own");
         /* The setup's main thread hides its popup now. */
         SendMessageA(main_window, WM_USER + 1, 0, 0);
@@ -132,9 +139,9 @@ static DWORD WINAPI second(void *unused)
 static void bring(void)
 {
     HWND front = main_window;
-    if (step == 0 || step == 1 || step == 7)
+    if (step == 0 || step == 1 || step == 7 || step == 8)
         front = cover;
-    if (step == 3 || step == 4)
+    if (step == 3 || step == 4 || step == 9)
         front = peer;
     EnableWindow(cover, TRUE);
     ShowWindow(cover, SW_SHOWNA);
@@ -167,8 +174,11 @@ void start(void)
         "cover in front and disabled, owned by main", "main in front, owned by cover",
         "peer in front, owned by main", "peer in front, owned by main, which is disabled",
         "main in front, owned by peer", "main in front, owned by the thread's own window",
-        "cover in front, owned by main, after a box"};
-    static const char *const hows[] = {"made visible", "shown", "activated", "message box"};
+        "cover in front, owned by main, after a box",
+        "cover in front, owned by the thread's own window",
+        "peer in front, owned by the thread's own window"};
+    static const char *const hows[] = {"made visible", "shown", "activated", "message box",
+        "given the focus"};
     HANDLE thread;
     DWORD id, start_time;
     char buf[128];
@@ -196,9 +206,11 @@ void start(void)
     SetForegroundWindow(main_window);
     flush();
     record("main");
-    for (i = 0; i < 8 * 4; ++i) {
-        step = i / 4;
-        how = i % 4;
+    /* Each window in front with each way, then the last two windows with
+       a box, and then the first eight given the focus. */
+    for (i = 0; i < 8 * 4 + 2 + 8; ++i) {
+        step = i < 32 ? i / 4 : i < 34 ? i - 24 : i - 34;
+        how = i < 32 ? i % 4 : i < 34 ? 3 : 4;
         wsprintfA(buf, "-- %s: %s", names[step], hows[how]);
         line(buf);
         bring();
