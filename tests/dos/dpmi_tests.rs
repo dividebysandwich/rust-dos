@@ -2006,9 +2006,9 @@ fn a_real_mode_mouse_handler_runs_while_the_client_is_in_protected_mode() {
 /// Metalizer's setup does its event handler: the cursor's shape (INT 33h
 /// AX=0009h) and the handler (000Ch). It waits in protected mode for the
 /// handler to run, sets it again with AX=0014h, which returns it, saves
-/// and restores the driver's state (0016h, 0017h), and takes the handler
-/// away. Exit code 2Ah once all of that is done, EEh if the handler never
-/// ran.
+/// and restores the driver's state (0016h, 0017h) around another handler,
+/// and takes the handler away. It ends with a handler set again. Exit code
+/// 2Ah once all of that is done, EEh if the handler never ran.
 fn mouse_selector_program(bits32: bool) -> Vec<u8> {
     let main = asm16(0x100, |a| {
         let mut fail = a.create_label();
@@ -2057,6 +2057,14 @@ fn mouse_selector_program(bits32: bool) -> Vec<u8> {
         a.mov(ax, word_ptr(MOUSE_STATE))?;
         a.mov(word_ptr(R + 0x16), ax)?;
         a.mov(word_ptr(MOUSE_STATE), 0x0004)?;
+        a.push(es)?;
+        a.push(cs)?;
+        a.pop(es)?;
+        a.mov(ax, 0x000C)?;
+        a.mov(cx, 0x0008)?;
+        a.mov(edx, MOUSE_HANDLER as u32 + 1)?;
+        a.int(0x33)?;
+        a.pop(es)?;
         a.mov(ax, 0x0017)?;
         a.mov(edx, MOUSE_STATE as u32)?;
         a.int(0x33)?;
@@ -2067,12 +2075,30 @@ fn mouse_selector_program(bits32: bool) -> Vec<u8> {
         a.mov(ax, 0x0014)?;
         a.int(0x33)?;
         a.mov(word_ptr(R + 0x18), cx)?;
+        a.mov(word_ptr(R + 0x1A), es)?;
+        a.mov(word_ptr(R + 0x1C), dx)?;
+        // A reset leaves the handler's address.
+        a.push(cs)?;
+        a.pop(es)?;
+        a.mov(ax, 0x000C)?;
+        a.mov(cx, 0x0008)?;
+        a.mov(edx, MOUSE_HANDLER as u32)?;
+        a.int(0x33)?;
+        a.xor(ax, ax)?;
+        a.int(0x33)?;
+        a.mov(ax, 0x0014)?;
+        a.mov(cx, 0x0008)?;
+        a.int(0x33)?;
+        a.mov(word_ptr(R + 0x1E), cx)?;
+        a.mov(word_ptr(R + 0x20), es)?;
+        a.mov(word_ptr(R + 0x22), dx)?;
         step(a, 5)?;
         exit(a, 0x2A)?;
         a.set_label(&mut fail)?;
         exit(a, 0xEF)
     });
-    // It finds its data through the client's selector, kept in its code.
+    // It finds its data through the client's selector, kept in its code,
+    // and keeps the DS and the flags that it got.
     let handler = asm16(MOUSE_HANDLER, |a| {
         a.push(ds)?;
         a.push(ax)?;
@@ -2082,7 +2108,11 @@ fn mouse_selector_program(bits32: bool) -> Vec<u8> {
         a.inc(word_ptr(R))?;
         a.mov(word_ptr(R + 2), ax)?;
         a.mov(word_ptr(R + 4), cx)?;
-        a.pop(ds)?;
+        a.pop(word_ptr(R + 6))?;
+        a.pushf()?;
+        a.pop(word_ptr(R + 8))?;
+        a.mov(word_ptr(R + 0xA), ss)?;
+        a.mov(ds, word_ptr(R + 6))?;
         a.xor(bx, bx)?;
         a.xor(bp, bp)?;
         if bits32 {
@@ -2125,7 +2155,14 @@ fn check_mouse_selectors(bits32: bool) {
     assert_eq!((w(R + 0x10), w(R + 0x12), w(R + 0x14)), (1, w(CSSEL), MOUSE_HANDLER));
     // The state, saved and restored.
     assert_eq!((w(R + 0x16), w(R + 0x18)), (2, 4));
-    assert_eq!(cpu.bus.mouse.callback_mask, 0);
+    assert_eq!((w(R + 0x1A), w(R + 0x1C)), (w(CSSEL), MOUSE_HANDLER), "the saved handler");
+    assert_eq!((w(R + 0x1E), w(R + 0x20), w(R + 0x22)), (0, w(CSSEL), MOUSE_HANDLER), "a reset");
+    // The client's DS, interrupts on, and a stack of the host's.
+    assert_eq!((w(R + 6), w(R + 8) & 0x200), (w(DSSEL), 0x200));
+    assert_ne!(w(R + 0xA), w(DSSEL));
+    // The client ended with a handler, which the driver has no more.
+    let m = &cpu.bus.mouse;
+    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0, 0));
 }
 
 #[test]

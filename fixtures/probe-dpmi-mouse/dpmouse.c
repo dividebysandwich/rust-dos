@@ -19,7 +19,12 @@ static int out;
 
 /* What the handler got. */
 volatile W calls, h_ax, h_bx, h_cx, h_dx, h_si, h_di, h_ds, h_es, h_ss, h_cs, h_fl;
+volatile W h_fs, h_gs, h_vi;
+/* Whether the handler asks for the virtual interrupt state. */
+W ask_vi;
 static W data_sel, code_sel;
+/* Another selector of the data segment, which `wait` runs with. */
+static W data_alias;
 
 /* DOS takes EDX and ECX from a 32-bit client. */
 static void write(int file, const char *s, W n);
@@ -147,7 +152,8 @@ static W switch_modes(W flags);
 static void selector(const char *name, W v)
 {
     put(name);
-    put(v == 0 ? "=0 " : (v | 3) == (code_sel | 3) ? "=code " : (v | 3) == (data_sel | 3) ? "=data " : "=other ");
+    put(v == 0 ? "=0 " : (v | 3) == (code_sel | 3) ? "=code " : (v | 3) == (data_sel | 3) ? "=data "
+        : data_alias && (v | 3) == (data_alias | 3) ? "=alias " : "=other ");
 }
 
 static void result(const char *what)
@@ -202,6 +208,66 @@ static void events(W n)
     line();
 }
 
+/* Wait for a call of the handler with the alias in DS, ES, FS and GS. */
+static void wait(void);
+#pragma aux wait = \
+    ".386" \
+    "push ds" "push es" "push fs" "push gs" \
+    "mov ax, data_alias" \
+    "mov ds, ax" "mov es, ax" "mov fs, ax" "mov gs, ax" \
+    "mov calls, 0" \
+    "mov ecx, 40000000h" \
+    "again: cmp calls, 0" \
+    "jne over" \
+    "dec ecx" \
+    "jnz again" \
+    "over: pop gs" "pop fs" "pop es" "pop ds" \
+    modify [ax cx];
+
+/* The same with interrupts off (CLI), and AX=0003h asked all the time, for
+ * about `n` thousand times. */
+static void wait_off(W n);
+#pragma aux wait_off = \
+    ".386" \
+    "movzx esi, si" \
+    "shl esi, 10" \
+    "cli" \
+    "again: mov ax, 3" \
+    "int 33h" \
+    "cmp calls, 0" \
+    "jne over" \
+    "dec esi" \
+    "jnz again" \
+    "over: sti" \
+    parm [si] modify [ax bx cx dx si];
+
+/* What the last call of the handler had, apart from its event. */
+static void rest(void)
+{
+    put(calls ? "  called " : "  not called ");
+    if (calls) {
+        selector("ds", h_ds);
+        selector("es", h_es);
+        selector("fs", h_fs);
+        selector("gs", h_gs);
+        item("if", h_fl >> 9 & 1);
+        item("virtual if", h_vi);
+    }
+    line();
+}
+
+static void old_one(void)
+{
+    put("  the old one: ");
+    item("mask", r_cx);
+    selector("es", r_es);
+    item("es", r_es < 0x2000 && r_es != 0x1234 ? 0 : r_es);
+    put(r_dx == (W)handler ? "handler A" : r_dx == (W)handler32 ? "handler B" : r_dx ? "" : "offset 0");
+    if (r_dx == 0x5678)
+        put("5678h");
+    line();
+}
+
 static unsigned char state[1024];
 static W shape[32];
 
@@ -213,6 +279,37 @@ static void set(W fn, W cx, W es, W dx)
     r_es = es;
     r_edx = 0x00000000UL | dx;
     int33();
+}
+
+static W screen_sel;
+static W segment_sel(W seg);
+#pragma aux segment_sel = "mov ax, 2" "int 31h" parm [bx] value [ax];
+static void mode(W ax);
+#pragma aux mode = "int 10h" parm [ax] modify [bx cx dx si di];
+
+/* Show the cursor and count the pixels that aren't black: the most of 40
+ * looks, since the mouse moves meanwhile. */
+static void drawn(const char *what)
+{
+    unsigned char __far *p = MK_FP(screen_sel, 0);
+    W i, j, n, most = 0;
+
+    set(1, 0, 0, 0);
+    r_ax = 4;
+    r_cx = 320;
+    r_edx = 100;
+    int33();
+    for (j = 0; j < 40; ++j) {
+        for (i = n = 0; i < 64000; ++i)
+            n += p[i] != 0;
+        if (n > most)
+            most = n;
+    }
+    set(2, 0, 0, 0);
+    put(what);
+    put(": ");
+    item("pixels", most);
+    line();
 }
 
 static W handler_offset(void)
@@ -354,7 +451,82 @@ void main(int argc, char **argv)
         item("cx", r_cx);
         item("dx", r_dx);
         line();
+        /* Handlers for the middle button, which never comes. */
+        set(0x0C, 0x40, code_sel, (W)handler);
+        result("AX=000Ch with handler A, mask 40h");
+        r_ax = 0x16;
+        r_bx = n;
+        r_es = data_sel;
+        r_edx = (W)state;
+        int33();
+        result("AX=0016h");
+        set(0x0C, 0x20, code_sel, (W)handler32);
+        r_ax = 0x17;
+        r_bx = n;
+        r_es = data_sel;
+        r_edx = (W)state;
+        int33();
+        result("handler B with mask 20h, then AX=0017h");
+        set(0x14, 0, 0, 0);
+        old_one();
     }
+    r_ax = 9;
+    r_bx = 3;
+    r_cx = 5;
+    r_es = data_sel;
+    r_edx = (W)shape;
+    int33();
+    result("AX=0009h with the hot spot 3, 5");
+    r_ax = 0x2A;
+    r_bx = r_cx = 0;
+    int33();
+    result("AX=002Ah");
+    set(0x0C, 0x40, code_sel, (W)handler);
+    set(0, 0, 0, 0);
+    set(0x14, 0, 0, 0);
+    put("handler A, AX=0000h, then AX=0014h");
+    line();
+    old_one();
+    memset(&rm, 0, sizeof rm);
+    rm.eax = 0x0C;
+    rm.ecx = 0x40;
+    rm.edx = 0x5678;
+    rm.es = 0x1234;
+    call_31(0x300, 0x33);
+    set(0x14, 0, 0, 0);
+    put("real mode's AX=000Ch with 1234:5678, then AX=0014h");
+    line();
+    old_one();
+
+    /* What the cursor draws in mode 13h: the default one, and a shape by
+     * selector that is a block. */
+    mode(0x13);
+    screen_sel = segment_sel(0xA000);
+    set(0, 0, 0, 0);
+    drawn("the default cursor in mode 13h");
+    for (i = 0; i < 32; ++i)
+        shape[i] = i < 16 ? 0 : i < 20 ? 0xFFFF : 0;
+    set(0x09, 0, data_sel, (W)shape);
+    drawn("AX=0009h with 4 full rows by selector");
+    set(0, 0, 0, 0);
+    mode(3);
+
+    data_alias = alias_of(data_sel);
+    ask_vi = 1;
+    calls = 0;
+    set(0x0C, 0x01, code_sel, handler_offset());
+    put("motion with another selector in DS, ES, FS and GS");
+    line();
+    wait();
+    rest();
+    set(0x0C, 0, 0, 0);
+    calls = 0;
+    set(0x0C, 0x01, code_sel, handler_offset());
+    put("motion with interrupts off and AX=0003h");
+    line();
+    wait_off(400);
+    rest();
+    set(0x0C, 0, 0, 0);
     put(bits32 ? "done\r\n" : "\r\n");
     end();
 }

@@ -7,7 +7,8 @@ _TEXT ends
 _DATA segment word public use16 'DATA'
 extrn _calls:word, _h_ax:word, _h_bx:word, _h_cx:word, _h_dx:word
 extrn _h_si:word, _h_di:word, _h_ds:word, _h_es:word, _h_ss:word
-extrn _h_cs:word, _h_fl:word
+extrn _h_cs:word, _h_fl:word, _h_fs:word, _h_gs:word, _h_vi:word
+extrn _ask_vi:word
 _DATA ends
 DGROUP group _DATA
 
@@ -71,6 +72,16 @@ keep proc near
     pushf
     pop ax
     mov _h_fl, ax
+    mov _h_fs, fs
+    mov _h_gs, gs
+    cmp _ask_vi, 0
+    je asked
+    ; INT 31h AX=0902h: the client's virtual interrupt state in AL.
+    mov ax, 0902h
+    int 31h
+    xor ah, ah
+    mov _h_vi, ax
+asked:
     pop ds
     ret
 seen:

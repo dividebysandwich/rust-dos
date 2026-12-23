@@ -50,7 +50,7 @@ pub(super) fn int33(cpu: &mut Cpu, ctx: Context) {
     let (bits32, seg) = (c.bits32, c.rm_stack);
     let mut rm = ctx;
     rm.seg = [seg, 0, seg, seg, 0, 0];
-    let mut frame = Frame {
+    let frame = Frame {
         kind: F_MOUSE,
         ctx,
         vector: 0x33,
@@ -63,8 +63,6 @@ pub(super) fn int33(cpu: &mut Cpu, ctx: Context) {
         copy(cpu, from, (seg as u32) << 4, reads);
         rm.gpr[EDX] = 0;
     } else if takes_handler(function) {
-        let old = slot(cpu);
-        (frame.sel, frame.off) = old.map_or((0, 0), |(_, cb)| (cb.proc_sel, cb.proc_off));
         let handler = (ctx.sel(Seg::ES), offset(&ctx, EDX, bits32));
         let address = if handler.0 & !3 == 0 {
             None
@@ -79,14 +77,14 @@ pub(super) fn int33(cpu: &mut Cpu, ctx: Context) {
     call_real(cpu, frame, real_mode_handler(cpu, 0x33), rm);
 }
 
-/// The running client's slot for its event handler.
-fn slot(cpu: &mut Cpu) -> Option<(usize, Callback)> {
+/// The handler of the running client whose slot is at `address` in real
+/// mode.
+fn handler_at(cpu: &mut Cpu, (seg, off): (u16, u16)) -> Option<Callback> {
     let id = client(cpu).id;
-    let found = |cb: &Callback| cb.client == id && is_handler(cb);
     let slots = cpu.bus.dpmi.callbacks.iter().enumerate();
     slots
-        .filter_map(|(i, cb)| Some((i, (*cb)?)))
-        .find(|(_, cb)| found(cb))
+        .filter(|&(i, _)| (seg, off) == (ROM_SEG, address(i)))
+        .find_map(|(_, cb)| cb.filter(|cb| cb.client == id && is_handler(cb)))
 }
 
 /// Whether `cb` is an event handler's slot.
@@ -94,17 +92,38 @@ pub(super) fn is_handler(cb: &Callback) -> bool {
     cb.struct_sel == 0 && cb.struct_off == HANDLER
 }
 
-/// Give the client's slot `handler`, and return the slot's offset in the
-/// ROM. None with no slot free: the driver then gets no handler.
-fn set_handler(cpu: &mut Cpu, handler: (u16, u32)) -> Option<u16> {
+/// The slots that the event handlers of one client can take.
+const HANDLER_SLOTS: usize = 8;
+
+/// The slot of the running client's `handler`, as its offset in the ROM.
+/// Each handler has its own, so that the driver's state (AX=0016h) gives
+/// back the one it was saved with. A client that sets more than
+/// `HANDLER_SLOTS` loses its first ones, but never the driver's present
+/// one. None with no slot free: the driver then gets no handler.
+fn set_handler(cpu: &mut Cpu, (proc_sel, proc_off): (u16, u32)) -> Option<u16> {
     let id = client(cpu).id;
-    let known = slot(cpu).map(|(i, _)| i);
+    let m = &cpu.bus.mouse;
+    let now = (m.callback_cs, m.callback_ip);
     let callbacks = &mut cpu.bus.dpmi.callbacks;
-    let i = known.or_else(|| callbacks.iter().position(Option::is_none))?;
+    let ours = |cb: &Option<Callback>| cb.is_some_and(|cb| cb.client == id && is_handler(&cb));
+    let same = |cb: &Option<Callback>| {
+        ours(cb) && cb.is_some_and(|cb| (cb.proc_sel, cb.proc_off) == (proc_sel, proc_off))
+    };
+    if let Some(i) = callbacks.iter().position(same) {
+        return Some(address(i));
+    }
+    let free = callbacks.iter().position(Option::is_none);
+    let held = callbacks.iter().filter(|cb| ours(cb)).count();
+    let i = free.filter(|_| held < HANDLER_SLOTS).or_else(|| {
+        let mut slots = callbacks.iter().enumerate();
+        slots
+            .find(|&(i, cb)| ours(cb) && now != (ROM_SEG, address(i)))
+            .map(|(i, _)| i)
+    })?;
     callbacks[i] = Some(Callback {
         client: id,
-        proc_sel: handler.0,
-        proc_off: handler.1,
+        proc_sel,
+        proc_off,
         struct_sel: 0,
         struct_off: HANDLER,
     });
@@ -149,12 +168,12 @@ pub(super) fn returned(cpu: &mut Cpu, frame: Frame, rm: &Context) {
             copy(cpu, tlb, to, writes);
         }
     } else if function == 0x0014 {
-        // The driver's old handler is the client's if it is the slot's
-        // address; another program's is a real-mode one that the client
-        // can't call.
-        let ours = slot(cpu)
-            .is_some_and(|(i, _)| rm.sel(Seg::ES) == ROM_SEG && rm.reg16(EDX) == address(i));
-        let (sel, off) = if ours { (frame.sel, frame.off) } else { (0, 0) };
+        // The client's own old handler as it set it. Another program's is
+        // a real-mode one, which the client can't call: its offset, and
+        // no selector.
+        let old = handler_at(cpu, (rm.sel(Seg::ES), rm.reg16(EDX)));
+        let real = (0, rm.reg16(EDX) as u32);
+        let (sel, off) = old.map_or(real, |cb| (cb.proc_sel, cb.proc_off));
         ctx.set_sel(Seg::ES, sel);
         set_offset(&mut ctx, EDX, bits32, off);
     }
@@ -163,8 +182,9 @@ pub(super) fn returned(cpu: &mut Cpu, frame: Frame, rm: &Context) {
 
 /// The driver called the event handler of the running client, `cb`, from
 /// real mode: run it with the driver's registers, on the stack that a
-/// callback's procedure gets, with the client's data segments and with
-/// interrupts on, as on Windows 98 SE. It returns with a far return to
+/// callback's procedure gets, with the data segments that the client had
+/// at the event, and with interrupts on, even for a client that turned
+/// them off, as on Windows 98 SE. It returns with a far return to
 /// `RET_EVENT`.
 pub(super) fn event(cpu: &mut Cpu, cb: Callback) {
     let rm = Context::of(cpu);
