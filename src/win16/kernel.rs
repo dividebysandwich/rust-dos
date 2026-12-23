@@ -2577,8 +2577,7 @@ mod tests {
         // With less RAM than GlobalAlloc's limit, GlobalCompact gives what
         // GetFreeSpace does.
         let mut small = Cpu::with_memory(std::path::PathBuf::from("."), 8);
-        small.bus.win32.pool = crate::win32::memory::Pool::take(&mut small.bus, 0x10_0000);
-        assert!(small.bus.win32.pool.is_some());
+        crate::win32::memory::init_test_pool(&mut small.bus);
         assert_eq!(free_space(&small), 8 << 20);
         assert_eq!(global_compact(&mut small, &[0]), Some(8 << 20));
     }
