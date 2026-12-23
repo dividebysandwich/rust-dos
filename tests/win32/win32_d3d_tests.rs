@@ -4808,8 +4808,9 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
             let run = run_scene_anyhow(&format!("{test}_toadforce"), &scene, true);
             check(&run.pixels, "a ToadForce");
             // With the camera in the projection the pipeline transforms
-            // all of a Direct3D 5 device's draws, the one without fog too.
-            let kept = api == Api::D3D5 && at != 0.0;
+            // all of a Direct3D 5 device's draws, the one without fog too,
+            // and so it does before a Direct3D 6 device's first matrix.
+            let kept = (api == Api::D3D5 && at != 0.0) || unset;
             let counts = run.cpu.bus.toadforce.as_ref().unwrap().counts();
             assert_eq!(counts.rejected, 0, "{test}");
             assert_eq!(counts.transformed, if kept { 0 } else { 4 }, "{test}");
