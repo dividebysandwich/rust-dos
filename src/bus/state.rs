@@ -141,7 +141,7 @@ const WIN32_VERSION: u16 = 222;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 82] = [
+const WIN32_LOADS: [u16; 83] = [
     136,
     137,
     138,
@@ -223,6 +223,7 @@ const WIN32_LOADS: [u16; 82] = [
     218,
     219,
     220,
+    221,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1434,7 +1435,7 @@ impl Bus {
 
 #[cfg(test)]
 mod tests {
-    use super::WIN32_VERSION;
+    use super::{WIN32_LOADS, WIN32_VERSION};
     use std::path::Path;
 
     /// The layouts the W32 section has had, oldest first: its version and
@@ -1729,6 +1730,18 @@ mod tests {
              past {version} if it is still there, and add its version with {now:#X} to \
              WIN32_LAYOUTS, leaving the lines above it",
         );
+    }
+
+    /// A raise of WIN32_VERSION that leaves the version before out of
+    /// WIN32_LOADS would refuse the states that version saved.
+    #[test]
+    fn the_w32_versions_since_136_load() {
+        for &(version, _) in WIN32_LAYOUTS.iter().filter(|l| l.0 >= 136) {
+            assert!(
+                WIN32_LOADS.contains(&version),
+                "WIN32_LOADS lacks version {version}, whose states then don't load",
+            );
+        }
     }
 
     #[test]

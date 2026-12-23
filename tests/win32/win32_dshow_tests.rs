@@ -526,7 +526,7 @@ fn a_program_can_end_while_its_graph_plays() {
 /// (fixtures/probe-dshow-run): a graph without filters neither runs nor
 /// pauses, and a stopped one with a movie answers S_FALSE, as its renderers
 /// aren't ready yet. Flying Heroes gives its movies up when Run answers
-/// S_OK.
+/// S_OK. GetState with a timeout waits for the renderers of a pause.
 #[test]
 fn a_stopped_graph_answers_that_it_gets_ready() {
     const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
@@ -555,6 +555,8 @@ fn a_stopped_graph_answers_that_it_gets_ready() {
         method(a, l, fail, 10, (CONTROL, CONTROL_RUN), &[], E_NOINTERFACE)?;
         method(a, l, fail, 11, (CONTROL, CONTROL_PAUSE), &[], E_NOINTERFACE)?;
         state(a, 12, 0, S_OK, 0)?;
+        let stop_when_ready = (CONTROL, CONTROL_STOP_WHEN_READY);
+        method(a, l, fail, 14, stop_when_ready, &[], E_NOINTERFACE)?;
         let args = [Ptr(FILE), Imm(0)];
         method(a, l, fail, 15, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
         // Paused from its stop, and run once the pause is over.
@@ -573,6 +575,32 @@ fn a_stopped_graph_answers_that_it_gets_ready() {
         state(a, 43, 0, S_OK, 2)?;
         method(a, l, fail, 45, (CONTROL, CONTROL_PAUSE), &[], S_OK)?;
         state(a, 46, 0, S_OK, 1)?;
+        // A Pause before the first one is over doesn't start it again.
+        method(a, l, fail, 50, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        method(a, l, fail, 51, (CONTROL, CONTROL_PAUSE), &[], S_FALSE)?;
+        for (step, ms, answer) in [(52, 20, S_FALSE), (53, 40, S_OK)] {
+            push(a, l, &[Imm(ms)])?;
+            a.call(l.import(SLEEP))?;
+            method(a, l, fail, step, (CONTROL, CONTROL_PAUSE), &[], answer)?;
+        }
+        // A run isn't over, however long the wait.
+        method(a, l, fail, 54, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        method(a, l, fail, 55, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
+        state(a, 56, u32::MAX, VFW_S_STATE_INTERMEDIATE, 2)?;
+        // A pause is over within the shortest timeout.
+        method(a, l, fail, 60, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        method(a, l, fail, 61, (CONTROL, CONTROL_PAUSE), &[], S_FALSE)?;
+        state(a, 62, 1, S_OK, 1)?;
+        // Stopped once it is ready, and stopped at once.
+        method(a, l, fail, 70, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        method(a, l, fail, 71, stop_when_ready, &[], S_FALSE)?;
+        state(a, 72, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
+        method(a, l, fail, 74, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        state(a, 75, 0, S_OK, 0)?;
+        // The same for a graph whose pause isn't over.
+        method(a, l, fail, 77, (CONTROL, CONTROL_PAUSE), &[], S_FALSE)?;
+        method(a, l, fail, 78, stop_when_ready, &[], S_FALSE)?;
+        state(a, 79, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("graph-answers", exe, &[("CLIP.AVI", clip())]);
@@ -1127,6 +1155,7 @@ const VFW_E_TYPE_NOT_ACCEPTED: u32 = 0x8004_022A;
 const EVENT_EX_IID: [u8; 16] = quartz(0x56A8_68C0);
 const GRAPH_ADD_FILTER: i32 = 12;
 const CONTROL_STOP: i32 = 36;
+const CONTROL_STOP_WHEN_READY: i32 = 60;
 
 fn renderer_data() -> Vec<u8> {
     let mut d = vec![0u8; R_SIZE];
@@ -1309,7 +1338,10 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
                 a.xor(eax, eax)?;
                 a.ret_1(12)?;
             } else {
-                a.xor(eax, eax)?;
+                // The renderer with its own allocator has no picture to
+                // show yet as it pauses.
+                let waits = given && k == 1;
+                a.mov(eax, if waits { S_FALSE } else { S_OK })?;
                 a.ret_1(4)?;
             }
         }
@@ -1759,7 +1791,9 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
         check(a, l, fail, 17, R_FORMAT + 88, 0xF800)?;
         a.movzx(eax, word_ptr(l.at(R_FORMAT + 62)))?;
         expect(a, fail, 18, 16)?;
-        method(a, l, fail, 19, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
+        // The movie has no sound: the graph's answer is the renderer's.
+        let answer = if given { S_FALSE } else { S_OK };
+        method(a, l, fail, 19, (CONTROL, CONTROL_RUN), &[], answer)?;
         let args = [Imm(5000), Ptr(R_CODE)];
         method(
             a,
@@ -2238,8 +2272,9 @@ fn transform_and_renderer(direct: bool) {
         check(a, l, fail, 30, T_OUT + PIN_CONNECTS, 2)?;
         check(a, l, fail, 31, T_OUT + PIN_PEER, at(T_RENDERER_IN))?;
         check(a, l, fail, 32, T_RENDERER_IN + PIN_DISCONNECTS, 1)?;
-        // The renderer pauses first.
-        method(a, l, fail, 11, (CONTROL, CONTROL_PAUSE), &[], S_FALSE)?;
+        // The renderer pauses first. Both filters answer S_OK, and so
+        // does the graph.
+        method(a, l, fail, 11, (CONTROL, CONTROL_PAUSE), &[], S_OK)?;
         check(a, l, fail, 12, T_RENDERER + FILTER_PAUSED, 1)?;
         check(a, l, fail, 13, T_TRANSFORM + FILTER_PAUSED, 2)?;
         method(a, l, fail, 14, (CONTROL, CONTROL_STOP), &[], S_OK)?;

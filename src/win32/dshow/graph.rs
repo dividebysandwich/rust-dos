@@ -195,7 +195,9 @@ pub struct Graph {
     /// TIME_FORMAT_MEDIA_TIME.
     pub frame_format: Since<FRAME_FORMAT_SAVED, bool>,
     /// When the renderers are ready, in emulated microseconds, after a
-    /// method that moved the graph from its stop (`moved`).
+    /// method that moved the graph from its stop (`moved`), or after a
+    /// filter of the program's answered that it isn't ready (filter.rs
+    /// `then`).
     pub ready_at: Since<READY_SAVED, u64>,
 }
 
@@ -501,27 +503,49 @@ fn graph_player(cpu: &mut Cpu, id: u32) -> Result<Option<usize>, u32> {
 
 /// The graph `id` moves to `state`, paused or running: what the method
 /// answers. From a stop it is S_FALSE, as the renderers wait for what they
-/// show and play first, and so is another move before they have it. Once
-/// they do, a paused graph runs and a running one pauses with S_OK
-/// (Windows 98 SE, fixtures/probe-dshow-run). Flying Heroes plays its films
-/// only when Run answers S_FALSE.
+/// show and play first, and so is another move before they have it, which
+/// doesn't make them start again. Once they do, a paused graph runs and a
+/// running one pauses with S_OK (Windows 98 SE, fixtures/probe-dshow-run).
+/// Flying Heroes plays its films only when Run answers S_FALSE.
+///
+/// A graph that renders through the program's filters alone waits only for
+/// those that answered S_FALSE as they paused or ran: S_OK means that all
+/// filters completed the move (the DirectShow reference's
+/// IMediaControl::Pause and Run, "Return value").
 fn moved(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
-    let now = cpu.bus.clock.now_micros();
-    let ready = graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED && now >= *g.ready_at);
-    set_state(cpu, id, state);
-    if ready {
-        return S_OK;
+    let stopped = graph(cpu, id).is_some_and(|g| g.state == STATE_STOPPED);
+    if stopped && own_renderer(cpu, id) {
+        gets_ready(cpu, id);
     }
-    gets_ready(cpu, id);
-    S_FALSE
+    set_state(cpu, id, state);
+    if ready_later(cpu, id).is_some() {
+        S_FALSE
+    } else {
+        S_OK
+    }
+}
+
+/// Whether the graph `id` has a renderer that isn't the program's: the
+/// video renderer, unless the pictures go to the program's filter, or the
+/// sound's.
+fn own_renderer(cpu: &mut Cpu, id: u32) -> bool {
+    mci::graph_device(cpu, id).is_some() && (!filter::linked(cpu, id) || sound_renders(cpu, id))
 }
 
 /// The renderers of the graph `id` start to get ready.
-fn gets_ready(cpu: &mut Cpu, id: u32) {
+pub(super) fn gets_ready(cpu: &mut Cpu, id: u32) {
     let at = cpu.bus.clock.now_micros() + GETS_READY;
     if let Some(g) = graph(cpu, id) {
         *g.ready_at = at;
     }
+}
+
+/// When the renderers of the graph `id` are ready, in the clock's
+/// microseconds, or None if they are.
+fn ready_later(cpu: &mut Cpu, id: u32) -> Option<u64> {
+    let now = cpu.bus.clock.now_micros();
+    let at = *graph(cpu, id)?.ready_at;
+    (at > now).then_some(at)
 }
 
 /// IMediaControl::Run(this): the play goes on from where it is, to the
@@ -534,13 +558,13 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_RUNNING)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        let Some(i) = graph_player(cpu, id)? else {
-            set_state(cpu, id, STATE_RUNNING);
-            return Ok(S_OK);
-        };
+        let player = graph_player(cpu, id)?;
         if graph(cpu, id).is_some_and(|g| g.state == STATE_RUNNING) {
             return Ok(S_OK);
         }
+        let Some(i) = player else {
+            return Ok(moved(cpu, id, STATE_RUNNING));
+        };
         let (pos, to) = positions(cpu, i);
         if pos >= to {
             let answer = moved(cpu, id, STATE_RUNNING);
@@ -641,8 +665,7 @@ pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
         let Some(i) = graph_player(cpu, id)? else {
-            set_state(cpu, id, STATE_PAUSED);
-            return Ok(S_OK);
+            return Ok(moved(cpu, id, STATE_PAUSED));
         };
         if mci::device(cpu, i).video.started.is_some() {
             command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
@@ -686,8 +709,9 @@ pub fn stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_done(cpu, this, done)
 }
 
-/// IMediaControl::StopWhenReady(this): paused, then stopped. A stopped
-/// graph answers as Pause does (`moved`).
+/// IMediaControl::StopWhenReady(this): paused, then stopped. It answers
+/// S_FALSE while the pause isn't over, as Pause does (`moved`): for a
+/// stopped graph, and for one that still gets ready.
 pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(graph_of(cpu, args[0]));
     let stream = stream_of(cpu, id).is_some();
@@ -695,8 +719,9 @@ pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !stream && let Err(hr) = graph_player(cpu, id) {
         return Some(hr);
     }
+    let waits = was == STATE_STOPPED || ready_later(cpu, id).is_some();
     let hr = stop(cpu, args)?;
-    if hr != S_OK || was != STATE_STOPPED || mci::graph_device(cpu, id).is_none() {
+    if hr != S_OK || !waits || mci::graph_device(cpu, id).is_none() {
         return Some(hr);
     }
     gets_ready(cpu, id);
@@ -716,28 +741,43 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
 }
 
 /// IMediaControl::GetState(this, timeout, out): the state the graph is in
-/// or moves to, with VFW_S_STATE_INTERMEDIATE until its renderers are
-/// ready. A pause is over within the timeout. A run isn't, as on Windows
-/// 98 SE for a program that dispatches no messages meanwhile
-/// (fixtures/probe-dshow-run).
+/// or moves to, with VFW_S_STATE_INTERMEDIATE while its renderers aren't
+/// ready. With a timeout, the thread waits for those of a pause, and a
+/// timeout of 1 ms is enough on Windows 98 SE (fixtures/probe-dshow-run),
+/// so the wait lasts until they are ready whatever the timeout.
+///
+/// A run isn't over within a timeout there, not even without a limit, for
+/// a program that dispatches no messages meanwhile. Here the film plays
+/// already, so the answer comes at once.
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, timeout, out] = args else {
         return Some(E_INVALIDARG);
     };
     let id = hr!(graph_of(cpu, this));
-    let now = cpu.bus.clock.now_micros();
-    let (state, moves) = graph(cpu, id).map_or((STATE_STOPPED, false), |g| {
-        if g.state == STATE_PAUSED && timeout != 0 {
-            *g.ready_at = 0;
-        }
-        (g.state, now < *g.ready_at)
-    });
-    let answer = if moves {
-        VFW_S_STATE_INTERMEDIATE
-    } else {
-        S_OK
+    let state = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    hr!(put32(cpu, out, state));
+    let Some(ready) = ready_later(cpu, id) else {
+        return Some(S_OK);
     };
-    Some(put32(cpu, out, state).map_or_else(|e| e, |_| answer))
+    if timeout == 0 || state == STATE_RUNNING {
+        return Some(VFW_S_STATE_INTERMEDIATE);
+    }
+    answer_at(cpu, Some(ready), S_OK)
+}
+
+/// The running thread waits until `deadline`, or for good without one, and
+/// its method then returns `result`.
+fn answer_at(cpu: &mut Cpu, deadline: Option<u64>, result: u32) -> Option<u32> {
+    cpu.set_eax(result);
+    thread::block(
+        cpu,
+        Wait {
+            deadline,
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+    None
 }
 
 // IMediaEventEx.
@@ -926,16 +966,7 @@ fn wait_for(cpu: &mut Cpu, id: u32, timeout: u32, took: impl FnOnce(&mut Cpu)) -
         }
         _ => (limit, E_ABORT),
     };
-    cpu.set_eax(result);
-    thread::block(
-        cpu,
-        Wait {
-            deadline,
-            timeout_result: result,
-            ..Wait::default()
-        },
-    );
-    None
+    answer_at(cpu, deadline, result)
 }
 
 /// Wait up to `timeout` milliseconds for an event of the graph `id`,

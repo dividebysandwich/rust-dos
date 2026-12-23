@@ -18,6 +18,17 @@ film 0RE: graph 00000000, file 00000000, state 00000000 0, run 00000001, event 9
 film 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2, end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
 film 0PpR: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, run 00000000
 film 0Pp0R: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, state 00000000 1, run 00000000
+film RR0: graph 00000000, file 00000000, run 00000001, run 00000001, state 00040237 2
+film PP0: graph 00000000, file 00000000, pause 00000001, pause 00000001, state 00040237 1
+film PW0: graph 00000000, file 00000000, pause 00000001, stop when ready 00000001, state 00040237 0
+film RW0: graph 00000000, file 00000000, run 00000001, stop when ready 00000001, state 00040237 0
+film WW0: graph 00000000, file 00000000, stop when ready 00000001, stop when ready 00000001, state 00040237 0
+film P1: graph 00000000, file 00000000, pause 00000001, state 00000000 1
+film R1: graph 00000000, file 00000000, run 00000001, state 00040237 2
+film P2W0: graph 00000000, file 00000000, pause 00000001, state 00000000 1, stop when ready 00000000, state 00000000 0
+film P0PP0PP0PP2: graph 00000000, file 00000000, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00000000 1
+film Pi0: graph 00000000, file 00000000, pause 00000001, state 00000000 1, state 00000000 1
+film Ri0: graph 00000000, file 00000000, run 00000001, state 00040237 2, state 00040237 2
 film with sound 0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
 film with sound 0R2: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
 film with sound 0R2R: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2, run 00000000
@@ -38,6 +49,17 @@ film with sound 0RE: graph 00000000, file 00000000, state 00000000 0, run 000000
 film with sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2, end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
 film with sound 0PpR: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, run 00000000
 film with sound 0Pp0R: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, state 00000000 1, run 00000000
+film with sound RR0: graph 00000000, file 00000000, run 00000001, run 00000001, state 00040237 2
+film with sound PP0: graph 00000000, file 00000000, pause 00000001, pause 00000001, state 00040237 1
+film with sound PW0: graph 00000000, file 00000000, pause 00000001, stop when ready 00000001, state 00040237 0
+film with sound RW0: graph 00000000, file 00000000, run 00000001, stop when ready 00000001, state 00040237 0
+film with sound WW0: graph 00000000, file 00000000, stop when ready 00000001, stop when ready 00000001, state 00040237 0
+film with sound P1: graph 00000000, file 00000000, pause 00000001, state 00000000 1
+film with sound R1: graph 00000000, file 00000000, run 00000001, state 00040237 2
+film with sound P2W0: graph 00000000, file 00000000, pause 00000001, state 00000000 1, stop when ready 00000000, state 00000000 0
+film with sound P0PP0PP0PP2: graph 00000000, file 00000000, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00000000 1
+film with sound Pi0: graph 00000000, file 00000000, pause 00000001, state 00000000 1, state 00000000 1
+film with sound Ri0: graph 00000000, file 00000000, run 00000001, state 00040237 2, state 00040237 2
 sound 0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
 sound 0R2: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
 sound 0R2R: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2, run 00000000
@@ -58,6 +80,17 @@ sound 0RE: graph 00000000, file 00000000, state 00000000 0, run 00000001, event 
 sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2, end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00040237 2
 sound 0PpR: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, run 00000000
 sound 0Pp0R: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, state 00000000 1, run 00000000
+sound RR0: graph 00000000, file 00000000, run 00000001, run 00000001, state 00040237 2
+sound PP0: graph 00000000, file 00000000, pause 00000001, pause 00000001, state 00040237 1
+sound PW0: graph 00000000, file 00000000, pause 00000001, stop when ready 00000001, state 00040237 0
+sound RW0: graph 00000000, file 00000000, run 00000001, stop when ready 00000001, state 00040237 0
+sound WW0: graph 00000000, file 00000000, stop when ready 00000001, stop when ready 00000001, state 00040237 0
+sound P1: graph 00000000, file 00000000, pause 00000001, state 00000000 1
+sound R1: graph 00000000, file 00000000, run 00000001, state 00040237 2
+sound P2W0: graph 00000000, file 00000000, pause 00000001, state 00000000 1, stop when ready 00000000, state 00000000 0
+sound P0PP0PP0PP2: graph 00000000, file 00000000, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00000000 1
+sound Pi0: graph 00000000, file 00000000, pause 00000001, state 00000000 1, state 00000000 1
+sound Ri0: graph 00000000, file 00000000, run 00000001, state 00040237 2, state 00040237 2
 no file 0R0: graph 00000000, state 00000000 0, run 80004002, state 00000000 0
 no file 0R2: graph 00000000, state 00000000 0, run 80004002, state 00000000 0
 no file 0R2R: graph 00000000, state 00000000 0, run 80004002, state 00000000 0, run 80004002
@@ -74,4 +107,15 @@ no file 0W0: graph 00000000, state 00000000 0, stop when ready 80004002, state 0
 no file 0R2pW0: graph 00000000, state 00000000 0, run 80004002, state 00000000 0, 0.5 s, stop when ready 80004002, state 00000000 0
 no file 0PpR: graph 00000000, state 00000000 0, pause 80004002, 0.5 s, run 80004002
 no file 0Pp0R: graph 00000000, state 00000000 0, pause 80004002, 0.5 s, state 00000000 0, run 80004002
+no file RR0: graph 00000000, run 80004002, run 80004002, state 00000000 0
+no file PP0: graph 00000000, pause 80004002, pause 80004002, state 00000000 0
+no file PW0: graph 00000000, pause 80004002, stop when ready 80004002, state 00000000 0
+no file RW0: graph 00000000, run 80004002, stop when ready 80004002, state 00000000 0
+no file WW0: graph 00000000, stop when ready 80004002, stop when ready 80004002, state 00000000 0
+no file P1: graph 00000000, pause 80004002, state 00000000 0
+no file R1: graph 00000000, run 80004002, state 00000000 0
+no file P2W0: graph 00000000, pause 80004002, state 00000000 0, stop when ready 80004002, state 00000000 0
+no file P0PP0PP0PP2: graph 00000000, pause 80004002, state 00000000 0, pause 80004002, pause 80004002, state 00000000 0, pause 80004002, pause 80004002, state 00000000 0, pause 80004002, pause 80004002, state 00000000 0
+no file Pi0: graph 00000000, pause 80004002, state 00000000 0, state 00000000 0
+no file Ri0: graph 00000000, run 80004002, state 00000000 0, state 00000000 0
 done

@@ -233,8 +233,9 @@ static void pump(DWORD ms)
 }
 
 /* Each step: R run, P pause, S stop, W stop when ready, 0 the state now,
-   2 the state after up to 2 seconds, p half a second passes, c waits for
-   the end, E runs to 5 events. */
+   2 the state after up to 2 seconds, 1 after up to a millisecond, i when
+   it is over, however long that takes, p half a second passes, c waits
+   for the end, E runs to 5 events. */
 static void steps(const char *name, const char *file, const char *what)
 {
     WCHAR w[64];
@@ -269,7 +270,8 @@ static void steps(const char *name, const char *file, const char *what)
             fprintf(out, ", no event %08lX", hr);
             break;
         default:
-            hr = c->v->GetState(c, *what == '0' ? 0 : 2000, &state);
+            hr = c->v->GetState(c, *what == '0' ? 0 : *what == '1' ? 1 : *what == 'i' ? INFINITE : 2000,
+                                &state);
             fprintf(out, ", state %08lX %ld", hr, state);
         }
         fflush(out);
@@ -281,17 +283,30 @@ static void steps(const char *name, const char *file, const char *what)
     pump(100);
 }
 
+/* Ends the program if a call never comes back. */
+static DWORD WINAPI watch(void *arg)
+{
+    Sleep(240000);
+    fprintf(out, ", hung\ndone\n");
+    fclose(out);
+    ExitProcess(1);
+    return 0;
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
 {
     static const char *plans[] = {
         "0R0", "0R2", "0R2R", "0R2p0P0P2R0", "0P0", "0P2P0R0", "0P2pR0S0", "0P2R2S0R0", "0PR0", "0RP0",
-        "0RS0", "0PS02", "0W0", "0R2pW0", "0R2c0R0", "0R2c0P0R0", "0RE", "0R2cS0R0", "0PpR", "0Pp0R"};
+        "0RS0", "0PS02", "0W0", "0R2pW0", "0R2c0R0", "0R2c0P0R0", "0RE", "0R2cS0R0", "0PpR", "0Pp0R",
+        "RR0", "PP0", "PW0", "RW0", "WW0", "P1", "R1", "P2W0", "P0PP0PP0PP2", "Pi0", "Ri0"};
     static const char *files[][2] = {{"film", "C:\\FILM.AVI"}, {"film with sound", "C:\\SOUNDFLM.AVI"},
                                      {"sound", "C:\\TONE.WAV"}, {"no file", 0}};
-    int f, i;
+    DWORD f;
+    int i;
     char name[60];
     out = fopen("C:\\DSRUN.LOG", "w");
     CoInitialize(0);
+    CreateThread(0, 0, watch, 0, 0, &f);
     make_avi("C:\\FILM.AVI", 10, 30, FALSE);
     make_avi("C:\\SOUNDFLM.AVI", 10, 5, TRUE);
     make_wav("C:\\TONE.WAV");
