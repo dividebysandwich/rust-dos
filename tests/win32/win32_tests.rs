@@ -4107,23 +4107,64 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 /// message boxes so, and they waited for a click instead of Enter.
 #[test]
 fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
+    second_thread_windows("second_thread_foreground", false, None);
+}
+
+/// The same while a popup that the main window owns is in front instead
+/// of the main window (fixtures/probe-thread-msgbox, `owned.c`).
+/// InstallShield 6's wizard opens its pages so, and each page ignored
+/// Enter and took the first click for its activation.
+#[test]
+fn a_second_threads_owned_window_comes_in_front_of_its_owners_popup() {
+    second_thread_windows("second_thread_cover", true, None);
+}
+
+/// The same with a hidden popup of the second thread's between the owned
+/// window and the main window: when the owned window is destroyed, the
+/// main window comes in front, and the popup that was in front before it
+/// doesn't (fixtures/probe-thread-msgbox, `gone.c`).
+#[test]
+fn a_hidden_owners_owner_comes_in_front_when_an_owned_window_is_destroyed() {
+    second_thread_windows("second_thread_hidden_owner", true, Some("DestroyWindow"));
+}
+
+/// When the owned window is hidden instead, the hidden popup's owner
+/// isn't looked at, and the topmost window comes in front (`gone.c`).
+#[test]
+fn a_hidden_owners_owner_stays_behind_when_an_owned_window_is_hidden() {
+    second_thread_windows("second_thread_hidden_owner_hide", true, Some("ShowWindow"));
+}
+
+/// The four tests above; with `cover`, a popup of the main thread that
+/// the main window owns is made last, and is in front. With `hidden`,
+/// the owned window's owner is a hidden popup that the main window owns,
+/// and the call it names makes the owned window go. At the end the main
+/// thread activates an owned window of its own while the second thread's
+/// window is in front, which stays there (`gone.c`).
+fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
         "GetActiveWindow",
         "SetActiveWindow",
         "DestroyWindow",
+        "ShowWindow",
         "PeekMessageA",
         "CreateThread",
         "Sleep",
         "ExitProcess",
     ];
-    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..6]), ("KERNEL32.DLL", &names[6..])];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..7]), ("KERNEL32.DLL", &names[7..])];
     const MSG: u32 = 0x00;
     const MAIN: u32 = 0x20;
     const RESULT: u32 = 0x24;
     const DONE: u32 = 0x28;
+    /// The owner of the windows `create` makes with one.
+    const OWNER: u32 = 0x2C;
     const CLASS: u32 = 0x30;
+    const COVER: u32 = 0x38;
+    /// The second thread's unowned window.
+    const THEIRS: u32 = 0x3C;
     const WS_POPUP: u32 = 0x8000_0000;
     const WS_VISIBLE: u32 = 0x1000_0000;
     let mut data = vec![0u8; 0x40];
@@ -4131,14 +4172,14 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
     let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         // CreateWindowExA(0, "STATIC", NULL, style, x, 0, 10, 10, owner,
-        // ...), into eax; `owner` is the main window or none.
+        // ...), into eax; `owner` is what OWNER holds or none.
         let create =
             |a: &mut CodeAssembler, style: u32, x: i32, owned: bool| -> Result<(), IcedError> {
                 a.push(0)?;
                 a.push(0)?;
                 a.push(0)?;
                 if owned {
-                    a.push(dword_ptr(l.at(MAIN)))?;
+                    a.push(dword_ptr(l.at(OWNER)))?;
                 } else {
                     a.push(0)?;
                 }
@@ -4169,6 +4210,11 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         };
         create(a, WS_POPUP | WS_VISIBLE, 0, false)?;
         a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        if cover {
+            create(a, WS_POPUP | WS_VISIBLE, 60, true)?;
+            a.mov(dword_ptr(l.at(COVER)), eax)?;
+        }
         // CreateThread's last three arguments, then its start address,
         // which the call pushes: the code after it, the thread's.
         a.push(0)?;
@@ -4179,21 +4225,40 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         a.push(100)?;
         a.call(f("Sleep"))?;
         a.xor(ebx, ebx)?;
-        // A hidden window the main window owns, activated.
-        create(a, WS_POPUP, 20, true)?;
+        if hidden.is_some() {
+            create(a, WS_POPUP, 80, true)?;
+            a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        }
+        // A hidden window with an owner, activated, or a visible one
+        // where ShowWindow hides it.
+        let shown = if hidden == Some("ShowWindow") {
+            WS_VISIBLE
+        } else {
+            0
+        };
+        create(a, WS_POPUP | shown, 20, true)?;
         a.mov(esi, eax)?;
         a.push(esi)?;
         a.call(f("SetActiveWindow"))?;
         check(a, "GetForegroundWindow", None, 0x01)?;
         check(a, "GetActiveWindow", None, 0x02)?;
-        a.push(esi)?;
-        a.call(f("DestroyWindow"))?;
+        let next = if hidden == Some("ShowWindow") {
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("ShowWindow"))?;
+            COVER
+        } else {
+            a.push(esi)?;
+            a.call(f("DestroyWindow"))?;
+            MAIN
+        };
         a.push(200)?;
         a.call(f("Sleep"))?;
-        check(a, "GetForegroundWindow", Some(MAIN), 0x04)?;
+        check(a, "GetForegroundWindow", Some(next), 0x04)?;
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
+        a.mov(dword_ptr(l.at(THEIRS)), eax)?;
         check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
@@ -4219,13 +4284,21 @@ fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
         a.call(f("Sleep"))?;
         a.cmp(dword_ptr(l.at(DONE)), 0)?;
         a.je(pump)?;
-        a.push(dword_ptr(l.at(RESULT)))?;
+        a.mov(ebx, dword_ptr(l.at(RESULT)))?;
+        a.mov(eax, dword_ptr(l.at(MAIN)))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        create(a, WS_POPUP, 20, true)?;
+        a.push(eax)?;
+        a.call(f("SetActiveWindow"))?;
+        check(a, "GetForegroundWindow", Some(THEIRS), 0x20)?;
+        a.push(ebx)?;
         a.call(f("ExitProcess"))
     });
-    let (code, _) = run("second_thread_foreground", image);
+    let (code, _) = run(name, image);
     assert_eq!(
-        code, 0x1F,
-        "bits: owned in front and active, main back, unowned in front and active"
+        code, 0x3F,
+        "bits: owned in front and active, the next one back, unowned in front and active, \
+         the main thread's own stays behind"
     );
 }
 
@@ -9330,8 +9403,9 @@ fn load_module_starts_a_program_or_says_why_not() {
 /// spaces in its name: the program is found by the line up to each space
 /// in turn ("V1.0", "V1.0 GAME\C.EXE"), as Windows finds it, and starts.
 /// The folder V1.0 isn't a program, so the search goes on past it. The
-/// program gets its name in quotes, as on Windows 98, so 81h, also when
-/// blanks come before it.
+/// program gets its name in quotes, as on Windows 98, so 81h. With blanks
+/// before it Windows 98 SE takes the name only up to the next one, V1.0,
+/// and starts nothing (fixtures/probe-command-line).
 #[test]
 fn an_unquoted_program_path_with_spaces_is_found() {
     let line = "V1.0 GAME\\C.EXE an argument";
@@ -9339,7 +9413,7 @@ fn an_unquoted_program_path_with_spaces_is_found() {
     assert_eq!(code, 0x81);
     let line = " \tV1.0 GAME\\C.EXE an argument";
     let code = start_child("unquoted_path_blanks", line, "V1.0 GAME/C.EXE", &["V1.0"]);
-    assert_eq!(code, 0x81);
+    assert_eq!(code & 1, 0, "CreateProcessA found a program");
 }
 
 /// A command line naming its program by a relative path, DISK1\C.EXE, as

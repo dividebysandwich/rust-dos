@@ -2299,7 +2299,8 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         403 => {
             if user(cpu).is_active(hwnd) {
-                return call_api(cpu, "ActivateOtherWindow", &[hwnd], 404);
+                let args = [hwnd, super::input::DIALOG_ENDED];
+                return call_api(cpu, "ActivateOtherWindow", &args, 404);
             }
             goto(404)
         }

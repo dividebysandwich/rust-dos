@@ -1764,12 +1764,13 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
-                        let next = super::input::other_window(cpu, hwnd);
+                        let next = super::input::other_window(cpu, hwnd, super::input::DESTROYED);
                         t.set(D_NEXT, next);
                         t.step = 10;
                     }
                     let step = t.step;
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], step);
+                    let args = [hwnd, super::input::DESTROYED];
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, step);
                 }
             }
             10 => {
@@ -2250,7 +2251,8 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
                     t.step = 6;
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 6);
+                    let args = [hwnd, super::input::HIDDEN];
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 6);
                 }
                 t.step = 6;
             }
@@ -2328,9 +2330,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // The window ActivateOtherWindow picks. One of
                         // another thread is activated by that thread
                         // later, so the foreground window isn't it yet.
-                        let next = super::input::other_window(cpu, hwnd);
+                        let next = super::input::other_window(cpu, hwnd, super::input::HIDDEN);
                         t.set(S_ACTIVATED, next);
-                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 4);
+                        let args = [hwnd, super::input::HIDDEN];
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 4);
                     }
                 }
                 // A window with a palette was minimized. Windows 98 passes
