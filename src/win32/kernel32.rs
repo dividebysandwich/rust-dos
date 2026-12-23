@@ -1073,6 +1073,7 @@ static APIS: &[Api] = &[
         conv: Conv::Cdecl,
         handler: |_, _| Some(1), // ExceptionContinueSearch
     },
+    stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1363,8 +1364,14 @@ pub mod files {
 
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::make_directory(cpu, &full)
+        let path = path::dos_path(name);
+        path::make_directory(cpu, &path)
+    }
+
+    /// CreateDirectoryA of the name at `name` in the program's memory,
+    /// with the last error set if it fails: None if a page isn't there.
+    pub fn create_directory_at(cpu: &mut Cpu, name: u32) -> Option<bool> {
+        path::create_directory(cpu, &[name, 0]).map(|done| done != 0)
     }
 
     /// RemoveDirectoryA.
