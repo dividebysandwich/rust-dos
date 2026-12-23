@@ -1,0 +1,162 @@
+plain window, no child window
+  made -> 0, focus top, default -
+  tab from A to B -> 1, focus B, default B
+  tab from B to C -> 1, focus C, default -
+  down from A to B -> 1, focus B, default B
+plain window, a group box
+  made -> 0, focus top, default X
+  tab from A to B -> 1, focus B, default BX
+  tab from B to C -> 1, focus C, default X
+  down from A to B -> 1, focus B, default BX
+  WM_NEXTDLGCTL to A -> 0, focus B, default BX
+  DM_SETDEFID B -> 0, focus B, default BX
+  tab from A to B, B the default -> 1, focus B, default X
+  tab from B to C, B the default -> 1, focus C, default X
+plain window, a window
+  made -> 0, focus top, default X
+  tab from A to B -> 1, focus B, default BX
+  tab from B to C -> 1, focus C, default X
+  down from A to B -> 1, focus B, default BX
+  WM_NEXTDLGCTL to A -> 0, focus B, default BX
+  DM_SETDEFID B -> 0, focus B, default BX
+  tab from A to B, B the default -> 1, focus B, default X
+  tab from B to C, B the default -> 1, focus C, default X
+plain window, a control parent
+  made -> 0, focus top, default X
+  tab from A to B -> 1, focus B, default B
+  tab from B to C -> 1, focus C, default -
+  down from A to B -> 1, focus B, default B
+  WM_NEXTDLGCTL to A -> 0, focus B, default BX
+  DM_SETDEFID B -> 0, focus B, default BX
+  tab from A to B, B the default -> 1, focus B, default -
+  tab from B to C, B the default -> 1, focus C, default -
+dialog, no child window
+  made -> 0, focus top, default -
+  tab from A to B -> 1, focus B, default B
+  tab from B to C -> 1, focus C, default -
+  down from A to B -> 1, focus B, default B
+dialog, a group box
+  made -> 0, focus top, default X
+  tab from A to B -> 1, focus B, default BX
+  tab from B to C -> 1, focus C, default X
+  down from A to B -> 1, focus B, default BX
+  WM_NEXTDLGCTL to A -> 0, focus A, default AX
+  DM_SETDEFID B -> 0, focus A, default BX
+  tab from A to B, B the default -> 1, focus B, default BX
+  tab from B to C, B the default -> 1, focus C, default BX
+dialog, a window
+  made -> 0, focus top, default X
+  tab from A to B -> 1, focus B, default BX
+  tab from B to C -> 1, focus C, default X
+  down from A to B -> 1, focus B, default BX
+  WM_NEXTDLGCTL to A -> 0, focus A, default AX
+  DM_SETDEFID B -> 0, focus A, default BX
+  tab from A to B, B the default -> 1, focus B, default BX
+  tab from B to C, B the default -> 1, focus C, default BX
+dialog, a control parent
+  made -> 0, focus top, default X
+  tab from A to B -> 1, focus B, default B
+  tab from B to C -> 1, focus C, default -
+  down from A to B -> 1, focus B, default B
+  WM_NEXTDLGCTL to A -> 0, focus A, default AX
+  DM_SETDEFID B -> 0, focus A, default BX
+  tab from A to B, B the default -> 1, focus B, default B
+  tab from B to C, B the default -> 1, focus C, default B
+plain window, groups of one
+  down on A, A and B have the look -> 1, focus A, default AB
+  down on A, B has the look -> 1, focus A, default AB
+  DM_SETDEFID B -> 0, focus A, default AB
+  DM_SETDEFID B again -> 0, focus A, default AB
+  down on A, B the default, A and B have the look -> 1, focus A, default AB
+  down on A, B the default, A has the look -> 1, focus A, default A
+  down on A, B the default, none has the look -> 1, focus A, default A
+  DM_SETDEFID A -> 0, focus A, default AB
+  new window, B has the look -> 0, focus top, default B
+  DM_SETDEFID B, which has the look -> 0, focus top, default B
+dialog, groups of one
+  down on A, A and B have the look -> 1, focus A, default AB
+  down on A, B has the look -> 1, focus A, default AB
+  DM_SETDEFID B -> 0, focus A, default B
+  DM_SETDEFID B again -> 0, focus A, default B
+  down on A, B the default, A and B have the look -> 1, focus A, default AB
+  down on A, B the default, A has the look -> 1, focus A, default A
+  down on A, B the default, none has the look -> 1, focus A, default A
+  DM_SETDEFID A -> 0, focus A, default A
+  new window, B has the look -> 0, focus top, default B
+  DM_SETDEFID B, which has the look -> 0, focus top, default B
+message box, OK
+  Button id 1 style 50030001
+  Static id 65535 style 50020080
+  focus on 1
+  right -> 1, focus on 1
+  right -> 1, focus on 1
+  right -> 1, focus on 1
+  right -> 1, focus on 1
+  left -> 1, focus on 1
+  left -> 1, focus on 1
+  left -> 1, focus on 1
+  left -> 1, focus on 1
+  tab -> 1, focus on 1
+message box, Yes and No
+  Button id 6 style 50030001
+  Button id 7 style 50010000
+  Static id 65535 style 50020080
+  focus on 6
+  right -> 1, focus on 7
+  right -> 1, focus on 6
+  right -> 1, focus on 7
+  right -> 1, focus on 6
+  left -> 1, focus on 7
+  left -> 1, focus on 6
+  left -> 1, focus on 7
+  left -> 1, focus on 6
+  tab -> 1, focus on 7
+message box, Yes, No and Cancel with an icon
+  Button id 2 style 50030000
+  Button id 6 style 50010001
+  Button id 7 style 50010000
+  Static id 1088 style 50020003
+  Static id 65535 style 50020080
+  focus on 6
+  right -> 1, focus on 7
+  right -> 1, focus on 2
+  right -> 1, focus on 6
+  right -> 1, focus on 7
+  left -> 1, focus on 6
+  left -> 1, focus on 2
+  left -> 1, focus on 7
+  left -> 1, focus on 6
+  tab -> 1, focus on 7
+message box, OK and Cancel, the second the default
+  Button id 1 style 50030000
+  Button id 2 style 50010001
+  Static id 65535 style 50020080
+  focus on 2
+  right -> 1, focus on 1
+  right -> 1, focus on 2
+  right -> 1, focus on 1
+  right -> 1, focus on 2
+  left -> 1, focus on 1
+  left -> 1, focus on 2
+  left -> 1, focus on 1
+  left -> 1, focus on 2
+  tab -> 1, focus on 1
+plain window, tab
+  tab from C -> 1, focus A, default A
+  tab on the window -> 1, focus A, default -
+  shift+tab from B -> 1, focus A, default A
+  shift+tab from A -> 1, focus C, default -
+  shift+tab on the window -> 1, focus top, default -
+  no tab stops, tab from A -> 1, focus A, default A
+  no tab stops, tab on the window -> 1, focus A, default -
+  no controls, tab on the window -> 1, focus top, default -
+dialog, tab
+  tab from C -> 1, focus A, default A
+  tab on the window -> 1, focus B, default B
+  shift+tab from B -> 1, focus A, default A
+  shift+tab from A -> 1, focus C, default -
+  shift+tab on the window -> 1, focus C, default -
+  no tab stops, tab from A -> 1, focus A, default A
+  no tab stops, tab on the window -> 1, focus A, default A
+  no controls, tab on the window -> 1, focus top, default -
+done

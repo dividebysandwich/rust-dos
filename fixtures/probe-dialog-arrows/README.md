@@ -41,8 +41,9 @@ standard machine of `docs/guest-probes.md`.
 - The default button's look follows. If a push button gets or loses the
   focus, every push button that looks like the default one loses that look.
   Then the focused button gets it, unless it had the look when it got the
-  focus. Without one, the button that DM_GETDEFID gives gets it. With the focus going from one other control to another, none loses
-  it, and the one that DM_GETDEFID gives gets it if it doesn't have it.
+  focus. Without one, the button that DM_GETDEFID gives gets it. With the
+  focus going from one other control to another, none loses it, and the one
+  that DM_GETDEFID gives gets it if it doesn't have it.
 - Where the focus stays on a push button that is alone in its group and
   there is no default button, the others keep their look.
 - An automatic radio button that isn't checked gets BM_CLICK at the end.
@@ -78,19 +79,30 @@ standard machine of `docs/guest-probes.md`.
 
 ## What rust-dos does
 
-`results-rust-dos.txt` and `radio-rust-dos.txt` are from the build with the
-fix for #5065. The last line of each case of `arrows.c`, what
-IsDialogMessage returns and where the focus and the checks are, is as on
-Windows 98 SE for every arrow key. Still different:
+`results-rust-dos.txt`, `radio-rust-dos.txt` and `nested-rust-dos.txt` are
+from the build with the fix for #5065. In `arrows.c`'s 261 cases, what
+IsDialogMessage returns, the focus, the checks and the default button's
+look are as on Windows 98 SE, but for three:
 
-- Tab with the controls in a group box without WS_EX_CONTROLPARENT goes to
-  the next control. On Windows 98 SE it goes to the box.
-- After the focus has moved, rust-dos sends some WM_GETDLGCODEs more, with
-  0, and in part of the cases no DM_GETDEFID, while it moves the default
-  button.
-- BM_GETSTATE, asked while BM_CLICK or a mouse press tells the parent
-  something, has more bits on Windows 98 SE (108 for 8, 78 for 8). What the
-  buttons send, and when, is the same.
+- In "plain window, BS_AUTOCHECKBOX", the first "down" has the focus on no
+  window on Windows 98 SE, which another program's window took there.
+- In "dialog, BS_AUTOCHECKBOX, B an edit control, D the default", the first
+  "up" and "down" leave the focus, and D has the look here. On Windows 98 SE
+  it lost it before that, as DM_SETDEFID took it away.
+
+The messages are the same in all but six cases, which have a BM_SETSTYLE
+or a DM_GETDEFID more or less. In `nested.c` differ:
+
+- DM_SETDEFID for a button that has the look leaves it, and neither it nor
+  WM_NEXTDLGCTL takes the look from a button in a child window with
+  WS_EX_CONTROLPARENT (#5138);
+- a message box with only an OK button has IDOK as its button's ID, not
+  IDCANCEL, one with Yes, No and Cancel has Cancel first among its
+  children, its icon has another ID, and its text no style bit 2000h.
+
+BM_GETSTATE, asked while BM_CLICK or a mouse press tells the parent
+something, has more bits on Windows 98 SE (108 for 8, 78 for 8). What the
+buttons send, and when, is the same.
 
 `focusr-rust-dos.txt` has the rectangle in the same steps as Windows 98 SE.
 It has 52 pixels for 55, and 91 for 89 on a push button, as the font isn't
@@ -103,6 +115,7 @@ no control has it.
 
 ## Running it
 
-`build.cmd` builds the three programs in an x86 Visual Studio developer prompt.
-Run it with `tools/guest_probe.py` as in `docs/guest-probes.md`: put it at
-`C:\PRB\ARROWS.EXE`, read `C:\PRB\ARROWS.TXT` and wait for `done`.
+`build.cmd` builds the four programs in an x86 Visual Studio developer
+prompt. Run each with `tools/guest_probe.py` as in `docs/guest-probes.md`:
+put it at `C:\PRB\ARROWS.EXE`, read `C:\PRB\ARROWS.TXT` and wait for
+`done`, and so on.
