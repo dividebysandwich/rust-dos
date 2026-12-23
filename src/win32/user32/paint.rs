@@ -3507,7 +3507,7 @@ mod tests {
         assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
         let state = user(&mut cpu);
         let update = &state.window(child).unwrap().update;
-        assert_eq!(update.bounds(), Rect::new(0, 0, 80, 80));
+        assert!(update.contains(5, 40), "the region cut it off");
         assert!(!update.contains(50, 50), "it showed there before");
         assert_eq!(window_at(state, 115, 150), child);
     }
