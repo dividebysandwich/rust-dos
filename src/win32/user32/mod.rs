@@ -674,6 +674,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     input.queues.retain(|a| !tids.contains(&a.queue));
+    input.closed_front.retain(|q| !tids.contains(q));
     if tids.contains(&input.foreground) {
         input.foreground = 0;
     }

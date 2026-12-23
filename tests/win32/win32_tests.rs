@@ -7483,6 +7483,126 @@ fn the_launched_game_takes_the_foreground_before_showing_its_window() {
     }
 }
 
+/// A setup starts a program and waits. The program's window goes, which
+/// gives the foreground back to the setup, and the program gives a hidden
+/// second window the focus: it comes in front, once
+/// (fixtures/probe-second-window). F1 Championship Season 2000's
+/// registration form stayed behind its setup, which fills the screen.
+#[test]
+fn a_program_whose_window_in_front_closed_brings_its_next_one_in_front() {
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "USER32.DLL",
+            &[
+                "CreateWindowExA",
+                "SetFocus",
+                "GetForegroundWindow",
+                "keybd_event",
+                "DestroyWindow",
+                "PeekMessageA",
+                "SetForegroundWindow",
+            ],
+        ),
+        ("KERNEL32.DLL", &["ExitProcess"]),
+    ];
+    // The class's name, and a MSG at 16.
+    let mut data = [0; 64];
+    data[..6].copy_from_slice(b"STATIC");
+    let child = program(BASE, false, imports, &data, |a, l| {
+        // A window of the class at `l.at(0)`, shown with WS_VISIBLE.
+        let window = |a: &mut CodeAssembler, style: u32| {
+            for v in [0, 0, 0, 0, 100, 100, 0, 0, style as i32, 0, l.at(0) as i32, 0] {
+                a.push(v)?;
+            }
+            a.call(l.import(0))
+        };
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?; // The setup's window.
+        window(a, 0x9000_0000)?;
+        a.mov(esi, eax)?;
+        // A key ends the new program's permission to come in front.
+        for flags in [0, 2] {
+            push_args(a, &[0x41, 0x1E, flags, 0])?;
+            a.call(l.import(3))?;
+        }
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        push_args(a, &[l.at(16) as i32, 0, 0, 0, 1])?;
+        a.call(l.import(5))?;
+        a.test(eax, eax)?;
+        a.jne(pump)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        a.xor(ebx, ebx)?;
+        for bit in 0..2 {
+            // The second time the setup's window is in front because this
+            // program put it there.
+            if bit == 1 {
+                a.push(edi)?;
+                a.call(l.import(6))?;
+            }
+            window(a, 0)?;
+            a.mov(esi, eax)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+            a.call(l.import(2))?;
+            a.cmp(eax, if bit == 0 { esi } else { edi })?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, bit)?;
+            a.or(ebx, eax)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(7))?;
+        a.int3()
+    });
+    let imports: &[(&str, &[&str])] = &[
+        ("USER32.DLL", &["CreateWindowExA"]),
+        (
+            "KERNEL32.DLL",
+            &[
+                "CreateProcessA",
+                "WaitForSingleObject",
+                "GetExitCodeProcess",
+                "ExitProcess",
+            ],
+        ),
+    ];
+    let mut data = [0; 128];
+    data[..13].copy_from_slice(b"STATIC\0C.EXE\0");
+    data[16] = 68;
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        for v in [0, 0, 0, 0, 240, 320, 0, 0, 0x9000_0000u32] {
+            a.push(v as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        // PROCESS_INFORMATION at 88, STARTUPINFO at 16.
+        a.push(l.at(88) as i32)?;
+        a.push(l.at(16) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(7) as i32)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(88)))?;
+        a.call(l.import(2))?;
+        a.push(l.at(104) as i32)?;
+        a.push(dword_ptr(l.at(88)))?;
+        a.call(l.import(3))?;
+        a.push(dword_ptr(l.at(104)))?;
+        a.call(l.import(4))?;
+        a.int3()
+    });
+    let mut cpu = machine_with("second_window", &[("T.EXE", parent), ("C.EXE", child)]);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0b11, "{:02b}", cpu.errorlevel);
+}
+
 #[test]
 fn a_program_starts_another_and_waits_for_its_exit_code() {
     let code = start_child("child_process", "C.EXE an argument", "C.EXE", &[]);

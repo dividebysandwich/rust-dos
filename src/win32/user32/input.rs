@@ -49,6 +49,9 @@ pub const LAUNCHED_SAVED: u16 = 183;
 /// The W32 version that saves the threads whose unowned windows open
 /// behind (`Input::boxed`).
 pub const BOXED_SAVED: u16 = 204;
+/// The W32 version that saves the threads that may come back in front
+/// (`Input::closed_front`).
+pub const CLOSED_FRONT_SAVED: u16 = 226;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -119,6 +122,11 @@ pub struct Input {
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
+    /// The threads whose window in front was destroyed or hidden, which
+    /// gave the foreground to another program. The next window each
+    /// activates comes in front, whatever took the input meanwhile
+    /// (fixtures/probe-second-window).
+    pub closed_front: Since<CLOSED_FRONT_SAVED, Vec<u32>>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
     pub capture: u32,
@@ -1846,7 +1854,8 @@ fn activation_pending(state: &State, queue: u32) -> bool {
 /// Windows 98's rules for SetForegroundWindow: no queue is in the
 /// foreground, or the thread's own is; the foreground queue has no
 /// active window and none on its way; its process took the last input;
-/// its process started since that input (`launcher_foreground`); or its
+/// its process started since that input, or its window in front has gone
+/// (`launcher_foreground`); or its
 /// process is the foreground one, or was started by it or by the
 /// process that took the last input.
 ///
@@ -1871,7 +1880,12 @@ fn may_take_foreground(cpu: &Cpu) -> bool {
     let input = &user.input;
     let foreground = input.foreground;
     let last_input = pid != 0 && input.last_input == pid;
-    if foreground == 0 || foreground == queue || last_input || input.launched.contains(&pid) {
+    if foreground == 0
+        || foreground == queue
+        || last_input
+        || input.launched.contains(&pid)
+        || input.closed_front.contains(&queue)
+    {
         return true;
     }
     // No foreground window, and thus no foreground process.
@@ -2331,6 +2345,13 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// DirectDraw before acquiring the foreground mouse. Waiting for
 /// ShowWindow loses that acquisition.
 ///
+/// So can a thread whose window in front was destroyed or hidden, once,
+/// after a click in the program that got the foreground too
+/// (`Input::closed_front`, fixtures/probe-second-window). F1 Championship
+/// Season 2000's registration program closes its first dialog, gives a
+/// control of the hidden second one the focus and then shows it, which
+/// stayed behind the setup that covers the screen.
+///
 /// A window takes the foreground from another thread of its process that
 /// owns it too: on Windows 98 SE a message box that a second thread
 /// opens for the main thread's window comes in front with the keyboard,
@@ -2339,7 +2360,10 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// message boxes, which stayed inactive.
 fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     let input = &cpu.bus.win32.user.input;
-    if input.launched.contains(&super::current_pid(cpu)) || owned_beside_front(cpu, hwnd) {
+    if input.launched.contains(&super::current_pid(cpu))
+        || input.closed_front.contains(&current_queue(cpu))
+        || owned_beside_front(cpu, hwnd)
+    {
         F_FOREGROUND
     } else {
         0
@@ -2616,6 +2640,10 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         let tid = current_tid(cpu);
                         post_activation(cpu, from, EV_DEACTIVATE, 0, tid);
                     }
+                }
+                let input = &mut user(cpu).input;
+                if hwnd != 0 && input.foreground == queue {
+                    input.closed_front.retain(|&q| q != queue);
                 }
                 if hwnd == previous && flags & F_SWITCHED == 0 {
                     return Next::Done(previous);
@@ -3095,7 +3123,16 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return start_switch(cpu, 0, None, Some([next, 0, 0]));
     }
     let to_tid = state.window(next).map_or(0, |w| w.tid);
-    state.input.foreground = target;
+    let was_front = std::mem::replace(&mut state.input.foreground, target) == queue;
+    // Between threads of one program the next window stays behind
+    // (`shown_behind`).
+    let pid = super::current_pid(cpu);
+    if was_front && queue != WIN16_QUEUE && queue_pid(cpu, target) != pid {
+        let closed = &mut user(cpu).input.closed_front;
+        if !closed.contains(&queue) {
+            closed.push(queue);
+        }
+    }
     let tid = current_tid(cpu);
     post_activation(cpu, target, EV_ACTIVATE, next, tid);
     start_switch(cpu, 0, Some(to_tid), None)
@@ -4402,7 +4439,8 @@ crate::state_fields!(Input {
     narrow_cursor_counts,
     cursor_counts,
     attached,
-    boxed
+    boxed,
+    closed_front
 } skip {
     recentred
 });
@@ -4668,6 +4706,7 @@ mod tests {
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
             input.boxed.save(&mut newer);
+            input.closed_front.save(&mut newer);
             w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
             42u32.save(w);

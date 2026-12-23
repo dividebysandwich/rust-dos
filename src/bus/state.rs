@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 225;
+const WIN32_VERSION: u16 = 226;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -1651,6 +1651,7 @@ mod tests {
         (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
         (224, 0xA7B6_F11B_225A_E90E), // the caret's blinking
         (225, 0x9B1F_DADB_BB91_A03A), // a self-loading module's waiting imports
+        (226, 0x2B17_C5E0_8F5C_7ED0), // threads whose window in front closed
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
