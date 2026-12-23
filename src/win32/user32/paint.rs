@@ -220,8 +220,12 @@ fn restore_bits(cpu: &mut Cpu, hwnd: u32, old: Rect) -> Option<Region> {
     let shown = Region::from_rect(saved.rect)
         .diff(&covered_by_above(state, hwnd, saved.rect))
         .diff(&saved.stale);
-    let bytes = if mode.bpp == 8 { 1 } else { 4 };
+    let bytes = crate::win32::screen::gdi_pixel_bytes(mode.bpp) as usize;
     let row = saved.rect.width() as usize * bytes;
+    // An older save state's 16-bit screen was kept as 32-bit pixels.
+    if saved.data.len() != row * saved.rect.height() as usize {
+        return None;
+    }
     for r in &shown.rects {
         let cols = r.width() as usize;
         let skip = (r.left - saved.rect.left) as usize * bytes;
@@ -271,6 +275,16 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
             s.stale = s.stale.or(&part);
         }
     }
+}
+
+/// The caret of the window `hwnd` came or went at `r`, in the window's
+/// client coordinates: a menu or a dialog over it kept the pixels as they
+/// were.
+pub fn caret_changed(cpu: &mut Cpu, hwnd: u32, r: Rect) {
+    let state = user(cpu);
+    let client = state.screen_client(hwnd);
+    let at = r.offset(client.left, client.top).intersect(&client);
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
 }
 
 /// The window tree changed: nothing is kept that depends on it, as
@@ -325,10 +339,22 @@ fn fix_flags(state: &State, hwnd: u32, flags: u32) -> u32 {
     flags
 }
 
+/// The region that cuts the window `w` off, if it has one. A minimized
+/// top-level window shows all of its caption, which stands in for a
+/// taskbar button (`window::minimize`): the region was made for the whole
+/// window and can miss the caption, and a click there is how the player
+/// gets the window back.
+pub(super) fn cut_to(w: &Window) -> Option<&Region> {
+    // The style changes before the window's place does.
+    let button =
+        w.flags & super::window::ALL_CAPTION != 0 && !super::window::is_child_style(w.style);
+    w.region.as_ref().filter(|_| !button)
+}
+
 /// The window's shape on the screen: its rectangle, or its region.
 fn shape(state: &State, hwnd: u32) -> Region {
     let r = state.screen_rect(hwnd);
-    match state.window(hwnd).and_then(|w| w.region.as_ref()) {
+    match state.window(hwnd).and_then(cut_to) {
         Some(region) => region.offset_by(r.left, r.top).and_rect(&r),
         None => Region::from_rect(r),
     }
@@ -349,6 +375,18 @@ fn clips_out(state: &State, hwnd: u32) -> bool {
     state
         .window(hwnd)
         .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT == 0)
+}
+
+/// What of `area` on the screen the children of the window `parent` can
+/// show: what lies in its client area, and in its region if it has one
+/// (fixtures/probe-window-region).
+fn within_parent(state: &State, parent: u32, area: &Region) -> Region {
+    let area = area.and_rect(&state.screen_client(parent));
+    if state.window(parent).is_some_and(|w| w.region.is_some()) {
+        area.and(&shape(state, parent))
+    } else {
+        area
+    }
 }
 
 /// What of the screen the window `hwnd` may draw on, by GetDCEx's
@@ -388,8 +426,8 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
             }
         }
     }
-    // Up the tree: each parent's client area, and the siblings above
-    // that clip.
+    // Up the tree: what each parent lets its children show
+    // (`within_parent`), and the siblings above that clip.
     let mut h = hwnd;
     let mut clip_siblings = flags & DCX_CLIPSIBLINGS != 0;
     while h != DESKTOP {
@@ -411,7 +449,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         if parent == DESKTOP || parent == 0 {
             break;
         }
-        vis = vis.and_rect(&state.screen_client(parent));
+        vis = within_parent(state, parent, &vis);
         h = parent;
         clip_siblings = state
             .window(h)
@@ -765,7 +803,10 @@ fn redraw_in(
     if !to_children {
         return;
     }
-    let inside = area.and_rect(&client);
+    // Of what a change on the screen uncovers, its children only have what
+    // its region lets them show.
+    let reach = if uncovered { &own } else { area };
+    let inside = reach.and_rect(&client);
     // A child that its parent's invalidation reaches is invalidated with
     // its frame and to be erased, whatever the parent was given: on
     // Windows 98 SE it gets WM_NCPAINT and WM_ERASEBKGND after an
@@ -937,7 +978,7 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
     if child {
         let mut h = parent;
         while !matches!(h, DESKTOP | 0) {
-            own = own.and_rect(&state.screen_client(h));
+            own = within_parent(state, h, &own);
             h = state.parent(h);
         }
     }
@@ -1211,18 +1252,7 @@ pub fn moved(
                 }
             }
         } else {
-            for top in state.top_levels() {
-                if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
-                    invalidate_screen(state, top, &gone);
-                }
-            }
-            let mut background = gone.clone();
-            for top in state.top_levels() {
-                if clips_out(state, top) {
-                    background = background.diff(&shape(state, top));
-                }
-            }
-            paint_background(cpu, &background);
+            uncover_tops(cpu, hwnd, &gone);
         }
     }
     if top_level && now_visible && !was_visible && saves_bits(user(cpu), hwnd) {
@@ -1248,6 +1278,55 @@ pub fn moved(
     }
     thread::wake(cpu);
     restack_targets
+}
+
+/// The top-level window `hwnd` no longer shows `gone` of the screen: the
+/// other ones paint there, and the desktop's background where there is
+/// none.
+fn uncover_tops(cpu: &mut Cpu, hwnd: u32, gone: &Region) {
+    let state = user(cpu);
+    for top in state.top_levels() {
+        if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+            invalidate_screen(state, top, gone);
+        }
+    }
+    let mut background = gone.clone();
+    for top in state.top_levels() {
+        if clips_out(state, top) {
+            background = background.diff(&shape(state, top));
+        }
+    }
+    paint_background(cpu, &background);
+}
+
+/// SetWindowRgn gave the window `hwnd`, which showed `old_shown` of the
+/// screen (`shown_region`), another region or none: what is under it
+/// paints where it no longer shows, and it and its children where they
+/// didn't show before (fixtures/probe-window-region). A child's parent
+/// without WS_CLIPCHILDREN paints both, as it lies under the child.
+pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
+    let state = user(cpu);
+    let shown = shown_region(state, hwnd);
+    let gone = old_shown.diff(&shown);
+    let new = shown.diff(old_shown);
+    let changed = gone.or(&new);
+    stale_bits_under(state, hwnd, &changed);
+    let parent = state.parent(hwnd);
+    if !matches!(parent, DESKTOP | 0) {
+        let clips = state.window(parent).is_some_and(|w| w.style & WS_CLIPCHILDREN != 0);
+        let under = if clips { &gone } else { &changed };
+        invalidate_screen(state, parent, under);
+    } else if !gone.is_empty() {
+        uncover_tops(cpu, hwnd, &gone);
+    }
+    let state = user(cpu);
+    if !new.is_empty() {
+        invalidate_screen(state, hwnd, &new);
+    }
+    // Its parent paints `gone`, also under the transparent windows above
+    // that parent.
+    repaint_transparent_above(state, hwnd, &changed, None);
+    thread::wake(cpu);
 }
 
 /// SetWindowPos changed the place of `hwnd` among its siblings and left
@@ -1687,7 +1766,13 @@ fn validate_parents(state: &mut State, hwnd: u32) {
     // may reach over the parent's client area (see `redraw_in`), which
     // the child needn't paint. Wine's regions never leave the window.
     let wr = state.screen_rect(hwnd);
-    let painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
+    // Where its own region cuts it off, the windows it is in show, and
+    // still have to paint. The region of one of those doesn't count
+    // (Windows 98 SE, RGNPAINT.EXE of fixtures/probe-window-region).
+    let mut painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
+    if w.region.is_some() {
+        painted = painted.and(&shape(state, hwnd));
+    }
     let mut h = hwnd;
     while state.is_child_window(h) {
         h = state.parent(h);
@@ -2329,6 +2414,15 @@ fn brush_of(cpu: &mut Cpu, hdc: u32, brush: u32) -> u32 {
     brush
 }
 
+/// The brush that FillRect and FrameRect were given for a metafile DC, or
+/// for a system color's number plus one that color's.
+fn metafile_brush(cpu: &mut Cpu, brush: u32) -> u32 {
+    match brush {
+        1..=25 => sysparams::brush(cpu, brush - 1),
+        _ => brush,
+    }
+}
+
 /// The device rectangle of the logical rectangle `r` on `hdc`.
 fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
     let dc = gdi32::gdi(cpu).dc(hdc)?;
@@ -2337,6 +2431,11 @@ fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
 
 /// Fill the logical rectangle `r` of `hdc` with `brush`.
 pub fn fill(cpu: &mut Cpu, hdc: u32, r: Rect, brush: u32) -> bool {
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let r = [r.left, r.top, r.width(), r.height()];
+        return gdi32::record::fill(cpu, hdc, &[r], Some(brush));
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return false;
@@ -2366,6 +2465,18 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if r.is_empty() {
         return Some(TRUE);
     }
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let (w, h) = (r.width(), r.height());
+        let sides = [
+            [r.left, r.top, w, 1],
+            [r.left, r.bottom - 1, w, 1],
+            [r.left, r.top + 1, 1, h - 2],
+            [r.right - 1, r.top + 1, 1, h - 2],
+        ];
+        let done = gdi32::record::fill(cpu, hdc, &sides, Some(brush));
+        return Some(done as u32);
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return Some(FALSE);
@@ -2384,6 +2495,10 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// InvertRect(hdc, rect).
 pub fn invert_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::read(cpu, args[1]);
+    if gdi32::record::recording(cpu, args[0]) {
+        let r = [r.left, r.top, r.width(), r.height()];
+        return Some(gdi32::record::fill(cpu, args[0], &[r], None) as u32);
+    }
     let Some(d) = device_rect(cpu, args[0], r) else {
         return Some(FALSE);
     };
@@ -3012,6 +3127,7 @@ fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
     let source = draw::Source {
         surface,
         bk_color: 0,
+        bk_through: None,
         origin: (-1, 0),
         drawn: None,
     };
@@ -3041,7 +3157,7 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
     // The bits that each channel of a pixel of the desktop lacks to 8.
     let lacks: [u32; 3] = if depth == 16 { [3, 2, 3] } else { [0; 3] };
     // An icon that no resource has (CreateIcon) is left with its bitmap,
-    // where the bits that a channel lacks repeat its highest ones.
+    // where the bits that a channel lacks repeat its lowest one.
     let (big, repeated) = match super::resource::original_colors(cpu, ic) {
         Some(original) => (original, [0; 3]),
         None => (Surface::load_all(cpu, Target::Bitmap(ic.color))?, lacks),
@@ -3083,13 +3199,7 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
                 let rgb = c.map(|v| v / 51 * 51);
                 nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16)
             } else {
-                // A 5 or 6-bit channel rounds up, except next to 0.
-                let round = |v: u32, lacks: u32| match (v >> lacks, lacks) {
-                    (0, _) | (_, 0) => v >> lacks << lacks,
-                    (level, _) => ((level + 1) << lacks).min(0xFF),
-                };
-                let [r, g, b] = [0, 1, 2].map(|i| round(c[i], lacks[i]));
-                small.value_of(r | g << 8 | b << 16)
+                small.value_of(c[0] | c[1] << 8 | c[2] << 16)
             };
             small.put(x, y, value);
         }
@@ -3136,6 +3246,7 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
         let source = draw::Source {
             surface,
             bk_color: 0,
+            bk_through: None,
             origin: (0, 0),
             drawn: None,
         };
@@ -3428,6 +3539,125 @@ mod tests {
         assert_eq!(update(state), Rect::new(0, 0, 50, 50));
         redraw_tree(state, hwnd, &Region::from_rect(rect), RDW_INVALIDATE);
         assert_eq!(update(state), rect);
+    }
+
+    /// A child draws, and is there for the mouse, only within the region
+    /// of the window it is in. Taking the region away paints what it cut
+    /// off (Windows 98 SE, fixtures/probe-window-region). The dialogs of
+    /// Flight Simulator 2000 had a line of their pictures' magenta beside
+    /// them, where a page reaches past the dialog's region.
+    #[test]
+    fn a_window_region_holds_its_children() {
+        use super::super::window::{ALL_CAPTION, WS_CHILD, child_window_from_point};
+        use super::super::window::{set_window_rgn, window_at};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let all = Rect::new(100, 100, 200, 200);
+        let parent = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: all,
+                client: all,
+                region: Some(Region::from_rect(Rect::new(20, 30, 70, 80))),
+                ..Window::default()
+            })
+            .expect("a window");
+        // Class 0 has CS_PARENTDC, whose windows draw within the parent's
+        // region by drawing with its DC.
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let at = Rect::new(10, 10, 90, 90);
+        let child = state
+            .new_window(Window {
+                class,
+                style: WS_VISIBLE | WS_CHILD,
+                parent,
+                rect: at,
+                client: at,
+                ..Window::default()
+            })
+            .expect("a window");
+        for (h, below) in [(parent, child), (DESKTOP, parent)] {
+            state.window_mut(h).expect("a window").children = vec![below];
+        }
+        let within = Rect::new(120, 130, 170, 180);
+        assert_eq!(get_dc_visible_region(state, child).bounds(), within);
+        assert_eq!(window_at(state, 150, 150), child);
+        assert_eq!(window_at(state, 115, 150), DESKTOP);
+        assert_eq!(child_window_from_point(&mut cpu, &[parent, 50, 50]), Some(child));
+        assert_eq!(child_window_from_point(&mut cpu, &[parent, 15, 50]), Some(0));
+        let state = user(&mut cpu);
+        // Minimized, the caption shows and takes clicks past the region
+        // too, until SetWindowPos gives the window another place.
+        let w = state.window_mut(parent).expect("a window");
+        w.style |= WS_MINIMIZE;
+        w.flags |= ALL_CAPTION;
+        assert_eq!(window_at(state, 115, 150), parent);
+        assert_eq!(shown_region(state, parent).bounds(), all);
+        let w = state.window_mut(parent).expect("a window");
+        w.style &= !WS_MINIMIZE;
+        w.flags &= !ALL_CAPTION;
+        assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        let update = &state.window(child).unwrap().update;
+        assert_eq!(update.bounds(), Rect::new(0, 0, 80, 80));
+        assert!(update.contains(5, 40), "the region cut it off");
+        assert!(!update.contains(50, 50), "it showed there before");
+        assert_eq!(window_at(state, 115, 150), child);
+    }
+
+    /// What a child's region cuts off is its parent's to paint. The
+    /// child's own child no longer shows there and gets nothing to paint.
+    /// A child with a region that paints first leaves the area to the
+    /// parent, or the old picture would stay on the screen (Windows 98 SE,
+    /// fixtures/probe-window-region).
+    #[test]
+    fn what_a_childs_region_cuts_off_is_left_to_its_parent() {
+        use super::super::window::{WS_CHILD, set_window_rgn};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let region = Region::from_rect(Rect::new(0, 0, 40, 80));
+        let rgn = gdi32::add(&mut cpu, gdi32::Kind::Region { region });
+        let state = user(&mut cpu);
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let all = Rect::new(100, 100, 200, 200);
+        let mut add = |parent: u32, style: u32, rect: Rect| {
+            let hwnd = state
+                .new_window(Window {
+                    class,
+                    style: WS_VISIBLE | style,
+                    parent,
+                    rect,
+                    client: rect,
+                    ..Window::default()
+                })
+                .expect("a window");
+            state.window_mut(parent).expect("a window").children = vec![hwnd];
+            hwnd
+        };
+        let top = add(DESKTOP, 0, all);
+        let child = add(top, WS_CHILD, Rect::new(10, 10, 90, 90));
+        let inner = add(child, WS_CHILD, Rect::new(0, 0, 80, 80));
+        assert_eq!(set_window_rgn(&mut cpu, &[child, rgn, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        let update = |state: &State, h: u32| state.window(h).unwrap().update.clone();
+        let cut = Region::from_rect(Rect::new(50, 10, 90, 90));
+        assert_eq!(update(state, top), cut);
+        assert!(update(state, child).is_empty());
+        assert!(update(state, inner).is_empty());
+        redraw_tree(state, child, &Region::from_rect(all), RDW_INVALIDATE);
+        assert!(!update(state, child).is_empty());
+        validate_parents(state, child);
+        assert_eq!(update(state, top), cut);
+        // The region taken away, only the child and its own child paint
+        // under a parent that keeps to the areas between its children.
+        let top_window = state.window_mut(top).expect("a window");
+        top_window.update = Region::new();
+        top_window.style |= WS_CLIPCHILDREN;
+        assert_eq!(set_window_rgn(&mut cpu, &[child, 0, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        assert!(update(state, top).is_empty());
+        assert!(!update(state, child).is_empty());
     }
 
     /// A WS_EX_TRANSPARENT window stays in the region of the windows

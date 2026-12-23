@@ -1,0 +1,47 @@
+version=070A5F03
+WEP: ordinal 1
+OleRegisterServer: ordinal 2
+OleRevokeServer: ordinal 3
+OleBlockServer: ordinal 4
+OleUnblockServer: ordinal 5
+OleRegisterServerDoc: ordinal 6
+OleRevokeServerDoc: ordinal 7
+OleRenameServerDoc: ordinal 8
+OleRevertServerDoc: ordinal 9
+OleSavedServerDoc: ordinal 10
+OleRevokeObject: ordinal 11
+OleQueryServerVersion: ordinal 12
+ordinal 1 is there
+ordinal 2 is there
+ordinal 3 is there
+ordinal 4 is there
+ordinal 5 is there
+ordinal 6 is there
+ordinal 7 is there
+ordinal 8 is there
+ordinal 9 is there
+ordinal 10 is there
+ordinal 11 is there
+ordinal 12 is there
+ordinal 21 is there
+ordinal 22 is there
+ordinal 23 is there
+ordinal 24 is there
+ordinal 25 is there
+ordinal 26 is there
+ordinal 27 is there
+ordinal 28 is there
+ordinal 29 is there
+ordinal 30 is there
+ordinal 31 is there
+ordinal 32 is there
+OleQueryServerVersion() = 00001001
+OleRegisterServer(RdOleTest, S, use 0) = 0, handle written
+OleRegisterServerDoc(server, five.doc, D) = 0, handle written
+OleRegisterServerDoc(server, six.doc, E) = 0, handle written
+OleRevokeServerDoc(five.doc), whose Release revokes the server:
+  Release D
+  Release D
+  Release E
+  Release S
+  OleRevokeServer in it = 0

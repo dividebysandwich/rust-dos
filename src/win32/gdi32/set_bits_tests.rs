@@ -1901,15 +1901,10 @@ fn one_bit_sections_take_windows_entries() {
 
 /// gaps.c's blits through a bitmap of the display's format on the
 /// Trio64 at 16 bits: SetDIBits filled the 5:6:5 bitmap from 16-bit
-/// 5:6:5, 24- and 32-bit bits, then BitBlt took it into a 1-bit
-/// section. As many pixels differ from SetDIBits straight into the
+/// 5:5:5 and 5:6:5, 24- and 32-bit bits, then BitBlt took it into a
+/// 1-bit section. As many pixels differ from SetDIBits straight into the
 /// section as in the log, and the first 48 that differ are those it
-/// lists. The lines from 5:5:5 bits are left out: rust-dos repeats
-/// green's top bit as its sixth there, as the Trio64's GetPixel in the
-/// timing logs bears out, and then x=95's 003363 goes to 1 and 1119
-/// pixels differ where the log has 1150. The Trio64's rule from 5:6:5
-/// into 1 bit is the likelier cause, and no probe has isolated it
-/// (#4643).
+/// lists. For 5:5:5 bits that takes a 0 as green's sixth bit.
 #[test]
 fn trio64_display_bitmaps_take_windows_bits() {
     const BW: u32 = 128;
@@ -1961,8 +1956,7 @@ fn trio64_display_bitmaps_take_windows_bits() {
             (seed >> 16) & 0x7FFF
         };
         let (bpp, compression) = match format {
-            // Left out until the stored values are known (#4643).
-            "rgb16 5:5:5" => continue,
+            "rgb16 5:5:5" => (16, 0),
             "rgb16 5:6:5" => (16, 3),
             "rgb24" => (24, 0),
             _ => (32, 0),
@@ -2022,16 +2016,16 @@ fn trio64_display_bitmaps_take_windows_bits() {
         }
         ran += 1;
     }
-    assert_eq!(ran, 6, "the display bitmap lines into 1-bit sections");
+    assert_eq!(ran, 8, "the display bitmap lines into 1-bit sections");
     assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
 
 /// 16-bit 5:5:5 bits into a DIB section of 5:6:5 masks go as a blit
-/// takes them, green's top bit repeated as its sixth, so white stays
-/// 0xFFFF. A 0 there, which the Trio64's 1150 count fits (above), would
-/// make white 0xFFDF (#4643).
+/// takes them, green's sixth bit 0, so white becomes 0xFFDF, as on
+/// Windows 98 SE with a Voodoo 3 (fixtures/probe-dib-to-16bit, `SetDIBits
+/// of 5:5:5`).
 #[test]
-fn bits_of_555_into_a_565_section_keep_greens_top_bit() {
+fn bits_of_555_into_a_565_section_leave_greens_sixth_bit_0() {
     let (mut cpu, screen) = gaps_machine(DesktopDepth::HighColor);
     let header = [40, 2, 1, 1 | 16 << 16, 3, 0, 0, 0, 0, 0];
     for (i, word) in header.into_iter().chain(MASKS_565).enumerate() {
@@ -2045,8 +2039,8 @@ fn bits_of_555_into_a_565_section_keep_greens_top_bit() {
     cpu.bus.guest_write_bytes(BITS, &[0xFF, 0x7F, 0x00, 0x02]);
     let set = bitmap::set_di_bits(&mut cpu, &[screen, section, 0, 1, BITS, INFO, 0]);
     assert_eq!(set, Some(1));
-    assert_eq!(cpu.bus.guest_read_16(at), 0xFFFF);
-    assert_eq!(cpu.bus.guest_read_16(at + 2), 0x0420);
+    assert_eq!(cpu.bus.guest_read_16(at), 0xFFDF);
+    assert_eq!(cpu.bus.guest_read_16(at + 2), 0x0400);
 }
 
 /// CreateDIBSection makes nothing over 0xFFFF pixels wide or high, with no

@@ -961,56 +961,89 @@ fn flip_status_says_a_locked_chain_cant_flip() {
 
 /// Windows 98 SE rounds the rows of a system-memory offscreen surface
 /// up to 8 bytes (fixtures/probe-ddraw-sysmem-pitch): 350 pixels of 16
-/// bits take 704 bytes, 3 of 8 bits take 8. A format of 0 bits leaves
-/// the surface at the desktop's depth.
+/// bits take 704 bytes, 3 of 8 bits take 8.
 #[test]
 fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
-    for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (13, 24)] {
-        let mut d = data();
-        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
-        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
-        if format == 0 {
-            desc(&mut d, DESC, flags, caps, width, 4, 0);
-        } else {
-            desc(&mut d, DESC, flags | DDSD_PIXELFORMAT, caps, width, 4, 0);
-            let masks = match format {
-                8 => [0; 3],
-                16 => [0xF800, 0x07E0, 0x001F],
-                _ => [0xFF_0000, 0xFF00, 0xFF],
-            };
-            let pf = DESC + 0x48;
-            put32(&mut d, pf, 32);
-            put32(&mut d, pf + 4, if format == 8 { 0x60 } else { 0x40 });
-            put32(&mut d, pf + 12, format);
-            for (i, m) in masks.iter().enumerate() {
-                put32(&mut d, pf + 16 + 4 * i as u32, *m);
-            }
-        }
-        put32(&mut d, LOCKED, 108);
-        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
-            let mut c = Calls { next: 0 };
-            start(a, l, &mut c, (0, 0, 320, 200))?;
-            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
-            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
-            let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
-            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
-            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
-            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
-            c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
-            finish(a, l)
-        });
-        let mut cpu = machine(&format!("sysmem_pitch_{width}_{format}"), program);
-        run_until_done(&mut cpu, data);
-        assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4], "{width} pixels, format {format}");
-        // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
-        let bits = peek(&cpu, data + LOCKED + 0x54);
-        if format != 0 {
-            assert_eq!(bits, format);
-        }
-        let pitch = peek(&cpu, data + LOCKED + 0x10);
-        let row = (width * bits).div_ceil(8);
-        assert_eq!(pitch, row.next_multiple_of(8), "{width} pixels of {bits} bits");
+    check_system_memory_pitches(DDSCAPS_OFFSCREENPLAIN, 8);
+    check_system_memory_pitches(DDSCAPS_TEXTURE, 8);
+    // They also take a format that isn't the screen's.
+    for (width, format) in [(3, 8), (3, 24)] {
+        check_system_memory_pitch(DDSCAPS_OFFSCREENPLAIN, 8, 16, width, format);
+        check_system_memory_pitch(DDSCAPS_TEXTURE, 8, 16, width, format);
     }
+}
+
+/// With DDSCAPS_SYSTEMMEMORY alone the rows are rounded up to 4 bytes
+/// (fixtures/probe-ddraw-text-surface): 350 pixels of 16 bits take 700.
+/// Midtown Madness reads its race's texts from such a surface with rows
+/// of the width times two bytes, so padding slants them.
+#[test]
+fn a_system_memory_surface_without_a_use_has_rows_of_a_multiple_of_4_bytes() {
+    check_system_memory_pitches(0, 4);
+    check_system_memory_pitches(DDSCAPS_3DDEVICE, 4);
+    check_system_memory_pitches(DDSCAPS_OWNDC, 4);
+    check_system_memory_pitches(DDSCAPS_3DDEVICE | DDSCAPS_OWNDC, 4);
+    check_system_memory_pitches(DDSCAPS_BACKBUFFER, 4);
+}
+
+/// Check the rows of system memory surfaces with the caps `kind` added,
+/// in full-screen modes of 8, 16 and 32 bits.
+fn check_system_memory_pitches(kind: u32, align: u32) {
+    for (mode, width, format) in [(8, 3, 0), (16, 58, 0), (16, 350, 0), (16, 350, 16), (32, 3, 0)] {
+        check_system_memory_pitch(kind, align, mode, width, format);
+    }
+}
+
+/// Make a system memory surface with the caps `kind` added in a mode of
+/// `mode` bits, with a pixel format of `format` bits unless that is 0,
+/// and check that Lock gives rows of the width rounded up to `align`
+/// bytes.
+fn check_system_memory_pitch(kind: u32, align: u32, mode: u32, width: u32, format: u32) {
+    let mut d = data();
+    let mut flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    if format != 0 {
+        flags |= DDSD_PIXELFORMAT;
+    }
+    desc(&mut d, DESC, flags, kind | DDSCAPS_SYSTEMMEMORY, width, 4, 0);
+    if format != 0 {
+        let masks = match format {
+            8 => [0; 3],
+            16 => [0xF800, 0x07E0, 0x001F],
+            _ => [0xFF_0000, 0xFF00, 0xFF],
+        };
+        let pf = DESC + 0x48;
+        put32(&mut d, pf, 32);
+        put32(&mut d, pf + 4, if format == 8 { 0x60 } else { 0x40 });
+        put32(&mut d, pf + 12, format);
+        for (i, m) in masks.iter().enumerate() {
+            put32(&mut d, pf + 16 + 4 * i as u32, *m);
+        }
+    }
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 320, 200))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let size = [Arg::I(640), Arg::I(480), Arg::I(mode)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+        let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+        c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+        c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine(&format!("sysmem_pitch_{kind}_{mode}_{width}_{format}"), program);
+    run_until_done(&mut cpu, data);
+    let what = format!("caps {kind:X}, mode of {mode} bits, {width} pixels, format {format}");
+    assert_eq!(results(&mut cpu, data, 7)[1..], [0; 6], "{what}");
+    // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
+    let bits = peek(&cpu, data + LOCKED + 0x54);
+    assert_eq!(bits, if format == 0 { mode } else { format }, "{what}");
+    let row = (width * bits).div_ceil(8);
+    let pitch = peek(&cpu, data + LOCKED + 0x10);
+    assert_eq!(pitch, row.next_multiple_of(align), "{what}");
 }
 
 /// GetFlipStatus of a surface that doesn't flip gives DD_OK for both
@@ -4033,6 +4066,8 @@ fn a_windowed_identity_palette_keeps_its_indices_when_its_entries_change() {
 const S_RESTORE: u32 = 27;
 const DDSD_MIPMAPCOUNT: u32 = 0x2_0000;
 const DDSCAPS_TEXTURE: u32 = 0x1000;
+const DDSCAPS_3DDEVICE: u32 = 0x2000;
+const DDSCAPS_OWNDC: u32 = 0x4_0000;
 const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 const MIPMAP_TOP: u32 = PALETTE;
@@ -7140,6 +7175,140 @@ fn mipmap_user_memory_program() -> (Vec<u8>, u32) {
     })
 }
 
+/// SetSurfaceDesc of a system memory surface takes a width and a pitch
+/// only together, and only a pitch that is a multiple of 4. With neither
+/// the rows stay as CreateSurface or an earlier call made them. All as on
+/// Windows 98 SE (fixtures/probe-ddraw-text-surface).
+#[test]
+fn set_surface_desc_takes_a_width_and_a_pitch_only_together() {
+    let cases = [
+        (0, 16, 0, 12),
+        (DDSD_WIDTH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_HEIGHT, 16, 0, 12),
+        (DDSD_PITCH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_WIDTH | DDSD_HEIGHT, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_HEIGHT | DDSD_PITCH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_WIDTH | DDSD_PITCH, 16, 0, 16),
+        (DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH, 16, 0, 16),
+        (DDSD_WIDTH | DDSD_PITCH, 18, DDERR_INVALIDPARAMS, 12),
+    ];
+    for (flags, given, result, pitch) in cases {
+        let what = format!("flags {flags:X}, pitch {given}");
+        let mut d = data();
+        let made = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        // 3 pixels of 32 bits take 12 bytes a row.
+        desc(&mut d, DESC, made, DDSCAPS_SYSTEMMEMORY, 3, 2, 0);
+        put32(&mut d, SET_WIDER, 124);
+        put32(&mut d, SET_WIDER + 0x04, DDSD_LPSURFACE | flags);
+        put32(&mut d, SET_WIDER + 0x08, 2);
+        put32(&mut d, SET_WIDER + 0x0C, 3);
+        put32(&mut d, SET_WIDER + 0x10, given);
+        put32(&mut d, LOCKED, 124);
+        put(&mut d, KEY, &IID_IDIRECTDRAWSURFACE4);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x24)), l.at(PIXELS) as u32)?;
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 64, 64))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let size = [Arg::I(640), Arg::I(480), Arg::I(32)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+            let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let query = [Arg::At(KEY), Arg::At(QUERIED)];
+            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &query)?;
+            let set = [Arg::At(SET_WIDER), Arg::I(0)];
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            // The memory alone, after the first description.
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x04)), DDSD_LPSURFACE as i32)?;
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            a.mov(dword_ptr(l.at(DESC)), 124)?;
+            let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("set_surface_desc_{flags:x}_{given}"), program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 12);
+        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0, 0, 0, 0], "{what}");
+        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "{what}");
+        // Its pixels are the program's where the call succeeded.
+        let at = peek(&cpu, data + LOCKED + 0x24);
+        assert_eq!(at == data + PIXELS, result == 0, "{what}");
+        assert_eq!(peek(&cpu, data + DESC + 0x10), pitch, "{what}, then memory");
+        assert_eq!(peek(&cpu, data + DESC + 0x24), data + PIXELS, "{what}");
+    }
+}
+
+/// SetSurfaceDesc with another format and no pitch keeps the rows, and a
+/// surface takes only the formats that CreateSurface gives it: Windows 98
+/// SE's in a 16-bit mode (DDGIVE.EXE of fixtures/probe-ddraw-text-surface).
+/// Windows also keeps rows that are too short for the format, which get
+/// their own length here.
+#[test]
+fn set_surface_desc_keeps_the_pitch_for_another_format() {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    // DDERR_INVALIDPIXELFORMAT.
+    const REFUSED: u32 = 0x8876_0091;
+    let offscreen = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
+    let wide: (u32, [u32; 3]) = (32, [0xFF_0000, 0xFF00, 0xFF]);
+    let x555 = (16, [0x7C00, 0x03E0, 0x1F]);
+    let cases = [
+        // 10 pixels of 16 bits take 24 bytes a row, or 20 with the memory's
+        // cap alone; of 8 bits they would take 16.
+        (offscreen, (8, [0; 3]), 0, 24),
+        (offscreen, wide, 0, 40),
+        (DDSCAPS_SYSTEMMEMORY, x555, 0, 20),
+        (DDSCAPS_SYSTEMMEMORY, wide, REFUSED, 20),
+        (DDSCAPS_SYSTEMMEMORY, (8, [0; 3]), REFUSED, 20),
+    ];
+    for (caps, (bits, masks), result, pitch) in cases {
+        let what = format!("caps {caps:X}, {bits} bits");
+        let mut d = data();
+        let made = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        desc(&mut d, DESC, made, caps, 10, 2, 0);
+        put32(&mut d, SET_WIDER, 124);
+        put32(&mut d, SET_WIDER + 0x04, DDSD_LPSURFACE | DDSD_PIXELFORMAT);
+        put32(&mut d, SET_WIDER + 0x48, 32);
+        let palette = if bits == 8 { DDPF_PALETTEINDEXED8 } else { 0 };
+        put32(&mut d, SET_WIDER + 0x4C, DDPF_RGB | palette);
+        put32(&mut d, SET_WIDER + 0x54, bits);
+        for (at, mask) in [0x58, 0x5C, 0x60].into_iter().zip(masks) {
+            put32(&mut d, SET_WIDER + at, mask);
+        }
+        put32(&mut d, LOCKED, 124);
+        put(&mut d, KEY, &IID_IDIRECTDRAWSURFACE4);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x24)), l.at(PIXELS) as u32)?;
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 64, 64))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let size = [Arg::I(640), Arg::I(480), Arg::I(16)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+            let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let query = [Arg::At(KEY), Arg::At(QUERIED)];
+            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &query)?;
+            let set = [Arg::At(SET_WIDER), Arg::I(0)];
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("set_format_{caps:x}_{bits}"), program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 9);
+        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0], "{what}");
+        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "{what}");
+    }
+}
+
 /// A level of a system memory mipmap takes the program's memory as it
 /// is, as Demolition Racer has its track's textures' levels take
 /// theirs before it loads them into video memory. A size other than
@@ -7217,7 +7386,9 @@ fn flip_user_memory_program() -> (Vec<u8>, u32) {
     user_memory_desc(&mut d, FX, 124, flags, caps);
     put32(&mut d, FX + 0x14, 1);
     put32(&mut d, SET_BACK, 124);
-    put32(&mut d, SET_BACK + 0x04, DDSD_LPSURFACE | DDSD_PITCH);
+    let flags = DDSD_LPSURFACE | DDSD_WIDTH | DDSD_PITCH;
+    put32(&mut d, SET_BACK + 0x04, flags);
+    put32(&mut d, SET_BACK + 0x0C, 4);
     put32(&mut d, SET_BACK + 0x10, 64);
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
     put32(&mut d, LOCKED, 124);

@@ -444,6 +444,135 @@ fn a_bitmap_shows_its_values_through_explicit_entries() {
     assert_eq!(screen_pixels(cpu)[..63], entries[..]);
 }
 
+/// SetPixel's value of each of `colors` in a DIB section of `bpp` bits
+/// whose DIB_PAL_COLORS table has zeros, or 0, 1, 2 and so on for
+/// `identity`, and the section's first two colors. `entries` are the
+/// palette selected before the section is made, or after it.
+fn section_values(
+    bpp: u32,
+    identity: bool,
+    entries: &[u32],
+    before: bool,
+    colors: &[u32],
+) -> (Vec<u8>, [u32; 2]) {
+    let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
+    let cpu = &mut cpu;
+    crate::win32::memory::init_test_pool(&mut cpu.bus);
+    let hpal = logical_palette(cpu, entries);
+    let mem = dc::create_compatible_dc(cpu, &[0]).unwrap();
+    if before {
+        palette::select_palette(cpu, &[mem, hpal, 0]);
+    }
+    let header = [40, 32, 32u32.wrapping_neg(), 1 | bpp << 16, 0, 0, 0, 0, 0, 0];
+    for (i, w) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, *w);
+    }
+    for i in 0..1 << bpp {
+        let index = if identity { i as u16 } else { 0 };
+        cpu.bus.guest_write_16(SCRATCH + 40 + 2 * i, index);
+    }
+    let args = [mem, SCRATCH, 1, 0, 0, 0];
+    let section = bitmap::create_dib_section(cpu, &args).unwrap();
+    assert_ne!(section, 0);
+    dc::select_object(cpu, &[mem, section]);
+    if !before {
+        palette::select_palette(cpu, &[mem, hpal, 0]);
+    }
+    let values = colors
+        .iter()
+        .map(|&color| {
+            draw::set_pixel(cpu, &[mem, 0, 0, color]);
+            let s = surface::Surface::load(cpu, surface::Target::Bitmap(section), 0, 1).unwrap();
+            s.data[0] >> (8 - bpp)
+        })
+        .collect();
+    let s = surface::Surface::load(cpu, surface::Target::Bitmap(section), 0, 1).unwrap();
+    (values, [s.colors[0], s.colors[1]])
+}
+
+/// The PALETTEINDEX of a PC_EXPLICIT entry draws the number the entry
+/// names in a DIB section, whatever color the section has there, and an
+/// index past the palette's end is its first entry, as Windows 98 SE
+/// draws them (fixtures/probe-dib-explicit-palette). Brandish 4's text is
+/// PALETTEINDEX(1) in a section whose two colors are both black, and
+/// didn't show.
+#[test]
+fn an_explicit_entry_draws_its_number_in_a_dib_section() {
+    const INDEX: u32 = 0x0100_0000;
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let colors = [INDEX, INDEX + 1, INDEX + 2, INDEX + 3, 0, 1, 0xFF_FFFF];
+    for bpp in [1, 4, 8] {
+        let palette = [explicit(0), explicit(1)];
+        let (values, table) = section_values(bpp, false, &palette, false, &colors);
+        assert_eq!(values, [0, 1, 0, 0, 0, 0, 0], "{bpp} bits, 0 and 1");
+        assert_eq!(table, [0, 0]);
+        let palette = [explicit(1), explicit(0)];
+        let (values, _) = section_values(bpp, false, &palette, false, &colors);
+        assert_eq!(values, [1, 0, 1, 1, 0, 0, 0], "{bpp} bits, 1 and 0");
+    }
+    // Entries without the flag draw the nearest color of the table, and
+    // an explicit entry in the table is the system palette's color.
+    let white_black = [0xFF_FFFF, 0];
+    let (values, table) = section_values(1, true, &white_black, true, &colors[..4]);
+    assert_eq!((values, table), (vec![0, 1, 0, 0], [0xFF_FFFF, 0]));
+    let (_, table) = section_values(1, true, &[explicit(1), explicit(0)], true, &[]);
+    assert_eq!(table, [0x80, 0]);
+    // The 16 VGA colors over and over, and black past the palette's end.
+    let (_, table) = section_values(1, true, &[explicit(100)], true, &[]);
+    assert_eq!(table, [0x80_0000, 0]);
+}
+
+/// On a surface without a color table, the PALETTEINDEX of a PC_EXPLICIT
+/// entry is one of the 16 VGA colors, as on Windows 98 SE.
+#[test]
+fn an_explicit_entry_is_a_vga_color_without_a_color_table() {
+    let (mut cpu, screen) = machine(DesktopDepth::TrueColor32, &screen_colors());
+    let explicit: Vec<u32> = (0..256)
+        .map(|i| i | (palette::PC_EXPLICIT as u32) << 24)
+        .collect();
+    let hpal = logical_palette(&mut cpu, &explicit);
+    palette::select_palette(&mut cpu, &[screen, hpal, 0]);
+    let vga = [(1, 0x80), (10, 0xFF00), (40, 0x80_8080), (100, 0x80_0000), (255, 0xFF_FFFF)];
+    for (index, color) in vga {
+        draw::set_pixel(&mut cpu, &[screen, 0, 0, 0x0100_0000 | index]);
+        assert_eq!(draw::get_pixel(&mut cpu, &[screen, 0, 0]), Some(color), "{index}");
+    }
+}
+
+/// The table of a DIB given to SetDIBits and the like with
+/// DIB_PAL_COLORS: an index past the palette's end is the first entry,
+/// where a section has black, and an explicit entry's VGA color has no
+/// blue on a 16-bit desktop, as on Windows 98 SE.
+#[test]
+fn an_index_past_the_palette_in_a_given_dib_is_its_first_entry() {
+    let (mut cpu, screen) = machine(DesktopDepth::HighColor, &screen_colors());
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let hpal = logical_palette(&mut cpu, &[0x12_3456, explicit(40), explicit(1)]);
+    palette::select_palette(&mut cpu, &[screen, hpal, 0]);
+    for (i, w) in [40, 4, 1, 1 | 8 << 16, 0, 0, 0, 0, 4, 0].iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, *w);
+    }
+    for (i, index) in [1u16, 2, 3, 100].iter().enumerate() {
+        cpu.bus.guest_write_16(SCRATCH + 40 + 2 * i as u32, *index);
+    }
+    let info = bitmap::read_info(&mut cpu, SCRATCH, 1, screen).unwrap();
+    assert_eq!(info.colors, [0x8080, 0x80, 0x12_3456, 0x12_3456]);
+    let map = palette::DeviceMap::new(&mut cpu, hpal);
+    assert_eq!((map.index(3), map.index(100)), (map.index(0), map.index(0)));
+}
+
+/// GetNearestColor in a DIB section with a color table is the table's
+/// nearest color, as on Windows 98 SE.
+#[test]
+fn the_nearest_color_in_a_dib_section_is_one_of_its_table() {
+    let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
+    let mem = dib_dc(&mut cpu, BITS, &[0x80, 0xF0_FBFF], false, |_, _| 0);
+    for (color, nearest) in [(0, 0x80), (0xFF_FFFF, 0xF0_FBFF), (0x01_0000, 0x80)] {
+        let given = dc::get_nearest_color(&mut cpu, &[mem, color]);
+        assert_eq!(given, Some(nearest), "{color:06X}");
+    }
+}
+
 /// Blits of every kind a fast path could take or has to leave to the
 /// one that works a pixel at a time: tiles, the whole screen, ones cut
 /// by the screen's and the DIB's edges, through a clip region of several
@@ -528,11 +657,13 @@ fn blits_to_the_palette_screen_leave_the_same_pixels() {
     assert_eq!(hash, 0x60fc_f3de_d638_d5e9, "{hash:#018x}");
 }
 
-/// The Voodoo3's own desktop is 16 bits a pixel.
+/// The Voodoo3's own desktop is 16 bits a pixel. SRCINVERT and NOTSRCCOPY
+/// work on those pixels, after the source's color is one of them
+/// (fixtures/probe-dib-to-16bit, `screen16`).
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x6fa0_a333_78e1_d0e5, "{hash:#018x}");
+    assert_eq!(hash, 0x440a_8638_a3c5_b519, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
@@ -562,29 +693,45 @@ fn blits_to_the_voodoo3s_32_bit_screen_match_the_trios() {
 }
 
 /// A blit from a 16-bit bitmap to a monochrome one compares each pixel
-/// with the source DC's background color as the bitmap stores it: with
-/// RGB(255, 252, 255) as the background, the white pixels and those that
-/// round to white become 1, as Chaos Overlords' transparent blits need.
+/// with the source DC's background color as the bitmap stores it. The
+/// white of 5:5:5 bits is 0xFFDF in a 5:6:5 bitmap, which RGB(255, 252,
+/// 255) names, as Chaos Overlords' transparent blits need, and the
+/// display's own white isn't (fixtures/probe-dib-to-16bit, `bitmap to 1
+/// bit`).
 #[test]
 fn a_blit_to_monochrome_matches_the_background_color_as_stored() {
     let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
     let cpu = &mut cpu;
     let color = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 4, 1]).unwrap();
-    dc::select_object(cpu, &[color, pixels]);
-    let colors = [0xFF_FFFF, 0x00_00FF, 0xF8_FCF8, 0xF0_F0F0];
-    for (x, rgb) in colors.into_iter().enumerate() {
-        draw::set_pixel(cpu, &[color, x as u32, 0, rgb]);
+    for (i, v) in [40, 4, 1, 1 | 16 << 16, 0, 0, 0, 0, 0, 0]
+        .into_iter()
+        .enumerate()
+    {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, v);
     }
+    for (x, v) in [0x7FFFu16, 0x001F, 0x7BFF, 0x7FDF].into_iter().enumerate() {
+        cpu.bus.guest_write_16(BITS + 2 * x as u32, v);
+    }
+    bitmap::set_di_bits(cpu, &[screen, pixels, 0, 1, BITS, SCRATCH, 0]);
+    dc::select_object(cpu, &[color, pixels]);
     let mono = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let mask = bitmap::create_bitmap(cpu, &[4, 1, 1, 1, 0]).unwrap();
     dc::select_object(cpu, &[mono, mask]);
-    dc::set_bk_color(cpu, &[color, 0xFF_FCFF]);
-    bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
-    let got: Vec<u32> = (0..4)
-        .map(|x| draw::get_pixel(cpu, &[mono, x, 0]).unwrap())
-        .collect();
-    assert_eq!(got, [0xFF_FFFF, 0, 0xFF_FFFF, 0]);
+    let marked = |cpu: &mut Cpu, background| -> Vec<u32> {
+        dc::set_bk_color(cpu, &[color, background]);
+        bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
+        (0..4)
+            .filter(|x| draw::get_pixel(cpu, &[mono, *x, 0]) == Some(0xFF_FFFF))
+            .collect()
+    };
+    for background in [0xFF_FDFF, 0xFF_FCFF, 0xFF_FBFF] {
+        assert_eq!(marked(cpu, background), [0], "{background:06X}");
+    }
+    assert_eq!(marked(cpu, 0xFF_FFFF), [0u32; 0]);
+    draw::set_pixel(cpu, &[color, 1, 0, 0xFF_FFFF]);
+    assert_eq!(marked(cpu, 0xFF_FFFF), [1]);
+    assert_eq!(marked(cpu, 0xFF_FEFF), [1]);
 }
 
 /// From a bitmap with a color table, the background color is the index
@@ -605,6 +752,30 @@ fn a_blit_to_monochrome_matches_the_background_colors_index() {
         .map(|x| draw::get_pixel(cpu, &[mono, x, 0]).unwrap())
         .collect();
     assert_eq!(got, [0, 0xFF_FFFF, 0, 0]);
+}
+
+/// A background color given as the PALETTEINDEX of a PC_EXPLICIT entry,
+/// or as a DIBINDEX, matches the pixels of the value it draws, whatever
+/// their color is, as on Windows 98 SE.
+#[test]
+fn a_blit_to_monochrome_matches_an_explicit_entrys_number() {
+    let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
+    let cpu = &mut cpu;
+    let color = dib_dc(cpu, BITS, &[0; 256], true, |x, _| (x % 4) as u8);
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let hpal = logical_palette(cpu, &[explicit(3), explicit(1)]);
+    palette::select_palette(cpu, &[color, hpal, 0]);
+    let mono = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let mask = bitmap::create_bitmap(cpu, &[4, 1, 1, 1, 0]).unwrap();
+    dc::select_object(cpu, &[mono, mask]);
+    for (background, x) in [(0x0100_0000, 3), (0x0100_0001, 1), (0x10FF_0002, 2)] {
+        dc::set_bk_color(cpu, &[color, background]);
+        bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
+        let marked: Vec<u32> = (0..4)
+            .filter(|&x| draw::get_pixel(cpu, &[mono, x, 0]) == Some(0xFF_FFFF))
+            .collect();
+        assert_eq!(marked, [x], "{background:08X}");
+    }
 }
 
 /// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and

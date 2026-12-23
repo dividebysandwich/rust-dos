@@ -1542,6 +1542,15 @@ _chkesp
 isleadbyte
 ??_Eistream_withassign@@UAEPAXI@Z
 ??_Eostream_withassign@@UAEPAXI@Z
+_stati64
+_fstati64
+_wstati64
+_waccess
+_wrename
+_wfullpath
+_wgetdcwd
+_wgetenv
+_wputenv
 
 DLL USER32.DLL
 RegisterClassA
@@ -2112,6 +2121,9 @@ DisplayDibWndProc
 WriteMain
 AttachThreadInput
 MessageBoxDlgProc
+WINNLSEnableIME
+WINNLSGetEnableStatus
+WINNLSGetIMEHotkey
 
 DLL GDI32.DLL
 GetStockObject
@@ -2367,6 +2379,12 @@ GetEnhMetaFileBits
 GetEnhMetaFileHeader
 PlayEnhMetaFile
 DeleteEnhMetaFile
+CreateMetaFileA
+CloseMetaFile
+CopyMetaFileA
+CloseEnhMetaFile
+GetEnhMetaFilePaletteEntries
+SetWinMetaFileBits
 
 DLL OLE32.DLL
 CoInitialize
@@ -9205,6 +9223,20 @@ MODULE DISPDIB
 DISPLAYDIB
 DISPLAYDIBEX
 WEP
+
+MODULE OLESVR
+WEP
+OLEREGISTERSERVER
+OLEREVOKESERVER
+OLEBLOCKSERVER
+OLEUNBLOCKSERVER
+OLEREGISTERSERVERDOC
+OLEREVOKESERVERDOC
+OLERENAMESERVERDOC
+OLEREVERTSERVERDOC
+OLESAVEDSERVERDOC
+OLEREVOKEOBJECT
+OLEQUERYSERVERVERSION
 
 VARS MSVCRT.DLL
 _iob 640

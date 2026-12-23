@@ -1,0 +1,204 @@
+Windows 3.10
+LMDLL loaded: yes
+== a program with a name of its own
+LoadModule C:\LM\N\MARKER.EXE: a handle, usage of LMDLL grew by 0, 0 more tasks, started; its usage 0, file 
+WinExec C:\LM\N\MARKER.EXE: a handle, usage of LMDLL grew by 0, 0 more tasks, started; its usage 0, file 
+== the names
+LoadModule GDI: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+WinExec GDI: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh GDI: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+LoadModule GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+WinExec GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+LoadModule USER: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 8, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+WinExec USER: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 8, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh USER: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 8, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+LoadModule KERNEL: a handle, usage of KERNEL grew by 1, 0 more tasks, not started; its usage 16, file C:\WINDOWS\SYSTEM\KRNL386.EXE
+  after FreeLibrary the usage is 0 more
+WinExec KERNEL: a handle, usage of KERNEL grew by 1, 0 more tasks, not started; its usage 16, file C:\WINDOWS\SYSTEM\KRNL386.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh KERNEL: a handle, usage of KERNEL grew by 1, 0 more tasks, not started; its usage 16, file C:\WINDOWS\SYSTEM\KRNL386.EXE
+  after FreeLibrary the usage is 0 more
+LoadModule SOUND: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+WinExec SOUND: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+AH=4Bh SOUND: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+LoadModule LMDLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMDLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh LMDLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+== a library LMFILE.DLL, whose module is named LMMOD
+LMFILE.DLL loaded: yes
+LoadModule LMFILE: error 2, usage grew by 0, 0 more tasks, not started
+WinExec LMFILE: error 2, usage grew by 0, 0 more tasks, not started
+LoadModule LMFILE.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMFILE.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule LMFILE.EXE: error 2, usage grew by 0, 0 more tasks, not started
+WinExec LMFILE.EXE: error 2, usage grew by 0, 0 more tasks, not started
+LoadModule LMMOD: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMMOD: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule LMMOD.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMMOD.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule LMMOD.EXE: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+WinExec LMMOD.EXE: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\D\LMFILE.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\LMFILE.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\D\LMFILE.EXE: error 2, usage grew by 0, 0 more tasks, not started
+WinExec C:\LM\D\LMFILE.EXE: error 2, usage grew by 0, 0 more tasks, not started
+LoadModule C:\LM\D\LMMOD.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\LMMOD.DLL: a handle, its data segment, usage of LMMOD grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMFILE.DLL
+  after FreeLibrary the usage is 0 more
+== the library's own path
+LoadModule C:\LM\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule C:\WINDOWS\SYSTEM\USER.EXE: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+WinExec C:\WINDOWS\SYSTEM\USER.EXE: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\WINDOWS\SYSTEM\USER.EXE: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+== a file that isn't there
+LoadModule C:\LM\D\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\D\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\D\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\D\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\D\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\D\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\D\SYSTEM.EXE: a handle, the module's handle, usage of SYSTEM grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\SYSTEM.DRV
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\SYSTEM.EXE: a handle, the module's handle, usage of SYSTEM grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\SYSTEM.DRV
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\D\SYSTEM.EXE: a handle, the module's handle, usage of SYSTEM grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\SYSTEM.DRV
+  after FreeLibrary the usage is 0 more
+== another 16-bit program
+LoadModule C:\LM\N\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\N\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\N\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\N\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\N\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\N\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\N\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\N\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\N\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\GDI.EXE
+  after FreeLibrary the usage is 0 more
+== a Win32 program
+LoadModule C:\LM\P\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\P\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\P\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\P\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\P\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\P\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+== the instances of the system's libraries
+KERNEL, in use: LoadLibrary gives a segment, limit 00EBF, LoadModule the same and with a block the same
+USER, in use: LoadLibrary gives a segment, limit 0203F, LoadModule the same and with a block the same
+GDI, in use: LoadLibrary gives a segment, limit 0317F, LoadModule the same and with a block the same
+KEYBOARD, in use: LoadLibrary gives a segment, limit 0015F, LoadModule the same and with a block the same
+SOUND, in use: LoadLibrary gives a segment, limit 000BF, LoadModule the same and with a block the same
+SYSTEM, in use: LoadLibrary gives the module's handle, limit 0013F, LoadModule the same and with a block the same
+WIN87EM.DLL, not in use: LoadLibrary gives the module's handle, limit 0013F, LoadModule the same and with a block the same
+TOOLHELP.DLL, not in use: LoadLibrary gives a segment, limit 0033F, LoadModule the same and with a block the same
+SHELL.DLL, in use: LoadLibrary gives a segment, limit 004BF, LoadModule the same and with a block the same
+COMMDLG.DLL, not in use: LoadLibrary gives a segment, limit 0145F, LoadModule the same and with a block the same
+MMSYSTEM.DLL, in use: LoadLibrary gives a segment, limit 003FF, LoadModule the same and with a block the same
+LZEXPAND.DLL, not in use: LoadLibrary gives a segment, limit 009DF, LoadModule the same and with a block the same
+VER.DLL, not in use: LoadLibrary gives a segment, limit 0037F, LoadModule the same and with a block the same
+DISPLAY, in use: LoadLibrary gives a segment, limit 0921F, LoadModule the same and with a block the same
+DDEML.DLL, not in use: LoadLibrary gives a segment, limit 0225F, LoadModule the same and with a block the same
+COMPOBJ.DLL: LoadLibrary gives error 2
+STORAGE.DLL: LoadLibrary gives error 2
+OLE2.DLL: LoadLibrary gives error 2
+OLE2NLS.DLL: LoadLibrary gives error 2
+OLE2DISP.DLL: LoadLibrary gives error 2
+TYPELIB.DLL: LoadLibrary gives error 2
+AVIFILE.DLL: LoadLibrary gives error 2
+MSVIDEO.DLL: LoadLibrary gives error 2
+DISPDIB.DLL: LoadLibrary gives error 2
+SETUPX.DLL: LoadLibrary gives error 2
+WING.DLL: LoadLibrary gives error 2
+WIN32S16.DLL: LoadLibrary gives error 2
+MOUSE, in use: LoadLibrary gives the module's handle, limit 000BF, LoadModule the same and with a block the same
+COMM, in use: LoadLibrary gives a segment, limit 0055F, LoadModule the same and with a block the same
+CTL3D.DLL: LoadLibrary gives error 2
+OLECLI.DLL, not in use: LoadLibrary gives a segment, limit 0163F, LoadModule the same and with a block the same
+OLESVR.DLL, not in use: LoadLibrary gives a segment, limit 0231F, LoadModule the same and with a block the same
+WINASPI.DLL: LoadLibrary gives error 2
+== a DOS program
+LoadModule C:\LM\D\OTHER.EXE: error 11, usage grew by 0, 0 more tasks, not started
+WinExec C:\LM\D\OTHER.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, started; its usage 0, file 
+  after FreeLibrary the usage is 1 more
+LoadModule C:\LM\D\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 11, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 11, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\D\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 11, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\D\SOUND.COM: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 11, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\D\SOUND.COM: a handle, usage of SOUND grew by 2, 1 more tasks, not started; its usage 1, file C:\WINDOWS\SYSTEM\WINOA386.MOD
+  after FreeLibrary the usage is 1 more

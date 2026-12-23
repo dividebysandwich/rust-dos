@@ -2218,6 +2218,8 @@ impl Cpu {
         };
         self.bus.log_string(&format!("[BATCH] Starting {} ({} bytes)", filename, bytes.len()));
         self.batch.start_file(name, &bytes, args, call);
+        let path = self.bus.disk.qualify_path(filename);
+        self.batch.started_from(path.unwrap_or_default());
         true
     }
 
