@@ -8,7 +8,7 @@
 //! They need a desktop OpenGL context:
 //! `cargo test --lib toadforce::gl -- --ignored --test-threads=1`.
 
-use super::ToadForceGl;
+use super::{ToadForceGl, pack_565, span};
 use crate::toadforce::format::{Format, Rect, Surface};
 use crate::toadforce::gpu::Cause;
 use crate::toadforce::level1::encode;
@@ -487,6 +487,17 @@ impl Bench {
 }
 
 const WHITE: u32 = 0xFFFF_FFFF;
+
+#[test]
+fn a_read_back_packs_each_pixel_as_the_rasteriser_does() {
+    // Every value in each channel, and an odd count of pixels.
+    let colours = (0..=256u32).map(|v| [v as u8, !v as u8, (v * 7) as u8, v as u8]);
+    let pixels: Vec<u8> = colours.clone().flatten().collect();
+    let mut packed = vec![1; 7];
+    pack_565(&pixels, &mut packed);
+    let expected = colours.map(|c| (span::pack(Format::R5G6B5, c) as u16).to_le_bytes());
+    assert_eq!(packed, expected.flatten().collect::<Vec<u8>>());
+}
 
 /// A run of commands that drew ends with a flush, so the GPU starts on
 /// the draws while the program runs on. A run that gave the GPU nothing

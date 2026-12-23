@@ -1,0 +1,450 @@
+version=c0000a04 desktop bits=8
+whole: rle8 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle8 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle8 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle8 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle8 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle8 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle8 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle8 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle8 32x32, 130 bytes, tail 0: returned=1 rows=32
+whole: rle4 32x32, 130 bytes, tail 0: returned=1 rows=32
+whole: rle8 32x32, 194 bytes, tail 0: returned=1 rows=32
+whole: rle4 32x32, 194 bytes, tail 0: returned=1 rows=32
+whole: rle8 32x32, 130 bytes, tail 3: returned=1 rows=32
+whole: rle4 32x32, 130 bytes, tail 3: returned=1 rows=32
+whole: rle8 32x32, 194 bytes, tail 3: returned=1 rows=32
+whole: rle4 32x32, 194 bytes, tail 3: returned=1 rows=32
+whole: rle8 32x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle4 32x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle8 32x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle4 32x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle8 32x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle4 32x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle8 32x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle4 32x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle8 64x20, 82 bytes, tail 0: returned=1 rows=20
+whole: rle4 64x20, 82 bytes, tail 0: returned=1 rows=20
+whole: rle8 64x20, 202 bytes, tail 0: returned=1 rows=20
+whole: rle4 64x20, 202 bytes, tail 0: returned=1 rows=20
+whole: rle8 64x20, 82 bytes, tail 3: returned=1 rows=20
+whole: rle4 64x20, 82 bytes, tail 3: returned=1 rows=20
+whole: rle8 64x20, 202 bytes, tail 3: returned=1 rows=20
+whole: rle4 64x20, 202 bytes, tail 3: returned=1 rows=20
+whole: rle8 64x36, 146 bytes, tail 0: returned=1 rows=36
+whole: rle4 64x36, 146 bytes, tail 0: returned=1 rows=36
+whole: rle8 64x36, 362 bytes, tail 0: returned=1 rows=36
+whole: rle4 64x36, 362 bytes, tail 0: returned=1 rows=36
+whole: rle8 64x36, 146 bytes, tail 3: returned=1 rows=36
+whole: rle4 64x36, 146 bytes, tail 3: returned=1 rows=36
+whole: rle8 64x36, 362 bytes, tail 3: returned=1 rows=36
+whole: rle4 64x36, 362 bytes, tail 3: returned=1 rows=36
+whole: rle8 64x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle4 64x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle8 64x40, 402 bytes, tail 0: returned=1 rows=40
+whole: rle4 64x40, 402 bytes, tail 0: returned=1 rows=40
+whole: rle8 64x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle4 64x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle8 64x40, 402 bytes, tail 3: returned=1 rows=40
+whole: rle4 64x40, 402 bytes, tail 3: returned=1 rows=40
+whole: rle8 64x80, 322 bytes, tail 0: returned=1 rows=80
+whole: rle4 64x80, 322 bytes, tail 0: returned=1 rows=80
+whole: rle8 64x80, 802 bytes, tail 0: returned=1 rows=80
+whole: rle4 64x80, 802 bytes, tail 0: returned=1 rows=80
+whole: rle8 64x80, 322 bytes, tail 3: returned=1 rows=80
+whole: rle4 64x80, 322 bytes, tail 3: returned=1 rows=80
+whole: rle8 64x80, 802 bytes, tail 3: returned=1 rows=80
+whole: rle4 64x80, 802 bytes, tail 3: returned=1 rows=80
+whole: rle8 128x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle4 128x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle8 128x40, 722 bytes, tail 0: returned=1 rows=40
+whole: rle4 128x40, 722 bytes, tail 0: returned=1 rows=40
+whole: rle8 128x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle4 128x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle8 128x40, 722 bytes, tail 3: returned=1 rows=40
+whole: rle4 128x40, 722 bytes, tail 3: returned=1 rows=40
+whole: rle8 192x96, 386 bytes, tail 0: returned=1 rows=96
+whole: rle4 192x96, 386 bytes, tail 0: returned=1 rows=96
+whole: rle8 192x96, 2498 bytes, tail 0: returned=1 rows=96
+whole: rle4 192x96, 2498 bytes, tail 0: returned=1 rows=96
+whole: rle8 192x96, 386 bytes, tail 3: returned=1 rows=96
+whole: rle4 192x96, 386 bytes, tail 3: returned=1 rows=96
+whole: rle8 192x96, 2498 bytes, tail 3: returned=1 rows=96
+whole: rle4 192x96, 2498 bytes, tail 3: returned=1 rows=96
+whole: rle8 256x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle4 256x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle8 256x40, 1362 bytes, tail 0: returned=1 rows=40
+whole: rle4 256x40, 1362 bytes, tail 0: returned=1 rows=40
+whole: rle8 256x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle4 256x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle8 256x40, 1362 bytes, tail 3: returned=1 rows=40
+whole: rle4 256x40, 1362 bytes, tail 3: returned=1 rows=40
+whole: rle8 320x200, 1202 bytes, tail 0: returned=1 rows=200
+whole: rle4 320x200, 1202 bytes, tail 0: returned=1 rows=200
+whole: rle8 320x200, 8402 bytes, tail 0: returned=1 rows=200
+whole: rle4 320x200, 8402 bytes, tail 0: returned=1 rows=200
+whole: rle8 320x200, 1202 bytes, tail 3: returned=1 rows=200
+whole: rle4 320x200, 1202 bytes, tail 3: returned=1 rows=200
+whole: rle8 320x200, 8402 bytes, tail 3: returned=1 rows=200
+whole: rle4 320x200, 8402 bytes, tail 3: returned=1 rows=200
+whole: rle8 416x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle4 416x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle8 416x40, 2162 bytes, tail 0: returned=1 rows=40
+whole: rle4 416x40, 2162 bytes, tail 0: returned=1 rows=40
+whole: rle8 416x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle4 416x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle8 416x40, 2162 bytes, tail 3: returned=1 rows=40
+whole: rle4 416x40, 2162 bytes, tail 3: returned=1 rows=40
+whole: rle8 416x158, 950 bytes, tail 0: returned=1 rows=158
+whole: rle4 416x158, 950 bytes, tail 0: returned=1 rows=158
+whole: rle8 416x158, 8534 bytes, tail 0: returned=1 rows=158
+whole: rle4 416x158, 8534 bytes, tail 0: returned=1 rows=158
+whole: rle8 416x158, 950 bytes, tail 3: returned=1 rows=158
+whole: rle4 416x158, 950 bytes, tail 3: returned=1 rows=158
+whole: rle8 416x158, 8534 bytes, tail 3: returned=1 rows=158
+whole: rle4 416x158, 8534 bytes, tail 3: returned=1 rows=158
+whole: rle8 416x158, 950 bytes, tail 0: returned=1 rows=158
+whole: rle4 416x158, 950 bytes, tail 0: returned=1 rows=158
+whole: rle8 416x158, 8534 bytes, tail 0: returned=1 rows=158
+whole: rle4 416x158, 8534 bytes, tail 0: returned=1 rows=158
+whole: rle8 416x158, 950 bytes, tail 3: returned=1 rows=158
+whole: rle4 416x158, 950 bytes, tail 3: returned=1 rows=158
+whole: rle8 416x158, 8534 bytes, tail 3: returned=1 rows=158
+whole: rle4 416x158, 8534 bytes, tail 3: returned=1 rows=158
+whole: rle8 416x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle4 416x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle8 416x40, 2162 bytes, tail 0: returned=1 rows=40
+whole: rle4 416x40, 2162 bytes, tail 0: returned=1 rows=40
+whole: rle8 416x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle4 416x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle8 416x40, 2162 bytes, tail 3: returned=1 rows=40
+whole: rle4 416x40, 2162 bytes, tail 3: returned=1 rows=40
+whole: rle8 320x200, 1202 bytes, tail 0: returned=1 rows=200
+whole: rle4 320x200, 1202 bytes, tail 0: returned=1 rows=200
+whole: rle8 320x200, 8402 bytes, tail 0: returned=1 rows=200
+whole: rle4 320x200, 8402 bytes, tail 0: returned=1 rows=200
+whole: rle8 320x200, 1202 bytes, tail 3: returned=1 rows=200
+whole: rle4 320x200, 1202 bytes, tail 3: returned=1 rows=200
+whole: rle8 320x200, 8402 bytes, tail 3: returned=1 rows=200
+whole: rle4 320x200, 8402 bytes, tail 3: returned=1 rows=200
+whole: rle8 256x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle4 256x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle8 256x40, 1362 bytes, tail 0: returned=1 rows=40
+whole: rle4 256x40, 1362 bytes, tail 0: returned=1 rows=40
+whole: rle8 256x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle4 256x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle8 256x40, 1362 bytes, tail 3: returned=1 rows=40
+whole: rle4 256x40, 1362 bytes, tail 3: returned=1 rows=40
+whole: rle8 192x96, 386 bytes, tail 0: returned=1 rows=96
+whole: rle4 192x96, 386 bytes, tail 0: returned=1 rows=96
+whole: rle8 192x96, 2498 bytes, tail 0: returned=1 rows=96
+whole: rle4 192x96, 2498 bytes, tail 0: returned=1 rows=96
+whole: rle8 192x96, 386 bytes, tail 3: returned=1 rows=96
+whole: rle4 192x96, 386 bytes, tail 3: returned=1 rows=96
+whole: rle8 192x96, 2498 bytes, tail 3: returned=1 rows=96
+whole: rle4 192x96, 2498 bytes, tail 3: returned=1 rows=96
+whole: rle8 128x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle4 128x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle8 128x40, 722 bytes, tail 0: returned=1 rows=40
+whole: rle4 128x40, 722 bytes, tail 0: returned=1 rows=40
+whole: rle8 128x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle4 128x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle8 128x40, 722 bytes, tail 3: returned=1 rows=40
+whole: rle4 128x40, 722 bytes, tail 3: returned=1 rows=40
+whole: rle8 64x80, 322 bytes, tail 0: returned=1 rows=80
+whole: rle4 64x80, 322 bytes, tail 0: returned=1 rows=80
+whole: rle8 64x80, 802 bytes, tail 0: returned=1 rows=80
+whole: rle4 64x80, 802 bytes, tail 0: returned=1 rows=80
+whole: rle8 64x80, 322 bytes, tail 3: returned=1 rows=80
+whole: rle4 64x80, 322 bytes, tail 3: returned=1 rows=80
+whole: rle8 64x80, 802 bytes, tail 3: returned=1 rows=80
+whole: rle4 64x80, 802 bytes, tail 3: returned=1 rows=80
+whole: rle8 64x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle4 64x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle8 64x40, 402 bytes, tail 0: returned=1 rows=40
+whole: rle4 64x40, 402 bytes, tail 0: returned=1 rows=40
+whole: rle8 64x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle4 64x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle8 64x40, 402 bytes, tail 3: returned=1 rows=40
+whole: rle4 64x40, 402 bytes, tail 3: returned=1 rows=40
+whole: rle8 64x36, 146 bytes, tail 0: returned=1 rows=36
+whole: rle4 64x36, 146 bytes, tail 0: returned=1 rows=36
+whole: rle8 64x36, 362 bytes, tail 0: returned=1 rows=36
+whole: rle4 64x36, 362 bytes, tail 0: returned=1 rows=36
+whole: rle8 64x36, 146 bytes, tail 3: returned=1 rows=36
+whole: rle4 64x36, 146 bytes, tail 3: returned=1 rows=36
+whole: rle8 64x36, 362 bytes, tail 3: returned=1 rows=36
+whole: rle4 64x36, 362 bytes, tail 3: returned=1 rows=36
+whole: rle8 64x20, 82 bytes, tail 0: returned=1 rows=20
+whole: rle4 64x20, 82 bytes, tail 0: returned=1 rows=20
+whole: rle8 64x20, 202 bytes, tail 0: returned=1 rows=20
+whole: rle4 64x20, 202 bytes, tail 0: returned=1 rows=20
+whole: rle8 64x20, 82 bytes, tail 3: returned=1 rows=20
+whole: rle4 64x20, 82 bytes, tail 3: returned=1 rows=20
+whole: rle8 64x20, 202 bytes, tail 3: returned=1 rows=20
+whole: rle4 64x20, 202 bytes, tail 3: returned=1 rows=20
+whole: rle8 32x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle4 32x40, 162 bytes, tail 0: returned=1 rows=40
+whole: rle8 32x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle4 32x40, 242 bytes, tail 0: returned=1 rows=40
+whole: rle8 32x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle4 32x40, 162 bytes, tail 3: returned=1 rows=40
+whole: rle8 32x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle4 32x40, 242 bytes, tail 3: returned=1 rows=40
+whole: rle8 32x32, 130 bytes, tail 0: returned=1 rows=32
+whole: rle4 32x32, 130 bytes, tail 0: returned=1 rows=32
+whole: rle8 32x32, 194 bytes, tail 0: returned=1 rows=32
+whole: rle4 32x32, 194 bytes, tail 0: returned=1 rows=32
+whole: rle8 32x32, 130 bytes, tail 3: returned=1 rows=32
+whole: rle4 32x32, 130 bytes, tail 3: returned=1 rows=32
+whole: rle8 32x32, 194 bytes, tail 3: returned=1 rows=32
+whole: rle4 32x32, 194 bytes, tail 3: returned=1 rows=32
+whole: rle8 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle8 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 0: returned=1 rows=8
+whole: rle8 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle8 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle4 8x8, 34 bytes, tail 3: returned=1 rows=8
+whole: rle8 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle8 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 0: returned=1 rows=1
+whole: rle8 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle8 1x1, 6 bytes, tail 3: returned=1 rows=1
+whole: rle4 1x1, 6 bytes, tail 3: returned=1 rows=1
+lines: rle8 1x1, 6 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle4 1x1, 6 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle8 1x1, 6 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle4 1x1, 6 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle8 1x1, 6 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle4 1x1, 6 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle8 1x1, 6 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle4 1x1, 6 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=1
+lines: rle8 8x8, 34 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle4 8x8, 34 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle8 8x8, 34 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle4 8x8, 34 bytes, tail 0: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle8 8x8, 34 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle4 8x8, 34 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle8 8x8, 34 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle4 8x8, 34 bytes, tail 3: 1:1/1
+  whole again: returned=1 rows=8
+lines: rle8 32x32, 130 bytes, tail 0: 1:0/1 2:0/1 24:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle4 32x32, 130 bytes, tail 0: 1:0/1 2:0/1 24:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle8 32x32, 194 bytes, tail 0: 1:0/1 2:0/1 24:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle4 32x32, 194 bytes, tail 0: 1:0/1 2:0/1 24:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle8 32x32, 130 bytes, tail 3: 1:0/1 2:0/1 10:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle4 32x32, 130 bytes, tail 3: 1:1/1 2:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle8 32x32, 194 bytes, tail 3: 1:1/1 2:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle4 32x32, 194 bytes, tail 3: 1:1/1 2:1/1 27:1/27
+  whole again: returned=1 rows=32
+lines: rle8 32x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle4 32x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle8 32x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle4 32x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle8 32x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle4 32x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle8 32x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle4 32x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+  whole again: returned=1 rows=40
+lines: rle8 64x20, 82 bytes, tail 0: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle4 64x20, 82 bytes, tail 0: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle8 64x20, 202 bytes, tail 0: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle4 64x20, 202 bytes, tail 0: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle8 64x20, 82 bytes, tail 3: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle4 64x20, 82 bytes, tail 3: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle8 64x20, 202 bytes, tail 3: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle4 64x20, 202 bytes, tail 3: 1:1/1 2:1/1 18:1/18
+  whole again: returned=1 rows=20
+lines: rle8 64x36, 146 bytes, tail 0: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle4 64x36, 146 bytes, tail 0: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle8 64x36, 362 bytes, tail 0: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle4 64x36, 362 bytes, tail 0: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle8 64x36, 146 bytes, tail 3: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle4 64x36, 146 bytes, tail 3: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle8 64x36, 362 bytes, tail 3: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle4 64x36, 362 bytes, tail 3: 1:1/1 2:1/1 34:1/34
+  whole again: returned=1 rows=36
+lines: rle8 64x40, 162 bytes, tail 0: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle4 64x40, 162 bytes, tail 0: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle8 64x40, 402 bytes, tail 0: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle4 64x40, 402 bytes, tail 0: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle8 64x40, 162 bytes, tail 3: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle4 64x40, 162 bytes, tail 3: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle8 64x40, 402 bytes, tail 3: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle4 64x40, 402 bytes, tail 3: 1:1/1 2:1/1 38:1/38
+  whole again: returned=1 rows=40
+lines: rle8 64x80, 322 bytes, tail 0: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle4 64x80, 322 bytes, tail 0: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle8 64x80, 802 bytes, tail 0: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle4 64x80, 802 bytes, tail 0: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle8 64x80, 322 bytes, tail 3: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle4 64x80, 322 bytes, tail 3: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle8 64x80, 802 bytes, tail 3: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle4 64x80, 802 bytes, tail 3: 1:1/1 2:1/1 78:1/78
+  whole again: returned=1 rows=80
+lines: rle8 128x40, 162 bytes, tail 0: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle4 128x40, 162 bytes, tail 0: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle8 128x40, 722 bytes, tail 0: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle4 128x40, 722 bytes, tail 0: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle8 128x40, 162 bytes, tail 3: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle4 128x40, 162 bytes, tail 3: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle8 128x40, 722 bytes, tail 3: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle4 128x40, 722 bytes, tail 3: 1:1/1 2:1/1 39:1/39
+  whole again: returned=1 rows=40
+lines: rle8 192x96, 386 bytes, tail 0: 1:1/1 2:1/1 75:0/1 95:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle4 192x96, 386 bytes, tail 0: 1:0/1 2:0/1 9:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle8 192x96, 2498 bytes, tail 0: 1:1/1 2:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle4 192x96, 2498 bytes, tail 0: 1:1/1 2:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle8 192x96, 386 bytes, tail 3: 1:1/1 2:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle4 192x96, 386 bytes, tail 3: 1:1/1 2:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle8 192x96, 2498 bytes, tail 3: 1:1/1 2:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle4 192x96, 2498 bytes, tail 3: 1:1/1 2:1/1 96:1/96
+  whole again: returned=1 rows=96
+lines: rle8 256x40, 242 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 256x40, 242 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 256x40, 1362 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 256x40, 1362 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 256x40, 242 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 256x40, 242 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 256x40, 1362 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 256x40, 1362 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 320x200, 1202 bytes, tail 0: 1:0/1 2:0/1 7:1/156 153:0/1 158:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle4 320x200, 1202 bytes, tail 0: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle8 320x200, 8402 bytes, tail 0: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle4 320x200, 8402 bytes, tail 0: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle8 320x200, 1202 bytes, tail 3: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle4 320x200, 1202 bytes, tail 3: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle8 320x200, 8402 bytes, tail 3: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle4 320x200, 8402 bytes, tail 3: 1:1/1 2:1/1 200:1/200
+  whole again: returned=1 rows=200
+lines: rle8 416x40, 242 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 416x40, 242 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 416x40, 2162 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 416x40, 2162 bytes, tail 0: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 416x40, 242 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 416x40, 242 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 416x40, 2162 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle4 416x40, 2162 bytes, tail 3: 1:1/1 2:1/1 40:1/40
+  whole again: returned=1 rows=40
+lines: rle8 416x158, 950 bytes, tail 0: 1:0/1 2:0/1 9:1/1 10:0/1 158:1/158
+  whole again: returned=1 rows=158
+lines: rle4 416x158, 950 bytes, tail 0: 1:0/1 2:0/1 158:1/158
+  whole again: returned=1 rows=158
+lines: rle8 416x158, 8534 bytes, tail 0: 1:0/1 2:0/1 20:0/0
+  whole again: returned=0 rows=0
+lines: rle4 416x158, 8534 bytes, tail 0: 1:0/0
+  whole again: returned=0 rows=0
+lines: rle8 416x158, 950 bytes, tail 3: 1:0/0
+  whole again: returned=0 rows=0
+lines: rle4 416x158, 950 bytes, tail 3: 1:0/0
+  whole again: returned=0 rows=0
+lines: rle8 416x158, 8534 bytes, tail 3: 1:0/0
+  whole again: returned=0 rows=0
+lines: rle4 416x158, 8534 bytes, tail 3: 1:0/0
+  whole again: returned=0 rows=0
+done

@@ -62,6 +62,17 @@ const EM_GETSEL: u32 = 0x00B0;
 /// keeps the number of WM_COMMAND messages it got, and the last one's
 /// wParam and lParam.
 const RECORD: u32 = 0x1A00;
+/// How many WM_ACTIVATEAPP messages `Arg::Recorder` got.
+const ACTIVATE_APPS: u32 = RECORD + 0xC;
+const WM_ACTIVATEAPP: u32 = 0x001C;
+/// Where `Arg::Once` counts its calls, finds the name it types
+/// (TYPED_SIZE bytes), and keeps the text of the message box it found,
+/// BOX_SIZE bytes.
+const TICKS: u32 = 0x1A40;
+const TYPED: u32 = 0x1A44;
+const TYPED_SIZE: usize = 0x3C;
+const BOX_TEXT: u32 = 0x1A80;
+const BOX_SIZE: u32 = 0x80;
 const WM_COMMAND: u32 = 0x0111;
 /// The file dialog's file type box, and the message a hook gets first.
 const CMB1: u32 = 0x0470;
@@ -171,6 +182,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "UpdateWindow",
             "WindowFromPoint",
             "ChildWindowFromPointEx",
+            "RedrawWindow",
         ],
     ),
     ("GDI32.DLL", &["PatBlt", "GetPixel"]),
@@ -191,6 +203,32 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetCaretPos",
             "EnableWindow",
             "GetKeyNameTextA",
+        ],
+    ),
+    ("USER32.DLL", &["GetDlgItemTextA"]),
+    ("GDI32.DLL", &["GetObjectA"]),
+    ("COMCTL32.DLL", &["ImageList_Add", "ImageList_Draw"]),
+    (
+        "GDI32.DLL",
+        &["CreateDIBSection", "SetPixel", "DeleteDC", "GetDIBits"],
+    ),
+    (
+        "COMCTL32.DLL",
+        &[
+            "ImageList_GetImageInfo",
+            "ImageList_AddMasked",
+            "ImageList_SetImageCount",
+            "ImageList_Duplicate",
+            "ImageList_SetIconSize",
+        ],
+    ),
+    (
+        "USER32.DLL",
+        &[
+            "SetActiveWindow",
+            "PostQuitMessage",
+            "PeekMessageA",
+            "SetWindowLongA",
         ],
     ),
 ];
@@ -230,6 +268,31 @@ enum Arg {
     /// gives the focus to the file type box (cmb1) of the dialog it is
     /// in, and returns 0 for every message.
     Hook,
+    /// The program's timer procedure that picks the drive shown in the
+    /// old-style file dialog's drive box again (CBN_SELCHANGE), keeps the
+    /// File name box's text at NAME, then presses OK.
+    Drive,
+    /// As `Drive`, with a double click on the folder list's first folder
+    /// (LBN_DBLCLK) in place of the drive, and the colours of the folder
+    /// selected then at HIGHLIGHT.
+    Folder,
+    /// As `Folder`, with the first folder only selected (LBN_SELCHANGE).
+    Select,
+    /// As `Folder`, with OK while the folder list has the focus in
+    /// place of the double click, as Enter there gives it.
+    Enter,
+    /// As `Enter`, with the folder selected as an arrow key selects it,
+    /// with LBN_SELCHANGE.
+    Arrow,
+    /// As `Drive`, with only the focus on the folder list (LBN_SETFOCUS).
+    Look,
+    /// The program's timer procedure that the first time puts the text at
+    /// TYPED in the active window's File name box and presses OK, then
+    /// keeps the text of the active window's item
+    /// 0xFFFF (a message box's) at BOX_TEXT, and presses Cancel in it
+    /// each time after: a file dialog that shows an error ends with
+    /// Cancel once the box is closed.
+    Once,
     /// The program's window procedure that counts the WM_COMMAND messages
     /// it gets and keeps the last one's wParam and lParam at RECORD, and
     /// passes every message on to DefWindowProcA.
@@ -241,6 +304,123 @@ struct Call(&'static str, Vec<Arg>);
 
 fn call(name: &'static str, args: &[Arg]) -> Call {
     Call(name, args.to_vec())
+}
+
+/// Where `Arg::Drive` and the picks after it keep the File name box's text,
+/// and the folder list's selection (LB_GETCURSEL).
+const NAME: u32 = 0x1980;
+const FOLDER_SELECTED: u32 = 0x19C0;
+/// Where `Arg::Folder` keeps three colours of the folder list's selected
+/// item: with the focus elsewhere, in the list, then elsewhere again.
+const HIGHLIGHT: u32 = 0x19C4;
+/// The File name box's id.
+const EDT1: u32 = 0x0480;
+
+/// A timer procedure at `at` that, with `select`, first selects the
+/// folder list's first item (as a double click on it does), with `arrow`
+/// sends the LBN_SELCHANGE of that too, with `focus` puts the focus on
+/// the folder list, then sends the active window the WM_COMMAND of
+/// `control` with `notify`, keeps the File name box's text at NAME, with
+/// `select` the colours of the selection at HIGHLIGHT too, then presses
+/// OK.
+fn timer_pick(
+    l: &Layout,
+    at: u32,
+    control: u32,
+    notify: u32,
+    select: Option<u32>,
+    focus: bool,
+    arrow: bool,
+) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    if let Some(message) = select {
+        for value in [0, 0, message as i32, LST2 as i32] {
+            a.push(value).unwrap();
+        }
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    }
+    if arrow {
+        // WM_COMMAND of LBN_SELCHANGE from the folder list.
+        a.push(0).unwrap();
+        a.push((1 << 16 | LST2) as i32).unwrap();
+        a.push(WM_COMMAND as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendMessageA")).unwrap();
+    }
+    if focus {
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "GetDlgItem")).unwrap();
+        a.push(eax).unwrap();
+        a.call(import(l, "SetFocus")).unwrap();
+    }
+    a.push(control as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItem")).unwrap();
+    a.push(eax).unwrap();
+    a.push((notify << 16 | control) as i32).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendMessageA")).unwrap();
+    // WM_GETTEXT.
+    a.push(l.at(NAME) as i32).unwrap();
+    a.push(0x40).unwrap();
+    a.push(0x000D).unwrap();
+    a.push(EDT1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    // LB_GETCURSEL.
+    for value in [0, 0, 0x0188, LST2 as i32] {
+        a.push(value).unwrap();
+    }
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.mov(dword_ptr(l.at(FOLDER_SELECTED)), eax).unwrap();
+    if select.is_some() {
+        // A pixel of the folder list's first item, which is selected,
+        // painted with the focus elsewhere, in the list, then elsewhere
+        // again (HIGHLIGHT).
+        a.push(esi).unwrap();
+        a.push(edi).unwrap();
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "GetDlgItem")).unwrap();
+        a.mov(esi, eax).unwrap();
+        a.push(esi).unwrap();
+        a.call(import(l, "GetDC")).unwrap();
+        a.mov(edi, eax).unwrap();
+        for (i, focus) in [None, Some(LST2), Some(EDT1)].into_iter().enumerate() {
+            if let Some(control) = focus {
+                a.push(control as i32).unwrap();
+                a.push(ebx).unwrap();
+                a.call(import(l, "GetDlgItem")).unwrap();
+                a.push(eax).unwrap();
+                a.call(import(l, "SetFocus")).unwrap();
+            }
+            a.push(esi).unwrap();
+            a.call(import(l, "UpdateWindow")).unwrap();
+            a.push(8).unwrap();
+            a.push(80).unwrap();
+            a.push(edi).unwrap();
+            a.call(import(l, "GetPixel")).unwrap();
+            a.mov(dword_ptr(l.at(HIGHLIGHT + 4 * i as u32)), eax)
+                .unwrap();
+        }
+        a.pop(edi).unwrap();
+        a.pop(esi).unwrap();
+    }
+    a.push(0).unwrap();
+    a.push(1).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
 }
 
 /// A timer procedure at `at`, which keeps the first items of the file
@@ -300,6 +480,47 @@ fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     a.push(0x111).unwrap();
     a.push(eax).unwrap();
     a.call(import(l, "PostMessageA")).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
+}
+
+/// The timer procedure of `Arg::Once`, at `at`.
+fn timer_once(l: &Layout, at: u32) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut later = a.create_label();
+    let mut cancel = a.create_label();
+    let mut post = a.create_label();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    a.inc(dword_ptr(l.at(TICKS))).unwrap();
+    a.cmp(dword_ptr(l.at(TICKS)), 1).unwrap();
+    a.jne(later).unwrap();
+    a.push(l.at(TYPED) as i32).unwrap();
+    a.push(EDT1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItem")).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(l, "SetWindowTextA")).unwrap();
+    a.mov(eax, 1u32).unwrap();
+    a.jmp(post).unwrap();
+    a.set_label(&mut later).unwrap();
+    a.cmp(dword_ptr(l.at(TICKS)), 2).unwrap();
+    a.jne(cancel).unwrap();
+    a.push(BOX_SIZE as i32).unwrap();
+    a.push(l.at(BOX_TEXT) as i32).unwrap();
+    a.push(0xFFFF).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItemTextA")).unwrap();
+    a.set_label(&mut cancel).unwrap();
+    a.mov(eax, 2u32).unwrap();
+    a.set_label(&mut post).unwrap();
+    a.push(0).unwrap();
+    a.push(eax).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
     a.ret_1(16).unwrap();
     a.assemble(at as u64).unwrap()
 }
@@ -371,8 +592,30 @@ fn program_with(
     a.mov(eax, dword_ptr(esp + 16)).unwrap();
     a.mov(dword_ptr(l.at(RECORD + 8)), eax).unwrap();
     a.set_label(&mut pass).unwrap();
+    let mut other = a.create_label();
+    a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP).unwrap();
+    a.jne(other).unwrap();
+    a.inc(dword_ptr(l.at(ACTIVATE_APPS))).unwrap();
+    a.set_label(&mut other).unwrap();
     a.jmp(import(&l, "DefWindowProcA")).unwrap();
     code.extend(a.assemble(recorder as u64).unwrap());
+    // CBN_SELCHANGE, LBN_DBLCLK, LBN_SELCHANGE, IDOK, IDOK after
+    // LBN_SELCHANGE, and LBN_SETFOCUS; LB_SETCURSEL selects the first
+    // folder, c:\.
+    let drive = ok + code.len() as u32;
+    code.extend(timer_pick(&l, drive, CMB2, 1, None, false, false));
+    let folder = ok + code.len() as u32;
+    code.extend(timer_pick(&l, folder, LST2, 2, Some(0x0186), false, false));
+    let select = ok + code.len() as u32;
+    code.extend(timer_pick(&l, select, LST2, 1, Some(0x0186), false, false));
+    let enter = ok + code.len() as u32;
+    code.extend(timer_pick(&l, enter, 1, 0, Some(0x0186), true, false));
+    let arrow = ok + code.len() as u32;
+    code.extend(timer_pick(&l, arrow, 1, 0, Some(0x0186), true, true));
+    let look = ok + code.len() as u32;
+    code.extend(timer_pick(&l, look, LST2, 4, None, false, false));
+    let once = ok + code.len() as u32;
+    code.extend(timer_once(&l, once));
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -385,6 +628,13 @@ fn program_with(
                 Arg::Hook => a.push(hook as i32).unwrap(),
                 Arg::Recorder => a.push(recorder as i32).unwrap(),
                 Arg::Cancel => a.push(cancel as i32).unwrap(),
+                Arg::Drive => a.push(drive as i32).unwrap(),
+                Arg::Folder => a.push(folder as i32).unwrap(),
+                Arg::Select => a.push(select as i32).unwrap(),
+                Arg::Enter => a.push(enter as i32).unwrap(),
+                Arg::Arrow => a.push(arrow as i32).unwrap(),
+                Arg::Look => a.push(look as i32).unwrap(),
+                Arg::Once => a.push(once as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
@@ -416,12 +666,18 @@ fn drive_c(test: &str) -> PathBuf {
 /// A machine with the built-in Windows on and `program` loaded from the
 /// shell as T.EXE.
 fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_on(test, program, rust_dos::config::WindowsVersion::default())
+}
+
+/// `machine`, with the built-in Windows of `version`.
+fn machine_on(test: &str, program: Vec<u8>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
     let base = drive_c(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -562,6 +818,138 @@ fn child(class: u32, style: u32, w: u32, h: u32, parent: usize, id: u32) -> Call
             I(0),
         ],
     )
+}
+
+/// Windows 98 SE, fixtures/probe-window-instance. Both calls pass a
+/// null instance. A null result on the child leaves a static bitmap
+/// without the module it needs to find its resource.
+#[test]
+fn null_window_instance_selects_the_executable_for_parent_and_child() {
+    use Arg::*;
+    const GWL_HINSTANCE: u32 = -6i32 as u32;
+    let mut d = data();
+    strings(&mut d);
+    let calls = [
+        parent(),
+        child(S_STATIC, 0, 20, 10, 0, 100),
+        call("GetWindowLongA", &[Res(0), I(GWL_HINSTANCE)]),
+        call("GetWindowLongA", &[Res(1), I(GWL_HINSTANCE)]),
+    ];
+    let (cpu, at) = run("null_instance", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[2..], &[BASE, BASE]);
+}
+
+/// Windows 98 SE rejects an invalid menu before creating a top-level
+/// window, even one with a null instance. A child takes the same
+/// argument as an ID (fixtures/probe-window-instance).
+#[test]
+fn win98_rejects_an_invalid_menu_but_accepts_a_child_id() {
+    use Arg::*;
+    let mut d = data();
+    strings(&mut d);
+    let with_menu = |menu| {
+        let mut window = parent();
+        window.1[9] = menu;
+        window
+    };
+    let calls = [
+        parent(),
+        call("GetLastError", &[]),
+        with_menu(I(1)),
+        with_menu(Res(0)),
+        call("GetLastError", &[]),
+        child(S_STATIC, 0, 20, 10, 0, 1),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("invalid_menu", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[0], 0);
+    assert_eq!(&r[2..4], &[0, 0]);
+    assert_eq!(r[1], r[4], "last error");
+    assert_ne!(r[5], 0, "child with ID 1");
+}
+
+/// fixtures/probe-window-instance. Windows 98 SE accepts either
+/// spelling of the Message parent, keeps one real parent for the
+/// children, and leaves the last error alone for a bad handle.
+#[test]
+fn win98_resolves_the_message_parent_and_rejects_bad_handles() {
+    use Arg::*;
+    const WS_POPUP: u32 = 0x8000_0000;
+    let mut d = data();
+    strings(&mut d);
+    let make = |parent_handle, style, menu| {
+        let mut window = parent();
+        window.1[3] = I(style);
+        window.1[8] = I(parent_handle);
+        window.1[9] = I(menu);
+        window
+    };
+    let calls = [
+        call("GetLastError", &[]),
+        make(0xdead_beef, WS_CHILD, 1),
+        make(0xdead_beef, WS_POPUP, 0),
+        make(0xffff_fffd, WS_POPUP, 1),
+        call("GetLastError", &[]),
+        make(0xffff_fffd, WS_CHILD, 1),
+        call("GetParent", &[Res(5)]),
+        make(0xfffd, WS_CHILD, 1),
+        call("GetParent", &[Res(7)]),
+        make(0xffff_fffd, WS_POPUP, 0),
+        call("GetParent", &[Res(9)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("message_parent", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[1..4], &[0, 0, 0]);
+    assert_eq!(r[0], r[4], "last error");
+    assert_ne!(r[6], 0);
+    assert_eq!(r[6], r[8]);
+    assert_ne!(r[9], 0);
+    assert_eq!(r[10], 0);
+}
+
+/// The "foreign" cases of fixtures/probe-window-instance. The class
+/// belongs to GDI32 alone. A null instance must not find it even by
+/// atom, and a failed lookup must leave the last error alone.
+#[test]
+fn win98_rejects_a_local_window_class_from_another_module() {
+    use Arg::*;
+    let mut d = data();
+    const WC: u32 = FREE;
+    put(&mut d, S_STATIC, b"OtherOnly\0");
+    put(&mut d, S_EDIT, b"GDI32.DLL\0");
+    let make = |name, instance| {
+        let mut window = parent();
+        window.1[1] = name;
+        window.1[10] = instance;
+        window
+    };
+    let calls = [
+        call("GetModuleHandleA", &[At(S_EDIT)]),
+        call("InterlockedExchange", &[At(WC + 4), Recorder]),
+        call("InterlockedExchange", &[At(WC + 16), Res(0)]),
+        call("RegisterClassA", &[At(WC)]),
+        call("GetLastError", &[]),
+        make(At(S_STATIC), I(0)),
+        make(Res(3), I(0)),
+        make(At(S_STATIC), I(BASE)),
+        call("GetLastError", &[]),
+        make(At(S_STATIC), Res(0)),
+    ];
+    put32(&mut d, WC + 36, data_address(&calls) + S_STATIC);
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("other_local", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[0], 0, "GDI32 module");
+    assert_ne!(r[3], 0, "class registered");
+    assert_eq!(&r[5..8], &[0, 0, 0]);
+    assert_eq!(r[8], r[4], "last error");
+    assert_ne!(r[9], 0, "explicit GDI32 instance");
 }
 
 fn send(hwnd: usize, msg: u32, wp: Arg, lp: Arg) -> Call {
@@ -775,8 +1163,13 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
                 "GetDlgItem",
                 "SetFocus",
                 "DefWindowProcA",
+                "GetDC",
+                "UpdateWindow",
+                "SetWindowTextA",
+                "GetDlgItemTextA",
             ],
         ),
+        ("GDI32.DLL", &["GetPixel"]),
         ("KERNEL32.DLL", &["GetModuleHandleA"]),
     ];
     let mut d = data();
@@ -875,6 +1268,679 @@ fn image_lists_grow_and_shrink() {
     assert_eq!((peek(&cpu, at + FREE), peek(&cpu, at + FREE + 4)), (16, 16));
     assert_eq!(r[7], 0, "there is no image 5 to remove");
     assert_eq!((r[8], r[9]), (1, 0), "a list is destroyed once");
+}
+
+/// Windows 98 SE's ImageList_Create(ILC_COLOR*) returns NULL for invalid
+/// color flags, initializes ILC_COLOR4 to the 16 VGA colors (7=C0C0C0,
+/// 8=808080), and initializes ILC_COLOR8 to the 256-color halftone palette.
+/// Verified against Windows 98 SE in 86Box
+/// (fixtures/probe-imagelist-color8/results-win98se.txt; #4645).
+#[test]
+fn ilc_color8_image_list_keeps_halftone_colors() {
+    use Arg::*;
+    const ILC_COLOR4: u32 = 0x04;
+    const ILC_COLOR8: u32 = 0x08;
+    const ILD_NORMAL: u32 = 0x00;
+    const DIB_RGB_COLORS: u32 = 0;
+    // RGB(0x66, 0x99, 0x33) is in Windows 98 SE's halftone cube and is not
+    // one of the 20 static system colors.
+    const HALFTONE_SAMPLE: u32 = 0x0033_9966;
+    // Nearby off-cube color that quantizes to HALFTONE_SAMPLE.
+    const OFF_CUBE_SAMPLE: u32 = 0x0034_9A67;
+    const BMI24: u32 = FREE;
+    const BMI_OUT4: u32 = FREE + 0x40;
+    const BMI_OUT8: u32 = FREE + 0x100;
+    const II_BUF: u32 = FREE + 0x540;
+    const DS_BUF: u32 = FREE + 0x560;
+    let mut d = data();
+    let mut bmi = [0u8; 40];
+    bmi[0..4].copy_from_slice(&40u32.to_le_bytes());
+    bmi[4..8].copy_from_slice(&2i32.to_le_bytes());
+    bmi[8..12].copy_from_slice(&2i32.to_le_bytes());
+    bmi[12..14].copy_from_slice(&1u16.to_le_bytes());
+    bmi[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &bmi);
+
+    // Output headers for GetDIBits (hbmImage has width 16, height 2).
+    let mut h4 = [0u8; 40];
+    h4[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h4[4..8].copy_from_slice(&16i32.to_le_bytes());
+    h4[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h4[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h4[14..16].copy_from_slice(&4u16.to_le_bytes());
+    put(&mut d, BMI_OUT4, &h4);
+
+    let mut h8 = h4;
+    h8[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT8, &h8);
+
+    let calls = [
+        // 0..5: Invalid flags & 0xFE return NULL on Windows 98 SE.
+        call("ImageList_Create", &[I(2), I(2), I(0x02), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x06), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x0A), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x0E), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x12), I(1), I(4)]),
+        call("ImageList_Create", &[I(2), I(2), I(0x16), I(1), I(4)]),
+        // 6..15: 24-bit src/dst DIB sections.
+        call("CreateCompatibleDC", &[I(0)]),
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(6), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(7), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("SelectObject", &[Res(6), Res(8)]),
+        call("SelectObject", &[Res(7), Res(9)]),
+        call("SetPixel", &[Res(6), I(0), I(0), I(HALFTONE_SAMPLE)]),
+        call("SetPixel", &[Res(6), I(1), I(0), I(OFF_CUBE_SAMPLE)]),
+        // Unselect source bitmap so ImageList_Add can select it into a DC.
+        call("SelectObject", &[Res(6), Res(10)]),
+        // 15..19: ILC_COLOR4 initial 16-entry VGA color table.
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(15), Res(8), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(15), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(6),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(15)]),
+        // 20..28: ILC_COLOR8 initial 256-entry halftone color table and round-trip.
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(20), Res(8), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(20), I(0), At(II_BUF)]),
+        call("GetObjectA", &[Mem(II_BUF), I(84), At(DS_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(6),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call(
+            "ImageList_Draw",
+            &[Res(20), I(0), Res(7), I(0), I(0), I(ILD_NORMAL)],
+        ),
+        call("GetPixel", &[Res(7), I(0), I(0)]),
+        call("GetPixel", &[Res(7), I(1), I(0)]),
+        call("ImageList_Destroy", &[Res(20)]),
+        // 29..33: Cleanup.
+        call("SelectObject", &[Res(7), Res(11)]),
+        call("DeleteObject", &[Res(8)]),
+        call("DeleteObject", &[Res(9)]),
+        call("DeleteDC", &[Res(6)]),
+        call("DeleteDC", &[Res(7)]),
+    ];
+    let (cpu, at) = run("imagelist_color8_halftone", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    for (idx, flag) in [0x02u32, 0x06, 0x0A, 0x0E, 0x12, 0x16]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(r[idx], 0, "ImageList_Create(0x{flag:02X}) must return NULL");
+    }
+    assert_eq!(r[14], r[8], "SelectObject did not release source bitmap");
+    // ILC_COLOR4: indices 7 = C0C0C0, 8 = 808080 (RGBQUADs).
+    assert_ne!(r[18], 0, "GetDIBits on ILC_COLOR4 hbmImage failed");
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 7 * 4), 0x00C0_C0C0);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 8 * 4), 0x0080_8080);
+
+    // ILC_COLOR8: 8bpp DIB section with exact Windows 98 SE halftone palette.
+    assert_eq!(r[23], 84, "GetObjectA did not return a DIBSECTION");
+    let bm_bits_pixel = (peek(&cpu, at + DS_BUF + 16) >> 16) as u16;
+    let bi_bit_count = (peek(&cpu, at + DS_BUF + 36) >> 16) as u16;
+    assert_eq!(bm_bits_pixel, 8, "ILC_COLOR8 bmBitsPixel must be 8");
+    assert_eq!(bi_bit_count, 8, "ILC_COLOR8 biBitCount must be 8");
+    assert_ne!(r[24], 0, "GetDIBits on ILC_COLOR8 hbmImage failed");
+    for (i, &c) in rust_dos::win32::gdi32::palette::HALFTONE.iter().enumerate() {
+        let quad = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
+        assert_eq!(
+            peek(&cpu, at + BMI_OUT8 + 40 + (i as u32) * 4),
+            quad,
+            "ILC_COLOR8 halftone entry {i} mismatch"
+        );
+    }
+    assert_eq!(
+        r[26], HALFTONE_SAMPLE,
+        "ILC_COLOR8 image list did not preserve halftone color {HALFTONE_SAMPLE:#08X}, got {:#08X}",
+        r[26]
+    );
+    assert_eq!(
+        r[27], HALFTONE_SAMPLE,
+        "non-halftone color {OFF_CUBE_SAMPLE:#08X} should quantize to {HALFTONE_SAMPLE:#08X}, got {:#08X}",
+        r[27]
+    );
+}
+
+/// On Windows 98 SE, adding an 8-bit DIB section as the first image of an
+/// empty ILC_COLOR8 list (ImageList_Add or ImageList_AddMasked) adopts its
+/// 256-entry color table; later adds keep it, and it survives expand,
+/// Remove, SetImageCount, Duplicate, and Remove(-1)
+/// (fixtures/probe-imagelist-color8/results-win98se.txt).
+#[test]
+fn ilc_color8_adopts_and_preserves_custom_dib_palette() {
+    use Arg::*;
+    const ILC_MASK: u32 = 0x01;
+    const ILC_COLOR8: u32 = 0x08;
+    const ILD_NORMAL: u32 = 0x00;
+    const DIB_RGB_COLORS: u32 = 0;
+    const BMI8_A: u32 = FREE;
+    const BMI8_B: u32 = FREE + 0x440;
+    const BMI24: u32 = FREE + 0x880;
+    const II_BUF: u32 = FREE + 0x8C0;
+    const BMI_OUT: u32 = FREE + 0x900;
+
+    let mut d = data();
+    let make_bmi8 = |seed: u32| {
+        let mut buf = [0u8; 40 + 1024];
+        buf[0..4].copy_from_slice(&40u32.to_le_bytes());
+        buf[4..8].copy_from_slice(&2i32.to_le_bytes());
+        buf[8..12].copy_from_slice(&2i32.to_le_bytes());
+        buf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        buf[14..16].copy_from_slice(&8u16.to_le_bytes());
+        for i in 0..256usize {
+            let r = (i as u32 * 7 + seed * 31 + 13) & 0xFF;
+            let g = (i as u32 * 11 + seed * 17 + 41) & 0xFF;
+            let b = (i as u32 * 13 + seed * 53 + 73) & 0xFF;
+            let q = (r << 16) | (g << 8) | b;
+            buf[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+        }
+        if seed == 1 {
+            buf[40..44].copy_from_slice(&0x0001_0203u32.to_le_bytes());
+            buf[40 + 17 * 4..44 + 17 * 4].copy_from_slice(&0x00AB_CDEFu32.to_le_bytes());
+        } else {
+            buf[40..44].copy_from_slice(&0x00F1_E2D3u32.to_le_bytes());
+            buf[40 + 17 * 4..44 + 17 * 4].copy_from_slice(&0x0055_2288u32.to_le_bytes());
+        }
+        buf
+    };
+    put(&mut d, BMI8_A, &make_bmi8(1));
+    put(&mut d, BMI8_B, &make_bmi8(2));
+
+    let mut h24 = [0u8; 40];
+    h24[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h24[4..8].copy_from_slice(&2i32.to_le_bytes());
+    h24[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h24[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h24[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &h24);
+
+    let mut hout = [0u8; 40];
+    hout[0..4].copy_from_slice(&40u32.to_le_bytes());
+    hout[4..8].copy_from_slice(&16i32.to_le_bytes());
+    hout[8..12].copy_from_slice(&2i32.to_le_bytes());
+    hout[12..14].copy_from_slice(&1u16.to_le_bytes());
+    hout[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT, &hout);
+
+    // Unique non-halftone RGB(0xAB, 0xCD, 0xEF) -> COLORREF 0x00EFCDAB.
+    const CUSTOM_COLOR: u32 = 0x00EF_CDAB;
+    let calls = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_B), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(1), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("SelectObject", &[Res(0), Res(2)]),
+        call("SetPixel", &[Res(0), I(0), I(0), I(CUSTOM_COLOR)]),
+        call("SelectObject", &[Res(0), Res(5)]),
+        call("SelectObject", &[Res(1), Res(4)]),
+        // 9..13: Create list (initial=1, grow=4), Add(src8_a) adopts palette, draw back exact color.
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(9), Res(2), I(0)]),
+        call(
+            "ImageList_Draw",
+            &[Res(9), I(0), Res(1), I(0), I(0), I(ILD_NORMAL)],
+        ),
+        call("GetPixel", &[Res(1), I(0), I(0)]),
+        // Unselect Res(4) so ImageList_Add(Res(9), Res(4), 0) can select it.
+        call("SelectObject", &[Res(1), Res(8)]),
+        // 14..20: Add(src8_b) keeps palette; expand, Remove(1), SetImageCount(12), Duplicate, Remove(-1), Add24.
+        call("ImageList_Add", &[Res(9), Res(3), I(0)]),
+        call("ImageList_Add", &[Res(9), Res(3), I(0)]),
+        call("ImageList_Remove", &[Res(9), I(1)]),
+        call("ImageList_SetImageCount", &[Res(9), I(12)]),
+        call("ImageList_Duplicate", &[Res(9)]),
+        call("ImageList_Remove", &[Res(9), I(u32::MAX)]),
+        call("ImageList_Add", &[Res(9), Res(4), I(0)]),
+        // 21..22: Color table of main list after expand/Remove/SetImageCount/Remove(-1)/Add24.
+        call("ImageList_GetImageInfo", &[Res(9), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        // 23..28: Cleanup.
+        call("ImageList_Destroy", &[Res(9)]),
+        call("ImageList_Destroy", &[Res(18)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteObject", &[Res(3)]),
+        call("DeleteObject", &[Res(4)]),
+        call("DeleteDC", &[Res(0)]),
+        call("DeleteDC", &[Res(1)]),
+    ];
+    let (cpu, at) = run("imagelist_color8_custom_palette", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(
+        r[12], CUSTOM_COLOR,
+        "adopted color table lost exact non-halftone RGB"
+    );
+    assert_ne!(r[22], 0, "GetDIBits after Remove(-1) + Add24 failed");
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT + 40),
+        0x0001_0203,
+        "entry 0 was not preserved across expand/Remove/SetImageCount/Remove(-1)"
+    );
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT + 40 + 17 * 4),
+        0x00AB_CDEF,
+        "entry 17 was not preserved across expand/Remove/SetImageCount/Remove(-1)"
+    );
+
+    // Check Duplicate and AddMasked separately so each keeps its own GetDIBits buffer.
+    let calls2 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(2), Res(1), I(0)]),
+        call("ImageList_Duplicate", &[Res(2)]),
+        call("ImageList_GetImageInfo", &[Res(4), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("ImageList_Destroy", &[Res(4)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu2, at2) = run("imagelist_color8_duplicate_palette", &d, &calls2);
+    let r2 = results(&cpu2, at2, calls2.len());
+    assert_ne!(r2[6], 0, "GetDIBits on duplicated list failed");
+    assert_eq!(
+        peek(&cpu2, at2 + BMI_OUT + 40 + 17 * 4),
+        0x00AB_CDEF,
+        "ImageList_Duplicate did not preserve custom color table"
+    );
+
+    let calls3 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "ImageList_Create",
+            &[I(2), I(2), I(ILC_COLOR8 | ILC_MASK), I(1), I(4)],
+        ),
+        call("ImageList_AddMasked", &[Res(2), Res(1), I(0x0003_0201)]),
+        call("ImageList_GetImageInfo", &[Res(2), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu3, at3) = run("imagelist_color8_addmasked_palette", &d, &calls3);
+    let r3 = results(&cpu3, at3, calls3.len());
+    assert_ne!(r3[5], 0, "GetDIBits on AddMasked list failed");
+    assert_eq!(
+        peek(&cpu3, at3 + BMI_OUT + 40 + 17 * 4),
+        0x00AB_CDEF,
+        "ImageList_AddMasked did not adopt source 8-bit DIB color table"
+    );
+}
+
+/// On Windows 98 SE, an adopted color table is kept across Remove(0),
+/// SetImageCount(0), and SetIconSize, while a list that has not adopted one
+/// (e.g. Add of a 24-bit DIB) still adopts when emptied; partial color tables
+/// (biClrUsed < 256, 4-bit DIBs) overwrite only the leading entries and
+/// ILC_COLOR4 adopts and preserves 16-entry tables across expand
+/// (fixtures/probe-imagelist-color8/results-win98se.txt, Tests H/I/J).
+#[test]
+fn ilc_color_partial_and_oneshot_palette_adoption() {
+    use Arg::*;
+    const ILC_COLOR4: u32 = 0x04;
+    const ILC_COLOR8: u32 = 0x08;
+    const DIB_RGB_COLORS: u32 = 0;
+    const BMI8_A: u32 = FREE;
+    const BMI8_B: u32 = FREE + 0x440;
+    const BMI8_16: u32 = FREE + 0x880;
+    const BMI4_A: u32 = FREE + 0x900;
+    const BMI24: u32 = FREE + 0x980;
+    const II_BUF: u32 = FREE + 0x9C0;
+    const BMI_OUT8: u32 = FREE + 0xA00;
+    const BMI_OUT4: u32 = FREE + 0xE40;
+
+    let mut d = data();
+    let make_bmi8 = |seed: u32, clr_used: u32| {
+        let mut buf = [0u8; 40 + 1024];
+        buf[0..4].copy_from_slice(&40u32.to_le_bytes());
+        buf[4..8].copy_from_slice(&2i32.to_le_bytes());
+        buf[8..12].copy_from_slice(&2i32.to_le_bytes());
+        buf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        buf[14..16].copy_from_slice(&8u16.to_le_bytes());
+        buf[32..36].copy_from_slice(&clr_used.to_le_bytes());
+        let n = if clr_used == 0 { 256 } else { clr_used as usize };
+        for i in 0..n {
+            let q = (((i as u32 * 7 + seed * 31 + 13) & 0xFF) << 16)
+                | (((i as u32 * 11 + seed * 17 + 41) & 0xFF) << 8)
+                | ((i as u32 * 13 + seed * 53 + 73) & 0xFF);
+            buf[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+        }
+        buf[40..44].copy_from_slice(
+            &(if seed == 1 {
+                0x0001_0203u32
+            } else {
+                0x00F1_E2D3u32
+            })
+            .to_le_bytes(),
+        );
+        buf
+    };
+    put(&mut d, BMI8_A, &make_bmi8(1, 0));
+    put(&mut d, BMI8_B, &make_bmi8(2, 0));
+    put(&mut d, BMI8_16, &make_bmi8(1, 16)[..40 + 64]);
+
+    let mut b4 = [0u8; 40 + 64];
+    b4[0..4].copy_from_slice(&40u32.to_le_bytes());
+    b4[4..8].copy_from_slice(&2i32.to_le_bytes());
+    b4[8..12].copy_from_slice(&2i32.to_le_bytes());
+    b4[12..14].copy_from_slice(&1u16.to_le_bytes());
+    b4[14..16].copy_from_slice(&4u16.to_le_bytes());
+    b4[40..44].copy_from_slice(&0x000A_1B2Cu32.to_le_bytes());
+    b4[44..48].copy_from_slice(&0x00DE_ADBEu32.to_le_bytes());
+    put(&mut d, BMI4_A, &b4);
+
+    let mut h24 = [0u8; 40];
+    h24[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h24[4..8].copy_from_slice(&2i32.to_le_bytes());
+    h24[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h24[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h24[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &h24);
+
+    let mut hout = [0u8; 40];
+    hout[0..4].copy_from_slice(&40u32.to_le_bytes());
+    hout[4..8].copy_from_slice(&16i32.to_le_bytes());
+    hout[8..12].copy_from_slice(&2i32.to_le_bytes());
+    hout[12..14].copy_from_slice(&1u16.to_le_bytes());
+    hout[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT8, &hout);
+    hout[14..16].copy_from_slice(&4u16.to_le_bytes());
+    put(&mut d, BMI_OUT4, &hout);
+
+    // Test I2 + H2: Add(src8_a) -> Remove(0) -> SetIconSize -> Add(src8_b) keeps src8_a.
+    let c1 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_B), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_SetIconSize", &[Res(3), I(2), I(2)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc8_oneshot_keep", &d, &c1);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+
+    // Test I4: Add(src24) -> Remove(0) -> Add(src8_a) adopts src8_a.
+    let c2 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc8_adopt_after_24_rm0", &d, &c2);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+
+    // Test J1 + J4: biClrUsed=16 leaves entry 16 as halftone; ILC_COLOR4 adopts and survives expand.
+    let c3 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_16), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(8), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(8)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc_partial_and_4bpp", &d, &c3);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+    let h16 = rust_dos::win32::gdi32::palette::HALFTONE[16];
+    let q16 = (h16 & 0xFF) << 16 | (h16 & 0xFF00) | (h16 >> 16) & 0xFF;
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT8 + 40 + 16 * 4),
+        q16,
+        "biClrUsed=16 must leave halftone entry 16 unchanged"
+    );
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x000A_1B2C);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x00DE_ADBE);
+
+    // Test L1: ILC_COLOR4 + 8-bit DIB copies the leading 16 entries.
+    let c4 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(2), Res(1), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(2), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc4_adopts_dib8_leading_16", &d, &c4);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x0001_0203);
+
+    // Test M1: adding a default-palette 4-bit DIB sets the one-shot flag,
+    // so emptying the list and adding a custom 4-bit DIB keeps the default.
+    const BMI4_DEF: u32 = FREE + 0xE90;
+    let mut bd = [0u8; 40 + 64];
+    bd[0..4].copy_from_slice(&40u32.to_le_bytes());
+    bd[4..8].copy_from_slice(&2i32.to_le_bytes());
+    bd[8..12].copy_from_slice(&2i32.to_le_bytes());
+    bd[12..14].copy_from_slice(&1u16.to_le_bytes());
+    bd[14..16].copy_from_slice(&4u16.to_le_bytes());
+    let s = rust_dos::win32::gdi32::static_colors();
+    for i in 0..16 {
+        let c = s[if i < 8 { i } else { i + 4 }];
+        let q = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
+        bd[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+    }
+    put(&mut d, BMI4_DEF, &bd);
+    let c5 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_DEF), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc4_def_then_custom_oneshot", &d, &c5);
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT4 + 40),
+        0x0000_0000,
+        "default-palette DIB must still consume the one-shot adoption flag"
+    );
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x0080_0000);
 }
 
 #[test]
@@ -1387,6 +2453,604 @@ fn the_old_style_open_dialog_gives_the_file_chosen() {
     assert_eq!(ok, 1);
     assert_eq!(path.to_ascii_uppercase(), r"C:\T.EXE");
 }
+const OFN_OVERWRITEPROMPT: u32 = 0x0002;
+const OFN_EXTENSIONDIFFERENT: u32 = 0x0400;
+const OFN_PATHMUSTEXIST: u32 = 0x0800;
+const OFN_FILEMUSTEXIST: u32 = 0x1000;
+
+/// A file dialog of fixtures/probe-file-dialog-defext's cases: Save or
+/// Open, its flags besides OFN_HIDEREADONLY and OFN_NOCHANGEDIR,
+/// lpstrDefExt (None for NULL) and nFilterIndex, of the filters "*.wld",
+/// "*.txt" and "*.*".
+struct Dialog {
+    save: bool,
+    flags: u32,
+    def_ext: Option<&'static str>,
+    filter: u32,
+}
+
+/// What a dialog gave: what it returned, lpstrFile up to its two 0
+/// bytes with each 0 between as '|', nFileOffset, nFileExtension,
+/// OFN_EXTENSIONDIFFERENT, and the first line of the message box it
+/// showed, if it showed one.
+#[derive(Debug, PartialEq)]
+struct Typed {
+    ok: u32,
+    file: String,
+    offset: u32,
+    ext: u32,
+    ext_different: bool,
+    message: String,
+}
+
+fn typed(ok: u32, file: &str, offset: u32, ext: u32, ext_different: bool) -> Typed {
+    let message = String::new();
+    let file = file.to_string();
+    Typed {
+        ok,
+        file,
+        offset,
+        ext,
+        ext_different,
+        message,
+    }
+}
+
+/// The dialog ended with Cancel after a message box whose first line is
+/// `line`; lpstrFile then holds `file`, nFileOffset `offset`.
+fn refused(line: &str, file: &str, offset: u32) -> Typed {
+    Typed {
+        message: line.to_string(),
+        ..typed(0, file, offset, 0, false)
+    }
+}
+
+/// Run `dialog` in C:\D, which holds savegame.wld, other.wld, both,
+/// both.wld, bare and notes.txt, with `name` typed in the File name box
+/// and OK pressed, then Cancel while a message box or the dialog is
+/// still there (`Arg::Once`), as the probe does.
+fn type_name(
+    test: &str,
+    dialog: &Dialog,
+    name: &str,
+    version: rust_dos::config::WindowsVersion,
+) -> Typed {
+    use Arg::*;
+    let ofn = FREE;
+    let file = FREE + 0x100;
+    let filter = FREE + 0x220;
+    let def_ext = FREE + 0x280;
+    let dir = FREE + 0x290;
+    let mut d = data();
+    put32(&mut d, ofn, 76);
+    assert!(name.len() < TYPED_SIZE);
+    put(&mut d, TYPED, name.as_bytes());
+    put32(&mut d, ofn + 24, dialog.filter);
+    put32(&mut d, ofn + 32, 260);
+    put32(&mut d, ofn + 52, dialog.flags | 0x0C);
+    put(&mut d, filter, b"Worlds\0*.wld\0Text\0*.txt\0All\0*.*\0\0");
+    put(&mut d, dir, b"C:\\D\0");
+    if let Some(ext) = dialog.def_ext {
+        put(&mut d, def_ext, ext.as_bytes());
+    }
+    let api = if dialog.save {
+        "GetSaveFileNameA"
+    } else {
+        "GetOpenFileNameA"
+    };
+    let calls = [
+        // lpfnHook, which only the code knows.
+        call("InterlockedExchange", &[At(ofn + 68), Hook]),
+        call("SetTimer", &[I(0), I(0), I(100), Once]),
+        call(api, &[At(ofn)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    // The pointers: the data is where it is in every program.
+    let (_, at) = program(&d, &calls);
+    put32(&mut d, ofn + 12, at + filter);
+    put32(&mut d, ofn + 28, at + file);
+    put32(&mut d, ofn + 44, at + dir);
+    if dialog.def_ext.is_some() {
+        put32(&mut d, ofn + 60, at + def_ext);
+    }
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine_on(test, exe, version);
+    let folder = drive_c(test).join("D");
+    fs::create_dir_all(&folder).unwrap();
+    for f in [
+        "savegame.wld",
+        "other.wld",
+        "both",
+        "both.wld",
+        "bare",
+        "notes.txt",
+    ] {
+        fs::write(folder.join(f), b"x").unwrap();
+    }
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[3], 0, "{test}: CommDlgExtendedError");
+    let mut bytes = Vec::new();
+    for i in 0..260 {
+        let b = cpu.bus.read_8(physical(&cpu, at + file + i));
+        let next = cpu.bus.read_8(physical(&cpu, at + file + i + 1));
+        if b == 0 && (i == 0 || next == 0) {
+            break;
+        }
+        bytes.push(if b == 0 { b'|' } else { b });
+    }
+    let words = peek(&cpu, at + ofn + 56);
+    let message = peek_str(&cpu, at + BOX_TEXT);
+    Typed {
+        ok: r[2],
+        file: String::from_utf8_lossy(&bytes).into_owned(),
+        offset: words & 0xFFFF,
+        ext: words >> 16,
+        ext_different: peek(&cpu, at + ofn + 52) & OFN_EXTENSIONDIFFERENT != 0,
+        message: message.lines().next().unwrap_or("").to_string(),
+    }
+}
+
+/// Run each case: a name, the dialog, what was typed and what Windows
+/// 98 SE gave (fixtures/probe-file-dialog-defext's results).
+fn check_typed(cases: &[(&str, Dialog, &str, Typed)]) {
+    check_typed_on(cases, &[rust_dos::config::WindowsVersion::Win98Se]);
+}
+
+/// The same on each of `versions`, which gave the same, each with the
+/// extensions its registry has.
+fn check_typed_on(
+    cases: &[(&str, Dialog, &str, Typed)],
+    versions: &[rust_dos::config::WindowsVersion],
+) {
+    for (test, dialog, name, want) in cases {
+        for &version in versions {
+            let test = format!("{test}_{}", version.name());
+            assert_eq!(&type_name(&test, dialog, name, version), want, "{test}");
+        }
+    }
+}
+
+fn explorer(save: bool, flags: u32, def_ext: Option<&'static str>, filter: u32) -> Dialog {
+    let flags = flags | OFN_EXPLORER;
+    Dialog {
+        save,
+        flags,
+        def_ext,
+        filter,
+    }
+}
+
+fn old(save: bool, flags: u32, def_ext: Option<&'static str>, filter: u32) -> Dialog {
+    let flags = flags | OFN_ENABLEHOOK;
+    Dialog {
+        save,
+        flags,
+        def_ext,
+        filter,
+    }
+}
+
+const MUST: u32 = OFN_FILEMUSTEXIST;
+const WLD: Option<&str> = Some("wld");
+const EMPTY: Option<&str> = Some("");
+
+/// Yoda Stories' Load World (#3951): its Open dialog asks for "wld"
+/// with OFN_FILEMUSTEXIST, and `savegame` typed opens savegame.wld. The
+/// Explorer-style Open dialog adds the extension before it checks that
+/// the file is there, takes the file type's over lpstrDefExt, and keeps
+/// a name without one when only that is there.
+#[test]
+fn the_explorer_style_open_dialog_adds_the_extension_before_its_check() {
+    // Yoda Stories' flags, with its hook.
+    let yoda = OFN_ENABLEHOOK | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | MUST;
+    let found = |name: &str, ext| typed(1, &format!(r"C:\D\{name}"), 5, ext, false);
+    check_typed(&[
+        (
+            "defext_yoda",
+            explorer(false, yoda, WLD, 1),
+            "savegame",
+            found("savegame.wld", 14),
+        ),
+        (
+            "defext_both",
+            explorer(false, MUST, WLD, 1),
+            "both",
+            found("both.wld", 10),
+        ),
+        (
+            "defext_bare",
+            explorer(false, MUST, WLD, 1),
+            "bare",
+            found("bare", 0),
+        ),
+        (
+            "defext_missing",
+            explorer(false, MUST, WLD, 1),
+            "missing",
+            refused("missing.wld", "", 0),
+        ),
+        (
+            "defext_new",
+            explorer(false, 0, WLD, 1),
+            "missing",
+            found("missing.wld", 13),
+        ),
+        (
+            "defext_type",
+            explorer(false, MUST, WLD, 2),
+            "notes",
+            typed(1, r"C:\D\notes.txt", 5, 11, true),
+        ),
+        (
+            "defext_type_missing",
+            explorer(false, MUST, WLD, 2),
+            "savegame",
+            refused("savegame.txt", "", 0),
+        ),
+        (
+            "defext_all",
+            explorer(false, 0, WLD, 3),
+            "missing",
+            found("missing.wld", 13),
+        ),
+    ]);
+}
+
+/// With lpstrDefExt NULL the Explorer-style dialogs add no extension; an
+/// empty one takes the file type's.
+#[test]
+fn the_explorer_style_dialogs_add_none_for_a_null_default_extension() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "defext_null_must",
+            explorer(false, MUST, None, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "defext_null",
+            explorer(false, 0, None, 1),
+            "savegame",
+            file("savegame", 0, false),
+        ),
+        (
+            "defext_null_save",
+            explorer(true, 0, None, 1),
+            "newsave",
+            file("newsave", 0, false),
+        ),
+        (
+            "defext_empty",
+            explorer(false, MUST, EMPTY, 1),
+            "savegame",
+            file("savegame.wld", 14, true),
+        ),
+        (
+            "defext_empty_all",
+            explorer(false, 0, EMPTY, 3),
+            "missing",
+            file("missing", 0, false),
+        ),
+        (
+            "defext_empty_save",
+            explorer(true, 0, EMPTY, 1),
+            "newsave",
+            file("newsave.wld", 13, true),
+        ),
+    ]);
+}
+
+/// The Explorer-style Save dialog adds the extension whether or not the
+/// file is there.
+#[test]
+fn the_explorer_style_save_dialog_adds_the_extension() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "defext_save",
+            explorer(true, 0, WLD, 1),
+            "newsave",
+            file("newsave.wld", 13, false),
+        ),
+        (
+            "defext_save_bare",
+            explorer(true, 0, WLD, 1),
+            "bare",
+            file("bare.wld", 10, false),
+        ),
+        (
+            "defext_save_type",
+            explorer(true, 0, WLD, 2),
+            "newsave",
+            file("newsave.txt", 13, true),
+        ),
+    ]);
+}
+
+/// Each of several names takes the extension, and the message names a
+/// missing one as typed. The folder and nFileOffset are written first.
+#[test]
+fn the_explorer_style_dialog_adds_the_extension_to_several_names() {
+    let multi = OFN_ALLOWMULTISELECT;
+    let list = |files: &str| typed(1, &format!(r"C:\D|{files}"), 5, 0, false);
+    check_typed(&[
+        (
+            "defext_multi",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""savegame" "other""#,
+            list("savegame.wld|other.wld"),
+        ),
+        (
+            "defext_multi_bare",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""both" "bare""#,
+            list("both.wld|bare"),
+        ),
+        (
+            "defext_multi_new",
+            explorer(false, multi, WLD, 1),
+            r#""savegame" "missing""#,
+            list("savegame.wld|missing.wld"),
+        ),
+        (
+            "defext_multi_type",
+            explorer(false, multi, WLD, 2),
+            r#""notes" "x""#,
+            list("notes.txt|x.txt"),
+        ),
+        (
+            "defext_multi_null",
+            explorer(false, multi | MUST, None, 1),
+            r#""savegame" "other""#,
+            refused("savegame", r"C:\D", 5),
+        ),
+        (
+            "defext_multi_missing",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""missing" "other""#,
+            refused("missing", r"C:\D", 5),
+        ),
+    ]);
+}
+
+/// A typed extension stays where it is lpstrDefExt or the registry has
+/// a type for it, on Windows 95 OSR2.5 and Windows 98 SE alike, each
+/// with its own registered extensions (fixtures/probe-file-dialog-defext,
+/// cases N5, N61, N65, N70 and N74 to N77, the same on both).
+#[test]
+fn the_explorer_dialogs_keep_a_registered_extension_on_95_and_98_se() {
+    use rust_dos::config::WindowsVersion::{Win95, Win98Se};
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed_on(
+        &[
+            (
+                "registered_unregistered",
+                explorer(false, 0, WLD, 1),
+                "new.game",
+                file("new.game.wld", 14, false),
+            ),
+            (
+                "registered_txt",
+                explorer(false, 0, WLD, 1),
+                "new.txt",
+                file("new.txt", 9, true),
+            ),
+            (
+                "registered_typed_default",
+                explorer(false, 0, WLD, 2),
+                "new.wld",
+                file("new.wld", 9, false),
+            ),
+            (
+                "registered_old_unregistered",
+                old(false, 0, WLD, 1),
+                "new.game",
+                file("new.game", 9, true),
+            ),
+            (
+                "registered_bmp",
+                explorer(false, 0, Some("txt"), 3),
+                "picture.bmp",
+                file("picture.bmp", 13, true),
+            ),
+            (
+                "registered_ini",
+                explorer(false, 0, Some("txt"), 3),
+                "config.ini",
+                file("config.ini", 12, true),
+            ),
+            (
+                "registered_wav_save",
+                explorer(true, 0, Some("txt"), 3),
+                "sound.wav",
+                file("sound.wav", 11, true),
+            ),
+        ],
+        &[Win95, Win98Se],
+    );
+}
+
+/// A typed extension, quotes and OFN_NOVALIDATE, as Windows 98 SE
+/// treats them (fixtures/probe-file-dialog-defext, cases N).
+#[test]
+fn the_file_dialogs_follow_a_typed_extension_quotes_and_no_validation() {
+    const NOVALIDATE: u32 = 0x0100;
+    let multi = OFN_ALLOWMULTISELECT;
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        // An extension without a type in the registry takes lpstrDefExt.
+        (
+            "defext_unregistered",
+            explorer(false, 0, WLD, 1),
+            "new.game",
+            file("new.game.wld", 14, false),
+        ),
+        (
+            "defext_registered",
+            explorer(false, 0, WLD, 1),
+            "new.txt",
+            file("new.txt", 9, true),
+        ),
+        (
+            "defext_typed_default",
+            explorer(false, 0, WLD, 2),
+            "new.wld",
+            file("new.wld", 9, false),
+        ),
+        (
+            "defext_registered_missing",
+            explorer(false, MUST, WLD, 1),
+            "missing.txt",
+            refused(r"C:\D\missing.txt", "", 0),
+        ),
+        (
+            "defext_old_unregistered",
+            old(false, 0, WLD, 1),
+            "new.game",
+            file("new.game", 9, true),
+        ),
+        // OFN_NOVALIDATE: no extension; the old-style dialog gives the
+        // text as typed.
+        (
+            "defext_novalidate",
+            explorer(false, NOVALIDATE, WLD, 1),
+            "missing",
+            file("missing", 0, false),
+        ),
+        (
+            "defext_old_novalidate",
+            old(false, NOVALIDATE, WLD, 1),
+            "bare",
+            typed(1, "bare", 0, 4, false),
+        ),
+        // Quotes: one name with no extension, a list in a dialog that
+        // takes several, an invalid name in the old-style dialog.
+        (
+            "defext_quoted",
+            explorer(true, 0, WLD, 1),
+            r#""newsave""#,
+            file("newsave", 0, false),
+        ),
+        (
+            "defext_quoted_list",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""savegame""#,
+            typed(1, r"C:\D|savegame.wld", 5, 0, false),
+        ),
+        (
+            "defext_old_quoted",
+            old(false, MUST, WLD, 1),
+            r#""savegame""#,
+            refused(r#""savegame""#, "", 0),
+        ),
+        // Several names: each one checked is written.
+        (
+            "defext_multi_second_missing",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""other" "missing""#,
+            refused("missing", r"C:\D|other.wld", 5),
+        ),
+        // Quoted names where several may be chosen: the extension under
+        // OFN_NOVALIDATE too, the folder's check, OFN_CREATEPROMPT as
+        // OFN_FILEMUSTEXIST.
+        (
+            "defext_multi_novalidate",
+            explorer(false, multi | NOVALIDATE, WLD, 1),
+            r#""missing" "other""#,
+            typed(1, r"C:\D|missing.wld|other.wld", 5, 0, false),
+        ),
+        (
+            "defext_multi_no_folder",
+            explorer(false, multi | OFN_PATHMUSTEXIST, WLD, 1),
+            r#""nofolder\missing""#,
+            refused(r"nofolder\missing", r"C:\D", 5),
+        ),
+        (
+            "defext_multi_create_prompt",
+            explorer(false, multi | 0x2000, WLD, 1),
+            r#""missing""#,
+            refused("missing", r"C:\D", 5),
+        ),
+    ]);
+}
+
+/// The old-style dialog adds only lpstrDefExt, before its check, keeps a
+/// name without an extension when only that is there, in Save too, and
+/// gives such a name an nFileExtension at its end.
+#[test]
+fn the_old_style_dialog_adds_the_default_extension_before_its_check() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "old_defext",
+            old(false, MUST, WLD, 1),
+            "savegame",
+            file("savegame.wld", 14, false),
+        ),
+        (
+            "old_defext_bare",
+            old(false, MUST, WLD, 1),
+            "bare",
+            file("bare", 9, true),
+        ),
+        (
+            "old_defext_new",
+            old(false, 0, WLD, 1),
+            "missing",
+            file("missing.wld", 13, false),
+        ),
+        (
+            "old_defext_missing",
+            old(false, MUST, WLD, 1),
+            "missing",
+            refused("missing.wld", "", 0),
+        ),
+        (
+            "old_defext_type",
+            old(false, MUST, WLD, 2),
+            "notes",
+            refused("notes.wld", "", 0),
+        ),
+        (
+            "old_defext_null",
+            old(false, MUST, None, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "old_defext_null_new",
+            old(false, 0, None, 1),
+            "savegame",
+            file("savegame", 13, false),
+        ),
+        (
+            "old_defext_empty",
+            old(false, MUST, EMPTY, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "old_defext_save",
+            old(true, 0, WLD, 1),
+            "newsave",
+            file("newsave.wld", 13, false),
+        ),
+        (
+            "old_defext_save_bare",
+            old(true, 0, WLD, 1),
+            "bare",
+            file("bare", 9, true),
+        ),
+        (
+            "old_defext_save_empty",
+            old(true, 0, EMPTY, 1),
+            "newsave",
+            file("newsave", 12, false),
+        ),
+    ]);
+}
 
 /// The old-style dialog's folder list shows the folders from the drive's
 /// root down to the current one, then the current one's folders, in that
@@ -1467,6 +3131,92 @@ fn the_old_style_type_box_takes_the_custom_filter_as_index_0() {
         let (cpu, at) = run(test, &d, &calls);
         assert_eq!(peek_str(&cpu, at + FILE_TYPE), shown, "{test}");
         assert_eq!(peek(&cpu, at + ofn + 24), back, "{test}: nFilterIndex");
+    }
+}
+
+/// In the old-style dialog, a file name with a path keeps only its name, as
+/// it is, when another drive is picked or a folder selected, so that OK
+/// saves it in the folder shown, which is the folder list's selection. A
+/// double click on a folder opens it and keeps the name as it is; OK while
+/// the folder list has the focus, as Enter there gives it, opens the folder
+/// selected only after an arrow key selected it (LBN_SELCHANGE), and is OK
+/// otherwise. The folder shown is highlighted only while the list has the
+/// focus. Measured on Windows 98 (fixtures/probe-old-file-dialog). The
+/// Vampire's Coffin saved on its CD again after a change of drive, the path
+/// kept (#3782).
+#[test]
+fn the_old_style_dialog_keeps_only_the_name_when_the_folder_changes() {
+    use Arg::*;
+    // The dialog opens in C:\SUB (c:\ and sub in the list); the folder
+    // list's first folder is c:\. Picking drive C: shows its root, as
+    // Windows 98 does for a Win32 program. Only selecting a folder leaves
+    // the name but shows C:\SUB still; the focus alone changes nothing.
+    for (test, pick, name, selected, saved) in [
+        ("pick_drive", Drive, "Save1.VC", 0, r"C:\SAVE1.VC"),
+        (
+            "pick_folder",
+            Folder,
+            r"C:\OTHER\Save1.VC",
+            0,
+            r"C:\OTHER\SAVE1.VC",
+        ),
+        ("select_folder", Select, "Save1.VC", 0, r"C:\SUB\SAVE1.VC"),
+        ("enter_folder", Enter, "Save1.VC", 0, r"C:\SUB\SAVE1.VC"),
+        ("arrow_enter", Arrow, "Save1.VC", 0, r"C:\SAVE1.VC"),
+        ("look", Look, r"C:\OTHER\Save1.VC", 1, r"C:\OTHER\SAVE1.VC"),
+    ] {
+        let ofn = FREE;
+        let file = FREE + 0x100;
+        let dir = FREE + 0x200;
+        let mut d = data();
+        put32(&mut d, ofn, 76);
+        // Enter with no folder selected before it is OK: with the name
+        // alone, it saves in the folder shown.
+        let offered: &[u8] = if matches!(pick, Enter) {
+            b"Save1.VC\0"
+        } else {
+            b"C:\\OTHER\\Save1.VC\0"
+        };
+        put(&mut d, file, offered);
+        put(&mut d, dir, b"C:\\SUB\0");
+        put32(&mut d, ofn + 32, 260);
+        put32(&mut d, ofn + 52, OFN_ALLOWMULTISELECT);
+        let calls = [
+            call("SetTimer", &[I(0), I(0), I(100), pick]),
+            call("GetSaveFileNameA", &[At(ofn)]),
+        ];
+        // lpstrFile and lpstrInitialDir: the data is where it is in
+        // every program.
+        let (_, at) = program(&d, &calls);
+        put32(&mut d, ofn + 28, at + file);
+        put32(&mut d, ofn + 44, at + dir);
+        let (exe, at) = program(&d, &calls);
+        let cpu = machine(test, exe);
+        fs::create_dir_all(drive_c(test).join("SUB")).unwrap();
+        fs::create_dir_all(drive_c(test).join("OTHER")).unwrap();
+        let (cpu, at) = run_machine(cpu, at);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(r[1], 1, "{test}: saved");
+        assert_eq!(peek_str(&cpu, at + NAME), name, "{test}: the File name box");
+        assert_eq!(
+            peek(&cpu, at + FOLDER_SELECTED),
+            selected,
+            "{test}: the folder shown"
+        );
+        if test == "pick_folder" {
+            // The selection is highlighted only while the list has the
+            // focus: white, the highlight's navy, white again.
+            let colours: Vec<u32> = (0..3).map(|i| peek(&cpu, at + HIGHLIGHT + 4 * i)).collect();
+            assert_eq!(
+                colours,
+                [0xFF_FFFF, 0x80_0000, 0xFF_FFFF],
+                "{test}: the highlight"
+            );
+        }
+        let path = peek_str(&cpu, at + file);
+        assert_eq!(path.to_ascii_uppercase(), saved, "{test}: {path}");
+        // The name as it was typed: a Win32 program's isn't upper-cased.
+        assert!(path.ends_with("Save1.VC"), "{test}: {path}");
     }
 }
 
@@ -2246,6 +3996,294 @@ fn a_modeless_property_sheet_shows_its_page() {
     assert_eq!(r[10], 1);
 }
 
+/// A PROPSHEETHEADERA at PSH_HEADER with `flags` and one empty page.
+fn sheet_data(calls: &[Call], flags: u32) -> Vec<u8> {
+    const PAGE: u32 = PSH_HEADER + 0x40;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSP_DLGINDIRECT: u32 = 0x0001;
+    const PSH_PROPSHEETPAGE: u32 = 0x0008;
+    let base = data_address(calls);
+    let mut d = data();
+    strings(&mut d);
+    put32(&mut d, TEMPLATE, WS_CHILD);
+    put(&mut d, TEMPLATE + 8, &[0, 0, 0, 0, 0, 0, 100, 0, 50, 0]);
+    put(&mut d, TEMPLATE + 22, &[b'P', 0, b'g', 0, 0, 0]);
+    let page = [40, PSP_DLGINDIRECT, 0, base + TEMPLATE, 0, 0, 0, 0, 0, 0];
+    let flags = flags | PSH_PROPSHEETPAGE;
+    let header = [40, flags, 0, 0, 0, 0, 1, 0, base + PAGE, 0];
+    for (at, words) in [(PAGE, page), (PSH_HEADER, header)] {
+        for (i, w) in words.iter().enumerate() {
+            put32(&mut d, at + 4 * i as u32, *w);
+        }
+    }
+    d
+}
+
+const PSH_HEADER: u32 = FREE;
+/// The header's hwndParent.
+const PSH_PARENT: u32 = PSH_HEADER + 8;
+
+/// As a modal property sheet closes, its owner is active again without a
+/// moment in which no window of the program is, and is enabled only if
+/// the sheet disabled it. A child window's top-level window is the one
+/// disabled. Earthworm Jim - Special Edition left full screen again when
+/// its Properties sheet closed with no window active (#5036). The values
+/// are Windows 98 SE's (fixtures/probe-propsheet-close, cases 1, 7, 9
+/// and 13).
+#[test]
+fn a_modal_property_sheet_gives_its_owner_the_activation() {
+    use Arg::*;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_STATIC, 0, 20, 20, 1, 1),
+        call("SetTimer", &[I(0), I(0), I(100), Press]),
+        // The owner, enabled.
+        call("InterlockedExchange", &[At(PSH_PARENT), Res(1)]),
+        call("SetFocus", &[Res(1)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        // The owner, disabled by the program.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+        // A disabled child window as hwndParent.
+        call("InterlockedExchange", &[At(PSH_PARENT), Res(2)]),
+        call("EnableWindow", &[Res(2), I(0)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+        call("EnableWindow", &[Res(2), I(1)]),
+        call("InterlockedExchange", &[At(PSH_PARENT), Res(1)]),
+        // WM_ACTIVATEAPP, counted while a sheet opens and closes.
+        call("SetWindowLongA", &[Res(1), I(GWL_WNDPROC), Recorder]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        // WM_QUIT ends the sheet, and stays in the queue.
+        call("PostQuitMessage", &[I(0)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetActiveWindow", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+    ];
+    let d = sheet_data(&calls, 0);
+    let (cpu, at) = run("propsheet_owner", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let owner = r[1];
+    assert_eq!(r[6], 1, "OK ends the sheet");
+    assert_eq!((r[7], r[8]), (owner, owner), "active window and focus");
+    assert_eq!(r[9], 0, "the owner was enabled");
+    assert_eq!(r[10], 1);
+    assert_eq!((r[11], r[12]), (owner, owner), "active window and focus");
+    assert_ne!(r[13], 0, "the owner stays disabled");
+    assert_eq!(r[16], 1);
+    assert_eq!(r[17], owner);
+    assert_eq!(r[18], 0, "the child's top-level window was enabled");
+    assert_ne!(r[19], 0, "the child stays disabled");
+    assert_ne!(r[21], 0, "the owner's procedure is replaced");
+    assert_eq!(r[22], 1, "OK ends the sheet");
+    assert_eq!(r[24], 0, "WM_QUIT ends the sheet with 0");
+    assert_eq!(r[25], owner);
+    assert_eq!(r[26], 0, "the owner was enabled");
+    assert_eq!(peek(&cpu, at + ACTIVATE_APPS), 0, "WM_ACTIVATEAPP");
+}
+
+/// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
+/// posts, unless Cancel is disabled, where the close box closes it at
+/// once. Finish disables the sheet (fixtures/probe-propsheet-close, cases
+/// 35, 45, 46 and 48, on Windows 98 SE).
+#[test]
+fn a_property_sheet_takes_the_ways_to_close_it_apart() {
+    use Arg::*;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_CANCELTOCLOSE: u32 = 0x046B;
+    const PSM_PRESSBUTTON: u32 = 0x0471;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const PSBTN_FINISH: u32 = 2;
+    const MSG: u32 = PSH_HEADER + 0xC0;
+    const WM_CLOSE: u32 = 0x0010;
+    const WM_SYSCOMMAND: u32 = 0x0112;
+    const SC_CLOSE: u32 = 0xF060;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, WM_CLOSE, I(0), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(1, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("DestroyWindow", &[Res(1)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(7, PSM_PRESSBUTTON, I(PSBTN_FINISH), I(0)),
+        call("EnableWindow", &[Res(7), I(1)]),
+        call("DestroyWindow", &[Res(7)]),
+        // After PSM_CANCELTOCLOSE, WM_CLOSE posts nothing.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(11, PSM_CANCELTOCLOSE, I(0), I(0)),
+        send(11, WM_CLOSE, I(0), I(0)),
+        call(
+            "PeekMessageA",
+            &[At(MSG), Res(11), I(WM_COMMAND), I(WM_COMMAND), I(1)],
+        ),
+        call("DestroyWindow", &[Res(11)]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(16, WM_CLOSE, I(0), I(0)),
+        call(
+            "PeekMessageA",
+            &[At(MSG), Res(16), I(WM_COMMAND), I(WM_COMMAND), I(1)],
+        ),
+    ];
+    let d = sheet_data(&calls, PSH_MODELESS | PSH_WIZARD);
+    let (cpu, at) = run("propsheet_close", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert!(r[1] != 0 && r[1] != u32::MAX, "the sheet is made");
+    assert_ne!(r[3], 0, "WM_CLOSE only posts IDCANCEL");
+    assert_eq!(r[5], 0, "SC_CLOSE cancels the sheet");
+    assert_ne!(r[9], 0, "Finish disabled the sheet");
+    assert_eq!(r[14], 0, "no IDCANCEL with Cancel disabled");
+    assert_ne!(r[18], 0, "IDCANCEL with Cancel enabled");
+}
+
+/// The close box is OK only after PSM_CANCELTOCLOSE
+/// (fixtures/probe-propsheet-close, cases 47, 49 and 50, on Windows 98
+/// SE). It cancels a wizard even then, and a sheet whose Cancel button the
+/// program disabled itself: OK would tell the pages to apply what the
+/// player wanted to leave.
+#[test]
+fn a_close_box_is_ok_only_after_psm_canceltoclose() {
+    use Arg::*;
+    const PSH_PROPSHEETPAGE: u32 = 0x0008;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_CANCELTOCLOSE: u32 = 0x046B;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const PSM_GETRESULT: u32 = 0x0487;
+    const WM_SYSCOMMAND: u32 = 0x0112;
+    const SC_CLOSE: u32 = 0xF060;
+    const IDOK: u32 = 1;
+    const IDCANCEL: u32 = 2;
+    let calls = [
+        call("InitCommonControls", &[]),
+        // Cancel, disabled by the program.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetDlgItem", &[Res(1), I(IDCANCEL)]),
+        call("EnableWindow", &[Res(2), I(0)]),
+        send(1, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(1, PSM_GETRESULT, I(0), I(0)),
+        call("DestroyWindow", &[Res(1)]),
+        // PSM_CANCELTOCLOSE.
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(8, PSM_CANCELTOCLOSE, I(0), I(0)),
+        send(8, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(8, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(8, PSM_GETRESULT, I(0), I(0)),
+        call("DestroyWindow", &[Res(8)]),
+        // The same for a wizard.
+        call(
+            "InterlockedExchange",
+            &[
+                At(PSH_HEADER + 4),
+                I(PSH_PROPSHEETPAGE | PSH_MODELESS | PSH_WIZARD),
+            ],
+        ),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(15, PSM_CANCELTOCLOSE, I(0), I(0)),
+        send(15, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(15, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(15, PSM_GETRESULT, I(0), I(0)),
+    ];
+    let d = sheet_data(&calls, PSH_MODELESS);
+    let (cpu, at) = run("propsheet_close_box", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert!(r[1] != 0 && r[1] != u32::MAX, "the sheet is made");
+    assert_ne!(r[2], 0, "it has a Cancel button");
+    assert_eq!(r[3], 0, "which was enabled");
+    assert_eq!((r[5], r[6]), (0, 0), "the close box cancels the sheet");
+    assert_eq!((r[11], r[12]), (0, IDOK), "after PSM_CANCELTOCLOSE, OK");
+    assert!(r[15] != 0 && r[15] != u32::MAX, "the wizard is made");
+    assert_eq!((r[18], r[19]), (0, 0), "a wizard is cancelled");
+}
+
+/// WM_CANCELMODE leaves an Alt that is down its menu bar, whichever
+/// window gets it (fixtures/probe-propsheet-close, S14 and S15, on
+/// Windows 98 SE). Disabling a window that is disabled already sends it
+/// one, so a program that disables a button again while Alt is down
+/// would lose the menu.
+#[test]
+fn wm_cancelmode_leaves_alt_its_menu_bar() {
+    use Arg::*;
+    use rust_dos::win32::user32;
+    const S_BUTTON: u32 = FREE;
+    const WM_SYSKEYDOWN: u32 = 0x0104;
+    const WM_CANCELMODE: u32 = 0x001F;
+    const VK_MENU: u32 = 0x12;
+    // Alt's scan code, with the bit that says Alt is down.
+    const ALT_DOWN: u32 = 0x2038_0001;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_BUTTON, 0, 40, 20, 1, 1),
+        call("EnableWindow", &[Res(2), I(0)]),
+        call("SetFocus", &[Res(1)]),
+        send(1, WM_SYSKEYDOWN, I(VK_MENU), I(ALT_DOWN)),
+        call("EnableWindow", &[Res(2), I(0)]),
+        send(1, WM_CANCELMODE, I(0), I(0)),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, S_BUTTON, b"Button\0");
+    let (mut cpu, at) = run("alt_cancel_mode", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[2], 0, "the button is made");
+    assert_ne!(r[6], 0, "it was disabled already");
+    let keys = user32::user(&mut cpu).input.menu_keys;
+    assert_eq!(keys, 1, "Alt's release still opens the menu bar");
+}
+
+/// Activating a disabled window gives it the focus, which SetFocus
+/// refuses it, and disabling it again takes the focus from it
+/// (fixtures/probe-propsheet-close, S1, S4, S12 and S22, on Windows 98
+/// SE).
+#[test]
+fn activating_a_disabled_window_gives_it_the_focus() {
+    use Arg::*;
+    const SW_SHOWMINNOACTIVE: u32 = 7;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        parent(),
+        call("SetFocus", &[Res(2)]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        call("SetFocus", &[Res(1)]),
+        call("GetFocus", &[]),
+        call("SetActiveWindow", &[Res(1)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        call("GetFocus", &[]),
+        // Minimized, it takes the focus from the other window.
+        call("SetActiveWindow", &[Res(2)]),
+        call("GetFocus", &[]),
+        call("ShowWindow", &[Res(1), I(SW_SHOWMINNOACTIVE)]),
+        call("SetActiveWindow", &[Res(1)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("activate_disabled", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[5], r[6]), (0, r[2]), "SetFocus refuses it");
+    assert_eq!((r[8], r[9]), (r[1], r[1]), "active window and focus");
+    assert_ne!(r[10], 0, "it was disabled");
+    assert_eq!(r[11], 0, "disabling it again takes the focus");
+    assert_eq!(r[13], r[2], "the other window has the focus");
+    assert_eq!((r[16], r[17]), (r[1], 0), "minimized: active, no focus");
+}
+
 /// A wizard of no pages keeps its dialog template's size, with Cancel
 /// inside it: Outlaw Racers' installer (Setup Factory, MFC) shows its
 /// copy progress on one, and it was a sliver 6 pixels wide.
@@ -2601,6 +4639,65 @@ fn dialog_template(ex_form: bool, style: u32, ex: u32, at: [i16; 2], size: [i16;
         t.extend(c.to_le_bytes());
     }
     t
+}
+
+/// GetObjectA of WM_GETFONT on Windows 98 SE, as measured in
+/// fixtures/probe-dialog-units. The requested weight survives only
+/// in the 3.10 program. Eight-point MS Sans Serif also loses italic
+/// in the 4.0 program, while Arial keeps the requested character set.
+#[test]
+fn extended_dialog_fonts_follow_the_program_version_and_face() {
+    use Arg::*;
+    const FONT: u32 = FREE + 0x80;
+    let calls = [
+        call("GetModuleHandleA", &[I(0)]),
+        call(
+            "CreateDialogIndirectParamA",
+            &[Res(0), At(FREE), I(0), I(0), I(0)],
+        ),
+        send(1, 0x31, I(0), I(0)),
+        call("GetObjectA", &[Res(2), I(60), At(FONT)]),
+        call("GetStockObject", &[I(17)]), // DEFAULT_GUI_FONT
+        call("GetStockObject", &[I(13)]), // SYSTEM_FONT
+    ];
+    for face in ["MS Sans Serif", "Arial", "MS Serif", "Arial Cyr"] {
+        let extended = face != "Arial Cyr";
+        let mut t = dialog_template(extended, 0x8000_0000, 0, [10, 10], [227, 174]);
+        t.truncate(if extended { 34 } else { 26 }); // through the point size
+        if extended {
+            t.extend(700u16.to_le_bytes());
+            t.extend([1, 204]); // italic, Cyrillic
+        }
+        for c in face.encode_utf16().chain([0]) {
+            t.extend(c.to_le_bytes());
+        }
+        let mut d = data();
+        put(&mut d, FREE, &t);
+        let (mut exe, at) = program(&d, &calls);
+        let pe = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+        for (major, minor, weight) in [(3u8, 10, 700), (4, 0, 400)] {
+            exe[pe + 72..pe + 76].copy_from_slice(&[major, 0, minor, 0]);
+            let (cpu, base) = run_program("dialog_fonts", (exe.clone(), at));
+            let addr = base + FONT;
+            let r = results(&cpu, base, calls.len());
+            assert_eq!(r[3], 60);
+            assert_eq!(r[2] == r[4], face == "MS Sans Serif" && major == 4);
+            let system = matches!(face, "MS Serif" | "Arial Cyr");
+            assert_eq!(r[2] == r[5], system);
+            if system {
+                assert_eq!(peek(&cpu, addr + 24), 0x2202_0201);
+                continue;
+            }
+            assert_eq!(peek(&cpu, addr + 16), weight, "{face} {major}");
+            let flags = if face == "Arial" {
+                0xCC00_0001
+            } else {
+                u32::from(major == 3)
+            };
+            assert_eq!(peek(&cpu, addr + 20), flags, "{face} {major}");
+            assert_eq!(peek(&cpu, addr + 24), 0);
+        }
+    }
 }
 
 #[test]
@@ -3028,6 +5125,259 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
             assert_eq!(r[hide + 1], 0, "the window under it has nothing to paint");
         }
     }
+}
+
+/// Windows 98 SE leaves a transparent child pending when it reaches
+/// the child before a sibling that needs painting beneath it. See
+/// `data/win98-updatewindow-transparent.c`.
+#[test]
+fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
+    use Arg::*;
+    const WS_EX_TRANSPARENT: u32 = 0x20;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_INTERNALPAINT: u32 = 0x0002;
+    const RDW_NOCHILDREN: u32 = 0x0040;
+    let window = |ex, x| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(ex),
+                At(S_STATIC),
+                I(0),
+                I(WS_CHILD | WS_VISIBLE),
+                I(x),
+                I(10),
+                I(80),
+                I(60),
+                Res(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("update_transparent_child", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[6..8], &[1, 1], "both children start dirty");
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "a direct update defers the transparent child"
+    );
+    assert_eq!(&r[12..14], &[1, 0], "only the opaque child paints");
+    assert_eq!(r[17], 0, "a later update paints the transparent child");
+
+    // The sibling's own pending paint counts even if it is
+    // transparent. A pending paint deeper in its subtree does not.
+    // See data/win98-updatewindow-transparent-siblings.c.
+    for (ex, dirty, pending) in [(WS_EX_TRANSPARENT, 2, 1), (0, 3, 0)] {
+        let calls = [
+            parent(),
+            window(WS_EX_TRANSPARENT, 10),
+            window(ex, 90),
+            child(S_STATIC, 0, 20, 20, 2, 3),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("ValidateRect", &[Res(2), I(0)]),
+            call("ValidateRect", &[Res(3), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call(
+                "RedrawWindow",
+                &[Res(dirty), I(0), I(0), I(RDW_INVALIDATE | RDW_NOCHILDREN)],
+            ),
+            call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+            call("UpdateWindow", &[Res(0)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_sibling", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(&r[9..11], &[(dirty == 2) as u32, (dirty == 3) as u32]);
+        assert_eq!(r[12], pending, "foreground paint with window {dirty} dirty");
+    }
+
+    // A lower sibling with only RDW_INTERNALPAINT (no update region)
+    // still defers the transparent child.
+    let internal_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("ValidateRect", &[Res(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("RedrawWindow", &[Res(2), I(0), I(0), I(RDW_INTERNALPAINT)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_internal_sibling", &d, &internal_calls);
+    let r = results(&cpu, at, internal_calls.len());
+    assert_eq!(r[8], 0, "lower sibling has no update region");
+    assert_eq!(r[10], 1, "RDW_INTERNALPAINT on lower sibling still defers");
+
+    // Top-level transparent windows (WS_OVERLAPPEDWINDOW, WS_POPUP,
+    // and WS_POPUP | WS_CHILD) are also deferred behind a visible
+    // dirty top-level sibling on Windows 98 SE. See
+    // data/win98-updatewindow-transparent-edges.c.
+    for style in [
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_POPUP | WS_VISIBLE,
+        WS_POPUP | WS_CHILD | WS_VISIBLE,
+    ] {
+        // Create the lower sibling first so the transparent top-level
+        // window (created second) sits above it in Z-order.
+        let top_calls = [
+            call(
+                "CreateWindowExA",
+                &[
+                    I(0),
+                    At(S_STATIC),
+                    I(0),
+                    I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                    I(90),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call(
+                "CreateWindowExA",
+                &[
+                    I(WS_EX_TRANSPARENT),
+                    At(S_STATIC),
+                    I(0),
+                    I(style),
+                    I(10),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call("UpdateWindow", &[Res(1)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(0), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_toplevel", &d, &top_calls);
+        let r = results(&cpu, at, top_calls.len());
+        assert_eq!(
+            &r[5..7],
+            &[1, 1],
+            "top-level style {style:#x} is deferred behind a dirty sibling"
+        );
+    }
+
+    // A dirty child inside a deferred transparent child is also
+    // skipped during UpdateWindow(parent) and UpdateWindow(foreground),
+    // while the lower sibling still paints.
+    let subtree_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_subtree", &d, &subtree_calls);
+    let r = results(&cpu, at, subtree_calls.len());
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "direct UpdateWindow skips the deferred transparent child's child"
+    );
+    assert_eq!(
+        &r[12..15],
+        &[1, 1, 0],
+        "UpdateWindow(parent) skips the deferred subtree and paints the sibling"
+    );
+
+    // When the transparent child itself is clean, UpdateWindow(foreground)
+    // still defers its dirty child, while UpdateWindow(parent) descends
+    // to paint its dirty child.
+    let clean_fg_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_clean_transparent_subtree", &d, &clean_fg_calls);
+    let r = results(&cpu, at, clean_fg_calls.len());
+    assert_eq!(
+        r[9], 1,
+        "direct UpdateWindow on clean transparent root still defers its dirty child"
+    );
+    assert_eq!(
+        &r[11..14],
+        &[0, 0, 0],
+        "clean transparent child does not block its dirty child during UpdateWindow(parent)"
+    );
+
+    // Hiding a lower sibling via ShowWindow(SW_HIDE) clears its
+    // pending paint, so it no longer defers the transparent child.
+    let hidden_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("ShowWindow", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_hidden_sibling", &d, &hidden_calls);
+    let r = results(&cpu, at, hidden_calls.len());
+    assert_eq!(r[7], 0, "ShowWindow(SW_HIDE) on lower sibling clears its paint");
 }
 
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the

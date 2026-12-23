@@ -211,6 +211,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
 /// entry points: each learns that the process starts, those a DLL
 /// imports from before it, then the program's entry point (in EAX) runs.
 pub(super) fn process_start(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    super::console::apply_startup_title(cpu);
     let entry = cpu.eax();
     let bases: Vec<u32> = process(cpu)
         .modules
@@ -429,6 +430,7 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
     let result = with_process(cpu, |p, bus| {
         let mut memory = std::mem::take(&mut p.memory);
         let before: Vec<u32> = p.modules.iter().map(|m| m.base).collect();
+        let filter = crate::win32::msvcrt::save_filter(bus, &memory, p);
         let mut l = Loader {
             bus: &mut *bus,
             memory: &mut memory,
@@ -437,11 +439,14 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
             first_dir,
             mapped: Vec::new(),
             raised: Vec::new(),
+            importing: Vec::new(),
+            forwarding: false,
         };
         let result = loader::load_module(&mut l, name, flags, &importer);
         let (mapped, raised) = (l.mapped, l.raised);
         if result.is_err() {
             loader::roll_back(bus, &mut memory, p, &before, &raised);
+            crate::win32::msvcrt::restore_filter(bus, &memory, p, &filter);
         }
         p.memory = memory;
         result.map(|base| (base, mapped))
@@ -565,12 +570,23 @@ pub(super) fn disable_thread_library_calls(cpu: &mut Cpu, args: &[u32]) -> Optio
 /// The address of the function `args[1]` (a name, or an ordinal below
 /// 10000h) that the module at `args[0]` exports, read from its export
 /// directory in memory as Windows reads it. A forwarded export leads to
-/// the other DLL's, if the process has that DLL.
+/// the other DLL's, if the process has that DLL. Under Windows 98 SE a
+/// DLL mapped as data (LOAD_LIBRARY_AS_DATAFILE) has none to give, and
+/// the call fails with ERROR_INVALID_HANDLE (fixtures/probe-system-imports,
+/// the `dataproc` step).
 pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, name] = args else {
         unreachable!()
     };
-    if !is_module(cpu, module) {
+    let refused = match crate::win32::version::shown(&cpu.bus.win32) {
+        crate::config::WindowsVersion::Win98Se => loader::DATAFILE,
+        _ => 0,
+    };
+    let code = process(cpu)
+        .modules
+        .iter()
+        .any(|m| m.base == module && m.flags & refused == 0);
+    if !code {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     }
@@ -802,7 +818,8 @@ fn find(cpu: &Cpu, base: u32, kind: &Res, name: &Res, language: u16) -> Result<u
 
 /// Find the resource for FindResourceExA and FindResourceExW, which
 /// FindResourceA and FindResourceW call with the language 0: its HRSRC,
-/// or 0 with the error set.
+/// or 0, with the error set for a bad module or name and the last error
+/// left as it was when the module hasn't got the resource.
 fn find_for(
     cpu: &mut Cpu,
     module: u32,
@@ -818,10 +835,23 @@ fn find_for(
         },
         (Err(error), _) | (_, Err(error)) => Err(error),
     };
+    // Windows 98 SE's FindResourceA leaves the last error as it was when
+    // the module has no such type or name (fixtures/probe-reginstall),
+    // where Windows NT sets these errors. A module without resources and
+    // a language FindResourceExA asks for that the resource lacks end in
+    // the same lookup, so they leave it too; the probe didn't try them.
+    let not_found = [
+        ERROR_RESOURCE_DATA_NOT_FOUND,
+        ERROR_RESOURCE_TYPE_NOT_FOUND,
+        ERROR_RESOURCE_NAME_NOT_FOUND,
+        ERROR_RESOURCE_LANG_NOT_FOUND,
+    ];
     match found {
         Ok(found) => Some(found),
         Err(error) => {
-            set_error(cpu, error);
+            if !not_found.contains(&error) {
+                set_error(cpu, error);
+            }
             Some(0)
         }
     }
@@ -853,6 +883,33 @@ pub(super) fn named_resource_data(
     let name = res_arg(cpu, name, Chars::Ansi)?;
     let kind = Res::Name(kind.to_string());
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
+}
+
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let (kind, name) = (Res::Name(kind.to_string()), Res::Name(name.to_string()));
+    data_of(cpu, module, &kind, &name)
+}
+
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let number = name.strip_prefix('#').and_then(|n| n.parse().ok());
+    let name = number.map_or_else(|| Res::Name(name.to_string()), Res::Id);
+    data_of(cpu, module, &Res::Id(kind), &name)
 }
 
 /// `named_resource_data` with `name` a Unicode string, or an id.
@@ -919,7 +976,7 @@ fn data_in(
 }
 
 /// FindResourceA(module, name, type).
-pub(super) fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     find_for(cpu, args[0], args[2], args[1], 0, Chars::Ansi)
 }
 
@@ -948,7 +1005,7 @@ fn data_entry(cpu: &Cpu, entry: u32) -> Option<(u32, u32)> {
 
 /// LoadResource(module, resource): the address of its data, which is in
 /// the module's image.
-pub(super) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = resource_module(cpu, args[0]);
     let found = base.zip((args[1] != 0).then(|| data_entry(cpu, args[1])).flatten());
     match found {

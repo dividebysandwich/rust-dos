@@ -917,7 +917,7 @@ impl Voodoo {
         if self.workers_queue() {
             self.catch_up_workers();
         }
-        self.gpu_sync_bytes(addr, data.len());
+        self.gpu_sync_bytes_written(addr, data.len());
         let mask = *self.fbi.mask;
         let start = addr & mask;
         if start as usize + data.len() <= self.fbi.ram.bytes() {
@@ -980,7 +980,7 @@ impl Voodoo {
         }
         let mut from = 0;
         for &(start, len) in &split {
-            self.gpu_sync_bytes(start as u32, len);
+            self.gpu_sync_bytes_written(start as u32, len);
             self.fbi.ram.write_bytes(start, &data[from..from + len]);
             from += len;
             self.mirror_memory(start as u32, (start + len) as u32);
@@ -1060,13 +1060,13 @@ impl Voodoo {
     /// A 2D register written: the engine runs commands into the memory.
     /// The bytes a command reads and draws into are brought up to date
     /// first, as for a program's read: the drawing queued before is done,
-    /// and what only the GPU has there is read back and turns hot, so
-    /// that a buffer of the 3D engine's blitted from every frame is drawn
-    /// in software, as one the program reads every frame is. A command
-    /// whose bytes can't be bounded reads back all of the memory without
-    /// it turning hot: the engine reads little of it, and every 3D buffer
-    /// hot would send all the drawing to software for a second. A command
-    /// over hot bytes that the GPU can't draw keeps them hot
+    /// and what only the GPU has there is read back, so that a buffer of
+    /// the 3D engine's with more than a few rows blitted from it a frame
+    /// is drawn in software, as one the program reads is (`gpu_wait`). A
+    /// command whose bytes can't be bounded reads back all of the memory
+    /// without it turning hot: the engine reads little of it, and every
+    /// 3D buffer hot would send all the drawing to software for a second.
+    /// A command over hot bytes that the GPU can't draw keeps them hot
     /// (`banshee_2d_keeps_hot`).
     pub(crate) fn banshee_2d_write(&mut self, reg: u32, data: u32) {
         let Some(b) = &self.banshee else { return };
@@ -1166,7 +1166,16 @@ impl Voodoo {
         if self.workers_queue() && !in_ring {
             self.catch_up_workers();
         }
-        self.gpu_sync(addr & *self.fbi.mask, (addr & *self.fbi.mask) + 4);
+        // The bytes written, first to last, and whether every byte in
+        // between is written (`gpu_sync_write`).
+        let at = addr & *self.fbi.mask;
+        let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
+        if in_ring || first >= last {
+            self.gpu_sync(at, at + 4);
+        } else {
+            let whole = mask >> (8 * first) == u32::MAX >> (32 - 8 * (last - first));
+            self.gpu_sync_write(at + first, at + last, whole);
+        }
         let ram = &self.fbi.ram;
         let fbmask = *self.fbi.mask;
         if mask == 0xFFFF_FFFF {
@@ -1188,10 +1197,7 @@ impl Voodoo {
             self.banshee_fifo_written(addr, now, effect);
         } else {
             self.display_dirty = true;
-            // The bytes written, first to last.
-            let addr = addr & fbmask;
-            let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
-            self.mirror_memory(addr + first, addr + last);
+            self.mirror_memory(at + first, at + last);
         }
     }
 }

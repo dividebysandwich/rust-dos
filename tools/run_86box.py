@@ -59,6 +59,14 @@ def path_value(path):
     return pathlib.Path(path).resolve().as_posix()
 
 
+def write_config(path, text):
+    """Write `text`, an 86box.cfg, to `path` in UTF-8, which 86Box reads
+    it as on Windows too. Python's default there is the ANSI code page,
+    which writes a path's letters outside ASCII as bytes 86Box misreads,
+    and can't write some at all."""
+    pathlib.Path(path).write_text(text, encoding="utf-8", newline="\n")
+
+
 def start(box, folder, text, nvr=None):
     """Write `text` as FOLDER/86box.cfg, and `nvr`, a dict of file names
     to bytes, into FOLDER/nvr, then start 86Box on that machine with no
@@ -67,7 +75,7 @@ def start(box, folder, text, nvr=None):
     (folder / "nvr").mkdir(parents=True, exist_ok=True)
     for name, data in (nvr or {}).items():
         (folder / "nvr" / name).write_bytes(data)
-    (folder / "86box.cfg").write_text(text, newline="\n")
+    write_config(folder / "86box.cfg", text)
     return subprocess.Popen(
         [box, "-P", str(folder), "-N"],
         cwd=folder,

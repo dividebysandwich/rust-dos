@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -107,11 +108,29 @@ class FatVolumes(Images):
     def round_trip(self, kind, partitioned):
         image = self.path()
         make_image(image, kind, partitioned)
-        payload = bytes(range(256)) * 9  # 2304 bytes, five clusters
+        # Shift each 256-byte ramp by one so all five clusters differ.
+        payload = bytes((i + i // 256) % 256 for i in range(2304))
         with fat_image.Volume(image, write=True) as v:
             self.assertEqual(v.kind, kind)
             v.write_file("C:\\PROBE\\SUB\\LOG.TXT", payload, WHEN)
             v.write_file("\\ROOT.BIN", b"x", WHEN)
+        # Check the on-disk entry without using Volume's offsets.
+        # The floppy root follows sector 0 and two nine-sector FATs.
+        # The partitions start at 63, with 1 + 2*80 or 32 + 2*560
+        # sectors before the root. FAT32 keeps it in cluster 2.
+        root, data = {12: (19, 33), 16: (224, 226), 32: (1215, 1215)}[kind]
+        with image.open("rb") as f:
+            f.seek(root * 512 + 32)  # second entry, after PROBE
+            entry = f.read(32)
+            self.assertEqual(entry[:12], b"ROOT    BIN\x20")
+            # Last write at noon on 5 May 1999, size one byte.
+            self.assertEqual(entry[22:26], b"\x00\x60\xa5\x26")
+            self.assertEqual(entry[28:32], b"\x01\x00\x00\x00")
+            cluster = int.from_bytes(entry[26:28], "little")
+            if kind == 32:
+                cluster |= int.from_bytes(entry[20:22], "little") << 16
+            f.seek((data + cluster - 2) * 512)
+            self.assertEqual(f.read(1), b"x")
         with fat_image.Volume(image) as v:
             self.assertEqual(v.read_file("probe/sub/log.txt"), payload)
             self.assertEqual(v.read_file("ROOT.BIN"), b"x")
@@ -160,6 +179,9 @@ class FatVolumes(Images):
             self.assertFalse(v.delete("gone.txt"))
             self.assertEqual(sum(1 for n in range(2, v.clusters + 2) if v.get(n)), 0)
             self.assertEqual(v.entries(), [])
+        with image.open("rb") as f:
+            f.seek(224 * 512)  # first FAT16 root slot
+            self.assertEqual(f.read(1), b"\xe5")
 
     def test_an_empty_file_has_no_clusters(self):
         image = self.path()
@@ -177,7 +199,9 @@ class FatVolumes(Images):
                 v.write_file(f"DIR\\F{i}.TXT", str(i).encode(), WHEN)
             folder = v.lookup("DIR").cluster
             self.assertEqual(len(v.chain(folder)), 3)
-            self.assertEqual(v.read_file("DIR\\F39.TXT"), b"39")
+            for i in range(40):
+                with self.subTest(file=i):
+                    self.assertEqual(v.read_file(f"DIR\\F{i}.TXT"), str(i).encode())
             self.assertEqual(len(v.entries(folder)), 42)
 
     def test_the_fixed_root_folder_fills_up(self):
@@ -188,6 +212,8 @@ class FatVolumes(Images):
                 v.write_file(f"F{i}", b"", WHEN)
             with self.assertRaises(fat_image.FatError):
                 v.write_file("ONEMORE", b"", WHEN)
+        with fat_image.Volume(image) as v:
+            self.assertCountEqual([e.name for e in v.entries()], [f"F{i}" for i in range(32)])
 
     def test_fat12_entries_pack_three_nibbles(self):
         image = self.path()
@@ -454,6 +480,217 @@ class Report(Images):
         self.assertTrue(ok)
         self.assertEqual(out, b"caf\x82\ndone\n")
         self.assertIn(b"caf\x82\ndone\n", printed)
+
+
+class Cd(Images):
+    def disc(self, name, files):
+        """A folder with a disc's files, `files` a dict of names to bytes,
+        and the path of `name` in it."""
+        folder = self.path("it's a disc")
+        folder.mkdir()
+        for n, data in files.items():
+            (folder / n).write_bytes(data)
+        return folder / name
+
+    def test_rewrite_cue_renames_every_file_line(self):
+        text = ('FILE "Game\'s Disc (Track 1).bin" BINARY\r\n'
+                "  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+                "FILE Track2.BIN BINARY\r\n  TRACK 02 AUDIO\r\n"
+                '  FILE "audio.wav" WAVE\r\n')
+        new, names = guest_probe.rewrite_cue(text)
+        self.assertEqual(names, [("Game's Disc (Track 1).bin", "track01.bin"),
+                                 ("Track2.BIN", "track02.bin"),
+                                 ("audio.wav", "track03.wav")])
+        self.assertEqual(new, 'FILE "track01.bin" BINARY\r\n'
+                              "  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+                              'FILE "track02.bin" BINARY\r\n  TRACK 02 AUDIO\r\n'
+                              '  FILE "track03.wav" WAVE\r\n')
+
+    def test_a_cue_without_file_lines_or_a_closing_quote_is_refused(self):
+        for text in ("TRACK 01 MODE1/2352\n", 'FILE "a.bin BINARY\n'):
+            with self.assertRaises(guest_probe.CdError, msg=text):
+                guest_probe.rewrite_cue(text)
+
+    def test_a_cue_and_its_tracks_get_plain_names(self):
+        cue = self.disc("Game's Disc.cue", {
+            "Game's Disc.cue": b'FILE "Game\'s Disc (Track 1).bin" BINARY\n'
+                               b"  TRACK 01 MODE1/2352\n"
+                               b'FILE "Game\'s Disc (Track 2).bin" BINARY\n'
+                               b"  TRACK 02 AUDIO\n",
+            "Game's Disc (Track 1).bin": b"data",
+            "Game's Disc (Track 2).bin": b"audio",
+        })
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        self.assertEqual(out.name, "disc.cue")
+        self.assertEqual(out.read_bytes(), b'FILE "track01.bin" BINARY\n  TRACK 01 MODE1/2352\n'
+                                           b'FILE "track02.bin" BINARY\n  TRACK 02 AUDIO\n')
+        self.assertEqual((out.parent / "track01.bin").read_bytes(), b"data")
+        self.assertEqual((out.parent / "track02.bin").read_bytes(), b"audio")
+
+    def test_a_missing_track_is_named(self):
+        cue = self.disc("d.cue", {"d.cue": b'FILE "gone.bin" BINARY\n'})
+        with self.assertRaisesRegex(guest_probe.CdError, "gone.bin"):
+            guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+
+    def test_a_byte_order_mark_and_tabs_still_find_the_file_lines(self):
+        new, names = guest_probe.rewrite_cue('\xef\xbb\xbfFILE\t"a b.bin"\tBINARY\n'
+                                             "FILE\tc.bin\tBINARY\n")
+        self.assertEqual(names, [("a b.bin", "track01.bin"), ("c.bin", "track02.bin")])
+        self.assertEqual(new, 'FILE "track01.bin" BINARY\nFILE "track02.bin" BINARY\n')
+
+    def test_only_line_ends_split_a_cue(self):
+        # 85h is an ellipsis in Windows-1252, and 0Ch a form feed.
+        text = 'REM COMMENT "Part\x85 one\x0c"\rFILE "x.bin" BINARY\r'
+        new, _ = guest_probe.rewrite_cue(text)
+        self.assertEqual(new, 'REM COMMENT "Part\x85 one\x0c"\nFILE "track01.bin" BINARY\n')
+
+    def test_tracks_are_found_as_rust_dos_finds_them(self):
+        cue = self.disc("Disc.cue", {
+            "Disc.cue": 'FILE "C:\\Rips\\Caf\u00e9\\TRACK 1.BIN" BINARY\n'
+                        'FILE "audio\\Track 2.bin" BINARY\n'
+                        'FILE "Track 3.bin" BINARY\n'.encode("utf-8"),
+            "track 1.bin": b"one",
+            "Track 2.bin": b"two",
+            "Track 3.bin": b"three",
+        })
+        (cue.parent / "AUDIO").mkdir()
+        (cue.parent / "AUDIO" / "Track 2.bin").write_bytes(b"below")
+        (cue.parent / "Disc.SUB").write_bytes(b"sub")
+        (cue.parent / "Track 3.subcode").write_bytes(b"subcode")
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        files = {p.name: p.read_bytes() for p in out.parent.iterdir() if p.name != "disc.cue"}
+        self.assertEqual(files, {"track01.bin": b"one", "track02.bin": b"below",
+                                 "track03.bin": b"three", "disc.sub": b"sub",
+                                 "track03.subcode": b"subcode"})
+
+    def test_stage_cd_copies_companion_track_0_pregap_files(self):
+        cue = self.disc("Fun&Learning.cue", {
+            "Fun&Learning.cue": b'FILE "Fun&Learning.bin" BINARY\n  TRACK 01 MODE1/2352\n',
+            "Fun&Learning.bin": b"track1",
+            "Fun&Learning (Track 0).bin": b"pregap0",
+            "FUN&LEARNING (TRACK 00).BIN": b"pregap00",
+        })
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        files = {p.name: p.read_bytes() for p in out.parent.iterdir() if p.name != "disc.cue"}
+        self.assertEqual(files, {
+            "track01.bin": b"track1",
+            "disc (Track 0).bin": b"pregap0",
+            "disc (Track 00).bin": b"pregap00",
+        })
+
+    def test_a_cue_in_windows_1252_finds_its_track(self):
+        cue = self.disc("d.cue", {"d.cue": b'FILE "Cabela\x92s.bin" BINARY\n',
+                                  "Cabela\u2019s.bin": b"data"})
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        self.assertEqual((out.parent / "track01.bin").read_bytes(), b"data")
+
+    def test_an_image_other_than_a_cue_is_used_where_it_is(self):
+        iso = self.disc("Some Game.ISO", {"Some Game.ISO": b"iso", "Some Game.mds": b"mds"})
+        for image in (iso, iso.parent / "Some Game.mds"):
+            self.assertEqual(guest_probe.stage_cd(image, iso.parent.parent / "cd"),
+                             image.resolve())
+        self.assertFalse((iso.parent.parent / "cd").exists())
+
+    def test_the_configurations_name_the_cd_in_utf_8(self):
+        # Such an image's own path goes into both configurations. Python's
+        # default on Windows, the ANSI code page, writes the e acute as a
+        # byte that neither emulator reads as one, and can't write U+2615.
+        cd = self.path("Caf\u00e9 \u2615.iso")
+        work = self.path("work")
+        with mock.patch("subprocess.Popen"):
+            guest_probe.start_rust_dos("rust-dos.exe", work, "windows", [], "C:\\P.EXE",
+                                       "C:\\P.TXT", cd=cd)
+            cfg = run_86box.config(guest_probe.machine("windows", "D:/x/disk.img", "disk",
+                                                       4064, cd=cd))
+            run_86box.start("86Box.exe", work / "86box", cfg)
+        conf = (work / "rust-dos" / "rust-dos.conf").read_bytes()
+        self.assertIn(f'D="{cd.resolve().as_posix()}" cdrom'.encode("utf-8"), conf)
+        self.assertIn("\u2615".encode("utf-8"), (work / "86box" / "86box.cfg").read_bytes())
+        self.assertEqual((work / "86box" / "86box.cfg").read_bytes(), cfg.encode("utf-8"))
+
+    def test_the_machine_gets_the_cd_drive(self):
+        s = guest_probe.machine("windows", "D:/x/disk.img", "disk", 4064, cd="D:/x/cd/disc.cue")
+        drives = s["Floppy and CD-ROM drives"]
+        self.assertEqual(drives["cdrom_01_ide_channel"], "1:0")
+        self.assertEqual(drives["cdrom_01_parameters"], "8, atapi")
+        self.assertTrue(drives["cdrom_01_image_path"].endswith("/x/cd/disc.cue"))
+        s = guest_probe.machine("windows", "D:/x/disk.img", "disk", 4064)
+        self.assertNotIn("cdrom_01_image_path", s["Floppy and CD-ROM drives"])
+
+    def test_readable_needs_the_listing_and_the_end(self):
+        listed = (b" Volume in drive D is CBGH4_1\r\n Directory of D:\\\r\n\r\n"
+                  b"SETUP    EXE        27,136  05-03-00 11:38a Setup.exe\r\n"
+                  b"         1 file(s)         27,136 bytes\r\n"
+                  b"         0 dir(s)               0 bytes free\r\ndone\r\n")
+        self.assertTrue(guest_probe.cd_readable(listed, "D"))
+        self.assertIsNone(guest_probe.cd_readable(listed[:-6], "D"))
+        self.assertIsNone(guest_probe.cd_readable(None, "D"))
+        self.assertFalse(guest_probe.cd_readable(b"done\r\n", "D"))
+        self.assertFalse(guest_probe.cd_readable(listed, "E"))
+        # What Windows 98 SE lists for an image of zeros: an empty root.
+        empty = (b" Volume in drive D is CD\r\n Directory of D:\\\r\n\r\n"
+                 b"                                0 bytes free\r\ndone\r\n")
+        self.assertFalse(guest_probe.cd_readable(empty, "D"))
+        # MS-DOS's DIR has a file(s) line and no dir(s) line.
+        dos = (b" Directory of D:\\\r\n\r\nSETUP    <DIR>\r\n        1 file(s)  0 bytes\r\n"
+               b"                    0 bytes free\r\ndone\r\n")
+        self.assertTrue(guest_probe.cd_readable(dos, "D"))
+        # A hard disk's volume at the letter has room left on it.
+        disk = listed.replace(b"  0 bytes free", b"  1,048,576 bytes free")
+        self.assertFalse(guest_probe.cd_readable(disk, "D"))
+        self.assertFalse(guest_probe.cd_readable(listed.replace(b" 0 bytes free", b""), "D"))
+
+    def test_install_on_windows_starts_the_check_from_load(self):
+        image = self.path()
+        make_image(image, 32, True)
+        with fat_image.Volume(image, write=True) as v:
+            v.write_file("WINDOWS\\WIN.INI", b"[windows]\r\nload=OLD.EXE\r\nrun=\r\n", WHEN)
+            v.write_file("GPCD\\CD.TXT", b"stale", WHEN)
+            guest_probe.install(v, "windows", [], [], "C:\\PRB\\PRB.EXE", "C:\\PRB\\PRB.TXT",
+                                "C:\\WINDOWS", "D", "C")
+            self.assertEqual(v.read_file("WINDOWS\\WIN.INI"),
+                             b"[windows]\r\nload=C:\\GPCD\\CHECK.BAT OLD.EXE\r\n"
+                             b"run=C:\\PRB\\PRB.EXE\r\n")
+            self.assertEqual(v.read_file("GPCD\\CHECK.BAT"),
+                             b"DIR D:\\ > C:\\GPCD\\CD.TXT\r\nECHO done >> C:\\GPCD\\CD.TXT\r\n")
+            self.assertIsNone(v.lookup("GPCD\\CD.TXT"))
+
+    def test_install_on_dos_lists_the_cd_before_the_probe(self):
+        image = self.path()
+        make_image(image, 12)
+        with fat_image.Volume(image, write=True) as v:
+            guest_probe.install(v, "dos", [], [], "A:\\P.COM > A:\\R.TXT", "A:\\R.TXT",
+                                "C:\\WINDOWS", "D", "A")
+            self.assertEqual(v.read_file("AUTOEXEC.BAT"),
+                             b"CALL A:\\GPCD\\CHECK.BAT\r\nA:\\P.COM > A:\\R.TXT\r\n")
+            # The batch file makes the folder that its redirection needs.
+            self.assertEqual(v.read_file("GPCD\\CHECK.BAT"),
+                             b"DIR D:\\ > A:\\GPCD\\CD.TXT\r\nECHO done >> A:\\GPCD\\CD.TXT\r\n")
+
+    def test_without_a_cd_install_adds_no_check(self):
+        image = self.path()
+        make_image(image, 32, True)
+        with fat_image.Volume(image, write=True) as v:
+            v.write_file("WINDOWS\\WIN.INI", b"[windows]\r\nload=\r\nrun=\r\n", WHEN)
+            guest_probe.install(v, "windows", [], [], "C:\\P.EXE", "C:\\P.TXT", "C:\\WINDOWS")
+            self.assertEqual(v.read_file("WINDOWS\\WIN.INI"),
+                             b"[windows]\r\nload=\r\nrun=C:\\P.EXE\r\n")
+            self.assertIsNone(v.lookup("GPCD\\CHECK.BAT"))
+
+    def test_rust_dos_takes_the_cd_off_c_and_off_the_files_drive(self):
+        log = "A:\\R.TXT"
+        self.assertEqual(guest_probe.rust_dos_drive([], log, "D"), "A")
+        self.assertEqual(guest_probe.rust_dos_drive([], log), "A")
+        for letter in ("A", "C"):
+            with self.assertRaises(SystemExit, msg=letter):
+                guest_probe.rust_dos_drive([], log, letter)
+
+    def test_cd_letter_has_to_be_a_letter(self):
+        base = ["--kind", "windows", "--86box", "86Box.exe", "--image", "w.img",
+                "--run", "P", "--log", "L"]
+        self.assertEqual(guest_probe.parse(base + ["--cd-letter", "e"]).cd_letter, "E")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            guest_probe.parse(base + ["--cd-letter", "DE"])
 
 
 class Png(unittest.TestCase):

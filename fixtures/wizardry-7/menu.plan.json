@@ -1,0 +1,61 @@
+{
+ "cycles": 10000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "copy"
+  }
+ },
+ "setups": {
+  "vga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "vga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "activity.flips",
+     "mouse"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 42000,
+   "shot": "copyright"
+  },
+  {
+   "ms": 70000,
+   "shot": "copyright-music"
+  },
+  {
+   "ms": 82000,
+   "shot": "menu"
+  },
+  {
+   "ms": 82500,
+   "shot": "menu-click",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 120,
+     "hold_ms": 100
+    }
+   ]
+  },
+  {
+   "ms": 85000,
+   "shot": "add-character"
+  }
+ ]
+}

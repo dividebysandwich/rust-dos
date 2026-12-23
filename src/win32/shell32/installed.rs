@@ -32,6 +32,8 @@ pub struct InstalledItem {
     /// mounted now (an install remembered from an earlier run); empty for
     /// the drives as they are.
     pub drives: Vec<crate::mount::MountSpec>,
+    /// The launcher's machine settings, for a shared portable library.
+    pub launcher: Option<PathBuf>,
 }
 
 impl InstalledItem {
@@ -248,7 +250,8 @@ fn item(cpu: &mut Cpu, path: &str, title: &str) -> Option<InstalledItem> {
         .and_then(|info| info.mount)
         .map(|m| std::path::absolute(&m.path).unwrap_or(m.path))
         .unwrap_or_default();
-    let icon = kept_icon(cpu, &format!("{}|{}", c_host.display(), path), found);
+    let folder = crate::config::install_key(&c_host);
+    let icon = kept_icon(cpu, &format!("{}|{}", folder.display(), path), found);
     let (path, arguments, directory, program) =
         target(data, |pif| files::read_whole(cpu, pif).ok());
     Some(InstalledItem {
@@ -259,6 +262,7 @@ fn item(cpu: &mut Cpu, path: &str, title: &str) -> Option<InstalledItem> {
         icon,
         program,
         drives: Vec::new(),
+        launcher: None,
     })
 }
 
@@ -398,13 +402,13 @@ pub enum Request {
     /// the groups a setup added, which the frontend also remembers.
     Show(Vec<String>),
     /// Only remember the install that added the groups, with
-    /// `win32_setup_list` off, so the list has it in later runs too.
+    /// `open_games_after_setup` off, so the list has it in later runs too.
     Remember(Vec<String>),
 }
 
 /// What the Games page's list asks for now: WIN's list, or the groups
 /// setups added once the setup has ended at the prompt and no batch file
-/// runs, shown or, with `setup_list` off (`win32_setup_list`), only
+/// runs, shown or, with `setup_list` off (`open_games_after_setup`), only
 /// remembered. None while the window is open (`window_open`), keeping
 /// the groups for when it closes.
 pub fn take_request(cpu: &mut Cpu, setup_list: bool, window_open: bool) -> Option<Request> {
@@ -677,7 +681,7 @@ impl Host<'_> {
         // mounted: C:'s folder and the link's DOS path.
         let key = format!(
             "{}|C:\\{}",
-            self.c_dir.display(),
+            crate::config::install_key(self.c_dir).display(),
             rest.trim_start_matches('\\')
         );
         let icon = kept_icon(cpu, &key, found);
@@ -690,6 +694,7 @@ impl Host<'_> {
             icon,
             program,
             drives: self.drives.to_vec(),
+            launcher: None,
         })
     }
 

@@ -60,10 +60,14 @@ The tier and why, and the other programs you ran on main and on the branch
 
 <!--
 Required if a model wrote any part of this pull request: code, tests,
-documentation or this text. Give the exact ID and version of each, and what
-it did, such as "claude-opus-5-5: the fix, its tests and this description".
-"Claude", "GPT" or "Copilot" alone isn't enough. Name the reviewing model
-too. If no model was used, write "None".
+documentation or this text. Name each by its ID or by the name the tool
+that ran it shows, with its effort setting if you like, and say what it
+did, such as "claude-opus-5-5: the fix, its tests and this description"
+or "Gemini 4 Neon (Medium): the fix". The name has to say which model and
+which version: "Claude", "GPT", "Copilot", "Claude Opus" or an alias such
+as `opus` isn't enough. Name the reviewing model too, and any model
+that gave a decision or a design (docs/choosing-a-model.md). If no model was
+used, write "None".
 -->
 
 
@@ -77,7 +81,7 @@ doesn't apply, leave it unticked and add "N/A:" and why.
 Before the review:
 
 - [ ] **Understood:** I have read the whole diff and can answer questions about it. Parts that are hard to follow have comments.
-- [ ] **Real behaviour:** if this changes what the emulated BIOS, DOS, Windows or hardware does for a program, a probe on the real system, or on an emulated real PC that runs it (86Box), shows that the real one does the same. The probe's source and output are in this pull request. Where `docs/real-behaviour.md` accepts documentation instead, it is cited by section.
+- [ ] **Real behaviour:** if this changes what the emulated BIOS, DOS, Windows or hardware does for a program, a probe on the real system, on an emulated real PC that runs it (86Box), or on real Windows booted in rust-dos where `docs/real-behaviour.md` allows that, shows that the real one does the same. The probe's source and output are in this pull request. Where `docs/real-behaviour.md` accepts documentation instead, it is cited by section.
 - [ ] **Tests:** I added or updated tests that fail without this change, and the assertions and goldens that held the old behaviour.
 - [ ] **Documentation:** I updated what this change makes wrong or incomplete: the files in `docs/`, `CONFIGURATION.md`, `REFERENCE.md`, `README.md` and the on-line help.
 - [ ] **Style:** new code is in rustfmt's style, the lines around it aren't reformatted, and `cargo clippy` gives no warnings for it.
@@ -85,8 +89,9 @@ Before the review:
 
 Review:
 
-- [ ] **Review run:** a fresh session or another person, not the context that wrote the change, reviewed all of it (the `/code-review` command in `AGENTS.md`'s lifecycle, or its equal).
+- [ ] **Review run:** a fresh session or another person, not the context that wrote the change, reviewed all of it (the `/code-review` command in `docs/pull-requests.md`, or its equal).
 - [ ] **Review addressed:** each finding was checked against the code. Confirmed ones are fixed and pushed, or have an issue. A comment here explains the judgement calls, and gives the evidence for each rejected finding.
+- [ ] **Evidence pass:** if this changes what the emulated BIOS, DOS, Windows or hardware does for a program, another fresh session ran the evidence pass in `docs/real-behaviour.md` after the review's fixes and before the validation, and each of its findings is settled as that section says.
 
 Ready:
 

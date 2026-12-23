@@ -1,0 +1,60 @@
+GetVersion C0000A04
+cd "C:\WINDOWS\SYSTEM" 1: current directory "C:\WINDOWS\SYSTEM"
+  "." full "C:\WINDOWS\SYSTEM": type 1 err 1234, free 0 err 123, volume 0 err 161
+  ".." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\WINDOWS\SYSTEM\.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\WINDOWS\SYSTEM\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\WINDOWS\\.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\WINDOWS\..\\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\\" full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\\\" full "C:\\\": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\NOSUCH\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\NOSUCH\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:" full "C:\WINDOWS\SYSTEM\": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:." full "C:\WINDOWS\SYSTEM": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "D:" full "D:\": type 5 err 1234, free 1 err 1234, volume 1 err 1234
+cd "C:\PRB" 1: current directory "C:\PRB"
+  "." full "C:\PRB": type 1 err 1234, free 0 err 123, volume 0 err 161
+  ".." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\WINDOWS\SYSTEM\.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\WINDOWS\SYSTEM\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\WINDOWS\\.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\WINDOWS\..\\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\\\" full "C:\\\": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\NOSUCH\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\NOSUCH\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:" full "C:\PRB\": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:." full "C:\PRB": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "D:" full "D:\": type 5 err 1234, free 1 err 1234, volume 1 err 1234
+cd "C:\" 1: current directory "C:\"
+  "." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  ".." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\WINDOWS\SYSTEM\.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\WINDOWS\SYSTEM\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\WINDOWS\\.." full "C:\WINDOWS": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\WINDOWS\..\\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "..\\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\\\" full "C:\\\": type 1 err 1234, free 0 err 123, volume 0 err 161
+  "C:\NOSUCH\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\NOSUCH\..\.." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:." full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "C:\" full "C:\": type 3 err 2, free 1 err 1234, volume 1 err 2
+  "D:" full "D:\": type 5 err 1234, free 1 err 1234, volume 1 err 1234
+D:\DXSETUP, C:\WINDOWS, then cd "D:" 1: current directory "D:\"
+done

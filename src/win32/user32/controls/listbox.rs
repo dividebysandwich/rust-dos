@@ -123,7 +123,7 @@ pub const DDL_DRIVES: u32 = 0x4000;
 pub const DDL_EXCLUSIVE: u32 = 0x8000;
 
 const LB_OKAY: i32 = 0;
-const LB_ERR: i32 = -1;
+pub(crate) const LB_ERR: i32 = -1;
 
 const WM_LBTRACKPOINT: u32 = 0x0131;
 const HTHSCROLL: u32 = 6;
@@ -353,16 +353,15 @@ impl ListBox {
     }
 
     /// LB_FINDSTRING's and LB_FINDSTRINGEXACT's search of a list with
-    /// strings, or of one without by its data, from after `start`. None
-    /// for a sorted list without strings and `exact`, which asks the
-    /// owner.
-    fn find_string(&self, start: i32, s: &[u8], data: u32, exact: bool) -> Option<i32> {
+    /// strings, or of one without by its data, from after `start`. A sorted
+    /// list without strings asks its owner instead (`sort`).
+    fn find_string(&self, start: i32, s: &[u8], data: u32, exact: bool) -> i32 {
         let n = self.count();
         let start = if start >= n { -1 } else { start };
         let order = ((start + 1).max(0)..n).chain(0..=start.min(n - 1));
         if self.has_strings() {
             if s.is_empty() {
-                return Some(LB_ERR);
+                return LB_ERR;
             }
             let prefix = |t: &[u8], at: usize| {
                 t.len() >= at + s.len() && t[at..at + s.len()].eq_ignore_ascii_case(s)
@@ -373,26 +372,21 @@ impl ListBox {
                     if crate::win32::kernel32::compare_nocase(self.code_page(), s, t)
                         == Ordering::Equal
                     {
-                        return Some(i);
+                        return i;
                     }
                 } else if prefix(t, 0)
                     || t.first() == Some(&b'[')
                         && (prefix(t, 1) || t.get(1) == Some(&b'-') && prefix(t, 2))
                 {
-                    return Some(i);
+                    return i;
                 }
             }
-            return Some(LB_ERR);
+            return LB_ERR;
         }
-        if exact && self.style & LBS_SORT != 0 {
-            return None;
-        }
-        Some(
-            order
-                .into_iter()
-                .find(|&i| self.items[i as usize].data == data)
-                .unwrap_or(LB_ERR),
-        )
+        order
+            .into_iter()
+            .find(|&i| self.items[i as usize].data == data)
+            .unwrap_or(LB_ERR)
     }
 
     /// Where a string goes in a sorted list with strings (-1 for the end
@@ -473,7 +467,10 @@ impl ListBox {
 
     /// LB_GETCURSEL's answer.
     fn cur_sel(&self) -> i32 {
-        if self.items.is_empty() {
+        // A new, empty LBS_EXTENDEDSEL list answers with its caret on
+        // Windows 98 (fixtures/probe-win16-listbox-index). One emptied
+        // after use isn't probed (#4704) and answers the same here.
+        if self.items.is_empty() && (!self.multi_select() || self.style & LBS_EXTENDEDSEL == 0) {
             LB_ERR
         } else if !self.multi_select() || self.selected != -1 {
             self.selected
@@ -518,24 +515,36 @@ pub(crate) fn item(cpu: &mut Cpu, hwnd: u32, index: i32) -> Option<(Vec<u8>, u32
     Some((i.text.clone(), i.data))
 }
 
+/// LB_GETITEMRECT(`index`) of the list `hwnd`.
+pub(crate) fn rect_of(cpu: &mut Cpu, hwnd: u32, index: i32) -> Rect {
+    list_of(cpu, hwnd).map_or_else(Rect::default, |l| l.item_rect(index).1)
+}
+
+/// The height of the font of the list `hwnd`.
+pub(crate) fn text_height(cpu: &mut Cpu, hwnd: u32) -> Option<i32> {
+    let font = list_of(cpu, hwnd)?.font;
+    Some(measure(cpu, font).1)
+}
+
+/// Whether the list `hwnd` keeps strings.
+pub(super) fn with_strings(cpu: &mut Cpu, hwnd: u32) -> bool {
+    list_of(cpu, hwnd).is_some_and(|l| l.has_strings())
+}
+
 /// LB_FINDSTRING(-1, `s`) of the list `hwnd`, which has strings.
 pub(super) fn find_prefix(cpu: &mut Cpu, hwnd: u32, s: &[u8]) -> i32 {
-    list_of(cpu, hwnd)
-        .and_then(|l| l.find_string(-1, s, 0, false))
-        .unwrap_or(LB_ERR)
+    list_of(cpu, hwnd).map_or(LB_ERR, |l| l.find_string(-1, s, 0, false))
 }
 
 /// What LB_SELECTSTRING(`start`, `lp`) of the list `hwnd` answers.
 pub(super) fn select_string_result(cpu: &mut Cpu, hwnd: u32, start: i32, lp: u32) -> i32 {
-    let strings = list_of(cpu, hwnd).is_some_and(|l| l.has_strings());
+    let strings = with_strings(cpu, hwnd);
     let s = if strings {
         string_arg(cpu, lp).unwrap_or_default()
     } else {
         vec![]
     };
-    list_of(cpu, hwnd)
-        .and_then(|l| l.find_string(start, &s, lp, false))
-        .unwrap_or(LB_ERR)
+    list_of(cpu, hwnd).map_or(LB_ERR, |l| l.find_string(start, &s, lp, false))
 }
 
 /// What LB_SETCURSEL(`index`) answers.
@@ -900,6 +909,21 @@ impl Ctx {
         LB_OKAY
     }
 
+    /// LB_SETCARETINDEX: an index of -1 takes the caret off every item
+    /// and scrolls the first item into view, as Windows 98 does
+    /// (fixtures/probe-win16-listbox-index).
+    fn set_caret_index_or_none(&mut self, index: i32, fully: bool) -> i32 {
+        if index != -1 || self.l.style & LBS_NOSEL != 0 {
+            return self.set_caret_index(index, fully);
+        }
+        self.draw_focus_rect();
+        self.l.focus = -1;
+        if self.l.count() > 0 {
+            self.make_item_visible(0, fully);
+        }
+        LB_OKAY
+    }
+
     fn select_item_range(&mut self, first: i32, last: i32, on: bool) -> i32 {
         let l = &self.l;
         if l.style & LBS_NOSEL != 0 || l.style & LBS_MULTIPLESEL == 0 {
@@ -1080,9 +1104,19 @@ impl Ctx {
         last
     }
 
-    /// WM_DELETEITEM for an item that goes, if the owner needs it.
+    /// WM_DELETEITEM for an item that goes. Windows 98 sends it for each
+    /// item of a Win16 program's owner-drawn list, and in a Win32 program
+    /// for an item of any list whose data isn't 0
+    /// (fixtures/probe-listbox-owner).
     fn delete_item(&mut self, cpu: &Cpu, index: i32, data: u32) {
-        if self.l.owner_draw() || data != 0 {
+        let win32 = &cpu.bus.win32;
+        let tid = win32.user.window(self.hwnd).map_or(0, |w| w.tid);
+        let told = if crate::win16::is_task(win32, tid) {
+            self.l.owner_draw()
+        } else {
+            data != 0
+        };
+        if told {
             let dis = [ODT_LISTBOX, self.id, index as u32, self.hwnd, data];
             self.out.write(SCRATCH_DATA, &dis);
             self.out.send_struct(
@@ -1302,7 +1336,7 @@ impl Ctx {
             self.set_caret_index(dropped, false);
             self.set_selection(cpu, dropped, false, false);
             self.put(cpu);
-            combobox::flip(cpu, combo, false, false, &mut self.out);
+            combobox::cancel(cpu, combo, &mut self.out);
             return;
         }
         let mut r = client;
@@ -1436,10 +1470,13 @@ impl Ctx {
                 VK_SPACE => {
                     if l.style & LBS_EXTENDEDSEL != 0 {
                         caret = l.focus;
-                    } else if l.style & LBS_MULTIPLESEL != 0 && l.focus < l.count() {
+                    } else if l.style & LBS_MULTIPLESEL != 0 && (0..l.count()).contains(&l.focus) {
                         let (focus, notify) = (l.focus, l.style & LBS_NOTIFY != 0);
                         let on = !l.items[focus as usize].selected;
-                        self.set_selection(cpu, focus, on, notify);
+                        self.set_selection(cpu, focus, on, false);
+                        if notify {
+                            self.notify(cpu, LBN_SELCHANGE);
+                        }
                     }
                 }
                 _ => force = false,
@@ -1477,7 +1514,7 @@ impl Ctx {
         let mut caret = caret;
         if caret == -1 {
             let focus = self.l.focus;
-            caret = self.l.find_string(focus, &[ch], 0, false).unwrap_or(LB_ERR);
+            caret = self.l.find_string(focus, &[ch], 0, false);
         }
         if caret == -1 {
             return;
@@ -1509,7 +1546,8 @@ type Listing = (Vec<Vec<u8>>, Vec<Vec<u8>>);
 /// What LB_DIR adds for the DDL_ attributes `attrib` and the file spec
 /// `spec` (Wine's LISTBOX_Directory): the files and folders `spec`
 /// matches, a folder as "[name]", in the order the search finds them,
-/// and then each drive there is as "[-c-]" if `attrib` has DDL_DRIVES.
+/// and then each drive a Windows program sees (`kernel32::drives`) as
+/// "[-c-]" if `attrib` has DDL_DRIVES.
 /// The search is FindFirstFileA's for `spec`. Names are long ones, as
 /// they are on disk, or with `short` (a 16-bit program's list, Wine's
 /// LB_DIR16) 8.3 ones in small letters, as Windows 3.1 lists them.
@@ -1555,8 +1593,7 @@ fn directory(cpu: &Cpu, attrib: u32, spec: Option<&[u8]>, short: bool) -> Option
         }
     }
     let drives = if attrib & DDL_DRIVES != 0 {
-        (0..26u8)
-            .filter(|&d| cpu.bus.disk.is_mounted(d))
+        crate::win32::kernel32::drives(cpu)
             .map(|d| vec![b'[', b'-', b'a' + d, b'-', b']'])
             .collect()
     } else {
@@ -1600,7 +1637,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 Some(pos) => c.insert_string(cpu, pos, s, lp),
                 None => {
                     let out = c.finish(cpu);
-                    return sort(cpu, out, hwnd, lp, false);
+                    return sort(cpu, out, hwnd, lp, ADD, -1);
                 }
             }
         }
@@ -1623,6 +1660,14 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(i) => i.data as i32,
             None => LB_ERR,
         },
+        // Windows 98 gives every item the data for an index of -1
+        // (fixtures/probe-win16-listbox-index).
+        LB_SETITEMDATA if wp as i32 == -1 => {
+            for i in &mut c.l.items {
+                i.data = lp;
+            }
+            1
+        }
         LB_SETITEMDATA => match c.l.items.get_mut(wp as usize) {
             Some(i) => {
                 i.data = lp;
@@ -1688,7 +1733,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         LB_SETCARETINDEX => {
             if !c.l.multi_select() && c.l.selected != -1
-                || c.set_caret_index(wp as i32, lp == 0) == LB_ERR
+                || c.set_caret_index_or_none(wp as i32, lp == 0) == LB_ERR
             {
                 LB_ERR
             } else {
@@ -1696,6 +1741,13 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         LB_GETCARETINDEX => c.l.focus,
+        // In a list with items, Windows 98 refuses a negative index, and
+        // keeps the top item, and refuses one at or past the end
+        // (fixtures/probe-win16-listbox-index). Where the top item goes
+        // then, and an empty list, aren't probed (#4704).
+        LB_SETTOPINDEX if c.l.count() > 0 && ((wp as i32) < 0 || wp as i32 >= c.l.count()) => {
+            LB_ERR
+        }
         LB_SETTOPINDEX => c.set_top_item(wp as i32),
         LB_SETCOLUMNWIDTH => c.set_column_width(wp as i32),
         LB_GETITEMRECT => {
@@ -1705,6 +1757,13 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             r
         }
+        LB_FINDSTRING | LB_FINDSTRINGEXACT | LB_SELECTSTRING
+            if c.l.style & LBS_SORT != 0 && !c.l.has_strings() =>
+        {
+            let what = if msg == LB_SELECTSTRING { SELECT } else { FIND };
+            let out = c.finish(cpu);
+            return sort(cpu, out, hwnd, lp, what, wp as i32);
+        }
         LB_FINDSTRING | LB_FINDSTRINGEXACT | LB_SELECTSTRING => {
             let s = if c.l.has_strings() {
                 string_arg(cpu, lp).unwrap_or_default()
@@ -1712,25 +1771,37 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 vec![]
             };
             let exact = msg == LB_FINDSTRINGEXACT;
-            match c.l.find_string(wp as i32, &s, lp, exact) {
-                None => {
-                    let out = c.finish(cpu);
-                    return sort(cpu, out, hwnd, lp, true);
-                }
-                Some(index) => {
-                    if msg == LB_SELECTSTRING && index != LB_ERR {
-                        c.move_caret(cpu, index, true);
-                        c.set_selection(cpu, index, true, false);
-                    }
-                    index
-                }
+            let index = c.l.find_string(wp as i32, &s, lp, exact);
+            if msg == LB_SELECTSTRING && index != LB_ERR {
+                c.move_caret(cpu, index, true);
+                c.set_selection(cpu, index, true, false);
             }
+            index
         }
         LB_GETSEL => match c.l.items.get(wp as usize) {
             Some(i) => i.selected as i32,
             None => LB_ERR,
         },
-        LB_SETSEL => c.set_selection(cpu, lp as i32, wp != 0, false),
+        // Windows 98 refuses LB_SETSEL in a single-selection list. It moves
+        // the caret to an item that LB_SETSEL selects, even one already
+        // selected, and the anchor to one it wasn't; it leaves the caret
+        // for -1, and in an LBS_MULTIPLESEL list for an item it unselects
+        // (fixtures/probe-win16-listbox-index). What it does with the
+        // anchor in the other cases, and with LBS_NOSEL, isn't probed
+        // (#4704): those keep what the built-in Windows did before.
+        LB_SETSEL if !c.l.multi_select() && c.l.style & LBS_NOSEL == 0 => LB_ERR,
+        LB_SETSEL => {
+            let index = lp as i32;
+            let was = c.l.items.get(index as usize).is_some_and(|i| i.selected);
+            let r = c.set_selection(cpu, index, wp != 0, false);
+            if r != LB_ERR && wp != 0 && (0..c.l.count()).contains(&index) {
+                c.set_caret_index(index, false);
+                if !was {
+                    c.l.anchor = index;
+                }
+            }
+            r
+        }
         LB_SETCURSEL => {
             if c.l.multi_select() {
                 LB_ERR
@@ -1768,11 +1839,20 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         LB_GETHORIZONTALEXTENT => c.l.horz_extent,
         LB_SETHORIZONTALEXTENT => c.set_horizontal_extent(wp as i32),
         LB_GETANCHORINDEX => c.l.anchor,
+        // In a list with items, Windows 98 refuses -1, and scrolls an
+        // anchor above the top item up to it
+        // (fixtures/probe-win16-listbox-index). An empty list, and an
+        // anchor below, aren't probed (#4704) and keep what the built-in
+        // Windows did before.
         LB_SETANCHORINDEX => {
-            if (wp as i32) < -1 || wp as i32 >= c.l.count() {
+            let index = wp as i32;
+            if index < -1 || index >= c.l.count() || (index == -1 && c.l.count() > 0) {
                 LB_ERR
             } else {
-                c.l.anchor = wp as i32;
+                c.l.anchor = index;
+                if index >= 0 && index < c.l.top {
+                    c.make_item_visible(index, false);
+                }
                 LB_OKAY
             }
         }
@@ -2028,87 +2108,155 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
     c.store(cpu, 0)
 }
 
-/// A sorted owner-drawn list without strings: the owner compares the
-/// item with data `data` with the list's to find its place, and it goes
-/// there (LB_ADDSTRING), or the index of an equal one is the answer
-/// (LB_FINDSTRINGEXACT). After `out`.
-fn sort(cpu: &mut Cpu, out: Calls, hwnd: u32, data: u32, find: bool) -> Option<u32> {
-    let n = count(cpu, hwnd) as u32;
-    let mut vars = vec![hwnd, data, find as u32, 0, n, 0];
+/// What `sort` is for: LB_ADDSTRING, LB_FINDSTRING and LB_FINDSTRINGEXACT,
+/// or LB_SELECTSTRING.
+const ADD: u32 = 0;
+const FIND: u32 = 1;
+const SELECT: u32 = 2;
+
+/// A sorted owner-drawn list without strings: the owner compares `data`
+/// with the items' data. `ADD` inserts it where a binary search ends.
+/// `FIND` and `SELECT` go through the items one by one, from the one after
+/// `after`, to the first that is equal. (fixtures/probe-listbox-owner.)
+/// After `out`.
+fn sort(cpu: &mut Cpu, out: Calls, hwnd: u32, data: u32, what: u32, after: i32) -> Option<u32> {
+    let n = count(cpu, hwnd);
+    let from = if what == ADD {
+        n
+    } else if (0..n).contains(&after) {
+        after + 1
+    } else {
+        0
+    };
+    let mut vars = vec![hwnd, data, what, 0, from as u32, 0];
     vars.extend(out.into_vars(SORT_CALLS));
     start(cpu, LISTBOX, K_SORT, vars, SCRATCH)
 }
 
 /// Where the calls before the search start in `sort`'s task. The
-/// variables before: the list, the data, whether it finds, the search's
-/// bottom and top, and the index compared.
+/// variables before: the list, the data, what the search is for, its
+/// bottom and top (`ADD`) or the count of the items compared and the first
+/// one's index, and the index compared.
 const SORT_CALLS: usize = 7;
 
+/// The steps of `sort`'s task after the owner compared an item, and in the
+/// calls for the item found.
+const COMPARED: u16 = 3;
+const TOLD: u16 = 4;
+
 /// The steps of `sort`'s task: the calls before, then the search, then
-/// the insertion.
+/// what the found item is for, and its calls.
 fn sort_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step {
         0 => match ops_step(cpu, t, SORT_CALLS, value) {
             Some(next) => next,
             None => compare_next(cpu, t),
         },
+        // A state from a build whose search compared in another order
+        // waits in its first item: search again.
         1 => {
-            let index = t.var(6) as i32;
-            let res = value as i32;
-            if res == 0 {
-                return finish_sort(cpu, t, index);
-            }
-            if res < 0 {
-                t.set(5, index as u32);
+            let from = if t.var(3) == ADD {
+                count(cpu, t.var(1))
             } else {
-                t.set(4, (index + 1) as u32);
+                0
+            };
+            t.set(4, 0);
+            t.set(5, from as u32);
+            compare_next(cpu, t)
+        }
+        // Or in the LB_INSERTSTRING that it sent.
+        2 => Next::Done(value),
+        COMPARED => {
+            let (index, res) = (t.var(6), value as i32);
+            if res == 0 {
+                return finish_sort(cpu, t, index as i32);
+            }
+            if t.var(3) != ADD {
+                t.set(4, t.var(4) + 1);
+            } else if res > 0 {
+                t.set(5, index);
+            } else {
+                t.set(4, index + 1);
             }
             compare_next(cpu, t)
         }
-        _ => Next::Done(value),
+        _ => {
+            let base = t.var(5) as usize;
+            ops_step(cpu, t, base, value).unwrap_or(Next::Done(t.var(4)))
+        }
     }
 }
 
-/// WM_COMPAREITEM for the middle of what is left, or the end.
+/// WM_COMPAREITEM for the next item of the search, or its end.
 fn compare_next(cpu: &mut Cpu, t: &mut Task) -> Next {
-    let (hwnd, data) = (t.var(1), t.var(2));
+    let (hwnd, data, adds) = (t.var(1), t.var(2), t.var(3) == ADD);
     let (min, max) = (t.var(4) as i32, t.var(5) as i32);
-    if min == max {
-        let find = t.var(3) != 0;
-        return finish_sort(cpu, t, if find { -1 } else { max });
-    }
-    let index = (min + max) / 2;
-    t.set(6, index as u32);
     let state = user(cpu);
     let Some(w) = state.window(hwnd) else {
         return Next::Done(LB_ERR as u32);
     };
     let (id, l) = (w.id & 0xFFFF, &w.control.list);
-    let item_data = l.items.get(index as usize).map_or(0, |i| i.data);
+    // The owner can have removed items since the last one.
+    let n = l.count();
+    let index = if adds {
+        let max = max.min(n);
+        if min >= max {
+            return finish_sort(cpu, t, min.min(n));
+        }
+        (min + max - 1) / 2
+    } else {
+        if min >= n {
+            return finish_sort(cpu, t, LB_ERR);
+        }
+        (max + min) % n
+    };
+    t.set(6, index as u32);
+    let item = [index as u32, l.items[index as usize].data];
+    let new = [u32::MAX, data];
+    let (first, second) = if adds { (item, new) } else { (new, item) };
     let (owner, locale) = (l.owner, l.locale);
     let cis = [
         ODT_LISTBOX,
         id,
         hwnd,
-        u32::MAX,
-        data,
-        index as u32,
-        item_data,
+        first[0],
+        first[1],
+        second[0],
+        second[1],
         locale,
     ];
     write_words(cpu, t.scratch + SCRATCH_DATA, &cis);
     let args = [owner, WM_COMPAREITEM, id, t.scratch + SCRATCH_DATA];
-    Next::call(super::super::address_of(cpu, "SendMessageA"), &args, 1)
+    let send = super::super::address_of(cpu, "SendMessageA");
+    Next::call(send, &args, COMPARED)
 }
 
-/// The search found `index`: LB_FINDSTRINGEXACT's answer, or where
-/// LB_ADDSTRING inserts the item.
-fn finish_sort(cpu: &Cpu, t: &mut Task, index: i32) -> Next {
-    if t.var(3) != 0 {
+/// The search ended at `index`: insert the new item there, or select the
+/// one found, or answer with it. The list gets no other message for it.
+fn finish_sort(cpu: &mut Cpu, t: &mut Task, index: i32) -> Next {
+    let what = t.var(3);
+    if what == FIND || index == LB_ERR {
         return Next::Done(index as u32);
     }
-    let args = [t.var(1), LB_INSERTSTRING, index as u32, t.var(2)];
-    Next::call(super::super::address_of(cpu, "SendMessageA"), &args, 2)
+    let Some(mut c) = Ctx::load(cpu, t.var(1)) else {
+        return Next::Done(LB_ERR as u32);
+    };
+    // The owner can have removed items as it compared this one.
+    let n = c.l.count();
+    let index = if what == ADD {
+        c.insert_string(cpu, index.min(n), None, t.var(2))
+    } else if index >= n {
+        LB_ERR
+    } else {
+        c.move_caret(cpu, index, true);
+        c.set_selection(cpu, index, true, false);
+        index
+    };
+    let out = c.finish(cpu);
+    t.set(4, index as u32);
+    let base = ops_push(t, out);
+    t.set(5, base as u32);
+    Next::call(0, &[], TOLD)
 }
 
 /// LBS_WANTKEYBOARDINPUT: the owner says which item a key goes to with

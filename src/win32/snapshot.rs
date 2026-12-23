@@ -10,7 +10,7 @@ use crate::cpu::{Cpu, Seg};
 /// The built-in Windows as it is.
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// Whether PE programs run (the `win32` setting).
+    /// Whether PE programs run (the `builtin_windows` setting).
     pub enabled: bool,
     /// Whether a Win32 program runs.
     pub active: bool,
@@ -417,6 +417,10 @@ pub struct DirectDrawInfo {
     /// the batches the pipeline handed the card and the vertices of
     /// the primitives in them (`hal::toadforce::draw_screen`).
     pub screen_draws: [u64; 4],
+    /// The copies of textures a ToadForce's HAL made and their bytes,
+    /// and the palettes it wrote for textures sampled in place.
+    pub copies: [u64; 2],
+    pub palettes: u64,
     /// OpenGL's draws on a ToadForce by where they were transformed
     /// and lit, each count with its name: those the card took and
     /// their vertices, those it refused, and the processor's by reason

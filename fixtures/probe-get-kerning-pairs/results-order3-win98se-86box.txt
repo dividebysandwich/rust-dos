@@ -1,0 +1,19 @@
+Arial -16 width 14: count 105, error 0, language info 00040008, AV=-2
+Arial -32 width 7: count 105, error 0, language info 00040008, AV=-1
+Arial 16 width 0: count 105, error 0, language info 00040008, AV=-1
+edges Arial -16 weight 400
+  5 with no buffer first: 0, error 87
+  0 with a buffer: 0, error 87, [0] 55555555
+  buffer of 4096: 0, error 87, first 5555 5555 1431655765
+  count again: 0, error 87
+edges Times New Roman -20 weight 700
+  5 with no buffer first: 0, error 87
+  0 with a buffer: 0, error 87, [0] 55555555
+  buffer of 4096: 0, error 87, first 5555 5555 1431655765
+  count again: 0, error 87
+Arial -64 at 2 pixels a unit: count 0, error 87, language info 00000000
+  buffer of 0: 0, error 87, sorted 1, sum 0, codes past FFh 0
+  buffer of 3: 0, error 87, [3] 55555555, first 5555 5555 1431655765
+  5 with no buffer: 0, error 87
+GetKerningPairsW exported: 1
+done

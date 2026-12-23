@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::trace::TraceEntry;
 use super::{DebugHub, Need, Reply, Spot, TraceQuery, parse_addr, parse_hex, pm, trace};
-use crate::cpu::{Cpu, CpuFlags};
+use crate::cpu::{Cpu, CpuFlags, CpuState};
 use crate::disk::drive_letter;
 use crate::mount::display_host_path;
 use crate::video::{self, VideoMode};
@@ -53,6 +53,10 @@ fn audio_json(cpu: &Cpu) -> Value {
         "peak": cpu.bus.audio_peak,
         "peak_reset": "on_request",
         "underruns": cpu.bus.audio_underruns,
+        // Sound that came too late for the queue after a slow frame and
+        // was dropped: the pumps that dropped some, and its frames.
+        "drops": cpu.bus.host_frames.drops().0,
+        "dropped_frames": cpu.bus.host_frames.drops().1,
         "frames": cpu.bus.audio_frames(),
         "queued_frames": cpu.bus.audio_device.as_ref().map_or(0, |d| d.queued_frames()),
         "queue_growth_frames": cpu.bus.audio_feed.extra_frames(),
@@ -114,7 +118,7 @@ impl DebugHub {
                 "until_wait": self.wait_stop.as_ref().map(|s| s.label().to_string()),
             })),
             // What `cycles=auto` goes by, counted since start: emulated
-            // time, the frames the program drew (at most one a retrace),
+            // time, the frames the program drew (`Bus::frames_drawn`),
             // its bursts of writes to video memory the size of a frame,
             // the smaller ones that reach across the screen (copies of
             // what changed) and of those the ones that redraw one window,
@@ -726,10 +730,25 @@ pub(super) fn fpu_json(cpu: &Cpu) -> Value {
 
 pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), String> {
     // Validate everything first so a bad entry doesn't leave a partial update.
-    for (k, v) in parse_regs(map)? {
+    let regs = parse_regs(map)?;
+    let at = (cpu.cs(), cpu.eip());
+    for (k, v) in regs {
         set_reg(cpu, &k, v);
     }
+    // A new CS:EIP sends a halted CPU there: the code at it runs when the
+    // machine resumes, without waiting for an interrupt. The address it
+    // halted at, written back as it was, leaves it waiting.
+    if (cpu.cs(), cpu.eip()) != at {
+        wake(cpu);
+    }
     Ok(())
+}
+
+/// End a HLT the machine stopped in, for code the debugger sends it to.
+pub(super) fn wake(cpu: &mut Cpu) {
+    if cpu.state == CpuState::Halted {
+        cpu.state = CpuState::Running;
+    }
 }
 
 /// The registers a `PUT /api/registers` body names, lower case, with their

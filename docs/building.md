@@ -36,6 +36,31 @@ To run the program, put `SDL3.dll` from the same `lib\x64` next to
 `rust-dos.exe` (in `target\release`) or on `PATH`. `cargo test` starts the
 debug build in `target\debug` too, so put the DLL on `PATH` for the tests.
 
+While you work on the code, `cargo build --profile quick` rebuilds much
+sooner after an edit, but the program runs slower than a release build.
+It writes to `target\quick` ("Choosing a build profile" in
+[llm-debugging.md](llm-debugging.md)).
+
+### Linux with musl
+
+On a distribution whose C library is musl, such as Alpine, rustup's Rust
+links programs statically, which leaves SDL no way to load its video and
+sound drivers and can't make the libretro core at all. Turn that off:
+
+```sh
+export RUSTFLAGS="-C target-feature=-crt-static"
+cargo build --release
+```
+
+Alpine 3.22 and later have SDL3 (`apk add build-base sdl3-dev
+alsa-lib-dev`). The release's `-musl` packages are built with
+`packaging/linux/musl/build.sh` and checked with `smoke.sh` beside it,
+each in an Alpine container of its own. Their first lines give the Docker
+commands, which work on any system with Docker. CI runs both for a
+release, on pushes to main, and on pull requests that change the
+manifests, `build.rs`, the packaging or the workflows, or that have the
+`full-build` label, once they are marked ready.
+
 ## Tests and benchmarks
 
 `cargo test` runs the tests. CI runs them with
@@ -86,3 +111,26 @@ retroarch -L target/release/librust_dos_libretro.so ~/game-files/keen.zip
 ```
 
 [libretro/README.md](../libretro/README.md) has the details.
+
+## The Linux Flatpak
+
+The release workflow packs each Linux `-compat` tarball as a Flatpak,
+without compiling Rust-DOS again. With `flatpak` and `flatpak-builder`
+installed, the same script does it locally:
+
+```sh
+packaging/flatpak/build.sh rust-dos-<version>-linux-x86_64-compat.tar.gz rust-dos.flatpak
+```
+
+A release goes out without the Flatpak when its job fails. To add it
+afterwards, fix the cause on main, then start the *Flatpak for a release*
+workflow there with the release's tag, from the Actions page or with:
+
+```sh
+gh workflow run flatpak.yml --ref main -f tag=v1.10.2
+```
+
+It packs the release's own tarballs with main's `packaging/flatpak`, and
+adds the files to the release, over any that are there. v1.9.4 is the
+oldest release it can pack: the tarballs before it lack files that the
+Flatpak installs.

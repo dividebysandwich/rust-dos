@@ -127,7 +127,7 @@ fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             DLL.name,
             "VideoForWindowsVersion",
             0,
-            " under this version: win32_version=98se has it",
+            " under this version: windows_version=98se has it",
         ),
     }
 }
@@ -319,7 +319,7 @@ const ICERR_BADHANDLE: u32 = -8i32 as u32;
 /// at its next call, where 0 tells it that no codec does the job.
 /// Rent-A-Hero opens `vidc`/`IV50` to see that Indeo 5 is there before
 /// it starts, and stops when it isn't.
-fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, mode] = args else {
         unreachable!()
     };
@@ -336,7 +336,7 @@ fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A new handle to the codec `fourcc` (in capitals), with no decoder
 /// yet.
-fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
+pub(crate) fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
     let vfw = &mut crate::win32::process(cpu).vfw;
     let slot = super::free_slot(&mut vfw.codecs);
     vfw.codecs[slot] = Some(fourcc);
@@ -492,6 +492,8 @@ const IV41: u32 = u32::from_le_bytes(*b"IV41");
 /// Indeo 3's FourCCs, both of its driver's.
 const IV31: u32 = u32::from_le_bytes(*b"IV31");
 const IV32: u32 = u32::from_le_bytes(*b"IV32");
+/// Indeo 5's FourCC.
+const IV50: u32 = u32::from_le_bytes(*b"IV50");
 
 /// The decompression messages: ICM_DECOMPRESS_GET_FORMAT, _QUERY,
 /// _BEGIN, ICM_DECOMPRESS itself, _END, _SET_PALETTE and _GET_PALETTE.
@@ -580,17 +582,17 @@ fn decodes(fourcc: u32, compression: u32) -> bool {
 }
 
 /// The formats of a decompression by the codec `fourcc` other than
-/// Microsoft Video 1, as `ms_video_1_formats` gives them: the stream is
-/// one of the codec's that codec.rs decodes, and the output an
-/// uncompressed DIB of its size of 16, 24 or 32 bits, or of 8 bits
-/// with a colour table that can be read (`output_colours`). codec.rs
-/// gives a picture of 24 bits, which is written in the output's format,
-/// in 8 bits as the nearest of the DIB's colours, but for Indeo 3 and 4
-/// (`decompress_picture`). Indeo 3 and Indeo 4 write indexes of their
-/// own colours, or the nearest of the palette
-/// ICM_DECOMPRESS_SET_PALETTE gave. iccvid.dll gives 8 bits dithered to
-/// a palette of its own, or the one ICM_DECOMPRESS_SET_PALETTE gives
-/// (#2202).
+/// Microsoft Video 1, as `ms_video_1_formats` gives them: the stream is one
+/// of the codec's that codec.rs decodes, and the output an uncompressed DIB
+/// of its size of 16, 24 or 32 bits, or of 8 bits with a colour table that
+/// can be read (`output_colours`). codec.rs gives a picture of 24 bits,
+/// which is written in the output's format, in 8 bits as the nearest of the
+/// DIB's colours, but for Indeo 3, 4 and 5 (`decompress_picture`). These
+/// write indexes of their own colours, or of the palette
+/// ICM_DECOMPRESS_SET_PALETTE gave: Indeo 4 dithered to it as ir41_32.dll
+/// does, Indeo 3 and 5 here the nearest of its colours, in place of their
+/// DLLs' rules, which aren't worked out. iccvid.dll gives 8 bits dithered to a
+/// palette of its own, or the one ICM_DECOMPRESS_SET_PALETTE gives (#2202).
 fn codec_formats(
     cpu: &mut Cpu,
     fourcc: u32,
@@ -634,7 +636,7 @@ fn indeo_3_doubles(
 /// The colours of the 8-bit DIB whose BITMAPINFO is at `output`, red,
 /// green and blue: biClrUsed of them, or 256 for 0. A picture these
 /// codecs decode goes out in 8 bits as the nearest of them
-/// (`from_rgb24`), but Indeo 3's and Indeo 4's (`decompress_picture`).
+/// (`from_rgb24`), but Indeo 3's, 4's and 5's (`decompress_picture`).
 /// None for a DIB whose colours can't be read.
 fn output_colours(cpu: &mut Cpu, output: u32) -> Option<Vec<[u8; 3]>> {
     let info = read_info(cpu, output)?;
@@ -692,7 +694,7 @@ fn decompress_query(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 
 /// here compresses or draws. Biosys finds the decoder of its Microsoft
 /// Video 1 films so, and Outlaw Racers that of its Cinepak ones, and
 /// both stop or show nothing when there is none.
-fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, input, output, mode] = args else {
         unreachable!()
     };
@@ -904,7 +906,8 @@ fn read_ex(cpu: &mut Cpu, at: u32, size: u32) -> Option<DecompressEx> {
 }
 
 /// Where an ICDECOMPRESSEX puts the frame in the output: the
-/// destination rectangle's left and top, and 2 for a frame zoomed by
+/// destination rectangle's left, the row of the frame's top counted
+/// from the output's top (`frame_top`), and 2 for a frame zoomed by
 /// two, else 1.
 #[derive(Clone, Copy)]
 struct Place {
@@ -959,9 +962,25 @@ fn ex_place(cpu: &mut Cpu, fourcc: u32, ex: &DecompressEx) -> Result<Place, u32>
     }
     Ok(Place {
         left: left as u32,
-        top: top as u32,
+        top: frame_top(fourcc, top as u32, h as u32, out_height),
         zoom,
     })
+}
+
+/// The row, counted from the output's top, where an ICDECOMPRESSEX whose
+/// destination rectangle has `y` for its top and is `height` rows high puts
+/// the frame's top row, in an output `out_height` rows high. ir50_32.dll
+/// counts `y` from the DIB's bottom, as the rows below the frame, in
+/// bottom-up and top-down DIBs of 8 and 24 bits, in a bottom-up one of 16,
+/// and at twice the frame's size (fixtures/probe-indeo5-8-bit). The other
+/// codecs here count it from the top, which no probe has checked (#2221).
+/// `ex_place` has checked that the rectangle fits.
+fn frame_top(fourcc: u32, y: u32, height: u32, out_height: u32) -> u32 {
+    if fourcc == IV50 {
+        out_height - y - height
+    } else {
+        y
+    }
 }
 
 /// ICM_DECOMPRESSEX_QUERY and _BEGIN: whether the codec `fourcc`
@@ -1060,16 +1079,28 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
 /// colours and its own 236 with PC_NOCOLLAPSE, which ir32_32.dll writes
 /// only for an output of 8 bits, with biClrImportant 0, and answers
 /// ICERR_BADFORMAT for another. A Fork in the Tale asks for it for its
-/// films (#1153). The other codecs answer ICERR_UNSUPPORTED: Cinepak's
-/// driver has a palette too, which DrawDib draws in (`cinepak::palette_8`),
-/// but not here (#2202).
+/// films (#1153). Indeo 5 has one (`indeo5`): the static colours and its
+/// own 236, the first 224 of them with PC_NOCOLLAPSE, which ir50_32.dll
+/// writes with biClrImportant 0 for an output of 8, 16, 24 or 32 bits
+/// (fixtures/probe-indeo5-8-bit). Civilization II: Test of Time asks for it
+/// before its films (#3942). The other codecs answer ICERR_UNSUPPORTED:
+/// Cinepak's driver has a palette too, which DrawDib draws in
+/// (`cinepak::palette_8`), but not here (#2202).
 fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
     let indeo_3 = fourcc == IV31 || fourcc == IV32;
-    if fourcc != IV41 && !indeo_3 {
+    let indeo_5 = fourcc == IV50;
+    if fourcc != IV41 && !indeo_3 && !indeo_5 {
         return ICERR_UNSUPPORTED;
     }
     if let Err(e) = formats(cpu, fourcc, input, 0) {
-        return e;
+        // ir50_32.dll answers ICERR_OK to an input that isn't Indeo 5,
+        // and leaves the output's header as it was
+        // (fixtures/probe-indeo5-8-bit).
+        return if indeo_5 && e == ICERR_BADFORMAT {
+            ICERR_OK
+        } else {
+            e
+        };
     }
     let Some(info) = read_info(cpu, output) else {
         return ICERR_BADPARAM;
@@ -1082,19 +1113,29 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         return ICERR_BADPARAM;
     }
     let statics = crate::win32::gdi32::static_colors();
-    let palette = if indeo_3 {
-        super::indeo3::palette_8(statics)
+    let (palette, flagged) = if indeo_3 {
+        (super::indeo3::palette_8(statics), 10..246)
+    } else if indeo_5 {
+        let first = super::indeo5::FIRST;
+        (
+            super::indeo5::palette_8(statics),
+            first..first + super::indeo5::WRITTEN,
+        )
     } else {
-        super::indeo4::palette::palette_8(statics)
+        (super::indeo4::palette::palette_8(statics), 10..246)
     };
     let mut quads = [0u8; 4 * 256];
     for (i, (q, c)) in quads.as_chunks_mut::<4>().0.iter_mut().zip(palette).enumerate() {
         let [r, g, b, _] = c.to_le_bytes();
-        let flags = if (10..246).contains(&i) { PC_NOCOLLAPSE } else { 0 };
+        let flags = if flagged.contains(&i) {
+            PC_NOCOLLAPSE
+        } else {
+            0
+        };
         *q = [b, g, r, flags];
     }
     cpu.bus.guest_write_32(output + 32, 256);
-    if indeo_3 {
+    if indeo_3 || indeo_5 {
         cpu.bus.guest_write_32(output + 36, 0);
     }
     cpu.bus.guest_write_bytes(at, &quads);
@@ -1110,21 +1151,29 @@ fn colorref_rgb(c: u32) -> [u8; 3] {
 /// PALETTEENTRY's PC_NOCOLLAPSE.
 const PC_NOCOLLAPSE: u8 = 4;
 
-/// ICM_DECOMPRESS_SET_PALETTE: the palette the codec `fourcc` open as
-/// `hic` is to decode to in 8 bits, the colours of the BITMAPINFO at
-/// `palette`, or its own for 0. Indeo 4 and Indeo 3 take one. Its own
-/// palette given back, as Civilization II does to Indeo 4, changes
-/// nothing: IR41.DLL writes the same indexes. Another is kept
-/// (`State::palettes`). Indeo 4's frames are dithered to it by a model
-/// of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo 3's are
-/// the nearest of its colours, where ir32_32.dll writes indexes of them
-/// by a choice of its own (fixtures/probe-indeo3-8-bit). Microsoft
-/// Video 1's 8-bit frames are indexes that go out as they are, whatever
-/// the palette.
+/// ICM_DECOMPRESS_SET_PALETTE: the palette the codec `fourcc` open as `hic`
+/// is to decode to in 8 bits, the colours of the BITMAPINFO at `palette`,
+/// or its own for 0. Indeo 4, Indeo 3 and Indeo 5 take one. Its own palette
+/// given back, as Civilization II does to Indeo 4 and Test of Time to Indeo
+/// 5, changes nothing: IR41.DLL and ir50_32.dll write the same indexes.
+/// ir50_32.dll goes by the 224 colours it writes: a palette that differs
+/// from its own only at 234 to 245 changes nothing either, and one that
+/// differs at one of the 224 is another (fixtures/probe-indeo5-8-bit).
+/// Another is kept (`State::palettes`). Indeo 4's frames are dithered to it
+/// by a model of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo
+/// 3's and Indeo 5's go out here as the nearest of its colours, where
+/// ir32_32.dll and ir50_32.dll write indexes of them by rules not worked
+/// out (fixtures/probe-indeo3-8-bit, fixtures/probe-indeo5-8-bit).
+/// Microsoft Video 1's 8-bit frames are indexes that go out as they are,
+/// whatever the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     let (own, first): (&[u32], usize) = match fourcc {
         IV41 => (&super::indeo4::palette::COLOURS, super::indeo4::palette::FIRST),
         IV31 | IV32 => (&super::indeo3::COLOURS, super::indeo3::FIRST),
+        IV50 => (
+            &super::indeo5::COLOURS[..super::indeo5::WRITTEN],
+            super::indeo5::FIRST,
+        ),
         _ => return ICERR_UNSUPPORTED,
     };
     let given = if palette == 0 {
@@ -1241,7 +1290,8 @@ fn decompress_picture(
     }
     // As for DrawDibDraw's frames: a frame's own header has its size,
     // and biSizeImage (or a 24-bit picture's size when that is 0) is
-    // only the most it can be. A null frame has none.
+    // only the most it can be, but for a codec that reads to its own
+    // header's length (below). A null frame has none.
     let most = match read_info(cpu, input).map_or(0, |i| i.size_image) {
         _ if frame.null() => 0,
         0 => codec::dib_size(24, width, height).unwrap_or(0),
@@ -1259,6 +1309,13 @@ fn decompress_picture(
     if decoder.is_empty() {
         *decoder = Codec::new(&source);
     }
+    // A codec that reads its frame to the length in the frame's own
+    // header reads past a biSizeImage that is smaller. Star Trek:
+    // Generations passes one biSizeImage for all of a film's frames,
+    // smaller than its key frames (#3771).
+    let own = decoder.own_length(&frame);
+    read_to_own_length(cpu, own, data, &mut frame);
+    let decoder = &mut crate::win32::process(cpu).vfw.decoders[slot];
     let decoded = if frame.is_empty() {
         Ok(())
     } else {
@@ -1271,12 +1328,15 @@ fn decompress_picture(
     // whatever the DIB's colours, or dithers to the one the program gave
     // it (`decompress_get_palette`, `decompress_set_palette`). Indeo 3's
     // writes its own palette's by its own dither (`indeo3::indexes`), and
-    // the nearest of one the program gave it (below).
+    // so does Indeo 5's (`indeo5::indexes`). For a palette the program gave
+    // them, they go out here as the nearest of its colours (below).
     let indexes = layout == msvideo1::Output::Indexes;
     let indeo_3 = matches!(fourcc, IV31 | IV32);
+    let indeo_5 = fourcc == IV50;
     let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
     let indeo_4_indexes = indexes && fourcc == IV41;
     let indeo_3_indexes = indexes && indeo_3 && given.is_none();
+    let indeo_5_indexes = indexes && indeo_5 && given.is_none();
     let dither = given
         .as_ref()
         .filter(|_| indeo_4_indexes)
@@ -1288,31 +1348,35 @@ fn decompress_picture(
         top: 0,
         zoom: if out_size == (width, height) { 1 } else { 2 },
     });
-    let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
+    let smooth = cpu.bus.win32.indeo3_dither == crate::config::Indeo3Dither::Smooth;
+    let decoder = &mut crate::win32::process(cpu).vfw.decoders[slot];
     let picture = if indeo_4_indexes {
         decoder.indeo_4_indexes(width, height, zoom, dither.as_deref())
     } else if indeo_3_indexes {
-        decoder.indeo_3_indexes(width, height, zoom)
+        decoder.indeo_3_indexes(width, height, zoom, smooth)
+    } else if indeo_5_indexes {
+        decoder.indeo_5_indexes(width, height, zoom)
     } else {
         decoder.picture(width, height)
     };
     let Some(picture) = picture else {
         return ICERR_OK;
     };
-    let pixels = if indeo_4_indexes || indeo_3_indexes {
+    let pixels = if indeo_4_indexes || indeo_3_indexes || indeo_5_indexes {
         indexes_dib(&picture, zoom * width, top_down)
     } else {
         let picture = match zoom {
             2 => zoom_by_two(&picture, width, height),
             _ => picture,
         };
-        // Indeo 3's ir32_32.dll writes indexes of the palette
-        // ICM_DECOMPRESS_SET_PALETTE gave it, whatever colours the
-        // output's table holds (fixtures/probe-indeo3-8-bit), here the
-        // nearest of them. The other codecs take the nearest of the
-        // output's colours.
+        // Indeo 3's ir32_32.dll and Indeo 5's ir50_32.dll write indexes
+        // of the palette ICM_DECOMPRESS_SET_PALETTE gave them, whatever
+        // colours the output's table holds (fixtures/probe-indeo3-8-bit,
+        // fixtures/probe-indeo5-8-bit), by rules not worked out: here the
+        // nearest of them stands in. The other codecs take the nearest of
+        // the output's colours.
         let colours = match (layout, &given) {
-            (msvideo1::Output::Indexes, Some(given)) if indeo_3 => {
+            (msvideo1::Output::Indexes, Some(given)) if indeo_3 || indeo_5 => {
                 given.iter().map(|&c| colorref_rgb(c)).collect()
             }
             (msvideo1::Output::Indexes, _) => output_colours(cpu, output).unwrap_or_default(),
@@ -1512,9 +1576,9 @@ fn make_nearest_table(colours: &[[u8; 3]]) -> Vec<u8> {
 
 /// DrawDibDraw's flags.
 const DDF_UPDATE: u32 = 0x0002;
-const DDF_SAME_HDC: u32 = 0x0004;
 const DDF_SAME_DRAW: u32 = 0x0008;
 const DDF_DONTDRAW: u32 = 0x0010;
+const DDF_BUFFER: u32 = 0x0040;
 const DDF_BACKGROUNDPAL: u32 = 0x0200;
 
 const BI_RGB: u32 = 0;
@@ -1528,6 +1592,11 @@ const DIB_RGB_COLORS: u32 = 0;
 /// DrawDibProfileDisplay's PD_CAN_DRAW_DIB and PD_CAN_STRETCHDIB.
 const PD_CAN_DRAW_DIB: u32 = 0x0001;
 const PD_CAN_STRETCHDIB: u32 = 0x0002;
+
+const DRAW_RECTS_SAVED: u16 = 195;
+/// The W32 version from which a DrawDib's palettes are saved. Before
+/// it, a loaded DrawDib makes them again, and the old ones stay.
+const PALETTES_SAVED: u16 = 215;
 
 /// A DrawDib handle's state.
 #[derive(Clone, Debug, Default)]
@@ -1544,7 +1613,8 @@ pub struct DrawDib {
     /// Whether the decoder has a picture `buffer` doesn't have yet.
     dirty: bool,
     /// The last DrawDibDraw's source: its header and bits, which
-    /// DDF_UPDATE of an uncompressed DIB draws again.
+    /// DDF_UPDATE of an uncompressed DIB draws again. An unbuffered
+    /// 8-bit draw on a palette display retains only its header.
     last: (u32, u32),
     codec: Codec,
     /// Whether the compressed source has more than 8 bits a pixel, so
@@ -1553,7 +1623,13 @@ pub struct DrawDib {
     deep: bool,
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
-    palette: u32,
+    palette: crate::savestate::Since<PALETTES_SAVED, u32>,
+    /// The halftone palette a deeper picture is dithered to there, made
+    /// when it is first drawn so.
+    halftone: crate::savestate::Since<PALETTES_SAVED, u32>,
+    /// The last non-DDF_UPDATE draw's resolved `([dxd, dyd], [xs, ys, dxs, dys])`,
+    /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
+    last_rects: crate::savestate::Since<DRAW_RECTS_SAVED, Option<([u32; 2], [u32; 4])>>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1563,11 +1639,13 @@ crate::state_fields!(DrawDib {
     height,
     buffer,
     dirty,
-    last
+    last,
+    last_rects,
+    palette,
+    halftone
 } skip {
     codec,
-    deep,
-    palette
+    deep
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1639,7 +1717,7 @@ fn profile_display(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// DrawDibOpen(): a new handle.
-fn draw_dib_open(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(crate) fn draw_dib_open(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let list = drawdibs(cpu);
     let slot = super::free_slot(list);
     list[slot] = Some(DrawDib::default());
@@ -1762,7 +1840,7 @@ fn begin(cpu: &mut Cpu, slot: usize, hdc: u32, at: u32) -> bool {
 /// DrawDibDraw(hdd, hdc, xdst, ydst, dxdst, dydst, info, bits, xsrc,
 /// ysrc, dxsrc, dysrc, flags). With no `bits` the DIB is a packed one, as
 /// in Wine: what AVIStreamGetFrame gives can be drawn so.
-fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [
         hdd,
         hdc,
@@ -1782,7 +1860,10 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let d = dd(cpu, slot);
-    let same = flags & (DDF_SAME_HDC | DDF_SAME_DRAW) != 0 && d.hdc == hdc;
+    // DDF_SAME_DRAW skips setup and keeps cached dimensions, whereas
+    // DDF_SAME_HDC alone still re-runs setup for a new DIB size
+    // (fixtures/probe-drawdib-ysrc).
+    let same = flags & DDF_SAME_DRAW != 0 && d.hdc == hdc;
     let set_up = d.buffer != 0 || (d.compression == BI_RGB && d.width != 0);
     if (!same || !set_up) && flags & DDF_UPDATE == 0 && !begin(cpu, slot, hdc, info) {
         return Some(0);
@@ -1793,18 +1874,8 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let d = dd(cpu, slot);
     let (width, height) = (d.width, d.height);
-    // -1 for a size is the source's own.
-    let (dxs, dys) = if dxs == u32::MAX {
-        (width, height)
-    } else {
-        (dxs, dys)
-    };
-    let (dxd, dyd) = if dxd == u32::MAX {
-        (dxs, dys)
-    } else {
-        (dxd, dyd)
-    };
-    let (src_info, src_bits, deep) = if d.buffer != 0 {
+    let compressed = d.buffer != 0;
+    let (src_info, src_bits, deep, hdr_size) = if compressed {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             decode(cpu, slot, info, bits);
         }
@@ -1813,29 +1884,113 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             write_picture(cpu, slot);
         }
         let d = dd(cpu, slot);
-        (d.buffer, d.buffer + HEADER, d.deep)
+        (d.buffer, d.buffer + HEADER, d.deep, (width, height))
     } else {
-        if flags & DDF_UPDATE == 0 {
-            d.last = (info, bits);
+        let updating = flags & DDF_UPDATE != 0;
+        let (at, bits) = if updating { d.last } else { (info, bits) };
+        let hdr = read_info(cpu, at);
+        let indexed = hdr.as_ref().is_some_and(|i| i.bit_count == 8)
+            && crate::win32::gdi32::palette::palette_device(cpu);
+        if updating && indexed && bits == 0 {
+            return Some(0);
         }
-        let (at, bits) = d.last;
-        let deep = read_info(cpu, at).is_some_and(|i| i.bit_count > 8);
-        (at, bits, deep)
+        if !updating {
+            // The UPDATE call cannot enable buffering retroactively.
+            dd(cpu, slot).last = if indexed && flags & DDF_BUFFER == 0 {
+                (at, 0)
+            } else {
+                (at, bits)
+            };
+        }
+        let deep = hdr.as_ref().is_some_and(|i| i.bit_count > 8);
+        let hdr_size = hdr.map_or((width, height), |i| {
+            (i.width.unsigned_abs(), i.height.unsigned_abs())
+        });
+        (at, bits, deep, hdr_size)
     };
-    if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
+    let ([dxd, dyd], [xs, ys, dxs, dys]) = if flags & DDF_UPDATE != 0
+        && let Some((dst, src)) = *dd(cpu, slot).last_rects
+    {
+        // On Windows 98 SE, DDF_UPDATE draws at the caller's (xd, yd) with
+        // the previous draw's destination/source sizes; uncompressed DIBs
+        // also replay the previous (xs, ys), while compressed streams use
+        // the DDF_UPDATE call's (xs, ys) (fixtures/probe-drawdib-ysrc).
+        let src = if compressed {
+            [xs, ys, src[2], src[3]]
+        } else {
+            src
+        };
+        (dst, src)
+    } else {
+        // A source axis of -1, or of any size under 0, uses the current
+        // DIB's size on that axis, and a destination axis under 0 the
+        // source's: DrawDib doesn't mirror. Windows 98 SE draws a DIB 5
+        // wide at -7 or -3 wide 5 wide, and from -5 wide the whole DIB
+        // (fixtures/probe-enh-metafile, "DrawDibDraw of 5 by 1 at 20,40"
+        // in results-depth-win98se-86box.txt).
+        let dxs = if (dxs as i32) < 0 { hdr_size.0 } else { dxs };
+        let dys = if (dys as i32) < 0 { hdr_size.1 } else { dys };
+        let dxd = if (dxd as i32) < 0 { dxs } else { dxd };
+        let dyd = if (dyd as i32) < 0 { dys } else { dyd };
+        let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
+        if flags & DDF_UPDATE == 0 {
+            *dd(cpu, slot).last_rects = Some(rects);
+        }
+        rects
+    };
+    if (compressed && flags & DDF_DONTDRAW != 0) || src_bits == 0 {
         return Some(1);
     }
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
     let dst_rect = (xd as i32, yd as i32, dxd as i32, dyd as i32);
     let background = flags & DDF_BACKGROUNDPAL != 0;
+    // Drawn at another size it counts as the DC's first stretch, after
+    // which StretchDIBits at another size leaves error 87
+    // (`gdi32::bitmap::stretch_report`; "first DrawDibDraw at another
+    // size" in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt),
+    // and at its size as `at_its_size_counts` says. A Cinepak picture,
+    // drawn here from 8 bits on the 8-bit desktop, counts there only at
+    // another size, as a DIB of 8 bits does, and on the others as the
+    // DIB of 24 bits it is decoded to: on Windows 98 SE DrawDibDraw of
+    // the probe's Cinepak frame returned 0 with error 6 (#4654).
+    let stretched = dxd != dxs || dyd != dys;
     if draw_cinepak_8(cpu, slot, hdc, dst_rect, src_rect, background) {
+        if stretched {
+            crate::win32::gdi32::dc::mark_stretched(cpu, hdc);
+        }
         return Some(1);
     }
     // On a display of 256 colours, a picture of more bits is dithered to
     // the halftone palette. DrawDib asks the display, as GetDeviceCaps
     // tells every DC the display's depth.
     let halftone = deep && crate::win32::gdi32::palette::palette_device(cpu);
-    let drawn = bitmap::stretch_dib(
+    // The halftone palette is selected into the DC and realized for the
+    // drawing, as the Cinepak picture's is, so the pixels keep its
+    // colours: Windows 98 SE's DrawDib leaves the halftone cube's
+    // colours (#660000, #009900, ...) in a bitmap of the 8-bit screen's
+    // format ("sweep bitmap DrawDibDraw" in
+    // fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+    let old = if halftone {
+        use crate::win32::gdi32::palette;
+        let mut hpal = *dd(cpu, slot).halftone;
+        if crate::win32::gdi32::gdi(cpu).palette(hpal).is_none() {
+            hpal = palette::system_palette_of(cpu, &palette::halftone_colors());
+            *dd(cpu, slot).halftone = hpal;
+        }
+        let old = palette::select_palette(cpu, &[hdc, hpal, background as u32]);
+        palette::realize_posted(cpu, hdc);
+        old.filter(|&o| o != 0)
+    } else {
+        None
+    };
+    // DrawDibDraw measures ySrc from the top of the picture, while
+    // StretchDIBits measures it from the bottom (fixtures/probe-drawdib-ysrc).
+    let y_src = (height as i32)
+        .wrapping_sub(ys as i32)
+        .wrapping_sub(dys as i32) as u32;
+    // DrawDib stretches with code of its own, not in the DC's stretch
+    // mode (`draw::Stretch::DrawDib`).
+    let drawn = bitmap::stretch_dib_done(
         cpu,
         &[
             hdc,
@@ -1844,7 +1999,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             dxd,
             dyd,
             xs,
-            ys,
+            y_src,
             dxs,
             dys,
             src_bits,
@@ -1853,8 +2008,46 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             SRCCOPY,
         ],
         halftone,
-    )?;
-    Some((drawn != 0) as u32)
+        crate::win32::gdi32::draw::Stretch::DrawDib,
+    );
+    if let Some(old) = old {
+        crate::win32::gdi32::palette::select_palette(cpu, &[hdc, old, 1]);
+    }
+    let drawn = drawn?;
+    if drawn && (stretched || at_its_size_counts(cpu, hdc, src_info, halftone)) {
+        crate::win32::gdi32::dc::mark_stretched(cpu, hdc);
+    }
+    Some(drawn as u32)
+}
+
+/// Whether DrawDibDraw at its size of the DIB `info` into `hdc`, dithered
+/// to the halftone palette if `halftone`, counts as the DC's first
+/// stretch (`draw_dib_draw` counts one at another size). On Windows 98 SE
+/// only a DIB of 24 bits does: on the 8-bit desktop, where it is
+/// dithered, into any target, and on the 16-bit desktop into a bottom-up
+/// DIB section of 24 bits, not one of 8 or 16 bits, a top-down one or a
+/// bitmap; not on a desktop of 24 or 32 bits. DIBs of 8, 16 and 32 bits
+/// don't ("first DrawDibDraw at its size into" and "first DrawDibDraw of
+/// ... bits at its size into" in
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt and
+/// results-depth-trio64-win98se-86box.txt).
+fn at_its_size_counts(cpu: &mut Cpu, hdc: u32, info: u32, halftone: bool) -> bool {
+    use crate::win32::gdi32::{dc, gdi};
+    if read_info(cpu, info).is_none_or(|i| i.bit_count != 24) {
+        return false;
+    }
+    if halftone {
+        return true;
+    }
+    if dc::device_depth(cpu) != 16 {
+        return false;
+    }
+    let Some(target) = gdi(cpu).dc(hdc).map(|d| d.attrs.bitmap) else {
+        return false;
+    };
+    gdi(cpu)
+        .bitmap(target)
+        .is_some_and(|b| b.bpp == 24 && b.dib.as_ref().is_some_and(|d| !d.top_down))
 }
 
 /// On a display of 256 colours, draws the picture of a Cinepak source as
@@ -1862,7 +2055,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// palette, at twice the size when the whole picture is drawn at twice
 /// its size, and stretched to the destination `dst` (x, y, width,
 /// height) from the source rectangle `src` (x and y from the picture's
-/// bottom left). The codec's palette is selected into the DC and
+/// top left). The codec's palette is selected into the DC and
 /// realized for the drawing, so the pixels keep their indexes, which on
 /// Windows land on the same entries of the system palette. It is
 /// realized as a foreground palette unless `background`
@@ -1893,8 +2086,7 @@ fn draw_cinepak_8(
     if pw <= 0 || ph <= 0 || dxs <= 0 || dys <= 0 {
         return false;
     }
-    let top = h - ys - dys;
-    let from = (xs, top, xs + dxs, top + dys);
+    let from = (xs, ys, xs + dxs, ys + dys);
     let zoom = if from == (0, 0, w, h) && (pw, ph) == (2 * w, 2 * h) {
         2
     } else {
@@ -1904,17 +2096,18 @@ fn draw_cinepak_8(
         return false;
     };
     let grey = !d.deep;
-    let mut hpal = d.palette;
+    let mut hpal = *d.palette;
     let colors = super::cinepak::palette_8(gdi32::static_colors(), grey);
     if gdi32::gdi(cpu).palette(hpal).is_none() {
         hpal = palette::system_palette_of(cpu, &colors);
-        dd(cpu, slot).palette = hpal;
+        *dd(cpu, slot).palette = hpal;
     }
     let from = if zoom == 2 { (0, 0, pw, ph) } else { from };
     let surface = dither::stretch_8(&indexes, w * zoom, colors, from, pw, ph);
     let source = draw::Source {
         surface,
         bk_color: 0xFF_FFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn: None,
     };
@@ -1937,9 +2130,15 @@ fn draw_cinepak_8(
 /// which no process owns, when the DrawDib ends or its stream changes
 /// kind.
 fn drop_palette(cpu: &mut Cpu, slot: usize) {
-    let hpal = std::mem::take(&mut dd(cpu, slot).palette);
-    if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
-        crate::win32::gdi32::delete_object(cpu, &[hpal]);
+    let d = dd(cpu, slot);
+    let hpals = [
+        std::mem::take(&mut *d.palette),
+        std::mem::take(&mut *d.halftone),
+    ];
+    for hpal in hpals {
+        if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
+            crate::win32::gdi32::delete_object(cpu, &[hpal]);
+        }
     }
 }
 
@@ -1958,6 +2157,23 @@ fn readable(cpu: &Cpu, at: u32, len: u32) -> u32 {
     n
 }
 
+/// Read the rest of the frame at `data`, of which `frame` has the start,
+/// to `own`, the length its own header gives (`Codec::own_length`), when
+/// that is longer, as far as the memory there can be read. Only the
+/// bytes after those `frame` already holds are read.
+fn read_to_own_length(cpu: &mut Cpu, own: Option<usize>, data: u32, frame: &mut Vec<u8>) {
+    let Some(own) = own.filter(|&n| n > frame.len()) else {
+        return;
+    };
+    let read = frame.len();
+    let rest = data.wrapping_add(read as u32);
+    let more = readable(cpu, rest, (own - read) as u32) as usize;
+    if more > 0 {
+        frame.resize(read + more, 0);
+        cpu.bus.guest_read_bytes(rest, &mut frame[read..]);
+    }
+}
+
 /// Decompresses the frame `bits` that the BITMAPINFO at `at` describes.
 fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
     let Some(info) = read_info(cpu, at) else {
@@ -1966,9 +2182,10 @@ fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
     let d = dd(cpu, slot);
     // A frame's own header has its size, and a codec reads no further.
     // biSizeImage (or an uncompressed picture's size when that is 0) is
-    // only the most it can be: a format's biSizeImage may say more than
-    // the buffer of a frame holds, so what follows the buffer in memory
-    // may not be there.
+    // the most it can be, but for a codec that reads to its own header's
+    // length (below): a format's biSizeImage may say more than the
+    // buffer of a frame holds, so what follows the buffer in memory may
+    // not be there.
     let most = if info.size_image != 0 {
         info.size_image
     } else {
@@ -1986,6 +2203,8 @@ fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
         d.codec = Codec::new(&format);
         d.deep = format.bits > 8;
     }
+    let own = dd(cpu, slot).codec.own_length(&frame);
+    read_to_own_length(cpu, own, bits, &mut frame);
     let d = dd(cpu, slot);
     if frame.is_empty() {
         return;
@@ -2005,4 +2224,168 @@ fn write_picture(cpu: &mut Cpu, slot: usize) {
         return;
     };
     cpu.bus.guest_write_bytes(buffer + HEADER, &out);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A DrawDib keeps its palettes' handles across a save, so a load
+    /// doesn't make new ones and leave the old ones behind.
+    #[test]
+    fn a_drawdib_keeps_its_palettes_across_a_save() {
+        use crate::savestate::{Reader, State, Writer};
+        let d = DrawDib {
+            palette: crate::savestate::Since(0x123),
+            halftone: crate::savestate::Since(0x456),
+            ..DrawDib::default()
+        };
+        let mut w = Writer::new();
+        w.section(b"TEST", PALETTES_SAVED, |w| d.save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut r = r.section_of(b"TEST", &[PALETTES_SAVED]).unwrap();
+        let mut back = DrawDib::default();
+        back.load(&mut r).unwrap();
+        assert!(r.is_empty());
+        assert_eq!((*back.palette, *back.halftone), (0x123, 0x456));
+    }
+
+    /// ir50_32.dll puts a frame 64 rows high whose destination rectangle
+    /// has 1 for its top in a DIB of 68 rows with its bottom row 1 above
+    /// the DIB's, its top row 3 below the DIB's, whichever way the DIB's
+    /// rows run (fixtures/probe-indeo5-8-bit). The other codecs here put
+    /// it 1 below the DIB's top.
+    #[test]
+    fn indeo_5_counts_the_destination_from_the_bottom() {
+        assert_eq!(frame_top(IV50, 1, 64, 68), 3);
+        assert_eq!(frame_top(IV41, 1, 64, 68), 1);
+        // A frame that fills the DIB is in the same place either way, as
+        // Leadfoot's films are.
+        assert_eq!(frame_top(IV50, 0, 480, 480), 0);
+    }
+
+    /// DrawDib stretches with code of its own, not in the DC's stretch
+    /// mode: red, green, red and green drawn into one pixel of a DC in
+    /// GDI's default BLACKONWHITE show one of the two, where StretchDIBits
+    /// ANDs them into black.
+    #[test]
+    fn a_drawdib_shrink_keeps_a_pixel_in_blackonwhite() {
+        use crate::win32::gdi32::{dc, draw};
+        const INFO: u32 = 0x0008_0000;
+        const BITS: u32 = 0x0009_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Adapter;
+        cpu.bus
+            .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        crate::win32::user32::paint::ensure_desktop(cpu);
+        let screen = crate::win32::user32::paint::get_dc(cpu, &[0]).unwrap();
+        // A 24-bit DIB of 4 by 1, its pixels' bytes blue, green, red.
+        let mut header = [40, 4, 1].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(INFO, &header);
+        let (red, green) = ([0, 0, 0xFF], [0, 0xFF, 0]);
+        cpu.bus
+            .guest_write_bytes(BITS, &[red, green, red, green].concat());
+        let hdd = draw_dib_open(cpu, &[]).unwrap();
+        let args = [hdd, screen, 0, 0, 1, 1, INFO, BITS, 0, 0, 4, 1, 0];
+        assert_eq!(draw_dib_draw(cpu, &args), Some(1));
+        let args = [screen, 1, 0, 1, 1, 0, 0, 4, 1, BITS, INFO, 0, SRCCOPY];
+        assert_eq!(bitmap::stretch_dib(cpu, &args, false), Some(1));
+        let mode = dc::get_stretch_blt_mode(cpu, &[screen]);
+        assert_eq!(mode, Some(dc::BLACKONWHITE));
+        // The 16-bit screen's red and green, whichever was picked.
+        let got = draw::get_pixel(cpu, &[screen, 0, 0]).unwrap();
+        let (r, g, b) = (got & 0xFF, got >> 8 & 0xFF, got >> 16);
+        assert!(b == 0 && (r == 0) != (g == 0), "DrawDib drew {got:06X}");
+        assert_eq!(draw::get_pixel(cpu, &[screen, 1, 0]), Some(0));
+    }
+
+    /// DrawDibDraw doesn't mirror: a destination under 0 wide is drawn at
+    /// the source's width and a source under 0 wide is the whole DIB, as
+    /// on Windows 98 SE ("DrawDibDraw of 5 by 1 at 20,40, -7 by 1 from 5
+    /// by 1" and the lines by it in fixtures/probe-enh-metafile/
+    /// results-depth-win98se-86box.txt).
+    #[test]
+    fn drawdib_takes_a_negative_size_as_the_sources() {
+        use crate::win32::gdi32::draw;
+        const INFO: u32 = 0x0008_0000;
+        const BITS: u32 = 0x0009_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Adapter;
+        cpu.bus
+            .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        crate::win32::user32::paint::ensure_desktop(cpu);
+        let screen = crate::win32::user32::paint::get_dc(cpu, &[0]).unwrap();
+        // A 24-bit DIB of 5 by 1: black, red, green, blue, white.
+        let mut header = [40, 5, 1].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(INFO, &header);
+        let pixels = [
+            [0, 0, 0],
+            [0, 0, 0xFF],
+            [0, 0xFF, 0],
+            [0xFF, 0, 0],
+            [0xFF; 3],
+        ];
+        cpu.bus.guest_write_bytes(BITS, &pixels.concat());
+        let want = [0, 0x0000FF, 0x00FF00, 0xFF0000, 0xFFFFFF];
+        let hdd = draw_dib_open(cpu, &[]).unwrap();
+        for (dxd, dxs) in [(-7i32, 5i32), (-3, 5), (-7, -5), (5, -5)] {
+            // WHITENESS over the row first.
+            draw::pat_blt(cpu, &[screen, 0, 40, 40, 1, 0x00FF_0062]);
+            let args = [
+                hdd, screen, 20, 40, dxd as u32, 1, INFO, BITS, 0, 0, dxs as u32, 1, 0,
+            ];
+            assert_eq!(draw_dib_draw(cpu, &args), Some(1));
+            let got: Vec<u32> = (20..25)
+                .map(|x| draw::get_pixel(cpu, &[screen, x, 40]).unwrap())
+                .collect();
+            assert_eq!(got, want, "{dxd} from {dxs}");
+        }
+    }
+
+    /// On a display of 256 colours DrawDib dithers a 24-bit picture to the
+    /// halftone palette, which it realizes in the DC, so a bitmap of the
+    /// screen's format keeps the halftone cube's colours: dark red, 800000,
+    /// becomes 660000 and 990000, not the static 800000 ("sweep bitmap
+    /// DrawDibDraw" on the 8-bit desktop in fixtures/probe-enh-metafile/
+    /// results-depth-win98se-86box.txt).
+    #[test]
+    fn drawdib_leaves_halftone_colours_in_an_8_bit_bitmap() {
+        use crate::win32::gdi32::{bitmap, dc, draw};
+        const INFO: u32 = 0x0008_0000;
+        const BITS: u32 = 0x0009_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Palette;
+        crate::win32::user32::paint::ensure_desktop(cpu);
+        let screen = crate::win32::user32::paint::get_dc(cpu, &[0]).unwrap();
+        let mem = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+        let ddb = bitmap::create_compatible_bitmap(cpu, &[screen, 4, 4]).unwrap();
+        dc::select_object(cpu, &[mem, ddb]);
+        // A 24-bit DIB of 4 by 4, all dark red (blue, green, red bytes).
+        let mut header = [40, 4, 4].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(INFO, &header);
+        cpu.bus.guest_write_bytes(BITS, &[0, 0, 0x80].repeat(16));
+        let hdd = draw_dib_open(cpu, &[]).unwrap();
+        let args = [hdd, mem, 0, 0, 4, 4, INFO, BITS, 0, 0, 4, 4, 0];
+        assert_eq!(draw_dib_draw(cpu, &args), Some(1));
+        let mut reds = Vec::new();
+        for y in 0..4 {
+            for x in 0..4 {
+                reds.push(draw::get_pixel(cpu, &[mem, x, y]).unwrap());
+            }
+        }
+        assert!(reds.iter().all(|&c| c == 0x66 || c == 0x99), "{reds:06X?}");
+        assert!(reds.contains(&0x66) && reds.contains(&0x99), "{reds:06X?}");
+    }
 }

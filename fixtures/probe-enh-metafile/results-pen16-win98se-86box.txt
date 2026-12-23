@@ -1,0 +1,22 @@
+GetVersion 070A5F03
+CreatePenIndirect style 0 width -123: pen stock-null 0; 2: 2 00 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 00 00 85 FF 0B 00 12 34 56 00 B0 B0; 40: 10 00 00 85 FF 0B 00 12 34 56 00 B0 B0;
+CreatePen style 0 width -123: pen stock-null 0; 2: 2 00 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 00 00 85 FF 00 00 12 34 56 00 B0 B0; 40: 10 00 00 85 FF 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 0 width 0: pen stock-null 0; 2: 2 00 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 00 00 00 00 0B 00 12 34 56 00 B0 B0; 40: 10 00 00 00 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 0 width 0: pen stock-null 0; 2: 2 00 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 00 00 00 00 00 00 12 34 56 00 B0 B0; 40: 10 00 00 00 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 0 width 123: pen stock-null 0; 2: 2 00 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 00 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 00 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 0 width 123: pen stock-null 0; 2: 2 00 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 00 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 00 00 7B 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 1 width 123: pen stock-null 0; 2: 2 01 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 01 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 01 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 1 width 123: pen stock-null 0; 2: 2 01 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 01 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 01 00 7B 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 2 width 123: pen stock-null 0; 2: 2 02 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 02 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 02 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 2 width 123: pen stock-null 0; 2: 2 02 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 02 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 02 00 7B 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 3 width 123: pen stock-null 0; 2: 2 03 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 03 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 03 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 3 width 123: pen stock-null 0; 2: 2 03 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 03 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 03 00 7B 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 4 width 123: pen stock-null 0; 2: 2 04 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 04 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 04 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 4 width 123: pen stock-null 0; 2: 2 04 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 04 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 04 00 7B 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 5 width -123: pen stock-null 0; 2: 2 05 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 05 00 85 FF 0B 00 12 34 56 00 B0 B0; 40: 10 05 00 85 FF 0B 00 12 34 56 00 B0 B0;
+CreatePen style 5 width -123: pen stock-null 0; 2: 2 05 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 05 00 85 FF 00 00 12 34 56 00 B0 B0; 40: 10 05 00 85 FF 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 5 width 123: pen stock-null 0; 2: 2 05 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 05 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 05 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 5 width 123: pen stock-null 0; 2: 2 05 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 05 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 05 00 7B 00 00 00 12 34 56 00 B0 B0;
+CreatePenIndirect style 6 width 123: pen stock-null 0; 2: 2 06 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 06 00 7B 00 0B 00 12 34 56 00 B0 B0; 40: 10 06 00 7B 00 0B 00 12 34 56 00 B0 B0;
+CreatePen style 6 width 123: pen stock-null 0; 2: 2 06 00 B0 B0 B0 B0 B0 B0 B0 B0 B0 B0; 10: 10 06 00 7B 00 00 00 12 34 56 00 B0 B0; 40: 10 06 00 7B 00 00 00 12 34 56 00 B0 B0;
+done

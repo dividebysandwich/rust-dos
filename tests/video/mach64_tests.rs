@@ -218,29 +218,40 @@ fn word_and_dword_writes_across_the_window_s_halves_are_their_bytes() {
             int10(cpu, 0x4F02, 0x0101, 0, 0);
             set_reg(cpu, regs::MEM_VGA_WP_SEL, pages);
         }
-        let writes: [(usize, u32, usize); 4] = [
-            (0xA7FFD, 0x4433_2211, 4),
-            (0xA7FFF, 0x6655, 2),
-            (0xA7FFE, 0x8877_6655, 4),
-            (0xA8002, 0xCCBB_AA99, 4),
+        let lower = 6 * 0x8000 + 0x7FFD;
+        let upper = (pages >> 16) as usize * 0x8000;
+        let writes = [
+            (0xA7FFD, 0x4433_2211, 4, [0x33, 0x44]),
+            (0xA7FFF, 0x6655, 2, [0x55, 0x66]),
+            (0xA7FFE, 0x8877_6655, 4, [0x66, 0x77]),
+            (0xA8002, 0xCCBB_AA99, 4, [0x66, 0x77]),
         ];
-        for (addr, value, size) in writes {
+        for (addr, value, size, boundary) in writes {
             if size == 4 {
                 whole.bus.write_32(addr, value);
             } else {
                 whole.bus.write_16(addr, value as u16);
             }
+            let vram = &whole.bus.vbe.vram;
+            assert_eq!(
+                [vram[lower + 2], vram[upper]],
+                boundary,
+                "pages {pages:08X}, write at {addr:X}"
+            );
             for (i, byte) in value.to_le_bytes()[..size].iter().enumerate() {
                 bytes.bus.write_8(addr + i, *byte);
             }
         }
         let (p, q) = (&whole.bus.vbe.vram, &bytes.bus.vbe.vram);
+        assert_eq!(p.len(), q.len(), "pages {pages:08X}");
         let differs = p.iter().zip(q.iter()).position(|(x, y)| x != y);
         assert_eq!(differs, None, "pages {pages:08X}: first differing byte");
-        let lower = 6 * 0x8000 + 0x7FFE;
-        let upper = (pages >> 16) as usize * 0x8000;
-        assert_eq!(whole.bus.vbe.vram[lower..lower + 2], [0x55, 0x66]);
-        assert_eq!(whole.bus.vbe.vram[upper..upper + 3], [0x77, 0x88, 0x99]);
+        assert_eq!(p[lower..lower + 3], [0x11, 0x55, 0x66], "pages {pages:08X}");
+        assert_eq!(
+            p[upper..upper + 6],
+            [0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC],
+            "pages {pages:08X}"
+        );
     }
 }
 
@@ -339,15 +350,21 @@ fn the_cursor_shows_over_the_picture() {
 }
 
 #[test]
-fn state_round_trips() {
+fn restoring_the_card_recovers_the_vesa_screen_and_scratch_register() {
     let mut cpu = machine();
-    int10(&mut cpu, 0x4F02, 0x4111, 0, 0);
+    assert_eq!(int10(&mut cpu, 0x4F02, 0x4111, 0, 0), 0x004F);
     set_reg(&mut cpu, regs::SCRATCH_REG0, 0x1234_5678);
     let mut w = rust_dos::savestate::Writer::new();
     rust_dos::savestate::State::save(&cpu.bus.mach64, &mut w);
     let mut other = machine();
     let mut r = rust_dos::savestate::Reader::new(&w.buf);
     rust_dos::savestate::State::load(&mut other.bus.mach64, &mut r).unwrap();
-    assert_eq!(other.bus.mach64.reg(regs::SCRATCH_REG0), 0x1234_5678);
+    assert_eq!(reg(&mut other, regs::SCRATCH_REG0), 0x1234_5678);
     assert_eq!(other.bus.mach64.screen(), cpu.bus.mach64.screen());
+    let screen = other.bus.mach64.screen().unwrap();
+    assert_eq!(
+        (screen.width, screen.height, screen.bpp, screen.pitch),
+        (640, 480, 16, 1280)
+    );
+    assert!(other.bus.mach64.native);
 }

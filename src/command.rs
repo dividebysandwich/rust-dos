@@ -106,7 +106,13 @@ static Z_PROGRAMS: &[(&str, &(dyn ShellCommand + Sync), ProgramFirst)] = &[
 /// program of the name comes first: one in the current directory always
 /// does (a game's CONFIG.EXE, its setup), and one in a directory of the
 /// PATH does for the commands MS-DOS has as programs (a MODE.COM there).
-fn z_program(cpu: &Cpu, command: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
+///
+/// `args` are the command's arguments.
+fn z_program(
+    cpu: &Cpu,
+    command: &str,
+    args: &str,
+) -> Option<&'static (dyn ShellCommand + Sync)> {
     let name = command
         .strip_suffix(".COM")
         .or_else(|| command.strip_suffix(".com"))
@@ -114,14 +120,18 @@ fn z_program(cpu: &Cpu, command: &str) -> Option<&'static (dyn ShellCommand + Sy
     let &(found_name, program, first) = Z_PROGRAMS
         .iter()
         .find(|(n, _, _)| n.eq_ignore_ascii_case(name))?;
-    // WIN and PROGMAN are the built-in Windows', typed at the prompt:
-    // without it, or in a batch file (an old AUTOEXEC.BAT that ends in
-    // WIN), they are unknown commands, as before there were these.
-    // (`dispatching`: a batch line runs, its last one too, after which no
-    // line waits and `is_active` is false.)
-    let in_batch = cpu.batch.dispatching || cpu.batch.is_active();
-    if matches!(found_name, "WIN" | "PROGMAN") && (!cpu.bus.win32.enabled || in_batch) {
-        return None;
+    // WIN and PROGMAN are the built-in Windows': without it they are
+    // unknown commands. In a batch file they only run the program they
+    // name, as a game's own does (Hell Cab's GAME.BAT: `win hellcab`):
+    // alone (an old AUTOEXEC.BAT that ends in WIN) they are unknown there,
+    // since the list they open would be in the way. (`dispatching`: a
+    // batch line runs, its last one too, after which no line waits and
+    // `is_active` is false.)
+    if matches!(found_name, "WIN" | "PROGMAN") {
+        let in_batch = cpu.batch.dispatching || cpu.batch.is_active();
+        if !cpu.bus.win32.enabled || (in_batch && win_program(args).is_none()) {
+            return None;
+        }
     }
     // `find_program` gives a program in the current directory without a
     // directory in front.
@@ -231,7 +241,7 @@ impl CommandDispatcher {
             PathCommand.execute(cpu, &format!("{} {}", value, args));
             return true;
         }
-        let Some(cmd) = builtin(command).or_else(|| z_program(cpu, command)) else {
+        let Some(cmd) = builtin(command).or_else(|| z_program(cpu, command, args)) else {
             return false;
         };
         // ECHO prints its text as it is, spaces and all, which batch files
@@ -259,18 +269,39 @@ pub struct DirSwitches {
 /// current directory). A switch may follow the path or another switch
 /// without a space (DIR\GAMES/W/P), and /-W, /-P and /-B turn theirs off
 /// again, as in MS-DOS 6.22. The switches it doesn't know are left out.
-pub fn parse_dir_args(args: &str) -> (DirSwitches, &str) {
+/// Text in double quotes is part of the path, spaces and slashes
+/// included, and the quotes are left out: Windows 98's COMMAND.COM lists
+/// `DIR "C:\Program Files"`, as it runs a quoted program's name.
+pub fn parse_dir_args(args: &str) -> (DirSwitches, String) {
     let mut switches = DirSwitches::default();
-    let mut path = "";
-    for token in args.split_whitespace() {
-        let mut parts = token.split('/');
-        if let Some(first) = parts.next().filter(|p| !p.is_empty() && path.is_empty()) {
-            path = first;
+    let mut path: Option<String> = None;
+    // Each word, split at spaces and tabs outside quotes, then at each
+    // slash outside quotes: the path, then its switches.
+    let mut words = Vec::new();
+    let mut word = vec![String::new()];
+    let mut quoted = false;
+    for c in args.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ' ' | '\t' if !quoted => {
+                words.push(std::mem::replace(&mut word, vec![String::new()]));
+            }
+            '/' if !quoted => word.push(String::new()),
+            _ => word.last_mut().expect("a word has a part").push(c),
+        }
+    }
+    words.push(word);
+    for word in words {
+        let mut parts = word.into_iter();
+        if let Some(first) = parts.next().filter(|p| !p.is_empty())
+            && path.is_none()
+        {
+            path = Some(first);
         }
         for switch in parts {
             let (on, name) = match switch.strip_prefix('-') {
                 Some(name) => (false, name),
-                None => (true, switch),
+                None => (true, switch.as_str()),
             };
             match name.to_ascii_uppercase().as_str() {
                 "W" => switches.wide = on,
@@ -280,7 +311,7 @@ pub fn parse_dir_args(args: &str) -> (DirSwitches, &str) {
             }
         }
     }
-    (switches, path)
+    (switches, path.unwrap_or_default())
 }
 
 /// Columns DIR /W prints a name in, and names to a line.
@@ -292,10 +323,33 @@ impl ShellCommand for DirCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         // DIR [d:][path][pattern] [/W] [/P] [/B]
         let (switches, arg) = parse_dir_args(args);
-        let Some((drive, spec)) = search_spec(cpu, arg) else {
+        let Some((drive, mut spec)) = search_spec(cpu, &arg) else {
             print_string(cpu, "Invalid drive specification\r\n");
             return;
         };
+        // Directories + hidden + system
+        let mut listed = cpu.bus.disk.list_directory(&spec, 0x16);
+        let missed = match &listed {
+            Ok(entries) => entries.is_empty(),
+            Err(error) => *error != 0x05,
+        };
+        if missed {
+            // A path that DOS's 8.3 names don't find, by its long names:
+            // on a disk image they can't find "Square Soft, Inc", which
+            // Windows 98 SE's COMMAND.COM lists on its FAT disk
+            // (fixtures/probe-host-aliases). CD and IF EXIST look again
+            // by long names too.
+            let was = cpu.bus.disk.set_long_name_call(true);
+            if let Some((_, long_spec)) = search_spec(cpu, &arg) {
+                let again = cpu.bus.disk.list_directory(&long_spec, 0x16);
+                if again.as_ref().is_ok_and(|entries| !entries.is_empty()) {
+                    spec = long_spec;
+                    listed = again;
+                }
+            }
+            cpu.bus.disk.set_long_name_call(was);
+        }
+        cpu.bus.log_listing_notes();
         let letter = drive_letter(drive);
 
         let mut lines = Vec::new();
@@ -313,9 +367,6 @@ impl ShellCommand for DirCommand {
         // /B leaves out the directory it continues in.
         let continuing = (!switches.bare).then_some(directory);
 
-        // Directories + hidden + system
-        let listed = cpu.bus.disk.list_directory(&spec, 0x16);
-        cpu.bus.log_listing_notes();
         let entries = match listed {
             Ok(entries) if !entries.is_empty() => entries,
             failed => {
@@ -773,10 +824,60 @@ struct WinCommand;
 impl ShellCommand for WinCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         match win_program(args) {
-            Some(program) => crate::exec::run_command_line(cpu, program),
+            Some(program) => run_from_win(cpu, program, args),
             None => cpu.bus.installed.requested = true,
         }
     }
+}
+
+/// Run the command line `line` that WIN got, as WIN.COM of Windows for
+/// Workgroups 3.11 does (fixtures/probe-win-program): a name without an
+/// extension is a .COM file's, in the current folder or one of the PATH,
+/// else an .EXE file's and then a .BAT file's, and the batch file that
+/// called WIN goes on afterwards. A batch file that runs already isn't
+/// started again, which is rust-dos's own rule: a GAME.BAT with `win game`
+/// and no GAME.EXE would go on for ever here. `given` is all of WIN's
+/// arguments, for the almanac's question before the program starts.
+fn run_from_win(cpu: &mut Cpu, line: &str, given: &str) {
+    let (command, args) = split_name(line, false);
+    let name = unquote(command).into_owned();
+    let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(&name);
+    let extensions: &[&str] = match file.contains('.') {
+        true => &[""],
+        false => &[".COM", ".EXE", ".BAT"],
+    };
+    let found = extensions
+        .iter()
+        .map(|extension| format!("{name}{extension}"))
+        .find(|name| crate::exec::find_program(cpu, name).is_some());
+    let running = found.as_ref().is_some_and(|found| {
+        found.to_ascii_uppercase().ends_with(".BAT") && batch_file_runs(cpu, found)
+    });
+    if let Some(found) = found.as_ref().filter(|_| cpu.stdout_capture.is_none())
+        && crate::almanac::ask_first(cpu, &format!("WIN {}", given.trim()), found)
+    {
+        return;
+    }
+    // No file: a command of rust-dos's own, such as EDIT, which is a
+    // program on a PC.
+    let ours = builtin(command).is_some() || z_program(cpu, command, args).is_some();
+    match found {
+        Some(found) if !running => crate::exec::call(cpu, &format!("\"{found}\"{args}")),
+        None if ours => crate::exec::call(cpu, line),
+        _ => {
+            // The message stays on the screen, whatever WIN's output was
+            // redirected to.
+            cpu.stdout_capture = None;
+            crate::exec::bad_command(cpu);
+        }
+    }
+}
+
+/// Whether the batch file that `name` finds runs already.
+fn batch_file_runs(cpu: &Cpu, name: &str) -> bool {
+    let file = crate::exec::find_program(cpu, name);
+    let path = file.and_then(|file| cpu.bus.disk.qualify_path(&file));
+    path.is_some_and(|path| cpu.batch.runs(&path))
 }
 
 /// The program WIN's arguments `args` name, after WIN.COM's switches;
@@ -1450,8 +1551,11 @@ pub const SUBST_USAGE: &str = concat!(
     "SUBST drive: /D\r\n",
     "\r\n",
     "  SUBST E: C:\\GAMES\\KEEN   E:\\ is C:\\GAMES\\KEEN\r\n",
-    "  REMOUNT C X\r\n",
-    "  SUBST C: X:\\GAME       C:\\ is the game's folder\r\n",
+    "\r\n",
+    "If D: is free, make C:\\GAME the root of C: with these commands:\r\n",
+    "  REMOUNT C D\r\n",
+    "  SUBST C: D:\\GAME\r\n",
+    "  C:\r\n",
 );
 
 /// SUBST drive: path, or SUBST drive: /D
@@ -1538,7 +1642,15 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             );
             print_host_text(cpu, &msg);
         }
-        Err(e) => print_host_text(cpu, &format!("{}\r\n", e)),
+        Err(e) => {
+            print_host_text(cpu, &format!("{}\r\n", e));
+            if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
+                print_string(
+                    cpu,
+                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n",
+                );
+            }
+        }
     }
 }
 
@@ -1560,7 +1672,7 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
 }
 
 fn unmount(cpu: &mut Cpu, drive: u8) {
-    match cpu.bus.unmount_drive(drive) {
+    match cpu.bus.shell_unmount(drive) {
         Ok(()) => print_string(cpu, &format!("Drive {} has been unmounted\r\n", drive_name(drive))),
         Err(e) => print_string(cpu, &format!("{}\r\n", e)),
     }
@@ -1572,22 +1684,26 @@ mod tests {
 
     /// WIN alone opens the list; WIN with a program runs it, WIN.COM's
     /// switches passed over.
-    /// WIN is the built-in Windows', typed at the prompt: with it off,
-    /// or in a batch file (an old AUTOEXEC.BAT), it is unknown.
+    /// WIN is the built-in Windows': with it off it is unknown. In a batch
+    /// file it runs the program it names, and is unknown without one (an
+    /// old AUTOEXEC.BAT).
     #[test]
-    fn win_is_only_known_at_the_prompt_with_windows_on() {
+    fn win_needs_windows_on_and_a_program_in_a_batch_file() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.win32.enabled = false;
-        assert!(z_program(&cpu, "WIN").is_none());
+        assert!(z_program(&cpu, "WIN", "").is_none());
+        assert!(z_program(&cpu, "WIN", "GAME").is_none());
         cpu.bus.win32.enabled = true;
-        assert!(z_program(&cpu, "win").is_some());
-        assert!(z_program(&cpu, "PROGMAN.COM").is_some());
+        assert!(z_program(&cpu, "win", "").is_some());
+        assert!(z_program(&cpu, "PROGMAN.COM", "").is_some());
         // As a batch file's last line runs: no line waits any more.
         cpu.batch.push_lines(&["WIN".to_string()]);
         assert!(cpu.batch.next_line(&[]).is_some());
         assert!(!cpu.batch.is_active());
         cpu.batch.dispatching = true;
-        assert!(z_program(&cpu, "WIN").is_none());
+        assert!(z_program(&cpu, "WIN", "").is_none());
+        assert!(z_program(&cpu, "WIN", " /3").is_none());
+        assert!(z_program(&cpu, "win", " hellcab").is_some());
     }
 
     #[test]

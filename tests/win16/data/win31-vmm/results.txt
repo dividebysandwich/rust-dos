@@ -1,5 +1,5 @@
 Probe results, Windows for Workgroups 3.11, and the built-in Windows
-with `win32_shims=win31` (README.md, "The built-in Windows"). Values
+with `windows_shims=win31` (README.md, "The built-in Windows"). Values
 are little-endian words or dwords as the program pushed them, listed
 here from the last pushed (the file's first bytes) to the first.
 

@@ -30,6 +30,26 @@
      "host_files.listings"
     ]
    }
+  },
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn"
+    ],
+    "/api/win32/ddraw": [
+     "copies.made",
+     "copies.bytes",
+     "copies.palettes",
+     "binds.all"
+    ]
+   }
   }
  },
  "stops": [

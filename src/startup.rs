@@ -128,22 +128,6 @@ pub(crate) fn deterministic_speed(speed: CpuSpeed, from_args: Option<CpuSpeed>) 
     }
 }
 
-/// The drive to boot from at startup: the disk image mounted with -boot,
-/// unless `skip` (--no-boot, or a game launched).
-pub(crate) fn startup_boot(cpu: &mut Cpu, skip: bool) -> Option<u8> {
-    let drive = cpu.bus.disk.boot_drive()?;
-    if skip {
-        cpu.bus.log_string(&format!("[BOOT] Not booting from drive {} at startup", disk::drive_name(drive)));
-        return None;
-    }
-    if cpu.bus.disk.bios_image(drive).is_none() {
-        config_warning(cpu, &format!("drive {} can't boot: it isn't a disk image", disk::drive_name(drive)));
-        return None;
-    }
-    cpu.bus.log_string(&format!("[BOOT] Booting from drive {} at startup", disk::drive_name(drive)));
-    Some(drive)
-}
-
 /// Build the CPU with drive C: from `-d`, the config file or the working
 /// directory (in that order), then mount the config's other drives. Opens
 /// the log file.
@@ -546,6 +530,22 @@ pub(crate) fn open_log_file(path: Option<&std::path::Path>) -> Result<Option<rus
 /// A game to launch: its entry, its text and its folder.
 type Launch = (GameEntry, String, PathBuf);
 
+/// Apply command-line settings to whichever file supplies the base.
+pub(crate) fn prepare_game(
+    args: &Args,
+    id: &str,
+    base: &Settings,
+    text: &str,
+    dir: &std::path::Path,
+) -> Result<games::Prepared, String> {
+    let home = rust_dos::hostdirs::home_dir();
+    if rust_dos::hostdirs::portable().is_none() {
+        return games::prepare(id, base, text, dir, home.as_deref());
+    }
+    let configure = |s: &mut Settings| apply_args(s, args);
+    games::prepare_with_launcher(id, base, text, dir, home.as_deref(), Some(&configure))
+}
+
 /// The game to launch at startup (`--game`, or the one `--import` made a
 /// profile of): its entry, its text and its folder, and the memory of the
 /// machine, which is the game's.
@@ -572,8 +572,7 @@ pub(crate) fn game_to_launch(
     };
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
-            let home = rust_dos::hostdirs::home_dir();
-            let prepared = games::prepare(&entry.id, settings, text, dir, home.as_deref())?;
+            let prepared = prepare_game(args, &entry.id, settings, text, dir)?;
             // A missing folder or image stops the start here, before the
             // window opens, naming the line to change.
             let file = dir.join(format!("{}.conf", entry.id));
@@ -662,10 +661,11 @@ pub(crate) fn start_dos(
     // A disk image that boots at startup boots after the [autoexec] lines,
     // which may mount more for it, in place of AUTOEXEC.BAT: the system on
     // the disk has its own.
-    commands.push(match startup_boot(cpu, args.no_boot || startup_game.is_some()) {
-        Some(drive) => StartupItem::Lines(vec![format!("BOOT -l {}", disk::drive_key(drive))]),
-        None => StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
-    });
+    let (item, warning) = rust_dos::boot::after_autoexec(cpu, args.no_boot || startup_game.is_some());
+    if let Some(warning) = warning {
+        config_warning(cpu, &warning);
+    }
+    commands.push(item);
     // A newer version under the box: the answer if it comes in a moment,
     // else what the last check found.
     let update = update_check.as_mut().and_then(|check| {
@@ -673,14 +673,24 @@ pub(crate) fn start_dos(
         check.banner()
     });
     let update = update.as_deref().map(rust_dos::version_check::console_line);
-    let settings_key = config.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let hotkeys = config.hotkeys.table();
+    let settings_key = hotkeys.key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let help_key = hotkeys.key_text(rust_dos::hotkeys::Action::HotkeyHelp);
     let mut notes = banner_notes(config, args.no_config);
+    if let Some((entry, _, dir)) = startup_game {
+        let profile = dir.join(format!("{}.conf", entry.id));
+        notes.push(("Requested profile: ".into(), rust_dos::mount::display_host_path(&profile)));
+    }
+    if rust_dos::hostdirs::portable().is_some() || startup_game.is_some() || args.config.is_some() {
+        notes.push(("Settings: ".into(), "Games > C shows active files and F2 target".into()));
+    }
     notes.extend(rust_dos::boot::drive_c_note(&cpu.bus.disk));
     cpu.startup = Startup {
         notes,
         update,
         commands,
         settings_key,
+        help_key,
     };
     cpu.start_dos();
 }
@@ -744,6 +754,14 @@ mod tests {
         let mut argv = vec!["rust-dos", "--no-config"];
         argv.extend_from_slice(extra);
         Args::try_parse_from(argv).unwrap()
+    }
+
+    #[test]
+    fn unpaced_needs_deterministic() {
+        let alone = Args::try_parse_from(["rust-dos", "--no-config", "--unpaced"]);
+        assert_eq!(alone.unwrap_err().kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        assert!(args(&["--deterministic", "--unpaced"]).unpaced);
+        assert!(!args(&["--deterministic"]).unpaced);
     }
 
     fn config_with_c(base: &Path, c: &Path) -> crate::config::Config {

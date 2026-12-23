@@ -602,63 +602,88 @@ pub fn towupper(_: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // Character classes.
 
-/// The classes of the character `c` (EOF, or 0 to 255).
-fn class(c: u32) -> u16 {
-    if c <= 0xFF { ctype_of(c as u8) } else { 0 }
+/// The classes of the character `c` (EOF, or 0 to 255) under the active
+/// `LC_CTYPE` locale.
+fn class(cpu: &mut Cpu, c: u32) -> u16 {
+    if c <= 0xFF {
+        let b = c as u8;
+        let lead = if conv(cpu).0.is_some_and(|p| p.is_lead(b)) {
+            LEADBYTE
+        } else {
+            0
+        };
+        ctype_of(b) | lead
+    } else {
+        0
+    }
 }
 
 /// The class functions, by the bits they test.
-fn is(c: u32, mask: u16) -> Option<u32> {
-    Some((class(c) & mask) as u32)
+fn is(cpu: &mut Cpu, c: u32, mask: u16) -> Option<u32> {
+    Some((class(cpu, c) & mask) as u32)
 }
 
-pub fn isalpha(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], UPPER | LOWER)
+pub fn isalpha(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], UPPER | LOWER)
 }
 
-pub fn isupper(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], UPPER)
+pub fn isupper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], UPPER)
 }
 
-pub fn islower(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], LOWER)
+pub fn islower(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], LOWER)
 }
 
-pub fn isdigit(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], DIGIT)
+pub fn isdigit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], DIGIT)
 }
 
-pub fn isxdigit(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], HEX)
+pub fn isxdigit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], HEX)
 }
 
-pub fn isspace(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], SPACE)
+pub fn isspace(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], SPACE)
 }
 
-pub fn ispunct(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], PUNCT)
+pub fn ispunct(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], PUNCT)
 }
 
-pub fn isalnum(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], UPPER | LOWER | DIGIT)
+pub fn isalnum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], UPPER | LOWER | DIGIT)
 }
 
-pub fn isprint(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], UPPER | LOWER | DIGIT | PUNCT | BLANK)
+pub fn isprint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], UPPER | LOWER | DIGIT | PUNCT | BLANK)
 }
 
-pub fn isgraph(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], UPPER | LOWER | DIGIT | PUNCT)
+pub fn isgraph(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], UPPER | LOWER | DIGIT | PUNCT)
 }
 
-pub fn iscntrl(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], CONTROL)
+pub fn iscntrl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], CONTROL)
 }
 
 /// _isctype(c, mask).
-pub fn isctype(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    is(args[0], args[1] as u16)
+pub fn isctype(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    is(cpu, args[0], args[1] as u16)
+}
+
+/// isleadbyte(c): `_LEADBYTE` (0x8000) when c's low byte is a lead byte of
+/// the LC_CTYPE locale's code page, else 0. Matches Windows 98 SE's
+/// `MSVCRT.DLL` (US and Japanese probes in
+/// `fixtures/probe-msvcrt-isleadbyte/`): `isleadbyte` masks to `c as u8`
+/// (returning `0x8000` for `-127` and `0x181` in CP932), while `_isctype`
+/// returns `0` for values outside `-1..=255`, and `_setmbcp` leaves both
+/// unchanged.
+pub fn isleadbyte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let lead = conv(cpu)
+        .0
+        .is_some_and(|page| page.is_lead(args[0] as u8));
+    Some(if lead { LEADBYTE as u32 } else { 0 })
 }
 
 pub fn isascii(_: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -670,14 +695,14 @@ pub fn toascii(_: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// __iscsym(c): a letter, digit or underscore; __iscsymf: no digit.
-pub fn iscsym(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub fn iscsym(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let c = args[0];
-    Some((c == b'_' as u32 || class(c) & (UPPER | LOWER | DIGIT) != 0) as u32)
+    Some((c == b'_' as u32 || class(cpu, c) & (UPPER | LOWER | DIGIT) != 0) as u32)
 }
 
-pub fn iscsymf(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub fn iscsymf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let c = args[0];
-    Some((c == b'_' as u32 || class(c) & (UPPER | LOWER) != 0) as u32)
+    Some((c == b'_' as u32 || class(cpu, c) & (UPPER | LOWER) != 0) as u32)
 }
 
 /// toupper(c) and tolower(c): other characters as they are.

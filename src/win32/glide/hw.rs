@@ -836,6 +836,15 @@ fn reopen_banshee(cpu: &mut Cpu) -> bool {
     true
 }
 
+/// A DOS program that had the screen ended while Glide has the display
+/// of a Banshee or Voodoo3: the mode is set and the overlay shows the
+/// front buffer again. With no room for that, the display is given back.
+pub fn display_again(cpu: &mut Cpu) {
+    if state(cpu).screen.open {
+        reopen_banshee(cpu);
+    }
+}
+
 /// Point the overlay at the front buffer of the open display, over the
 /// picture of a mode with `pitch` bytes a row, and the aperture at the
 /// buffers (`set_aperture`).

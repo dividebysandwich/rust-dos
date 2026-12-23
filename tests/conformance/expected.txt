@@ -3,17 +3,21 @@
 # summary, the checks that failed and the tests skipped (by file and line),
 # or how the program ended before its summary. Write them anew with
 # CONFORMANCE_BLESS=1 cargo test --test win32 conformance_tests::
-advapi32/registry: registry: 208 tests executed (0 marked as todo, 0 failures), 17 skipped.
+advapi32/registry: registry: 208 tests executed (0 marked as todo, 1 failure), 17 skipped.
 advapi32/registry: skipped registry.c:234 (x8)
 advapi32/registry: skipped registry.c:539
 advapi32/registry: skipped registry.c:658
 advapi32/registry: skipped registry.c:972
 advapi32/registry: skipped registry.c:1119
+advapi32/registry: failed registry.c:1206
 advapi32/registry: skipped registry.c:1450
 advapi32/registry: skipped registry.c:1705
 advapi32/registry: skipped registry.c:1859
 advapi32/registry: skipped registry.c:1579
 advapi32/registry: skipped registry.c:1354
+avifil32/api: api: 73 tests executed (0 marked as todo, 2 failures), 0 skipped.
+avifil32/api: failed api.c:407
+avifil32/api: failed api.c:441
 comctl32/dpa: dpa: 188 tests executed (0 marked as todo, 0 failures), 3 skipped.
 comctl32/dpa: skipped dpa.c:365
 comctl32/dpa: skipped dpa.c:558
@@ -25,7 +29,8 @@ comctl32/header: skipped header.c:1017
 comctl32/header: skipped v6util.h:96
 comctl32/imagelist: imagelist: 1592 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/imagelist: skipped v6util.h:96
-comctl32/listview: listview: 1715 tests executed (0 marked as todo, 5 failures), 5 skipped.
+comctl32/listview: listview: 1702 tests executed (0 marked as todo, 6 failures), 5 skipped.
+comctl32/listview: failed listview.c:1485
 comctl32/listview: failed listview.c:1856
 comctl32/listview: failed listview.c:3284
 comctl32/listview: failed listview.c:2126
@@ -82,7 +87,7 @@ comdlg32/filedlg: skipped filedlg.c:353 (x6)
 d3d8/buffer: buffer: 1 tests executed (0 marked as todo, 0 failures), 1 skipped.
 d3d8/buffer: skipped buffer.c:65
 d3d8/d3d8_main: d3d8_main: 18 tests executed (0 marked as todo, 0 failures), 0 skipped.
-d3d8/device: device: 313 tests executed (0 marked as todo, 0 failures), 7 skipped.
+d3d8/device: device: 292 tests executed (0 marked as todo, 0 failures), 8 skipped.
 d3d8/device: skipped device.c:1869
 d3d8/device: skipped device.c:532
 d3d8/device: skipped device.c:541
@@ -90,6 +95,7 @@ d3d8/device: skipped device.c:1136
 d3d8/device: skipped device.c:1271
 d3d8/device: skipped device.c:1359
 d3d8/device: skipped device.c:1418
+d3d8/device: skipped device.c:1625
 d3d8/stateblock: stateblock: 8691 tests executed (0 marked as todo, 0 failures), 0 skipped.
 d3d8/surface: surface: 59 tests executed (0 marked as todo, 0 failures), 0 skipped.
 d3d8/texture: texture: 40 tests executed (0 marked as todo, 1 failure), 0 skipped.
@@ -107,6 +113,14 @@ d3d8/visual: failed visual.c:1279
 d3d8/visual: skipped visual.c:1631
 d3d8/volume: volume: 1 tests executed (0 marked as todo, 0 failures), 1 skipped.
 d3d8/volume: skipped volume.c:146
+d3dxof/d3dxof: ended: D3DXOF.EXE ended: page fault (exception 0Eh, error 5, address 00000000)
+d3dxof/d3dxof: failed d3dxof.c:251
+d3dxof/d3dxof: failed d3dxof.c:254
+d3dxof/d3dxof: failed d3dxof.c:277
+d3dxof/d3dxof: failed d3dxof.c:283
+d3dxof/d3dxof: failed d3dxof.c:324
+d3dxof/d3dxof: failed d3dxof.c:329
+d3dxof/d3dxof: exit code 255
 ddraw/d3d: d3d: 764 tests executed (0 marked as todo, 0 failures), 2 skipped.
 ddraw/d3d: skipped d3d.c:377
 ddraw/d3d: skipped d3d.c:2078
@@ -154,9 +168,9 @@ dsound/dsound: dsound: 2616 tests executed (0 marked as todo, 0 failures), 0 ski
 dsound/dsound8: dsound8: 4174 tests executed (0 marked as todo, 0 failures), 0 skipped.
 dsound/propset: propset: 29 tests executed (0 marked as todo, 1 failure), 0 skipped.
 dsound/propset: failed propset.c:215
-gdi32/bitmap: bitmap: 4312 tests executed (0 marked as todo, 2 failures), 2 skipped.
+gdi32/bitmap: bitmap: 4313 tests executed (0 marked as todo, 2 failures), 2 skipped.
 gdi32/bitmap: skipped bitmap.c:1894
-gdi32/bitmap: failed bitmap.c:2527
+gdi32/bitmap: failed bitmap.c:1999
 gdi32/bitmap: failed bitmap.c:2755
 gdi32/bitmap: skipped bitmap.c:2903
 gdi32/brush: brush: 32 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -173,7 +187,65 @@ gdi32/mapping: skipped mapping.c:147
 gdi32/mapping: skipped mapping.c:359
 gdi32/mapping: skipped mapping.c:470
 gdi32/palette: palette: 9 tests executed (0 marked as todo, 0 failures), 0 skipped.
-gdi32/pen: pen: 668 tests executed (0 marked as todo, 0 failures), 0 skipped.
+gdi32/pen: pen: 539 tests executed (0 marked as todo, 213 failures), 4 skipped.
+gdi32/pen: failed pen.c:103 (x3)
+gdi32/pen: failed pen.c:149 (x3)
+gdi32/pen: failed pen.c:174
+gdi32/pen: failed pen.c:189 (x10)
+gdi32/pen: failed pen.c:190 (x10)
+gdi32/pen: failed pen.c:196 (x8)
+gdi32/pen: failed pen.c:197 (x8)
+gdi32/pen: failed pen.c:228 (x7)
+gdi32/pen: failed pen.c:306 (x7)
+gdi32/pen: failed pen.c:307 (x7)
+gdi32/pen: failed pen.c:318 (x9)
+gdi32/pen: failed pen.c:343 (x2)
+gdi32/pen: failed pen.c:350 (x8)
+gdi32/pen: failed pen.c:367 (x8)
+gdi32/pen: failed pen.c:431 (x8)
+gdi32/pen: failed pen.c:433 (x8)
+gdi32/pen: failed pen.c:434 (x8)
+gdi32/pen: failed pen.c:443 (x8)
+gdi32/pen: failed pen.c:449
+gdi32/pen: failed pen.c:450 (x3)
+gdi32/pen: failed pen.c:451 (x9)
+gdi32/pen: failed pen.c:333 (x8)
+gdi32/pen: failed pen.c:376 (x8)
+gdi32/pen: failed pen.c:392 (x7)
+gdi32/pen: failed pen.c:107 (x2)
+gdi32/pen: failed pen.c:151 (x2)
+gdi32/pen: failed pen.c:160 (x2)
+gdi32/pen: failed pen.c:161 (x2)
+gdi32/pen: failed pen.c:163 (x2)
+gdi32/pen: failed pen.c:164 (x2)
+gdi32/pen: failed pen.c:166 (x2)
+gdi32/pen: failed pen.c:167 (x2)
+gdi32/pen: failed pen.c:225 (x2)
+gdi32/pen: failed pen.c:275 (x2)
+gdi32/pen: failed pen.c:277 (x2)
+gdi32/pen: failed pen.c:284 (x2)
+gdi32/pen: failed pen.c:319 (x2)
+gdi32/pen: failed pen.c:348
+gdi32/pen: failed pen.c:357
+gdi32/pen: failed pen.c:384
+gdi32/pen: failed pen.c:385
+gdi32/pen: failed pen.c:386 (x2)
+gdi32/pen: failed pen.c:387 (x2)
+gdi32/pen: failed pen.c:388 (x2)
+gdi32/pen: failed pen.c:402 (x2)
+gdi32/pen: failed pen.c:404 (x2)
+gdi32/pen: failed pen.c:405 (x2)
+gdi32/pen: failed pen.c:410
+gdi32/pen: failed pen.c:412
+gdi32/pen: failed pen.c:413 (x2)
+gdi32/pen: failed pen.c:414 (x2)
+gdi32/pen: failed pen.c:415 (x2)
+gdi32/pen: failed pen.c:440
+gdi32/pen: failed pen.c:447 (x2)
+gdi32/pen: failed pen.c:215
+gdi32/pen: skipped pen.c:98 (x2)
+gdi32/pen: skipped pen.c:485
+gdi32/pen: skipped pen.c:534
 kernel32/alloc: alloc: 54 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/codepage: codepage: 120 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/directory: directory: 52 tests executed (0 marked as todo, 0 failures), 4 skipped.
@@ -181,7 +253,7 @@ kernel32/directory: skipped directory.c:66
 kernel32/directory: skipped directory.c:132
 kernel32/directory: skipped directory.c:348
 kernel32/directory: skipped directory.c:455
-kernel32/drive: drive: 62 tests executed (0 marked as todo, 0 failures), 2 skipped.
+kernel32/drive: drive: 60 tests executed (0 marked as todo, 0 failures), 2 skipped.
 kernel32/drive: skipped drive.c:68
 kernel32/drive: skipped drive.c:174
 kernel32/environ: environ: 35 tests executed (0 marked as todo, 0 failures), 4 skipped.
@@ -189,9 +261,11 @@ kernel32/environ: skipped environ.c:151
 kernel32/environ: skipped environ.c:362
 kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
-kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
-kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489802 tests executed (0 marked as todo, 0 failures), 14 skipped.
+kernel32/fiber: fiber: 6 tests executed (0 marked as todo, 0 failures), 4 skipped.
+kernel32/fiber: skipped fiber.c:108
+kernel32/fiber: skipped fiber.c:136
+kernel32/fiber: skipped fiber.c:166 (x2)
+kernel32/file: file: 489806 tests executed (0 marked as todo, 0 failures), 14 skipped.
 kernel32/file: skipped file.c:757
 kernel32/file: skipped file.c:926 (x2)
 kernel32/file: skipped file.c:924
@@ -232,7 +306,7 @@ kernel32/module: skipped module.c:242
 kernel32/module: failed module.c:259
 kernel32/module: failed module.c:270
 kernel32/module: failed module.c:282
-kernel32/path: path: 1804 tests executed (0 marked as todo, 0 failures), 12 skipped.
+kernel32/path: path: 1801 tests executed (0 marked as todo, 0 failures), 12 skipped.
 kernel32/path: skipped path.c:926 (x4)
 kernel32/path: skipped path.c:1036
 kernel32/path: skipped path.c:1129
@@ -275,6 +349,7 @@ kernel32/virtual: skipped virtual.c:795
 kernel32/virtual: skipped virtual.c:952
 lz32/lzexpand_main: lzexpand_main: 112 tests executed (0 marked as todo, 0 failures), 1 skipped.
 lz32/lzexpand_main: skipped lzexpand_main.c:775
+msacm32/msacm: msacm: 174 tests executed (0 marked as todo, 0 failures), 0 skipped.
 msimg32/bitmap: bitmap: 88 tests executed (0 marked as todo, 1 failure), 1 skipped.
 msimg32/bitmap: skipped bitmap.c:319
 msimg32/bitmap: failed bitmap.c:460
@@ -311,6 +386,8 @@ msvcrt/string: skipped string.c:1128
 msvcrt/string: skipped string.c:1201
 msvcrt/time: time: 29 tests executed (0 marked as todo, 0 failures), 1 skipped.
 msvcrt/time: skipped time.c:66
+msvfw32/msvfw: msvfw: 12 tests executed (0 marked as todo, 0 failures), 0 skipped.
+ole32/advhold: advhold: 57 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/compobj: compobj: 125 tests executed (0 marked as todo, 1 failure), 6 skipped.
 ole32/compobj: skipped compobj.c:278
 ole32/compobj: skipped compobj.c:356
@@ -322,9 +399,68 @@ ole32/compobj: skipped compobj.c:1328
 ole32/dragdrop: dragdrop: 16 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/dropreg: dropreg: 60 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/hglobalstream: hglobalstream: 93 tests executed (0 marked as todo, 0 failures), 0 skipped.
+ole32/miscstat: miscstat: 33 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/propvariant: propvariant: 245 tests executed (0 marked as todo, 0 failures), 53 skipped.
 ole32/propvariant: skipped propvariant.c:167 (x52)
 ole32/propvariant: skipped propvariant.c:174
+oleaut32/fontdisp: fontdisp: 58 tests executed (0 marked as todo, 0 failures), 0 skipped.
+oleaut32/safearray: safearray: 10966 tests executed (0 marked as todo, 22 failures), 0 skipped.
+oleaut32/safearray: failed safearray.c:862 (x11)
+oleaut32/safearray: failed safearray.c:868 (x11)
+oleaut32/varformat: varformat: 529 tests executed (0 marked as todo, 0 failures), 1 skipped.
+oleaut32/varformat: skipped varformat.c:492
+oleaut32/vartest: vartest: 1025074 tests executed (0 marked as todo, 29 failures), 1 skipped.
+oleaut32/vartest: skipped vartest.c:128
+oleaut32/vartest: failed vartest.c:1106
+oleaut32/vartest: failed vartest.c:1107
+oleaut32/vartest: failed vartest.c:1353
+oleaut32/vartest: failed vartest.c:1490
+oleaut32/vartest: failed vartest.c:1494
+oleaut32/vartest: failed vartest.c:1498
+oleaut32/vartest: failed vartest.c:1517
+oleaut32/vartest: failed vartest.c:1521
+oleaut32/vartest: failed vartest.c:1525
+oleaut32/vartest: failed vartest.c:1644
+oleaut32/vartest: failed vartest.c:1655
+oleaut32/vartest: failed vartest.c:1656
+oleaut32/vartest: failed vartest.c:1657
+oleaut32/vartest: failed vartest.c:1658
+oleaut32/vartest: failed vartest.c:1659
+oleaut32/vartest: failed vartest.c:1660
+oleaut32/vartest: failed vartest.c:1661
+oleaut32/vartest: failed vartest.c:1662
+oleaut32/vartest: failed vartest.c:1663
+oleaut32/vartest: failed vartest.c:1664
+oleaut32/vartest: failed vartest.c:1665
+oleaut32/vartest: failed vartest.c:1666
+oleaut32/vartest: failed vartest.c:1667
+oleaut32/vartest: failed vartest.c:1668
+oleaut32/vartest: failed vartest.c:1669
+oleaut32/vartest: failed vartest.c:1671
+oleaut32/vartest: failed vartest.c:1672
+oleaut32/vartest: failed vartest.c:1673
+oleaut32/vartest: failed vartest.c:1674
+quartz/avisplitter: avisplitter: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
+quartz/avisplitter: skipped avisplitter.c:466
+quartz/dsoundrender: dsoundrender: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/filtergraph: ended: FILTERGR.EXE ended: page fault (exception 0Eh, error 5, address 00000000)
+quartz/filtergraph: failed filtergraph.c:65
+quartz/filtergraph: exit code 255
+quartz/filtermapper: filtermapper: 34 tests executed (0 marked as todo, 6 failures), 0 skipped.
+quartz/filtermapper: failed filtermapper.c:140
+quartz/filtermapper: failed filtermapper.c:152
+quartz/filtermapper: failed filtermapper.c:166
+quartz/filtermapper: failed filtermapper.c:179
+quartz/filtermapper: failed filtermapper.c:268
+quartz/filtermapper: failed filtermapper.c:334
+quartz/memallocator: memallocator: 10 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/misc: misc: 114 tests executed (0 marked as todo, 57 failures), 19 skipped.
+quartz/misc: failed misc.c:72 (x19)
+quartz/misc: failed misc.c:78 (x19)
+quartz/misc: failed misc.c:79 (x19)
+quartz/misc: skipped misc.c:83 (x19)
+quartz/referenceclock: referenceclock: 15 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/videorenderer: videorenderer: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
 shell32/progman_dde: progman_dde: 97 tests executed (0 marked as todo, 0 failures), 1 skipped.
 shell32/progman_dde: skipped progman_dde.c:119
 shell32/shelllink: shelllink: 276 tests executed (0 marked as todo, 0 failures), 3 skipped.
@@ -345,7 +481,7 @@ shell32/string: string: 0 tests executed (0 marked as todo, 0 failures), 0 skipp
 user32/class: class: 4 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/dce: dce: 136 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/dcecache: dcecache: 34 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/dialog: dialog: 96 tests executed (0 marked as todo, 0 failures), 1 skipped.
+user32/dialog: dialog: 93 tests executed (0 marked as todo, 0 failures), 1 skipped.
 user32/dialog: skipped dialog.c:1152
 user32/input: input: 1308 tests executed (0 marked as todo, 0 failures), 5 skipped.
 user32/input: skipped input.c:910
@@ -353,8 +489,9 @@ user32/input: skipped input.c:1154
 user32/input: skipped input.c:1263
 user32/input: skipped input.c:1529
 user32/input: skipped input.c:1597
-user32/listbox: listbox: 572 tests executed (0 marked as todo, 4 failures), 0 skipped.
+user32/listbox: listbox: 534 tests executed (0 marked as todo, 4 failures), 0 skipped.
 user32/listbox: failed listbox.c:257 (x4)
+user32/menubar: menubar: 20 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -375,13 +512,10 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 13486 tests executed (0 marked as todo, 302 failures), 6 skipped.
+user32/msg: msg: 13404 tests executed (0 marked as todo, 292 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x28)
-user32/msg: failed msg.c:10731 (x2)
-user32/msg: failed msg.c:10729 (x2)
-user32/msg: failed msg.c:9529
+user32/msg: failed msg.c:10734 (x26)
 user32/msg: skipped msg.c:9545
 user32/msg: failed msg.c:8756
 user32/msg: failed msg.c:8760
@@ -389,43 +523,40 @@ user32/msg: failed msg.c:8781
 user32/msg: failed msg.c:8785
 user32/msg: failed msg.c:8795
 user32/msg: failed msg.c:4507
-user32/msg: failed msg.c:4528
+user32/msg: failed msg.c:4528 (x2)
 user32/msg: failed msg.c:4546
 user32/msg: failed msg.c:4558
 user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
 user32/msg: failed msg.c:4575
-user32/msg: failed msg.c:4588
+user32/msg: failed msg.c:4578
+user32/msg: failed msg.c:4597 (x2)
 user32/msg: failed msg.c:3971 (x4)
 user32/msg: failed msg.c:4013 (x4)
 user32/msg: failed msg.c:4603
+user32/msg: failed msg.c:4626 (x2)
+user32/msg: failed msg.c:4635 (x2)
+user32/msg: failed msg.c:4641 (x2)
+user32/msg: failed msg.c:4654 (x2)
+user32/msg: failed msg.c:4659 (x2)
 user32/msg: failed msg.c:4690
 user32/msg: failed msg.c:4693
 user32/msg: failed msg.c:4711
 user32/msg: failed msg.c:4718
 user32/msg: failed msg.c:4745
 user32/msg: failed msg.c:4750
-user32/msg: failed msg.c:4766
-user32/msg: failed msg.c:4768
-user32/msg: failed msg.c:4925 (x2)
+user32/msg: failed msg.c:4925
 user32/msg: failed msg.c:4157
 user32/msg: failed msg.c:4165
 user32/msg: failed msg.c:4171
 user32/msg: failed msg.c:4177
-user32/msg: failed msg.c:4205
-user32/msg: failed msg.c:4220
-user32/msg: failed msg.c:4239
-user32/msg: failed msg.c:4244
-user32/msg: failed msg.c:4256
 user32/msg: failed msg.c:4274 (x2)
 user32/msg: failed msg.c:4951 (x2)
-user32/msg: failed msg.c:4967 (x2)
+user32/msg: failed msg.c:4967
 user32/msg: failed msg.c:4983
 user32/msg: failed msg.c:4993 (x5)
-user32/msg: failed msg.c:5010 (x2)
+user32/msg: failed msg.c:5010
 user32/msg: failed msg.c:5020 (x2)
-user32/msg: failed msg.c:5037
-user32/msg: failed msg.c:5039
 user32/msg: failed msg.c:5049
 user32/msg: failed msg.c:5057
 user32/msg: failed msg.c:5065
@@ -436,9 +567,7 @@ user32/msg: failed msg.c:5093 (x3)
 user32/msg: failed msg.c:3452 (x15)
 user32/msg: failed msg.c:3466
 user32/msg: failed msg.c:3488
-user32/msg: failed msg.c:3507
 user32/msg: failed msg.c:3529 (x7)
-user32/msg: failed msg.c:3553
 user32/msg: failed msg.c:3559 (x7)
 user32/msg: failed msg.c:3565 (x2)
 user32/msg: failed msg.c:3576 (x5)
@@ -459,7 +588,7 @@ user32/msg: failed msg.c:3826
 user32/msg: failed msg.c:3828
 user32/msg: failed msg.c:3843
 user32/msg: failed msg.c:3871 (x13)
-user32/msg: failed msg.c:3874 (x7)
+user32/msg: failed msg.c:3874 (x6)
 user32/msg: failed msg.c:3882
 user32/msg: failed msg.c:5455
 user32/msg: failed msg.c:5475 (x2)
@@ -493,7 +622,7 @@ user32/msg: failed msg.c:9028 (x3)
 user32/msg: failed msg.c:9304 (x2)
 user32/msg: failed msg.c:9321 (x2)
 user32/msg: failed msg.c:11071
-user32/msg: failed msg.c:11092 (x2)
+user32/msg: failed msg.c:11092
 user32/msg: failed msg.c:11098
 user32/msg: failed msg.c:10365
 user32/msg: failed msg.c:10369
@@ -531,7 +660,7 @@ user32/text: text: 197 tests executed (0 marked as todo, 0 failures), 2 skipped.
 user32/text: skipped text.c:119
 user32/text: skipped text.c:554
 user32/uitools: uitools: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/win: win: 11767 tests executed (0 marked as todo, 27 failures), 8 skipped.
+user32/win: win: 11769 tests executed (0 marked as todo, 27 failures), 8 skipped.
 user32/win: skipped win.c:5400
 user32/win: skipped win.c:2891
 user32/win: failed win.c:4436

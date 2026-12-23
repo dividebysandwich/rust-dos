@@ -78,16 +78,13 @@ pub struct Surface {
 }
 
 /// The size of the screen GDI draws on (`screen::gdi_mode`), and the
-/// depth and pitch of its rows as GDI works on them: 32 bits a pixel,
-/// or 8 in a mode of 256 colours.
+/// depth and pitch of its rows as GDI works on them
+/// (`screen::load_area`): the mode's, but 32 bits a pixel for 24.
 pub fn screen(cpu: &Cpu) -> (i32, i32, u32, usize) {
     let m = screen_mode(cpu);
     let (w, h) = (m.width as i32, m.height as i32);
-    if m.bpp == 8 {
-        (w, h, 8, w as usize)
-    } else {
-        (w, h, 32, w as usize * 4)
-    }
+    let bytes = crate::win32::screen::gdi_pixel_bytes(m.bpp);
+    (w, h, bytes * 8, w as usize * bytes as usize)
 }
 
 /// The mode of the screen GDI draws on: the desktop's while Glide has
@@ -111,6 +108,18 @@ pub fn dimensions(cpu: &Cpu, target: Target) -> Option<(i32, i32, u32)> {
     }
 }
 
+/// The bits a pixel and the masks of the bitmap `handle`.
+pub fn format(cpu: &Cpu, handle: u32) -> Option<(u32, [u32; 3])> {
+    let b = cpu.bus.win32.gdi.bitmap(handle)?;
+    let bpp = b.bpp as u32 * b.planes as u32;
+    let masks = match &b.dib {
+        Some(d) if d.compression == 3 => d.masks,
+        Some(_) => default_masks(bpp),
+        None => b.pixel_masks().unwrap_or_else(|| ddb_masks(cpu, bpp)),
+    };
+    Some((bpp, masks))
+}
+
 /// Bytes a row of a DIB: doubleword-aligned.
 pub fn dib_stride(width: i32, bpp: u32) -> usize {
     (width.max(0) as usize * bpp as usize).div_ceil(32) * 4
@@ -120,6 +129,16 @@ pub fn dib_stride(width: i32, bpp: u32) -> usize {
 pub fn ddb_stride(width: i32, bpp: u32) -> usize {
     (width.max(0) as usize * bpp as usize).div_ceil(16) * 2
 }
+
+/// Marks a color that came from a pixel of more than 8 bits
+/// (`Surface::marked_color`), which Windows doesn't darken at 16 bits a
+/// pixel (`Surface::value_of`): a bit that a COLORREF of three channels
+/// has clear.
+const DEEP_COLOR: u32 = 0x8000_0000;
+
+/// Marks one of those whose green had 5 bits, which leaves 5-6-5's sixth
+/// bit 0 (`Surface::value_from`).
+const GREEN_OF_5: u32 = 0x4000_0000;
 
 const MASKS_16: [u32; 3] = [0x7C00, 0x03E0, 0x001F];
 const MASKS_32: [u32; 3] = [0xFF_0000, 0x00_FF00, 0x00_00FF];
@@ -217,7 +236,6 @@ impl Surface {
         match target {
             Target::Memory => None,
             Target::Screen => {
-                // 8 or 32 bits a pixel (`screen`).
                 let pitch = width as usize * bpp as usize / 8;
                 let data = match crate::win32::screen::gdi_mode(cpu) {
                     Some(m) => crate::win32::screen::load_area(
@@ -251,7 +269,7 @@ impl Surface {
                     cols,
                     pitch,
                     colors,
-                    masks: MASKS_32,
+                    masks: ddb_masks(cpu, bpp),
                     mono: false,
                     device,
                     pal_indices: None,
@@ -377,6 +395,11 @@ impl Surface {
         if !self.changed || self.rows == 0 {
             return;
         }
+        if let Target::Bitmap(handle) = self.target
+            && let Some(b) = gdi(cpu).bitmap_mut(handle)
+        {
+            *b.fresh = Vec::new();
+        }
         let skip = self.left as usize * self.bpp as usize / 8;
         match self.target {
             Target::Memory => {}
@@ -458,6 +481,22 @@ impl Surface {
     /// The rectangle of the surface.
     pub fn rect(&self) -> Rect {
         Rect::new(0, 0, self.width, self.height)
+    }
+
+    /// Whether it is a DIB section's pixels.
+    pub fn is_dib_section(&self) -> bool {
+        self.dib.is_some()
+    }
+
+    /// The display driver's pixels rather than GDI's own: the screen, or
+    /// a bitmap of GDI's in the screen's format, `depth` bits a pixel. A
+    /// DIB, a DIB section and a monochrome bitmap aren't.
+    pub fn drivers(&self, depth: u32) -> bool {
+        match self.target {
+            Target::Screen => true,
+            Target::Bitmap(_) => self.dib.is_none() && !self.mono && self.bpp == depth,
+            Target::Memory => false,
+        }
     }
 
     /// The rectangle of the pixels loaded.
@@ -642,7 +681,10 @@ impl Surface {
         }
     }
 
-    /// The color a pixel's value stands for.
+    /// The color a pixel's value stands for, as Windows 98 SE widens it
+    /// into deeper pixels: a channel of 5 or 6 bits gets its lowest bit
+    /// in all the new ones (fixtures/probe-dib-to-16bit, `BitBlt to 32
+    /// bits` and `GetDIBits`). GetPixel's is `color_ref_of`.
     pub fn color_of(&self, value: u32) -> u32 {
         match self.bpp {
             1 | 4 | 8 => self.colors.get(value as usize).copied().unwrap_or(0),
@@ -657,9 +699,8 @@ impl Surface {
                     if bits >= 8 {
                         v >> (bits - 8)
                     } else {
-                        // Widen to 8 bits by repeating the top bits.
-                        let v = v << (8 - bits);
-                        v | v >> bits
+                        let new = 8 - bits;
+                        v << new | (v & 1) * ((1 << new) - 1)
                     }
                 };
                 let [r, g, b] = self.masks.map(channel);
@@ -668,9 +709,146 @@ impl Surface {
         }
     }
 
-    /// The value of the color `color` (a COLORREF): for a color table, the
-    /// index of the nearest color.
+    /// The COLORREF of a pixel's value, as GetPixel and SetPixel give it
+    /// on Windows 98 SE: at 16 bits a pixel, a channel's step after the
+    /// value's own, which `value_of` takes back to the value, but 0 for 0
+    /// and 255 for the highest (fixtures/probe-dib-to-16bit, `GetPixel`).
+    pub fn color_ref_of(&self, value: u32) -> u32 {
+        if self.bpp != 16 {
+            return self.color_of(value);
+        }
+        let channel = |mask: u32| -> u32 {
+            if mask == 0 {
+                return 0;
+            }
+            let shift = mask.trailing_zeros();
+            let bits = (mask >> shift).count_ones().min(8);
+            match (value & mask) >> shift {
+                0 => 0,
+                v => ((v + 1) << (8 - bits)).min(255),
+            }
+        };
+        let [r, g, b] = self.masks.map(channel);
+        r | g << 8 | b << 16
+    }
+
+    /// The value of the color `color`, a COLORREF or a color table's: for
+    /// a color table, the index of the nearest color. Into 16 bits a
+    /// pixel Windows 98 SE takes half of a channel's step off first, so
+    /// that 4, 4, 4 is black (fixtures/probe-dib-to-16bit). A deeper
+    /// pixel's color goes by `value_of_deep`, without that.
     pub fn value_of(&self, color: u32) -> u32 {
+        if self.bpp != 16 {
+            return self.value_of_deep(color);
+        }
+        let channel = |mask: u32, v: u32| -> u32 {
+            if mask == 0 {
+                return 0;
+            }
+            let shift = mask.trailing_zeros();
+            let bits = (mask >> shift).count_ones();
+            if bits >= 8 {
+                return (v << (bits - 8) << shift) & mask;
+            }
+            (v.saturating_sub(1 << (7 - bits)) >> (8 - bits)) << shift
+        };
+        channel(self.masks[0], color & 0xFF)
+            | channel(self.masks[1], (color >> 8) & 0xFF)
+            | channel(self.masks[2], (color >> 16) & 0xFF)
+    }
+
+    /// A 24-bit picture as a 16-bit one of the channels `masks`, each
+    /// pixel put as a color table's color is (`value_of`).
+    pub fn as_table_colors(&self, masks: [u32; 3]) -> Surface {
+        self.to_16(masks, Surface::value_of)
+    }
+
+    /// A 24-bit picture as a 16-bit one of the channels `masks`, each
+    /// pixel's low bits cut off.
+    pub fn as_pixels(&self, masks: [u32; 3]) -> Surface {
+        self.to_16(masks, Surface::value_of_deep)
+    }
+
+    fn to_16(&self, masks: [u32; 3], value: impl Fn(&Surface, u32) -> u32) -> Surface {
+        let mut to = Surface::memory(self.width, self.height, 16, Vec::new(), masks);
+        // A film's every frame comes here: each channel by a table, as
+        // it goes into the pixel by itself.
+        let channels: [[u32; 256]; 3] =
+            std::array::from_fn(|c| std::array::from_fn(|v| value(&to, (v as u32) << (8 * c))));
+        let mut row = vec![0; self.width as usize];
+        for y in 0..self.height {
+            self.get_row(0, y, &mut row);
+            for v in &mut row {
+                let [r, g, b, _] = self.color_of(*v).to_le_bytes();
+                *v = channels[0][r as usize] | channels[1][g as usize] | channels[2][b as usize];
+            }
+            to.put_row(0, y, &row);
+        }
+        to
+    }
+
+    /// The value of the pixel `v` of `src`, by its color.
+    pub fn value_from(&self, src: &Surface, v: u32) -> u32 {
+        if src.bpp <= 8 {
+            return self.value_of(src.color_of(v));
+        }
+        if src.bpp != 16 || self.bpp != 16 {
+            return self.value_of_deep(src.color_of(v));
+        }
+        // Between two 16-bit formats, 5-6-5's sixth bit of green is 0 of
+        // 5-5-5 pixels (fixtures/probe-dib-to-16bit, `SetDIBits of 5:5:5`).
+        let mut to = 0;
+        for (from, mask) in src.masks.into_iter().zip(self.masks) {
+            if from == 0 || mask == 0 {
+                continue;
+            }
+            let channel = (v & from) << from.leading_zeros();
+            to |= (channel >> mask.leading_zeros()) & mask;
+        }
+        to
+    }
+
+    /// The color of the pixel `v`, with marks above its three channels
+    /// that tell `value_of_marked` which bits it came from: for a brush's
+    /// pattern (`Pattern::pixels`) and an icon's image, which are turned
+    /// into pixels without this surface.
+    pub fn marked_color(&self, v: u32) -> u32 {
+        let color = self.color_of(v) & 0xFF_FFFF;
+        if self.bpp <= 8 {
+            color
+        } else if self.bpp == 16 && self.masks[1].count_ones() == 5 {
+            DEEP_COLOR | GREEN_OF_5 | color
+        } else {
+            DEEP_COLOR | color
+        }
+    }
+
+    /// The value of a color of `marked_color`, or of a COLORREF, as
+    /// `value_from` gives the pixel's that it came from.
+    pub fn value_of_marked(&self, color: u32) -> u32 {
+        let rgb = color & 0xFF_FFFF;
+        if color & DEEP_COLOR == 0 {
+            self.value_of(rgb)
+        } else if color & GREEN_OF_5 != 0 && self.bpp == 16 {
+            // Without the low bits that `color_of` gave green.
+            self.value_of_deep(rgb & 0xFF_F8FF)
+        } else {
+            self.value_of_deep(rgb)
+        }
+    }
+
+    /// The pixel that TransparentBlt leaves out for the color `color` from
+    /// a 16-bit source: Windows 98 SE's msimg32 takes 1 off each channel
+    /// and cuts it off (fixtures/probe-dib-to-16bit, `TransparentBlt`), so
+    /// that GetPixel's color of a pixel names it.
+    pub fn transparent_value(&self, color: u32) -> u32 {
+        let less = |shift: u32| ((color >> shift) & 0xFF).saturating_sub(1) << shift;
+        self.value_of_deep(less(0) | less(8) | less(16))
+    }
+
+    /// The value of a color that a pixel of more than 8 bits, or a
+    /// calculation, gave: 16-bit pixels keep each channel's top bits.
+    pub fn value_of_deep(&self, color: u32) -> u32 {
         let (r, g, b) = (color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF);
         match self.bpp {
             1 | 4 | 8 => nearest(&self.colors, color),
@@ -739,6 +917,7 @@ impl super::Bitmap {
             dib: self.dib.clone(),
             dc: self.dc,
             dimension: self.dimension,
+            fresh: self.fresh.clone(),
         }
     }
 

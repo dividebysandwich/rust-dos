@@ -1,12 +1,15 @@
-//! Instruction counts of hot paths, from the scenarios the Criterion
-//! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
-//! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
-//! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
-//! desktop drawn, triangles drawn through the built-in Glide on a
-//! Voodoo3, a triangle's scanlines through the Voodoo software
-//! rasterizer, a skinned mesh run through a vertex shader on the
-//! processor, the 3D cards' raster threads handing out a frame's rows,
-//! and the band of rows the window draws over their picture.
+//! Instruction counts of hot paths, most from the scenarios the Criterion
+//! benchmarks time: one slice of the guest loop on each engine, one of an
+//! x87 loop on the recompiler at two precisions, XMS and EMS block moves, a
+//! frame of the AWE32's 32 voices, a sprite drawn and rendered in three VGA
+//! modes, a VESA page flip rendered, the Voodoo 3's desktop drawn,
+//! triangles drawn through the built-in Glide on a Voodoo3, a triangle's
+//! scanlines through the Voodoo software rasterizer, a skinned mesh run
+//! through a vertex shader on the processor, the 3D cards' raster threads
+//! handing out a frame's rows, the band of rows the window draws over
+//! their picture, the lookup of a COM interface's vtable, the Win32
+//! heap's allocations and frees among thousands of blocks, and sprites
+//! drawn through GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -21,7 +24,7 @@ mod common;
 #[cfg(target_os = "linux")]
 mod counted {
     use crate::common::{
-        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, vga, vshader,
+        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, scratch, vga, vshader,
     };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
@@ -48,7 +51,18 @@ mod counted {
         cpu
     }
 
-    library_benchmark_group!(name = cpu; benchmarks = slice);
+    // One slice of a loop of x87 products and sums (a 3D program's
+    // transform) on the recompiler, under the control words of 24 bits
+    // and of 53 bits, both rounding to nearest.
+    #[library_benchmark]
+    #[bench::precision_24(guest::running_x87("icount_x87_24", 0x007F))]
+    #[bench::precision_53(guest::running_x87("icount_x87_53", 0x027F))]
+    fn x87_slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        guest::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(name = cpu; benchmarks = slice, x87_slice);
 
     // XMS function 0Bh: 64 KB less a word from a block into conventional
     // memory.
@@ -264,18 +278,66 @@ mod counted {
         b
     }
 
+    // Every COM interface of the built-in DLL with the most vtables
+    // looked up by its vtable's address, as each COM call does
+    // (`com::interface_of`).
+    #[library_benchmark]
+    #[bench::all(rust_dos::win32::com_lookup_bench())]
+    fn com_lookup(b: rust_dos::win32::ComLookupBench) -> rust_dos::win32::ComLookupBench {
+        black_box(rust_dos::win32::com_lookup_bench_run(&b));
+        b
+    }
+
+    // A 256x256 texture's eight mipmap levels walked 64 times, as the
+    // HALs walk a texture's levels for each draw
+    // (`ddraw::d3d::texture::next_level`).
+    #[library_benchmark]
+    #[bench::levels_9(rust_dos::win32::texture_levels_bench(scratch("icount_texture_levels")))]
+    fn texture_levels(
+        mut b: rust_dos::win32::TextureLevelsBench,
+    ) -> rust_dos::win32::TextureLevelsBench {
+        assert_eq!(black_box(rust_dos::win32::texture_levels_bench_run(&mut b)), 512);
+        b
+    }
+
     library_benchmark_group!(
         name = direct3d;
-        benchmarks = vertex_shader, pipeline_draw, pipeline_execute
+        benchmarks = vertex_shader, pipeline_draw, pipeline_execute, com_lookup, texture_levels
     );
+
+    // 4,000 blocks allocated and 4,000 freed, one of each in turn, in a
+    // heap of thousands of small blocks with holes among them, as
+    // MSVCRT's malloc and free use the process heap
+    // (`win32::heap::Heap::alloc`): in a heap of one range, and in one
+    // with five full ranges in front of the one with room.
+    #[library_benchmark]
+    #[bench::one_range(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn"), 0))]
+    #[bench::full_ranges_5(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn5"), 5))]
+    fn heap_churn(mut b: rust_dos::win32::HeapChurnBench) -> rust_dos::win32::HeapChurnBench {
+        black_box(rust_dos::win32::heap_churn_bench_run(&mut b));
+        b
+    }
+
+    // 200 sprites of 32x20 drawn into a 640x320 bitmap, each a mask
+    // with SRCAND and the sprite with SRCPAINT, from bitmaps compatible
+    // with a screen of 256 colors, as NFL Football draws a play
+    // (`gdi32::draw::blit_from`).
+    #[library_benchmark]
+    #[bench::nfl_play(rust_dos::win32::sprite_blit_bench(scratch("icount_sprite_blit")))]
+    fn sprite_blit(mut b: rust_dos::win32::SpriteBlitBench) -> rust_dos::win32::SpriteBlitBench {
+        assert_eq!(black_box(rust_dos::win32::sprite_blit_bench_run(&mut b)), 400);
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit);
 }
 
 #[cfg(target_os = "linux")]
-use counted::{audio, cpu, direct3d, memory, render, video, voodoo};
+use counted::{audio, cpu, direct3d, memory, render, video, voodoo, win32};
 
 #[cfg(target_os = "linux")]
 gungraun::main!(
-    library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d, render
+    library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d, render, win32
 );
 
 #[cfg(not(target_os = "linux"))]

@@ -218,15 +218,24 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
     cpu.bus.win32.boot = Boot::default();
 }
 
-/// The boot: the temporary folders and Program Files, which Windows has
-/// from its install on, WININIT.INI's work, and the RunOnce keys'
-/// commands as they are now, which run after it. Programs write to the
-/// folder TEMP names without asking GetTempPathA, such as the
-/// InstallShield extractor of Enemy Nations' Indeo setup, so it is there
-/// before the first starts.
+/// The boot: the temporary folders, Program Files and the Accessories
+/// and Internet Explorer folders in it, which Windows has from its
+/// install on, WININIT.INI's work, and the RunOnce keys' commands as they
+/// are now, which run after it. Programs write to the folder TEMP names
+/// without asking GetTempPathA, such as the InstallShield extractor of
+/// Enemy Nations' Indeo setup, so it is there before the first starts.
 fn boot(cpu: &mut Cpu) {
     temp_directories(cpu);
+    // WordPad's and Internet Explorer's files go before their folders are
+    // looked for. Shown from before, at a place that C: has lost since,
+    // one would pass for the folders on the way to it, which then weren't
+    // made. A session's first boot comes after `dll_files::sync`, which
+    // looks at the place again, but a restart (`next`) doesn't.
+    super::dll_files::hide_wordpad(&mut cpu.bus);
+    super::dll_files::hide_iexplore(&mut cpu.bus);
     program_folders(cpu);
+    accessories(cpu);
+    internet_explorer(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -295,6 +304,41 @@ fn program_folders(cpu: &mut Cpu) {
     }
 }
 
+/// The folder of WordPad, C:\Program Files\Accessories, which Windows 95
+/// and 98 have from their setup, made when it isn't there, with the
+/// built-in WORDPAD.EXE shown in it: the registry opens .rtf, .doc and
+/// .wri files with that path.
+fn accessories(cpu: &mut Cpu) {
+    use super::dll_files;
+    if !make_long_folder(cpu, dll_files::ACCESSORIES_DIR) {
+        let line = format!(
+            "[W32] Boot: the folder {} can't be made",
+            dll_files::ACCESSORIES_DIR
+        );
+        cpu.bus.log_string(&line);
+    }
+    dll_files::show_wordpad(&mut cpu.bus);
+}
+
+/// The folder of Internet Explorer, C:\Program Files\Internet Explorer,
+/// with its PLUGINS folder, which Windows 98 SE has from its setup
+/// (fixtures/probe-iexplore-exe), made when it isn't there, with the
+/// built-in IEXPLORE.EXE shown in it: its App Paths key names that path.
+/// Under Windows 95 neither is made (iexplore.rs).
+fn internet_explorer(cpu: &mut Cpu) {
+    use super::{dll_files, iexplore};
+    if !super::version::shown(&cpu.bus.win32).is_98() {
+        return;
+    }
+    for folder in [iexplore::DIR, iexplore::PLUGINS_DIR] {
+        if !make_long_folder(cpu, folder) {
+            let line = format!("[W32] Boot: the folder {folder} can't be made");
+            cpu.bus.log_string(&line);
+        }
+    }
+    dll_files::show_iexplore(&mut cpu.bus);
+}
+
 /// Make the folder `full` ("X:\..." below the root) and each folder on
 /// the way that isn't there, with the names in the case they are given,
 /// as CreateDirectoryA makes them: "Program Files" as on Windows 98 SE's
@@ -336,18 +380,40 @@ fn windows_temp() -> String {
     format!("{}\\TEMP", super::loader::WINDOWS_DIR)
 }
 
-/// DOS's environment `environment` as Windows 98 has it when it starts a
-/// program: Windows 98's IO.SYS sets TMP and TEMP to C:\WINDOWS\TEMP
-/// before AUTOEXEC.BAT runs, which can change them, and the built-in DOS
-/// sets neither. Each one that isn't there is added. Without them a
-/// program that asks for the temporary folder gets the current one, the
-/// read-only CD when a setup starts from there: Silent Hill 2's
-/// InstallShield 6 setup can't make its log file and stops with
-/// 0x8003001D.
-pub(super) fn with_temp_variables(mut environment: Vec<String>) -> Vec<String> {
-    for name in ["TMP", "TEMP"] {
+/// DOS's environment `environment` as Windows 98 SE has it when it starts
+/// a program. With an empty AUTOEXEC.BAT and CONFIG.SYS, Windows 98 SE
+/// gives a program TMP and TEMP naming C:\WINDOWS\TEMP, PROMPT=$p$g,
+/// winbootdir and windir naming C:\WINDOWS, those two in lowercase, and
+/// PATH and COMSPEC (the probe in fixtures/probe-win98-environment). Of
+/// these the built-in DOS sets PATH and COMSPEC, and none of the others.
+/// COMSPEC stays as DOS set it, since its COMMAND.COM is the one on Z:.
+/// PATH stays too: the built-in DOS always sets one, as a PATH line in
+/// AUTOEXEC.BAT would, and whether Windows keeps such a line isn't
+/// probed (#4192). Each of the others that isn't there under any case of
+/// its name is added, after DOS's own variables: Windows 98 SE puts them
+/// first, but programs look a variable up by its name, not its place. No
+/// probe has shown which of them AUTOEXEC.BAT can change: one that DOS
+/// has under another case, such as WINDIR, is kept, and no second one is
+/// added.
+///
+/// Without TMP and TEMP a program that asks for the temporary folder gets
+/// the current one, the read-only CD when a setup starts from there:
+/// Silent Hill 2's InstallShield 6 setup can't make its log file and stops
+/// with 0x8003001D. Without windir, FIFA 2001's setup looks for
+/// "(null)\system32\regsvr32.exe" and says it isn't found (#4189).
+pub(super) fn with_boot_variables(mut environment: Vec<String>) -> Vec<String> {
+    let windows = super::loader::WINDOWS_DIR;
+    let temp = windows_temp();
+    let variables = [
+        ("TMP", temp.as_str()),
+        ("TEMP", temp.as_str()),
+        ("PROMPT", "$p$g"),
+        ("winbootdir", windows),
+        ("windir", windows),
+    ];
+    for (name, value) in variables {
         if super::variable_value(&environment, name).is_none() {
-            environment.push(format!("{name}={}", windows_temp()));
+            environment.push(format!("{name}={value}"));
         }
     }
     environment
@@ -376,8 +442,11 @@ fn make_folder(cpu: &mut Cpu, wanted: &str) -> Option<String> {
 }
 
 /// The program the command line `line` names first, as it starts: found
-/// as CreateProcessA finds it, from Explorer, which runs the commands on
-/// Windows. A DOS program or a batch file can't start here.
+/// as CreateProcessA finds the name, from Explorer, which runs the
+/// commands on Windows. Blanks before the name are skipped and the
+/// program gets them; what Explorer does with them hasn't been probed
+/// (CreateProcessA drops them, `spawn_in` in kernel32/process.rs). A DOS
+/// program or a batch file can't start here.
 fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
     let found = kernel32::program_in_line(cpu, line).ok_or("no such program")?;
     let (path, args, command_line) = (found.path.clone(), found.args, found.command_line(line));
@@ -543,15 +612,28 @@ mod tests {
     }
 
     #[test]
-    fn programs_get_the_temporary_folder_dos_leaves_out() {
-        let dos = ["PATH=C:\\;Z:\\", "temp=D:\\TMP"].map(String::from).to_vec();
+    fn programs_get_the_variables_dos_leaves_out() {
+        let dos = ["PATH=C:\\;Z:\\", "temp=D:\\TMP", "WINDIR=D:\\WIN"].map(String::from).to_vec();
         assert_eq!(
-            with_temp_variables(dos),
-            ["PATH=C:\\;Z:\\", "temp=D:\\TMP", "TMP=C:\\WINDOWS\\TEMP"]
+            with_boot_variables(dos),
+            [
+                "PATH=C:\\;Z:\\",
+                "temp=D:\\TMP",
+                "WINDIR=D:\\WIN",
+                "TMP=C:\\WINDOWS\\TEMP",
+                "PROMPT=$p$g",
+                "winbootdir=C:\\WINDOWS",
+            ]
         );
         assert_eq!(
-            with_temp_variables(Vec::new()),
-            ["TMP=C:\\WINDOWS\\TEMP", "TEMP=C:\\WINDOWS\\TEMP"]
+            with_boot_variables(Vec::new()),
+            [
+                "TMP=C:\\WINDOWS\\TEMP",
+                "TEMP=C:\\WINDOWS\\TEMP",
+                "PROMPT=$p$g",
+                "winbootdir=C:\\WINDOWS",
+                "windir=C:\\WINDOWS",
+            ]
         );
     }
 

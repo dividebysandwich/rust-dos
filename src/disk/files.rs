@@ -305,6 +305,17 @@ impl DiskController {
         volume.create_long(&refs(dir), leaf, 0)
     }
 
+    /// Before a call that makes a file or folder unless one is there looks
+    /// for it (CreateFile's dispositions that create, INT 21h AH=6Ch,
+    /// CopyFile), and before the shell looks for a program to start: a
+    /// name that a read of its folder less than `TRUST` ago lacked is
+    /// looked for on the host again. So a file another program made since
+    /// counts as there, and the call doesn't make it anew, and a program
+    /// copied into the folder just before its name is typed starts.
+    pub fn look_again(&self) {
+        self.host_dirs.look_again();
+    }
+
     /// INT 21h, AH=3Ch: Create File. Opens read/write, creating the file
     /// if missing. A file that was there is emptied as DOS does, but only
     /// when the program first reads, writes, seeks, resizes, stamps or
@@ -322,7 +333,7 @@ impl DiskController {
         let normalized = filename.replace('/', "\\");
         let (drive, _) = self.split_drive(&normalized).ok_or(0x03)?;
         self.check_writable(drive)?;
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A system directory is there already; a system file is made a
         // file of the drive's (`open_or_create`).
         if self.is_system_dir(filename) {
@@ -411,7 +422,7 @@ impl DiskController {
         if ends_in_separator(filename) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A folder (a root among them) is no file to make, as to 3Ch:
         // access denied (05h), where a file there is file exists (50h).
         if self.device(filename).is_none() && self.is_directory(filename) {
@@ -444,7 +455,7 @@ impl DiskController {
         if ends_in_separator(dos_path) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // Before the file is replaced: a FAT image's entry may move.
         self.settle_named(dos_path);
         // A system file written becomes a file of the drive's, which
@@ -612,9 +623,9 @@ impl DiskController {
                 volume.find(&to_parts).ok().and_then(|e| e.at)
             };
             // The entry may have moved to other slots: the handles open on
-            // it (which msvcrt's rename and mmioRename don't refuse) follow
-            // it, or their writes would land in the slots it left, which
-            // may now hold its long name entries.
+            // it (which mmioRename doesn't refuse) follow it, or their
+            // writes would land in the slots it left, which may now hold
+            // its long name entries.
             if let (Some(old), Some(new)) = (found.at, moved_to)
                 && old != new
             {
@@ -663,6 +674,7 @@ impl DiskController {
         // finds the source there as it finds any other file, and fails,
         // as it does on a disk image. It cuts the name to 8.3, and a file
         // of that name is the destination too (`cut_name_taken`).
+        self.host_dirs.look_again();
         let existing = self.find_existing_child(&parent, leaf);
         let recased = self.long_call && existing.as_ref().is_some_and(|e| parent.join(e) == source);
         let itself = recased || self.file_id(to) == source_id;
@@ -727,7 +739,17 @@ impl DiskController {
         let open = self.open_files.get(&handle).ok_or(0x06)?;
         let modified = match &open.data {
             OpenData::Host(f, _) => f.modified(),
-            OpenData::Memory(..) => return Ok((MEMORY_TIME, MEMORY_DATE)),
+            OpenData::Memory(..) => {
+                // A fetched file has its own date; the others, made in
+                // memory, the drive's.
+                return Ok(match &open.id {
+                    FileId::Named(name) => match self.virtual_file(name) {
+                        Some(Node::Fetched(file)) => (file.time, file.date),
+                        _ => (MEMORY_TIME, MEMORY_DATE),
+                    },
+                    _ => (MEMORY_TIME, MEMORY_DATE),
+                });
+            }
             OpenData::Image(_, extent, _) => return Ok((extent.time, extent.date)),
             OpenData::Fat { volume, at, .. } => {
                 let entry = volume.reload(*at)?;
@@ -855,6 +877,12 @@ impl DiskController {
         open.refs = open.refs.saturating_add(1);
         self.mark_dirty(sft);
         true
+    }
+
+    /// How many files programs have open on `drive`. Mounting the drive
+    /// again closes them (`close_drive_files`).
+    pub fn files_open_on(&self, drive: u8) -> usize {
+        self.open_files.iter().filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive).count()
     }
 
     /// A handle (or FCB) that referred to the open file `sft` is closed

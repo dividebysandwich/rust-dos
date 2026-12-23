@@ -21,31 +21,38 @@
 //! power-of-two size up to 256, aspect up to 8 to 1, rows without
 //! padding) is sampled where it is, with the mipmap levels that follow
 //! it the way the card lays them out; its color key is the card's
-//! chroma key.
+//! chroma key. An 8-bit texture whose palette has alpha takes the
+//! card's palette of 6 bits each of alpha, red, green and blue, unless
+//! it is keyed and the chroma key can't tell the keyed entries from the
+//! others there.
 //!
 //! Other textures are copied into a heap of the card's memory, a block
 //! of video memory the HAL takes from DirectDraw when it first draws
 //! (on an add-on card, each texture unit's own memory), as 565, 1555
 //! or 4444, power-of-two sizes up to 256 and aspects up to 8 to 1. A
 //! texture is copied again when its surface changed (its uniqueness
-//! value, which Unlock, Blt and Load change), and the least recently
-//! used ones make room when the heap is full. A texture with a source
-//! color key, drawn with D3DRENDERSTATE_COLORKEYENABLE, is copied as
-//! 1555 with the keyed texels' alpha 0, and the alpha test leaves them
-//! out.
+//! value, which Unlock, Blt and Load change), or a level that
+//! AddAttachedSurface put under it, and the least recently used ones
+//! make room when the heap is full. A texture with a source
+//! color key, drawn with D3DRENDERSTATE_COLORKEYENABLE, is copied with
+//! the keyed texels' alpha 0, and the alpha test leaves them out: as
+//! 1555, or as 4444 when its alpha has steps between clear and opaque,
+//! which the other texels keep. A clear one keeps alpha 0 and is left
+//! out too, and any other has at least one step above 0.
 
 use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_CARD, Surface};
 use super::super::super::{Format, current_pid, display, state, voodoo};
 use super::super::device::{
     Device, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SPECULARENABLE, RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND,
-    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA,
-    TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
-    TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER,
-    TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
+    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_DIFFUSE, TA_TEXTURE, TA_TFACTOR, TOP_ADD,
+    TOP_BLENDCURRENTALPHA, TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE,
+    TOP_SELECTARG1, TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1,
+    TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER,
+    TSS_MINFILTER, TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
+use super::super::texture::{has_alpha, palette_argb};
 use crate::cpu::Cpu;
 use crate::win32::glide::api::{self, TexInfo, TmuVertex, Vertex};
 use crate::win32::glide::hw;
@@ -96,9 +103,18 @@ pub struct Hal {
     /// The 16-bit shadows of 24- and 32-bit render targets and depth
     /// buffers (`shadow.rs`).
     pub shadows: Vec<super::super::shadow::Shadow>,
-    /// The `Undrawn` reasons logged so far, one bit each.
+    /// The `Undrawn` reasons logged so far, one bit each,
+    /// `GRADED_LOGGED` and `PALETTE_KEYED_LOGGED`.
     pub logged: u32,
 }
+
+/// The bit of `Hal::logged` for the first keyed copy that keeps alpha
+/// between clear and opaque.
+const GRADED_LOGGED: u32 = 1 << 31;
+
+/// The bit of `Hal::logged` for the first keyed texture sampled in
+/// place through the 6-6-6-6 palette, keyed by that palette's alpha.
+const PALETTE_KEYED_LOGGED: u32 = 1 << 30;
 
 crate::state_fields!(Hal {
     pid,
@@ -198,6 +214,7 @@ pub struct Card {
     tmus: [Option<(usize, [f32; 2])>; 2],
     fog_z: bool,
     fog_w: bool,
+    affine: bool,
     specular: Specular,
     centre: f32,
 }
@@ -218,6 +235,19 @@ enum Specular {
         source: u32,
         equal: bool,
     },
+}
+
+/// The one-stage affine draws measured on Voodoo3. Both the
+/// modulate and decal cases take the texture from argument 1.
+/// A texture in an unused argument must not change the viewport cut.
+pub(crate) fn affine_texture(d: &Device) -> bool {
+    d.textures.first().is_some_and(|&texture| texture != 0)
+        && d.stage(1, TSS_COLOROP) == TOP_DISABLE
+        && d.stage(0, TSS_TEXTURETRANSFORMFLAGS) == 0
+        && matches!(d.stage(0, TSS_COLOROP), TOP_SELECTARG1 | TOP_MODULATE)
+        && d.stage(0, TSS_COLORARG1) == TA_TEXTURE
+        && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
+        && d.stage(0, TSS_ALPHAARG1) == TA_TEXTURE
 }
 
 /// Whether the device `d` can be drawn by the card now, and the card's
@@ -340,10 +370,11 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     api::fog_color_value(cpu, d.state(RS_FOGCOLOR) & 0xFF_FFFF);
     // The texture units' W apart from the card's when that is the fog,
     // and when a stage's coordinates are projected: its unit's W is
-    // then what they are divided by, times the card's.
+    // then what they are divided by, times the card's. With affine
+    // coordinates the units use 1 instead of the card's reciprocal W.
     let projected = (0..2)
         .any(|stage| d.stage(stage, TSS_TEXTURETRANSFORMFLAGS) & pipeline::TTFF_PROJECTED != 0);
-    let hint = if fog_w || projected {
+    let hint = if fog_w || projected || setup.affine.is_some() {
         api::STWHINT_W_DIFF_TMU0 | api::STWHINT_W_DIFF_TMU1
     } else {
         0
@@ -419,12 +450,16 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         state(cpu).surface(id)?;
         Some(id)
     };
+    // A stage whose COLOROP is DISABLE does nothing, ALPHAOP included,
+    // so the texture bound to it isn't drawn. Croc 2 draws its plain
+    // coloured triangles so (fixtures/probe-d3d-stage-disable).
     let uses_texture = |stage: u32| {
-        let op = d.stage(stage, TSS_COLOROP);
+        if d.stage(stage, TSS_COLOROP) == TOP_DISABLE {
+            return false;
+        }
         let aop = d.stage(stage, TSS_ALPHAOP);
-        let color = op != TOP_DISABLE
-            && (d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
-                || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE);
+        let color = d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
+            || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE;
         let alpha = aop != TOP_DISABLE
             && (d.stage(stage, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
                 || d.stage(stage, TSS_ALPHAARG2) & 0xF == TA_TEXTURE);
@@ -452,30 +487,34 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     let mut card = Card {
         fog_z,
         fog_w,
+        affine: setup.affine.is_some(),
         centre,
         ..Card::default()
     };
-    let mut keyed = false;
+    let (mut keyed, mut graded) = (false, false);
     // Stage 0 is the upstream unit (TMU1) when both are in use, TMU0
     // alone.
     let mut loaded = [false; 2];
     match (first, second) {
         (Some(t0), Some(t1)) => {
-            if let Some((scale, k)) = load(cpu, d, 0, t0, 1, key) {
+            if let Some((scale, k, g)) = load(cpu, d, 0, t0, 1, key) {
                 card.tmus[1] = Some((0, scale));
                 keyed |= k;
+                graded |= g;
                 loaded[1] = true;
             }
-            if let Some((scale, k)) = load(cpu, d, 1, t1, 0, key) {
+            if let Some((scale, k, g)) = load(cpu, d, 1, t1, 0, key) {
                 card.tmus[0] = Some((1, scale));
                 keyed |= k;
+                graded |= g;
                 loaded[0] = true;
             }
         }
         (Some(t0), None) => {
-            if let Some((scale, k)) = load(cpu, d, 0, t0, 0, key) {
+            if let Some((scale, k, g)) = load(cpu, d, 0, t0, 0, key) {
                 card.tmus[0] = Some((0, scale));
                 keyed |= k;
+                graded |= g;
                 loaded[0] = true;
             }
         }
@@ -494,11 +533,21 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     }
     // A keyed texture on the upstream unit alone isn't drawn.
     let keyed = keyed && textured;
+    // A keyed texel of stage 0 is left out by its alpha, which the product
+    // of the textures' alphas has to keep.
+    let modulated = modulates_diffuse(d).filter(|_| !keyed);
     if textured {
         if loaded[1] {
             api::tex_combine(cpu, 1, local(), 0, local(), 0, false, false);
             let (f, factor) = tmu_function(d.stage(1, TSS_COLOROP), d, 1, false);
-            let (af, afactor) = tmu_function(d.stage(1, TSS_ALPHAOP), d, 1, true);
+            // A product with the diffuse alpha is the frame buffer unit's
+            // (`stage_alpha`), of what the units give for the other one.
+            let alpha_op = match modulated {
+                Some(1) => TOP_SELECTARG2,
+                Some(_) => TOP_SELECTARG1,
+                None => d.stage(1, TSS_ALPHAOP),
+            };
+            let (af, afactor) = tmu_function(alpha_op, d, 1, true);
             api::tex_combine(cpu, 0, f, factor, af, afactor, false, false);
         } else {
             api::tex_combine(cpu, 0, local(), 0, local(), 0, false, false);
@@ -510,17 +559,15 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         && matches!(d.state(RS_TEXTUREMAPBLEND), 2 | 6)
         && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
         && d.stage(0, TSS_ALPHAARG1) & 0xF == TA_TEXTURE;
-    let diffuse_alpha = legacy
-        && first
-            .and_then(|id| state(cpu).surface(id))
-            .is_some_and(|s| s.format.a == 0);
+    let diffuse_alpha = legacy && first.is_some_and(|id| !has_alpha(cpu, id));
     // The alpha test, and the keyed texels it leaves out: the program's
     // test, unless it passes every alpha (ALWAYS, GREATEREQUAL 0,
     // LESSEQUAL 255). A test that passes alpha 0 and not every alpha
     // can't also leave the keyed texels out, and stays the program's.
     let (func, reference) = (d.state(RS_ALPHAFUNC), d.state(RS_ALPHAREF) & 0xFF);
     let passes_all = func == 8 || (func == 7 && reference == 0) || (func == 4 && reference == 0xFF);
-    if d.state(RS_ALPHATESTENABLE) != 0 && !(keyed && passes_all) {
+    let program_test = d.state(RS_ALPHATESTENABLE) != 0 && !(keyed && passes_all);
+    if program_test {
         api::alpha_test_function(cpu, compare(func));
         api::alpha_test_reference_value(cpu, reference);
     } else if keyed {
@@ -530,7 +577,21 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         api::alpha_test_function(cpu, api::CMP_ALWAYS);
     }
     let tested = keyed || (d.state(RS_ALPHATESTENABLE) != 0 && !passes_all);
-    fbi_combine(cpu, d, textured, diffuse_alpha, keyed, tested);
+    // Whether the program's test passes alpha 0, which the keyed texels
+    // have.
+    let passes_zero = match func.clamp(1, 8) {
+        1 | 5 => false,
+        2 => reference > 0,
+        3 | 7 => reference == 0,
+        6 => reference != 0,
+        _ => true,
+    };
+    // A keyed copy whose texels keep their alpha, under a test that
+    // leaves out alpha 0: the key's, or the program's.
+    let graded = keyed && graded && !(program_test && passes_zero);
+    let both = loaded[0] && loaded[1];
+    let alpha = stage_alpha(d, both, diffuse_alpha, modulated.is_some());
+    fbi_combine(cpu, d, textured, alpha, keyed, graded, tested);
     if d.state(RS_SPECULARENABLE) != 0 {
         card.specular = if textured {
             Specular::Pass {
@@ -668,20 +729,89 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
     }
 }
 
+/// Which of stage 1's alpha arguments, 1 or 2, is the diffuse alpha that
+/// it modulates the other one by.
+fn modulates_diffuse(d: &Device) -> Option<u32> {
+    let diffuse = |state| d.stage(1, state) & 0xF == TA_DIFFUSE;
+    if d.stage(1, TSS_ALPHAOP) != TOP_MODULATE || alpha_has_factor(d) {
+        return None;
+    }
+    match (diffuse(TSS_ALPHAARG1), diffuse(TSS_ALPHAARG2)) {
+        (true, false) => Some(1),
+        (false, true) => Some(2),
+        _ => None,
+    }
+}
+
+/// The alpha operation the frame buffer unit does, with its arguments:
+/// stage 0's, on the texture units' result as the texture. `both`: the
+/// two units have a texture each. `diffuse_alpha` makes stage 0's alpha
+/// the diffuse one, for a stage 0 on its own: with two textures its
+/// texture without alpha counts as opaque.
+///
+/// A stage 0 that is off leaves the diffuse alpha. With two textures so
+/// does a stage 1 whose ALPHAOP is DISABLE or selects the diffuse alpha, or
+/// is SELECTARG2 or MODULATE of the diffuse alpha and the texture's, in
+/// this order, whatever stage 0 does. A stage 1 that modulates by the
+/// diffuse alpha (`modulated`) takes no other from stage 0. An ALPHAOP of
+/// DISABLE on stage 0 alone leaves the texture units' alpha, without the
+/// diffuse one. 3dfx's drivers for the Voodoo3 have it so
+/// (fixtures/probe-d3d-stage-disable, "two stages", whose stage 0 has
+/// CURRENT for its second argument; #5072 lists what it doesn't cover). A
+/// stage 0 whose alpha arguments have the texture factor keeps its
+/// operation, but for the DISABLE. OpenGL's units come here too, with a
+/// stage 0 that brings in the color's alpha by SELECTARG2 or MODULATE.
+fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool, modulated: bool) -> (u32, u32, u32) {
+    let (a1, a2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let op = d.stage(0, TSS_ALPHAOP);
+    let arguments = [TSS_ALPHAARG1, TSS_ALPHAARG2].map(|state| d.stage(1, state) & 0xF);
+    let takes_diffuse = !alpha_has_factor(d)
+        && match d.stage(1, TSS_ALPHAOP) {
+            TOP_DISABLE => true,
+            TOP_SELECTARG1 => arguments[0] == TA_DIFFUSE,
+            TOP_SELECTARG2 => arguments[1] == TA_DIFFUSE || arguments == [TA_DIFFUSE, TA_TEXTURE],
+            TOP_MODULATE => arguments == [TA_DIFFUSE, TA_TEXTURE],
+            _ => false,
+        };
+    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && takes_diffuse {
+        (TOP_DISABLE, a1, a2)
+    } else if diffuse_alpha && !both {
+        (TOP_SELECTARG2, a1, a2)
+    } else if both && modulated {
+        (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE)
+    } else if both && op == TOP_DISABLE {
+        (TOP_SELECTARG1, TA_TEXTURE, a2)
+    } else {
+        (op, a1, a2)
+    }
+}
+
+/// Whether stage 0's alpha operation has the texture factor as an
+/// argument.
+fn alpha_has_factor(d: &Device) -> bool {
+    d.stage(0, TSS_ALPHAOP) != TOP_DISABLE
+        && [TSS_ALPHAARG1, TSS_ALPHAARG2]
+            .iter()
+            .any(|&state| d.stage(0, state) & 0xF == TA_TFACTOR)
+}
+
 /// The color and alpha combine units for stage 0's operations: the
 /// texture units' result is the texture, the iterated color the diffuse
-/// color. `diffuse_alpha` makes stage 0's alpha the diffuse one.
+/// color. `alpha`: the alpha operation and its arguments (`stage_alpha`).
 /// `keyed`: the texture is a keyed copy, whose keyed texels have alpha 0
 /// and the others their alpha's top bit (1 for a texture without
 /// alpha), and the alpha test leaves out what comes to 0.
+/// `graded`: the keyed copy's other texels keep their alpha (`encode`),
+/// and the alpha test, the key's or the program's, leaves out alpha 0.
 /// `alpha_tested`: the alpha test can leave pixels out, for the keyed
 /// texels or the program's test.
 fn fbi_combine(
     cpu: &mut Cpu,
     d: &Device,
     textured: bool,
-    diffuse_alpha: bool,
+    alpha: (u32, u32, u32),
     keyed: bool,
+    graded: bool,
     alpha_tested: bool,
 ) {
     let it = api::COMBINE_LOCAL_ITERATED;
@@ -713,6 +843,11 @@ fn fbi_combine(
         if matches!(op, TOP_SELECTARG1 | TOP_SELECTARG2) {
             let arg = if op == TOP_SELECTARG1 { a1 } else { a2 };
             return (scale, COMBINE_FACTOR_ONE, it, other_of(arg));
+        }
+        if op == TOP_DISABLE {
+            // An ALPHAOP of DISABLE leaves the diffuse alpha, whatever its
+            // arguments are (fixtures/probe-d3d-stage-disable).
+            return (scale, COMBINE_FACTOR_ONE, it, other_it);
         }
         if !any_texture {
             if (arg_is_factor(a1) || arg_is_factor(a2))
@@ -767,12 +902,7 @@ fn fbi_combine(
         }
     };
     let (a1, a2) = (d.stage(0, TSS_COLORARG1), d.stage(0, TSS_COLORARG2));
-    let alpha_op = if diffuse_alpha {
-        TOP_SELECTARG2
-    } else {
-        d.stage(0, TSS_ALPHAOP)
-    };
-    let (aa1, aa2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let (alpha_op, aa1, aa2) = alpha;
     if [a1, a2, aa1, aa2].into_iter().any(arg_is_factor) {
         api::constant_color_value(cpu, d.state(RS_TEXTUREFACTOR));
     }
@@ -794,9 +924,33 @@ fn fbi_combine(
     // alpha for the rest. The card's alpha test compares the alpha unit's
     // other alpha, the texture's then, so a test the program sets on the
     // stage's alpha sees the texture's instead.
+    //
+    // A graded copy's texels keep their alpha, so a factor scaled by it
+    // would be wrong for them. Its test leaves out alpha 0, and with it
+    // the keyed texels, whose alpha the unit's result then needn't be 0:
+    // a stage whose other alpha is the texture's keeps its function, and
+    // one whose alpha leaves the texture out takes the alpha above as
+    // the local one, with the texture's as the other for the test. Under
+    // a program's test that passes alpha 0 a graded copy takes the
+    // factor, so the keyed texels come out with alpha 0 and the stage's
+    // alpha comes out scaled by the texture's.
     let scales_texture =
         f == api::COMBINE_FUNCTION_SCALE_OTHER && other == api::COMBINE_OTHER_TEXTURE;
-    let (f, factor, local, other) = if keyed && !scales_texture {
+    let (f, factor, local, other) = if graded && other != api::COMBINE_OTHER_TEXTURE {
+        use api::*;
+        let local = match (f, factor, other) {
+            (COMBINE_FUNCTION_SCALE_OTHER, COMBINE_FACTOR_ONE, COMBINE_OTHER_CONSTANT) => {
+                COMBINE_LOCAL_CONSTANT
+            }
+            _ => local,
+        };
+        (
+            COMBINE_FUNCTION_LOCAL,
+            COMBINE_FACTOR_NONE,
+            local,
+            COMBINE_OTHER_TEXTURE,
+        )
+    } else if keyed && !graded && !scales_texture {
         use api::*;
         let (factor, local) = match (f, factor, other) {
             (COMBINE_FUNCTION_SCALE_OTHER_ADD_LOCAL, _, COMBINE_OTHER_TEXTURE)
@@ -1009,7 +1163,9 @@ fn fog_table_index_to_w(i: i32) -> f32 {
 
 /// Load stage `stage`'s texture, the surface `id`, into the heap and
 /// map it on texture unit `tmu`, with the stage's filtering and
-/// addressing: the factors of its coordinates, and whether it is keyed.
+/// addressing: the factors of its coordinates, whether it is a keyed
+/// copy, and whether that copy's alpha has steps between clear and
+/// opaque (4-4-4-4, `texture_format`).
 fn load(
     cpu: &mut Cpu,
     d: &Device,
@@ -1017,24 +1173,25 @@ fn load(
     id: u32,
     tmu: u32,
     key: bool,
-) -> Option<([f32; 2], bool)> {
+) -> Option<([f32; 2], bool, bool)> {
     // A texture the device drew into is read from its surface.
     super::super::shadow::expose(cpu, id);
+    let mut palette_keys = None;
     let (start, info, keyed) = match in_place(cpu, id, key) {
         Some(p) => {
-            if p.info.format == api::TEXFMT_P_8 {
-                let pal = palette(cpu, id);
-                let hash = hash_words(&pal);
-                if hal(cpu).palettes[tmu as usize] != hash {
-                    api::tex_download_palette(cpu, tmu, &pal, 0, 255);
-                    hal(cpu).palettes[tmu as usize] = hash;
-                }
-            }
             if let Some(color) = p.key {
                 api::chromakey_value(cpu, color);
                 api::chromakey_mode(cpu, api::CHROMAKEY_ENABLE);
             }
-            (p.start, p.info, false)
+            if p.palette_keys.is_some() && hal(cpu).logged & PALETTE_KEYED_LOGGED == 0 {
+                hal(cpu).logged |= PALETTE_KEYED_LOGGED;
+                cpu.bus.log_string(&format!(
+                    "[W32] DDRAW: Direct3D HAL: surface {id}, keyed, sampled in place \
+                     through the 6-6-6-6 palette, keyed by its alpha"
+                ));
+            }
+            palette_keys = p.palette_keys;
+            (p.start, p.info, p.palette_keys.is_some())
         }
         None => {
             let entry = cached(cpu, id, key, tmu)?;
@@ -1085,25 +1242,65 @@ fn load(
         clamp(d.stage(stage, TSS_ADDRESSU)),
         clamp(d.stage(stage, TSS_ADDRESSV)),
     );
-    if info.format == api::TEXFMT_P_8 {
-        let pal = palette(cpu, id);
-        let hash = hash_words(&pal);
-        if hal(cpu).palettes[tmu as usize] != hash {
-            api::tex_download_palette(cpu, tmu, &pal, 0, 255);
-            hal(cpu).palettes[tmu as usize] = hash;
-        }
-    }
+    download_palette(cpu, id, tmu, info.format, palette_keys);
     let (w, h) = api::level_size(info.aspect, 0);
-    Some(([w as f32, h as f32], keyed))
+    // A 6-6-6-6 palette keyed by its alpha keeps the other entries'
+    // alpha, as a 4-4-4-4 copy does.
+    let graded = keyed && matches!(info.format, api::TEXFMT_ARGB_4444 | api::TEXFMT_P_8_6666);
+    Some(([w as f32, h as f32], keyed, graded))
+}
+
+/// Download the palette of the surface `id` to texture unit `tmu` for a
+/// texture of `format`, if the unit doesn't have it: the 8-bit palette
+/// of TEXFMT_P_8, or the 6-6-6-6 one of TEXFMT_P_8_6666. `keys`, the
+/// color key's range of entries, keys a 6-6-6-6 palette by its alpha,
+/// as `encode` keys a copy: those entries' alpha is 0, a clear entry's
+/// stays 0, and every other entry's is at least the lowest step above.
+fn download_palette(cpu: &mut Cpu, id: u32, tmu: u32, format: u32, keys: Option<(u32, u32)>) {
+    if !matches!(format, api::TEXFMT_P_8 | api::TEXFMT_P_8_6666) {
+        return;
+    }
+    let mut pal = palette_argb(cpu, id);
+    // The keyed entries' alpha is in the words the hash covers.
+    if let Some((low, high)) = keys {
+        key_by_alpha(&mut pal, low, high);
+    }
+    // The two formats' entries differ in the same registers.
+    let hash = hash_words(&pal) ^ ((format == api::TEXFMT_P_8_6666) as u32 * 0x6666_0000);
+    if hal(cpu).palettes[tmu as usize] != hash {
+        if format == api::TEXFMT_P_8 {
+            api::tex_download_palette(cpu, tmu, &pal, 0, 255);
+        } else {
+            api::tex_download_palette_6666(cpu, tmu, &pal, 0, 255);
+        }
+        hal(cpu).palettes[tmu as usize] = hash;
+    }
+}
+
+/// Key the ARGB palette `pal` by its alpha, the entries `low` to `high`
+/// the key's: their alpha 0, a clear entry's 0, and every other entry's
+/// at least 4, the lowest that the 6-6-6-6 palette's top 6 bits keep
+/// above 0.
+fn key_by_alpha(pal: &mut [u32; 256], low: u32, high: u32) {
+    for (i, c) in (0u32..).zip(pal.iter_mut()) {
+        let a = if (low..=high).contains(&i) || *c >> 24 == 0 {
+            0
+        } else {
+            (*c >> 24).max(4)
+        };
+        *c = a << 24 | *c & 0xFF_FFFF;
+    }
 }
 
 /// A texture surface in the card's memory, sampled where it is: the
-/// address of its top level, and the color its color key is, for the
-/// card's chroma key.
+/// address of its top level, the color its color key is, for the card's
+/// chroma key, or, for a 6-6-6-6 palette, the range of entries its
+/// color key gives alpha 0 (`download_palette`).
 struct InPlace {
     info: TexInfo,
     start: u32,
     key: Option<u32>,
+    palette_keys: Option<(u32, u32)>,
 }
 
 /// The surface `id` as a texture where it is, as 3dfx's driver drew
@@ -1119,15 +1316,9 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
     let (_, pitch) = surface::card_memory(cpu, id)?;
     // The fields it needs, without a copy of the surface's lists: this
     // runs at every draw that samples a texture on these cards.
-    let (w, h, f, key_set, key_low) = {
+    let (w, h, f, key_set, (key_low, key_high)) = {
         let s = state(cpu).surface(id)?;
-        (
-            s.width,
-            s.height,
-            s.format,
-            s.key_set,
-            s.keys[KEY_SRC_BLT].0,
-        )
+        (s.width, s.height, s.format, s.key_set, s.keys[KEY_SRC_BLT])
     };
     if !w.is_power_of_two() || !h.is_power_of_two() || w.max(h) > 256 || w.max(h) < 2 {
         return None;
@@ -1136,13 +1327,11 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         return None;
     }
     let paletted = f.flags & DDPF_PALETTEINDEXED8 != 0;
-    let format = match (paletted, f.bits, f.r, f.a) {
-        (true, 8, _, _) => api::TEXFMT_P_8,
-        (false, 16, 0xF800, 0) => api::TEXFMT_RGB_565,
-        (false, 16, 0x0F00, 0xF000) => api::TEXFMT_ARGB_4444,
-        (false, 16, 0x7C00, _) => api::TEXFMT_ARGB_1555,
-        _ => return None,
-    };
+    // A palette with alpha (made with DDPCAPS_ALPHA, an entry that isn't
+    // opaque) is the card's 6-6-6-6 palette, whose entries have alpha;
+    // only such a palette's entries are read here.
+    let alpha_palette = paletted && has_alpha(cpu, id) && translucent(&palette_argb(cpu, id));
+    let format = in_place_format(&f, alpha_palette)?;
     let bpp = f.bits / 8;
     if pitch != w * bpp {
         return None;
@@ -1161,7 +1350,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         let (lw, lh) = api::level_size(aspect, lod);
         let fits = state(cpu)
             .surface(level)
-            .is_some_and(|l| (l.width, l.height) == (lw, lh));
+            .is_some_and(|l| (l.width, l.height) == (lw, lh) && l.format == f);
         // A level of one row has no padding to step over, whatever its
         // pitch says: a 16-bit 1x1 level's is 4.
         if !fits || (lh > 1 && p != lw * bpp) || addr != next {
@@ -1179,9 +1368,9 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         }
     }
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
-    let key = keyed.then(|| {
+    let (key, palette_keys) = in_place_key(keyed, alpha_palette, (key_low, key_high), || {
         if paletted {
-            palette(cpu, id)[(key_low & 0xFF) as usize]
+            palette_argb(cpu, id)[(key_low & 0xFF) as usize] & 0xFF_FFFF
         } else {
             expanded(key_low, &f)
         }
@@ -1194,9 +1383,49 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
             format,
         },
         start,
-
         key,
+        palette_keys,
     })
+}
+
+/// The card's format for a texture of format `f` sampled where it is,
+/// if it samples that format: an 8-bit one through the 6-6-6-6 palette
+/// if its palette has alpha (`alpha_palette`).
+fn in_place_format(f: &Format, alpha_palette: bool) -> Option<u32> {
+    let paletted = f.flags & DDPF_PALETTEINDEXED8 != 0;
+    Some(match (paletted, f.bits, f.r, f.a) {
+        (true, 8, _, _) if alpha_palette => api::TEXFMT_P_8_6666,
+        (true, 8, _, _) => api::TEXFMT_P_8,
+        (false, 16, 0xF800, 0) => api::TEXFMT_RGB_565,
+        (false, 16, 0x0F00, 0xF000) => api::TEXFMT_ARGB_4444,
+        (false, 16, 0x7C00, _) => api::TEXFMT_ARGB_1555,
+        _ => return None,
+    })
+}
+
+/// How a texture sampled in place is keyed, if `keyed`: the color for
+/// the card's chroma key (`color`, the key's color as the card samples
+/// it), or for a 6-6-6-6 palette, the range of entries `keys` whose alpha
+/// `download_palette` makes 0. The chroma key compares the color that
+/// palette gives, while Direct3D keys a palettized texture by its index,
+/// and entries that differ only in alpha or below the top 6 bits of each
+/// channel look alike there. The alpha test leaves out the texels of the
+/// clear entries, as it does a keyed copy's. The range is the key's
+/// values as they are, as `image` and Blt compare them: a key above
+/// 0xFF keys no entry.
+fn in_place_key(
+    keyed: bool,
+    alpha_palette: bool,
+    (low, high): (u32, u32),
+    color: impl FnOnce() -> u32,
+) -> (Option<u32>, Option<(u32, u32)>) {
+    if !keyed {
+        (None, None)
+    } else if alpha_palette {
+        (None, Some((low, high.max(low))))
+    } else {
+        (Some(color()), None)
+    }
 }
 
 /// A 16-bit texel as the texture unit makes it 8 bits a channel: each
@@ -1229,36 +1458,25 @@ fn hash_words(words: &[u32]) -> u32 {
     h | 1
 }
 
-/// The surface `id`'s palette, 0RGB each, or black.
-pub(super) fn palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
-    let mut out = [0; 256];
-    let pal = state(cpu).surface(id).map_or(0, |s| s.palette);
-    let Some((_, pid)) = (pal != 0)
-        .then(|| super::super::super::this(cpu, pal))
-        .flatten()
-    else {
-        return out;
-    };
-    let Some(p) = state(cpu).object(pid).and_then(|o| o.palette.as_ref()) else {
-        return out;
-    };
-    for (o, [r, g, b, _]) in out.iter_mut().zip(p.entries.as_chunks::<4>().0) {
-        *o = (*r as u32) << 16 | (*g as u32) << 8 | *b as u32;
-    }
-    out
+/// Whether a palette has an entry that isn't opaque.
+fn translucent(pal: &[u32; 256]) -> bool {
+    pal.iter().any(|&c| c >> 24 != 0xFF)
 }
 
 /// The heap's copy of the surface `id`, made if it has none that is
 /// up to date.
 fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
     let (key_set, flags, uniqueness) = {
-        let s = state(cpu).surface(id)?;
-        (s.key_set, s.format.flags, s.uniqueness)
+        let st = &*state(cpu);
+        let s = st.surface(id)?;
+        // The copy has the levels that AddAttachedSurface put under it.
+        let attached = super::super::texture::attached_stamp(st, s);
+        (s.key_set, s.format.flags, s.uniqueness ^ attached)
     };
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let paletted = flags & DDPF_PALETTEINDEXED8 != 0;
     let variant = if paletted {
-        hash_words(&palette(cpu, id)) ^ keyed as u32
+        hash_words(&palette_argb(cpu, id)) ^ keyed as u32
     } else {
         keyed as u32
     };
@@ -1282,6 +1500,13 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
         .textures
         .retain(|c| c.surface != id || c.tmu != unit);
     let image = image(cpu, id, keyed)?;
+    if keyed && image.info.format == api::TEXFMT_ARGB_4444 && hal(cpu).logged & GRADED_LOGGED == 0 {
+        hal(cpu).logged |= GRADED_LOGGED;
+        cpu.bus.log_string(&format!(
+            "[W32] DDRAW: Direct3D HAL: surface {id}, keyed, with alpha between clear and \
+             opaque, copied as 4444"
+        ));
+    }
     let size = (image.data.len() as u32).next_multiple_of(16);
     let start = place(cpu, unit, room, size)?;
     api::tex_download_mipmap(
@@ -1614,21 +1839,13 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         w = h / 8;
     }
     let exact = w == s.width && h == s.height;
-    let mut levels = vec![id];
-    if exact {
-        let mut at = id;
-        while let Some(next) = super::super::texture::next_level(cpu, at) {
-            let n = levels.len() as u32;
-            let fits = state(cpu)
-                .surface(next)
-                .is_some_and(|l| l.width == (w >> n).max(1) && l.height == (h >> n).max(1));
-            if !fits || n >= 9 || (w >> n) == 0 && (h >> n) == 0 {
-                break;
-            }
-            levels.push(next);
-            at = next;
-        }
-    }
+    // The other HALs take these levels too, and `in_place` stops at one of
+    // another format as this does.
+    let levels = if exact {
+        super::super::texture::halving_levels(cpu, id)
+    } else {
+        vec![id]
+    };
     let big = w.max(h);
     let large_lod = 8 - big.trailing_zeros();
     let aspect = if w >= h {
@@ -1638,8 +1855,8 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     };
     let small_lod = (large_lod + levels.len() as u32 - 1).min(api::LOD_1);
     let levels = &levels[..(small_lod - large_lod + 1) as usize];
-    let format = texture_format(&s, keyed);
-    let pal = palette(cpu, id);
+    let pal = palette_argb(cpu, id);
+    let format = texture_format(&s, keyed, &pal);
     let mut data = Vec::new();
     for (n, &level) in levels.iter().enumerate() {
         let l = state(cpu).surface(level)?.clone();
@@ -1650,11 +1867,11 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
                 let sx = (x * l.width / lw).min(l.width.saturating_sub(1));
                 let sy = (y * l.height / lh).min(l.height.saturating_sub(1));
                 let raw = src.get((sy * l.width + sx) as usize).copied().unwrap_or(0);
-                let key_hit = keyed && {
+                let key = keyed.then(|| {
                     let (low, high) = l.keys[KEY_SRC_BLT];
                     (low..=high.max(low)).contains(&raw)
-                };
-                encode(&mut data, format, raw, &l, &pal, key_hit);
+                });
+                encode(&mut data, format, raw, &l, &pal, key);
             }
         }
     }
@@ -1669,14 +1886,26 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     })
 }
 
-/// The format the card takes a surface's texels in.
-fn texture_format(s: &Surface, keyed: bool) -> u32 {
+/// The format the card takes a surface's texels in. A palettized one
+/// is 5-6-5 when its palette `pal` is opaque, 1-5-5-5 when each entry
+/// is opaque or clear, and 4-4-4-4 when some are in between. A keyed
+/// copy (`keyed`) has the keyed texels' alpha 0: it is 4-4-4-4 when
+/// the texture's alpha has steps between clear and opaque, which the
+/// others keep, and 1-5-5-5 otherwise.
+fn texture_format(s: &Surface, keyed: bool, pal: &[u32; 256]) -> u32 {
     let f = &s.format;
     if keyed {
-        return api::TEXFMT_ARGB_1555;
+        return match texture_format(s, false, pal) {
+            api::TEXFMT_ARGB_4444 => api::TEXFMT_ARGB_4444,
+            _ => api::TEXFMT_ARGB_1555,
+        };
     }
     if f.flags & DDPF_PALETTEINDEXED8 != 0 {
-        return api::TEXFMT_RGB_565;
+        return match pal.iter().map(|c| c >> 24).all(|a| a == 0xFF) {
+            true => api::TEXFMT_RGB_565,
+            false if pal.iter().all(|c| matches!(c >> 24, 0 | 0xFF)) => api::TEXFMT_ARGB_1555,
+            false => api::TEXFMT_ARGB_4444,
+        };
     }
     match (f.bits, f.r, f.a) {
         (16, 0xF800, _) => api::TEXFMT_RGB_565,
@@ -1708,7 +1937,7 @@ pub(super) fn level_texels(cpu: &mut Cpu, s: &Surface) -> Vec<u32> {
 pub(super) fn argb(raw: u32, s: &Surface, pal: &[u32; 256]) -> u32 {
     let f = &s.format;
     if f.flags & DDPF_PALETTEINDEXED8 != 0 {
-        return 0xFF00_0000 | pal[(raw & 0xFF) as usize];
+        return pal[(raw & 0xFF) as usize];
     }
     let channel = |mask: u32, default: u32| {
         if mask == 0 {
@@ -1721,11 +1950,25 @@ pub(super) fn argb(raw: u32, s: &Surface, pal: &[u32; 256]) -> u32 {
     channel(f.a, 255) << 24 | channel(f.r, 0) << 16 | channel(f.g, 0) << 8 | channel(f.b, 0)
 }
 
-/// Put a texel in `format` at the end of `data`.
-fn encode(data: &mut Vec<u8>, format: u32, raw: u32, s: &Surface, pal: &[u32; 256], keyed: bool) {
+/// Put a texel in `format` at the end of `data`. `key` is None for a
+/// copy without the color key, and for a keyed copy whether the texel
+/// is keyed. A keyed texel's alpha is 0. In a 4-4-4-4 keyed copy the
+/// others keep their alpha. A clear one stays 0, so that the alpha test
+/// leaves it out, as a program's test or blend by its alpha does in
+/// Direct3D. Any other has at least one step above 0, so that the test
+/// keeps it.
+fn encode(
+    data: &mut Vec<u8>,
+    format: u32,
+    raw: u32,
+    s: &Surface,
+    pal: &[u32; 256],
+    key: Option<bool>,
+) {
+    let keyed = key == Some(true);
     let same = match format {
         api::TEXFMT_RGB_565 => s.format.bits == 16 && s.format.r == 0xF800,
-        api::TEXFMT_ARGB_4444 => s.format.bits == 16 && s.format.a == 0xF000,
+        api::TEXFMT_ARGB_4444 => s.format.bits == 16 && s.format.a == 0xF000 && key.is_none(),
         api::TEXFMT_ARGB_1555 => s.format.bits == 16 && s.format.a == 0x8000 && !keyed,
         _ => false,
     };
@@ -1736,7 +1979,15 @@ fn encode(data: &mut Vec<u8>, format: u32, raw: u32, s: &Surface, pal: &[u32; 25
         let [b, g, r, a] = c.to_le_bytes().map(u32::from);
         (match format {
             api::TEXFMT_RGB_565 => (r >> 3) << 11 | (g >> 2) << 5 | b >> 3,
-            api::TEXFMT_ARGB_4444 => (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4,
+            api::TEXFMT_ARGB_4444 => {
+                let alpha = match key {
+                    None => a >> 4,
+                    Some(true) => 0,
+                    Some(false) if a == 0 => 0,
+                    Some(false) => (a >> 4).max(1),
+                };
+                alpha << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
+            }
             _ => {
                 let alpha = if keyed { 0 } else { (a >= 0x80) as u32 };
                 alpha << 15 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
@@ -1792,6 +2043,11 @@ impl Raster<'_> {
             v.z.clamp(0.0, 1.0) * 65535.0
         };
         let oow = if self.card.fog_w { fog * 255.0 } else { rhw };
+        // The Voodoo3 driver honors TEXTUREPERSPECTIVE off. Giving
+        // just the texture units a constant W keeps depth and fog
+        // independent and avoids rounding a large RHW's reciprocal
+        // even on flat sprites (Caesars Palace 2000, #4849).
+        let tex_rhw = if self.card.affine { 1.0 } else { rhw };
         let mut tmu = [TmuVertex::default(); 2];
         for (t, slot) in tmu.iter_mut().zip(self.card.tmus) {
             if let Some((stage, [sw, sh])) = slot {
@@ -1799,9 +2055,9 @@ impl Raster<'_> {
                 // into the unit's own 1/w.
                 let [u, vv, _, q] = v.tex[stage];
                 *t = TmuVertex {
-                    sow: u * sw * rhw,
-                    tow: vv * sh * rhw,
-                    oow: q * rhw,
+                    sow: u * sw * tex_rhw,
+                    tow: vv * sh * tex_rhw,
+                    oow: q * tex_rhw,
                 };
             } else {
                 t.oow = rhw;
@@ -2229,5 +2485,184 @@ mod tests {
         let blocks = &state(&mut cpu).display.blocks;
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0], (at, free - 0x1_0000), "the surface's block");
+    }
+
+    /// A palettized texture keeps its palette's alpha (DDPCAPS_ALPHA):
+    /// clear entries leave the texels out, as Lemmings Revolution's
+    /// sprites need, and a palette without alpha stays 5-6-5.
+    #[test]
+    fn a_palettes_alpha_reaches_the_cards_texels() {
+        let s = Surface {
+            format: Format {
+                flags: surface::DDPF_RGB | DDPF_PALETTEINDEXED8,
+                bits: 8,
+                ..Format::default()
+            },
+            ..Surface::default()
+        };
+        // DDPCAPS_8BIT | DDPCAPS_ALPHA: entry 0 clear, entry 1 opaque
+        // red, entry 2 half-clear green.
+        let mut entries = vec![0u8; 1024];
+        entries[4..8].copy_from_slice(&[0xFF, 0, 0, 0xFF]);
+        entries[8..12].copy_from_slice(&[0, 0xFF, 0, 0x80]);
+        let pal = super::super::super::texture::argb_entries(0x404, &entries);
+        assert_eq!(argb(0, &s, &pal) >> 24, 0);
+        assert_eq!(argb(1, &s, &pal), 0xFFFF_0000);
+        assert_eq!(texture_format(&s, false, &pal), api::TEXFMT_ARGB_4444);
+        let mut binary = pal;
+        binary[2] = 0xFF00_FF00;
+        assert_eq!(texture_format(&s, false, &binary), api::TEXFMT_ARGB_1555);
+        let mut data = Vec::new();
+        encode(&mut data, api::TEXFMT_ARGB_1555, 0, &s, &binary, None);
+        encode(&mut data, api::TEXFMT_ARGB_1555, 1, &s, &binary, None);
+        assert_eq!(data, [0x00, 0x00, 0x00, 0xFC]);
+        // Without DDPCAPS_ALPHA the fourth bytes are flags, not alpha.
+        let opaque = super::super::super::texture::argb_entries(0x4, &entries);
+        assert_eq!(texture_format(&s, false, &opaque), api::TEXFMT_RGB_565);
+        assert_eq!(argb(0, &s, &opaque), 0xFF00_0000);
+    }
+
+    /// An 8-bit texture in video memory whose palette has alpha is
+    /// sampled where it is, through the card's 6-6-6-6 palette, keyed by
+    /// that palette's alpha, as the chroma key can't tell entries apart
+    /// that differ in alpha or in the low bits. Final Fantasy VIII's
+    /// textures all have such palettes, and changed palettes each frame
+    /// had them copied again each frame.
+    #[test]
+    fn a_palette_with_alpha_is_sampled_in_place_through_the_6666_palette() {
+        let f = Format {
+            flags: surface::DDPF_RGB | DDPF_PALETTEINDEXED8,
+            bits: 8,
+            ..Format::default()
+        };
+        assert_eq!(in_place_format(&f, true), Some(api::TEXFMT_P_8_6666));
+        assert_eq!(in_place_format(&f, false), Some(api::TEXFMT_P_8));
+        assert_eq!(api::pack_6666(0x7FFF_FFFF), 0x7F_FFFF);
+        assert_eq!(api::expand_6666(0x7F_FFFF), 0x7DFF_FFFF);
+        // Keyed by the palette's alpha, with no chroma key; the key's
+        // color isn't looked at.
+        let color = || panic!("no chroma key");
+        assert_eq!(
+            in_place_key(true, true, (0, 0), color),
+            (None, Some((0, 0)))
+        );
+        assert_eq!(
+            in_place_key(true, true, (3, 1), color),
+            (None, Some((3, 3)))
+        );
+        // A key above 0xFF stays as it is, so that it keys no entry, as
+        // it keys no texel of a copy.
+        assert_eq!(
+            in_place_key(true, true, (0x105, 0x105), color),
+            (None, Some((0x105, 0x105)))
+        );
+        assert_eq!(in_place_key(false, true, (0, 0), color), (None, None));
+        // Without alpha, the chroma key.
+        let key = in_place_key(true, false, (0, 0), || 0x12_34_56);
+        assert_eq!(key, (Some(0x12_34_56), None));
+    }
+
+    /// Keyed by its alpha, a 6-6-6-6 palette leaves out the key's entries
+    /// alone: an opaque entry of the key's color stays, a clear one that
+    /// isn't the key's stays clear, and alpha too low for 6 bits keeps
+    /// the lowest step.
+    #[test]
+    fn a_palette_keyed_by_alpha_keeps_entries_like_the_key() {
+        let mut pal = [0xFF00_0000; 256];
+        pal[0] = 0;
+        pal[1] = 0x7F00_0000;
+        pal[2] = 0x0012_3456;
+        pal[3] = 0x0300_0000;
+        pal[4] = 0x7F12_3456;
+        key_by_alpha(&mut pal, 0, 1);
+        let alpha = |i: usize| api::pack_6666(pal[i]) >> 18;
+        assert_eq!((alpha(0), alpha(1)), (0, 0));
+        assert_eq!((alpha(2), alpha(3)), (0, 1));
+        assert_eq!((alpha(4), alpha(5)), (0x1F, 0x3F));
+        assert_eq!(pal[4] & 0xFF_FFFF, 0x12_3456);
+        // A key above 0xFF keys none of them.
+        let mut pal = [0x7F00_0000; 256];
+        key_by_alpha(&mut pal, 0x105, 0x105);
+        assert!(pal.iter().all(|&c| c == 0x7F00_0000));
+    }
+
+    /// A keyed copy of a texture whose palette has alpha between clear
+    /// and opaque keeps it: Final Fantasy VIII's cursor, whose entries
+    /// have alpha 0x7F, would lose every texel to the key's alpha test
+    /// in a 1-5-5-5 copy.
+    #[test]
+    fn a_keyed_copy_keeps_alpha_below_half() {
+        let s = Surface {
+            format: Format {
+                flags: surface::DDPF_RGB | DDPF_PALETTEINDEXED8,
+                bits: 8,
+                ..Format::default()
+            },
+            ..Surface::default()
+        };
+        // Entry 0, the key, black; entry 1 white with alpha 0x7F; entry
+        // 2 black and clear, which stays clear; entry 3 white with alpha
+        // 0x0F, which keeps one step.
+        let mut entries = vec![0u8; 1024];
+        entries[4..8].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0x7F]);
+        entries[12..16].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0x0F]);
+        let pal = super::super::super::texture::argb_entries(0x404, &entries);
+        assert_eq!(texture_format(&s, true, &pal), api::TEXFMT_ARGB_4444);
+        let mut data = Vec::new();
+        encode(&mut data, api::TEXFMT_ARGB_4444, 0, &s, &pal, Some(true));
+        for raw in 1..4 {
+            encode(&mut data, api::TEXFMT_ARGB_4444, raw, &s, &pal, Some(false));
+        }
+        assert_eq!(data, [0x00, 0x00, 0xFF, 0x7F, 0x00, 0x00, 0xFF, 0x1F]);
+        // Clear or opaque entries alone stay 1-5-5-5, as before.
+        let mut binary = pal;
+        (binary[1], binary[3]) = (0xFFFF_FFFF, 0xFFFF_FFFF);
+        assert_eq!(texture_format(&s, true, &binary), api::TEXFMT_ARGB_1555);
+        let opaque = super::super::super::texture::argb_entries(0x4, &entries);
+        assert_eq!(texture_format(&s, true, &opaque), api::TEXFMT_ARGB_1555);
+    }
+
+    /// Stage 0's texture has no alpha, under TEXTUREMAPBLEND's MODULATE
+    /// (`diffuse_alpha`). On its own the texture takes the diffuse alpha.
+    /// With a second texture the units' alpha stays, and 3dfx's drivers
+    /// for the Voodoo3 bring in the diffuse one only where stage 1 asks for
+    /// it (fixtures/probe-d3d-stage-disable, "without alpha").
+    #[test]
+    fn an_opaque_texture_takes_the_diffuse_alpha_only_on_its_own() {
+        let mut d = Device::new(6, 0, 0, 0, 2);
+        let mut set = |n: u32, op, a1, a2| {
+            for (kind, value) in [(TSS_ALPHAOP, op), (TSS_ALPHAARG1, a1), (TSS_ALPHAARG2, a2)] {
+                d.stages[(n * 32 + kind) as usize] = value;
+            }
+            d.stages[(n * 32 + TSS_COLOROP) as usize] = TOP_MODULATE;
+        };
+        const CURRENT: u32 = 1;
+        let alpha = |d: &Device, both| stage_alpha(d, both, true, modulates_diffuse(d).is_some());
+        set(0, TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        set(1, TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        assert_eq!(alpha(&d, false).0, TOP_SELECTARG2);
+        let texture = (TOP_SELECTARG1, TA_TEXTURE, CURRENT);
+        assert_eq!(alpha(&d, true), texture);
+        d.stages[(32 + TSS_ALPHAOP) as usize] = TOP_MODULATE;
+        assert_eq!(alpha(&d, true), texture);
+        d.stages[(32 + TSS_ALPHAARG2) as usize] = TA_DIFFUSE;
+        let product = (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE);
+        assert_eq!(alpha(&d, true), product);
+    }
+
+    /// OpenGL's two units with textures without alpha, a wall and its
+    /// light map under GL_MODULATE: the pixel's alpha is glColor's.
+    #[test]
+    fn two_opaque_units_of_opengl_keep_the_colors_alpha() {
+        const CURRENT: u32 = 1;
+        let mut d = Device::new(6, 0, 0, 0, 2);
+        for unit in [0, 32] {
+            d.stages[(unit + TSS_COLOROP) as usize] = TOP_MODULATE;
+            d.stages[(unit + TSS_ALPHAOP) as usize] = TOP_SELECTARG2;
+            d.stages[(unit + TSS_ALPHAARG1) as usize] = TA_TEXTURE;
+            d.stages[(unit + TSS_ALPHAARG2) as usize] = CURRENT;
+        }
+        let alpha = (TOP_SELECTARG2, TA_TEXTURE, CURRENT);
+        assert_eq!(stage_alpha(&d, true, false, false), alpha);
     }
 }

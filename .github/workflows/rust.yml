@@ -11,10 +11,13 @@ on:
   # ready_for_review too, as drafts skip the release builds (see `scope`).
   # A pull request that changes only the documentation outside `src`
   # doesn't run this workflow: nothing reads it but the packages, which
-  # copy it as it is, and two tests, which check that the debugging guide
-  # and the ToadForce specification list every name the code has (so
-  # those two files run it). `src/config_ui/help/*.md` is compiled into
-  # the program, so `*.md` stops at the top folder. `.claude/` holds the
+  # copy it as it is, the release job, which puts docs/download-guide.md
+  # into the release notes on a tag (download-guide.yml tests that file
+  # and the job's scripts), and three tests, which check that the
+  # debugging guide, the ToadForce specification and the catalogue of
+  # compatibility shims list every name the code has (so those three
+  # files run it). `src/config_ui/help/*.md` is compiled into the
+  # program, so `*.md` stops at the top folder. `.claude/` holds the
   # coding agents' skills and scripts, and `fixtures/`'s folders the
   # scenes of games that checks by hand replay. Of all of `fixtures/`,
   # the tests read only the files directly in it and GLQuake's
@@ -29,6 +32,7 @@ on:
       - "!docs/**"
       - "docs/llm-debugging.md"
       - "docs/toadforce-spec.md"
+      - "docs/compatibility-shims.md"
       - "!.claude/**"
       - "!fixtures/**"
       - "fixtures/*.py"
@@ -351,8 +355,16 @@ jobs:
       - name: Test the 86Box game machine writer
         run: '"$FIXTURE_PYTHON" tools/test_game_86box.py -v'
 
+      # FPU_SUM_ROUNDS: the differential test of the recompiler's x87 sums
+      # (tests/cpu/dynrec_tests.rs) at full size, 2,097,152 operand pairs,
+      # on both code generators. It takes about 10 s here at opt-level 1;
+      # the macOS and Windows jobs, at opt-level 0, run its default of
+      # 65,536. Not on the dynamic step below: the test sets both cores
+      # itself.
       - name: Run tests
         if: matrix.full
+        env:
+          FPU_SUM_ROUNDS: "32"
         run: cargo nextest run --workspace --locked --profile ci
 
       # nextest doesn't run documentation tests.
@@ -519,8 +531,20 @@ jobs:
           flavor: ${{ matrix.container || matrix.os }}
           update: "true"
 
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
+      # Homebrew has no prebuilt packages for macOS on Intel any more:
+      # `brew install sdl3` there compiles a newer CMake first, for half an
+      # hour. So the Intel build makes SDL3 itself, with the image's CMake.
+      # The app's users still install SDL3 with Homebrew, so the library
+      # says that it is in Homebrew's folder, where the app then loads it.
+      - name: Build SDL3 (macOS on Intel)
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        uses: $/.github/actions/sdl3
+        with:
+          flavor: ${{ matrix.os }}
+          install-name-dir: /usr/local/opt/sdl3/lib
+
+      - name: Install dependencies (macOS on Apple Silicon)
+        if: runner.os == 'macOS' && runner.arch != 'X64'
         run: |
           brew install sdl3
           echo "LIBRARY_PATH=$(brew --prefix)/lib:$LIBRARY_PATH" >> "$GITHUB_ENV"
@@ -629,9 +653,13 @@ jobs:
         with:
           toolchain: nightly-2026-10-31
           components: rust-src
+      # The image is in the key because rust-cache's own part of it, which
+      # has the system's kind and the processor, doesn't tell one Ubuntu
+      # from another: build scripts, proc macros and C objects built
+      # against a newer glibc must not reach an older image.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
-          key: ${{ matrix.label }}
+          key: ${{ matrix.label }}-${{ matrix.container || matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # On Linux the program finds the SDL3 the packages ship through its
@@ -643,11 +671,23 @@ jobs:
       # 7 below: mimalloc, the program's allocator there, is C++ and would
       # otherwise need VCRUNTIME140_1.dll, which only the Visual C++ 2019
       # and later redistributables have (#2363).
+      #
+      # The Linux packages' relay is built again alone, without the
+      # features, as CONFIGURATION.md says ("A relay on a server"). In the
+      # first build, the library that the programs share links ALSA for
+      # rust-dos, and GNU ld, the linker on AArch64, lists ALSA for the
+      # relay too, which uses nothing of it and wouldn't start on a server
+      # without it. The second build replaces the first one's relay in
+      # target/release.
       - name: Build
         if: ${{ !matrix.win7 }}
         env:
           RUSTFLAGS: ${{ runner.os == 'Linux' && '-C link-arg=-Wl,-rpath,$ORIGIN/lib:$ORIGIN/../lib/rust-dos' || runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-        run: cargo build --release --locked --verbose
+        run: |
+          cargo build --release --locked --verbose
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then
+            cargo build --release --locked --verbose --no-default-features --bin rust-dos-relay
+          fi
 
       # The standard library built for the Windows 7 target, and the C runtime
       # linked in (crt-static): Windows 7 seldom has the Visual C++
@@ -685,8 +725,10 @@ jobs:
         run: |
           strip target/release/rust-dos target/release/rust-dos-relay
           # The relay runs on servers without a display or sound.
+          ldd target/release/rust-dos-relay
           if ldd target/release/rust-dos-relay | grep -Ei 'sdl|asound'; then
-            echo "::warning::rust-dos-relay links SDL3 or ALSA"
+            echo "::error::rust-dos-relay links SDL3 or ALSA"
+            exit 1
           fi
           mkdir -p out stage/rust-dos/lib sdl3
           cp -L "$SDL3_PREFIX/lib/libSDL3.so.0" sdl3/
@@ -717,6 +759,15 @@ jobs:
           cargo deb --no-build -o "out/$PKG.deb"
           dpkg-deb -c "out/$PKG.deb" | grep -i sdl
           dpkg-deb -f "out/$PKG.deb" Depends
+
+      # What the tarball, the .deb and the AppImage ship, against the newest
+      # glibc the release notes say they need.
+      - name: Check the glibc the packages need (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux/check_glibc.sh ${{ matrix.container && '2.35' || '2.39' }} \
+            stage/rust-dos/rust-dos{,-relay} target/release/rust-dos-lock \
+            stage/rust-dos/libopenxr_loader.so.1 stage/rust-dos/lib/libSDL3.so.0
 
       # An AppImage per architecture, from the -compat builds so it runs on
       # glibc 2.35 and later: one file to download, mark executable and run,
@@ -799,6 +850,13 @@ jobs:
             echo "::error::No .app in $APP_DIR"
             exit 1
           fi
+          # The app loads the SDL3 that its users install with Homebrew.
+          SDL3_LIB="$(brew --prefix sdl3)/lib/libSDL3.0.dylib"
+          if ! otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos" | grep -F "$SDL3_LIB"; then
+            echo "::error::The app doesn't load $SDL3_LIB"
+            otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos"
+            exit 1
+          fi
           # The relay, the docs, LICENSE and THIRD-PARTY-NOTICES beside the
           # app, so the zip has clean paths.
           if otool -L target/release/rust-dos-relay | grep -i sdl; then
@@ -812,6 +870,97 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pkg-${{ matrix.label }}
+          path: out/*
+          if-no-files-found: error
+
+  # A Flatpak bundle per architecture, of the programs in the -compat
+  # tarballs (packaging/flatpak). A job of its own, as its sandbox doesn't
+  # start in the container that those are built in. Flathub has the runtime
+  # it installs and runs on. A release goes ahead without it if it fails,
+  # as Flathub may be down; flatpak.yml then adds it to the release.
+  flatpak:
+    name: flatpak-${{ matrix.arch }}
+    needs: [build, scope]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.builds != '[]' }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ github.ref_type == 'tag' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg-linux-${{ matrix.arch }}-compat
+          path: dist
+
+      - name: Build, install and start the Flatpak
+        # A download that hangs fails here, so it can't hold up a release.
+        timeout-minutes: 30
+        uses: $/.github/actions/flatpak
+        with:
+          tarballs: dist
+          output: out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-flatpak-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+  # The program and the libretro core for distributions whose C library is
+  # musl (Alpine, postmarketOS), where nothing linked with glibc starts.
+  # Built in an Alpine container and then run in a fresh one that has only
+  # what the release notes ask for, which finds a dependency or a call
+  # that musl lacks. The containers are started by hand, as a job's
+  # `container` can't be Alpine on the ARM runners: the JavaScript actions
+  # don't run there.
+  musl:
+    name: linux-${{ matrix.arch }}-musl
+    needs: [test, scope]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.musl == 'true' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    env:
+      ALPINE: alpine:3.22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and package
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            RELEASE_VERSION="$GITHUB_REF_NAME"
+          else
+            RELEASE_VERSION="dev-${GITHUB_SHA::7}"
+          fi
+          docker run --rm -v "$PWD:/src" -w /src "$ALPINE" \
+            sh packaging/linux/musl/build.sh "$RELEASE_VERSION"
+
+      - name: Smoke test
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$ALPINE" \
+            sh packaging/linux/musl/smoke.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-linux-${{ matrix.arch }}-musl
           path: out/*
           if-no-files-found: error
 
@@ -846,12 +995,17 @@ jobs:
           fi
 
       # The tests run on the host, with the library without SDL (the `sdl`
-      # feature).
+      # feature), and the page's own JavaScript in Node.
       - name: Test
         run: |
           cd web
           cargo test --locked
-          node --test tests/shader.test.mjs
+          node --test tests/*.test.mjs
+
+      # tools/web_dir_index.py, which makes the index of a directory that
+      # the page mounts as a drive (?dir=).
+      - name: Test the directory index tool
+        run: python3 -I tools/test_web_dir_index.py -v
 
       - name: Build
         run: ./web/build.sh
@@ -897,6 +1051,9 @@ jobs:
   #   pull request whose compat build failed lost its network connection.
   #   Main's push run, which builds every target, finds it instead. Drafts
   #   get none, and a `ready_for_review` run makes those they would get.
+  # - `musl`: whether the musl packages are built and smoke-tested (the
+  #   `musl` job): with the release builds, and also on pull requests that
+  #   change the libretro core's manifests, as the job builds the core too.
   scope:
     name: scope
     runs-on: ubuntu-latest
@@ -905,6 +1062,7 @@ jobs:
     outputs:
       libretro: ${{ steps.scope.outputs.libretro }}
       builds: ${{ steps.scope.outputs.builds }}
+      musl: ${{ steps.scope.outputs.musl }}
     steps:
       - name: Look at the files the pull request changes
         id: scope
@@ -922,9 +1080,16 @@ jobs:
           # for Windows needs a newer one (ProcessPrng from
           # bcryptprimitives.dll, WaitOnAddress), except its Windows 7
           # target's, which nightly builds from source.
+          #
+          # The regular Linux builds name their runner's release, as
+          # ubuntu-latest moves to a new Ubuntu now and then and the
+          # binaries need the glibc they were linked with: 2.39 on 24.04.
+          # Moving to a newer one drops distributions, so the release
+          # notes and the limits passed to packaging/linux/check_glibc.sh
+          # have to change with it.
           BUILDS: |
             [
-              {"label": "linux-x86_64", "os": "ubuntu-latest"},
+              {"label": "linux-x86_64", "os": "ubuntu-24.04"},
               {"label": "linux-aarch64", "os": "ubuntu-24.04-arm"},
               {"label": "linux-x86_64-compat", "os": "ubuntu-latest", "container": "ubuntu:22.04"},
               {"label": "linux-aarch64-compat", "os": "ubuntu-24.04-arm", "container": "ubuntu:22.04"},
@@ -936,27 +1101,35 @@ jobs:
         run: |
           libretro=true
           builds=all
+          musl=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             libretro=false
             builds=none
+            musl=false
             # The API lists at most 3000 files: a longer list counts as a
             # match.
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
             if [[ $(wc -l <<< "$files") -ge 3000 ]]; then
               libretro=true
               builds=all
+              musl=true
             fi
             while IFS= read -r file; do
               case "$file" in
-                libretro/* | Cargo.toml | Cargo.lock | .github/workflows/rust.yml)
+                libretro/* | Cargo.toml | Cargo.lock | .github/workflows/rust.yml | packaging/linux/check_glibc.sh)
                   echo "libretro: $file"
                   libretro=true
                   ;;
               esac
               case "$file" in
                 Cargo.toml | Cargo.lock | build.rs | packaging/* | .github/* | tools/win7_imports.py)
-                  echo "builds: $file"
+                  echo "builds and musl: $file"
                   builds=all
+                  musl=true
+                  ;;
+                libretro/Cargo.toml | libretro/Cargo.lock)
+                  echo "musl: $file"
+                  musl=true
                   ;;
               esac
             done <<< "$files"
@@ -964,12 +1137,14 @@ jobs:
             # sees a label added since the run started.
             pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
             if jq -e '.labels | any(.name == "full-build")' <<< "$pr" > /dev/null; then
-              echo "builds: the full-build label"
+              echo "builds and musl: the full-build label"
               builds=all
+              musl=true
             fi
             if [[ $(jq -r .draft <<< "$pr") == true ]]; then
-              echo "builds: none for a draft"
+              echo "builds and musl: none for a draft"
               builds=none
+              musl=false
             fi
           fi
           case "$builds" in
@@ -978,9 +1153,11 @@ jobs:
           esac
           echo "libretro=$libretro"
           echo "builds=$matrix"
+          echo "musl=$musl"
           {
             echo "libretro=$libretro"
             echo "builds=$matrix"
+            echo "musl=$musl"
           } >> "$GITHUB_OUTPUT"
 
   # The libretro core on Linux x86-64 alone, for the pull requests `scope`
@@ -991,7 +1168,8 @@ jobs:
     if: >-
       ${{ !cancelled() && !failure() && needs.tested.outputs.covered != 'true'
       && needs.scope.outputs.libretro != 'true' }}
-    runs-on: ubuntu-latest
+    # The libretro job's image for linux-x86_64, whose cache this restores.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1007,7 +1185,7 @@ jobs:
       # job, so it never saves, as the other jobs save only from main.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
-          shared-key: libretro-linux-x86_64-libretro
+          shared-key: libretro-linux-x86_64-ubuntu-24.04-libretro
           workspaces: libretro
           save-if: false
 
@@ -1031,8 +1209,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Ubuntu 24.04 for its glibc, as the regular builds of the program
+          # (see BUILDS in `scope`).
           - label: linux-x86_64
-            os: ubuntu-latest
+            os: ubuntu-24.04
             lib: librust_dos_libretro.so
             core: rust_dos_libretro.so
           - label: linux-aarch64
@@ -1082,7 +1262,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
-          key: libretro-${{ matrix.label }}
+          key: libretro-${{ matrix.label }}-${{ matrix.container || matrix.os }}
           workspaces: libretro
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -1107,6 +1287,12 @@ jobs:
             echo "The core links SDL or ALSA" >&2
             exit 1
           fi
+
+      - name: Check the glibc it needs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux/check_glibc.sh ${{ matrix.container && '2.35' || '2.39' }} \
+            "libretro/target/release/${{ matrix.lib }}"
 
       - name: Package
         run: |
@@ -1210,78 +1396,62 @@ jobs:
     # `tested` is skipped on tags, and without a status function this `if`
     # would also need every job before its own needs to have succeeded.
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
-    needs: [build, web, libretro, libretro-android]
+    needs: [build, flatpak, musl, web, libretro, libretro-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # For the download guide alone. It goes first, as it empties the
+      # workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/download-guide.md
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pkg-*
           path: dist
           merge-multiple: true
 
+      # Publishing the draft that the release-notes skill saved makes the
+      # tag that starts this run, so there the release exists already.
+      # `gh release view` finds a draft too, for a tag pushed by hand. Only
+      # a tag without either gets a release made here, with the guide below
+      # the notes GitHub generates. `gh release create --generate-notes`
+      # puts a text above them only, so they are fetched first. The guide is
+      # there from the start, as the release is public once it is created.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<'EOF'
-          ### Which file to download
-
-          - **Windows**: the `.msi` installs rust-dos with SDL3, munt's
-            MT-32 emulation and the OpenXR loader for VR headsets, and adds it
-            to the Start menu and PATH; the `.zip` is the same, portable. On
-            Windows 7, or where they refuse to start with an error about
-            `bcryptprimitives.dll`, take the
-            `windows-x86_64-win7` `.zip`, a portable build for Windows 7 and
-            later.
-          - **macOS**: the `.zip` holds the app, for Apple Silicon
-            (`macos-aarch64`) or Intel (`macos-x86_64`). It needs SDL3 from
-            Homebrew (`brew install sdl3`). The app is unsigned: right-click →
-            Open on first launch, or clear the quarantine with
-            `xattr -dr com.apple.quarantine <app>`.
-          - **Linux**: a `.deb` or a portable `.tar.gz`, for PCs (`x86_64`) or
-            ARM boards such as a Raspberry Pi (`aarch64`). Both bring their
-            own SDL3, as few distributions have one yet; the tarball needs
-            ALSA (`libasound2` on Debian and Ubuntu), which the `.deb`
-            declares. For the MT-32, install munt's library
-            (`libmt32emu2`). For VR headsets, the tarball has the OpenXR
-            loader; the `.deb` recommends `libopenxr-loader1`.
-            Take the **`-compat`** file if the regular one refuses to start
-            with ``version `GLIBC_2.39' not found``, as it does on Ubuntu 22.04,
-            Linux Mint 21, Debian 12 and Raspberry Pi OS (bookworm). It is
-            built against glibc 2.35 and runs on old and new distributions.
-          - **Steam Deck, Steam Frame and other SteamOS or Linux desktops**:
-            the `.AppImage` for the CPU (`x86_64` for the Deck and PCs,
-            `aarch64` for the Frame and ARM machines) is rust-dos in one file
-            with the OpenXR loader for VR. Download it, mark it executable
-            (in Dolphin: *Properties → Permissions → Is executable*) and
-            double-click it; or install it with Gear Lever from the
-            software centre, which adds it to the application menu and keeps
-            it updated. To start it from Steam's game mode, add it in desktop
-            mode with Steam's *Games → Add a Non-Steam Game to My Library*
-            (*Browse* to the file), or, once Gear Lever has put it in the
-            application menu, right-click it there and choose *Add to Steam*.
-          - **Browser**: the `-web.zip` is a web site that runs rust-dos in the
-            browser. Put its files on a web server; see *Running in a browser*
-            in the README.
-          - **RetroArch** and other libretro frontends: the `-libretro-` `.zip`
-            for your system has the core (`rust_dos_libretro.so`, `.dll` or
-            `.dylib`) for the frontend's cores folder, and
-            `rust_dos_libretro.info` for its info folder. See its README.
-            For RetroArch on Android, take the `-libretro-android-` `.zip`
-            for the device's ABI (`arm64-v8a` on most phones and tablets,
-            `armeabi-v7a` on older and 32-bit ones, `x86_64` for emulators
-            and Chromebooks) and install `rust_dos_libretro_android.so` with
-            *Load Core → Install or Restore a Core*.
-          - **A LAN relay of your own**: every package but the browser's has
-            `rust-dos-relay` beside rust-dos (in `/usr/bin` with the `.deb`),
-            which relays LAN rooms on a server without a display and needs
-            neither SDL nor a sound library. See *A relay on a server* in
-            CONFIGURATION.md.
-          EOF
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$GITHUB_REF_NAME" --jq .body > generated.md
+            { cat generated.md; echo; cat docs/download-guide.md; } > new-notes.md
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --title "rust-dos $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+              --title "rust-dos $GITHUB_REF_NAME" --notes-file new-notes.md
           fi
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+
+      # The README sends players to the notes to find their file. Notes
+      # without the guide's heading, such as those written by hand, get the
+      # guide below their text, next to the files. Their text stays as it
+      # is. Notes that have the heading aren't touched, wherever it is and
+      # whatever the text below it says. After the upload, so that the
+      # packages are there even if this fails.
+      - name: Add the download guide where the notes lack it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          guide=docs/download-guide.md
+          title=$(sed -n '1s/^#* *//p' "$guide")
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          if grep -qi "^##* *$title" notes.md; then
+            echo "The notes have the guide."
+          else
+            { cat notes.md; echo; cat "$guide"; } > notes-with-guide.md
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes-with-guide.md
+            echo "::notice::The release notes had no download guide: added docs/download-guide.md below them"
+          fi

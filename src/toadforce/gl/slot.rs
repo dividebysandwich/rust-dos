@@ -80,8 +80,9 @@ impl HostSlot {
         ramp: Option<&[u32; 256]>,
         screen: &Frame,
         base: &Frame,
+        over: std::ops::Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32))> {
-        self.host.borrow_mut().as_mut()?.composite(surface, ramp, screen, base)
+        self.host.borrow_mut().as_mut()?.composite(surface, ramp, screen, base, over)
     }
 }
 

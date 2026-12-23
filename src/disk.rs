@@ -136,14 +136,28 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
 }
 
 /// The disk or CD image an archive holds, of its files (paths from its
-/// root), to mount instead of the files: its one CUE sheet, else its one
-/// CloneCD descriptor (whose `.img` would count as a second image), else
-/// its one image. None if there are programs beside it.
+/// root), to mount instead of the files (`image_of`). None if there are
+/// programs beside it.
 fn archive_image(files: &[String]) -> Option<String> {
-    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
-    if files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat")) {
+    if has_programs(files) {
         return None;
     }
+    image_of(files)
+}
+
+/// Whether some of an archive's files (paths from its root) are
+/// programs: .exe, .com or .bat files.
+pub fn has_programs(files: &[String]) -> bool {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
+    files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat"))
+}
+
+/// The disk or CD image to mount of an archive's files (paths from its
+/// root): its one CUE sheet, else its one CloneCD descriptor (whose
+/// `.img` would count as a second image), else its one image. None if
+/// it has no image, or several.
+pub fn image_of(files: &[String]) -> Option<String> {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
     let one = |wanted: &dyn Fn(&str) -> bool| -> Option<String> {
         let found: Vec<&String> = files.iter().filter(|f| wanted(f)).collect();
         match found.as_slice() {
@@ -154,6 +168,84 @@ fn archive_image(files: &[String]) -> Option<String> {
     one(&|f| matches!(extension(f).as_str(), "cue" | "ins" | "inst" | "bdn"))
         .or_else(|| one(&|f| extension(f) == "ccd"))
         .or_else(|| one(&|f| crate::mount::is_image_name(Path::new(f))))
+}
+
+/// The images that the pick of a package's loose disc image
+/// (`loose_image`) takes from among a game's files: those whose extension
+/// only images have. Games keep their data in `.bin`, `.img` and `.dsk`
+/// files too.
+const SURE_IMAGES: &[&str] = &["cue", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "vhd"];
+
+/// GOG's CUE sheets, which count only beside the `.gog` of their name:
+/// InstallShield's scripts and AdLib's instruments are `.ins` files too.
+const GOG_SHEETS: &[&str] = &["ins", "inst"];
+
+/// The disc image of `images` (paths) to mount (`image_of`). Err with the
+/// images when there are several, so that a warning can name them.
+pub fn pick_image(images: &[String]) -> Result<Option<String>, Vec<String>> {
+    if let Some(picked) = image_of(images) {
+        return Ok(Some(picked));
+    }
+    let several: Vec<String> = images
+        .iter()
+        .filter(|p| crate::mount::is_image_name(Path::new(p)))
+        .cloned()
+        .collect();
+    match several.len() {
+        0 | 1 => Ok(None),
+        _ => Err(several),
+    }
+}
+
+/// A game package's one loose disc image, of its files (`/`-separated
+/// paths from its root), for a package whose configuration names no
+/// drives and whose `automount` folder has none (GAME-PACKAGES.md). The
+/// pick looks only at the files with an extension that game data doesn't
+/// use, and GOG's sheets beside their `.gog`, so that a data file is
+/// never taken for an image. A disc can have several of these files, a
+/// rip's `GAME.CUE` beside its `GAME.CCD`, which share a folder and a
+/// name; two discs, or a disc and a hard disk image, are several images.
+/// A Mac's metadata files (`__MACOSX/`, `._GAME.CUE`) don't count. Err
+/// with the images when there are several.
+pub fn loose_image(files: &[String]) -> Result<Option<String>, Vec<String>> {
+    let has = |path: &str, list: &[&str]| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|e| list.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    };
+    let lower: std::collections::BTreeSet<String> =
+        files.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let gog_beside = |path: &str| {
+        let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+        lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
+    };
+    let mac = |path: &str| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        path.split('/').any(|part| part.eq_ignore_ascii_case("__MACOSX")) || host_private(name)
+    };
+    let images: Vec<String> = files
+        .iter()
+        .filter(|p| !mac(p))
+        .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
+        .cloned()
+        .collect();
+    let discs: std::collections::BTreeSet<String> = images
+        .iter()
+        .map(|p| p.rsplit_once('.').map_or(p.as_str(), |(stem, _)| stem).to_ascii_lowercase())
+        .collect();
+    if discs.len() > 1 {
+        return Err(images);
+    }
+    pick_image(&images)
+}
+
+/// The kind of drive that `loose_image`'s pick goes in: a hard disk for a
+/// `.vhd`, a CD-ROM drive for the others.
+pub fn loose_image_kind(image: &str) -> DriveKind {
+    match Path::new(image).extension() {
+        Some(e) if e.eq_ignore_ascii_case("vhd") => DriveKind::HardDisk,
+        _ => DriveKind::CdRom,
+    }
 }
 
 pub fn drive_key(drive: u8) -> String {
@@ -279,14 +371,46 @@ pub(crate) fn host_private(name: &str) -> bool {
 }
 
 /// The DOS names of the entries of a directory, given in the order that
-/// numbers them, as DOSBox and Windows make them: names that are 8.3
+/// numbers them, as Windows 98 SE's VFAT makes them: names that are 8.3
 /// already are only uppercased; the others lose their spaces and other
-/// characters DOS doesn't allow, and become the start of the name with a
-/// number, `~N`, counted per prefix: "Day Of The Tentacle.BIN" and ".cue"
-/// are DAYOFT~1.BIN and DAYOFT~2.CUE.
+/// characters DOS doesn't allow, and become the start of the name with
+/// the first number, `~N`, that makes a whole 8.3 name no entry has. So
+/// the number counts per start and extension together: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~1.CUE, and
+/// "DemiseAnim.ocx" beside "DEMISE Internet Server.exe" is DEMISE~1.OCX,
+/// as GetShortPathNameA gives them on Windows 98 SE
+/// (fixtures/probe-host-aliases). `fat::alias` numbers a FAT disk's
+/// the same way, though it turns the characters DOS doesn't allow into
+/// "_" where this drops them.
 pub fn short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
     let none = std::collections::HashSet::new();
-    short_names_beside(names, &none, &none)
+    short_names_beside(names, &none, &none, AliasRule::Windows)
+}
+
+/// The DOS names rust-dos gave host folders' entries before it took
+/// Windows' (`short_names`), made to match DOSBox's, which count `~N`
+/// per start of the name whatever the extension: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~2.CUE. eXoDOS's
+/// Ocean Battle starts "Ocean Battle.exe" as OCEANB~3 by this rule. So
+/// rust-dos's names and those of DOSBox's configurations,
+/// so DOSBox's configurations, and programs installed on a host folder
+/// before then, may name files by them: a lookup that finds no entry by
+/// Windows' names tries these next (`Dos::host_entry_named`), and
+/// importing a DOSBox configuration maps them to the host's names
+/// (`import::host_path`). CD-ROM images and folders made into one keep
+/// them for the names of their records.
+pub fn dosbox_short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    let none = std::collections::HashSet::new();
+    short_names_beside(names, &none, &none, AliasRule::DosBox)
+}
+
+/// How `short_names_beside` numbers the names it makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AliasRule {
+    /// The first number free for the whole 8.3 name (`short_names`).
+    Windows,
+    /// One count for each start of a name (`dosbox_short_names`).
+    DosBox,
 }
 
 /// `short_names` for names new to a folder whose other entries keep their
@@ -298,6 +422,7 @@ fn short_names_beside<S: AsRef<str>>(
     names: &[S],
     live: &std::collections::HashSet<String>,
     held: &std::collections::HashSet<String>,
+    rule: AliasRule,
 ) -> Vec<String> {
     let mut used = live.clone();
     let mut result = vec![String::new(); names.len()];
@@ -316,7 +441,10 @@ fn short_names_beside<S: AsRef<str>>(
     // Windows numbers by when each file was made, which a host folder
     // doesn't keep.
     long.sort_by_key(|&i| names[i].as_ref().starts_with('.'));
-    let mut counters: HashMap<String, u32> = HashMap::new();
+    // The last number each start (and, by Windows' rule, extension)
+    // took: the numbers below it are taken, so the search for a free one
+    // goes on from there.
+    let mut counters: HashMap<(String, String), u32> = HashMap::new();
     for i in long {
         // Windows drops the dots a name starts with: "..foo" is FOO~1,
         // ".a.b" A~1.B.
@@ -326,12 +454,26 @@ fn short_names_beside<S: AsRef<str>>(
             Some((stem, ext)) if !stem.is_empty() => (stem, ext),
             _ => (upper, ""),
         };
-        let mut stem: String = stem.chars().filter(|&c| dos_name_char(c)).collect();
+        // Windows turns the characters that a long name may have and an
+        // 8.3 name may not, + , ; = [ ], into "_" (Microsoft's "How
+        // Windows generates 8.3 file names from long file names", KB
+        // 142982); main's rule dropped them.
+        let clean = |part: &str| -> String {
+            part.chars()
+                .filter_map(|c| match c {
+                    '+' | ',' | ';' | '=' | '[' | ']' if rule == AliasRule::Windows => Some('_'),
+                    c if dos_name_char(c) => Some(c),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut stem = clean(stem);
         if stem.is_empty() {
             stem = "NONAME".to_string();
         }
-        let ext: String = ext.chars().filter(|&c| dos_name_char(c)).take(3).collect();
-        let counter = counters.entry(stem.chars().take(6).collect()).or_insert(0);
+        let ext: String = clean(ext).chars().take(3).collect();
+        let key_ext = if rule == AliasRule::Windows { ext.clone() } else { String::new() };
+        let counter = counters.entry((stem.chars().take(6).collect(), key_ext)).or_insert(0);
         loop {
             *counter += 1;
             let suffix = format!("~{}", counter);
@@ -1024,6 +1166,7 @@ impl FileData {
         match node {
             Node::Bytes(data) => Some(FileData::Memory(data.clone())),
             Node::Extent(extent) => Some(FileData::Image(image?.clone(), *extent)),
+            Node::Fetched(file) => file.data().map(FileData::Memory),
         }
     }
 }

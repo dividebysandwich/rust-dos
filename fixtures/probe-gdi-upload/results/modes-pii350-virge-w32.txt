@@ -1,0 +1,116 @@
+ChangeDisplaySettings(16)=0, the desktop has 16 bits
+made at 16, used at 16: compatible bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 16: CreateBitmap(8) bpp=8: SetDIBits=0 selects=0 pixel=000000
+made at 16, used at 16: CreateBitmap(16) bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 16: CreateBitmap(24) bpp=24: SetDIBits=0 selects=0 pixel=000000
+ChangeDisplaySettings(8)=0, the desktop has 8 bits
+made at 16, used at 8: compatible bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 8: CreateBitmap(8) bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 8: CreateBitmap(16) bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 8: CreateBitmap(24) bpp=24: SetDIBits=0 selects=0 pixel=000000
+made at 16, used at 8: only set bpp=8: SetDIBits=8
+made at 16, used at 8: only selected bpp=8: selects=1 pixel=000000
+made at 8, used at 8: compatible bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 8, used at 8: CreateBitmap(8) bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 8, used at 8: CreateBitmap(16) bpp=16: SetDIBits=0 selects=0 pixel=000000
+made at 8, used at 8: CreateBitmap(24) bpp=24: SetDIBits=0 selects=0 pixel=000000
+ChangeDisplaySettings(16)=0, the desktop has 16 bits
+made at 16, used at 16 again: compatible bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 16 again: CreateBitmap(8) bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 16 again: CreateBitmap(16) bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 16 again: CreateBitmap(24) bpp=24: SetDIBits=0 selects=0 pixel=000000
+made at 16, used at 16 again: only set bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 16, used at 16 again: only selected bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 8, used at 16: compatible bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 8, used at 16: CreateBitmap(8) bpp=8: SetDIBits=8 selects=1 pixel=0000ff
+made at 8, used at 16: CreateBitmap(16) bpp=16: SetDIBits=8 selects=1 pixel=0000ff
+made at 8, used at 16: CreateBitmap(24) bpp=24: SetDIBits=0 selects=0 pixel=000000
+CreateDIBitmap 0x8x0x7fff made=1 error=0 8x32767
+CreateDIBitmap(top down) 0x8x0x7fff made=1 error=0 8x32767
+CreateCompatibleBitmap 0x8x0x7fff made=1 error=0 8x32767
+CreateBitmap(1) 0x8x0x7fff made=1 error=0 8x32767
+CreateBitmap(16) 0x8x0x7fff made=1 error=0 8x32767
+CreateDIBSection 0x8x0x7fff made=1 error=0 8x32767
+CreateDIBitmap 0x7fffx0x8 made=1 error=0 32767x8
+CreateDIBitmap(top down) 0x7fffx0x8 made=1 error=0 32767x8
+CreateCompatibleBitmap 0x7fffx0x8 made=1 error=0 32767x8
+CreateBitmap(1) 0x7fffx0x8 made=1 error=0 32767x8
+CreateBitmap(16) 0x7fffx0x8 made=1 error=0 32767x8
+CreateDIBSection 0x7fffx0x8 made=1 error=0 32767x8
+CreateDIBitmap 0x8x0x8000 made=0 error=87 0x0
+CreateDIBitmap(top down) 0x8x0x8000 made=0 error=87 0x0
+CreateCompatibleBitmap 0x8x0x8000 made=0 error=0 0x0
+CreateBitmap(1) 0x8x0x8000 made=0 error=87 0x0
+CreateBitmap(16) 0x8x0x8000 made=0 error=87 0x0
+CreateDIBSection 0x8x0x8000 made=1 error=0 8x-32768
+CreateDIBitmap 0x8000x0x8 made=0 error=87 0x0
+CreateDIBitmap(top down) 0x8000x0x8 made=0 error=87 0x0
+CreateCompatibleBitmap 0x8000x0x8 made=0 error=0 0x0
+CreateBitmap(1) 0x8000x0x8 made=0 error=87 0x0
+CreateBitmap(16) 0x8000x0x8 made=0 error=87 0x0
+CreateDIBSection 0x8000x0x8 made=1 error=0 -32768x8
+CreateDIBitmap 0x8x0xffff made=0 error=87 0x0
+CreateDIBitmap(top down) 0x8x0xffff made=0 error=87 0x0
+CreateCompatibleBitmap 0x8x0xffff made=0 error=0 0x0
+CreateBitmap(1) 0x8x0xffff made=0 error=87 0x0
+CreateBitmap(16) 0x8x0xffff made=0 error=87 0x0
+CreateDIBSection 0x8x0xffff made=1 error=0 8x-1
+CreateDIBitmap 0xffffx0x8 made=0 error=87 0x0
+CreateDIBitmap(top down) 0xffffx0x8 made=0 error=87 0x0
+CreateCompatibleBitmap 0xffffx0x8 made=0 error=0 0x0
+CreateBitmap(1) 0xffffx0x8 made=0 error=87 0x0
+CreateBitmap(16) 0xffffx0x8 made=0 error=87 0x0
+CreateDIBSection 0xffffx0x8 made=1 error=0 -1x8
+CreateDIBitmap 0x8x0x10000 made=0 error=87 0x0
+CreateDIBitmap(top down) 0x8x0x10000 made=1 error=0 1x1
+CreateCompatibleBitmap 0x8x0x10000 made=1 error=0 1x1
+CreateBitmap(1) 0x8x0x10000 made=1 error=0 1x1
+CreateBitmap(16) 0x8x0x10000 made=1 error=0 1x1
+CreateDIBSection 0x8x0x10000 made=0 error=0 0x0
+CreateDIBitmap 0x10000x0x8 made=0 error=87 0x0
+CreateDIBitmap(top down) 0x10000x0x8 made=0 error=87 0x0
+CreateCompatibleBitmap 0x10000x0x8 made=1 error=0 1x1
+CreateBitmap(1) 0x10000x0x8 made=1 error=0 1x1
+CreateBitmap(16) 0x10000x0x8 made=1 error=0 1x1
+CreateDIBSection 0x10000x0x8 made=0 error=0 0x0
+CreateDIBitmap 0x8x0x10028 made=0 error=87 0x0
+CreateDIBitmap(top down) 0x8x0x10028 made=1 error=0 8x40
+CreateCompatibleBitmap 0x8x0x10028 made=1 error=0 8x40
+CreateBitmap(1) 0x8x0x10028 made=1 error=0 8x40
+CreateBitmap(16) 0x8x0x10028 made=1 error=0 8x40
+CreateDIBSection 0x8x0x10028 made=0 error=0 0x0
+CreateDIBitmap 0x10028x0x8 made=0 error=87 0x0
+CreateDIBitmap(top down) 0x10028x0x8 made=0 error=87 0x0
+CreateCompatibleBitmap 0x10028x0x8 made=1 error=0 40x8
+CreateBitmap(1) 0x10028x0x8 made=1 error=0 40x8
+CreateBitmap(16) 0x10028x0x8 made=1 error=0 40x8
+CreateDIBSection 0x10028x0x8 made=0 error=0 0x0
+init rgb8 rows=0x3e8 made=1 error=0 8x1000 set=0 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+set rgb8 rows=0x3e8 made=1 error=0 8x1000 set=1000 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+init rle8 rows=0x3e8 made=1 error=0 8x1000 set=0 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+set rle8 rows=0x3e8 made=1 error=0 8x1000 set=1000 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+init rgb8 rows=0x7fff made=1 error=0 8x32767 set=0 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+set rgb8 rows=0x7fff made=1 error=0 8x32767 set=32767 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+init rle8 rows=0x7fff made=1 error=0 8x32767 set=0 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+set rle8 rows=0x7fff made=1 error=0 8x32767 set=32767 top 00ff00 00ff00 0000ff 0000ff middle 0000ff bottom 0000ff 0000ff
+init rgb8 rows=0x8000 made=0 error=87 0x0 set=0
+set rgb8 rows=0x8000 made=0 error=0 0x0 set=0
+init rle8 rows=0x8000 made=0 error=87 0x0 set=0
+set rle8 rows=0x8000 made=0 error=0 0x0 set=0
+init rgb8 rows=0x9000 made=0 error=87 0x0 set=0
+set rgb8 rows=0x9000 made=0 error=0 0x0 set=0
+init rle8 rows=0x9000 made=0 error=87 0x0 set=0
+set rle8 rows=0x9000 made=0 error=0 0x0 set=0
+init rgb8 rows=0xffff made=0 error=87 0x0 set=0
+set rgb8 rows=0xffff made=0 error=0 0x0 set=0
+init rle8 rows=0xffff made=0 error=87 0x0 set=0
+set rle8 rows=0xffff made=0 error=0 0x0 set=0
+init rgb8 rows=0x10000 made=0 error=87 0x0 set=0
+set rgb8 rows=0x10000 made=1 error=87 1x1 set=0 top ffffffff ffffffff ffffffff ffffffff middle ffffffff bottom ffffffff ffffffff
+init rle8 rows=0x10000 made=0 error=87 0x0 set=0
+set rle8 rows=0x10000 made=1 error=87 1x1 set=0 top ffffffff ffffffff ffffffff ffffffff middle ffffffff bottom ffffffff ffffffff
+init rgb8 rows=0x10028 made=0 error=87 0x0 set=0
+set rgb8 rows=0x10028 made=1 error=87 8x40 set=0 top 00ff00 00ff00 0000ff ffffffff middle ffffffff bottom 0000ff 0000ff
+init rle8 rows=0x10028 made=0 error=87 0x0 set=0
+set rle8 rows=0x10028 made=1 error=87 8x40 set=0 top 00ff00 00ff00 0000ff ffffffff middle ffffffff bottom 0000ff 0000ff
+done

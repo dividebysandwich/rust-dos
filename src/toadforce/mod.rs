@@ -1,8 +1,9 @@
-//! ToadForce, a PCI display adapter that never existed: rust-dos defines
-//! its registers, its memory, its command ring and its capabilities, and
-//! this module is the card. `docs/toadforce-spec.md` is its interface as
-//! a guest sees it, which the code and its tests follow chapter by
-//! chapter, and `docs/toadforce.md` says why it is shaped this way.
+//! ToadForce, an AGP display adapter that never existed: rust-dos
+//! defines its registers, its memory, its command ring and its
+//! capabilities, and this module is the card. `docs/toadforce-spec.md` is
+//! its interface as a guest sees it, which the code and its tests follow
+//! chapter by chapter, and `docs/toadforce.md` says why it is shaped this
+//! way.
 //!
 //! The card is three windows and an interrupt line:
 //!
@@ -147,8 +148,12 @@ pub struct ToadForce {
 
 /// The version of the card's saved state, which a saved state's `TOAD`
 /// section and a recording (`capture`) carry. A change to what
-/// `state_fields!` below saves takes a new one.
-pub const STATE_VERSION: u16 = 5;
+/// `state_fields!` below saves takes a new one. 6 added the AGP command
+/// register (`pci::Config`).
+pub const STATE_VERSION: u16 = 6;
+/// The versions of the `TOAD` section a saved state loads from, the last
+/// the card's own: 5's card loads with its AGP command register at reset.
+pub const STATE_LOADS: [u16; 2] = [5, STATE_VERSION];
 
 /// How long a queued command waits at most, in nanoseconds of the
 /// emulated clock: well under a frame, so that a picture drawn straight
@@ -376,6 +381,12 @@ impl ToadForce {
     /// The card and its memory stay as they are.
     pub fn settled(&self, memory: &[u8]) -> Option<Vec<u8>> {
         self.gpu.settled(memory)
+    }
+
+    /// The same into `copy`, which holds `memory`'s bytes: changed only
+    /// where the host has newer pixels.
+    pub fn settle_into(&self, memory: &[u8], copy: &mut [u8]) {
+        self.gpu.settle_into(memory, copy);
     }
 
     /// Card memory was replaced, by a loaded state: the host renderer

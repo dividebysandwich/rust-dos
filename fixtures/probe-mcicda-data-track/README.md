@@ -40,14 +40,36 @@ disk image, with Test Drive: Off-Road 3's CD (its CUE sheet: track 1
 Mode 1 data, tracks 2 to 11 audio) in an ATAPI drive. The program ran
 from the `run=` line of `WIN.INI`. Its log is
 `results-win98se-86box.txt`, with CRLF turned into LF. The runs were
-made by hand, with no `tools/guest_probe.py` command line, as that
-script puts a CD in the drive only with `--setup` (#3568).
+made by hand, as `tools/guest_probe.py` then put a CD in the drive only
+with `--setup` (#3568).
 
 The same program ran on the built-in Windows 98 SE of rust-dos
-(`win32=true`, `win32_version=98se`, `svga_voodoo3`, `pentium_ii`,
-128 MB) with the same CUE sheet mounted as the emulated drive D:, on
-main 9175bc7a2 (`results-rust-dos-main.txt`) and on the pull request's
-build (`results-rust-dos-branch.txt`).
+(`builtin_windows=true`, `windows_version=98se`, `svga_voodoo3`,
+`pentium_ii`, 128 MB) with the same CUE sheet mounted as the emulated drive
+D:, on main 9175bc7a2 (`results-rust-dos-main.txt`) and on the pull
+request's build (`results-rust-dos-branch.txt`).
+
+The script now puts the disc in both machines' drives, and this command
+line repeats the runs on the standard machine of
+[guest-probes.md](../../docs/guest-probes.md), with `MCICD.EXE` built by
+`build.sh`:
+
+```
+rust-dos-lock shared --name guest-probe-mcicd -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put fixtures/probe-mcicda-data-track/MCICD.EXE='C:\MCICD.EXE' \
+    --run 'C:\MCICD.EXE' --log 'C:\MCICD.TXT' --done end \
+    --cd path/to/TDOR3.CUE \
+    --out fixtures/probe-mcicda-data-track/results-win98se-86box.txt \
+    --rust-dos path/to/rust-dos.exe \
+    --rust-dos-out fixtures/probe-mcicda-data-track/results-rust-dos-branch.txt
+```
+
+Run with it on main e97125e01's build, rust-dos's log was the same as
+`results-rust-dos-branch.txt`. The 86Box log differed from
+`results-win98se-86box.txt` only in two positions that depend on how
+long the disc had played: B's position after 1.5 s, and the position
+that L's failed seek left as it was.
 
 ## Results
 

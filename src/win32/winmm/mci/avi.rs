@@ -5,8 +5,9 @@
 //! (BI_RLE8), which MCIAVI decodes itself, or what a Video for Windows
 //! codec decompresses (`vfw::codec`: Indeo 3, 4 and 5, Cinepak and
 //! Microsoft Video 1). Its sound is PCM, or MS or IMA ADPCM, which
-//! ACM's codecs give MCIAVI as PCM. A file of other sound plays without
-//! it.
+//! ACM's codecs give MCIAVI as PCM, and for MPEGVideo also MPEG-1 Layer
+//! II and MPEG Layer-3, which DirectShow's decoder filters decode
+//! (`audio`). A file of other sound plays without it.
 //!
 //! The sound is read whole when the file opens, to be played as one
 //! sound. The pictures are decoded as they are shown: a decoder goes on
@@ -65,6 +66,12 @@ impl Video {
         crate::win32::vfw::cinepak::palette_8(statics, self.format.bits == 8)
     }
 
+    /// Whether its frames are uncompressed 5:5:5 pixels, which `frame`
+    /// widens.
+    pub fn plain_555(&self) -> bool {
+        self.compression == 0 && self.bits == 16
+    }
+
     /// An 8-bit picture's colours, as COLORREFs; none for a picture of
     /// more bits.
     pub fn colors(&self) -> Vec<u32> {
@@ -81,15 +88,28 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
+/// WAVEFORMATEX's tags of MPEG-1 Layer I and II sound (MPEG1WAVEFORMAT)
+/// and of MPEG Layer-3 sound (MPEGLAYER3WAVEFORMAT).
+const WAVE_FORMAT_MPEG: u16 = 0x0050;
+const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
+
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
     let at = (c.offset as usize).min(d.len());
     &d[at..(at + c.size as usize).min(d.len())]
 }
 
-/// Reads the file `d`: None when it isn't an AVI file, or has no stream
-/// that plays.
+/// Reads the file `d` for MCIAVI: None when it isn't an AVI file, or has
+/// no stream that plays. The emulator's MCIAVI reads through `Media`.
+#[cfg(test)]
 pub fn parse(d: &[u8]) -> Option<Media> {
+    parse_for(d, false)
+}
+
+/// Reads the file `d`, with `directshow` also playing the sound that
+/// DirectShow's decoder filters decode and MCIAVI's ACM codecs don't
+/// (`audio`).
+pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
     let len = u32::try_from(d.len()).ok()?;
     let file = avi::parse(len, &mut |at, n| {
         let at = (at as usize).min(d.len());
@@ -139,18 +159,42 @@ pub fn parse(d: &[u8]) -> Option<Media> {
         }
     }
     if let Some(s) = file.streams.iter().find(|s| s.kind() == AUDS) {
-        media.audio = audio(d, s);
+        media.audio = audio(d, s, directshow);
     }
     (media.frames > 0 || media.audio.is_some()).then_some(media)
 }
 
 /// The sound of the audio stream `s` of the file `d` as PCM, if it is
-/// PCM or ADPCM: None for another format, or a format too short to say,
-/// which leaves the file's video to play without it.
-fn audio(d: &[u8], s: &avi::Stream) -> Option<(Format, Vec<u8>)> {
+/// PCM or ADPCM, or with `directshow` MPEG-1 Layer II or MPEG Layer-3:
+/// None for another format, or a format too short to say, which leaves
+/// the file's video to play without it.
+///
+/// MCIAVI converts the sound with ACM, and Windows 98 SE has no MPEG
+/// audio ACM codec. DirectShow's graph, which MPEGVideo plays through,
+/// decodes Layer-3 with the MPEG Layer-3 decoder filter, `l3codecx.ax`,
+/// and MPEG-1 sound (`WAVE_FORMAT_MPEG`) with QUARTZ.DLL's MPEG Audio
+/// Decoder, both of which Windows 98 SE installs. Of MPEG-1 sound only
+/// Layer II plays here (`mpeg::decode_audio`): Layer I plays without it
+/// (#4187).
+fn audio(d: &[u8], s: &avi::Stream, directshow: bool) -> Option<(Format, Vec<u8>)> {
     let f = &s.format;
     let data = || -> Vec<u8> { s.chunks.iter().flat_map(|c| bytes(d, c)).copied().collect() };
-    if le16(f, 0)? == WAVE_FORMAT_PCM {
+    let tag = le16(f, 0)?;
+    if directshow && tag == WAVE_FORMAT_MPEGLAYER3 {
+        let (rate, channels, pcm) = super::layer3::decode(data())?;
+        return Some((Format::pcm(rate, 16, channels), pcm));
+    }
+    if directshow && tag == WAVE_FORMAT_MPEG {
+        // Only a stream that starts with a Layer II frame: in Layer I
+        // frames, `decode_audio` would take bytes that look like a Layer
+        // II header for frames, and play noise.
+        let mpeg = data();
+        if !mpeg.get(..2).is_some_and(|h| h[0] == 0xFF && h[1] & 0xFE == 0xFC) {
+            return None;
+        }
+        return super::mpeg::decode_audio(&mpeg);
+    }
+    if tag == WAVE_FORMAT_PCM {
         let format = Format::pcm(le32(f, 4)?, le16(f, 14)?, le16(f, 2)?);
         let plays =
             format.rate > 0 && matches!(format.bits, 8 | 16) && matches!(format.channels, 1 | 2);
@@ -476,6 +520,77 @@ pub mod tests {
             }
         }
         out
+    }
+
+    /// The format of MPEG-1 Layer-3 stereo at 44100 Hz, 128 kbit/s
+    /// (MPEGLAYER3WAVEFORMAT).
+    fn layer3_format() -> Vec<u8> {
+        let mut wf = vec![0; 30];
+        wf[..2].copy_from_slice(&WAVE_FORMAT_MPEGLAYER3.to_le_bytes());
+        wf[2..4].copy_from_slice(&2u16.to_le_bytes());
+        wf[4..8].copy_from_slice(&44100u32.to_le_bytes());
+        wf[8..12].copy_from_slice(&16000u32.to_le_bytes());
+        wf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        wf[16..18].copy_from_slice(&12u16.to_le_bytes());
+        wf
+    }
+
+    /// `n` frames of MPEG-1 Layer-3 at 44100 Hz, 128 kbit/s, stereo, of
+    /// silence: a header, and side information and main data of zeros,
+    /// 417 bytes a frame.
+    fn layer3_silence(n: usize) -> Vec<u8> {
+        let mut frame = vec![0; 417];
+        frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x00]);
+        frame.repeat(n)
+    }
+
+    #[test]
+    fn mpegvideo_plays_layer3_sound_and_mciavi_does_not() {
+        let frames = [(flat(6, 4, [0, 0, 255]), true)];
+        let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
+        let file = avi_file(&bih, &frames, &layer3_format(), &layer3_silence(20), false);
+        // MCIAVI has no Layer-3 codec: the pictures play without sound.
+        assert!(parse(&file).unwrap().audio.is_none());
+        #[cfg(feature = "cdaudio")]
+        {
+            let (format, pcm) = parse_for(&file, true).unwrap().audio.unwrap();
+            assert_eq!((format.rate, format.bits, format.channels), (44100, 16, 2));
+            // 1152 samples a frame, of two channels of two bytes; the
+            // decoder may leave out a frame at either end.
+            let bytes = pcm.len();
+            assert!((18 * 1152 * 4..=20 * 1152 * 4).contains(&bytes), "{bytes}");
+            assert!(pcm.iter().all(|&b| b == 0));
+        }
+    }
+
+    /// The format of MPEG-1 Layer II stereo at 44100 Hz, 192 kbit/s
+    /// (MPEG1WAVEFORMAT).
+    fn layer2_format() -> Vec<u8> {
+        let mut wf = vec![0; 40];
+        wf[..2].copy_from_slice(&WAVE_FORMAT_MPEG.to_le_bytes());
+        wf[2..4].copy_from_slice(&2u16.to_le_bytes());
+        wf[4..8].copy_from_slice(&44100u32.to_le_bytes());
+        wf[8..12].copy_from_slice(&24000u32.to_le_bytes());
+        wf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        wf[16..18].copy_from_slice(&22u16.to_le_bytes());
+        // fwHeadLayer: ACM_MPEG_LAYER2.
+        wf[18..20].copy_from_slice(&2u16.to_le_bytes());
+        wf
+    }
+
+    #[test]
+    fn mpegvideo_plays_layer2_sound_and_mciavi_does_not() {
+        let frames = [(flat(6, 4, [0, 0, 255]), true)];
+        let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
+        let sound = super::super::mpeg::tests::audio();
+        let file = avi_file(&bih, &frames, &layer2_format(), &sound, false);
+        // MCIAVI has no MPEG codec: the pictures play without sound.
+        assert!(parse(&file).unwrap().audio.is_none());
+        let (format, pcm) = parse_for(&file, true).unwrap().audio.unwrap();
+        assert_eq!((format.rate, format.bits, format.channels), (44100, 16, 2));
+        // Half a second of the tone, in whole frames of 1152 samples.
+        assert_eq!(pcm.len(), 20 * 1152 * 4);
+        assert!(pcm.iter().any(|&b| b != 0));
     }
 
     #[test]

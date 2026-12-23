@@ -1,0 +1,171 @@
+C:\WINDOWS\SYSTEM\MFC42.DLL
+== image list object
+ctor self=1 handle=0 next=a5a5a5a5 last=4242
+stock: class=CImageList size=8 schema=ffff factory=1 base=CObject
+exported class=1 accessor=1
+created handle=0 same table=1
+deleted self=1 last=4242
+== attach
+null=0 handle=0 last=4242
+a=1 handle=1 last=0
+from a is one=1
+a again=1 handle=1 from is two=1 last=0
+b over a=1 handle=1 from a is two=1 from b is one=1 last=0
+null over b=0 handle=1 from b is one=1 last=4242
+two handles: from the first is it=1 has the first=0 second=1
+ from the second is it=1 has the second=1
+ destroyed: images 6 and 0, from the first is it=1
+destroying no image list: last=0 handle=0
+== dtor
+owned: images a=3 b=0 last=0 handle=0
+after: class=CObject size=4 schema=ffff factory=0 base=none
+from b is one=0 null=0
+empty: last=4242 handle=0
+newest is one=1
+older: images a=0 from a is one=0 null=0 last=0
+newer: images a=0 last=0 handle=0
+== from handle
+null=1 last=0
+handle=1 last=0 again=1
+temporary: class=CTempImageList size=8 schema=ffff factory=1 base=CImageList
+stock table=0
+attached wins=1 last=0
+after dtor temporary again=1 images=0
+changed handle=1 marked=1
+after idle handle=1 marked=0 images=2
+not a list: handle=1234
+attach not a list=1 handle=5678 last=0
+== message map
+exported map=1
+base is CWnd's=1 last=4242
+entry msg=82 code=0 id=0..0 signature=12 method=1
+entry msg=0 code=0 id=0..0 signature=0 method=0
+== messages
+subclassed=1
+  101b w=0 mask=5 fmt=0 width=0 text=two sub=0
+column defaults=71 last=0
+  101b w=1 mask=d fmt=2 width=0 text=three sub=0
+column sub 0=71 last=0
+  101b w=2 mask=f fmt=1 width=90 text=one sub=3
+column all=71 last=0
+  1007 w=0 mask=7 item=0 sub=0 state=0/0 text=first image=4 param=1234
+insert item=72 last=91
+  1007 w=0 mask=9 item=1 sub=0 state=2/2 text=second image=0 param=0
+insert selected=72 last=91
+  1005 w=0 mask=4 item=0 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 0=7654321 last=0
+  1005 w=0 mask=4 item=1 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 1=7654321 last=0
+  1005 w=0 mask=4 item=9 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 9=7654321 last=0
+  1005 w=0 mask=4 item=-1 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data -1=7654321 last=0
+  1006 w=0 mask=4 item=0 sub=0 state=0/0 text=- image=0 param=4321
+set param=72 last=91
+  1006 w=0 mask=1 item=1 sub=2 state=0/0 text=sub image=0 param=0
+set subitem=72 last=91
+  1006 w=0 mask=4 item=9 sub=0 state=0/0 text=- image=0 param=5
+set missing=72 last=91
+  1006 w=0 mask=a item=1 sub=0 state=1/3 text=- image=6 param=0
+set state=72 last=91
+  1005 w=0 mask=4 item=0 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 0=7654321 last=0
+  2
+  1002 w=0
+  1002 w=1
+  1003 w=1 list=none
+  1002 w=2
+  82
+== no subclass
+  101b w=0 mask=5 fmt=0 width=0 text=two sub=0
+column defaults=71 last=4242
+  101b w=1 mask=d fmt=2 width=0 text=three sub=0
+column sub 0=71 last=4242
+  101b w=2 mask=f fmt=1 width=90 text=one sub=3
+column all=71 last=4242
+  1007 w=0 mask=7 item=0 sub=0 state=0/0 text=first image=4 param=1234
+insert item=72 last=91
+  1007 w=0 mask=9 item=1 sub=0 state=2/2 text=second image=0 param=0
+insert selected=72 last=91
+  1005 w=0 mask=4 item=0 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 0=7654321 last=4242
+  1005 w=0 mask=4 item=1 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 1=7654321 last=4242
+  1005 w=0 mask=4 item=9 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 9=7654321 last=4242
+  1005 w=0 mask=4 item=-1 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data -1=7654321 last=4242
+  1006 w=0 mask=4 item=0 sub=0 state=0/0 text=- image=0 param=4321
+set param=72 last=91
+  1006 w=0 mask=1 item=1 sub=2 state=0/0 text=sub image=0 param=0
+set subitem=72 last=91
+  1006 w=0 mask=4 item=9 sub=0 state=0/0 text=- image=0 param=5
+set missing=72 last=91
+  1006 w=0 mask=a item=1 sub=0 state=1/3 text=- image=6 param=0
+set state=72 last=91
+  1005 w=0 mask=4 item=0 sub=0 state=0/0 text=- image=0 param=0
+  incoming param=0
+data 0=7654321 last=4242
+  2
+  82
+== list view
+subclassed=1
+column defaults=0 last=0
+column sub 0=1 last=0
+column all=2 last=0
+insert item=0 last=0
+insert selected=1 last=0
+data 0=1234 last=0
+data 1=0 last=0
+data 9=0 last=0
+data -1=0 last=0
+set param=1 last=0
+set subitem=1 last=0
+set missing=0 last=0
+set state=1 last=0
+data 0=4321 last=0
+columns=3 items=2
+column 0 two fmt=0 width=10 sub=0
+column 1 three fmt=2 width=10 sub=0
+column 2 one fmt=1 width=90 sub=3
+item 0=1 first state=0 image=4 param=4321
+item 1=1 second state=1 image=6 param=0
+item 1 sub 2 sub
+== list control destroyed
+subclassed=1
+destroy=1 last=0
+window=0 hwnd=0 owned images=1,2,3
+subclassed=1
+window=0 bare images=0,0,0
+== list control's dtor
+subclassed=1
+dtor last=0
+window=0 hwnd=0 owned images=1,2,3
+after: class=CObject size=4 schema=ffff factory=0 base=none
+subclassed=1
+window=0 bare images=0,0,0
+== shared image lists
+subclassed=1
+destroy=1 last=0
+window=0 hwnd=0 owned images=1,2,3
+subclassed=1
+window=0 bare images=4,5,6
+== plain window destroyed
+subclassed=1
+destroy=1 last=0
+window=0 hwnd=0 owned images=0,0,0
+subclassed=1
+window=0 bare images=0,0,0
+== dtor without a window
+last=4242 hwnd=0
+after: class=CObject size=4 schema=ffff factory=0 base=none
+done

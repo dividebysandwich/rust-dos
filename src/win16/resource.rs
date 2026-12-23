@@ -7,11 +7,12 @@
 //! tables in their 32-bit forms, their strings wide. An instance handle a
 //! 16-bit program passes them stands for that image's base.
 
-use super::{Module16, global};
-use crate::cpu::Cpu;
+use super::{Module16, State, global};
+use crate::cpu::{Cpu, CpuModel};
 use crate::win32::Module;
 use crate::win32::memory::{PAGE, PRIVATE, SHARED, USER};
 use crate::win32::nls::CodePage;
+use crate::win32::shims::Shim;
 use rust_dos_ne as ne;
 use rust_dos_pe as pe;
 
@@ -22,6 +23,236 @@ const RT_STRING: u16 = 6;
 const RT_ACCELERATOR: u16 = 9;
 
 const DS_SETFONT: u32 = 0x40;
+/// A resource that stays cached after the final FreeResource.
+const RN_DISCARDABLE: u16 = 0x1000;
+/// A resource that KERNEL reads in when it loads the module.
+const RN_PRELOAD: u16 = 0x0040;
+pub const REFS_SAVED: u16 = 206;
+
+/// What a Win16 program's FindResource, SizeofResource, LoadResource
+/// and LockResource took on Windows 98 SE, in instructions of the period
+/// CPU, which `gdi32::upload::take` turns into time as it does an
+/// upload's (fixtures/probe-win16-resource-time). LoadResource reads a
+/// resource from the module's file when the module has no block for
+/// it: a non-discardable one's FreeResource frees its block, so each
+/// load reads it again; a discardable one's stays in memory until
+/// Windows discards it. The probe timed FreeResource with LoadResource
+/// and GlobalUnlock with LockResource, which take their time.
+struct Costs {
+    /// FindResource of a number: fixed, and an entry of its type before
+    /// it (or, where it isn't there, each entry).
+    find_number: [f64; 2],
+    /// FindResource of a name: fixed, and a named entry before it; a
+    /// numbered one takes `find_number`'s.
+    find_name: [f64; 2],
+    /// SizeofResource.
+    size: f64,
+    /// A LoadResource that reads the bytes: fixed, and a byte.
+    read: [f64; 2],
+    /// A LoadResource that reads a non-discardable resource of `LARGE`
+    /// bytes or more, where it takes other costs than `read`'s: fixed,
+    /// and a byte.
+    large: Option<[f64; 2]>,
+    /// A LoadResource of a resource whose block is in memory with no
+    /// handle out (a discardable one, or a discarded one, whose bytes
+    /// LockResource then reads).
+    cached: f64,
+    /// A LoadResource of a resource whose handle is held.
+    held: f64,
+    /// LockResource of a resource in memory.
+    lock: f64,
+}
+
+/// A 486DX2-66 (13,569 instructions a ms, #4248): FindResource of a
+/// number 26.2 us and 0.28 us an entry before it, of a name 48.6 us and
+/// 3.7 us a named entry before it (names like the one looked for; others
+/// took less, #4716); SizeofResource 17 us; a read 468 us
+/// and 57.9 ns a byte (1.06 ms for 10 KB, 4.40 ms for 65 KB, the line
+/// missing sizes from 200 bytes to 65 KB by up to 11%); a load of a
+/// resource in memory 40.7 us, of one whose handle is held 31 us;
+/// LockResource 9.8 us. The files' bytes came from Windows' disk cache:
+/// the first read from the disk took longer (#4700), and so did the
+/// program's first loads of discardable resources (#4716).
+const I486: Costs = Costs {
+    find_number: [356.0, 3.8],
+    find_name: [659.0, 50.0],
+    size: 231.0,
+    read: [6_352.0, 0.786],
+    large: None,
+    cached: 553.0,
+    held: 420.0,
+    lock: 134.0,
+};
+
+/// A Pentium II 350 (102,494 instructions a ms, #4248): FindResource of
+/// a number 2.5 us and 0.03 us an entry, of a name 4.2 us and 0.26 us a
+/// named entry; SizeofResource 1.4 us; a read 48.8 us and 7.9 ns a
+/// byte; a load of a resource in memory 3.2 us, of a held one 2.4 us;
+/// LockResource 1.1 us. The families between the two weren't measured,
+/// and take these instructions at their own speed (#4699, #4716).
+const PENTIUM_II: Costs = Costs {
+    find_number: [258.0, 3.2],
+    find_name: [433.0, 26.9],
+    size: 139.0,
+    read: [5_004.0, 0.807],
+    large: None,
+    cached: 326.0,
+    held: 250.0,
+    lock: 116.0,
+};
+
+/// Windows for Workgroups 3.11 on the 486DX2-66 of [`I486`], in its
+/// instructions (fixtures/probe-win16-resource-time, its README's
+/// "Windows for Workgroups 3.11", `fit.py --split 8100` of
+/// `res16-486-trio64-8-wfw311.txt`): FindResource of a number 11.4 us
+/// and 0.28 us an entry before it, of a name 21.4 us and 3.65 us a named
+/// entry; SizeofResource 4.0 us; a read of up to 4,200 bytes 356 us and
+/// 33.5 ns a byte (the line misses the six sizes by up to 30%); a
+/// non-discardable resource of 8,100 bytes or more read again 7.14 ms
+/// and 65.0 ns a byte (by 1% or less, up to 67 KB); a load of a resource
+/// in memory 18.8 us, of a held one 12.8 us; LockResource 3.5 us.
+/// [`Shim::Win31ResourceCosts`] charges these.
+///
+/// The size doesn't decide the 7 ms step alone: in `STEP16.EXE`, another
+/// module that holds a 16 KB block, and in `RESP16.EXE`'s parts after its
+/// loop, the same resources loaded in 0.6 to 1.3 ms, and GlobalAlloc and
+/// GlobalFree took about as long (7.07 ms) only from 128 KB (`grow_`).
+/// What decides it is open (#4731). The shim charges it from 8,100 bytes, the
+/// smallest size RES16.EXE's loop took it at: that loop's next size down
+/// was 4,200 bytes, and nothing between was timed in its state. A discarded
+/// resource that LockResource reads again takes `read` (0.80 ms on WfW for
+/// 10 KB, the line 0.70). Windows 98 SE's are [`I486`]'s.
+///
+/// [`Shim::Win31ResourceCosts`]: crate::win32::shims::Shim::Win31ResourceCosts
+const WIN31_I486: Costs = Costs {
+    find_number: [154.8, 3.7],
+    find_name: [290.9, 49.6],
+    size: 54.9,
+    read: [4_834.4, 0.454],
+    large: Some([96_884.5, 0.882]),
+    cached: 255.1,
+    held: 173.3,
+    lock: 47.3,
+};
+
+/// Windows for Workgroups 3.11 on the Pentium II 350 of [`PENTIUM_II`]
+/// (the same board, CPU and memory, a Trio64; `fit.py --split 8100` of
+/// `res16-pii350-trio64-8-wfw311.txt`): FindResource of a number 1.11 us
+/// and 0.03 us an entry, of a name 1.83 us and 0.30 us a named entry;
+/// SizeofResource 0.31 us; a read of up to 4,200 bytes 40.5 us and 4.3 ns
+/// a byte; a non-discardable one of 8,100 bytes or more 604 us and 9.7 ns
+/// a byte (within 1.3%); a load of a resource in memory 1.56 us, of a
+/// held one 1.13 us; LockResource 0.54 us. As with Windows 98's, the
+/// families after the 486 take these instructions at their own speed.
+const WIN31_PENTIUM_II: Costs = Costs {
+    find_number: [113.3, 3.2],
+    find_name: [188.1, 30.6],
+    size: 31.6,
+    read: [4_151.6, 0.442],
+    large: Some([61_912.4, 0.991]),
+    cached: 159.6,
+    held: 115.9,
+    lock: 55.4,
+};
+
+/// The bytes from which a non-discardable resource takes `Costs::large`.
+const LARGE: usize = 8_100;
+
+impl Costs {
+    /// A read of `bytes` bytes: by LoadResource of a non-discardable
+    /// resource with no block in memory, its first load or one after its
+    /// FreeResource (`load`), or by LockResource of a discarded one.
+    fn read(&self, bytes: usize, load: bool) -> f64 {
+        let [fixed, byte] = match self.large {
+            Some(large) if load && bytes >= LARGE => large,
+            _ => self.read,
+        };
+        fixed + byte * bytes as f64
+    }
+}
+
+/// Let the time of `of` the emulated CPU's family's costs pass: Windows
+/// 98 SE's, or for a Win16 task with `Shim::Win31ResourceCosts`, Windows
+/// for Workgroups 3.11's. The 386 takes the 486's instructions, the
+/// families after the 486 the Pentium II's.
+fn take(cpu: &mut Cpu, of: impl Fn(&Costs) -> f64) {
+    let old = matches!(cpu.model, CpuModel::I386 | CpuModel::I486);
+    let win31 = super::has_task_shim(cpu, Shim::Win31ResourceCosts);
+    let costs = match (win31, old) {
+        (false, true) => &I486,
+        (false, false) => &PENTIUM_II,
+        (true, true) => &WIN31_I486,
+        (true, false) => &WIN31_PENTIUM_II,
+    };
+    crate::win32::gdi32::upload::take(cpu, of(costs));
+}
+
+/// Let FindResource's time pass, found or not: the entries of the
+/// types of `kind` it passes before `name`, or all of them where it
+/// isn't there.
+pub fn take_find_time(cpu: &mut Cpu, module: u16, name: &ne::ResId, kind: &ne::ResId) {
+    let (mut named, mut numbered) = (0u32, 0u32);
+    if let Some(index) = super::module_index(cpu, module)
+        && let Ok(parsed) = ne::Module::parse(&cpu.bus.win32.win16.modules[index].file)
+    {
+        'types: for rt in parsed
+            .resources
+            .iter()
+            .filter(|rt| rt.type_id.matches(kind))
+        {
+            for r in &rt.resources {
+                if r.id.matches(name) {
+                    break 'types;
+                }
+                match r.id {
+                    ne::ResId::Name(_) => named += 1,
+                    ne::ResId::Int(_) => numbered += 1,
+                }
+            }
+        }
+    }
+    let by_name = matches!(name, ne::ResId::Name(_));
+    take(cpu, |c| {
+        let numbers = c.find_number[1] * f64::from(numbered);
+        if by_name {
+            c.find_name[0] + c.find_name[1] * f64::from(named) + numbers
+        } else {
+            c.find_number[0] + c.find_number[1] * f64::from(named) + numbers
+        }
+    });
+}
+
+/// Let SizeofResource's time pass.
+pub fn take_size_time(cpu: &mut Cpu) {
+    take(cpu, |c| c.size);
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Block {
+    /// Old states kept the block but have no record of outstanding
+    /// calls. Existing holders keep that block and its old lifetime.
+    Legacy { module: u16, id: u16 },
+    Loaded { module: u16, id: u16, refs: u16 },
+}
+
+impl Default for Block {
+    fn default() -> Self {
+        Self::Legacy { module: 0, id: 0 }
+    }
+}
+
+impl Block {
+    pub(super) fn origin(self) -> (u16, u16) {
+        match self {
+            Self::Legacy { module, id } | Self::Loaded { module, id, .. } => (module, id),
+        }
+    }
+}
+
+crate::win32::state_variants!(Block {
+    Legacy { module, id },
+    Loaded { module, id, refs },
+});
 
 /// A resource type or name, in the order a PE directory has them: names
 /// first, sorted, then numbers.
@@ -636,11 +867,12 @@ fn entry(parsed: &ne::Module, hrsrc: u16) -> Option<&ne::Resource> {
 }
 
 /// The data of the resource `hrsrc` of the module at `index`.
-fn data(cpu: &Cpu, index: usize, hrsrc: u16) -> Option<Vec<u8>> {
+fn data(cpu: &Cpu, index: usize, hrsrc: u16) -> Option<(Vec<u8>, u16)> {
     let file = &cpu.bus.win32.win16.modules[index].file;
     let parsed = ne::Module::parse(file).ok()?;
     let res = entry(&parsed, hrsrc)?;
-    parsed.resource_data(file, res).ok().map(<[u8]>::to_vec)
+    let bytes = parsed.resource_data(file, res).ok()?.to_vec();
+    Some((bytes, res.flags))
 }
 
 /// Where the data of the resource `hrsrc` of `module` is in the
@@ -667,39 +899,220 @@ pub fn size(cpu: &Cpu, module: u16, hrsrc: u16) -> u32 {
     place(cpu, module, hrsrc).map_or(0, |(_, length)| length)
 }
 
-/// LoadResource: a global block with the resource's data, owned by the
-/// module, the same one each time. Its handle, or 0.
+/// LoadResource: acquire a reference to the module's block. Read a
+/// resource's bytes when the module has no block for it yet.
 pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
     let Some(index) = super::module_index(cpu, module) else {
         return 0;
     };
-    if let Some(&(_, h)) = cpu.bus.win32.win16.modules[index]
+    let owner = cpu.bus.win32.win16.modules[index].handle;
+    let cached = cpu.bus.win32.win16.modules[index]
         .loaded
         .iter()
-        .find(|(r, _)| *r == hrsrc)
-        && global::get(cpu, h).is_some()
-    {
-        return h;
+        .find(|&&(r, h)| r == hrsrc && h != 0)
+        .and_then(|&(_, h)| global::get(cpu, h))
+        .filter(|a| match a.resource.0 {
+            Some(Block::Loaded { module, id, .. }) => module == owner && id == hrsrc,
+            Some(Block::Legacy { module, id }) => module == owner && id == hrsrc && a.base != 0,
+            None => false,
+        });
+    if let Some(a) = cached {
+        let held = matches!(a.resource.0, Some(Block::Loaded { refs, .. }) if refs > 0);
+        acquire(&mut cpu.bus.win32.win16, a.handle, owner, hrsrc);
+        take(cpu, |c| if held { c.held } else { c.cached });
+        return a.handle;
     }
-    let Some(bytes) = data(cpu, index, hrsrc) else {
+    let Some((bytes, flags)) = data(cpu, index, hrsrc) else {
         return 0;
     };
-    let owner = cpu.bus.win32.win16.modules[index].handle;
-    let handle = global::alloc(
-        cpu,
-        global::GMEM_MOVEABLE | global::GMEM_DISCARDABLE,
-        bytes.len() as u32,
-        owner,
-        false,
-    );
-    if handle == 0 {
+    // A non-discardable PRELOAD resource is in memory from the module's
+    // start, so its first load reads nothing: 0 ms against 1 to 9 ms for
+    // the same bitmap without PRELOAD, on WfW 3.11 (`first_P10K`,
+    // fixtures/probe-win16-resource-time). Once freed, it is read again
+    // as any other. `loaded` keeps (resource, 0) once one is read. Only
+    // `Shim::Win31ResourceCosts` charges it so: Windows 98 SE's first
+    // load took 0 ms too, which its costs don't model yet (#4737).
+    let preloaded = flags & RN_PRELOAD != 0
+        && flags & RN_DISCARDABLE == 0
+        && super::has_task_shim(cpu, Shim::Win31ResourceCosts)
+        && !cpu.bus.win32.win16.modules[index].loaded.iter().any(|&(r, h)| r == hrsrc && h == 0);
+    let size = (bytes.len() as u32).max(1);
+    let handle = if flags & RN_DISCARDABLE != 0 {
+        // Windows 98 SE leaves a fresh discardable resource discarded
+        // until LockResource reads it in (Win98 SE in 86Box).
+        if size > global::MAX_ALLOC {
+            return 0;
+        }
+        let rounded = (size + 0x1F) & !0x1F;
+        match global::create_block(
+            cpu,
+            global::GMEM_MOVEABLE | global::GMEM_DISCARDABLE,
+            0,
+            rounded,
+            owner,
+            false,
+            false,
+        ) {
+            Some(handle) => {
+                take(cpu, |c| c.cached);
+                handle
+            }
+            None => return 0,
+        }
+    } else {
+        let handle = global::alloc(cpu, global::GMEM_MOVEABLE, size, owner, false);
+        let Some(a) = global::get(cpu, handle) else {
+            return 0;
+        };
+        if !super::poke(cpu, a.base, &bytes) {
+            global::free(cpu, handle);
+            return 0;
+        }
+        take(cpu, |c| {
+            if preloaded {
+                c.cached
+            } else {
+                c.read(bytes.len(), true)
+            }
+        });
+        handle
+    };
+    acquire(&mut cpu.bus.win32.win16, handle, owner, hrsrc);
+    let module = &mut cpu.bus.win32.win16.modules[index];
+    module.loaded.retain(|&(r, h)| r != hrsrc || h == 0);
+    module.loaded.push((hrsrc, handle));
+    if preloaded {
+        module.loaded.push((hrsrc, 0));
+    }
+    handle
+}
+
+fn acquire(state: &mut State, handle: u16, module: u16, id: u16) {
+    let a = global::arena_mut(state, handle).expect("resource block");
+    match &mut a.resource.0 {
+        Some(Block::Loaded { refs, .. }) => *refs = refs.saturating_add(1),
+        Some(Block::Legacy { .. }) => {}
+        slot @ None => *slot = Some(Block::Loaded { module, id, refs: 1 }),
+    }
+}
+
+/// Restore a discarded resource's bytes from its module without
+/// changing its lock count. Returns whether the block is present.
+pub(super) fn materialize(cpu: &mut Cpu, handle: u16) -> bool {
+    let Some(a) = global::get(cpu, handle) else {
+        return false;
+    };
+    if a.base != 0 {
+        return true;
+    }
+    let Some(Block::Loaded { module, id, .. }) = a.resource.0 else {
+        return false;
+    };
+    let Some(index) = super::module_index(cpu, module) else {
+        return false;
+    };
+    let Some((bytes, _)) = data(cpu, index, id) else {
+        return false;
+    };
+    let size = (bytes.len() as u32).max(1);
+    let restored = global::restore_resource(cpu, &a, size);
+    let Some(a) = global::get(cpu, restored) else {
+        return false;
+    };
+    if !super::poke(cpu, a.base, &bytes) {
+        global::realloc(cpu, restored, 0, global::GMEM_MOVEABLE);
+        return false;
+    }
+    take(cpu, |c| c.read(bytes.len(), false));
+    true
+}
+
+/// LockResource restores the contents of a discarded resource from its
+/// module. GlobalLock alone cannot bring the bytes back.
+pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
+    if !materialize(cpu, handle) {
         return 0;
     }
-    if let Some(a) = global::get(cpu, handle) {
-        super::poke(cpu, a.base, &bytes);
+    take(cpu, |c| c.lock);
+    lock_global(cpu, handle)
+}
+
+pub(super) fn lock_global(cpu: &mut Cpu, handle: u16) -> u16 {
+    if let Some(a) = global::get(cpu, handle)
+        && a.base != 0
+        && a.flags & global::GA_DISCARDABLE == 0
+        && matches!(a.resource.0, Some(Block::Loaded { .. }))
+    {
+        return global::handle_to_sel(a.handle);
     }
-    let module = &mut cpu.bus.win32.win16.modules[index];
-    module.loaded.retain(|(r, _)| *r != hrsrc);
-    module.loaded.push((hrsrc, handle));
-    handle
+    global::lock(cpu, handle)
+}
+
+/// FreeResource returns the block's handle while another LoadResource
+/// reference remains. The final release frees a non-discardable block
+/// and leaves a discardable one in the cache. Win98 SE also frees an
+/// ordinary global block passed here (fixtures/probe-win16-resource-lifetime).
+pub fn free(cpu: &mut Cpu, handle: u16) -> u16 {
+    let state = &mut cpu.bus.win32.win16;
+    let Some(a) = global::arena_mut(state, handle) else {
+        return 0;
+    };
+    if handle != a.handle && handle != global::handle_to_sel(a.handle) {
+        return 0;
+    }
+    match &mut a.resource.0 {
+        Some(Block::Legacy { module, .. }) => {
+            let (module, block) = (*module, a.handle);
+            rebind(state, module, block, None);
+            return 0;
+        }
+        Some(Block::Loaded { refs, .. }) => {
+            *refs = refs.saturating_sub(1);
+            if *refs != 0 {
+                return a.handle;
+            }
+            if a.flags & global::GA_DISCARDABLE != 0 {
+                return 0;
+            }
+        }
+        None => {}
+    }
+    global::free(cpu, handle);
+    0
+}
+
+/// Update the cache when the heap frees a block or changes its handle.
+pub(super) fn rebind(state: &mut State, owner: u16, old: u16, new: Option<u16>) {
+    let Some(module) = state.modules.iter_mut().find(|m| m.handle == owner) else {
+        return;
+    };
+    if let Some(new) = new {
+        if let Some((_, block)) = module.loaded.iter_mut().find(|(_, block)| *block == old) {
+            *block = new;
+        }
+    } else {
+        module.loaded.retain(|&(_, block)| block != old);
+    }
+}
+
+/// Old states did not count references. Preserve their shared blocks
+/// until a release. Stop handing out that block then, but keep its
+/// memory for any old callers whose references were never recorded.
+pub(crate) fn restore_legacy(state: &mut State) {
+    for module in &mut state.modules {
+        module.loaded.retain(|&(id, block)| {
+            let selector = global::handle_to_sel(block);
+            if let Some(a) = state.arena.get_mut(&super::ldt::index(selector))
+                && a.handle == block
+                && a.owner == module.handle
+                && a.resource.is_none()
+                && a.flags & (global::GA_MOVEABLE | global::GA_DISCARDABLE)
+                    == (global::GA_MOVEABLE | global::GA_DISCARDABLE)
+            {
+                a.resource.0 = Some(Block::Legacy { module: module.handle, id });
+                return true;
+            }
+            false
+        });
+    }
 }

@@ -10,7 +10,9 @@ use super::thunk::{self, KIND_DLGPROC, KIND_PLAIN, KIND_WNDPROC};
 use super::{comm, hook, kernel, message};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
+use crate::win32::gdi32::Rect;
 use crate::win32::user32::DESKTOP;
+use crate::win32::user32::message::{HWND_BROADCAST, WM_SYSCOLORCHANGE};
 use crate::win32::user32::text::{ansi_case, ansi_case_text};
 
 pub static MODULE: Def = Def {
@@ -275,7 +277,7 @@ static APIS: &[Api16] = &[
     rust("TranslateAccelerator", 178, "wwp", translate_accelerator),
     rust("GetSystemMetrics", 179, "s", get_system_metrics),
     win32("GetSysColor", 180, "w", U, "GetSysColor", b'w'),
-    rust("SetSysColors", 181, "wpp", zero),
+    rust("SetSysColors", 181, "wpp", set_sys_colors),
     win32("GetCaretPos", 183, "P", U, "GetCaretPos", b'b'),
     rust("GrayString", 185, "wwSlsssss", gray_string),
     win32("SwapMouseButton", 186, "w", U, "SwapMouseButton", b'b'),
@@ -486,7 +488,56 @@ static APIS: &[Api16] = &[
     // outside the call that handles it, it stays nonzero until the task
     // ends.
     win32("InSendMessage", 192, "", U, "InSendMessage", b'b'),
+    rust("GetSystemDebugState", 231, "", get_system_debug_state),
+    rust("SubtractRect", 373, "RRR", subtract_rect),
 ];
+
+/// SubtractRect(dest, a, b), as USER32's (`rect::subtract`), but `a` is
+/// copied to the destination before `b` is read: with `b` as the
+/// destination nothing is left (fixtures/probe-win16-subtractrect).
+fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::user32::rect::subtract;
+    let a = read_rect(cpu, args[1]);
+    write_rect(cpu, args[0], &a);
+    if a.right <= a.left || a.bottom <= a.top {
+        return Some(0);
+    }
+    let b = read_rect(cpu, args[2]);
+    let left = subtract(a, &b);
+    write_rect(cpu, args[0], &left.unwrap_or_default());
+    Some(left.is_some() as u32)
+}
+
+/// The 16-bit RECT at the linear address `at`.
+fn read_rect(cpu: &mut Cpu, at: u32) -> Rect {
+    let mut word = |i: u32| cpu.bus.guest_read_16(at + 2 * i) as i16 as i32;
+    Rect::new(word(0), word(1), word(2), word(3))
+}
+
+fn write_rect(cpu: &mut Cpu, at: u32, r: &Rect) {
+    for (i, v) in [r.left, r.top, r.right, r.bottom].into_iter().enumerate() {
+        cpu.bus.guest_write_16(at + 2 * i as u32, v as u16);
+    }
+}
+
+/// Win98 SE reports the caller's menu loop and the shared input queue's
+/// active dialog, as seen in fixtures/probe-win16-system-debug-state.
+fn get_system_debug_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::{dialog, input, menu, window::DESTROYING};
+
+    let mut state = 0;
+    if menu::tracking_on_current_thread(cpu) {
+        state |= 0x01; // SDS_MENU
+    }
+    let user = &cpu.bus.win32.user;
+    let active = input::active(cpu);
+    if dialog::is_dialog(user, active)
+        && user.window(active).is_some_and(|window| window.flags & DESTROYING == 0)
+    {
+        state |= 0x08; // SDS_DIALOG
+    }
+    Some(state)
+}
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
@@ -526,6 +577,9 @@ fn get_active_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// taller (SM_CYCAPTION 20) and a menu bar one pixel lower (SM_CYMENU
 /// 18) than Win32 programs get. Their windows are drawn the same as
 /// Win32 ones, with the client area 42 pixels below the window's top.
+/// SM_CYFULLSCREEN, the work area less a caption, is one less with it:
+/// 432 at 640x480 and 552 at 800x600 on Windows 95 and 98 SE, where a
+/// Win32 program gets 433 and 553 (fixtures/probe-desktop-size).
 fn get_system_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::user32::sysparams;
     let index = args[0];
@@ -533,7 +587,7 @@ fn get_system_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(
         match index {
             SM_CYCAPTION => value.wrapping_add(1),
-            SM_CYMENU => value.wrapping_sub(1),
+            SM_CYMENU | SM_CYFULLSCREEN => value.wrapping_sub(1),
             _ => value,
         } & 0xFFFF,
     )
@@ -541,6 +595,7 @@ fn get_system_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 const SM_CYCAPTION: u32 = 4;
 const SM_CYMENU: u32 = 15;
+const SM_CYFULLSCREEN: u32 = 17;
 
 fn timer_resolution(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1000)
@@ -549,6 +604,22 @@ fn timer_resolution(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn wnet_error(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     // WN_NOT_SUPPORTED.
     Some(1)
+}
+
+/// SetSysColors(count, indices, colors): 16-bit indices and COLORREFs.
+fn set_sys_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let count = args[0] as u16 as u32;
+    let indices: Vec<u32> = (0..count)
+        .map(|i| super::read_16(cpu, args[1] + 2 * i) as u32)
+        .collect();
+    let colors: Vec<u32> = (0..count)
+        .map(|i| super::read_32(cpu, args[2] + 4 * i))
+        .collect();
+    crate::win32::user32::sysparams::change_sys_colors(cpu, &indices, &colors);
+    let message = [HWND_BROADCAST, WM_SYSCOLORCHANGE, 0, 0];
+    let result = vec![b'b' as u32];
+    thunk::call32(cpu, api(cpu, "SendNotifyMessageA"), &message, thunk::POST_AUTO, result);
+    None
 }
 
 fn free_system_resources(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -924,6 +995,24 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     create_window_ex(cpu, &all)
 }
 
+fn is_mciwnd_class(cpu: &Cpu, class: u32, instance: u32) -> bool {
+    use crate::win32::{user32, vfw::mciwnd};
+
+    let user = &cpu.bus.win32.user;
+    let proc = mciwnd::proc_address(cpu);
+    if proc == 0 {
+        return false;
+    }
+    let name = if class >> 16 == 0 {
+        user32::Name::Id(class as u16)
+    } else {
+        user32::Name::Text(super::string(cpu, class))
+    };
+    user32::class::find(user, &name, instance, user32::current_pid(cpu), true)
+        .and_then(|index| user.classes[index as usize].as_ref())
+        .is_some_and(|class| class.proc == proc)
+}
+
 /// CreateWindowEx(ex style, class, name, style, x, y, cx, cy, parent,
 /// menu, instance, parameter).
 fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -958,6 +1047,11 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::write_32(cpu, top, menu);
         super::write_32(cpu, top + 4, first);
         params = top;
+    } else if params != 0 && params != u32::MAX && is_mciwnd_class(cpu, args[1], instance) {
+        // MCIWndClass takes an optional filename string in lpCreateParams,
+        // which MSVFW32's WM_CREATE reads flat (-1 guarded by analogy with
+        // MCIWNDM_OPEN; unprobed, tracked in #4312).
+        params = super::linear(cpu, params);
     }
     go_at(
         cpu,
@@ -1481,9 +1575,11 @@ fn template32(cpu: &mut Cpu, at: u32, max: u32) -> u32 {
 
 fn dialog_box_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let instance = args[0] as u16;
-    let block = super::global::handle_to_sel(args[1] as u16);
+    let handle = args[1] as u16;
+    super::resource::materialize(cpu, handle);
+    let block = super::global::handle_to_sel(handle);
     let at = super::lin(cpu, block, 0);
-    let size = super::global::size(cpu, args[1] as u16).clamp(1, 0x8000);
+    let size = super::global::size(cpu, handle).clamp(1, 0x8000);
     let proc = proc32_of(cpu, args[3], KIND_DLGPROC, instance);
     let instance32 = instance32(cpu, instance);
     let template = template32(cpu, at, size);
@@ -2316,5 +2412,62 @@ mod tests {
         assert_eq!(get_system_metrics(&mut cpu, &[15]), Some(18), "SM_CYMENU");
         assert_eq!(get_system_metrics(&mut cpu, &[4]), Some(20), "SM_CYCAPTION");
         assert_eq!(get_system_metrics(&mut cpu, &[33]), Some(4), "SM_CYFRAME");
+    }
+
+    /// Windows 95 and 98 SE give a Windows 3.1 program an
+    /// SM_CYFULLSCREEN one less than a Win32 program, its caption being
+    /// one taller (fixtures/probe-desktop-size).
+    #[test]
+    fn windows_3_programs_get_a_full_screen_one_caption_lower() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let win32 = crate::win32::user32::sysparams::get_system_metrics(&mut cpu, &[17]).unwrap();
+        assert_eq!(get_system_metrics(&mut cpu, &[17]), Some(win32 - 1));
+        assert_eq!(
+            get_system_metrics(&mut cpu, &[16]),
+            crate::win32::user32::sysparams::get_system_metrics(&mut cpu, &[16]),
+            "SM_CXFULLSCREEN"
+        );
+    }
+
+    /// SubtractRect gives what Windows 98 SE's USER and USER32 do for each
+    /// case of fixtures/probe-win16-subtractrect: an empty first rectangle
+    /// was cleared once, and USER had no such function, so Space Empires
+    /// II ended at its first window.
+    #[test]
+    fn subtract_rect_does_what_windows_98_does() {
+        const LOG: &str =
+            include_str!("../../fixtures/probe-win16-subtractrect/results-win98se.txt");
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut calls = 0;
+        for line in LOG.lines().filter(|l| l.contains(" -> ")) {
+            let (name, numbers) = line.split_once(": ").unwrap();
+            let numbers = numbers.replace(" less ", ",").replace(" -> ret=", ",");
+            let n: Vec<i32> =
+                numbers.split([',', ' ']).map(|v| v.parse().unwrap()).collect();
+            let out = match name.split_once(", into the ").map(|x| x.1) {
+                Some("first") => 1,
+                Some("second") => 2,
+                _ => 0,
+            };
+            let at = [0x5000u32, 0x5010, 0x5020];
+            let args = [at[out], at[1], at[2]];
+            let a = Rect::new(n[0], n[1], n[2], n[3]);
+            let b = Rect::new(n[4], n[5], n[6], n[7]);
+            let (ret, r) = if name.starts_with("16-bit") {
+                write_rect(&mut cpu, at[1], &a);
+                write_rect(&mut cpu, at[2], &b);
+                let ret = subtract_rect(&mut cpu, &args);
+                (ret, read_rect(&mut cpu, args[0]))
+            } else {
+                a.write(&mut cpu, at[1]);
+                b.write(&mut cpu, at[2]);
+                let ret = crate::win32::user32::rect::subtract_rect(&mut cpu, &args);
+                (ret, Rect::read(&mut cpu, args[0]))
+            };
+            assert_eq!(ret, Some(n[8] as u32), "the result of {line}");
+            assert_eq!(r, Rect::new(n[9], n[10], n[11], n[12]), "the rectangle of {line}");
+            calls += 1;
+        }
+        assert_eq!(calls, 138);
     }
 }

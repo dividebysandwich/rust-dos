@@ -4,12 +4,13 @@
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
-use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
+use super::{Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, task};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
 use crate::win32::shims::Shim;
+use crate::win32::shims::win31::gdi_heap;
 use rust_dos_ne as ne;
 
 pub static MODULE: Def = Def {
@@ -96,8 +97,8 @@ static APIS: &[Api16] = &[
     ),
     rust("FindResource", 60, "wrr", find_resource),
     rust("LoadResource", 61, "ww", load_resource),
-    rust("LockResource", 62, "w", global_lock),
-    rust("FreeResource", 63, "w", zero),
+    rust("LockResource", 62, "w", lock_resource),
+    rust("FreeResource", 63, "w", free_resource),
     rust("AccessResource", 64, "ww", access_resource),
     rust("SizeofResource", 65, "ww", sizeof_resource),
     rust("AllocResource", 66, "wwl", alloc_resource),
@@ -132,7 +133,7 @@ static APIS: &[Api16] = &[
     rust("GetExeVersion", 105, "", get_exe_version),
     rust("SetSwapAreaSize", 106, "w", set_swap_area_size),
     rust("SetErrorMode", 107, "w", set_error_mode),
-    rust("GlobalWire", 111, "w", global_lock),
+    rust("GlobalWire", 111, "w", global_wire),
     rust("GlobalUnWire", 112, "w", global_unlock),
     value("__AHSHIFT", 113, |_| ldt::AHSHIFT),
     value("__AHINCR", 114, |_| ldt::AHINCR),
@@ -593,8 +594,16 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GlobalLock (and LockResource, GlobalWire): the block's first byte.
+/// GlobalLock: the block's first byte. A non-discardable resource is
+/// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
+    let sel = resource::lock_global(cpu, args[0] as u16);
+    Some((sel as u32) << 16)
+}
+
+fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let sel = global::lock(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
@@ -609,6 +618,7 @@ fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GlobalHandle: the handle in AX, the selector in DX.
 fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let h = global::handle_of(cpu, args[0] as u16);
     Some(if h == 0 {
         0
@@ -628,6 +638,7 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
+    gdi_heap::reached(cpu, sel);
     global::lock(cpu, global::handle_of(cpu, sel));
     Some(sel as u32)
 }
@@ -645,7 +656,9 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// What the memory manager says of the machine's memory, in pages, as
 /// TOOLHELP's MemManInfo and DPMI's function 0500h give it on Windows
 /// 98 SE (fixtures/probe-win16-memmaninfo): the fields of both, in
-/// their order, the largest free block's bytes first.
+/// their order, the largest free block's bytes first. The two differ in
+/// the ninth, the swap file's pages: MemManInfo gives as many as the RAM
+/// has (`swap_file_pages`), DPMI all it may grow to (`page_file_pages`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MemoryInfo {
     pub largest_free: u32,
@@ -657,10 +670,11 @@ pub struct MemoryInfo {
     pub total_pages: u32,
     pub free_linear_pages: u32,
     pub swap_file_pages: u32,
+    pub page_file_pages: u32,
 }
 
 impl MemoryInfo {
-    /// Its fields as MEMMANINFO and DPMI's structure have them.
+    /// Its fields as MEMMANINFO has them.
     pub fn fields(&self) -> [u32; 9] {
         [
             self.largest_free,
@@ -674,19 +688,27 @@ impl MemoryInfo {
             self.swap_file_pages,
         ]
     }
+
+    /// Its fields as the structure of DPMI's function 0500h has them.
+    pub fn dpmi_fields(&self) -> [u32; 9] {
+        let mut fields = self.fields();
+        fields[8] = self.page_file_pages;
+        fields
+    }
 }
 
-/// The memory as Windows 98 SE reports it, from the built-in Windows'
-/// pool of physical pages and its page file. There, with 64 MB, the
-/// total is the machine's pages, the swap file is as large, and what
-/// can be allocated (MaxPagesAvailable and FreeLinearSpace, and in
-/// bytes LargestFreeBlock) is what is left of both; here that is what a
-/// program can commit (`Pool::commit_room`). The linear space is the
-/// paging file's pages and the memory's together, and the lockable and
-/// unlocked pages are about as many as the free ones. The page file is
-/// twice the RAM, so the figures for what can be allocated come out at
-/// about three times the RAM, where Windows 98 SE gives twice; the
-/// probe's README lists each figure that differs.
+/// The memory as Windows 98 SE reports it to a Win16 program
+/// (fixtures/probe-win16-memmaninfo), from the built-in Windows' pool of
+/// physical pages and its page file. There, with 64 MB and with 128, the
+/// total is the machine's pages, the swap file is as large, and what can
+/// be allocated (MaxPagesAvailable and FreeLinearSpace, and in bytes
+/// LargestFreeBlock) is both together, though the swap file can grow far
+/// past that and GlobalMemoryStatus says so. Here it is that too, or
+/// what a program can commit (`Pool::commit_room`) once that is less.
+/// The linear space is the memory's pages and all those the swap file may
+/// grow to (about 461260 there with 16 to 128 MB), which DPMI 0500h gives
+/// as the swap file's. The lockable and unlocked pages are about as many
+/// as the free ones. The probe's README lists each figure that differs.
 pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
     let page = crate::win32::memory::PAGE;
     let total = cpu.bus.ram().len() as u32 / page;
@@ -701,18 +723,20 @@ pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
         };
     };
     let free = pool.available() / page;
-    let room = pool.commit_room();
-    let swap = pool.page_file.size;
+    let file = pool.page_file.size;
+    let swap = file.min(total);
+    let room = pool.commit_room().min(total + swap);
     MemoryInfo {
         largest_free: room.saturating_mul(page),
         max_pages_available: room,
         max_pages_lockable: free,
-        total_linear_pages: swap.saturating_add(total),
+        total_linear_pages: file.saturating_add(total),
         total_unlocked_pages: free.saturating_add(pool.page_file.pageable_len() as u32),
         free_pages: free,
         total_pages: total,
         free_linear_pages: room,
         swap_file_pages: swap,
+        page_file_pages: file,
     }
 }
 
@@ -726,11 +750,11 @@ pub fn free_space(cpu: &Cpu) -> u32 {
         .saturating_mul(crate::win32::memory::PAGE)
 }
 
-/// GlobalCompact(minimum): the largest block that can be allocated, no
-/// more than GlobalAlloc's limit of 16 MB less 64 KB, which is what
-/// Windows 98 SE answers while memory is free.
+/// GlobalCompact(minimum): what GetFreeSpace gives, no more than
+/// GlobalAlloc's limit of 16 MB less 64 KB, as Windows 98 SE answers with
+/// 16 MB of RAM and with more (fixtures/probe-win16-memmaninfo).
 fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(memory_info(cpu).largest_free.min(global::MAX_ALLOC))
+    Some(free_space(cpu).min(global::MAX_ALLOC))
 }
 
 fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -748,6 +772,7 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     global::lock(cpu, args[0] as u16);
     Some(global::handle_to_sel(args[0] as u16) as u32)
 }
@@ -800,7 +825,11 @@ fn global_dos_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// free, for the programs that work out USER's and GDI's free percent.
 /// A module without an automatic data segment of its own has DS's.
 fn get_heap_spaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = super::module_index(cpu, args[0] as u16).map(|i| &cpu.bus.win32.win16.modules[i]);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let module = super::module_index(cpu, handle).map(|i| &cpu.bus.win32.win16.modules[i]);
     if module.is_some_and(|m| m.builtin.is_some()) {
         return Some(0xFFFF_FFFF);
     }
@@ -1560,9 +1589,8 @@ fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// entry points run; its instance, or an error below 32.
 fn load_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = super::string(cpu, args[0]);
-    let dir = module::task_dir(cpu);
     let mut inits = Vec::new();
-    let index = match module::load(cpu, &name, &dir, &mut inits) {
+    let index = match module::load_library(cpu, &name, &mut inits) {
         Ok(index) => index,
         Err(e) => {
             cpu.bus
@@ -1599,7 +1627,11 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::release(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if super::icm::closes_on_release(cpu, handle) {
+        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
+    }
+    module::release(cpu, handle);
     Some(1)
 }
 
@@ -1625,17 +1657,29 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = crate::dosstr::from_bytes(&bytes);
     let file = module::file_name_of(&name);
-    let base = file.split('.').next().unwrap_or("").to_ascii_uppercase();
-    // A module's name first, then the name of the file it was loaded
-    // from, as KERNEL does: GetModuleHandle("KRNL386.EXE") is KERNEL's
-    // handle, which Instalit's setups (Shadow of the Horned Rat) ask for
-    // to tell Windows 95 from Windows 3.1.
+    // The resident name must match the entire query. The filename
+    // comparison uses the basename of the loaded file.
     let modules = &cpu.bus.win32.win16.modules;
     let found = modules
         .iter()
-        .find(|m| m.name == base)
+        .find(|m| m.name.eq_ignore_ascii_case(&name))
         .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
-    Some(found.map_or(0, |m| m.handle) as u32)
+    if let Some(module) = found {
+        return Some(module.handle as u32);
+    }
+    // Windows 98 SE gives the sentinel 1 for the bare name MSDOS.
+    if name.eq_ignore_ascii_case("MSDOS") {
+        return Some(u32::from(MSDOS_MODULE_SENTINEL));
+    }
+    // On Windows 98 SE, a failed lookup for TIMER yields the caller's
+    // code selector.
+    if name.eq_ignore_ascii_case("TIMER") {
+        let offset = u32::from(cpu.sp().wrapping_add(2));
+        let at = cpu.seg_cache(Seg::SS).base.wrapping_add(offset);
+        crate::idle::reads_also(cpu, at, 2);
+        return Some(cpu.bus.guest_read_16(at) as u32);
+    }
+    Some(0)
 }
 
 /// GetModuleUsage(module): how many times the module is loaded.
@@ -1671,6 +1715,11 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
+    let size = args[2] & 0xFFFF;
+    if handle == MSDOS_MODULE_SENTINEL {
+        // Windows clears the output for the MSDOS sentinel.
+        return Some(copy_string(cpu, args[1], size, b""));
+    }
     let path = if let Some(alias) = task::exec32(cpu, handle) {
         crate::dosstr::to_bytes(&alias.path)
     } else {
@@ -1679,16 +1728,15 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path)
     };
-    Some(copy_string(
-        cpu,
-        args[1],
-        args[2] as i32 as u32 & 0xFFFF,
-        &path,
-    ))
+    Some(copy_string(cpu, args[1], size, &path))
 }
 
 fn get_module_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(index) = super::module_index(cpu, args[0] as u16) else {
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(copy_string(cpu, args[1], args[2], b""));
+    }
+    let Some(index) = super::module_index(cpu, handle) else {
         return Some(0);
     };
     let name = cpu.bus.win32.win16.modules[index].name.clone().into_bytes();
@@ -1742,7 +1790,11 @@ fn get_exe_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn get_exp_win_ver(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0x030A, |i| cpu.bus.win32.win16.modules[i].expected_version) as u32)
 }
 
@@ -1826,7 +1878,7 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         None => (line, ""),
     };
     let ctx = Context::of(cpu);
-    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_KERNEL);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_WIN_EXEC);
     exec_result(cpu, ctx, started, true)
 }
 
@@ -1917,6 +1969,7 @@ fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = resource::res_id(cpu, args[1]);
     let kind = resource::res_id(cpu, args[2]);
     let found = resource::find(cpu, args[0] as u16, &name, &kind);
+    resource::take_find_time(cpu, args[0] as u16, &name, &kind);
     if found == 0 {
         cpu.bus.log_string(&format!(
             "[W16] FindResource: no resource {:?} of type {:?} in {:04X}",
@@ -1930,7 +1983,16 @@ fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(resource::load(cpu, args[0] as u16, args[1] as u16) as u32)
 }
 
+fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some((resource::lock(cpu, args[0] as u16) as u32) << 16)
+}
+
+fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(resource::free(cpu, args[0] as u16) as u32)
+}
+
 fn sizeof_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    resource::take_size_time(cpu);
     Some(resource::size(cpu, args[0] as u16, args[1] as u16))
 }
 
@@ -2271,6 +2333,8 @@ fn get_temp_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows 3.1 has no DRIVE_CDROM, and Windows 95 and 98 give 16-bit
 /// programs the same. Programs that look for their disc ask MSCDEX
 /// (INT 2Fh AX=150Bh) which of the remote drives is a CD-ROM.
+/// rust-dos's own drives held in memory are 0, as Windows 98 has no such
+/// drives (`windows_drive_kind`), the same as the 32-bit GetDriveTypeA.
 fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
@@ -2278,7 +2342,7 @@ fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     /// IOCTL 4409h's bit for a redirected drive.
     const REMOTE: u16 = 0x1000;
     let drive = args[0] as u16;
-    if drive >= LASTDRIVE as u16 {
+    if drive >= LASTDRIVE as u16 || cpu.bus.disk.windows_drive_kind(drive as u8).is_none() {
         return Some(0);
     }
     let number = drive + 1;
@@ -2470,7 +2534,8 @@ mod tests {
     /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
     /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,
     /// dwMaxPagesLockable, dwTotalLinearSpace, dwTotalUnlockedPages,
-    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages.
+    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages. In
+    /// the last one's place DPMI has all the swap file may grow to.
     #[test]
     fn memory_info_fields_are_in_memmaninfos_order() {
         let info = MemoryInfo {
@@ -2483,15 +2548,18 @@ mod tests {
             total_pages: 7,
             free_linear_pages: 8,
             swap_file_pages: 9,
+            page_file_pages: 10,
         };
         assert_eq!(info.fields(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(info.dpmi_fields(), [1, 2, 3, 4, 5, 6, 7, 8, 10]);
     }
 
     /// With a pool, the figures hang together as on Windows 98 SE: the
     /// total is the RAM's pages, the free ones are no more than that,
-    /// what can be allocated is the pool's free pages and the page file
+    /// the swap file is as large as the RAM, what can be allocated is both
     /// together, GetFreeSpace is no more than the RAM, and GlobalCompact
-    /// no more than GlobalAlloc's limit.
+    /// no more than GlobalAlloc's limit. The linear space and DPMI's swap
+    /// file have the page file's full size, 1 GB whatever the RAM is.
     #[test]
     fn memory_info_comes_from_the_pool_and_page_file() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -2503,12 +2571,21 @@ mod tests {
         let info = memory_info(&cpu);
         assert_eq!(info.total_pages, ram / page);
         assert!(info.free_pages > 0 && info.free_pages <= info.total_pages);
-        assert_eq!(info.swap_file_pages, ram / page * 2);
-        assert!(info.max_pages_available > info.free_pages);
+        assert_eq!(info.swap_file_pages, ram / page);
+        assert_eq!(info.max_pages_available, ram / page * 2);
         assert_eq!(info.largest_free, info.max_pages_available * page);
-        assert_eq!(info.total_linear_pages, info.swap_file_pages + info.total_pages);
+        let file = (1 << 30) / page;
+        assert_eq!(info.total_linear_pages, file + info.total_pages);
+        assert_eq!(info.dpmi_fields()[8], file);
         assert_eq!(free_space(&cpu), info.total_pages * page);
         assert_eq!(global_compact(&mut cpu, &[0]), Some(global::MAX_ALLOC));
+
+        // With less RAM than GlobalAlloc's limit, GlobalCompact gives what
+        // GetFreeSpace does.
+        let mut small = Cpu::with_memory(std::path::PathBuf::from("."), 8);
+        crate::win32::memory::init_test_pool(&mut small.bus);
+        assert_eq!(free_space(&small), 8 << 20);
+        assert_eq!(global_compact(&mut small, &[0]), Some(8 << 20));
     }
 
     /// DirectedYield hands its turn to the task it names, before another

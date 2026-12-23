@@ -87,8 +87,8 @@ impl DiskController {
             cd_pregap: _,
         } = self;
         current_drive.save(w);
-        for drive in &drives[..LASTDRIVE as usize] {
-            save_drive(drive, w);
+        for index in 0..LASTDRIVE {
+            save_drive(index, &drives[index as usize], w);
         }
         self.save_checkpoints(0..LASTDRIVE, w);
         let mut entries: Vec<u16> = open_files.keys().copied().collect();
@@ -129,8 +129,8 @@ impl DiskController {
             saved.save(w);
         }
         if drives[LASTDRIVE as usize..].iter().any(Option::is_some) {
-            for drive in &drives[LASTDRIVE as usize..] {
-                save_drive(drive, w);
+            for index in LASTDRIVE..DRIVE_SLOTS {
+                save_drive(index, &drives[index as usize], w);
             }
             self.save_checkpoints(LASTDRIVE..DRIVE_SLOTS, w);
         }
@@ -279,6 +279,10 @@ impl DiskController {
         dir.load(r)?;
         image.load(r)?;
         changed.load(r)?;
+        if drive == DRIVE_C && mount.as_deref() == Some("") {
+            self.empty_drive_c();
+            mount = None;
+        }
         // Relative paths are the emulator's working directory's, as they
         // were when the drive was mounted.
         let cwd = std::env::current_dir().unwrap_or_else(|_| "/".into());
@@ -433,10 +437,10 @@ impl DiskController {
 
 /// A drive as a state has it: whether it is there, and how it was mounted
 /// and what the rest follows from.
-fn save_drive(drive: &Option<Drive>, w: &mut Writer) {
+fn save_drive(index: u8, drive: &Option<Drive>, w: &mut Writer) {
     drive.is_some().save(w);
     if let Some(Drive {
-        kind: _,
+        kind,
         storage: _,
         current_dir,
         label: _,
@@ -452,7 +456,14 @@ fn save_drive(drive: &Option<Drive>, w: &mut Writer) {
         overlay: _,
     }) = drive
     {
-        mount.as_ref().map(state_value).save(w);
+        // An empty mount string can never name a mount, even an empty
+        // path is quoted. Older readers reject it. Keep None for disks
+        // in memory and leave old states with that value alone.
+        if index == DRIVE_C && *kind == super::DriveKind::Virtual {
+            Some(String::new()).save(w);
+        } else {
+            mount.as_ref().map(state_value).save(w);
+        }
         current_dir.save(w);
         image.save(w);
         media_changed.save(w);

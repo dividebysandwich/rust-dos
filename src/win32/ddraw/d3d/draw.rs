@@ -13,8 +13,8 @@ use super::device::{
     RS_COLORVERTEX, RS_CULLMODE, RS_DIFFUSEMATERIALSOURCE, RS_EMISSIVEMATERIALSOURCE, RS_FILLMODE,
     RS_FOGDENSITY, RS_FOGENABLE, RS_FOGEND, RS_FOGSTART, RS_FOGTABLEMODE, RS_FOGVERTEXMODE,
     RS_LIGHTING, RS_LOCALVIEWER, RS_NORMALIZENORMALS, RS_SHADEMODE, RS_SPECULARENABLE,
-    RS_SPECULARMATERIALSOURCE, TSS_TEXCOORDINDEX, TSS_TEXTURETRANSFORMFLAGS, device_of, get,
-    version,
+    RS_SPECULARMATERIALSOURCE, RS_TEXTUREPERSPECTIVE, TSS_TEXCOORDINDEX, TSS_TEXTURETRANSFORMFLAGS,
+    device_of, get, version,
 };
 use super::hal::Source;
 use super::pipeline::{
@@ -33,6 +33,11 @@ use std::borrow::Cow;
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
 pub const D3DDP_DONOTUPDATEEXTENTS: u32 = 0x8;
 pub const D3DDP_DONOTLIGHT: u32 = 0x10;
+/// The color model of the Ramp device (`Device::model`).
+const D3DCOLOR_MONO: u32 = 1;
+/// D3DLIGHTSTATE_MATERIAL: the handle of the material Direct3D 3 to 6
+/// light with, 0 for none.
+const LIGHTSTATE_MATERIAL: usize = 1;
 
 /// The FVF code of a vertex type: IDirect3DDevice2's D3DVERTEXTYPE, or
 /// an FVF code from IDirect3DDevice3 on.
@@ -209,6 +214,39 @@ pub fn setup_in(
     })
 }
 
+/// Whether a draw of a device of `version` lights its vertices, with
+/// D3DRENDERSTATE_LIGHTING on or off (`lighting`, which Direct3D 7 and 8
+/// go by) and the material handle of D3DLIGHTSTATE_MATERIAL (before
+/// Direct3D 7). Direct3D 3 to 6 light a vertex with a normal, unless
+/// the draw says D3DDP_DONOTLIGHT, and only while the material state
+/// names a material: with 0, a new device's, the vertex keeps its own
+/// diffuse and specular colours, or is white without them. That holds
+/// for DrawPrimitive, DrawIndexedPrimitive, Begin and Vertex, and
+/// DrawPrimitiveVB (fixtures/probe-d3d-null-material, Windows 98 SE's
+/// DirectX 6.1 on its RGB device). Earthworm Jim 3D draws its rooms
+/// with no material. `IDirect3DDevice3` also goes by LIGHTING, as it
+/// did: DirectX 6.1, which has no such state, can't show what a later
+/// runtime does with it. The probe didn't draw on the Ramp device
+/// (`ramp`), which keeps the rule it had: a vertex with a normal is
+/// lit, and Direct3D 6 ignores DONOTLIGHT.
+fn lights(
+    version: u32,
+    layout: &Layout,
+    flags: u32,
+    lighting: bool,
+    material: u32,
+    ramp: bool,
+) -> bool {
+    let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
+    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
+    !layout.rhw
+        && match version {
+            7 | 8 => lighting,
+            3 => lighting && old,
+            _ => old,
+        }
+}
+
 /// The pipeline's setup for the device `d`, as `setup_in` says.
 fn setup_of(
     cpu: &mut Cpu,
@@ -230,12 +268,9 @@ fn setup_of(
             }
         }
     }
-    let lit = !layout.rhw
-        && match version {
-            7 | 8 => s(RS_LIGHTING) != 0,
-            3 => s(RS_LIGHTING) != 0 && layout.normal.is_some(),
-            _ => layout.normal.is_some() && flags & D3DDP_DONOTLIGHT == 0,
-        };
+    let handle = d.light_states[LIGHTSTATE_MATERIAL];
+    let ramp = d.model == D3DCOLOR_MONO;
+    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -247,7 +282,7 @@ fn setup_of(
             (lights, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
-            let m = super::material::of_handle(cpu, d, d.light_states[1]).unwrap_or_default();
+            let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
@@ -290,6 +325,26 @@ fn setup_of(
         clip: s(RS_CLIPPING) != 0 && flags & D3DDP_DONOTCLIP == 0,
         guard_band,
         tl_depth_cut: !super::hal::transforms(kind),
+        // Both host renderers consume the same Voodoo vertices.
+        // Leave the guard band alone for draws without a texture.
+        affine: if d.version < 7
+            && !d.opengl
+            && s(RS_TEXTUREPERSPECTIVE) == 0
+            && super::hal::is_voodoo3(cpu, kind)
+            && s(RS_FILLMODE) == 3 // D3DFILL_SOLID
+            && layout.textures == 1
+            && layout.tex[0].1 == 2
+            && d.stage(0, TSS_TEXCOORDINDEX) == 0
+            && super::hal::voodoo::affine_texture(d)
+        {
+            match version {
+                1 => Some(pipeline::Affine::Buffered),
+                3 => Some(pipeline::Affine::Viewport),
+                _ => None,
+            }
+        } else {
+            None
+        },
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
@@ -542,7 +597,7 @@ pub fn draw_blended(
     let prims = primitives(kind, order, vertices.len())?;
     let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
     let range = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, range, clip, &prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, range, clip, &prims, flags);
     Ok(())
 }
 
@@ -555,6 +610,7 @@ pub fn draw_blended(
 /// nothing to work out for a triangle that needs no cutting. The
 /// others, and every draw of vertices to transform, are read and drawn
 /// by `draw`'s path.
+#[allow(clippy::too_many_arguments)]
 fn draw_from(
     cpu: &mut Cpu,
     id: u32,
@@ -563,6 +619,7 @@ fn draw_from(
     kind: u32,
     from: &Source,
     flags: u32,
+    buffered: bool,
 ) -> Result<(), u32> {
     vertices_there(cpu, from.at, layout, from.count)?;
     if let Some((at, count)) = from.indices {
@@ -580,9 +637,12 @@ fn draw_from(
         return draw(cpu, id, version, layout, kind, &vertices, order, flags);
     }
     check_kind(kind)?;
-    let Some(setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
+    let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
         return Err(DDERR_INVALIDPARAMS);
     };
+    if buffered && setup.affine.is_some() {
+        setup.affine = Some(pipeline::Affine::Buffered);
+    }
     let drawn = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dDraw);
         super::device::lend(cpu, id, |cpu, d| {
@@ -606,7 +666,7 @@ fn draw_from(
     let order = from.indices.map(|(at, count)| indices_at(cpu, at, count));
     let range = Range::Bytes(&bytes, layout);
     let prims = primitives(kind, order.as_deref(), range.len())?;
-    draw_set_up(cpu, id, &setup, layout, range, None, &prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, range, None, &prims, flags);
     Ok(())
 }
 
@@ -759,8 +819,11 @@ fn draw_clipped(
     if blend.is_some() {
         setup.blend = blend;
     }
+    if clip.is_some() && setup.affine.is_some() {
+        setup.affine = Some(pipeline::Affine::Buffered);
+    }
     let vertices = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
     Ok(())
 }
 
@@ -776,13 +839,14 @@ enum Clip<'a> {
 fn draw_set_up(
     cpu: &mut Cpu,
     id: u32,
-    setup: &Setup,
+    setup: &mut Setup,
     layout: &Layout,
     range: Range,
     clip: Option<Clip<'_>>,
     prims: &[Prim],
     flags: u32,
 ) {
+    setup.restrict_affine(prims);
     if !matches!(clip, Some(Clip::D3d7(_)))
         && let Some(sparse) = Sparse::of(prims, range.len())
     {
@@ -972,7 +1036,7 @@ pub fn draw_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         indices: None,
     };
     let version = version(vtable);
-    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags));
+    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags, false));
     Some(D3D_OK)
 }
 
@@ -993,7 +1057,7 @@ pub fn draw_indexed_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         indices: Some((indices, icount)),
     };
     let version = version(vtable);
-    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags));
+    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags, false));
     Some(D3D_OK)
 }
 
@@ -1138,7 +1202,7 @@ fn draw_buffer(
             .is_some_and(|kept| kept.iter().any(Option::is_some));
     if !kept {
         let from = Source { at, count, indices };
-        return draw_from(cpu, id, version, &layout, kind, &from, flags);
+        return draw_from(cpu, id, version, &layout, kind, &from, flags, true);
     }
     // The transformed vertices, clipped at their clip coordinates
     // where ProcessVertices kept them.
@@ -1474,6 +1538,31 @@ mod tests {
         fn point(&mut self, v: &pipeline::ScreenVertex) {
             self.0.push(*v);
         }
+    }
+
+    /// Before Direct3D 7 a vertex with a normal is lit only while the
+    /// material state names a material, and never in a draw with
+    /// D3DDP_DONOTLIGHT, which Direct3D 6 honours too.
+    #[test]
+    fn old_devices_light_only_with_a_material_and_without_donotlight() {
+        let normal = Layout::of(0x2 | 0x10 | 0x40).unwrap();
+        let plain = Layout::of(0x2 | 0x40).unwrap();
+        for v in [1, 2, 3] {
+            let lit = |layout, flags, material| lights(v, layout, flags, true, material, false);
+            assert!(!lit(&normal, 0, 0), "v{v} no material");
+            assert!(lit(&normal, 0, 7), "v{v} a material");
+            assert!(!lit(&normal, D3DDP_DONOTLIGHT, 7), "v{v} D3DDP_DONOTLIGHT");
+            assert!(!lit(&plain, 0, 7), "v{v} no normal");
+        }
+        assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // Direct3D 7 goes by LIGHTING alone.
+        assert!(lights(7, &normal, 0, true, 0, false));
+        assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));
+        // The Ramp device, which the probe didn't draw on, lights as it
+        // did.
+        assert!(lights(2, &normal, 0, true, 0, true));
+        assert!(!lights(2, &normal, D3DDP_DONOTLIGHT, true, 0, true));
+        assert!(lights(3, &normal, D3DDP_DONOTLIGHT, true, 0, true));
     }
 
     #[test]

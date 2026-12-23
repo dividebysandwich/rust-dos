@@ -2,8 +2,8 @@
 
 use super::types::parse_bool;
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, RunLockSetting,
-    Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
+    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
     parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
@@ -17,7 +17,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::path::{Path, PathBuf};
 
 /// The least and the most RAM there is, in MB (`memsize`): the most with
@@ -62,11 +62,37 @@ pub fn parse_memsize(value: &str) -> Result<usize, String> {
     }
 }
 
+/// An error for each of `names`, the value of `key` on the line at
+/// `index`, that no game fix is called: a configuration made for a newer
+/// build, with a fix this one doesn't have, or a mistyped name, would
+/// run without what it means to change.
+fn unknown_fixes<'a>(
+    index: usize,
+    key: &'a str,
+    names: &'a [String],
+) -> impl Iterator<Item = String> + 'a {
+    names
+        .iter()
+        .filter(|name| crate::game_fixes::by_name(name).is_none())
+        .map(move |name| format!("line {}: {key}: no game fix is called '{name}'", index + 1))
+}
+
 /// Parse config text. Relative drive paths resolve against `base_dir`.
 pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
+    let host_path = |value: &str| {
+        if crate::hostdirs::portable().is_some() {
+            return crate::mount::expand_host_path(value, base_dir, home);
+        }
+        match (value.strip_prefix("~/"), home) {
+            (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
+            _ => PathBuf::from(value),
+        }
+    };
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let mut config = Config::default();
     let mut warnings = Vec::new();
+    // The errors of lines.
+    let mut errors = Vec::new();
     let mut section = Section::None;
     // A [vr] section of the settings before `auto` (without `msaa`).
     let mut vr_before_auto = true;
@@ -122,7 +148,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                 let (key, value) = (key.trim(), value.trim());
 
                 if section == Section::Emulator {
-                    match key.to_ascii_lowercase().as_str() {
+                    // A line under an old name (`OLD_NAMES`) sets the
+                    // setting of its current name; a message about its
+                    // value names the line's key as written.
+                    let lower = key.to_ascii_lowercase();
+                    match super::current_name(section, &lower) {
                         "scale" => match value.parse::<u32>() {
                             Ok(n) if (1..=16).contains(&n) => config.scale = Some(n),
                             _ => warn(format!("invalid scale '{}'", value)),
@@ -156,12 +186,28 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(api) => config.gl_api = Some(api),
                             None => warn(format!("invalid gl_api '{value}' (auto, desktop or es)")),
                         },
+                        // `shader=xbrz` is the old spelling of
+                        // `upscaler=xbrz` without a look.
+                        "shader" if Upscaler::parse(value) == Some(Upscaler::Xbrz) => {
+                            config.shader = Some(Shader::None);
+                            config.shader_upscaler = Some(Upscaler::Xbrz);
+                        }
                         "shader" => match Shader::parse(value) {
-                            Some(shader) => config.shader = Some(shader),
+                            Some(shader) => {
+                                config.shader = Some(shader);
+                                config.shader_upscaler = None;
+                            }
                             None => warn(format!(
-                                "invalid shader '{}' (none, scanlines, aperture, crt or xbrz)",
+                                "invalid shader '{}' (none, scanlines, aperture or crt)",
                                 value
                             )),
+                        },
+                        "upscaler" => match Upscaler::parse(value) {
+                            Some(upscaler) => {
+                                config.upscaler = Some(upscaler);
+                                config.shader_upscaler = None;
+                            }
+                            None => warn(format!("invalid upscaler '{value}' (none, xbrz or 2xsai)")),
                         },
                         "crt_curvature" | "crt_glow" => match crate::video::shader::parse_amount(value) {
                             Some(percent) if key.eq_ignore_ascii_case("crt_curvature") => {
@@ -172,10 +218,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         "capture_dir" => {
                             let value = value.trim_matches('"');
-                            config.capture_dir = Some(match (value.strip_prefix("~/"), home) {
-                                (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
-                                _ => PathBuf::from(value),
-                            });
+                            config.capture_dir = Some(host_path(value));
                         }
                         "machine" => match Adapter::parse(value) {
                             Some(adapter) => config.machine = Some(adapter),
@@ -267,10 +310,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         }
                         "verite_rom" => {
                             let value = value.trim_matches('"');
-                            let path = match (value.strip_prefix("~/"), home) {
-                                (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
-                                _ => PathBuf::from(value),
-                            };
+                            let path = host_path(value);
                             config.verite_rom = (!value.is_empty()).then_some(path);
                         }
                         "verite_irq" => match value.parse::<u8>() {
@@ -321,6 +361,15 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "voodoo_glide_file" => {
+                            match crate::voodoo::overlay::GlideFile::parse(value) {
+                                Some(file) => config.voodoo_glide_file = Some(file),
+                                None => warn(format!(
+                                    "invalid voodoo_glide_file '{}' (ask, card or game)",
+                                    value
+                                )),
+                            }
+                        }
                         "voodoo_readback" => match value.to_ascii_lowercase().as_str() {
                             "exact" => config.voodoo_readback_gpu = Some(false),
                             "gpu" => config.voodoo_readback_gpu = Some(true),
@@ -339,9 +388,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             "2" | "4" | "8" | "16" => config.voodoo_anisotropy = value.parse().ok(),
                             _ => warn(format!("invalid voodoo_anisotropy '{}' (off, 2, 4, 8 or 16)", value)),
                         },
-                        // `voodoo_fps_cap` is the old name, from when only
-                        // the 3dfx card's swaps were capped (`OLD_NAMES`).
-                        "fps_cap" | "voodoo_fps_cap" => match crate::frame_cap::parse(value) {
+                        // Also `voodoo_fps_cap`, the old name, from when
+                        // only the 3dfx card's swaps were capped.
+                        "fps_cap" => match crate::frame_cap::parse(value) {
                             Some(cap) => config.fps_cap = Some(cap),
                             None => warn(format!(
                                 "invalid {} '{}' (auto, off, or 10 to 240)",
@@ -401,48 +450,52 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.dpmi = Some(on),
                             None => warn(format!("invalid {} '{}' (true or false)", key, value)),
                         },
-                        "win32" => match Win32Mode::parse(value) {
+                        "builtin_windows" => match Win32Mode::parse(value) {
                             Some(mode) => config.win32 = Some(mode),
-                            None => warn(format!("invalid win32 '{value}' (auto, true or false)")),
+                            None => warn(format!(
+                                "invalid {lower} '{value}' (auto, true or false)"
+                            )),
                         },
-                        "win32_setup_list" => match parse_bool(value) {
+                        "open_games_after_setup" => match parse_bool(value) {
                             Some(on) => config.win32_setup_list = Some(on),
                             None => warn(format!("invalid {} '{}' (true or false)", key, value)),
                         },
-                        "win32_dlls" => {
+                        "windows_dll_folder" => {
                             let value = value.trim_matches('"');
-                            let path = match (value.strip_prefix("~/"), home) {
-                                (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
-                                _ => PathBuf::from(value),
-                            };
+                            let path = host_path(value);
                             config.win32_dlls = (!value.is_empty()).then_some(path);
                         }
-                        "win32_dlls_replace" => {
+                        "windows_replaced_dlls" => {
                             config.win32_dlls_replace = Some(super::settings::dll_names(value));
                         }
-                        "win32_version" => match WindowsVersion::parse(value) {
+                        "windows_version" => match WindowsVersion::parse(value) {
                             Some(version) => config.win32_version = Some(version),
-                            None => warn(format!("invalid win32_version '{}' (95, 98 or 98se)", value)),
+                            None => warn(format!("invalid {lower} '{value}' (95, 98 or 98se)")),
                         },
-                        "win32_locale" => match Win32Locale::parse(value) {
+                        "windows_locale" => match Win32Locale::parse(value) {
                             Some(locale) => config.win32_locale = Some(locale),
                             None => warn(format!(
-                                "invalid win32_locale '{}' (one of {})",
+                                "invalid {} '{}' (one of {})",
+                                lower,
                                 value,
                                 Win32Locale::ALL.map(Win32Locale::name).join(", ")
                             )),
                         },
-                        "win32_fonts" => match Win32Fonts::parse(value, base_dir, home) {
+                        "windows_indeo3_dither" => match Indeo3Dither::parse(value) {
+                            Some(dither) => config.win32_indeo3_dither = Some(dither),
+                            None => warn(format!("invalid {lower} '{value}' (codec or smooth)")),
+                        },
+                        "windows_fonts" => match Win32Fonts::parse(value, base_dir, home) {
                             Some(fonts) => config.win32_fonts = Some(fonts),
                             None => warn(format!(
-                                "invalid win32_fonts '{}' (auto, liberation or a folder)",
-                                value
+                                "invalid {lower} '{value}' (auto, liberation or a folder)"
                             )),
                         },
-                        "win32_shims" => match crate::win32::shims::by_name(value) {
+                        "windows_shims" => match crate::win32::shims::by_name(value) {
                             Some(set) => config.win32_shims = Some(set),
                             None => warn(format!(
-                                "invalid win32_shims '{}' (one of {})",
+                                "invalid {} '{}' (one of {})",
+                                lower,
                                 value,
                                 crate::win32::shims::SETS
                                     .iter()
@@ -451,25 +504,25 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                     .join(", ")
                             )),
                         },
-                        "win32_depth" => match DesktopDepth::parse(value) {
+                        "windows_color_depth" => match DesktopDepth::parse(value) {
                             Some(depth) => config.win32_depth = Some(depth),
                             None => warn(format!(
-                                "invalid win32_depth '{}' (auto, 8, 16, 24 or 32)",
-                                value
+                                "invalid {lower} '{value}' (auto, 8, 16, 24 or 32)"
                             )),
                         },
-                        "win32_desktop" => match DesktopSize::parse(value) {
-                            Some(size) => config.win32_desktop = Some(size),
+                        "windows_resolution" => match DesktopSize::parse(value) {
+                            Some(size) => config.win32_desktop = Some(Some(size)),
+                            None if value.trim().eq_ignore_ascii_case("auto") => {
+                                config.win32_desktop = Some(None)
+                            }
                             None => warn(format!(
-                                "invalid win32_desktop '{}' (640x480, 800x600 or 1024x768)",
-                                value
+                                "invalid {lower} '{value}' (auto, 640x480, 800x600 or 1024x768)"
                             )),
                         },
-                        "win32_trace" => match Win32Trace::parse(value) {
+                        "windows_call_log" => match Win32Trace::parse(value) {
                             Some(trace) => config.win32_trace = Some(trace),
                             None => warn(format!(
-                                "invalid win32_trace '{}' (all, collapsed or off)",
-                                value
+                                "invalid {lower} '{value}' (all, collapsed or off)"
                             )),
                         },
                         "ide_hard_disks" => match parse_bool(value) {
@@ -520,9 +573,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
-                        "pause_in_settings" => match parse_bool(value) {
-                            Some(on) => config.pause_in_settings = Some(on),
-                            None => warn(format!("invalid pause_in_settings '{}' (true or false)", value)),
+                        "pause_in_settings" => match crate::config::PauseInSettings::parse(value) {
+                            Some(pause) => config.pause_in_settings = Some(pause),
+                            None => warn(format!(
+                                "invalid pause_in_settings '{}' (all, not_mixer_stats, true or false)",
+                                value
+                            )),
                         },
                         "version_check" => match parse_version_check(value) {
                             Some(setting) => config.version_check = Some(setting),
@@ -557,19 +613,44 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.idle_skip = Some(on),
                             None => warn(format!("invalid idle_skip '{}' (true or false)", value)),
                         },
-                        "game_fixes" => match parse_bool(value) {
-                            Some(on) => config.game_fixes = Some(on),
-                            None => warn(format!("invalid game_fixes '{}' (true or false)", value)),
-                        },
-                        "game_fixes_off" => {
+                        // `true`, `false`, or the only fixes allowed
+                        // (`none`: no fix). A value that names no fix,
+                        // such as an empty one, is no list, and leaves
+                        // the setting as it was.
+                        "game_fixes" => {
                             let names = super::settings::fix_names(value);
-                            for name in &names {
-                                if crate::game_fixes::by_name(name).is_none() {
-                                    warn(format!("game_fixes_off: no game fix is called '{name}'"));
+                            match parse_bool(value) {
+                                Some(on) => {
+                                    config.game_fixes = Some(on);
+                                    config.game_fixes_only = None;
+                                }
+                                None if value.eq_ignore_ascii_case("none") => {
+                                    config.game_fixes = Some(true);
+                                    config.game_fixes_only = Some(Vec::new());
+                                }
+                                None if names.is_empty() => warn(format!(
+                                    "invalid game_fixes '{}' (true, false, none or fix names)",
+                                    value
+                                )),
+                                None => {
+                                    errors.extend(unknown_fixes(index, "game_fixes", &names));
+                                    config.game_fixes = Some(true);
+                                    config.game_fixes_only = Some(names);
                                 }
                             }
+                        }
+                        "game_fixes_off" => {
+                            let names = super::settings::fix_names(value);
+                            errors.extend(unknown_fixes(index, "game_fixes_off", &names));
                             config.game_fixes_off = Some(names);
                         }
+                        "known_good_notice" => match parse_bool(value) {
+                            Some(on) => config.known_good_notice = Some(on),
+                            None => warn(format!(
+                                "invalid known_good_notice '{}' (true or false)",
+                                value
+                            )),
+                        },
                         "idle_hint" => match parse_bool(value) {
                             Some(on) => config.idle_hint = Some(on),
                             None => warn(format!("invalid idle_hint '{}' (true or false)", value)),
@@ -585,6 +666,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         "rewind_memory" => match value.parse::<usize>() {
                             Ok(mb) if (16..=4096).contains(&mb) => config.rewind_memory = Some(mb),
                             _ => warn(format!("invalid rewind_memory '{}' (16 to 4096 MB)", value)),
+                        },
+                        "rewind_interval" => match value.parse::<f64>() {
+                            Ok(secs) if (0.25..=60.0).contains(&secs) => {
+                                config.rewind_interval = Some((secs * 1000.0).round() as u32)
+                            }
+                            _ => warn(format!("invalid rewind_interval '{}' (0.25 to 60 seconds)", value)),
                         },
                         "keyboard_layout" => match LayoutSetting::parse(value) {
                             Some(layout) => config.keyboard_layout = Some(layout),
@@ -696,6 +783,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                 if section == Section::Game {
                     match key.to_ascii_lowercase().as_str() {
                         "name" if !value.is_empty() => config.game_name = Some(value.to_string()),
+                        "launcher" if !value.is_empty() => {
+                            config.game_launcher =
+                                Some(crate::mount::expand_host_path(value, base_dir, home));
+                        }
                         "name" => warn("the game's name is empty".to_string()),
                         "year" if value.is_empty() => {}
                         "year" => match crate::games::parse_year(value) {
@@ -792,6 +883,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                 if section == Section::Printer {
                     if let Err(e) = config.printer.set(key, value, home) {
                         warn(e);
+                    } else if crate::hostdirs::portable().is_some() && !value.is_empty() {
+                        match key.to_ascii_lowercase().as_str() {
+                            "docpath" => {
+                                config.printer.docpath = host_path(value.trim_matches('"'))
+                            }
+                            "fontpath" => {
+                                config.printer.fontpath = Some(host_path(value.trim_matches('"')))
+                            }
+                            _ => {}
+                        }
                     }
                     continue;
                 }
@@ -878,6 +979,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);
     warnings.extend(launch_warnings);
     config.errors.extend(launch_errors);
+    config.errors.extend(errors);
     if launch_seen && launch_lines.is_empty() {
         config.errors.push("[launch] has no game= (the program that starts the game)".to_string());
     }

@@ -293,6 +293,39 @@ fn a_count_shows_what_is_left_and_a_count_of_0_stops_the_trace() {
 }
 
 /// The reply to a command the hub answers at once.
+/// An unpaced run's frame of a paused machine waits in `wait_for_request`
+/// (`Pacer::wait_for_next_frame`): a request that comes during the wait
+/// ends it at once, and the next `poll` answers it. With none, the wait
+/// lasts its time, also once the server has gone, rather than return at
+/// once and leave the front end spinning.
+#[test]
+fn a_request_ends_the_wait_for_one_and_poll_answers_it() {
+    use std::time::{Duration, Instant};
+    let mut cpu = Cpu::new(".".into());
+    let (mut hub, tx) = DebugHub::for_tests_with_sender(&cpu);
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+
+    let (request, mut answer) = hub.request(Cmd::Status { reset_peak: false });
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        tx.send(request).unwrap();
+        tx
+    });
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_secs(60));
+    assert!(start.elapsed() < Duration::from_secs(30), "waited {:?}", start.elapsed());
+    assert!(answer.try_recv().is_err(), "answered before the poll");
+    hub.poll(&mut cpu);
+    assert!(matches!(answer.try_recv().map(|a| a.reply), Ok(Reply::Json(_))));
+
+    drop(sender.join().unwrap());
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+}
+
 fn reply(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Result<Value, (u16, String)> {
     match handle(cpu, hub, cmd) {
         Reply::Json(v) => Ok(v),
@@ -1207,6 +1240,7 @@ fn underruns_and_frame_times_are_told_in_ms() {
         after: 1323,
         target: 882,
         emulated_ns: 0,
+        dropped: 0,
     });
     host.lap(Phase::Cpu);
     host.pump(Pump {
@@ -1994,6 +2028,37 @@ fn an_adapter_without_a_dac_answers_present_false() {
 }
 
 #[test]
+fn coverage_is_given_to_the_server_to_format() {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    // Up to a million entries: the emulator's thread hands them over
+    // rather than building their JSON while the machine waits.
+    let get = Cmd::CoverageGet {
+        filter: CoverageFilter::ALL,
+        format: CoverageFormat::Entries,
+        limit: 10,
+    };
+    assert!(matches!(
+        handle(&mut cpu, &mut hub, get),
+        Reply::Coverage(_)
+    ));
+}
+
+#[test]
+fn deterministic_mode_turns_coverage_on_and_off_only_while_paused() {
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    hub.deterministic = Some(rust_dos::deterministic::default_start());
+    let on = || Cmd::CoverageSet {
+        enabled: Some(true),
+        clear: true,
+        cr3: None,
+    };
+    assert_eq!(reply(&mut cpu, &mut hub, on()).unwrap_err().0, 409);
+    hub.pause_at_start(&cpu);
+    reply(&mut cpu, &mut hub, on()).unwrap();
+}
+
+#[test]
 fn status_says_what_draws_the_window() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     hub.display = "OpenGL 3.3 on a chip (a vendor), Gl330".to_string();
@@ -2062,6 +2127,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "pipeline": 0,
             "pipeline_vertices": 0,
         },
+        "copies": {"made": 0, "bytes": 0, "palettes": 0},
         "gl_draws": {
             "card": 0,
             "card_vertices": 0,

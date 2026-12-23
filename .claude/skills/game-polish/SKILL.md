@@ -24,13 +24,13 @@ regression fixtures. Use built-in DOS for DOS games.
 
 Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
 before setup. For the headless `--config` launch below and for fixture
-replay, set `win32=true` explicitly under `[emulator]`. If you launch a
-game profile, use `windows=builtin` under `[game]` and check for a
-`win32=false` override. The profile setting takes effect only when the
-profile is launched. Use the hardware settings in "Windows games"
-and the game's documented `win32_version`, or start with `98se` if
-none is documented. The version controls the available Windows APIs
-and requires no Windows installation or boot disk image.
+replay, set `builtin_windows=true` explicitly under `[emulator]`. If you
+launch a game profile, use `windows=builtin` under `[game]` and check for a
+`builtin_windows=false` override. The profile setting takes effect only when
+the profile is launched. Use the hardware settings in "Windows games" and
+the game's documented `windows_version`, or start with `98se` if none is
+documented. The version controls the available Windows APIs and requires no
+Windows installation or boot disk image.
 
 Never boot a separate Windows installation to install the game, recover
 files or registry entries, play, or validate a fix. If the installer,
@@ -46,6 +46,55 @@ A Windows install can only serve as a separate real-system reference
 when `docs/real-behaviour.md` calls for one. Record the built-in Windows
 settings with the findings and give this rule to any subagent that
 installs, runs or validates the game.
+
+### A 3D game that both cards can run: compare them
+
+This is for a Windows game with Direct3D or OpenGL drawing that runs on
+both `svga_voodoo3` and `svga_toadforce`. It leaves out DOS games, games
+without 3D acceleration, games whose only 3D is Glide (the ToadForce has
+none), and games that need what one card lacks.
+
+Choose the card for the game's package and its almanac entry from what
+both show, in the same demanding scene (a fight, not a menu). Reach the
+scene on each card by itself: loading a state brings back the card it
+was saved with.
+
+1. Draw both cards with the host's OpenGL: start with `--hidden` and
+   without `SDL_VIDEO_DRIVER=dummy`, which has no OpenGL, and check
+   `renderer` under `video` in `/api/status`. Set `cpu=pentium_iii` and
+   `memsize=128` on both, since the defaults depend on the card and a
+   ToadForce writes its frame buffer more slowly with an older `cpu`.
+   Use the same resolution and detail, and on each card the interface of
+   the game that works best there (on the ToadForce, Direct3D before
+   OpenGL). Choose the card in the game's options again after a switch.
+   `voodoo_scale` is 2 by default and the ToadForce draws at the game's
+   resolution, so say which scale the Voodoo3 ran at.
+2. Compare the pictures first. A card with a fault that a player sees
+   loses to one without, and the fault is a finding. Compare again once
+   it is fixed. If both have one, the card with the lesser fault wins.
+3. Then turn on what only the ToadForce has, such as bump mapping,
+   32-bit colour, cube maps or textures over 256 pixels a side. Check in
+   the pictures, or in a separate run with `--trace-3d`, that the game
+   uses it. If it improves the picture, the ToadForce wins, unless the
+   game drops under 30 fps there (or under its own limit, if that is
+   lower) and doesn't on the Voodoo3.
+4. Otherwise compare `fps`, `emulated_speed` and `cpu_use` in the
+   `frame` object of `/api/stats`, and `frame_times` for stutter, at
+   equal settings with `cycles=auto`. `auto` slows the emulated
+   processor on a host that can't keep up, so a slow card shows in `fps`
+   more than in `emulated_speed`. One run on each card is enough when
+   the difference is large. Take more only for a close call that
+   matters.
+5. With no clear difference, take the Voodoo3 for a game from before
+   2000 and the ToadForce for one from 2000 on.
+
+The speeds in steps 3 and 4 are timing measurements: take them in new
+runs that hold the run lock exclusive (`docs/run-lock.md`). While the
+machine is busy, use the card that steps 2 and 3 point to, else the
+Voodoo3, and report that the speeds weren't compared.
+
+Report the card, why it was chosen, and both cards' figures if they were
+taken.
 
 ## Arguments
 
@@ -66,13 +115,21 @@ installs, runs or validates the game.
 ## Several games at once
 
 Given several games, polish each in a session of its own (a subagent per
-game), at most about three at once, and start the next game when one
-finishes. Every session plays the same commit, so build it once before
-the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2 and starts agents of its own, so give it
-the rules in "Links and attachments need approval" and "Outside code
-needs approval for each commit" in `AGENTS.md` too.
+game). Use the requested concurrency, or up to three games at once by
+default.
+
+When a slot opens, finish the batch's open pull requests before starting
+another game. Take each draft through review, evidence and validation,
+and mark it ready when it meets the project's pull request lifecycle.
+If that lifecycle requires a pull request to stay in draft, record the
+blocker on the pull request before using the free slot for the next game.
+
+Every session plays the same commit, so build it once before the first
+session starts, as step 3 of Phase 0 describes, and give each session
+the build's folder instead of letting it build its own. Each session
+reads issues in Phase 2 and starts agents of its own, so give it the
+rules in "Links and attachments need approval" and "Outside code needs
+approval once per session" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -239,9 +296,13 @@ rate and the audio, and Phase 4 reads the card's, the recompiler's and
 Report what is wrong in the emulator, not the game's own design. A good
 question to ask: would this happen on a real PC of the time? For
 Windows behavior, use real Windows or 86Box as specified in
-`docs/real-behaviour.md`. If the real system does the same, it isn't
-a finding, unless the game needs an emulator workaround for a known
-game bug under `AGENTS.md`'s "Game fixes" rules.
+`docs/real-behaviour.md`, and Windows booted in rust-dos only where its
+"Real systems booted in rust-dos" allows that: the same glitch there
+doesn't show that a real PC has it. If the real system does the same,
+it isn't a finding, unless the game needs an emulator workaround for a
+known game bug under `AGENTS.md`'s "Game fixes" rules. For a game made
+for Windows 3.1 or Win32s, look first for a shim that already gives the
+behaviour it needs (`docs/compatibility-shims.md`).
 
 | Kind | What to look for |
 |---|---|
@@ -277,7 +338,9 @@ The moment you see one, before playing on:
    ```
 
    The hottest emulator zones and guest places are the bottleneck; see
-   `docs/profiling.md`.
+   `docs/profiling.md`. Profile a 3D game with OpenGL on the host's GPU
+   unless asked otherwise ("OpenGL first" there), in a session started
+   with `--hidden --mute` and without `SDL_VIDEO_DRIVER=dummy`.
 4. **Write it down** in `$W/findings.md`: a number, a short title, the
    kind, what you did, what happened, what should have happened, how often,
    the files you captured, and the suspected cause if you have one.
@@ -366,15 +429,20 @@ paragraphs after this list say. For each one:
      origin/<default>
    ```
 
-   Independent issues can be fixed in parallel, by subagents that each
-   get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rules in "Links and attachments need approval" and "Outside code
-   needs approval for each commit" in `AGENTS.md`. Start builds, and
-   give each fix its target directory, as "Several agents on one
-   machine" in `AGENTS.md` says: one of its own outside the repository,
-   with several GB free for the release build and clippy's. The default
-   branch's side of every comparison is the shared build from Phase 0,
-   not a build of its own.
+   Independent issues can be fixed in parallel, by subagents that each get
+   one worktree, the issue, the paths in `$W` that belong to it, and the
+   rules in "Links and attachments need approval" and "Outside code needs
+   approval once per session" in `AGENTS.md`. Start builds, and give each
+   fix its target directory, as "Several agents on one machine" in
+   `AGENTS.md` says: one outside the repository, with several GB free for
+   the program's builds and clippy's. Each agent that builds holds one
+   target slot for all the fixes it builds, never one that another agent
+   builds in at the same time, and releases it when it hands back or won't
+   build for an hour ("Target slots" in `docs/cargo-targets.md`, which
+   also says how a slot is passed to a subagent, such as the reviewer in
+   step 6).
+   The default branch's side of every comparison is the shared build from
+   Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -428,13 +496,13 @@ paragraphs after this list say. For each one:
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
    rules, and the rules in "Links and attachments need approval" and
-   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   "Outside code needs approval once per session" in `AGENTS.md`, not
    your explanation of the change or why you think it is right. It
    runs, in the worktree, the code review skill (`/code-review`) with
-   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
-   treats the description's claims as unverified and checks each
-   against the code. For outside code it works from a checkout of main
-   instead, and reads and edits the worktree's files by their paths.
+   the prompt in "The review" in `docs/pull-requests.md`, which treats
+   the description's claims as unverified and checks each against the
+   code. For outside code it works from a checkout of main instead, and
+   reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
@@ -448,12 +516,20 @@ paragraphs after this list say. For each one:
    Validation in step 7 runs on this pushed head, never on the code from
    before the review: if validation leads to more changes, push them,
    and run the review again on what changed.
+
+   A fix that changes what the emulated BIOS, DOS, Windows or hardware
+   does for a program also gets the evidence pass in `docs/real-behaviour.md`
+   after the review's fixes are pushed, from another fresh subagent
+   given the same things as the reviewer. Settle its findings as that
+   section says, and push, before step 7.
 7. **Validate against the game.** Build the worktree's release binary
-   from the pushed head, then run the game as in Phase 0 with that
-   binary, and with the shared build of the commit the branch starts
-   from for the default branch's side (if the branch starts from a newer
-   commit than the shared builds, build that commit once into a folder of
-   its own, as in Phase 0):
+   from the pushed head. A quick build will do only with
+   `--deterministic`, or at fixed `--cycles` where it keeps up ("Choosing
+   a build profile" in `docs/llm-debugging.md`). Then run the game as in
+   Phase 0 with that binary, and with the shared build of the commit the
+   branch starts from for the default branch's side (if the branch starts
+   from a newer commit than the shared builds, build that commit once
+   into a folder of its own, as in Phase 0):
    - Load the finding's save state and repeat the steps. A state may not
      load into a build whose machine changed; then replay from the
      prompt with the steps in the issue.
@@ -469,9 +545,9 @@ paragraphs after this list say. For each one:
      for timing. Otherwise follow "Timing runs" there for the timings
      the change needs. Give the verdict and pairs for any timing.
      `AGENTS.md`'s "Checks in proportion to the change" says which
-     comparisons each change needs. Its "Comparing what two builds
-     draw" also covers paths that can't run deterministically, such
-     as the Voodoo cards' OpenGL drawing.
+     comparisons each change needs. For what the 3D cards draw with
+     OpenGL, "OpenGL in a deterministic run" in
+     `docs/comparing-builds.md` says what to set and compare.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
@@ -541,17 +617,17 @@ whoever runs the session.
 A finding no game or program shows isn't fixed in this session and
 isn't queued: a gap in the log that nothing a player sees, hears or
 does depends on, a case the specification or Windows has that no
-program reaches, an edge a review found by reading the code. Step 2 of
-`AGENTS.md`'s pull request lifecycle says which programs count. The
-finding's issue (from Phase 2, or from the review in step 6) says what
-the real system does and carries the `low-priority` label; list it in
-the report apart from the follow-ups. With `--no-issues`, the report
-alone lists it. It is picked up when a game shows it: that game is
-added to the issue, and the label is raised to the priority the game's
-problem calls for. Two more kinds stay out of the follow-ups, each with
-its reason in the report: the game's own behaviour, which the real PC
-shows too, and a fix that needs a decision with no clearly better
-option, which the report puts to the user.
+program reaches, an edge a review found by reading the code. "Issues
+that wait for a program" in `docs/pull-requests.md` says which programs
+count. The finding's issue (from Phase 2, or from the review in step 6)
+says what the real system does and carries the `low-priority` label;
+list it in the report apart from the follow-ups. With `--no-issues`,
+the report alone lists it. It is picked up when a game shows it: that
+game is added to the issue, and the label is raised to the priority the
+game's problem calls for. Two more kinds stay out of the follow-ups,
+each with its reason in the report: the game's own behaviour, which the
+real PC shows too, and a fix that needs a decision with no clearly
+better option, which the report puts to the user.
 
 Remove each worktree (`git worktree remove`) once its pull request is
 ready for review and nothing in it is still needed.
@@ -623,6 +699,7 @@ Finish with a short report to the user:
   (or, with `--no-issues`, the rows themselves and where the fixture
   is), or why it went into none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
-  `emulated_speed`, `fps` and `cpu_use`;
+  `speed`, `fps` and `cpu_use`;
+- for a 3D game that both cards can run, the card chosen and why;
 - where `$W` is, with the save states and screenshots, since they aren't
   in the issues.

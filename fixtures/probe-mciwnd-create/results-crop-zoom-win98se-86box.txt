@@ -1,0 +1,6 @@
+w16_crop_put: ret=0
+w16_crop_zoom200: cli=320,4 dst=0,0,320,4 src=0,0,80,2
+w16_crop_zoom100: cli=160,2 dst=0,0,160,2 src=0,0,80,2
+w32_crop_put: ret=0
+w32_crop_zoom200: cli=320,4 dst=0,0,320,4 src=0,0,80,2
+w32_crop_zoom100: cli=160,2 dst=0,0,160,2 src=0,0,80,2

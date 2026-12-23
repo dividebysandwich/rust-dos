@@ -1228,6 +1228,27 @@ fn item_at(state: &State, h: u32, x: i32, y: i32) -> Option<u32> {
 
 // Windows' menus.
 
+/// Whether WM_NCCALCSIZE gives `hwnd` room for a menu bar: a window
+/// that isn't a child, whose menu has an item. A menu with none takes no
+/// room, as on Windows 98 SE, where SetMenu of an empty menu leaves the
+/// client area as it was, AppendMenu and DrawMenuBar then make it
+/// SM_CYMENU shorter, and DeleteMenu of the item and DrawMenuBar give the
+/// room back (fixtures/probe-empty-menu-bar). Demise's Visual Basic 6
+/// main window has such a menu.
+pub fn shows_bar(state: &State, hwnd: u32) -> bool {
+    get(state, bar_menu(state, hwnd)).is_some_and(|m| !m.items.is_empty())
+}
+
+/// Whether `hwnd` has a menu bar now, to paint and to hit: a menu, and
+/// the room for its bar that the frame was last computed with. Between
+/// AppendMenu or DeleteMenu and the next DrawMenuBar the frame stays as
+/// it was on Windows 98 SE: the item appended to an empty menu has no
+/// bar yet, and the bar of a menu whose last item is deleted is still
+/// there, HTMENU in WM_NCHITTEST (fixtures/probe-empty-menu-bar).
+pub fn has_bar(state: &State, hwnd: u32) -> bool {
+    bar_menu(state, hwnd) != 0 && super::window::has_bar_room(state, hwnd)
+}
+
 /// The menu bar of `hwnd`, if it has one.
 fn bar_menu(state: &State, hwnd: u32) -> u32 {
     state
@@ -1247,7 +1268,7 @@ fn frame(w: &Window) -> Rect {
 /// Where the menu bar of `hwnd` is, in its window's coordinates.
 fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
-    if super::window::is_child_style(w.style) || w.style & WS_MINIMIZE != 0 || w.id == 0 {
+    if w.style & WS_MINIMIZE != 0 || !has_bar(state, hwnd) {
         return None;
     }
     let o = frame(w);
@@ -2015,6 +2036,16 @@ const K_TRACK: u32 = 1;
 /// owner-drawn items (`paint_owner_drawn_bar`).
 const K_BAR: u32 = 2;
 
+/// The calling thread's menu loop, from initialization until tracking ends.
+pub(crate) fn tracking_on_current_thread(cpu: &Cpu) -> bool {
+    task::any_running_on_current_thread(cpu, TASK_MENU, |vars| {
+        vars.first() == Some(&K_TRACK)
+            && vars
+                .get(1 + Track::MODE_WORD)
+                .is_some_and(|mode| mode & M_END == 0)
+    })
+}
+
 /// The steps of tracking: going on with what is to do, and going on after
 /// CreateWindowExA, showing a popup, GetMessageA and WM_MENUCHAR.
 const S_RUN: u16 = 1;
@@ -2123,6 +2154,8 @@ struct Track {
 }
 
 impl Track {
+    const MODE_WORD: usize = 2;
+
     fn encode(&self) -> Vec<u32> {
         let mut v = vec![
             self.owner,
@@ -2176,7 +2209,7 @@ impl Track {
         Track {
             owner: at(0),
             flags: at(1),
-            mode: at(2),
+            mode: at(Self::MODE_WORD),
             result: at(3),
             x: at(4) as i32,
             y: at(5) as i32,
@@ -2276,7 +2309,8 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let found = if sys {
             None
         } else {
-            find_by_key(user(cpu), top, ch)
+            let page = crate::win32::nls::ansi(cpu);
+            find_by_key(user(cpu), page, top, ch)
         };
         match found {
             Some(i) => {
@@ -2762,29 +2796,15 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     None
 }
 
-/// The item of `h` whose mnemonic (the character after a single '&') is
-/// `ch`, in either case.
-fn find_by_key(state: &State, h: u32, ch: u32) -> Option<u32> {
-    let up = (ch as u8).to_ascii_uppercase();
+/// The item of `h` whose mnemonic matches `ch`, in either case.
+fn find_by_key(state: &State, page: crate::win32::nls::CodePage, h: u32, ch: u32) -> Option<u32> {
     let m = get(state, h)?;
     m.items
         .iter()
         .position(|it| {
-            let Some(t) = &it.text else {
-                return false;
-            };
-            let mut j = 0;
-            while j + 1 < t.len() {
-                if t[j] == b'&' {
-                    if t[j + 1] == b'&' {
-                        j += 2;
-                        continue;
-                    }
-                    return t[j + 1].to_ascii_uppercase() == up;
-                }
-                j += 1;
-            }
-            false
+            it.text
+                .as_deref()
+                .is_some_and(|t| text::matches_mnemonic(page, t, ch))
         })
         .map(|i| i as u32)
 }
@@ -2803,7 +2823,8 @@ fn character(cpu: &mut Cpu, tr: &mut Track, ch: u32) {
     if ch < 32 {
         return;
     }
-    match find_by_key(user(cpu), tr.levels[cur].menu, ch) {
+    let page = crate::win32::nls::ansi(cpu);
+    match find_by_key(user(cpu), page, tr.levels[cur].menu, ch) {
         Some(i) => {
             select(cpu, tr, cur, i, true, false);
             let r = exec_focused(cpu, tr, cur);
@@ -3501,6 +3522,9 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let r = Rect::new(20, 20, 440, 220);
+        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        user(&mut cpu).window_mut(hwnd).unwrap().client = client;
         layout_bar_now(&mut cpu, hwnd);
         let state = user(&mut cpu);
         let (x, y) = state.window_origin(hwnd);

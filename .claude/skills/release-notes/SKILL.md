@@ -9,7 +9,8 @@ argument-hint: <version> [previous tag]
 The notes cover every pull request merged into main since the last
 release's tag. They go up as a draft GitHub release, and a maintainer
 publishes it. `template.md` beside this file has the sections in order,
-with an example of each.
+with an example of each. The download guide (`docs/download-guide.md`)
+comes last, right above the release's files.
 
 ## Steps
 
@@ -44,8 +45,8 @@ with an example of each.
 3. Read every description. Pull out what changed, what a player sees,
    and the measured gain: the "Release notes" section where it has a
    draft of the notes (it can be empty or say "N/A"), else the
-   description's opening, which says what a user notices (step 1 of the
-   pull request lifecycle in `AGENTS.md`), the game check, the timing
+   description's opening, which says what a user notices ("A pull
+   request's lifecycle" in `AGENTS.md`), the game check, the timing
    and the counts. Never invent a number or an effect the description
    doesn't give.
 4. Sort the pull requests into the template's sections. A game's fixes
@@ -101,6 +102,17 @@ with an example of each.
    pull request. Leave the section out when nothing breaks.
 8. Write the notes from the template, and check that every pull request
    number is either in them or in the report's list of those left out.
+   Put main's download guide at their end, after the "Full Changelog"
+   line, whole and as it is, with a blank line before it:
+
+   ```sh
+   git show origin/main:docs/download-guide.md > guide.md
+   { cat notes.md; echo; cat guide.md; } > <file>
+   ```
+
+   Check it against the merged pull requests that change the packages or
+   what they need installed. Where it is wrong, say so in the report: the
+   fix goes into `docs/download-guide.md`, through a pull request.
 9. Make the draft release. `<version>` has no leading `v`. First look
    for a draft of it (`gh release list --repo dividebysandwich/rust-dos`
    shows drafts as `Draft`): a release has one draft. With none:
@@ -119,7 +131,8 @@ with an example of each.
    ```
 
    Never publish it, never pass `--latest`, and attach nothing: the
-   release builds attach the packages when a maintainer publishes it.
+   release builds attach the packages when a maintainer publishes it,
+   and put the guide at the end of notes that lack its heading.
    Creating a draft makes no tag. Publishing tags main as it is then,
    so the report names the last merge the notes cover, and pull
    requests merged after it need the skill run again on the draft.

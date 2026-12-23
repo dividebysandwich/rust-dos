@@ -291,6 +291,13 @@ impl CpuModel {
     pub fn is_p6(self) -> bool {
         self >= CpuModel::PentiumPro
     }
+
+    /// Whether it has CR4.PCE and RDPMC: a Pentium MMX or a P6 (Intel SDM
+    /// Vol. 2B `RDPMC`, Vol. 3A §2.5). Original Pentium and AMD K6-2 leave
+    /// CR4 bit 8 reserved (AMD-K6-2 Processor Data Sheet, pub. 21850).
+    pub fn has_rdpmc(self) -> bool {
+        self.is_p6() || self == CpuModel::PentiumMmx
+    }
 }
 
 /// Which core runs the instructions (the `core` setting).
@@ -419,6 +426,8 @@ pub const CR0_PG: u32 = 0x8000_0000;
 /// CR4 bits (Pentium): RDTSC only at level 0 (TSD), and 4 MB pages (PSE).
 pub const CR4_TSD: u32 = 0x0000_0004;
 pub const CR4_PSE: u32 = 0x0000_0010;
+/// CR4 bit (Pentium MMX, P6): RDPMC allowed at any privilege level (PCE).
+pub const CR4_PCE: u32 = 0x0000_0100;
 /// CR4 bits (Pentium III): the system saves the SSE state with FXSAVE, so
 /// SSE instructions run (OSFXSR), and handles #XM, so unmasked SSE
 /// exceptions raise it rather than #UD (OSXMMEXCPT).
@@ -651,6 +660,12 @@ pub struct Cpu {
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
     /// next instruction has run.
     pub irq_shadow: bool,
+    /// Hardware interrupts delivered so far, with the mouse handler calls
+    /// and typed keystrokes that stand in for one: the debugger tells by
+    /// it whether one ended a HLT during a call.
+    pub interrupts_taken: u64,
+    /// The mouse as it was when the CPU halted (`exec::mouse_moved`).
+    pub halt_mouse: (i32, i32, u8, i16, i16),
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -926,6 +941,8 @@ impl Cpu {
             programs_loaded: 0,
             programs: ProgramEvents::default(),
             irq_shadow: false,
+            interrupts_taken: 0,
+            halt_mouse: (0, 0, 0, 0, 0),
             // 64K direct-mapped slots (~3.5 MB): comfortably large for any
             // DOS program's hot working set.
             decode_cache: InstrCache::new(16),
@@ -1180,6 +1197,8 @@ impl Cpu {
         // sockets.
         crate::dpmi::process_ended(self, psp);
         crate::win32::process_ended(self, psp);
+        crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
+        crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);
         }
@@ -1840,6 +1859,9 @@ impl Cpu {
     /// (7 on a monochrome adapter), 80 columns by 25 rows, page 0.
     fn prompt_text_mode(&self) -> bool {
         let bus = &self.bus;
+        if bus.voodoo_output() || bus.toadforce_shows() {
+            return false;
+        }
         let mode = if bus.vga.setup().mono() { 0x07 } else { 0x03 };
         let rows_ok = !bus.vga.adapter.ega_bios() || bus.read_8(0x0484) == 24;
         (bus.read_8(0x0449) & 0x7F) == mode
@@ -1851,6 +1873,8 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        self.bus.glide.forget_programs();
+        self.bus.file_trouble.forget_programs();
         // The shell's program has ended: COMMAND.COM reloads its
         // transient part if the program wrote over it.
         crate::shell::transient_ended(self);
@@ -2064,9 +2088,9 @@ impl Cpu {
         // The loops of a program that ends here get their summaries.
         crate::win32::trace::flush(self);
         self.bus.win32.reset();
-        // Under win32=auto the built-in Windows' files go with its last
-        // program, also when the frontend closed it or it aborted, which
-        // don't pass through win32::process_ended.
+        // Under builtin_windows=auto the built-in Windows' files go with
+        // its last program, also when the frontend closed it or it aborted,
+        // which don't pass through win32::process_ended.
         crate::win32::dll_files::sync(&mut self.bus);
         // The addresses of its values mean nothing to the next program.
         self.bus.freezes.clear();
@@ -2200,6 +2224,8 @@ impl Cpu {
         };
         self.bus.log_string(&format!("[BATCH] Starting {} ({} bytes)", filename, bytes.len()));
         self.batch.start_file(name, &bytes, args, call);
+        let path = self.bus.disk.qualify_path(filename);
+        self.batch.started_from(path.unwrap_or_default());
         true
     }
 
@@ -2207,6 +2233,8 @@ impl Cpu {
     /// programs with all of memory, or for EXEC, into the block allocated
     /// for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
+        // From the shell or the host: the file may be new (`look_again`).
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2223,6 +2251,7 @@ impl Cpu {
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2351,7 +2380,7 @@ impl Cpu {
         // brings its own host. In a DOS machine of the built-in Windows the
         // host is Windows', which no DOS extender gets past.
         let own = loaded
-            && !crate::win32::dosvm::running(&self.bus.win32)
+            && !crate::win32::dosvm::dos_turn(&self.bus.win32)
             && crate::dpmi::passes_over(bytes);
         if loaded && (own || !matches!(placement, Placement::Child(_))) {
             if own && self.bus.dpmi.enabled {
@@ -2365,6 +2394,7 @@ impl Cpu {
     /// The program file `bytes`, read from `filename`, as a game fix
     /// patches it before it loads, or None when no fix applies.
     fn patch_at_load(&mut self, filename: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+        self.bus.log_listed_misses(crate::game_fixes::Start::Dos, filename, bytes);
         if !self.bus.game_fixes {
             return None;
         }
@@ -2379,6 +2409,7 @@ impl Cpu {
             "[game fix] {}: {} ({}): {} patched as it loads",
             fix.name, fix.game, fix.reason, filename
         ));
+        self.bus.game_fix_applied(fix.name);
         Some(patched)
     }
 
@@ -2889,6 +2920,24 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    #[test]
+    fn load_shell_exits_banshee_extended_mode() {
+        use crate::voodoo::banshee::{VGA_INIT0, VID_PROC_CFG};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.configure_voodoo(Some(Board::Voodoo3));
+        cpu.load_shell();
+        assert!(cpu.prompt_text_mode());
+        cpu.bus.voodoo_write_32(VGA_INIT0, 0x0000_1140);
+        cpu.bus.voodoo_write_32(VID_PROC_CFG, 0x0904_0081);
+        assert!(cpu.bus.banshee().unwrap().extended());
+        assert!(!cpu.prompt_text_mode());
+
+        cpu.load_shell();
+
+        assert!(!cpu.bus.banshee().unwrap().extended());
+        assert!(cpu.prompt_text_mode());
     }
 
     /// An MZ file of `len` bytes whose header counts `pages` pages, 24

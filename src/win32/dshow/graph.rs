@@ -25,12 +25,14 @@
 //! list filters themselves return E_NOTIMPL, and so do IDispatch's, but
 //! for GetTypeInfoCount, which counts no type information.
 //! Positions are in milliseconds within, in 100-nanosecond units
-//! (TIME_FORMAT_MEDIA_TIME) through IMediaSeeking and in seconds
-//! through IMediaPosition. The play's rate is always 1.
+//! (TIME_FORMAT_MEDIA_TIME) or video frames (TIME_FORMAT_FRAME) through
+//! IMediaSeeking, and in seconds through IMediaPosition. The play's rate
+//! is always 1.
 //!
 //! A multimedia stream's graph (stream.rs) plays through the stream
 //! instead: IBasicAudio is the stream's default audio renderer,
-//! IMediaControl runs and stops the stream, and the stream's end queues
+//! IMediaControl runs and stops the stream, IMediaSeeking and
+//! IMediaPosition query and seek the stream, and the stream's end queues
 //! EC_COMPLETE, unless a file was rendered into the graph or the program
 //! added filters to it. A graph without an audio renderer has no volume:
 //! IBasicAudio returns E_NOTIMPL.
@@ -38,8 +40,9 @@
 use super::filter;
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
-    S_FALSE, S_OK, TIME_FORMAT_MEDIA_TIME, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND,
-    VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32, put64,
+    S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
+    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED,
+    VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, VFW_S_STATE_INTERMEDIATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -60,6 +63,8 @@ use filter::{STATE_PAUSED, STATE_RUNNING, STATE_STOPPED};
 pub const EC_COMPLETE: u32 = 0x01;
 const EC_USERABORT: u32 = 0x02;
 const EC_ERRORABORT: u32 = 0x03;
+/// Full-screen mode ended without the program asking for it.
+const EC_FULLSCREEN_LOST: u32 = 0x12;
 
 /// IMediaEventEx's flag that stops the notifications.
 const AM_MEDIAEVENT_NONOTIFY: u32 = 0x01;
@@ -92,11 +97,16 @@ const WS_POPUP: u32 = 0x8000_0000;
 const WS_MINIMIZE: u32 = 0x2000_0000;
 const WS_MAXIMIZE: u32 = 0x0100_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
+const WS_CLIPSIBLINGS: u32 = 0x0400_0000;
+
+/// The last of the frame's mouse messages.
+const WM_NCMBUTTONDBLCLK: u32 = 0x00A9;
 
 /// SetWindowPos' place on top, and its flags.
 const HWND_TOP: u32 = 0;
 const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
+const SWP_SHOWWINDOW: u32 = 0x0040;
 
 /// ShowWindow's commands.
 const SW_HIDE: u32 = 0;
@@ -104,6 +114,23 @@ const SW_SHOWNORMAL: u32 = 1;
 const SW_SHOWMINIMIZED: u32 = 2;
 const SW_SHOWMAXIMIZED: u32 = 3;
 const SW_SHOW: u32 = 5;
+
+/// The W32 save-state version from which a filter graph keeps whether
+/// IMediaSeeking is in TIME_FORMAT_FRAME (`Graph::frame_format`).
+pub const FRAME_FORMAT_SAVED: u16 = 196;
+
+/// The W32 save-state version from which a filter graph keeps when its
+/// renderers are ready (`Graph::ready_at`).
+pub const READY_SAVED: u16 = 222;
+
+/// How long after a stopped graph pauses or runs its renderers have the
+/// first of what they show or play, in emulated microseconds. On Windows
+/// 98 SE it took between 1 and 10 ms (fixtures/probe-dshow-run).
+const GETS_READY: u64 = 5_000;
+
+/// How long GetState calls a run, or a stop when ready, intermediate: more
+/// than 40 ms and less than 500 there.
+const SETTLES: u64 = 50_000;
 
 /// A filter graph's state, in its `Kind::Graph`.
 #[derive(Clone, Debug, Default)]
@@ -169,6 +196,18 @@ pub struct Graph {
     /// The video renderer the device shows the film through, as the
     /// program sees it (renderer.rs).
     pub shown: Since<{ super::renderer::SAVED }, super::renderer::Shown>,
+    /// Whether IMediaSeeking uses TIME_FORMAT_FRAME rather than
+    /// TIME_FORMAT_MEDIA_TIME.
+    pub frame_format: Since<FRAME_FORMAT_SAVED, bool>,
+    /// When the renderers are ready, in emulated microseconds, after a
+    /// method that moved the graph from its stop (`moved`), or after a
+    /// filter of the program's answered that it isn't ready (filter.rs
+    /// `then`).
+    pub ready_at: Since<READY_SAVED, u64>,
+    /// When GetState no longer calls a run intermediate, which is later.
+    pub settles_at: Since<READY_SAVED, u64>,
+    /// Whether the graph has paused or run.
+    pub started: Since<READY_SAVED, bool>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -210,13 +249,43 @@ pub fn new(cpu: &mut Cpu) -> u32 {
 /// The graph `id` goes: its device closes, its event too, and its link
 /// and clock are let go.
 pub fn close(cpu: &mut Cpu, id: u32) {
-    if let Some(i) = mci::graph_device(cpu, id) {
-        mci::close_device(cpu, i);
-    }
+    close_player(cpu, id);
     filter::forget(cpu, id);
     super::renderer::forget(cpu, id);
     let event = graph(cpu, id).map_or((0, 0), |g| std::mem::take(&mut g.event));
     super::free_event(cpu, event);
+}
+
+/// The device the graph `id` plays through closes, if it has one, and
+/// full-screen mode ends with the renderer's window.
+pub(super) fn close_player(cpu: &mut Cpu, id: u32) {
+    if let Some(i) = mci::graph_device(cpu, id) {
+        mci::close_device(cpu, i);
+    }
+    drop_mode(cpu, id);
+}
+
+/// Full-screen mode ends as the renderer's window goes, which hid the
+/// mouse pointer. For a video window without an owner it shows again
+/// (`show_pointer`). One with an owner shares its thread's cursor, which
+/// stays hidden until a window with a class cursor under it sets one
+/// (Windows 98 SE, cases O, P, Q and T of
+/// fixtures/probe-dshow-full-screen).
+fn drop_mode(cpu: &mut Cpu, id: u32) {
+    let mode = graph(cpu, id).and_then(|g| g.full_screen.take());
+    if mode.is_some_and(|s| s.on && s.owner == 0) {
+        show_pointer(cpu);
+    }
+}
+
+/// Full-screen mode, which hid the mouse pointer, ended: the pointer
+/// shows again. On Windows 98 SE it is the arrow in some cases (D, E, AE
+/// of fixtures/probe-dshow-full-screen) and another cursor in others (F,
+/// G, M). Here it is the arrow, until a window under it sets another
+/// cursor.
+pub(super) fn show_pointer(cpu: &mut Cpu) {
+    let arrow = user32::resource::system_cursor(cpu, user32::resource::IDC_ARROW);
+    user32::cursor::set(cpu, arrow);
 }
 
 /// IUnknown::Release of the graph `id`'s last reference: the video
@@ -234,6 +303,7 @@ pub fn close(cpu: &mut Cpu, id: u32) {
 /// window gone.
 pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let window = mci::graph_device(cpu, id).map_or(0, |i| own(cpu, i));
+    drop_mode(cpu, id);
     if window != 0
         && user32::user(cpu).is_window(window)
         && call(cpu, "DestroyWindow", &[window], &[]).is_err()
@@ -284,6 +354,17 @@ fn renderer(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
         return Err(E_NOINTERFACE);
     }
     Ok((id, i, m))
+}
+
+/// `renderer` for the methods of IVideoWindow that quartz refuses while
+/// full-screen mode is on: all but those of that mode (Windows 98 SE,
+/// case H of fixtures/probe-dshow-full-screen). IBasicVideo's work on.
+fn windowed(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
+    let found = renderer(cpu, this)?;
+    if full_screen(cpu, found.0).is_some() {
+        return Err(VFW_E_IN_FULLSCREEN_MODE);
+    }
+    Ok(found)
 }
 
 /// The video renderer's window: the device's own.
@@ -375,9 +456,8 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
 /// graph's for it, without a window when its pictures go to a filter of
 /// the program's, else with its window hidden.
 pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u32> {
-    if let Some(i) = mci::graph_device(cpu, id) {
-        mci::close_device(cpu, i);
-    }
+    // The new renderer's window starts outside full-screen mode.
+    close_player(cpu, id);
     let mut p = Parms {
         open_type: "MPEGVideo".to_string(),
         element: path.clone(),
@@ -402,8 +482,9 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     if let Some(g) = graph(cpu, id) {
         g.file = path;
         g.complete_taken = false;
-        // The new renderer's window starts outside full-screen mode.
-        g.full_screen = None;
+        // frame_format resets so a subsequent audio-only file does not
+        // inherit TIME_FORMAT_FRAME.
+        *g.frame_format = false;
     }
     super::renderer::shown_again(cpu, id);
     Ok(S_OK)
@@ -417,6 +498,86 @@ pub fn get_type_info_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // IMediaControl.
 
+/// The device the graph `id` plays through, for Run and Pause, or None for
+/// one that only has the program's filters. A graph without any filter
+/// answers E_NOINTERFACE and stays stopped (Windows 98 SE,
+/// fixtures/probe-dshow-run).
+fn graph_player(cpu: &mut Cpu, id: u32) -> Result<Option<usize>, u32> {
+    let player = mci::graph_device(cpu, id);
+    if player.is_none() && !filter::has_filters(cpu, id) {
+        return Err(E_NOINTERFACE);
+    }
+    Ok(player)
+}
+
+/// The graph `id` moves to `state`, paused or running: what the method
+/// answers. From a stop it is S_FALSE, as the renderers wait for what they
+/// show and play first, and so is another move before they have it, which
+/// doesn't make them start again. Once they do, a paused graph runs and a
+/// running one pauses with S_OK, and GetState then has nothing to wait for
+/// (Windows 98 SE, fixtures/probe-dshow-run). Flying Heroes plays its films
+/// only when Run answers S_FALSE.
+///
+/// A film without sound that starts again answers S_FALSE too, but is
+/// ready at once there. With sound that varied, and here it gets ready as
+/// at the first start.
+///
+/// A graph that renders through the program's filters alone waits only for
+/// those that answered S_FALSE as they paused or ran: S_OK means that all
+/// filters completed the move (the DirectShow reference's
+/// IMediaControl::Pause and Run, "Return value").
+fn moved(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
+    let (stopped, started) = graph(cpu, id).map_or((false, false), |g| {
+        let started = std::mem::replace(&mut *g.started, true);
+        (g.state == STATE_STOPPED, started)
+    });
+    let own = stopped && own_renderer(cpu, id);
+    if own {
+        gets_ready(cpu, id);
+    }
+    set_state(cpu, id, state);
+    if ready_later(cpu, id).is_none() {
+        settled(cpu, id);
+        return S_OK;
+    }
+    if own && started && !sound_renders(cpu, id) {
+        settled(cpu, id);
+    }
+    S_FALSE
+}
+
+/// Whether the graph `id` has a renderer that isn't the program's: the
+/// video renderer, unless the pictures go to the program's filter, or the
+/// sound's.
+fn own_renderer(cpu: &mut Cpu, id: u32) -> bool {
+    mci::graph_device(cpu, id).is_some() && (!filter::linked(cpu, id) || sound_renders(cpu, id))
+}
+
+/// The renderers of the graph `id` start to get ready.
+pub(super) fn gets_ready(cpu: &mut Cpu, id: u32) {
+    let now = cpu.bus.clock.now_micros();
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = now + GETS_READY;
+        *g.settles_at = now + SETTLES;
+    }
+}
+
+/// The move of the graph `id` to its state is over.
+fn settled(cpu: &mut Cpu, id: u32) {
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = 0;
+        *g.settles_at = 0;
+    }
+}
+
+/// When the renderers of the graph `id` are ready, in the clock's
+/// microseconds, or None if they are.
+fn ready_later(cpu: &mut Cpu, id: u32) -> Option<u64> {
+    let now = cpu.bus.clock.now_micros();
+    let at = *graph(cpu, id)?.ready_at;
+    (at > now).then_some(at)
+}
+
 /// IMediaControl::Run(this): the play goes on from where it is, to the
 /// stop position. One there already completes at once.
 pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -427,16 +588,16 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_RUNNING)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        let Some(i) = mci::graph_device(cpu, id) else {
-            set_state(cpu, id, STATE_RUNNING);
-            return Ok(S_OK);
-        };
+        let player = graph_player(cpu, id)?;
         if graph(cpu, id).is_some_and(|g| g.state == STATE_RUNNING) {
-            return Ok(S_OK);
+            return Ok(moved(cpu, id, STATE_RUNNING));
         }
+        let Some(i) = player else {
+            return Ok(moved(cpu, id, STATE_RUNNING));
+        };
         let (pos, to) = positions(cpu, i);
         if pos >= to {
-            set_state(cpu, id, STATE_RUNNING);
+            let answer = moved(cpu, id, STATE_RUNNING);
             // The program's renderer tells its own end, after the
             // stream's; the sound's, already at its end, counts now, as
             // this Run counts the renderers again.
@@ -445,11 +606,10 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             } else if sound_renders(cpu, id) {
                 complete(cpu, id, S_OK, 0);
             }
-            return Ok(S_OK);
+            return Ok(answer);
         }
         command(cpu, i, MCI_PLAY, MCI_FROM | MCI_TO, pos, to)?;
-        set_state(cpu, id, STATE_RUNNING);
-        Ok(S_OK)
+        Ok(moved(cpu, id, STATE_RUNNING))
     });
     filters_done(cpu, this, done)
 }
@@ -534,17 +694,17 @@ pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_PAUSED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        if let Some(i) = mci::graph_device(cpu, id) {
-            if mci::device(cpu, i).video.started.is_some() {
-                command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
-            } else {
-                show(cpu, id, i)?;
-                let (pos, _) = positions(cpu, i);
-                command(cpu, i, MCI_SEEK, MCI_TO, 0, pos)?;
-            }
+        let Some(i) = graph_player(cpu, id)? else {
+            return Ok(moved(cpu, id, STATE_PAUSED));
+        };
+        if mci::device(cpu, i).video.started.is_some() {
+            command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
+        } else {
+            show(cpu, id, i)?;
+            let (pos, _) = positions(cpu, i);
+            command(cpu, i, MCI_SEEK, MCI_TO, 0, pos)?;
         }
-        set_state(cpu, id, STATE_PAUSED);
-        Ok(S_OK)
+        Ok(moved(cpu, id, STATE_PAUSED))
     });
     filters_done(cpu, this, done)
 }
@@ -579,9 +739,24 @@ pub fn stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_done(cpu, this, done)
 }
 
-/// IMediaControl::StopWhenReady(this): paused, then stopped.
+/// IMediaControl::StopWhenReady(this): paused, then stopped. It answers
+/// S_FALSE while the pause isn't over, as Pause does (`moved`): for a
+/// stopped graph, and for one that still gets ready.
 pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stop(cpu, args)
+    let id = hr!(graph_of(cpu, args[0]));
+    let stream = stream_of(cpu, id).is_some();
+    let was = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    if !stream && let Err(hr) = graph_player(cpu, id) {
+        return Some(hr);
+    }
+    let starts = was == STATE_STOPPED && own_renderer(cpu, id);
+    let waits = starts || ready_later(cpu, id).is_some();
+    let hr = stop(cpu, args)?;
+    if hr != S_OK || !waits {
+        return Some(hr);
+    }
+    gets_ready(cpu, id);
+    Some(S_FALSE)
 }
 
 fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
@@ -590,14 +765,53 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
         if state != STATE_RUNNING {
             g.complete_taken = false;
         }
+        if state == STATE_STOPPED {
+            settled(cpu, id);
+        }
     }
 }
 
-/// IMediaControl::GetState(this, timeout, out).
+/// IMediaControl::GetState(this, timeout, out): the state the graph is in
+/// or moves to, with VFW_S_STATE_INTERMEDIATE until it is there. A pause is
+/// over once the renderers are ready. A run and a stop when ready are
+/// called intermediate for longer, and with a timeout too (Windows 98 SE,
+/// fixtures/probe-dshow-run). With one, the thread waits for the renderers.
+/// A timeout of 1 ms was enough for that there, so the wait, which is
+/// `GETS_READY` at the most, lasts until they are ready.
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let id = hr!(graph_of(cpu, args[0]));
-    let state = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
-    Some(put32(cpu, args[2], state).map_or_else(|e| e, |_| S_OK))
+    let &[this, timeout, out] = args else {
+        return Some(E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    let now = cpu.bus.clock.now_micros();
+    let (state, settles) = graph(cpu, id).map_or((STATE_STOPPED, 0), |g| (g.state, *g.settles_at));
+    hr!(put32(cpu, out, state));
+    let ready = ready_later(cpu, id);
+    let answer = match state {
+        STATE_PAUSED if ready.is_some() && timeout == 0 => VFW_S_STATE_INTERMEDIATE,
+        STATE_PAUSED => S_OK,
+        _ if settles > now => VFW_S_STATE_INTERMEDIATE,
+        _ => S_OK,
+    };
+    if timeout == 0 || ready.is_none() {
+        return Some(answer);
+    }
+    answer_at(cpu, ready, answer)
+}
+
+/// The running thread waits until `deadline`, or for good without one, and
+/// its method then returns `result`.
+fn answer_at(cpu: &mut Cpu, deadline: Option<u64>, result: u32) -> Option<u32> {
+    cpu.set_eax(result);
+    thread::block(
+        cpu,
+        Wait {
+            deadline,
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+    None
 }
 
 // IMediaEventEx.
@@ -623,6 +837,8 @@ fn queue(cpu: &mut Cpu, id: u32, code: u32, p1: u32, p2: u32) {
 /// unless a wait has taken it already. When the pictures go to the
 /// program's filter, the device is the sound's renderer, one of two.
 pub fn play_ended(cpu: &mut Cpu, id: u32) {
+    // What played to its end was ready.
+    settled(cpu, id);
     if filter::linked(cpu, id) {
         if sound_renders(cpu, id) {
             complete(cpu, id, S_OK, 0);
@@ -745,6 +961,9 @@ fn take_event(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
         if empty {
             super::reset_event(cpu, event);
         }
+        if c == EC_COMPLETE {
+            settled(cpu, id);
+        }
         write3(cpu, [code, p1, p2], [c, a, b]);
         return Some(S_OK);
     }
@@ -786,16 +1005,7 @@ fn wait_for(cpu: &mut Cpu, id: u32, timeout: u32, took: impl FnOnce(&mut Cpu)) -
         }
         _ => (limit, E_ABORT),
     };
-    cpu.set_eax(result);
-    thread::block(
-        cpu,
-        Wait {
-            deadline,
-            timeout_result: result,
-            ..Wait::default()
-        },
-    );
-    None
+    answer_at(cpu, deadline, result)
 }
 
 /// Wait up to `timeout` milliseconds for an event of the graph `id`,
@@ -848,6 +1058,10 @@ fn waited(cpu: &mut Cpu, id: u32, done: Option<u32>) -> Option<u32> {
 pub fn wait_for_completion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(graph_of(cpu, args[0]));
     let done = wait_completion(cpu, id, args);
+    if done == Some(S_OK) {
+        // A run from the end completes before its renderers are ready.
+        settled(cpu, id);
+    }
     waited(cpu, id, done)
 }
 
@@ -883,13 +1097,28 @@ fn wait_completion(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
         }
         return wait_for(cpu, id, timeout, |_| {});
     }
-    if let Some(k) = g.events.iter().position(|e| e.0 == EC_COMPLETE) {
+    // The EC_USERABORT of a WM_CLOSE to the video window ends a wait too.
+    // A call with no time to wait takes one event, and ends if that is
+    // one that ends the play (Windows 98 SE, cases V and AC of
+    // fixtures/probe-dshow-full-screen).
+    let ends = |e: u32| matches!(e, EC_COMPLETE | EC_USERABORT);
+    let end = g.events.iter().position(|e| ends(e.0));
+    if timeout == 0 && end != Some(0) && !g.events.is_empty() {
+        g.events.remove(0);
+        let (empty, event) = (g.events.is_empty(), g.event.1);
+        if empty {
+            super::reset_event(cpu, event);
+        }
+        return Some(E_ABORT);
+    }
+    if let Some(k) = end {
+        let end = g.events[k].0;
         g.events.drain(..=k);
         let (empty, event) = (g.events.is_empty(), g.event.1);
         if empty {
             super::reset_event(cpu, event);
         }
-        cpu.bus.guest_write_32(code, EC_COMPLETE);
+        cpu.bus.guest_write_32(code, end);
         return Some(S_OK);
     }
     wait_for(cpu, id, timeout, |cpu| {
@@ -983,17 +1212,130 @@ fn put_seconds(cpu: &mut Cpu, at: u32, ms: u32) -> Option<u32> {
     Some(put64(cpu, at, s.to_bits()).map_or_else(|e| e, |_| S_OK))
 }
 
+/// What a graph's IMediaSeeking / IMediaPosition operates on: its
+/// rendered MCI device, or the multimedia stream whose graph it is.
+enum Source {
+    Device(usize),
+    Stream(u32),
+}
+
+/// The graph `this` is, its playable source (MCI device or multimedia
+/// stream) and its opened media. E_NOINTERFACE when neither has a file.
+fn source(cpu: &mut Cpu, this: u32) -> Result<(u32, Source, Arc<Media>), u32> {
+    let id = graph_of(cpu, this)?;
+    if let Some(i) = mci::graph_device(cpu, id) {
+        let m = media(cpu, i)?;
+        return Ok((id, Source::Device(i), m));
+    }
+    if let Some(s) = stream_of(cpu, id)
+        && let Some(m) = super::stream::stream_media(cpu, s)
+    {
+        return Ok((id, Source::Stream(s), m));
+    }
+    Err(E_NOINTERFACE)
+}
+
+fn is_frame_format(cpu: &mut Cpu, id: u32) -> bool {
+    graph(cpu, id).is_some_and(|g| *g.frame_format)
+}
+
+fn format_supported(m: &Media, g: Guid) -> bool {
+    g == TIME_FORMAT_MEDIA_TIME || (g == TIME_FORMAT_FRAME && m.frames > 0)
+}
+
+fn frame_to_100ns(m: &Media, f: u64) -> u64 {
+    let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+    let t = (f as u128)
+        .saturating_mul(den)
+        .saturating_mul(10_000_000)
+        .div_ceil(num);
+    t.min(i64::MAX as u128) as u64
+}
+
+fn t100ns_to_frame(m: &Media, t: u64) -> u64 {
+    let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+    let f = (t as u128).saturating_mul(num) / (den * 10_000_000);
+    f.min(i64::MAX as u128) as u64
+}
+
+fn ms_to_frame(m: &Media, ms: u64) -> u64 {
+    if ms >= m.length_ms() as u64 {
+        m.frames as u64
+    } else {
+        m.frame_at(ms) as u64
+    }
+}
+
+fn source_positions_ms(cpu: &mut Cpu, src: &Source, m: &Media) -> (u32, u32) {
+    match *src {
+        Source::Device(i) => positions(cpu, i),
+        Source::Stream(s) => {
+            let len = m.length_ms();
+            let pos = if super::stream::ended(cpu, s) {
+                len
+            } else {
+                (super::stream::current_time(cpu, s) / UNITS_MS as u64).min(len as u64) as u32
+            };
+            (pos, len)
+        }
+    }
+}
+
+fn source_positions_100ns(cpu: &mut Cpu, src: &Source, m: &Media) -> (u64, u64) {
+    match *src {
+        Source::Device(i) => {
+            let (pos, to) = positions(cpu, i);
+            (pos as u64 * UNITS_MS as u64, to as u64 * UNITS_MS as u64)
+        }
+        Source::Stream(s) => {
+            let len = m.length_ms() as u64 * UNITS_MS as u64;
+            let pos = if super::stream::ended(cpu, s) {
+                len
+            } else {
+                super::stream::current_time(cpu, s).min(len)
+            };
+            (pos, len)
+        }
+    }
+}
+
+fn source_positions(cpu: &mut Cpu, id: u32, src: &Source, m: &Media) -> (u64, u64) {
+    if is_frame_format(cpu, id) {
+        match *src {
+            Source::Device(i) => {
+                let (pos, to) = positions(cpu, i);
+                (ms_to_frame(m, pos as u64), ms_to_frame(m, to as u64))
+            }
+            Source::Stream(s) => {
+                let len = m.length_ms() as u64 * UNITS_MS as u64;
+                let pos = if super::stream::ended(cpu, s) {
+                    m.frames as u64
+                } else {
+                    let t = super::stream::current_time(cpu, s);
+                    if t >= len {
+                        m.frames as u64
+                    } else {
+                        t100ns_to_frame(m, t).min(m.frames as u64)
+                    }
+                };
+                (pos, m.frames as u64)
+            }
+        }
+    } else {
+        source_positions_100ns(cpu, src, m)
+    }
+}
+
 /// IMediaPosition::get_Duration(this, out).
 pub fn get_duration_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let ms = hr!(media(cpu, i)).length_ms();
-    put_seconds(cpu, args[1], ms)
+    let (_, _, m) = hr!(source(cpu, args[0]));
+    put_seconds(cpu, args[1], m.length_ms())
 }
 
 /// IMediaPosition::get_CurrentPosition(this, out).
 pub fn get_current_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (pos, _) = positions(cpu, i);
+    let (_, src, m) = hr!(source(cpu, args[0]));
+    let (pos, _) = source_positions_ms(cpu, &src, &m);
     put_seconds(cpu, args[1], pos)
 }
 
@@ -1001,36 +1343,43 @@ pub fn get_current_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn put_current_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, ms) = (args[0], seconds_ms(arg_f64(args[1], args[2])));
     with_calls(cpu, |cpu| {
-        let (id, i) = player(cpu, this)?;
-        seek_to(cpu, id, i, ms)?;
+        let (id, src, _) = source(cpu, this)?;
+        match src {
+            Source::Device(i) => seek_to(cpu, id, i, ms)?,
+            Source::Stream(s) => super::stream::seek_to(cpu, s, ms as u64 * UNITS_MS as u64)?,
+        }
         Ok(S_OK)
     })
 }
 
 /// IMediaPosition::get_StopTime(this, out).
 pub fn get_stop_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (_, to) = positions(cpu, i);
+    let (_, src, m) = hr!(source(cpu, args[0]));
+    let (_, to) = source_positions_ms(cpu, &src, &m);
     put_seconds(cpu, args[1], to)
 }
 
 /// IMediaPosition::put_StopTime(this, seconds).
+/// Note: custom stop positions are currently only tracked on MCI device
+/// graphs; multimedia stream graphs always play to the stream's end.
 pub fn put_stop_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    hr!(set_stop(cpu, i, seconds_ms(arg_f64(args[1], args[2]))));
+    let (_, src, _) = hr!(source(cpu, args[0]));
+    if let Source::Device(i) = src {
+        hr!(set_stop(cpu, i, seconds_ms(arg_f64(args[1], args[2]))));
+    }
     Some(S_OK)
 }
 
 /// IMediaPosition::get_PrerollTime(this, out): none.
 pub fn get_zero_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     put_seconds(cpu, args[1], 0)
 }
 
 /// IMediaPosition::put_Rate and IMediaSeeking::SetRate(this, rate):
 /// only 1.
 pub fn put_rate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(if arg_f64(args[1], args[2]) == 1.0 {
         S_OK
     } else {
@@ -1040,26 +1389,26 @@ pub fn put_rate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaPosition::get_Rate and IMediaSeeking::GetRate(this, out): 1.
 pub fn get_rate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put64(cpu, args[1], 1f64.to_bits()).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaPosition::CanSeekForward and CanSeekBackward(this, out).
 pub fn can_seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put32(cpu, args[1], OATRUE).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetCapabilities(this, out).
 pub fn get_capabilities(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put32(cpu, args[1], SEEKING_CAPS).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::CheckCapabilities(this, caps): those of them the
 /// graph has; S_FALSE for some, E_FAIL for none.
 pub fn check_capabilities(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(E_POINTER);
     }
@@ -1075,20 +1424,20 @@ pub fn check_capabilities(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// IMediaSeeking::IsFormatSupported and IsUsingTimeFormat(this, format):
-/// media time.
+/// IMediaSeeking::IsFormatSupported(this, format): media time, and
+/// frames when the media has video.
 pub fn is_format_supported(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    let (_, _, m) = hr!(source(cpu, args[0]));
     match Guid::read(cpu, args[1]) {
-        Some(g) if g == TIME_FORMAT_MEDIA_TIME => Some(S_OK),
+        Some(g) if format_supported(&m, g) => Some(S_OK),
         Some(_) => Some(S_FALSE),
         None => Some(E_POINTER),
     }
 }
 
-/// IMediaSeeking::GetTimeFormat and QueryPreferredFormat(this, out).
-pub fn get_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+/// IMediaSeeking::QueryPreferredFormat(this, out): media time.
+pub fn query_preferred_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(source(cpu, args[0]));
     Some(if TIME_FORMAT_MEDIA_TIME.write(cpu, args[1]) {
         S_OK
     } else {
@@ -1096,51 +1445,96 @@ pub fn get_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// IMediaSeeking::SetTimeFormat(this, format): media time only.
-pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(player(cpu, args[0]));
-    if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
-        return Some(VFW_E_WRONG_STATE);
-    }
+/// IMediaSeeking::GetTimeFormat(this, out).
+pub fn get_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, _, _) = hr!(source(cpu, args[0]));
+    let fmt = if is_frame_format(cpu, id) {
+        TIME_FORMAT_FRAME
+    } else {
+        TIME_FORMAT_MEDIA_TIME
+    };
+    Some(if fmt.write(cpu, args[1]) {
+        S_OK
+    } else {
+        E_POINTER
+    })
+}
+
+/// IMediaSeeking::IsUsingTimeFormat(this, format).
+pub fn is_using_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, _, _) = hr!(source(cpu, args[0]));
+    let cur = if is_frame_format(cpu, id) {
+        TIME_FORMAT_FRAME
+    } else {
+        TIME_FORMAT_MEDIA_TIME
+    };
     match Guid::read(cpu, args[1]) {
-        Some(g) if g == TIME_FORMAT_MEDIA_TIME => Some(S_OK),
-        Some(_) => Some(E_INVALIDARG),
+        Some(g) if g == cur => Some(S_OK),
+        Some(_) => Some(S_FALSE),
         None => Some(E_POINTER),
     }
 }
 
-fn put_units(cpu: &mut Cpu, at: u32, ms: u32) -> Result<(), u32> {
-    put64(cpu, at, (ms as i64 * UNITS_MS) as u64)
+/// IMediaSeeking::SetTimeFormat(this, format): media time, or frames
+/// when the media has video. TIME_FORMAT_NONE succeeds as a no-op and
+/// other unsupported formats return E_FAIL (fixtures/probe-dshow-seeking).
+pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    if matches!(src, Source::Device(_)) && graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED)
+    {
+        return Some(VFW_E_WRONG_STATE);
+    }
+    match Guid::read(cpu, args[1]) {
+        Some(g) if g == TIME_FORMAT_MEDIA_TIME => {
+            if let Some(gr) = graph(cpu, id) {
+                *gr.frame_format = false;
+            }
+            Some(S_OK)
+        }
+        Some(g) if g == TIME_FORMAT_FRAME && m.frames > 0 => {
+            if let Some(gr) = graph(cpu, id) {
+                *gr.frame_format = true;
+            }
+            Some(S_OK)
+        }
+        Some(g) if g == TIME_FORMAT_NONE => Some(S_OK),
+        Some(_) => Some(E_FAIL),
+        None => Some(E_POINTER),
+    }
 }
 
 /// IMediaSeeking::GetDuration(this, out).
 pub fn get_duration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let ms = hr!(media(cpu, i)).length_ms();
-    Some(put_units(cpu, args[1], ms).map_or_else(|e| e, |_| S_OK))
+    let (id, _, m) = hr!(source(cpu, args[0]));
+    let dur = if is_frame_format(cpu, id) {
+        m.frames as u64
+    } else {
+        m.length_ms() as u64 * UNITS_MS as u64
+    };
+    Some(put64(cpu, args[1], dur).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetStopPosition(this, out).
 pub fn get_stop_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (_, to) = positions(cpu, i);
-    Some(put_units(cpu, args[1], to).map_or_else(|e| e, |_| S_OK))
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    let (_, to) = source_positions(cpu, id, &src, &m);
+    Some(put64(cpu, args[1], to).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetCurrentPosition(this, out).
 pub fn get_current_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (pos, _) = positions(cpu, i);
-    Some(put_units(cpu, args[1], pos).map_or_else(|e| e, |_| S_OK))
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    let (pos, _) = source_positions(cpu, id, &src, &m);
+    Some(put64(cpu, args[1], pos).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetPositions(this, current, stop): either may be NULL.
 pub fn get_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (pos, to) = positions(cpu, i);
-    for (at, ms) in [(args[1], pos), (args[2], to)] {
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    let (pos, to) = source_positions(cpu, id, &src, &m);
+    for (at, v) in [(args[1], pos), (args[2], to)] {
         if at != 0 {
-            hr!(put_units(cpu, at, ms));
+            hr!(put64(cpu, at, v));
         }
     }
     Some(S_OK)
@@ -1148,11 +1542,15 @@ pub fn get_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaSeeking::GetAvailable(this, earliest, latest): all of it.
 pub fn get_available(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let length = hr!(media(cpu, i)).length_ms();
-    for (at, ms) in [(args[1], 0), (args[2], length)] {
+    let (id, _, m) = hr!(source(cpu, args[0]));
+    let latest = if is_frame_format(cpu, id) {
+        m.frames as u64
+    } else {
+        m.length_ms() as u64 * UNITS_MS as u64
+    };
+    for (at, v) in [(args[1], 0u64), (args[2], latest)] {
         if at != 0 {
-            hr!(put_units(cpu, at, ms));
+            hr!(put64(cpu, at, v));
         }
     }
     Some(S_OK)
@@ -1160,67 +1558,133 @@ pub fn get_available(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaSeeking::GetPreroll(this, out): none.
 pub fn get_preroll(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put64(cpu, args[1], 0).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::ConvertTimeFormat(this, target, target format, source
-/// (64 bits), source format): media time to media time. A NULL format
-/// is the one the graph uses.
+/// (64 bits), source format): converts between TIME_FORMAT_MEDIA_TIME and
+/// TIME_FORMAT_FRAME. A NULL format is the one the graph uses.
 pub fn convert_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, target, to_format, lo, hi, from_format] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    hr!(player(cpu, this));
-    for f in [to_format, from_format] {
-        if f != 0 && Guid::read(cpu, f) != Some(TIME_FORMAT_MEDIA_TIME) {
-            return Some(E_INVALIDARG);
+    let (id, _, m) = hr!(source(cpu, this));
+    let cur = if is_frame_format(cpu, id) {
+        TIME_FORMAT_FRAME
+    } else {
+        TIME_FORMAT_MEDIA_TIME
+    };
+    let resolve = |cpu: &mut Cpu, ptr: u32| -> Result<Guid, u32> {
+        if ptr == 0 {
+            Ok(cur)
+        } else {
+            let g = Guid::read(cpu, ptr).ok_or(E_POINTER)?;
+            if format_supported(&m, g) {
+                Ok(g)
+            } else {
+                Err(E_INVALIDARG)
+            }
         }
-    }
-    let value = (hi as u64) << 32 | lo as u64;
-    Some(put64(cpu, target, value).map_or_else(|e| e, |_| S_OK))
+    };
+    let to = hr!(resolve(cpu, to_format));
+    let from = hr!(resolve(cpu, from_format));
+    let value = ((hi as u64) << 32 | lo as u64) as i64;
+    let out = if to == from {
+        value as u64
+    } else {
+        let neg = value < 0;
+        let mag = value.unsigned_abs();
+        let converted = if from == TIME_FORMAT_MEDIA_TIME && to == TIME_FORMAT_FRAME {
+            t100ns_to_frame(&m, mag)
+        } else {
+            frame_to_100ns(&m, mag)
+        };
+        if neg {
+            (-(converted as i64)) as u64
+        } else {
+            converted
+        }
+    };
+    Some(put64(cpu, target, out).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::SetPositions(this, current, its flags, stop, its
 /// flags): each absolute, relative to where it is, or (the stop)
 /// relative to the new current position; with AM_SEEKING_ReturnTime
-/// the position set is written back.
+/// the resulting position is written back in TIME_FORMAT_MEDIA_TIME
+/// (100-nanosecond units), regardless of the active time format
+/// (fixtures/probe-dshow-seeking).
 pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, current, current_flags, stop_at, stop_flags] = args[..] else {
         return Some(E_INVALIDARG);
     };
     with_calls(cpu, |cpu| {
-        let (id, i) = player(cpu, this)?;
-        let (pos, to) = positions(cpu, i);
-        let ms =
-            |cpu: &mut Cpu, at: u32| -> Result<i64, u32> { Ok(get64(cpu, at)? as i64 / UNITS_MS) };
-        let clamp = |v: i64| v.clamp(0, u32::MAX as i64) as u32;
+        let (id, src, m) = source(cpu, this)?;
+        let frames = is_frame_format(cpu, id);
+        let (cur_units, stop_units) = source_positions(cpu, id, &src, &m);
+        let to_ms = |v: i64| -> u32 {
+            if frames {
+                m.frames_to_ms(v.clamp(0, m.frames as i64) as u32)
+            } else {
+                (v / UNITS_MS).clamp(0, m.length_ms() as i64) as u32
+            }
+        };
+        let to_100ns = |v: i64| -> u64 {
+            let max_t = m.length_ms() as u64 * UNITS_MS as u64;
+            if frames {
+                frame_to_100ns(&m, v.clamp(0, m.frames as i64) as u64).min(max_t)
+            } else {
+                (v.max(0) as u64).min(max_t)
+            }
+        };
         let mut new_pos = None;
         match current_flags & AM_SEEKING_POSITIONING_MASK {
-            AM_SEEKING_ABSOLUTE => new_pos = Some(clamp(ms(cpu, current)?)),
-            AM_SEEKING_RELATIVE => new_pos = Some(clamp(pos as i64 + ms(cpu, current)?)),
+            AM_SEEKING_ABSOLUTE => {
+                let v = get64(cpu, current)? as i64;
+                if v < 0 {
+                    return Err(E_INVALIDARG);
+                }
+                new_pos = Some(v);
+            }
+            AM_SEEKING_RELATIVE => {
+                new_pos = Some((cur_units as i64).saturating_add(get64(cpu, current)? as i64))
+            }
             0 => {}
             _ => return Err(E_INVALIDARG),
         }
-        let base = new_pos.unwrap_or(pos) as i64;
+        let clamped_pos = new_pos.map(|p| p.max(0));
+        let base = clamped_pos.unwrap_or(cur_units as i64);
         let new_stop = match stop_flags & AM_SEEKING_POSITIONING_MASK {
-            AM_SEEKING_ABSOLUTE => Some(clamp(ms(cpu, stop_at)?)),
-            AM_SEEKING_RELATIVE => Some(clamp(to as i64 + ms(cpu, stop_at)?)),
-            AM_SEEKING_INCREMENTAL => Some(clamp(base + ms(cpu, stop_at)?)),
+            AM_SEEKING_ABSOLUTE => {
+                let v = get64(cpu, stop_at)? as i64;
+                if v < 0 {
+                    return Err(E_INVALIDARG);
+                }
+                Some(v)
+            }
+            AM_SEEKING_RELATIVE => {
+                Some((stop_units as i64).saturating_add(get64(cpu, stop_at)? as i64))
+            }
+            AM_SEEKING_INCREMENTAL => Some(base.saturating_add(get64(cpu, stop_at)? as i64)),
             _ => None,
         };
-        if let Some(s) = new_stop {
-            set_stop(cpu, i, s)?;
+        // Custom stop positions are currently only tracked on MCI device graphs (#4385).
+        if let (Some(s), Source::Device(i)) = (new_stop, &src) {
+            set_stop(cpu, *i, to_ms(s))?;
         }
-        if let Some(p) = new_pos {
-            seek_to(cpu, id, i, p)?;
+        if let Some(p) = clamped_pos {
+            match src {
+                Source::Device(i) => seek_to(cpu, id, i, to_ms(p))?,
+                Source::Stream(s) => super::stream::seek_to(cpu, s, to_100ns(p))?,
+            }
         }
-        let (pos, to) = positions(cpu, i);
+        let (pos_100ns, to_100ns_out) = source_positions_100ns(cpu, &src, &m);
         if current_flags & AM_SEEKING_RETURN_TIME != 0 && new_pos.is_some() {
-            put_units(cpu, current, pos)?;
+            put64(cpu, current, pos_100ns)?;
         }
         if stop_flags & AM_SEEKING_RETURN_TIME != 0 && new_stop.is_some() {
-            put_units(cpu, stop_at, to)?;
+            put64(cpu, stop_at, to_100ns_out)?;
         }
         Ok(S_OK)
     })
@@ -1239,7 +1703,7 @@ fn window_rect(cpu: &mut Cpu, hwnd: u32) -> [i32; 4] {
 
 fn put_window_rect(cpu: &mut Cpu, this: u32, f: impl Fn([i32; 4]) -> [i32; 4]) -> Option<u32> {
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         let [x, y, w, h] = f(window_rect(cpu, own));
         let args = [own, x as u32, y as u32, w as u32, h as u32, 1];
@@ -1249,7 +1713,7 @@ fn put_window_rect(cpu: &mut Cpu, this: u32, f: impl Fn([i32; 4]) -> [i32; 4]) -
 }
 
 fn get_window_value(cpu: &mut Cpu, args: &[u32], k: usize) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let value = window_rect(cpu, own)[k];
     Some(put32(cpu, args[1], value as u32).map_or_else(|e| e, |_| S_OK))
@@ -1301,26 +1765,16 @@ pub fn set_window_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::GetWindowPosition(this, left, top, width, height).
 pub fn get_window_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let r = window_rect(cpu, own);
     put_rect(cpu, &args[1..5], r)
 }
 
 /// IVideoWindow::GetRestorePosition(this, left, top, width, height):
-/// where the window goes back to when full-screen mode ends, and where
-/// it is outside that mode.
+/// where the window is, since full-screen mode refuses the method.
 pub fn get_restore_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, i, _) = hr!(renderer(cpu, args[0]));
-    let saved = full_screen(cpu, id).map(|s| s.rect);
-    let r = match saved {
-        Some(r) => r,
-        None => {
-            let own = own(cpu, i);
-            window_rect(cpu, own)
-        }
-    };
-    put_rect(cpu, &args[1..5], r)
+    get_window_position(cpu, args)
 }
 
 /// Write the rectangle `r` to the four places `at`.
@@ -1335,7 +1789,7 @@ fn put_rect(cpu: &mut Cpu, at: &[u32], r: [i32; 4]) -> Option<u32> {
 pub fn put_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, text) = (args[0], args[1]);
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         let text = crate::win32::dmusic::read_wide(cpu, text, 1024);
         call(cpu, "SetWindowTextA", &[own, 0], &[(1, &text)])?;
@@ -1345,7 +1799,7 @@ pub fn put_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::get_Caption(this, out): a new BSTR.
 pub fn get_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let text = user32::user(cpu)
         .window(own)
@@ -1360,7 +1814,7 @@ pub fn get_caption(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn set_long(cpu: &mut Cpu, this: u32, index: u32, value: u32) -> Option<u32> {
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         call(cpu, "SetWindowLongA", &[own, index, value], &[])?;
         Ok(S_OK)
@@ -1378,14 +1832,14 @@ pub fn put_window_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::get_WindowStyle and get_WindowStyleEx(this, out).
 pub fn get_window_style(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let style = user32::user(cpu).window(own).map_or(0, |w| w.style);
     Some(put32(cpu, args[1], style).map_or_else(|e| e, |_| S_OK))
 }
 
 pub fn get_window_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let style = user32::user(cpu).window(own).map_or(0, |w| w.ex_style);
     Some(put32(cpu, args[1], style).map_or_else(|e| e, |_| S_OK))
@@ -1394,7 +1848,7 @@ pub fn get_window_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IVideoWindow::put_AutoShow(this, on): whether running or pausing
 /// the graph shows the window.
 pub fn put_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, i, _) = hr!(renderer(cpu, args[0]));
+    let (id, i, _) = hr!(windowed(cpu, args[0]));
     let manual = args[1] == OAFALSE;
     if let Some(g) = graph(cpu, id) {
         g.manual_show = manual;
@@ -1404,7 +1858,7 @@ pub fn put_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let manual = graph(cpu, id).is_some_and(|g| g.manual_show);
     let value = if manual { OAFALSE } else { OATRUE };
     Some(put32(cpu, args[1], value).map_or_else(|e| e, |_| S_OK))
@@ -1414,7 +1868,7 @@ pub fn get_auto_show(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn put_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, cmd) = (args[0], args[1]);
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         call(cpu, "ShowWindow", &[own, cmd], &[])?;
         Ok(S_OK)
@@ -1424,7 +1878,7 @@ pub fn put_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IVideoWindow::get_WindowState(this, out): hidden, minimized,
 /// maximized or shown.
 pub fn get_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let state = user32::user(cpu);
     let style = state.window(own).map_or(0, |w| w.style);
@@ -1442,7 +1896,7 @@ pub fn get_window_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::put_BackgroundPalette(this, on).
 pub fn put_background_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.background_palette = args[1] != OAFALSE;
     }
@@ -1450,7 +1904,7 @@ pub fn put_background_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_background_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let on = graph(cpu, id).is_some_and(|g| g.background_palette);
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
 }
@@ -1462,7 +1916,7 @@ pub fn put_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let on = user32::user(cpu).is_visible(own);
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
@@ -1475,7 +1929,7 @@ pub fn get_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn put_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, owner) = (args[0], args[1]);
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         if owner != 0 && !user32::user(cpu).is_window(owner) {
             return Err(E_INVALIDARG);
@@ -1494,7 +1948,7 @@ pub fn put_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::get_Owner(this, out): the window it is a child of.
 pub fn get_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i, _) = hr!(renderer(cpu, args[0]));
+    let (_, i, _) = hr!(windowed(cpu, args[0]));
     let own = own(cpu, i);
     let state = user32::user(cpu);
     let owner = state
@@ -1504,25 +1958,49 @@ pub fn get_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put32(cpu, args[1], owner).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IVideoWindow::put_MessageDrain(this, window): kept. The renderer's
-/// window gets no keyboard or mouse messages of its own to pass on.
+/// IVideoWindow::put_MessageDrain(this, window): the window that gets
+/// the renderer's window's keyboard and mouse messages (`drained`).
 pub fn put_message_drain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.drain = args[1];
     }
     Some(S_OK)
 }
 
+/// Whether the message `args` that a renderer's window got goes to the
+/// message drain of its graph `id`: the window posts these there and does
+/// nothing with them itself, full-screen or not (Windows 98 SE, cases H,
+/// I and J of fixtures/probe-dshow-full-screen). A message the program
+/// sends with SendMessage stays with the window. The window is on the
+/// program's thread here, where InSendMessage is false for such a
+/// message, so only what DispatchMessageA delivers goes to the drain.
+pub fn drained(cpu: &mut Cpu, id: u32, args: &[u32]) -> bool {
+    use user32::message as m;
+    let msg = args[1];
+    let input = matches!(
+        msg,
+        m::WM_KEYDOWN..=m::WM_SYSDEADCHAR
+            | m::WM_MOUSEMOVE..=m::WM_MBUTTONDBLCLK
+            | m::WM_NCMOUSEMOVE..=WM_NCMBUTTONDBLCLK
+    );
+    let drain = graph(cpu, id).map_or(0, |g| g.drain);
+    if !input || drain == 0 || !m::dispatching(cpu) {
+        return false;
+    }
+    m::post_message(cpu, &[drain, msg, args[2], args[3]]);
+    true
+}
+
 pub fn get_message_drain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let drain = graph(cpu, id).map_or(0, |g| g.drain);
     Some(put32(cpu, args[1], drain).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IVideoWindow::put_BorderColor and get_BorderColor: kept.
 pub fn put_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.border_color = args[1];
     }
@@ -1530,7 +2008,7 @@ pub fn put_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn get_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let color = graph(cpu, id).map_or(0, |g| g.border_color);
     Some(put32(cpu, args[1], color).map_or_else(|e| e, |_| S_OK))
 }
@@ -1548,24 +2026,51 @@ fn full_screen(cpu: &mut Cpu, id: u32) -> Option<FullScreen> {
     graph(cpu, id)?.full_screen.clone().filter(|s| s.on)
 }
 
+/// Whether the graph's video covers the screen in full-screen mode.
+pub fn covers_screen(cpu: &mut Cpu, id: u32) -> bool {
+    full_screen(cpu, id).is_some_and(|s| s.on)
+}
+
+/// The message drain of the graph whose renderer's window is `hwnd`,
+/// when its video covers the screen, and whether that window had an owner
+/// before; None otherwise.
+pub fn covering_drain(cpu: &mut Cpu, hwnd: u32) -> Option<(u32, bool)> {
+    let ours = |o: &super::Object| match &o.kind {
+        Kind::Graph { g } => {
+            let mode = g.full_screen.as_ref().filter(|s| s.on && g.drain != 0)?;
+            Some((o.id, (g.drain, mode.owner != 0)))
+        }
+        _ => None,
+    };
+    let covering: Vec<_> = super::state(cpu).objects.iter().filter_map(ours).collect();
+    covering
+        .into_iter()
+        .find(|&(id, _)| mci::graph_device(cpu, id).is_some_and(|i| own(cpu, i) == hwnd))
+        .map(|(_, drain)| drain)
+}
+
 /// IVideoWindow::put_FullScreenMode(this, on): the renderer's window
-/// covers the screen, as Wine's video renderer makes it: a top-level
-/// WS_POPUP window at the screen's top left corner, the size of the
-/// display mode, with the picture stretched over its client area.
-/// Turning it off gives the window back its style, owner, place and
-/// destination rectangle. S_FALSE when the mode is already as asked.
-/// The window's visibility stays as it is, so a window still hidden
-/// shows when the graph runs, as AutoShow shows it. It isn't activated:
-/// the program's window keeps the keyboard, which the renderer's window
-/// would pass on to the message drain. SetParent activates a top-level
-/// window it moves, so the window leaves its owner while it is still a
-/// child, as Wine's order of calls has it, and comes back to it once it
-/// is a child again. A window without an owner keeps its parent, the
+/// covers the screen, a top-level WS_POPUP window at its top left corner
+/// with the display mode's size, and the picture is as large as it fits
+/// there in its own shape. The window shows at once, whatever AutoShow and
+/// put_Visible asked for, before the graph runs, and is active in the
+/// foreground: the keyboard's messages reach the program through the
+/// message drain (`drained`). The mouse pointer is hidden, and stays so
+/// when the mouse moves. Turning the mode off gives the window back its
+/// style, owner, place and destination rectangle, leaves it shown, and
+/// shows the pointer. It also ends when another window is activated
+/// (`mode_lost`). So Windows 98 SE does it
+/// (fixtures/probe-dshow-full-screen). S_FALSE when the mode is already
+/// as asked.
+///
+/// SetParent activates a top-level window it moves, so the window leaves
+/// its owner while it is still a child, and comes back to it once it is
+/// a child again. A window without an owner keeps its parent, the
 /// desktop.
 pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, on) = (args[0], args[1] != OAFALSE);
     with_calls(cpu, |cpu| {
-        let (id, i, _) = renderer(cpu, this)?;
+        let (id, i, m) = renderer(cpu, this)?;
         let own = own(cpu, i);
         // Kept by the first run of the method; it is `on` once the
         // calls that make the window full-screen are made.
@@ -1594,32 +2099,105 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if style & WS_CHILD != 0 {
                 call(cpu, "SetParent", &[own, 0], &[])?;
             }
-            let style = WS_POPUP | shown;
+            let style = WS_POPUP | WS_CLIPSIBLINGS | shown;
             call(cpu, "SetWindowLongA", &[own, GWL_STYLE, style], &[])?;
-            let args = [own, HWND_TOP, 0, 0, w as u32, h as u32, SWP_NOACTIVATE];
+            let args = [own, HWND_TOP, 0, 0, w as u32, h as u32, SWP_SHOWWINDOW];
             call(cpu, "SetWindowPos", &args, &[])?;
-            mci::device(cpu, i).video.dest = None;
+            call(cpu, "SetForegroundWindow", &[own], &[])?;
+            let video = &mut mci::device(cpu, i).video;
+            video.dest = Some(fitted((w, h), (m.width, m.height)));
+            video.drawn = None;
             if let Some(s) = graph(cpu, id).and_then(|g| g.full_screen.as_mut()) {
                 s.on = true;
             }
+            user32::cursor::set(cpu, 0);
         } else {
             let Some(s) = saved else {
                 return Ok(S_FALSE);
             };
-            let style = (s.style & !WS_VISIBLE) | shown;
-            call(cpu, "SetWindowLongA", &[own, GWL_STYLE, style], &[])?;
-            if s.owner != 0 {
-                call(cpu, "SetParent", &[own, s.owner], &[])?;
-            }
-            let [x, y, w, h] = s.rect.map(|v| v as u32);
-            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-            call(cpu, "SetWindowPos", &[own, 0, x, y, w, h, flags], &[])?;
-            mci::device(cpu, i).video.dest = s.dest;
-            if let Some(g) = graph(cpu, id) {
-                g.full_screen = None;
-            }
+            give_back(cpu, (id, i), own, &s)?;
         }
         Ok(S_OK)
+    })
+}
+
+/// The largest rectangle with the shape of a `film` in the middle of a
+/// `screen`: left, top, width and height.
+fn fitted(screen: (i32, i32), film: (u32, u32)) -> [i32; 4] {
+    let (w, h) = (i64::from(screen.0), i64::from(screen.1));
+    let (fw, fh) = (i64::from(film.0).max(1), i64::from(film.1).max(1));
+    let (dw, dh) = if w * fh <= h * fw {
+        (w, w * fh / fw)
+    } else {
+        (h * fw / fh, h)
+    };
+    [(w - dw) / 2, (h - dh) / 2, dw, dh].map(|v| v as i32)
+}
+
+/// Full-screen mode ends: the renderer's window `own` of the graph and
+/// device `from` gets back what `s` kept.
+fn give_back(cpu: &mut Cpu, from: (u32, usize), own: u32, s: &FullScreen) -> Result<(), u32> {
+    let style = user32::user(cpu).window(own).map_or(0, |w| w.style);
+    let style = (s.style & !WS_VISIBLE) | (style & WS_VISIBLE);
+    call(cpu, "SetWindowLongA", &[own, GWL_STYLE, style], &[])?;
+    if s.owner != 0 {
+        call(cpu, "SetParent", &[own, s.owner], &[])?;
+    }
+    let [x, y, w, h] = s.rect.map(|v| v as u32);
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+    call(cpu, "SetWindowPos", &[own, 0, x, y, w, h, flags], &[])?;
+    let (id, i) = from;
+    mci::device(cpu, i).video.dest = s.dest;
+    if let Some(g) = graph(cpu, id) {
+        g.full_screen = None;
+    }
+    // As in `drop_mode`: with an owner the pointer stays hidden until the
+    // window under it sets a cursor, as the film's own does at once
+    // (cases K, N, R and AI). Which cursor it is varies on Windows
+    // (`show_pointer`).
+    if s.owner == 0 || user32::input::under_cursor(user32::user(cpu)) == own {
+        show_pointer(cpu);
+    }
+    Ok(())
+}
+
+/// Another window was activated while the film of the graph `id` covered
+/// the screen: full-screen mode ends, and EC_FULLSCREEN_LOST tells the
+/// program (Windows 98 SE, case W of fixtures/probe-dshow-full-screen).
+pub fn mode_lost(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    with_calls(cpu, |cpu| {
+        let mode = full_screen(cpu, id);
+        if let (Some(s), Some(i)) = (mode, mci::graph_device(cpu, id)) {
+            let own = own(cpu, i);
+            give_back(cpu, (id, i), own, &s)?;
+            queue(cpu, id, EC_FULLSCREEN_LOST, 0, 0);
+        }
+        Ok(0)
+    })
+}
+
+/// WM_CLOSE came to the renderer's window of the graph `id`, such as
+/// Alt+F4's: the window stays, the graph goes on, and EC_USERABORT tells
+/// the program. Full-screen mode ends, with EC_FULLSCREEN_LOST too;
+/// otherwise the window is hidden. So Windows 98 SE does it (cases L to N,
+/// X and Y of fixtures/probe-dshow-full-screen).
+pub fn close_asked(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    with_calls(cpu, |cpu| {
+        let Some(i) = mci::graph_device(cpu, id) else {
+            return Ok(0);
+        };
+        let own = own(cpu, i);
+        let covered = full_screen(cpu, id);
+        if let Some(s) = &covered {
+            give_back(cpu, (id, i), own, s)?;
+        } else {
+            call(cpu, "ShowWindow", &[own, SW_HIDE], &[])?;
+        }
+        queue(cpu, id, EC_USERABORT, 0, 0);
+        if covered.is_some() {
+            queue(cpu, id, EC_FULLSCREEN_LOST, 0, 0);
+        }
+        Ok(0)
     })
 }
 
@@ -1627,7 +2205,7 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn set_window_foreground(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
     with_calls(cpu, |cpu| {
-        let (_, i, _) = renderer(cpu, this)?;
+        let (_, i, _) = windowed(cpu, this)?;
         let own = own(cpu, i);
         call(cpu, "SetForegroundWindow", &[own], &[])?;
         Ok(S_OK)
@@ -1638,14 +2216,20 @@ pub fn set_window_foreground(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// lparam): the renderer has nothing to do with the owner's palette and
 /// display changes.
 pub fn notify_owner_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(renderer(cpu, args[0]));
+    hr!(windowed(cpu, args[0]));
     Some(S_OK)
 }
 
 /// IVideoWindow::GetMinIdealImageSize and GetMaxIdealImageSize(this,
 /// width, height): the picture's own size.
 pub fn get_ideal_image_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, _, m) = hr!(renderer(cpu, args[0]));
+    let (_, _, m) = hr!(windowed(cpu, args[0]));
+    put_size(cpu, args, &m)
+}
+
+/// Write the size of the pictures of `m` to the places of `args` after
+/// the interface: width, height.
+fn put_size(cpu: &mut Cpu, args: &[u32], m: &Media) -> Option<u32> {
     hr!(put32(cpu, args[1], m.width));
     hr!(put32(cpu, args[2], m.height));
     Some(S_OK)
@@ -1653,7 +2237,7 @@ pub fn get_ideal_image_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IVideoWindow::HideCursor and IsCursorHidden: kept.
 pub fn hide_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     if let Some(g) = graph(cpu, id) {
         g.cursor_hidden = args[1] != OAFALSE;
     }
@@ -1661,7 +2245,7 @@ pub fn hide_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn is_cursor_hidden(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, _) = hr!(renderer(cpu, args[0]));
+    let (id, _, _) = hr!(windowed(cpu, args[0]));
     let on = graph(cpu, id).is_some_and(|g| g.cursor_hidden);
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
 }
@@ -1700,9 +2284,11 @@ pub fn get_video_height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put32(cpu, args[1], m.height).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IBasicVideo::GetVideoSize(this, width, height).
+/// IBasicVideo::GetVideoSize(this, width, height). Full-screen mode
+/// doesn't refuse it, as it does GetMinIdealImageSize.
 pub fn get_video_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    get_ideal_image_size(cpu, args)
+    let (_, _, m) = hr!(renderer(cpu, args[0]));
+    put_size(cpu, args, &m)
 }
 
 /// The source rectangle (`source`) or the destination one: left, top,
@@ -2010,6 +2596,10 @@ const ERROR_TEXTS: &[(u32, &str)] = &[
         "The operation cannot be performed at this time.",
     ),
     (VFW_E_NO_PALETTE_AVAILABLE, "No palette is available."),
+    (
+        VFW_E_IN_FULLSCREEN_MODE,
+        "This can't be done while the video covers the screen.",
+    ),
 ];
 
 fn error_text(hr: u32) -> Option<&'static str> {
@@ -2107,7 +2697,11 @@ crate::state_fields!(Graph {
     cancelled,
     completes,
     waits,
-    shown
+    shown,
+    frame_format,
+    ready_at,
+    settles_at,
+    started
 });
 
 crate::state_fields!(FullScreen {
@@ -2142,11 +2736,28 @@ mod tests {
     }
 
     #[test]
+    fn frame_and_100ns_conversions_match_win98se() {
+        let mut m30 = Media::default();
+        m30.rate = (30, 1);
+        m30.frames = 12;
+        assert_eq!(frame_to_100ns(&m30, 1), 333_334);
+        assert_eq!(t100ns_to_frame(&m30, 333_333), 0);
+        assert_eq!(t100ns_to_frame(&m30, 333_334), 1);
+
+        let mut m25 = Media::default();
+        m25.rate = (25, 1);
+        m25.frames = 12;
+        assert_eq!(frame_to_100ns(&m25, 6), 2_400_000);
+        assert_eq!(t100ns_to_frame(&m25, 2_400_000), 6);
+    }
+
+    #[test]
     fn every_error_the_graph_returns_has_a_text() {
         for hr in [
             VFW_E_UNKNOWN_FILE_TYPE,
             VFW_E_NOT_STOPPED,
             VFW_E_WRONG_STATE,
+            VFW_E_IN_FULLSCREEN_MODE,
         ] {
             assert!(error_text(hr).is_some(), "{hr:08X}");
         }

@@ -27,6 +27,21 @@
      "program"
     ]
    }
+  },
+  "voodoo3-smooth": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount",
+     "program"
+    ]
+   }
   }
  },
  "stops": [

@@ -1,0 +1,185 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-01-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "notepad",
+   "input": [
+    {
+     "type": "type",
+     "text": "abc"
+    }
+   ]
+  },
+  {
+   "ms": 7000,
+   "shot": "typed",
+   "input": [
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "a"
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "save-as",
+   "input": [
+    {
+     "type": "type",
+     "text": "note"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 11000,
+   "shot": "saved",
+   "input": [
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "n"
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "new",
+   "input": [
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "o"
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "shot": "open-dialog",
+   "input": [
+    {
+     "type": "type",
+     "text": "note"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "opened"
+  }
+ ]
+}

@@ -7,6 +7,7 @@ use super::path::ERROR_FILE_NOT_FOUND;
 use super::text::{ansi_to_wide, read_string, read_wide_string, wide_to_ansi};
 use super::{ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
+use crate::file_trouble::{self, Asked};
 
 /// The Windows directory, where WIN.INI is.
 pub(super) const WINDOWS_DIRECTORY: &str = "C:\\WINDOWS";
@@ -531,6 +532,17 @@ pub(crate) fn profile_value(
         .map(<[u8]>::to_vec)
 }
 
+/// The value of `key` in `section` of a profile's text, read as Windows
+/// reads it: the first section of that name and the first line of the
+/// key in it, the quotes around the value taken off. For the files of a
+/// Windows that isn't running, such as the SYSTEM.INI of one in a folder
+/// a game's DOSBox configuration mounts (import/dosbox.rs).
+pub(crate) fn profile_text_value(text: &[u8], section: &[u8], key: &[u8]) -> Option<Vec<u8>> {
+    find(&parse(text), section)
+        .and_then(|s| value_of(s, key))
+        .map(<[u8]>::to_vec)
+}
+
 /// Change the lines of `section` in the profile `file` with `change`, for
 /// the system's own use: SETUPX's UpdateInis (win32/inf.rs). A line is
 /// its key and its value, None for a line without '='. The section is
@@ -550,6 +562,9 @@ pub(crate) fn update_profile(
     if super::path::open_sharing(cpu, &path).is_some_and(|s| s & both != both) {
         return false;
     }
+    // A file another program made since a read that lacked it is read,
+    // and keeps its keys (`look_again`).
+    cpu.bus.disk.look_again();
     let mut sections = parse(&read_file(cpu, &path).unwrap_or_default());
     let i = section_index(&mut sections, section);
     let text = |b: &[u8]| crate::dosstr::from_bytes(b);
@@ -695,6 +710,8 @@ fn store(
         set_error(cpu, ERROR_SHARING_VIOLATION);
         return Some(FALSE);
     }
+    // As in `update_profile`.
+    cpu.bus.disk.look_again();
     let text = read_file(cpu, &path);
     if matches!(text, Err(ERROR_PATH_NOT_FOUND)) {
         // The whole-file writer makes missing directories on FAT
@@ -708,11 +725,11 @@ fn store(
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
     let data = unparse(&sections);
-    match cpu
+    let written = cpu
         .bus
         .disk
-        .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
-    {
+        .long_name_call(|disk| disk.write_whole_file(&path, &data, None));
+    match file_trouble::note_dos(cpu, Asked::Create, &path, written) {
         Ok(()) => Some(TRUE),
         Err(code) => {
             set_error(cpu, code as u32);

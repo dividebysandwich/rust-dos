@@ -369,10 +369,8 @@ fn children(cpu: &mut Cpu, items: &[Item], flags: u32) -> Vec<Item> {
         }
         [first] if is_my_computer(first) => {
             if flags & SHCONTF_FOLDERS != 0 {
-                for d in 0..crate::disk::LASTDRIVE {
-                    if cpu.bus.disk.is_mounted(d) {
-                        out.push(pidl::drive_item(crate::disk::drive_letter(d)));
-                    }
+                for d in crate::win32::kernel32::drives(cpu) {
+                    out.push(pidl::drive_item(crate::disk::drive_letter(d)));
                 }
             }
             return out;
@@ -775,7 +773,7 @@ fn display_name(cpu: &mut Cpu, items: &[Item], parsing: bool, in_folder: bool) -
 /// A name as Windows 98 shows it, with "Allow all uppercase names" off
 /// as it is at first: one in capitals alone has only its first letter
 /// so ("WINDOWS" as "Windows"), as PathMakePretty makes it.
-fn pretty(name: &str) -> String {
+pub(in crate::win32) fn pretty(name: &str) -> String {
     if name.chars().any(char::is_lowercase) {
         return name.to_string();
     }

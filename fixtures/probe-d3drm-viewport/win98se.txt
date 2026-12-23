@@ -1,0 +1,280 @@
+rgb=1
+create=00000000 present=1
+first=5 root=5 device=1 camera=1
+viewport=00000000 present=1
+first=7 root=7 device=1 camera=2
+query=0 hr=00000000 present=1 original=1 first=1 second=0 refs=2
+query=1 hr=00000000 present=1 original=0 first=0 second=1 refs=3
+query=2 hr=00000000 present=1 original=0 first=0 second=0 refs=4
+query=3 hr=00000000 present=1 original=1 first=1 second=0 refs=5
+query=4 hr=00000000 present=1 original=0 first=0 second=0 refs=6
+app default=00000000
+app first=00000000
+app second reads=1234abcd
+app second=00000000
+app first reads=fedcba98 object=fedcba98
+xy=0,0 size=128x64 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=1 expected=1
+get=26 hr=00000000 count=2 same=1 expected=1
+xy=0,0 size=128x64 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=0 expected=1
+get=26 hr=00000000 count=2 same=0 expected=1
+query from=0 match=1f
+query from=1 match=1f
+query from=2 match=1f
+query from=3 match=1f
+query from=4 match=1f
+second=00000000 present=1
+first=9 root=9 device=1 camera=3
+xy=4,8 size=64x32
+app independent=00000000
+app write=00000000
+app both=fedcba98,00000001
+second drop=0
+app retained=fedcba98
+app clear=00000000
+app cleared=00000000
+first=7 root=7 device=1 camera=2
+overhang=88760316 present=0
+zero width=00000000 cleared=0 same=0
+reported=0x64
+zero height=00000000 cleared=0 same=0
+reported=128x0
+corner=00000000 present=1
+xy=127,63 size=1x1
+edge 1,0 128x64 hr=88760316 cleared=1 same=0
+edge 0,1 128x64 hr=88760316 cleared=1 same=0
+edge 128,0 0x64 hr=00000000 cleared=0 same=0
+xy=128,0 size=0x64
+edge 0,64 128x0 hr=00000000 cleared=0 same=0
+xy=0,64 size=128x0
+edge 129,0 0x64 hr=88760316 cleared=1 same=0
+edge 0,65 128x0 hr=88760316 cleared=1 same=0
+edge 128,64 0x0 hr=00000000 cleared=0 same=0
+xy=128,64 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=7 root=7 device=1 camera=2
+unsupported same=1
+unsupported=80040111 present=1
+final=0
+first=5 root=5 device=1 camera=1
+again=00000000 present=1
+camera released=1
+held camera=00000000 present=1
+device drop=0
+after device hr=00000000 present=0
+viewport drop=0
+camera drop=0
+rgb=2
+create=00000000 present=1
+create=00000000 present=1
+first=7 root=1 device=1 camera=1
+viewport=00000000 present=1
+first=9 root=1 device=1 camera=2
+query=0 hr=00000000 present=1 original=1 first=1 second=0 refs=2
+query=1 hr=00000000 present=1 original=0 first=0 second=1 refs=3
+query=2 hr=00000000 present=1 original=0 first=0 second=0 refs=4
+query=3 hr=00000000 present=1 original=1 first=1 second=0 refs=5
+query=4 hr=00000000 present=1 original=0 first=0 second=0 refs=6
+app default=00000000
+app first=00000000
+app second reads=1234abcd
+app second=00000000
+app first reads=fedcba98 object=fedcba98
+xy=0,0 size=128x64 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=0 expected=1
+get=26 hr=00000000 count=2 same=0 expected=1
+xy=0,0 size=128x64 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=0 expected=1
+get=26 hr=00000000 count=2 same=0 expected=1
+query from=0 match=1f
+query from=1 match=1f
+query from=2 match=1f
+query from=3 match=1f
+query from=4 match=1f
+second=00000000 present=1
+first=11 root=1 device=1 camera=3
+xy=4,8 size=64x32
+app independent=00000000
+app write=00000000
+app both=fedcba98,00000001
+second drop=0
+app retained=fedcba98
+app clear=00000000
+app cleared=00000000
+first=9 root=1 device=1 camera=2
+overhang=88760316 present=0
+zero width=00000000 cleared=0 same=0
+reported=0x64
+zero height=00000000 cleared=0 same=0
+reported=128x0
+corner=00000000 present=1
+xy=127,63 size=1x1
+edge 1,0 128x64 hr=88760316 cleared=1 same=0
+edge 0,1 128x64 hr=88760316 cleared=1 same=0
+edge 128,0 0x64 hr=00000000 cleared=0 same=0
+xy=128,0 size=0x64
+edge 0,64 128x0 hr=00000000 cleared=0 same=0
+xy=0,64 size=128x0
+edge 129,0 0x64 hr=88760316 cleared=1 same=0
+edge 0,65 128x0 hr=88760316 cleared=1 same=0
+edge 128,64 0x0 hr=00000000 cleared=0 same=0
+xy=128,64 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=9 root=1 device=1 camera=2
+unsupported same=1
+unsupported=80040111 present=1
+final=0
+first=7 root=1 device=1 camera=1
+again=00000000 present=1
+camera released=1
+held camera=00000000 present=1
+peer=00000000 present=1
+device drop=0
+get=26 hr=00000000 count=2 same=0 expected=1
+after device hr=00000000 present=0
+viewport drop=0
+camera drop=0
+mode=00000000
+hal=00000000
+create=00000000 present=1
+first=5 root=1 device=1 camera=1
+viewport=00000000 present=1
+first=7 root=1 device=1 camera=2
+query=0 hr=00000000 present=1 original=1 first=1 second=0 refs=2
+query=1 hr=00000000 present=1 original=0 first=0 second=1 refs=3
+query=2 hr=00000000 present=1 original=0 first=0 second=0 refs=4
+query=3 hr=00000000 present=1 original=1 first=1 second=0 refs=5
+query=4 hr=00000000 present=1 original=0 first=0 second=0 refs=6
+app default=00000000
+app first=00000000
+app second reads=1234abcd
+app second=00000000
+app first reads=fedcba98 object=fedcba98
+xy=0,0 size=640x480 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=0 expected=1
+get=26 hr=00000000 count=2 same=0 expected=1
+xy=0,0 size=640x480 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=0 expected=1
+get=26 hr=00000000 count=2 same=0 expected=1
+query from=0 match=1f
+query from=1 match=1f
+query from=2 match=1f
+query from=3 match=1f
+query from=4 match=1f
+second=00000000 present=1
+first=9 root=1 device=1 camera=3
+xy=4,8 size=320x240
+app independent=00000000
+app write=00000000
+app both=fedcba98,00000001
+second drop=0
+app retained=fedcba98
+app clear=00000000
+app cleared=00000000
+first=7 root=1 device=1 camera=2
+overhang=88760316 present=0
+zero width=00000000 cleared=0 same=0
+reported=0x480
+zero height=00000000 cleared=0 same=0
+reported=640x0
+corner=00000000 present=1
+xy=639,479 size=1x1
+edge 1,0 640x480 hr=88760316 cleared=1 same=0
+edge 0,1 640x480 hr=88760316 cleared=1 same=0
+edge 640,0 0x480 hr=00000000 cleared=0 same=0
+xy=640,0 size=0x480
+edge 0,480 640x0 hr=00000000 cleared=0 same=0
+xy=0,480 size=640x0
+edge 641,0 0x480 hr=88760316 cleared=1 same=0
+edge 0,481 640x0 hr=88760316 cleared=1 same=0
+edge 640,480 0x0 hr=00000000 cleared=0 same=0
+xy=640,480 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=7 root=1 device=1 camera=2
+unsupported same=1
+unsupported=80040111 present=1
+final=0
+first=5 root=1 device=1 camera=1
+again=00000000 present=1
+camera released=1
+held camera=00000000 present=1
+device drop=0
+after device hr=00000000 present=0
+viewport drop=0
+camera drop=0
+rgb=3
+create=00000000 present=1
+create=00000000 present=1
+first=7 root=1 device=1 camera=1
+viewport=00000000 present=1
+first=9 root=1 device=1 camera=2
+query=0 hr=00000000 present=1 original=0 first=1 second=0 refs=2
+query=1 hr=00000000 present=1 original=1 first=0 second=1 refs=3
+query=2 hr=00000000 present=1 original=0 first=0 second=0 refs=4
+query=3 hr=00000000 present=1 original=0 first=1 second=0 refs=5
+query=4 hr=00000000 present=1 original=0 first=0 second=0 refs=6
+app default=00000000
+app first=00000000
+app second reads=1234abcd
+app second=00000000
+app first reads=fedcba98 object=fedcba98
+xy=0,0 size=128x64 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=0 expected=1
+get=26 hr=00000000 count=2 same=0 expected=1
+xy=0,0 size=128x64 uniform=1 projection=0
+get=25 hr=00000000 count=3 same=1 expected=1
+get=26 hr=00000000 count=2 same=1 expected=1
+query from=0 match=1f
+query from=1 match=1f
+query from=2 match=1f
+query from=3 match=1f
+query from=4 match=1f
+second=00000000 present=1
+first=11 root=1 device=1 camera=3
+xy=4,8 size=64x32
+app independent=00000000
+app write=00000000
+app both=fedcba98,00000001
+second drop=0
+app retained=fedcba98
+app clear=00000000
+app cleared=00000000
+first=9 root=1 device=1 camera=2
+overhang=88760316 present=0
+zero width=00000000 cleared=0 same=0
+reported=0x64
+zero height=00000000 cleared=0 same=0
+reported=128x0
+corner=00000000 present=1
+xy=127,63 size=1x1
+edge 1,0 128x64 hr=88760316 cleared=1 same=0
+edge 0,1 128x64 hr=88760316 cleared=1 same=0
+edge 128,0 0x64 hr=00000000 cleared=0 same=0
+xy=128,0 size=0x64
+edge 0,64 128x0 hr=00000000 cleared=0 same=0
+xy=0,64 size=128x0
+edge 129,0 0x64 hr=88760316 cleared=1 same=0
+edge 0,65 128x0 hr=88760316 cleared=1 same=0
+edge 128,64 0x0 hr=00000000 cleared=0 same=0
+xy=128,64 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=9 root=1 device=1 camera=2
+unsupported same=1
+unsupported=80040111 present=1
+final=0
+first=7 root=1 device=1 camera=1
+again=00000000 present=1
+camera released=1
+held camera=00000000 present=1
+peer=00000000 present=1
+device drop=0
+get=26 hr=00000000 count=2 same=1 expected=1
+after device hr=00000000 present=0
+viewport drop=0
+camera drop=0
+done

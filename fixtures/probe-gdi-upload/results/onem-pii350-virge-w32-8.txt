@@ -1,0 +1,226 @@
+version=c0000a04 desktop bits=8
+lines: rle8 16x16 into mono 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into mono 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into mono 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into mono 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle8 24x40 into mono 24x40, 162 bytes, tail 0: 1:0/1 2:0/1 32:1/1 35:1/35
+lines: rle4 24x40 into mono 24x40, 162 bytes, tail 0: 1:0/1 2:0/1 32:1/1 35:1/35
+lines: rle8 24x40 into mono 24x40, 242 bytes, tail 0: 1:0/1 2:0/1 32:1/1 35:1/35
+lines: rle4 24x40 into mono 24x40, 242 bytes, tail 0: 1:0/1 2:0/1 32:1/1 35:1/35
+lines: rle8 24x40 into mono 24x40, 162 bytes, tail 3: 1:0/1 2:0/1 21:1/1 35:1/35
+lines: rle4 24x40 into mono 24x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into mono 24x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into mono 24x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 40x40 into mono 40x40, 162 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into mono 40x40, 162 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle8 40x40 into mono 40x40, 322 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into mono 40x40, 322 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle8 40x40 into mono 40x40, 162 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into mono 40x40, 162 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle8 40x40 into mono 40x40, 322 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into mono 40x40, 322 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle8 12x40 into mono 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into mono 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 12x40 into mono 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into mono 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 12x40 into mono 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into mono 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 12x40 into mono 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into mono 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 20x40 into mono 20x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into mono 20x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 20x40 into mono 20x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into mono 20x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 20x40 into mono 20x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into mono 20x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 20x40 into mono 20x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into mono 20x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 16x40 into mono 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into mono 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x40 into mono 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into mono 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x40 into mono 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into mono 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x40 into mono 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into mono 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into mono 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into mono 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into mono 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into mono 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into mono 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into mono 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into mono 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into mono 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x16 into section1 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into section1 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into section1 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into section1 16x16, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into section1 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into section1 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into section1 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into section1 16x16, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle8 24x40 into section1 24x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into section1 24x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into section1 24x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into section1 24x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into section1 24x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into section1 24x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into section1 24x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into section1 24x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 40x40 into section1 40x40, 162 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into section1 40x40, 162 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle8 40x40 into section1 40x40, 322 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into section1 40x40, 322 bytes, tail 0: 1:1/1 2:1/1 37:1/37
+lines: rle8 40x40 into section1 40x40, 162 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into section1 40x40, 162 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle8 40x40 into section1 40x40, 322 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle4 40x40 into section1 40x40, 322 bytes, tail 3: 1:1/1 2:1/1 37:1/37
+lines: rle8 12x40 into section1 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into section1 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 12x40 into section1 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into section1 12x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 12x40 into section1 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into section1 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 12x40 into section1 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 12x40 into section1 12x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 20x40 into section1 20x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into section1 20x40, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 20x40 into section1 20x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into section1 20x40, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 20x40 into section1 20x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into section1 20x40, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 20x40 into section1 20x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 20x40 into section1 20x40, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 16x40 into section1 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into section1 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x40 into section1 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into section1 16x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x40 into section1 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into section1 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x40 into section1 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 16x40 into section1 16x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into section1 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into section1 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into section1 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into section1 8x40, 162 bytes, tail 0: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into section1 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into section1 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 8x40 into section1 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle4 8x40 into section1 8x40, 162 bytes, tail 3: 1:1/1 2:1/1 29:1/29
+lines: rle8 16x16 into mono 16x80, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x80, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into mono 16x80, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x80, 66 bytes, tail 0: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into mono 16x80, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x80, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle8 16x16 into mono 16x80, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle4 16x16 into mono 16x80, 66 bytes, tail 3: 1:1/1 2:1/1 5:1/5
+lines: rle8 24x40 into mono 24x80, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into mono 24x80, 162 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into mono 24x80, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into mono 24x80, 242 bytes, tail 0: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into mono 24x80, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into mono 24x80, 162 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 24x40 into mono 24x80, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle4 24x40 into mono 24x80, 242 bytes, tail 3: 1:1/1 2:1/1 35:1/35
+lines: rle8 40x40 into mono 40x80, 162 bytes, tail 0: 1:0/1 2:1/1 3:0/1 35:1/1 37:1/37
+lines: rle4 40x40 into mono 40x80, 162 bytes, tail 0: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle8 40x40 into mono 40x80, 322 bytes, tail 0: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle4 40x40 into mono 40x80, 322 bytes, tail 0: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle8 40x40 into mono 40x80, 162 bytes, tail 3: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle4 40x40 into mono 40x80, 162 bytes, tail 3: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle8 40x40 into mono 40x80, 322 bytes, tail 3: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle4 40x40 into mono 40x80, 322 bytes, tail 3: 1:0/1 2:0/1 35:1/1 37:1/37
+lines: rle8 12x40 into mono 12x80, 162 bytes, tail 0: 1:0/1 2:0/1 24:1/1 29:1/29
+lines: rle4 12x40 into mono 12x80, 162 bytes, tail 0: 1:0/1 2:0/1 24:1/1 29:1/29
+lines: rle8 12x40 into mono 12x80, 162 bytes, tail 0: 1:0/1 2:0/1 24:1/1 29:1/29
+lines: rle4 12x40 into mono 12x80, 162 bytes, tail 0: 1:0/1 2:0/1 18:0/0
+lines: rle8 12x40 into mono 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 12x40 into mono 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 12x40 into mono 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 12x40 into mono 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 20x40 into mono 20x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 20x40 into mono 20x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 20x40 into mono 20x80, 242 bytes, tail 0: 1:0/0
+lines: rle4 20x40 into mono 20x80, 242 bytes, tail 0: 1:0/0
+lines: rle8 20x40 into mono 20x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 20x40 into mono 20x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 20x40 into mono 20x80, 242 bytes, tail 3: 1:0/0
+lines: rle4 20x40 into mono 20x80, 242 bytes, tail 3: 1:0/0
+lines: rle8 16x40 into mono 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 16x40 into mono 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 16x40 into mono 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 16x40 into mono 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 16x40 into mono 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 16x40 into mono 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 16x40 into mono 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 16x40 into mono 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 8x40 into mono 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 8x40 into mono 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 8x40 into mono 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 8x40 into mono 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 8x40 into mono 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 8x40 into mono 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 8x40 into mono 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 8x40 into mono 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 16x16 into section1 16x80, 66 bytes, tail 0: 1:0/0
+lines: rle4 16x16 into section1 16x80, 66 bytes, tail 0: 1:0/0
+lines: rle8 16x16 into section1 16x80, 66 bytes, tail 0: 1:0/0
+lines: rle4 16x16 into section1 16x80, 66 bytes, tail 0: 1:0/0
+lines: rle8 16x16 into section1 16x80, 66 bytes, tail 3: 1:0/0
+lines: rle4 16x16 into section1 16x80, 66 bytes, tail 3: 1:0/0
+lines: rle8 16x16 into section1 16x80, 66 bytes, tail 3: 1:0/0
+lines: rle4 16x16 into section1 16x80, 66 bytes, tail 3: 1:0/0
+lines: rle8 24x40 into section1 24x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 24x40 into section1 24x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 24x40 into section1 24x80, 242 bytes, tail 0: 1:0/0
+lines: rle4 24x40 into section1 24x80, 242 bytes, tail 0: 1:0/0
+lines: rle8 24x40 into section1 24x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 24x40 into section1 24x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 24x40 into section1 24x80, 242 bytes, tail 3: 1:0/0
+lines: rle4 24x40 into section1 24x80, 242 bytes, tail 3: 1:0/0
+lines: rle8 40x40 into section1 40x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 40x40 into section1 40x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 40x40 into section1 40x80, 322 bytes, tail 0: 1:0/0
+lines: rle4 40x40 into section1 40x80, 322 bytes, tail 0: 1:0/0
+lines: rle8 40x40 into section1 40x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 40x40 into section1 40x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 40x40 into section1 40x80, 322 bytes, tail 3: 1:0/0
+lines: rle4 40x40 into section1 40x80, 322 bytes, tail 3: 1:0/0
+lines: rle8 12x40 into section1 12x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 12x40 into section1 12x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 12x40 into section1 12x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 12x40 into section1 12x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 12x40 into section1 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 12x40 into section1 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 12x40 into section1 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 12x40 into section1 12x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 20x40 into section1 20x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 20x40 into section1 20x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 20x40 into section1 20x80, 242 bytes, tail 0: 1:0/0
+lines: rle4 20x40 into section1 20x80, 242 bytes, tail 0: 1:0/0
+lines: rle8 20x40 into section1 20x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 20x40 into section1 20x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 20x40 into section1 20x80, 242 bytes, tail 3: 1:0/0
+lines: rle4 20x40 into section1 20x80, 242 bytes, tail 3: 1:0/0
+lines: rle8 16x40 into section1 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 16x40 into section1 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 16x40 into section1 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 16x40 into section1 16x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 16x40 into section1 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 16x40 into section1 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 16x40 into section1 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 16x40 into section1 16x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 8x40 into section1 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 8x40 into section1 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 8x40 into section1 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle4 8x40 into section1 8x80, 162 bytes, tail 0: 1:0/0
+lines: rle8 8x40 into section1 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 8x40 into section1 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle8 8x40 into section1 8x80, 162 bytes, tail 3: 1:0/0
+lines: rle4 8x40 into section1 8x80, 162 bytes, tail 3: 1:0/0
+done

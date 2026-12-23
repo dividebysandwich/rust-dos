@@ -1,0 +1,141 @@
+E_1_01_E.EMF 1157x1634 records 27 play 1 err 0
+  failing records
+E_2_01_E.EMF 1157x1634 records 21 play 1 err 0
+  failing records
+E_3_01_E.EMF 1157x1634 records 29 play 1 err 0
+  failing records
+E_4_01_E.EMF 1157x1634 records 35 play 1 err 0
+  failing records
+E_5_01_E.EMF 1157x1634 records 45 play 1 err 0
+  failing records
+E_6_01_E.EMF 1157x1634 records 35 play 1 err 0
+  failing records
+E_7_01_E.EMF 1157x1634 records 33 play 1 err 0
+  failing records
+E_8_01_E.EMF 1157x1634 records 45 play 1 err 0
+  failing records
+P_1_01_E.EMF 1157x1634 records 27 play 1 err 0
+  failing records
+P_2_01_E.EMF 1157x1634 records 41 play 1 err 0
+  failing records
+P_3_01_E.EMF 1157x1634 records 43 play 1 err 0
+  failing records
+P_4_01_E.EMF 1157x1634 records 47 play 1 err 0
+  failing records
+P_5_01_E.EMF 1157x1634 records 43 play 1 err 0
+  failing records
+P_6_01_E.EMF 1157x1634 records 47 play 1 err 0
+  failing records
+P_7_01_E.EMF 1157x1634 records 37 play 1 err 0
+  failing records
+W_1_01_E.EMF 772x1089 records 1535 play 1 err 0
+  failing records
+W_1_02_E.EMF 772x1089 records 1443 play 1 err 0
+  failing records
+W_1_03_E.EMF 772x1089 records 1578 play 1 err 0
+  failing records
+W_1_04_E.EMF 772x1089 records 1478 play 1 err 0
+  failing records
+W_1_05_E.EMF 772x1089 records 1416 play 1 err 0
+  failing records
+W_1_06_E.EMF 772x1089 records 1819 play 1 err 0
+  failing records
+W_1_07_E.EMF 772x1089 records 2984 play 1 err 0
+  failing records
+W_1_08_E.EMF 772x1089 records 2825 play 1 err 0
+  failing records
+W_1_09_E.EMF 772x1089 records 4978 play 1 err 0
+  failing records
+W_1_10_E.EMF 772x1089 records 4820 play 1 err 0
+  failing records
+W_2_01_E.EMF 772x1089 records 320 play 1 err 0
+  failing records
+W_2_02_E.EMF 772x1089 records 747 play 1 err 0
+  failing records
+W_2_03_E.EMF 772x1089 records 563 play 1 err 0
+  failing records
+W_2_04_E.EMF 772x1089 records 899 play 1 err 0
+  failing records
+W_2_05_E.EMF 772x1089 records 502 play 1 err 0
+  failing records
+W_2_06_E.EMF 772x1089 records 908 play 1 err 0
+  failing records
+W_2_07_E.EMF 772x1089 records 514 play 1 err 0
+  failing records
+W_2_08_E.EMF 772x1089 records 832 play 1 err 0
+  failing records
+W_2_09_E.EMF 772x1089 records 470 play 1 err 0
+  failing records
+W_2_10_E.EMF 772x1089 records 802 play 1 err 0
+  failing records
+W_4_01_E.EMF 772x1089 records 4555 play 1 err 0
+  failing records
+W_4_02_E.EMF 772x1089 records 6820 play 1 err 0
+  failing records
+W_4_03_E.EMF 772x1089 records 3230 play 1 err 0
+  failing records
+W_4_04_E.EMF 772x1089 records 4361 play 1 err 0
+  failing records
+W_4_05_E.EMF 772x1089 records 2470 play 1 err 0
+  failing records
+W_4_06_E.EMF 772x1089 records 5510 play 1 err 0
+  failing records
+W_4_07_E.EMF 772x1089 records 6520 play 1 err 0
+  failing records
+W_4_08_E.EMF 772x1089 records 2950 play 1 err 0
+  failing records
+W_4_09_E.EMF 772x1089 records 4020 play 1 err 0
+  failing records
+W_4_10_E.EMF 772x1089 records 7571 play 1 err 0
+  failing records
+W_5_01_E.EMF 772x1089 records 402 play 1 err 0
+  failing records
+W_5_02_E.EMF 772x1089 records 447 play 1 err 0
+  failing records
+W_5_03_E.EMF 772x1089 records 356 play 1 err 0
+  failing records
+W_5_04_E.EMF 772x1089 records 378 play 1 err 0
+  failing records
+W_5_05_E.EMF 772x1089 records 413 play 1 err 0
+  failing records
+W_5_06_E.EMF 772x1089 records 343 play 1 err 0
+  failing records
+W_5_07_E.EMF 772x1089 records 482 play 1 err 0
+  failing records
+W_5_08_E.EMF 772x1089 records 448 play 1 err 0
+  failing records
+W_5_09_E.EMF 772x1089 records 419 play 1 err 0
+  failing records
+W_5_10_E.EMF 772x1089 records 413 play 1 err 0
+  failing records
+W_6_01_E.EMF 772x1089 records 14680 play 1 err 0
+  failing records
+W_6_02_E.EMF 772x1089 records 8744 play 1 err 0
+  failing records
+W_6_03_E.EMF 772x1089 records 15475 play 1 err 0
+  failing records
+W_6_04_E.EMF 772x1089 records 14427 play 1 err 0
+  failing records
+W_6_05_E.EMF 772x1089 records 7779 play 1 err 0
+  failing records
+W_6_06_E.EMF 772x1089 records 10401 play 1 err 0
+  failing records
+W_6_07_E.EMF 772x1089 records 18135 play 1 err 0
+  failing records
+W_6_08_E.EMF 772x1089 records 6346 play 1 err 0
+  failing records
+W_6_09_E.EMF 772x1089 records 14893 play 1 err 0
+  failing records
+W_6_10_E.EMF 772x1089 records 9331 play 1 err 0
+  failing records
+W_7_01_E.EMF 577x815 records 10 play 1 err 0
+  failing records
+W_7_02_E.EMF 577x815 records 10 play 1 err 0
+  failing records
+W_7_03_E.EMF 577x815 records 10 play 1 err 0
+  failing records
+W_7_04_E.EMF 577x815 records 10 play 1 err 0
+  failing records
+W_7_05_E.EMF 577x815 records 10 play 1 err 0
+  failing records
+done

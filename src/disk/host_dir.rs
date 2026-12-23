@@ -1,7 +1,6 @@
 //! The cache of host folder entries and FindNext listings.
 
 use super::*;
-use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
 use std::time::Duration;
 use web_time::Instant;
@@ -41,16 +40,19 @@ type Entries = Rc<[(String, String)]>;
 /// Windows doesn't update it on FAT and exFAT, and unpackers and copy tools
 /// set it back. So a name that isn't among a folder's kept entries is
 /// looked for again in a fresh read (`reread`) before it counts as missing.
-/// The names that a read less than `TRUST` ago didn't have are noted
-/// (`missing`) and count as missing without another read: programs poll
-/// for files that aren't there (Sub Culture opens a missing sound file
-/// fifty times a second), and a read of a large folder takes far longer
-/// than the call should. A missing name isn't statted or opened on the
-/// host either (`DiskController::locate_found`): Sub Culture's open asked
-/// the host five times about the missing file, and now asks once (whether
-/// its folder is a folder). A name the guest is about to create is looked
-/// for again (`creating`), so that a file another program made in the
-/// meantime is the one the guest gets.
+/// A name that a read less than `TRUST` ago didn't have counts as missing
+/// without another read (`known_missing`), whether or not it was asked
+/// for before: programs poll for files that aren't there (Sub Culture
+/// opens a missing sound file fifty times a second), others ask for many
+/// names a folder lacks (Polaris SnoCross looks for over 16,000 texture
+/// files that aren't there in one load, in folders of a dozen files), and
+/// a read of a folder takes far longer than the call should. Another
+/// program's file shows within `TRUST` this way too. A missing name isn't
+/// statted or opened on the host either (`DiskController::locate_found`):
+/// Sub Culture's open asked the host five times about the missing file,
+/// and now asks once (whether its folder is a folder). A name the guest
+/// is about to create is looked for again (`look_again`), so that a file
+/// another program made in the meantime is the one the guest gets.
 ///
 /// The listings of the last few searches are kept the same way, for
 /// FindNext (`DiskController::find_directory_entry`), whatever their size:
@@ -66,6 +68,8 @@ pub(super) struct HostDirCache {
     /// Counts the guest's changes to the names in host folders.
     pub(super) changes: Cell<u64>,
     pub(super) dirs: RefCell<HashMap<PathBuf, HostDir>>,
+    /// Counts the looks at kept folders (`HostDir::used`).
+    uses: Cell<u64>,
     /// The most recent search last. The guest's changes mark the searches
     /// of the folders they were made in stale (`touched`).
     pub(super) searches: RefCell<Vec<HostSearch>>,
@@ -236,9 +240,13 @@ pub(super) struct HostDir {
     /// When `entries` were read.
     read: Instant,
     entries: Rc<[(String, String)]>,
-    /// Names, uppercased, that were looked up and aren't in `entries`, the
-    /// oldest first.
-    missing: VecDeque<String>,
+    /// Whether a name `entries` lack counts as missing until `TRUST` after
+    /// `read` (`known_missing`): not once the guest is about to create a
+    /// file (`look_again`).
+    misses_hold: bool,
+    /// When the folder was last looked at, on `HostDirCache::uses`'s
+    /// count: the folder looked at longest ago goes first.
+    used: Cell<u64>,
 }
 
 impl HostDirCache {
@@ -249,13 +257,16 @@ impl HostDirCache {
     /// how long a name a read didn't have counts as missing without
     /// reading the folder again.
     const TRUST: Duration = Duration::from_secs(1);
-    /// Folders kept at most; one is dropped to make room for another.
+    /// Folders kept at most; the one looked at longest ago is dropped to
+    /// make room for another, so the folders that every path goes
+    /// through stay. Polaris SnoCross's race load looks in more than 64
+    /// folders: dropping whichever folder the map listed first, which
+    /// changes from run to run, two runs of its race scene read 1,273 and
+    /// 10,392 folders, and two runs this way 304 and 292.
     const MAX_DIRS: usize = 64;
     /// Searches kept at most: a program walking a tree has one open per
     /// level.
     const MAX_SEARCHES: usize = 8;
-    /// Missing names noted per folder at most; the oldest goes first.
-    const MAX_MISSING: usize = 32;
 
     /// Now, as `TRUST` is measured.
     fn now(&self) -> Instant {
@@ -272,6 +283,13 @@ impl HostDirCache {
     /// How long ago `then` was, as `TRUST` is measured.
     fn since(&self, then: Instant) -> Duration {
         self.now().saturating_duration_since(then)
+    }
+
+    /// The kept folder `kept` is looked at now.
+    fn use_dir(&self, kept: &HostDir) {
+        let tick = self.uses.get().wrapping_add(1);
+        self.uses.set(tick);
+        kept.used.set(tick);
     }
 
     /// The guest created, wrote, deleted or renamed something on a host
@@ -436,7 +454,12 @@ impl HostDirCache {
         let Some(at) = hostfs::folder_time(dir) else {
             return Settled::Unknown;
         };
-        if at.elapsed().is_ok_and(|age| age >= Self::RECENT) {
+        // `web_time`'s clock: `SystemTime::elapsed` panics in the
+        // browser, whose server directories' drives come here too.
+        let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).ok();
+        let then = at.duration_since(std::time::UNIX_EPOCH).ok();
+        let age = now.zip(then).and_then(|(now, then)| now.checked_sub(then));
+        if age.is_some_and(|age| age >= Self::RECENT) {
             Settled::At(at)
         } else {
             Settled::Recent
@@ -446,9 +469,9 @@ impl HostDirCache {
     /// The entries of `dir` from `read`, kept in place of the ones kept:
     /// what was kept lacked a name the guest looked for. The folder's time
     /// is taken again first: a folder changed within `RECENT` is kept for
-    /// `TRUST` from now. The missing names noted stay noted if the entries
-    /// came out the same. A folder that can't be read is no longer kept,
-    /// and the read's error is returned.
+    /// `TRUST` from now, and a name the new entries lack counts as missing
+    /// until then (`known_missing`). A folder that can't be read is no
+    /// longer kept, and the read's error is returned.
     pub(super) fn reread(
         &self,
         dir: &Path,
@@ -469,9 +492,7 @@ impl HostDirCache {
             dirs.remove(dir);
         } else if let Some(kept) = dirs.get_mut(dir) {
             let now = self.now();
-            if kept.entries != entries {
-                kept.missing.clear();
-            }
+            kept.misses_hold = true;
             kept.modified = settled.time();
             kept.checked = now;
             kept.read = now;
@@ -480,37 +501,26 @@ impl HostDirCache {
         Ok(entries)
     }
 
-    /// Whether the name `upper` (uppercased) was looked up in the kept
-    /// folder `dir` and not found in a read less than `TRUST` ago, with no
-    /// change by the guest since.
-    pub(super) fn known_missing(&self, dir: &Path, upper: &str) -> bool {
+    /// Whether a name the kept folder `dir`'s entries lack is missing
+    /// without reading the folder again: they were read less than `TRUST`
+    /// ago, with no change by the guest since, and the guest isn't about
+    /// to create a file (`look_again`).
+    pub(super) fn known_missing(&self, dir: &Path) -> bool {
         self.dirs.borrow().get(dir).is_some_and(|kept| {
-            kept.changes == self.changes.get()
+            kept.misses_hold
+                && kept.changes == self.changes.get()
                 && self.since(kept.read) < Self::TRUST
-                && kept.missing.iter().any(|name| name == upper)
         })
     }
 
-    /// The name `upper` (uppercased) isn't among the entries of the kept
-    /// folder `dir`, which were just read.
-    pub(super) fn note_missing(&self, dir: &Path, upper: &str) {
-        if let Some(kept) = self.dirs.borrow_mut().get_mut(dir)
-            && !kept.missing.iter().any(|name| name == upper)
-        {
-            if kept.missing.len() >= Self::MAX_MISSING {
-                kept.missing.pop_front();
-            }
-            kept.missing.push_back(upper.to_string());
-        }
-    }
-
-    /// The guest is about to create a file: the names noted missing are
-    /// looked for again, so that a file another program made since isn't
-    /// made a second time beside it (in another case, on a host that
-    /// tells cases apart).
-    pub(super) fn creating(&self) {
+    /// The guest is about to create a file, or the shell to look for a
+    /// program: a name the kept entries lack is looked for in a fresh
+    /// read, so that a file another program made since isn't made a
+    /// second time beside it (in another case, on a host that tells cases
+    /// apart), and a program copied in just before starts.
+    pub(super) fn look_again(&self) {
         for kept in self.dirs.borrow_mut().values_mut() {
-            kept.missing.clear();
+            kept.misses_hold = false;
         }
     }
 
@@ -528,7 +538,10 @@ impl HostDirCache {
             .borrow()
             .get(dir)
             .filter(|k| k.changes == changes && self.since(k.checked) < Self::TRUST)
-            .map(|k| k.entries.clone());
+            .map(|k| {
+                self.use_dir(k);
+                k.entries.clone()
+            });
         if let Some(entries) = trusted {
             return Ok((entries, true));
         }
@@ -547,6 +560,7 @@ impl HostDirCache {
             .filter(|k| modified.is_some() && k.modified == modified && k.changes == changes)
         {
             kept.checked = self.now();
+            self.use_dir(kept);
             return Ok((kept.entries.clone(), true));
         }
         drop(dirs);
@@ -564,8 +578,9 @@ impl HostDirCache {
         let mut dirs = self.dirs.borrow_mut();
         if dirs.len() >= Self::MAX_DIRS
             && !dirs.contains_key(dir)
-            && let Some(dropped) = dirs.keys().next().cloned()
+            && let Some((dropped, _)) = dirs.iter().min_by_key(|(_, k)| k.used.get())
         {
+            let dropped = dropped.clone();
             dirs.remove(&dropped);
         }
         let now = self.now();
@@ -575,14 +590,16 @@ impl HostDirCache {
             checked: now,
             read: now,
             entries: entries.clone(),
-            missing: VecDeque::new(),
+            misses_hold: true,
+            used: Cell::new(0),
         };
+        self.use_dir(&kept);
         dirs.insert(dir.to_path_buf(), kept);
         Ok((entries, false))
     }
 
     /// Moves the test clock on by `TRUST`: the next look at each folder
-    /// checks its time again, and a name noted missing is looked for again.
+    /// checks its time again, and a name a read lacked is looked for again.
     #[cfg(test)]
     pub(super) fn expire(&self) {
         self.clock.set(Some(self.now() + Self::TRUST));

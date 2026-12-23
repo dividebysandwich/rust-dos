@@ -1,4 +1,4 @@
-//! The system locale of the built-in Windows (`win32_locale`): the code
+//! The system locale of the built-in Windows (`windows_locale`): the code
 //! pages, locale information and fonts a program sees under a localized
 //! Windows 98, made by programs built here with rust-dos-pe's builder, as
 //! in win32_comctl32_tests.rs. Each program makes its calls one after
@@ -48,6 +48,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetBkMode",
             "TextOutA",
             "TextOutW",
+            "GetTextExtentPoint32A",
             "GetTextCharset",
             "GetFontLanguageInfo",
             "GetStockObject",
@@ -56,6 +57,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetCharWidth32W",
             "GetCharABCWidthsA",
             "GetCharABCWidthsW",
+            "GetKerningPairsA",
         ],
     ),
 ];
@@ -378,8 +380,8 @@ fn font_language_info(test: &str, locale: Win32Locale) -> [u32; 5] {
 /// GetFontLanguageInfo gives GCP_DBCS (6) for a font whose bytes are in
 /// a double-byte code page, such as a Japanese Windows's system font and
 /// its OEM font (OEM_CHARSET, code page 932), no flags for a Western
-/// one, since the built-in fonts have no kerning pairs, and GCP_ERROR
-/// (8000h) for a handle that isn't a DC's. Director's TEXTXTRA.X32 calls
+/// one, as both are raster fonts, and GCP_ERROR (8000h) for a handle
+/// that isn't a DC's. Director's TEXTXTRA.X32 calls
 /// it as it starts (#3658).
 #[test]
 fn get_font_language_info_flags_double_byte_fonts() {
@@ -391,6 +393,85 @@ fn get_font_language_info_flags_double_byte_fonts() {
         font_language_info("font_language_ja", Win32Locale::JaJp),
         [6, 0x8000, 128, 6, 255]
     );
+}
+
+/// GetKerningPairsA and GetFontLanguageInfo as Windows 98 SE gives them
+/// (fixtures/probe-get-kerning-pairs): Arial has kerning pairs, sorted,
+/// from "11" to the no-break space's "\xA0Y", none of the space, with
+/// "AV" closer by a pixel at 16 pixels and by 19 at 256, and FLI_GLYPHS
+/// with GCP_USEKERNING. A buffer of 3 gets the first three of the font's
+/// own order, the no-break space's, sorted. A count with no buffer, and
+/// Courier New, which has no pairs, give 0 with ERROR_INVALID_PARAMETER;
+/// Courier New has FLI_GLYPHS alone. The test machine draws Arial from
+/// Liberation Sans, which has 104 of Windows' 105 pairs.
+#[test]
+fn kerning_pairs_come_from_the_font() {
+    use Arg::*;
+    const FACE: u32 = 0x600;
+    const COURIER: u32 = 0x620;
+    const PAIRS: u32 = 0x800;
+    const MOST: u32 = 0x100;
+    const THREE: u32 = PAIRS + 16 * MOST;
+    let font = |height: i32, face: u32| {
+        let mut args = vec![I(height as u32)];
+        args.extend([I(0), I(0), I(0), I(400)]);
+        args.extend([I(0); 8]);
+        args.push(At(face));
+        call("CreateFontA", &args)
+    };
+    let calls = vec![
+        call("CreateCompatibleDC", &[I(0)]),
+        font(-16, FACE),
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("GetKerningPairsA", &[Res(0), I(0), I(0)]),
+        call("GetKerningPairsA", &[Res(0), I(MOST), At(PAIRS)]),
+        call("GetFontLanguageInfo", &[Res(0)]),
+        call("SetLastError", &[I(0)]),
+        call("GetKerningPairsA", &[Res(0), I(5), I(0)]),
+        call("GetLastError", &[]),
+        font(-20, COURIER),
+        call("SelectObject", &[Res(0), Res(9)]),
+        call("SetLastError", &[I(0)]),
+        call("GetKerningPairsA", &[Res(0), I(0), I(0)]),
+        call("GetLastError", &[]),
+        call("GetFontLanguageInfo", &[Res(0)]),
+        font(-256, FACE),
+        call("SelectObject", &[Res(0), Res(15)]),
+        call("GetKerningPairsA", &[Res(0), I(MOST), At(PAIRS + 8 * MOST)]),
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("GetKerningPairsA", &[Res(0), I(3), At(THREE)]),
+    ];
+    let mut data = vec![0u8; DATA_SIZE];
+    put(&mut data, FACE, b"Arial\0");
+    put(&mut data, COURIER, b"Courier New\0");
+    let (cpu, at) = run("kerning_pairs", Win32Locale::EnUs, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    let n = r[3];
+    assert_eq!(n, 104);
+    assert_eq!(r[4], n);
+    assert_eq!(r[5], 0x4_0008);
+    assert_eq!((r[7], r[8]), (0, 87));
+    assert_eq!((r[12], r[13], r[14]), (0, 87, 0x4_0000));
+    assert_eq!(r[17], n);
+    let pair = |base: u32, i: u32| {
+        let w = peek(&cpu, at + base + 8 * i);
+        ((w & 0xFFFF) as u8, (w >> 16) as u8, peek(&cpu, at + base + 8 * i + 4) as i32)
+    };
+    let all: Vec<_> = (0..n).map(|i| pair(PAIRS, i)).collect();
+    assert!(all.windows(2).all(|p| (p[0].0, p[0].1) < (p[1].0, p[1].1)));
+    assert_eq!((all[0], all[n as usize - 1]), ((b'1', b'1', -1), (0xA0, b'Y', 0)));
+    assert!(all.iter().all(|p| p.0 != b' ' && p.1 != b' '));
+    assert_eq!(r[19], 3);
+    assert_eq!(pair(THREE, 0), (0xA0, b'A', -1));
+    assert_eq!(peek(&cpu, at + THREE + 24), 0);
+    let av = |base: u32| {
+        (0..n)
+            .map(|i| pair(base, i))
+            .find(|p| (p.0, p.1) == (b'A', b'V'))
+            .map(|p| p.2)
+    };
+    assert_eq!(av(PAIRS), Some(-1));
+    assert_eq!(av(PAIRS + 8 * MOST), Some(-19));
 }
 
 /// The lit pixels of the 16 columns from `x`, a row a u16.
@@ -624,4 +705,492 @@ fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
     assert_eq!(triple(ABC + 0x60), a41);
     assert_eq!(triple(RANGE + 12 * (0x41 - 0x20)), a41);
     assert_eq!(triple(RANGE + 12 * (0x141 - 0x20)), a7f);
+}
+
+/// Under an East Asian locale (ja-JP), an `ANSI_CHARSET` font (`Arial`, as
+/// created with `lfCharSet = 0` by InstallShield 3) decodes Shift-JIS bytes
+/// and UTF-16 CJK via the system DBCS code page (matching `SHIFTJIS_CHARSET`
+/// output) while `GetTextCharset` keeps `ANSI_CHARSET` (0). Under `en-US`
+/// or with `RUSSIAN_CHARSET`, single-byte glyphs are used instead (#4370;
+/// exact East Asian Windows 98 SE Font Association details are unprobed,
+/// #4374).
+#[cfg(feature = "cjk-font")]
+#[test]
+fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
+    use Arg::*;
+    const FACE: u32 = 0x600;
+    const TEXT: u32 = 0x620;
+    const SIZE: u32 = 0x640;
+    const DIB_BMI: u32 = 0x680;
+    const DIB_BITS: u32 = 0x700;
+    // Draw "の" (Shift-JIS 82h CCh via TextOutA, or UTF-16 U+306E via
+    // TextOutW) in Arial with `charset` under `locale`; return
+    // (GetTextCharset, extent.cx, 32x20 RGBA pixels).
+    let render =
+        |test: &str, locale: Win32Locale, charset: u32, wide: bool| -> (u32, i32, Vec<u8>) {
+            let mut data = vec![0u8; DATA_SIZE];
+            put(&mut data, FACE, b"Arial\0");
+            if wide {
+                put(&mut data, TEXT, &[0x6E, 0x30, 0, 0]);
+            } else {
+                put(&mut data, TEXT, &[0x82, 0xCC, 0]);
+            }
+            let mut bmi = Vec::new();
+            for v in [40u32, 32, -20i32 as u32] {
+                bmi.extend_from_slice(&v.to_le_bytes());
+            }
+            bmi.extend_from_slice(&1u16.to_le_bytes());
+            bmi.extend_from_slice(&32u16.to_le_bytes());
+            put(&mut data, DIB_BMI, &bmi);
+            let text_out = if wide {
+                call("TextOutW", &[Res(0), I(0), I(0), At(TEXT), I(1)])
+            } else {
+                call("TextOutA", &[Res(0), I(0), I(0), At(TEXT), I(2)])
+            };
+            let calls = vec![
+                call("CreateCompatibleDC", &[I(0)]),
+                call(
+                    "CreateDIBSection",
+                    &[Res(0), At(DIB_BMI), I(0), At(DIB_BITS), I(0), I(0)],
+                ),
+                call("SelectObject", &[Res(0), Res(1)]),
+                call(
+                    "CreateFontA",
+                    &[
+                        I(-16i32 as u32),
+                        I(0),
+                        I(0),
+                        I(0),
+                        I(400),
+                        I(0),
+                        I(0),
+                        I(0),
+                        I(charset),
+                        I(0),
+                        I(0),
+                        I(0),
+                        I(0),
+                        At(FACE),
+                    ],
+                ),
+                call("SelectObject", &[Res(0), Res(3)]),
+                call("SetTextColor", &[Res(0), I(0xFF_FFFF)]),
+                call("SetBkMode", &[Res(0), I(1)]),
+                call("GetTextCharset", &[Res(0)]),
+                call("GetTextExtentPoint32A", &[Res(0), At(TEXT), I(2), At(SIZE)]),
+                text_out,
+            ];
+            let (cpu, at) = run(test, locale, &data, &calls);
+            let r = results(&cpu, at, calls.len());
+            let width = peek(&cpu, at + SIZE) as i32;
+            let bits = peek(&cpu, at + DIB_BITS);
+            (r[7], width, peek_bytes(&cpu, bits, 32 * 20 * 4))
+        };
+
+    let (cs_ansi_ja, cx_ansi_ja, px_ansi_ja) =
+        render("fontassoc_ansi_ja", Win32Locale::JaJp, 0, false);
+    let (cs_sjis_ja, cx_sjis_ja, px_sjis_ja) =
+        render("fontassoc_sjis_ja", Win32Locale::JaJp, 128, false);
+    let (cs_ru_ja, _, px_ru_ja) = render("fontassoc_ru_ja", Win32Locale::JaJp, 204, false);
+    let (cs_ansi_us, _, px_ansi_us) = render("fontassoc_ansi_us", Win32Locale::EnUs, 0, false);
+    let (_, _, px_ansi_ja_w) = render("fontassoc_ansi_ja_w", Win32Locale::JaJp, 0, true);
+    let (_, _, px_ansi_us_w) = render("fontassoc_ansi_us_w", Win32Locale::EnUs, 0, true);
+
+    assert_eq!(cs_ansi_ja, 0);
+    assert_eq!(cs_sjis_ja, 128);
+    assert_eq!(cs_ru_ja, 204);
+    assert_eq!(cs_ansi_us, 0);
+    assert!(px_sjis_ja.iter().any(|&b| b != 0));
+    assert_eq!(cx_ansi_ja, cx_sjis_ja);
+    assert_eq!(px_ansi_ja, px_sjis_ja);
+    assert_eq!(px_ansi_ja_w, px_sjis_ja);
+    assert_ne!(px_ansi_us, px_sjis_ja);
+    assert_ne!(px_ansi_us_w, px_sjis_ja);
+    assert_ne!(px_ru_ja, px_sjis_ja);
+}
+
+/// EnumCalendarInfoA: enumerates calendar info strings (months, abbreviated
+/// months, short date formats) via the stdcall callback, stops early when the
+/// callback returns 0, and rejects NULL callbacks, unsupported calendars, and
+/// invalid CalType flags (#4391).
+#[test]
+fn enum_calendar_info_a_enumerates_and_validates() {
+    const K32: &[&str] = &[
+        "EnumCalendarInfoA",
+        "GetLastError",
+        "SetLastError",
+        "lstrcatA",
+    ];
+    const COUNT: u32 = 0x00;
+    const STOP_AT: u32 = 0x04;
+    const FINISHED: u32 = 0x08;
+    const RES: u32 = 0x10;
+    const SEP: u32 = 0xB0;
+    const BUF: u32 = 0xC0;
+
+    let mut data = vec![0u8; 0x400];
+    data[SEP as usize..][..2].copy_from_slice(b"|\0");
+
+    let mut b = Builder::exe(BASE);
+    let imps: Vec<Imp> = K32.iter().map(|n| Imp::Name(n)).collect();
+    let iat = b.imports(&[("KERNEL32.DLL", &imps)]).concat();
+    let at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let imp = |name: &str| {
+        let i = K32.iter().position(|n| *n == name).unwrap();
+        dword_ptr(iat[i] as u64)
+    };
+    let var = |o: u32| dword_ptr((at + o) as u64);
+
+    let code_rva = b.next_rva();
+    let start = BASE + code_rva;
+
+    // Callback: BOOL CALLBACK cb(LPSTR s): appends s + "|" to BUF, increments
+    // COUNT, and returns 0 once COUNT >= STOP_AT (when STOP_AT != 0).
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut keep_going = a.create_label();
+    a.push(dword_ptr(esp + 4)).unwrap();
+    a.push((at + BUF) as i32).unwrap();
+    a.call(imp("lstrcatA")).unwrap();
+    a.push((at + SEP) as i32).unwrap();
+    a.push((at + BUF) as i32).unwrap();
+    a.call(imp("lstrcatA")).unwrap();
+    a.inc(var(COUNT)).unwrap();
+    a.mov(eax, 1).unwrap();
+    a.mov(ecx, var(STOP_AT)).unwrap();
+    a.test(ecx, ecx).unwrap();
+    a.je(keep_going).unwrap();
+    a.cmp(var(COUNT), ecx).unwrap();
+    a.jb(keep_going).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.set_label(&mut keep_going).unwrap();
+    a.ret_1(4).unwrap();
+    let mut code = a.assemble(start as u64).unwrap();
+    let main = start + code.len() as u32;
+
+    let mut m = CodeAssembler::new(32).unwrap();
+    let call_enum = |m: &mut CodeAssembler, cb: u32, lcid: u32, cal: u32, ct: u32, slot: u32| {
+        m.push(0).unwrap();
+        m.call(imp("SetLastError")).unwrap();
+        m.push(ct as i32).unwrap();
+        m.push(cal as i32).unwrap();
+        m.push(lcid as i32).unwrap();
+        m.push(cb as i32).unwrap();
+        m.call(imp("EnumCalendarInfoA")).unwrap();
+        m.mov(var(RES + slot * 8), eax).unwrap();
+        m.call(imp("GetLastError")).unwrap();
+        m.mov(var(RES + slot * 8 + 4), eax).unwrap();
+    };
+    // 0: CAL_SMONTHNAME1 (0x15) with LOCALE_USER_DEFAULT and ENUM_ALL_CALENDARS.
+    call_enum(&mut m, start, 0x0400, 0xFFFF_FFFF, 0x15, 0);
+    // 1: CAL_SABBREVMONTHNAME12 (0x2D) with US English and CAL_GREGORIAN.
+    call_enum(&mut m, start, 0x0409, 1, 0x2D, 1);
+    // 2: CAL_ICALINTVALUE (0x01).
+    call_enum(&mut m, start, 0x0409, 1, 0x01, 2);
+    // 3: CAL_SSHORTDATE (0x05) with early stop after 2 more items (COUNT == 5).
+    m.mov(var(STOP_AT), 5).unwrap();
+    call_enum(&mut m, start, 0x0409, 0xFFFF_FFFF, 0x05, 3);
+    // 4: NULL callback -> FALSE, ERROR_INVALID_PARAMETER (87).
+    call_enum(&mut m, 0, 0x0409, 1, 0x15, 4);
+    // 5: Unsupported calendar 99 -> FALSE, ERROR_INVALID_PARAMETER (87).
+    call_enum(&mut m, start, 0x0409, 99, 0x15, 5);
+    // 6: Invalid CalType 0x99 -> FALSE, ERROR_INVALID_FLAGS (1004).
+    call_enum(&mut m, start, 0x0409, 1, 0x99, 6);
+    // 7: CAL_IYEAROFFSETRANGE (0x03) -> TRUE with 0 callback invocations.
+    call_enum(&mut m, start, 0x0409, 1, 0x03, 7);
+    // 8: Invalid LCID 0xDEAD -> FALSE, ERROR_INVALID_PARAMETER (87).
+    call_enum(&mut m, start, 0xDEAD, 1, 0x15, 8);
+    // 9: CAL_NOUSEROVERRIDE (0x8000_0000) | CAL_SSHORTDATE -> FALSE, ERROR_INVALID_FLAGS (1004) on Win98 SE.
+    call_enum(&mut m, start, 0x0409, 1, 0x8000_0005, 9);
+    // 10: CAL_USE_CP_ACP (0x4000_0000) | CAL_SSHORTDATE -> FALSE, ERROR_INVALID_FLAGS (1004) on Win98 SE.
+    call_enum(&mut m, start, 0x0409, 1, 0x4000_0005, 10);
+    // 11: CAL_SCALNAME (0x02) -> TRUE with "Gregorian Calendar".
+    m.mov(var(STOP_AT), 0).unwrap();
+    call_enum(&mut m, start, 0x0409, 1, 0x02, 11);
+    m.mov(var(FINISHED), 1).unwrap();
+    let mut spin = m.create_label();
+    m.set_label(&mut spin).unwrap();
+    m.jmp(spin).unwrap();
+
+    code.extend(m.assemble(main as u64).unwrap());
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(main - BASE);
+    let image = b.build();
+
+    let dir = PathBuf::from("target/test_win32_locale/enum_calendar_info_a");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), &image).unwrap();
+
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.locale = Win32Locale::EnUs;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let mut finished = false;
+    for _ in 0..2000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+        let paged = cpu.cr0 & 0x8000_0001 == 0x8000_0001;
+        if paged && peek(&cpu, at + FINISHED) == 1 {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished, "the program didn't finish, at {:X}", cpu.eip());
+
+    let pair = |slot: u32| {
+        (
+            peek(&cpu, at + RES + slot * 8),
+            peek(&cpu, at + RES + slot * 8 + 4),
+        )
+    };
+    assert_eq!(pair(0).0, 1);
+    assert_eq!(pair(1).0, 1);
+    assert_eq!(pair(2).0, 1);
+    assert_eq!(pair(3).0, 1);
+    assert_eq!(pair(4), (0, 87));
+    assert_eq!(pair(5), (0, 87));
+    assert_eq!(pair(6), (0, 1004));
+    assert_eq!(pair(7).0, 1);
+    assert_eq!(pair(8), (0, 87));
+    assert_eq!(pair(9), (0, 1004));
+    assert_eq!(pair(10), (0, 1004));
+    assert_eq!(pair(11).0, 1);
+    assert_eq!(peek(&cpu, at + COUNT), 6);
+    let raw = peek_bytes(&cpu, at + BUF, 0x100);
+    let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+    let text = std::str::from_utf8(&raw[..end]).unwrap();
+    assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|Gregorian Calendar|");
+}
+
+/// MSVCRT's `isleadbyte`, `_isctype(c, _LEADBYTE)`, `_pctype`, `_ctype`, and
+/// `__mb_cur_max` match Windows 98 SE (US and Japanese 86Box probes in
+/// `fixtures/probe-msvcrt-isleadbyte/`).
+#[test]
+fn msvcrt_isleadbyte_follows_lc_ctype() {
+    fn run_probe(test: &str, locale: Win32Locale) -> [u32; 42] {
+        let mut data = vec![0u8; 0x200];
+        // "C\0" at offset 0, "\0" at offset 2, results at offset 0x40, done at 0x180.
+        data[0] = b'C';
+        const C_STR: u32 = 0;
+        const EMPTY_STR: u32 = 2;
+        const RES: u32 = 0x40;
+        const DONE: u32 = 0x180;
+
+        let mut b = Builder::exe(BASE);
+        let msvcrt = [
+            Imp::Name("setlocale"),
+            Imp::Name("isleadbyte"),
+            Imp::Name("_isctype"),
+            Imp::Name("__p___mb_cur_max"),
+            Imp::Name("_pctype"),
+            Imp::Name("_setmbcp"),
+            Imp::Name("_ctype"),
+        ];
+        let iat = b.imports(&[("MSVCRT.DLL", &msvcrt)]).concat();
+        let data_rva = b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        let at = BASE + data_rva;
+        let code_rva = b.next_rva();
+        let mut a = CodeAssembler::new(32).unwrap();
+        let mut slot = 0u32;
+        let check = |a: &mut CodeAssembler, slot: &mut u32, val: i32| {
+            a.push(val).unwrap();
+            a.call(dword_ptr(iat[1] as u64)).unwrap();
+            a.add(esp, 4).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_isctype = |a: &mut CodeAssembler, slot: &mut u32, val: i32| {
+            a.push(0x8000i32).unwrap();
+            a.push(val).unwrap();
+            a.call(dword_ptr(iat[2] as u64)).unwrap();
+            a.add(esp, 8).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_mb_cur_max = |a: &mut CodeAssembler, slot: &mut u32| {
+            a.call(dword_ptr(iat[3] as u64)).unwrap();
+            a.mov(eax, dword_ptr(eax)).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_pctype = |a: &mut CodeAssembler, slot: &mut u32, val: u32| {
+            a.mov(eax, dword_ptr(iat[4] as u64)).unwrap();
+            a.mov(eax, dword_ptr(eax)).unwrap();
+            a.movzx(eax, word_ptr(eax + val * 2)).unwrap();
+            a.and(eax, 0x8000u32).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_ctype = |a: &mut CodeAssembler, slot: &mut u32, val: u32| {
+            a.mov(eax, dword_ptr(iat[6] as u64)).unwrap();
+            a.movzx(eax, word_ptr(eax + (val + 1) * 2)).unwrap();
+            a.and(eax, 0x8000u32).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_pctype_is_ctype = |a: &mut CodeAssembler, slot: &mut u32| {
+            a.mov(eax, dword_ptr(iat[4] as u64)).unwrap();
+            a.mov(eax, dword_ptr(eax)).unwrap();
+            a.mov(ecx, dword_ptr(iat[6] as u64)).unwrap();
+            a.add(ecx, 2).unwrap();
+            a.cmp(eax, ecx).unwrap();
+            a.sete(al).unwrap();
+            a.movzx(eax, al).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let set_loc = |a: &mut CodeAssembler, slot: &mut u32, cat: i32, name_off: u32| {
+            a.push((at + name_off) as i32).unwrap();
+            a.push(cat).unwrap();
+            a.call(dword_ptr(iat[0] as u64)).unwrap();
+            a.add(esp, 8).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+
+        // 0..3: initial "C" locale
+        check(&mut a, &mut slot, 0x81);
+        check(&mut a, &mut slot, 0xE0);
+        check(&mut a, &mut slot, b'A' as i32);
+        check_mb_cur_max(&mut a, &mut slot);
+        // 4..5: LC_NUMERIC (4) does not change LC_CTYPE
+        set_loc(&mut a, &mut slot, 4, EMPTY_STR);
+        check(&mut a, &mut slot, 0x81);
+        // 6..20: LC_CTYPE (2) enables native code page lead bytes
+        set_loc(&mut a, &mut slot, 2, EMPTY_STR);
+        check(&mut a, &mut slot, 0x00);
+        check(&mut a, &mut slot, b'A' as i32);
+        check(&mut a, &mut slot, 0x80);
+        check(&mut a, &mut slot, 0x81);
+        check(&mut a, &mut slot, 0x9F);
+        check(&mut a, &mut slot, 0xA0);
+        check(&mut a, &mut slot, 0xDF);
+        check(&mut a, &mut slot, 0xE0);
+        check(&mut a, &mut slot, 0xFC);
+        check(&mut a, &mut slot, 0xFD);
+        check(&mut a, &mut slot, 0xFF);
+        check(&mut a, &mut slot, -1);
+        check(&mut a, &mut slot, -127);
+        check(&mut a, &mut slot, 0x181);
+        // 21..26: _isctype, _pctype, and __mb_cur_max in LC_CTYPE
+        check_isctype(&mut a, &mut slot, 0x81);
+        check_isctype(&mut a, &mut slot, 0x80);
+        check_isctype(&mut a, &mut slot, 0x181);
+        check_pctype(&mut a, &mut slot, 0x81);
+        check_pctype(&mut a, &mut slot, 0x80);
+        check_mb_cur_max(&mut a, &mut slot);
+        // 27..30: LC_ALL (0) back to "C" clears lead bytes (Win98 SE keeps __mb_cur_max)
+        set_loc(&mut a, &mut slot, 0, C_STR);
+        check(&mut a, &mut slot, 0x81);
+        check_pctype(&mut a, &mut slot, 0x81);
+        check_mb_cur_max(&mut a, &mut slot);
+        // 31..33: _setmbcp(932) leaves isleadbyte and __mb_cur_max untouched
+        a.push(932i32).unwrap();
+        a.call(dword_ptr(iat[5] as u64)).unwrap();
+        a.add(esp, 4).unwrap();
+        a.mov(dword_ptr((at + RES + slot * 4) as u64), eax).unwrap();
+        slot += 1;
+        check(&mut a, &mut slot, 0x81);
+        check_mb_cur_max(&mut a, &mut slot);
+        // 34..36: *_pctype == _ctype + 1 in "C", extra out-of-range checks
+        check_pctype_is_ctype(&mut a, &mut slot);
+        check(&mut a, &mut slot, 0x141);
+        check(&mut a, &mut slot, -191);
+        // 37..41: LC_ALL "" keeps _ctype clean while *_pctype points elsewhere
+        set_loc(&mut a, &mut slot, 0, EMPTY_STR);
+        check_pctype_is_ctype(&mut a, &mut slot);
+        check_ctype(&mut a, &mut slot, 0x81);
+        check_isctype(&mut a, &mut slot, -127);
+        check(&mut a, &mut slot, 0x181);
+        assert_eq!(slot, 42);
+        a.mov(dword_ptr((at + DONE) as u64), 1u32).unwrap();
+        let mut done = a.create_label();
+        a.set_label(&mut done).unwrap();
+        a.jmp(done).unwrap();
+
+        let code = a.assemble((BASE + code_rva) as u64).unwrap();
+        assert_eq!(
+            b.section(
+                ".text",
+                &code,
+                pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE
+            ),
+            code_rva
+        );
+        b.entry(code_rva);
+
+        let dir = PathBuf::from("target/test_win32_locale").join(test);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("T.EXE"), b.build()).unwrap();
+
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.locale = locale;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        let mut finished = false;
+        for _ in 0..2000 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+            run_batch(&mut cpu, &mut NoHook, false);
+            let paged = cpu.cr0 & 0x8000_0001 == 0x8000_0001;
+            if paged && peek(&cpu, at + DONE) == 1 {
+                finished = true;
+                break;
+            }
+        }
+        assert!(finished, "the program didn't finish, at {:X}", cpu.eip());
+        std::array::from_fn(|i| peek(&cpu, at + RES + (i as u32) * 4))
+    }
+
+    let jp = run_probe("isleadbyte_jp", Win32Locale::JaJp);
+    assert_eq!(&jp[0..4], &[0, 0, 0, 1]);
+    assert_ne!(jp[4], 0);
+    assert_eq!(jp[5], 0);
+    assert_ne!(jp[6], 0);
+    // 0x00, 'A', 0x80, 0x81, 0x9F, 0xA0, 0xDF, 0xE0, 0xFC, 0xFD, 0xFF, -1, -127, 0x181
+    assert_eq!(
+        &jp[7..21],
+        &[0, 0, 0, 0x8000, 0x8000, 0, 0, 0x8000, 0x8000, 0, 0, 0, 0x8000, 0x8000]
+    );
+    assert_eq!(&jp[21..27], &[0x8000, 0, 0, 0x8000, 0, 2]);
+    assert_ne!(jp[27], 0);
+    assert_eq!(&jp[28..31], &[0, 0, 2]);
+    assert_eq!(&jp[31..34], &[0, 0, 2]);
+    assert_eq!(&jp[34..37], &[1, 0, 0]);
+    assert_ne!(jp[37], 0);
+    assert_eq!(&jp[38..42], &[0, 0, 0, 0x8000]);
+
+    let us = run_probe("isleadbyte_us", Win32Locale::EnUs);
+    assert_ne!(us[6], 0);
+    assert_eq!(&us[7..21], &[0; 14]);
+    assert_eq!(&us[21..27], &[0, 0, 0, 0, 0, 1]);
+    assert_eq!(&us[28..31], &[0, 0, 1]);
+    assert_eq!(&us[31..34], &[0, 0, 1]);
+    assert_eq!(&us[34..37], &[1, 0, 0]);
+    assert_ne!(us[37], 0);
+    assert_eq!(&us[38..42], &[0, 0, 0, 0]);
 }

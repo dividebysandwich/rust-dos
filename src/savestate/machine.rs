@@ -24,7 +24,13 @@ const ANSI_VERSION: u16 = 1;
 
 /// The machine's state, between batches.
 pub fn save(cpu: &Cpu) -> Vec<u8> {
-    let mut w = Writer::new();
+    save_into(cpu, Vec::new())
+}
+
+/// The same, written into `buf`'s memory (`Writer::reusing`): rewind
+/// gives it the memory of a state it is done with.
+pub fn save_into(cpu: &Cpu, buf: Vec<u8>) -> Vec<u8> {
+    let mut w = Writer::reusing(buf);
     write(cpu, &mut w);
     w.buf
 }
@@ -82,6 +88,9 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     cpu.bus.after_load();
     if loaded.is_ok() {
         crate::win32::user32::progman::restore_desktop_view(cpu);
+        // A state saved at a HLT goes on waiting there, as the machine
+        // that saved it did, whatever the mouse of the machine before.
+        crate::exec::mark_halt_mouse(cpu);
     }
     for path in loaded.as_ref().map_or(&[][..], Vec::as_slice) {
         cpu.bus.log_string(&format!("[STATE] {} was open and can't be opened again", path));

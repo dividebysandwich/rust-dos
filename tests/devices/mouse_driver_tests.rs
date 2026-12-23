@@ -113,7 +113,7 @@ fn software_reset_resets_the_driver_as_a_reset_does() {
     let m = &cpu.bus.mouse;
     assert!(m.installed);
     assert_eq!(m.hide_counter, 1, "the cursor is hidden");
-    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0, 0), "no event handler");
+    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0x1234, 0x5678), "no events");
     assert_eq!((m.mickey_x, m.mickey_y), (0, 0));
     let mut fresh = Cpu::new(PathBuf::from("."));
     call(&mut fresh, 0x0000);
@@ -466,6 +466,34 @@ fn under_the_v86_monitor_a_dos_program_gets_its_handler_called() {
     assert_eq!(cpu.bus.read_16(CALLBACK_ARGS), 2, "left press");
     assert!(cpu.v86(), "still under the monitor");
     assert_eq!((cpu.cs(), cpu.sp()), (0x3000, 0xFF00), "back in the loop");
+}
+
+/// A program that waits at STI; HLT gets its handler called at the
+/// event, as a real driver calls it from its mouse IRQ, and goes on after
+/// the HLT. Calling it while the CPU stayed halted would clear IF for the
+/// handler and leave the machine halted for good.
+#[test]
+fn a_halted_program_gets_its_handler_called_after_the_next_interrupt() {
+    let mut cpu = polling_cpu();
+    cpu.bus.mouse.callback_mask = 0x0002;
+    cpu.bus.load_bytes(0x30000, &[0xFB, 0xF4, 0xEB, 0xFD]); // STI; HLT; JMP to HLT
+    cpu.set_cs(0x3000);
+    cpu.set_ip(0);
+    assert_ne!(cpu.bus.pic.slave.imr & 0x10, 0, "IRQ 12 masked");
+    let batch = |cpu: &mut Cpu| {
+        let end = cpu.bus.clock.icount + 10_000;
+        cpu.bus.start_batch(end);
+        rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
+    };
+    batch(&mut cpu);
+    assert_eq!(cpu.state, rust_dos::cpu::CpuState::Halted);
+    cpu.bus.mouse.button_down(0);
+    for _ in 0..200 {
+        batch(&mut cpu);
+    }
+    assert_eq!(cpu.bus.read_16(CALLBACK_COUNT), 1);
+    assert_eq!(cpu.bus.read_16(CALLBACK_ARGS), 2, "left press");
+    assert_eq!(cpu.cs(), 0x3000, "back in the loop");
 }
 
 /// INT 10h with AX and BX, as a program sets a video mode.

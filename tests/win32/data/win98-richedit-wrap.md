@@ -25,8 +25,8 @@ with a Pentium II at 350 MHz and 128 MB, from a copy of an installed
 disk image. The program ran from the `run=` line of `WIN.INI`. Its log is
 `win98-richedit-wrap.txt`, with CRLF turned into LF.
 
-The same program ran on the built-in Windows 98 SE (`win32=true`,
-`win32_version=98se`) of rust-dos at main 3fe3f1e2f:
+The same program ran on the built-in Windows 98 SE (`builtin_windows=true`,
+`windows_version=98se`) of rust-dos at main 3fe3f1e2f:
 `win98-richedit-wrap-builtin-main.txt`.
 
 ## Results

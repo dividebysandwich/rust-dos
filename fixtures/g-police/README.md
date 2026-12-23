@@ -97,3 +97,12 @@ execute buffers' triangles on the screen, gave the same results.
 | 140000 | 140000000000 | 13829220539 | `c50ac08dc6f2d7988f051235b9809ea1` | `7013e891171bff35222046c95be0e50d` | 4850 |
 | 145000 | 145000000000 | 14828021613 | `cc83af58892b026a052c6d14fed82016` | `21b0205c5026da743e95d1cadc8cf098` | 4172 |
 | 150000 | 150000000000 | 15826812621 | `8af825aa7c4ac69fb541ed94792c0b3b` | `89a4a97c58cf42d3e7d7c6be2394b3d6` | 6239 |
+
+### On the ToadForce
+
+The `toadforce` setup of `mission1.plan.json` runs the scene on the
+ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with the
+ToadForce for the Voodoo3 and a 16-bit desktop (`windows_color_depth=16`),
+the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
+doesn't reach #940's change: the HAL makes no copy and writes no palette
+there, and the two runs give the same results.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Rust-DOS, an x86 DOS emulator written in Rust, running in the browser.">
+<meta name="description" content="Rust-DOS, an x86 DOS and Windows 3.x/9x emulator written in Rust, running in the browser.">
 <title>Rust-DOS</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="main.js"></script>
@@ -12,7 +12,7 @@
 <header class="bar">
   <span class="brand">Rust-DOS</span>
   <nav class="actions" aria-label="Machine">
-    <button type="button" id="add-files" title="Copy files or .zip archives to C:">Add files</button>
+    <button type="button" id="add-files" title="Copy files or .zip and .7z archives to C:">Add files</button>
     <button type="button" id="add-folder" title="Copy a folder to C:">Add folder</button>
     <button type="button" id="open-drives">Drives</button>
     <button type="button" id="open-settings" title="Ctrl+F12">Settings</button>
@@ -44,8 +44,11 @@
     </div>
   </div>
   <div id="loading" class="overlay"><p>Loading Rust-DOS…</p></div>
+  <div id="start" class="overlay" hidden>
+    <button type="button" id="start-button" class="primary">Start</button>
+  </div>
   <div id="drop" class="overlay" hidden>
-    <p><strong>Drop to add to C:</strong><br>Files, folders and .zip archives are copied to C:. Floppy and CD images (.img, .ima, .86f, .iso, .chd) go in a drive.</p>
+    <p><strong>Drop to add to C:</strong><br>Files and folders are copied to C:. A .zip or .7z archive is too, with its disc images in drives, and one with a rust-dos.conf restarts the machine with its settings. Floppy and CD images (.img, .ima, .86f, .iso, .chd) go in a drive.</p>
   </div>
   <div id="halt" class="overlay" hidden>
     <div class="halt-box">
@@ -85,15 +88,31 @@
       </div>
     </fieldset>
 
+    <fieldset id="saves">
+      <legend>Saves</legend>
+      <p class="note">An export is a .zip archive of the files on C: that the game's archive can't give back, such as saved games and changed settings, of what programs changed on the drives of server directories (?dir=) and of folders in an archive, and of the save states. Import puts them back on this C: and these drives, in this browser or another one.</p>
+      <div class="row">
+        <label><input type="checkbox" id="export-states" checked> With save states</label>
+        <button type="button" id="export-saves">Export saves</button>
+        <button type="button" id="import-saves">Import saves…</button>
+      </div>
+      <div class="row" id="restore-row" hidden>
+        <label><input type="checkbox" id="restore-made"> Delete the files the game made, saved games too</label>
+        <button type="button" id="restore-game" class="danger">Restore game files…</button>
+      </div>
+    </fieldset>
+
     <fieldset id="erase">
       <legend>Erase C:</legend>
-      <p class="note">Starts over with an empty C: of the size you pick, and restarts the machine. Everything on C: is lost; download its image first to keep it.</p>
+      <p class="note">Starts over with an empty C: of the size you pick, and restarts the machine. Everything on C: is lost, and so is what programs changed on the drives of server directories and of folders in an archive, saved games too. Download C:'s image first to keep C:, and Export saves to keep the other drives' changes.</p>
       <div class="row">
         <label for="c-size">Size</label>
         <select id="c-size">
           <option value="250">250 MB</option>
           <option value="500">500 MB</option>
           <option value="1000">1 GB</option>
+          <!-- 2048 MB would take 64 KB clusters, which DOS can't read. -->
+          <option value="2000">2 GB</option>
         </select>
         <button type="button" id="erase-c" class="danger">Erase C: and restart</button>
       </div>
@@ -101,6 +120,19 @@
 
     <div class="dialog-actions">
       <button value="close">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ask">
+  <form method="dialog" class="dialog-body">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <ul id="ask-list"></ul>
+    <div class="dialog-actions">
+      <span class="spacer"></span>
+      <button value="cancel">Cancel</button>
+      <button value="ok" id="ask-ok" class="primary"></button>
     </div>
   </form>
 </dialog>
@@ -124,5 +156,6 @@
 <input type="file" id="file-input" multiple hidden>
 <input type="file" id="folder-input" webkitdirectory hidden>
 <input type="file" id="image-input" hidden>
+<input type="file" id="saves-input" accept=".zip,application/zip" hidden>
 </body>
 </html>

@@ -1,0 +1,14 @@
+subclass=1
+create 2124 result=1 valid=1 balanced=1
+class=AfxWnd42 style=40000000 ex=0 parent=1 id=1
+wc style=b extra=0,0 icon=0 cursor=1 background=0
+create 2124 result=1 valid=1 balanced=1
+class=AfxWnd42 style=50000000 ex=0 parent=1 id=1
+wc style=b extra=0,0 icon=0 cursor=1 background=0
+create 6442 result=1 valid=1 balanced=1
+class=AfxWnd42 style=40000000 ex=0 parent=1 id=1
+wc style=b extra=0,0 icon=0 cursor=1 background=0
+create 2152 result=1 valid=1 balanced=1
+class=AfxWnd42 style=40000000 ex=0 parent=1 id=1
+wc style=b extra=0,0 icon=0 cursor=1 background=0
+done

@@ -1,0 +1,162 @@
+Windows 4.10 build 2222
+d3dxof.dll 4.6.2.436
+  translation 040904E4, FileVersion "4.06.02.0436"
+DirectX 4.09.00.0904
+RegisterTemplates: 00000000
+URLs before CoInitialize:
+  file:///C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  http://127.0.0.1/PROBE.X, options 00000008: 8876035B, enumerator NULL
+From a file (C:\XOPTS\PROBE.X):
+  file, options 00000000: 0, first object 00000000 "FromFile"
+  file, options FFFFFFF0: 0, first object 00000000 "FromFile"
+  file, options 00000010: 0, first object 00000000 "FromFile"
+From a resource of this program (RCDATA 300):
+  resource, options 00000001: 0, first object 00000000 "FromResource"
+  resource, options FFFFFFF1: 0, first object 00000000 "FromResource"
+  resource, options 00000011: 0, first object 00000000 "FromResource"
+  resource, options 00000003: 0, first object 00000000 "FromResource"
+From memory:
+  memory, options 00000002: 0, first object 00000000 "FromMemory"
+  memory, options FFFFFFF2: 0, first object 00000000 "FromMemory"
+  memory, options 00000012: 0, first object 00000000 "FromMemory"
+  memory, options 00000003: 8876035A, enumerator NULL
+  memory, options 00000006: 0, first object 00000000 "FromMemory"
+  memory, options 00000007: 8876035A, enumerator NULL
+  resource, options 00000005: 0, first object 00000000 "FromResource"
+  resource, options 00000007: 0, first object 00000000 "FromResource"
+  memory, options 00000005: 8876035A, enumerator NULL
+From a stream (CreateStreamOnHGlobal), and memory with the URL's bit:
+  stream, options 00000004: 88760358, enumerator NULL
+    the stream after it: position 0, references 1
+  stream, options FFFFFFF4: 88760358, enumerator NULL
+    the stream after it: position 0, references 1
+  stream, options 00000014: 88760358, enumerator NULL
+    the stream after it: position 0, references 1
+  stream, options 0000000C: 8876035B, enumerator NULL
+    the stream after it: position 0, references 1
+  stream, options 00000005: 8876035A, enumerator NULL
+    the stream after it: position 0, references 1
+  stream, options 00000006: 8876035D, enumerator NULL
+    the stream after it: position 0, references 1
+  memory, options 0000000A: 0, first object 00000000 "FromMemory"
+  memory, options 0000000E: 0, first object 00000000 "FromMemory"
+  resource, options 00000009: 0, first object 00000000 "FromResource"
+The resource's bit with the URL's and others:
+  resource, options 0000000B: 0, first object 00000000 "FromResource"
+  resource, options 0000000D: 0, first object 00000000 "FromResource"
+  resource, options 0000000F: 0, first object 00000000 "FromResource"
+  memory, options 0000000B: 8876035A, enumerator NULL
+  memory, options 0000000D: 8876035A, enumerator NULL
+  memory, options 0000000F: 8876035A, enumerator NULL
+A resource name that can't be read, and one that isn't there:
+  reserved name pointer readable: no
+  resource, reserved name pointer, options 00000001: 8876035A, enumerator NULL
+  resource, reserved type pointer, options 00000001: 8876035A, enumerator NULL
+  resource, name "NOPE", options 00000001: 8876035A, enumerator NULL
+URLs of the file C:\XOPTS\PROBE.X:
+  file:///C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options 00000018: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options FFFFFFF8: 0, first object 00000000 "FromFile"
+  file://C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://C:\XOPTS\PROBE.X, options 00000018: 0, first object 00000000 "FromFile"
+  file://C:\XOPTS\PROBE.X, options FFFFFFF8: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options 00000018: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options FFFFFFF8: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/NONE.X, options 00000008: 8876035B, enumerator NULL
+  C:\XOPTS\NONE.X, options 00000008: 8876035B, enumerator NULL
+  FILE:///C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE%2EX, options 00000008: 0, first object 00000000 "FromFile"
+  file:C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  \XOPTS\PROBE.X, options 00000008: 8876035B, enumerator NULL
+  http://127.0.0.1/PROBE.X, options 00000008: 8876035B, enumerator NULL
+More URL forms, with C:\XOPTS the current folder:
+  SetCurrentDirectory: 1
+  PROBE.X, options 00000008: 8876035B, enumerator NULL
+  C:\XOPTS\PROBE%2EX, options 00000008: 0, first object 00000000 "FromFile"
+  file:/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:////C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://localhost/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X?x=1, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X#x, options 00000008: 8876035B, enumerator NULL
+  file:///C:/XOPTS/PROBE%2GX, options 00000008: 8876035B, enumerator NULL
+  file:///C:/XOPTS/, options 00000008: 8876035B, enumerator NULL
+  https://127.0.0.1/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  ftp://127.0.0.1/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  gopher://127.0.0.1/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  http://probe.invalid/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  res://XOPTS.EXE/300, options 00000008: 8876035B, enumerator NULL
+  \\PROBE\SHARE\PROBE.X, options 00000008: 8876035B, enumerator NULL
+Names with # and %, plain paths and localhost:
+  C:\XOPTS\A#B.X written: yes
+  C:\XOPTS\A%2GB.X written: yes
+  file:///C:/XOPTS/A#B.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\A#B.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/A%2GB.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\A%2GB.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X?x=1, options 00000008: 0, first object 00000000 "FromFile"
+  C|\XOPTS\PROBE.X, options 00000008: 8876035B, enumerator NULL
+  C:PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:C:PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:localhost/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///localhost/C:/XOPTS/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  file://LOCALHOST/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  localhost/C:/XOPTS/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  res://XOPTS.EXE/#10/#300, options 00000008: 8876035B, enumerator NULL
+  res://C:\XOPTS\XOPTS.EXE/#10/#300, options 00000008: 8876035B, enumerator NULL
+  about:blank, options 00000008: 8876035B, enumerator NULL
+localhost, | and escapes:
+  C:\XOPTS\A%G2B.X written: yes
+  C:\XOPTS\B%41.X written: yes
+  C:\XOPTS\T% written: yes
+  C:\XOPTS\T%4 written: yes
+  C:\XOPTS\BA.X there: no
+  file:/localhost/C:/XOPTS/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  file:////localhost/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://localhost\C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:C|\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:/C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://localhost/C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C%7C/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  C%3A\XOPTS\PROBE.X, options 00000008: 8876035B, enumerator NULL
+  file:///C%3A/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:%5CXOPTS%5CPROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X%00x, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X%3Fx, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X%3Fx, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\A%G2B.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/A%G2B.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\B%41.X, options 00000008: 8876035B, enumerator NULL
+  file:///C:/XOPTS/B%41.X, options 00000008: 8876035B, enumerator NULL
+  C:\XOPTS\T%, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/T%, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\T%4, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/T%4, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\BA.X written: yes
+  C:\XOPTS\B%41.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/B%41.X, options 00000008: 0, first object 00000000 "FromFile"
+Bit 4 with a name only a URL reads, and a missing name:
+  file:///C:/XOPTS/PROBE.X, options 00000010: 88760359, enumerator NULL
+  C:\XOPTS\NOPE.X, options 00000010: 88760359, enumerator NULL
+  file:///C:/XOPTS/PROBE.X, options FFFFFFF0: 88760359, enumerator NULL
+  C:\XOPTS\NOPE.X, options FFFFFFF0: 88760359, enumerator NULL
+A URL with the stream's bit:
+  file:///C:/XOPTS/PROBE.X, options 0000000C: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options 0000001C: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options FFFFFFFC: 0, first object 00000000 "FromFile"
+Sources that can't be read (a child process each; C0000005 is an access violation):
+  NULL, options 00000000: 88760353
+  NULL, options 00000001: 88760353
+  NULL, options 00000002: 88760353
+  NULL, options 00000004: 88760353
+  NULL, options 00000008: 88760353
+  reserved memory, options 00000000: 88760359
+  reserved memory, options 00000001: C0000005
+  reserved memory, options 00000002: C0000005
+  reserved memory, options 00000004: 88760358
+  reserved memory, options 00000008: C0000005
+  a DXFILELOADMEMORY with reserved lpMemory, options 00000002: C0000005
+done

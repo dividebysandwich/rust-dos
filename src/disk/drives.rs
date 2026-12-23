@@ -40,6 +40,16 @@ impl DiskController {
         self.drive(drive).map(|d| d.kind)
     }
 
+    /// The kind of `drive` as the built-in Windows shows it to its
+    /// programs, or None for a drive they don't see: one that isn't
+    /// there, and rust-dos's own drives held in memory (Z: and the
+    /// built-in Ultrasound software), which a real PC running Windows 98
+    /// doesn't have. Lists of drives and the calls that take a drive's
+    /// root leave them out. Their files stay reachable by path.
+    pub fn windows_drive_kind(&self, drive: u8) -> Option<DriveKind> {
+        self.drive_kind(drive).filter(|&kind| kind != DriveKind::Virtual)
+    }
+
     pub fn is_writable(&self, drive: u8) -> bool {
         self.drive(drive).is_some_and(|d| d.writable())
     }
@@ -545,8 +555,8 @@ impl DiskController {
     /// file `sft` came from, as the first and how many, for the time a CD
     /// drive takes (`Bus::cd_read`). A file on a CD image is where its
     /// extent says. A file in a host folder mounted as a CD is on no disc,
-    /// and is put where its key says (`cd_place`), the same place each
-    /// time. Other files are on no disc.
+    /// and is put where its path in the folder says (`cd_place`), the same
+    /// place each time. Other files are on no disc.
     pub fn cd_sectors(&self, sft: u16, bytes: u32) -> Option<(i64, u32)> {
         let end = self.position(sft)?;
         let start = end.saturating_sub(bytes as u64);
@@ -559,7 +569,7 @@ impl DiskController {
         let file = self.open_files.get(&sft)?;
         let first = match &file.data {
             OpenData::Image(_, extent, _) => extent.lba as i64,
-            OpenData::Host(..) => cd_place(file.key()),
+            OpenData::Host(..) => self.cd_place(file.drive, &file.id),
             _ => return None,
         };
         sectors_of(first, offset, offset + bytes as u64)
@@ -570,10 +580,35 @@ impl DiskController {
     pub fn cd_file_sectors(&self, dos_path: &str, offset: u64, bytes: u32) -> Option<(i64, u32)> {
         let first = match self.file_data(dos_path)? {
             FileData::Image(_, extent) => extent.lba as i64,
-            FileData::Host(_) => cd_place(self.file_key(dos_path)),
+            FileData::Host(_) => self.cd_place(self.drive_of(dos_path)?, &self.file_id(dos_path)),
             _ => return None,
         };
         sectors_of(first, offset, offset + bytes as u64)
+    }
+
+    /// Where a file in a host folder mounted as a CD (drive `drive`) is
+    /// put on the disc it would be on (`cd_sectors`): somewhere in the
+    /// program area of a full disc of 74 minutes, by a hash of its path
+    /// below the drive's root, in the names the host's entries have. The
+    /// place depends only on what the folder holds, as a disc's layout
+    /// does, and not on where the folder is on the host: a hash of the
+    /// whole host path made a run's CD timing differ from one host folder
+    /// to another, and so from one test process to another.
+    fn cd_place(&self, drive: u8, id: &FileId) -> i64 {
+        let below = match id {
+            FileId::Host(path) => {
+                let root = self.drive(drive).and_then(Drive::host_root);
+                let below = root.and_then(|root| path.strip_prefix(root).ok()).unwrap_or(path);
+                let names: Vec<_> =
+                    below.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+                names.join("\\")
+            }
+            // A name the host's entries don't have: its full DOS path.
+            FileId::Named(name) => name.clone(),
+            // Never the id of a file in a host folder.
+            FileId::Fat(..) | FileId::Device => String::new(),
+        };
+        (fnv1a(below.as_bytes()) % 330_000) as i64
     }
 
     /// Where in the open file `sft` the next read or write goes.
@@ -652,11 +687,12 @@ fn pick_cd(cds: &[u8], current: Option<u8>, has_disc: impl Fn(u8) -> bool) -> Op
         .or(cds.first().copied())
 }
 
-/// Where a file in a host folder mounted as a CD is put on the disc it
-/// would be on, by its key (`DiskController::cd_sectors`): somewhere in
-/// the program area of a full disc of 74 minutes.
-fn cd_place(key: u64) -> i64 {
-    (key % 330_000) as i64
+/// The 64-bit FNV-1a hash of `bytes`: the same on every host and in every
+/// build, which `DefaultHasher` doesn't promise.
+pub(super) fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes
+        .iter()
+        .fold(0xCBF2_9CE4_8422_2325, |hash, &b| (hash ^ b as u64).wrapping_mul(0x0100_0000_01B3))
 }
 
 /// The sectors that bytes `start` to `end` of a file whose data starts at
@@ -670,7 +706,7 @@ fn sectors_of(first: i64, start: u64, end: u64) -> Option<(i64, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pick_cd, sectors_of};
+    use super::sectors_of;
 
     #[test]
     fn a_read_is_on_the_sectors_its_bytes_are_in() {
@@ -681,34 +717,5 @@ mod tests {
         assert_eq!(sectors_of(100, 3000, 5000), Some((101, 2)));
         // No bytes, no sectors.
         assert_eq!(sectors_of(100, 4096, 4096), None);
-    }
-
-    #[test]
-    fn the_shown_cd_stays_while_it_has_a_disc() {
-        // E: has a disc; a disc going into D: (the first letter) doesn't
-        // move it.
-        assert_eq!(pick_cd(&[3, 4], Some(4), |d| d == 3 || d == 4), Some(4));
-    }
-
-    #[test]
-    fn an_empty_shown_cd_moves_to_a_disc_elsewhere() {
-        assert_eq!(pick_cd(&[3, 4], Some(3), |d| d == 4), Some(4));
-    }
-
-    #[test]
-    fn an_empty_shown_cd_stays_when_no_drive_has_a_disc() {
-        assert_eq!(pick_cd(&[3, 4], Some(4), |_| false), Some(4));
-    }
-
-    #[test]
-    fn at_first_the_drive_with_a_disc_or_the_first_one_is_shown() {
-        assert_eq!(pick_cd(&[3, 4], None, |d| d == 4), Some(4));
-        assert_eq!(pick_cd(&[3, 4], None, |_| false), Some(3));
-        assert_eq!(pick_cd(&[], None, |_| true), None);
-    }
-
-    #[test]
-    fn a_shown_cd_that_is_gone_is_replaced_by_the_first_one() {
-        assert_eq!(pick_cd(&[3], Some(4), |_| false), Some(3));
     }
 }

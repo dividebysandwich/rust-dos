@@ -41,6 +41,7 @@ CONFIG = """# Ours.
 [emulator]
 keyboard_layout=us
 machine=svga_toadforce
+renderer=opengl
 
 [autoexec]
 CLS
@@ -77,7 +78,6 @@ class Tools(unittest.TestCase):
             "setups": {
                 "gl": {
                     "window": "hidden",
-                    "toadforce_gl": True,
                     "renderer": ["video.toadforce.renderer", "OpenGL"],
                     "answers": {"/api/status": ["activity.flips"]},
                 }
@@ -197,7 +197,15 @@ class Run(Tools):
         self.incomplete("the locks are still on", locks_stay=True)
 
     def test_locks_on_at_the_end_stop_the_run(self):
-        self.incomplete("is on at the end", locks_at_end=0x20)
+        for bit in (0x20, 0x40):
+            with self.case(bit=bit):
+                self.incomplete("is on at the end", locks_at_end=bit)
+
+    def test_caps_lock_stuck_after_two_presses_stops_the_run(self):
+        caps = {"type": "key", "key": "capslock"}
+        self.plan["stops"][0]["input"] = [caps]
+        self.plan["stops"][1]["input"].append(caps)
+        self.incomplete("is on at the end", sticky_locks=True)
 
     def test_clicks_settle_as_the_plan_says(self):
         click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
@@ -224,6 +232,14 @@ class Run(Tools):
         self.plan["stops"][0]["input"] = [click]
         self.complete()
 
+    def test_an_answer_can_read_memory_at_a_linear_address(self):
+        # A program's own counters, such as a game's frames, are read
+        # through its address space: "lin:" has a colon, which the
+        # runner refused as a request before.
+        request = "/api/memory?addr=lin:00401000&len=2&format=json"
+        self.plan["setups"]["gl"]["answers"][request] = ["hex"]
+        self.complete()
+
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
         # Opened and closed again, as a game's inventory is.
         caps = {"type": "key", "key": "capslock"}
@@ -243,22 +259,8 @@ class Run(Tools):
         self.plan["stops"][1]["input"].append({"type": "key", "scancode": 58, "extended": True})
         self.complete()
 
-    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
-        # The fake toggles the bit on each press, as the emulator does.
-        # A plan that the check let through with one press would end
-        # with Caps Lock on.
-        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
-        with mock.patch.object(self.run, "check_plan"):
-            self.incomplete("is on at the end")
-
     def test_a_run_needs_the_startup_pause(self):
-        def started(server, plan, *rest):
-            with mock.patch.object(server, "wait", return_value={"reason": "request"}):
-                return play(server, plan, *rest)
-
-        play = self.run.play
-        with mock.patch.object(self.run, "play", started):
-            self.incomplete("there was no startup pause")
+        self.incomplete("there was no startup pause", reason={"0": "request"})
 
     def test_a_live_run_is_refused(self):
         for cycles in ("auto", "max", True, 0):
@@ -344,21 +346,12 @@ class Run(Tools):
             self.run.Server(child, "", float("inf")).left()
 
     def test_odd_replies_stop_the_run(self):
-        ask = self.run.Server.ask
-        for path, value, why in (
-            ("/api/status", {"icount": "5"}, "the status has no time"),
-            ("/api/memory?addr=phys:417&len=1&format=json", {"hex": "6"}, "can't be read"),
+        for fault, why in (
+            ({"bad_icount": True}, "the status has no time"),
+            ({"lock_hex": "6"}, "can't be read"),
         ):
-
-            def odd(server, method, asked, *rest, path=path, value=value, **keys):
-                reply = ask(server, method, asked, *rest, **keys)
-                if method == "GET" and asked == path:
-                    reply.update(value)
-                return reply
-
-            with self.subTest(path=path), mock.patch.object(self.run.Server, "ask", odd):
-                self.incomplete(why)
-                os.rename(self.root / "work" / "a", self.root / f"old-{len(value)}-{why[:3]}")
+            with self.case(fault=fault):
+                self.incomplete(why, **fault)
 
     def test_a_failed_request_says_what_ended_the_run(self):
         server = self.run.Server(None, "", 0)
@@ -458,8 +451,8 @@ class Run(Tools):
         self.assertNotIn("SDL_AUDIO_DRIVER", upper)
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_HELD"], "held")
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_DIR"], "lock")
-        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         self.assertEqual(upper["RUST_DOS_VOODOO_THREADS"], "0")
+        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         added = {"RUST_DOS_VOODOO_THREADS": "0"}
         added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
         self.assertEqual(result["same"]["environment"], added)
@@ -467,8 +460,26 @@ class Run(Tools):
         manifest = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(manifest["environment"], added)
 
+    def test_only_a_3d_card_and_opengl_need_a_renderer(self):
+        self.conf = CONFIG.replace("svga_toadforce\nrenderer=opengl", "svga_s3")
+        self.complete("a")
+        self.conf = CONFIG.replace("renderer=opengl\n", "")
+        self.plan["setups"]["gl"]["window"] = "none"
+        self.complete("b")
+
+    def test_the_old_key_for_a_toadforce_on_opengl_does_nothing(self):
+        self.plan["setups"]["gl"]["toadforce_gl"] = False
+        added = self.complete()["same"]["environment"]
+        self.assertEqual(added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
+
+    def test_only_a_toadforce_on_opengl_gets_the_variable_of_older_builds(self):
+        for renderer in (["video.voodoo.renderer", "opengl"], ["video.toadforce.renderer", "x"]):
+            setup = {"window": "hidden", "renderer": renderer}
+            _, added = self.run.environment(setup, "0")
+            self.assertEqual(added, {"RUST_DOS_VOODOO_THREADS": "0"})
+
     def test_a_run_with_no_window(self):
-        self.plan["setups"]["gl"] |= {"window": "none", "toadforce_gl": False}
+        self.plan["setups"]["gl"]["window"] = "none"
         added = self.complete()["same"]["environment"]
         expected = {"RUST_DOS_VOODOO_THREADS": "0", "SDL_VIDEO_DRIVER": "dummy"}
         self.assertEqual(added, expected)
@@ -485,7 +496,6 @@ class Run(Tools):
                 self.assertNotIn(key, {inside.upper() for inside in self.child_env})
                 environment = result["same"]["environment"]
                 self.assertIsNone(environment[key])
-                self.assertEqual(environment["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
                 manifest = self.root / "work" / name / "manifest.json"
                 manifest = json.loads(manifest.read_text(encoding="utf-8"))
                 self.assertEqual(manifest["environment"], environment)
@@ -525,9 +535,9 @@ class Run(Tools):
                 "[emulator]",
                 f'capture_dir="{run / "capture"}"',
                 "[sound]",
-                f'mt32roms="{run / "no-roms"}"',
-                f'sc55roms="{run / "no-roms"}"',
-                f'awe32rom="{run / "no-roms"}"',
+                f'mt32roms={run / "no-roms"}',
+                f'sc55roms={run / "no-roms"}',
+                f'awe32rom={run / "no-roms"}',
             ],
         )
 
@@ -751,6 +761,20 @@ class Run(Tools):
                 (self.root / "cd" / name).write_bytes(bytes(96))
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
+
+    def test_cue_requires_companion_track_0_pregap_file_to_be_listed(self):
+        for run_name, name in (("a", "disc (Track 0).bin"), ("b", "DISC (TRACK 00).BIN")):
+            with self.subTest(name=name):
+                self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+                lead = self.root / "cd" / name
+                lead.write_bytes(b"pregap")
+                self.refused("has to list disc's CUE sheet and its files", name=run_name)
+                self.files["args"]["disc"][name] = self.run.hash_file(lead)
+                self.complete(run_name)
+                listed = self.run.listing(self.arguments)
+                self.assertIn(f"disc:{name.lower()}", listed)
+                shutil.rmtree(self.root / "work" / run_name)
+                lead.unlink()
 
     def blindwrite_drive(self, name="Disc.B6I", file="Disc.B6I"):
         """Make D: a BlindWrite descriptor whose one data block is in the
@@ -1069,7 +1093,7 @@ class Run(Tools):
         self.files["args"]["awe32rom"] = {"AWE32.RAW": rom}
         self.complete()
         text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
-        self.assertIn(f'awe32rom="{self.root / "roms"}"\n', text)
+        self.assertIn(f"awe32rom={self.root / 'roms'}\n", text)
 
     def test_a_configuration_that_is_not_portable_is_refused(self):
         for old, new, why in (
@@ -1082,6 +1106,9 @@ class Run(Tools):
             ("keyboard_layout=us\n", "", "keyboard_layout isn't set"),
             ("keyboard_layout=us", "keyboard_layout=us\nkeyboard_layout=Auto", "is auto"),
             ("[emulator]\nkey", "[shell]\nkey", "keyboard_layout isn't set"),
+            ("renderer=opengl\n", "", "whether it draws the 3D card"),
+            ("renderer=opengl", "renderer=auto", "whether it draws the 3D card"),
+            ("svga_toadforce\nrenderer=opengl", "svga_s3\nvoodoo=true", "draws the 3D card"),
             ("CLS\n", "", "doesn't start with CLS"),
             ("CLS\n", "SET A=B\nCLS\n", "doesn't start with CLS"),
             ("GAME.EXE", "@mount d .", "has MOUNT"),
@@ -1268,13 +1295,7 @@ class Run(Tools):
         self.assertIn("incomplete: full", text)
 
     def test_an_odd_reply_to_quit_still_ends_the_emulator(self):
-        ask = self.run.Server.ask
-
-        def odd(server, method, path, *rest, **keys):
-            return [] if path.endswith("/quit") else ask(server, method, path, *rest, **keys)
-
-        with mock.patch.object(self.run.Server, "ask", odd):
-            self.incomplete("didn't quit when asked")
+        self.incomplete("didn't quit when asked", bad_quit=True)
 
     def test_a_files_json_with_mistakes_is_refused(self):
         game = self.files["args"]["game"]
@@ -1450,7 +1471,6 @@ class Run(Tools):
             (lambda plan: plan["drives"]["C"].update(arg="Game"), "arg isn't a name"),
             (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
             (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
-            (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
             (
                 lambda plan: plan["setups"]["gl"].update(audio_peak=1),
                 "audio_peak isn't a bool",
@@ -1808,30 +1828,17 @@ class Breakpoint(Tools):
         self.incomplete("stopped at 00501000", base="00500000")
 
     def test_a_breakpoint_that_is_not_reached_is_removed(self):
-        removed = mock.Mock()
-        ask = self.run.Server.ask
-
-        def asked(server, method, *rest, **keys):
-            if method == "DELETE":
-                removed(*rest)
-            return ask(server, method, *rest, **keys)
-
-        with mock.patch.object(self.run.Server, "ask", asked):
-            self.incomplete("stopped for 'time'", not_hit=True)
-        removed.assert_called_once_with("/api/breakpoints?addr=lin:00401000")
+        log = self.root / "requests.txt"
+        self.incomplete("stopped for 'time'", not_hit=True, requests=str(log))
+        requests = log.read_text("utf-8").splitlines()
+        deleted = [line.split()[1] for line in requests if line.startswith("DELETE ")]
+        self.assertEqual(deleted, ["/api/breakpoints?addr=lin:00401000"])
 
     def test_a_breakpoint_that_stays_stops_the_run(self):
         self.incomplete("is still there", stays=True)
 
     def test_another_breakpoint_stops_the_run(self):
-        ask = self.run.Server.ask
-
-        def asked(server, method, path, *rest, **keys):
-            reply = ask(server, method, path, *rest, **keys)
-            return {"breakpoints": ["00500"]} if path == "/api/breakpoints" else reply
-
-        with mock.patch.object(self.run.Server, "ask", asked):
-            self.incomplete("there is another breakpoint")
+        self.incomplete("there is another breakpoint", other_breakpoint=True)
 
     def test_a_breakpoint_has_a_host_time_limit(self):
         self.plan["stops"] = [{**self.plan["stops"][1]}, {"ms": 3000}]
@@ -1900,6 +1907,397 @@ class Glide(Tools):
         with linux, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "user"}):
             folder = self.run.emulator_folder(exe)
         self.assertEqual(folder, pathlib.Path.home() / ".config" / "rust-dos")
+
+
+class StateCache(Tools):
+    """The cache of save states (docs/test-resources.md, "Save states").
+    The fake's state file holds its time and count."""
+
+    def setUp(self):
+        super().setUp()
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        sdl = self.root / "SDL3.dll"
+        sdl.write_bytes(b"sdl")
+        patch = mock.patch.object(self.run, "loaded_sdl", return_value=[str(sdl)])
+        patch.start()
+        self.addCleanup(patch.stop)
+        # A cache that the machine names mustn't take these runs' states.
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop(self.run.CACHE_ENV, None)
+
+    def cached(self, name="a", exe="main", extra=(), at=1, **faults):
+        args = ["--state-at", str(at), "--state-cache", str(self.cache), *extra]
+        code, text = self.play(name, exe, args, **faults)
+        self.assertEqual(code, 0, text)
+        return self.result(name)
+
+    def entries(self):
+        return sorted(p.name for p in self.cache.glob("*/host-*"))
+
+    def test_the_first_run_makes_the_state_and_the_next_starts_from_it(self):
+        made = self.cached("a")
+        self.assertEqual(made["same"]["start"], "power-on")
+        self.assertEqual(
+            made["cache"], {"state_at": 1, "used": False, "made": True, "why": None}
+        )
+        [entry] = self.entries()
+        self.assertTrue(entry.startswith("host-"), entry)
+        used = self.cached("b")
+        self.assertEqual(used["same"]["start"], {"state_at": 1})
+        self.assertEqual(used["cache"]["used"], True)
+        self.assertEqual([s["planned_ms"] for s in used["stops"]], [2000, 3000])
+        # The stops it plays are the power-on run's.
+        plain = [(s["ns"], s["icount"], s.get("shot")) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"], s.get("shot")) for s in used["stops"]], plain)
+        # The input of the stop of the save is sent after the load.
+        sent = [(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in made["inputs"]]
+        self.assertEqual(
+            [(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in used["inputs"]], sent
+        )
+        self.assertEqual(used["same"]["locks_cleared_ns"], made["same"]["locks_cleared_ns"])
+        self.assertEqual(self.entries(), [entry])
+
+    def test_a_state_at_the_first_stop_is_used(self):
+        extra = ["--state-at", "0", "--state-cache", str(self.cache)]
+        code, text = self.play("a", extra=extra)
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.result("a")["cache"]["made"], self.result("a")["cache"])
+        code, text = self.play("b", extra=extra)
+        self.assertEqual(code, 0, text)
+        used = self.result("b")
+        self.assertEqual(used["same"]["start"], {"state_at": 0})
+        self.assertEqual([s["planned_ms"] for s in used["stops"]], [1000, 2000, 3000])
+        self.assertEqual(used["stops_before"], [])
+
+    def test_a_check_that_fails_to_run_costs_only_the_state(self):
+        def broken(run_, cache):
+            raise OSError("the check's folder can't be made")
+
+        with mock.patch.object(self.run, "check_state", broken):
+            made = self.cached("a")
+        self.assertEqual(made["status"], "complete")
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("can't be kept", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_another_roms_folder_makes_its_own(self):
+        rom = self.run.hash_file(self.root / "game" / "GAME.EXE")
+        self.files["args"]["awe32rom"] = {"GAME.EXE": rom}
+        self.arguments["awe32rom"] = self.root / "game"
+        self.cached("a")
+        # The same files, with the same sizes and times, in another folder.
+        other = self.root / "roms"
+        shutil.copytree(self.root / "game", other)
+        self.arguments["awe32rom"] = other
+        moved = self.cached("b")
+        self.assertEqual(moved["same"]["start"], "power-on")
+        self.assertTrue(moved["cache"]["made"], moved["cache"])
+
+    def test_the_load_names_the_runs_folders_and_has_the_checks_on(self):
+        self.cached("a")
+        bodies = self.root / "bodies.txt"
+        self.cached("b", bodies=str(bodies))
+        [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        self.assertEqual(load["action"], "load")
+        self.assertIs(load["strict_match"], True)
+        self.assertIs(load["check_files"], True)
+        self.assertEqual(load["folders"], {"C": str(self.root / "game")})
+        run = self.root / "work" / "run"
+        self.assertEqual(load["overlays"], {"C": str(run / "state-overlay-C")})
+
+    def test_the_save_has_the_checks_on(self):
+        bodies = self.root / "bodies.txt"
+        self.cached("a", bodies=str(bodies))
+        save, load = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        self.assertEqual((save["action"], load["action"]), ("save", "load"))
+        self.assertIs(save["strict_match"], True)
+        self.assertIs(save["check_files"], True)
+        # The check loads it in a fresh emulator, in a folder beside it.
+        self.assertTrue(load["path"].endswith("scene.state"))
+        self.assertIn("tmp-", load["path"])
+
+    def test_a_copied_drive_is_kept_with_the_state_and_copied_again(self):
+        self.plan["drives"]["C"]["how"] = "copy"
+        self.cached("a")
+        [entry] = self.cache.glob("*/host-*")
+        self.assertEqual((entry / "copies" / "C" / "GAME.EXE").read_bytes(), b"game")
+        # Marked, to show which copy the run from the state has.
+        (entry / "copies" / "C" / "SAVED.DAT").write_bytes(b"saved")
+        bodies = self.root / "bodies.txt"
+        self.cached("b", bodies=str(bodies))
+        [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        # A strict-match load compares the folder it takes with the one
+        # mounted, so it names the run's own copy-C, which the run mounted.
+        copy = self.root / "work" / "run" / "copy-C"
+        self.assertEqual(load["folders"], {"C": str(copy)})
+        self.assertEqual(load["overlays"], {})
+        copied = self.root / "work" / "b" / "copy-C"
+        self.assertEqual((copied / "SAVED.DAT").read_bytes(), b"saved")
+        self.assertEqual((copied / "GAME.EXE").read_bytes(), b"game")
+
+    def test_a_stop_with_a_key_held_down_before_it_is_refused(self):
+        down = {"type": "key", "key": "a", "action": "down"}
+        up = {"type": "key", "key": "a", "action": "up"}
+        self.plan["stops"][0]["input"] = [down]
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        self.refused("leaves key a held down", extra=extra)
+        button = {"type": "mouse", "action": "down", "button": "right"}
+        self.plan["stops"][0]["input"] = [button]
+        self.refused("leaves mouse right held down", extra=extra)
+        self.plan["stops"][0]["input"] = [down, up]
+        self.assertTrue(self.cached("a")["cache"]["made"])
+
+    def test_a_breakpoints_stop_is_refused_as_the_save(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot}
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        self.refused("a breakpoint's stop isn't one", extra=extra)
+
+    def test_a_load_that_cleared_something_starts_again_from_power_on(self):
+        self.cached("a")
+        again = self.cached("b", cleared={"held_keys": 1})
+        self.assertEqual(again["same"]["start"], "power-on")
+        self.assertIn("cleared what the run had set: ['held_keys']", again["cache"]["why"])
+
+    def test_a_wait_not_met_by_the_save_makes_no_state(self):
+        # The fake delivers a batch's input only once its waits are met,
+        # so a run can't reach this with its input delivered: save() is
+        # called as play() would call it.
+        wait = [{"type": "wait_text", "text": "x", "label": "late"}]
+        self.plan["stops"][0]["input"] = wait
+        cache = self.run.StateCache(self.cache, self.plan, "gl", 1, {}, {})
+        result = {"inputs": [{"stop": 0, "delivered_ns": 5}], "waits": []}
+        cache.save(None, None, result, {"ns": 1, "icount": 1})
+        self.assertIn("the wait 'late' wasn't met by the save", cache.why)
+        self.assertIsNone(cache.tmp)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_the_wrappers_refuse_a_cached_state(self):
+        sound_capture = load("sound_capture")
+        rand_override = load("civilization/rand_override")
+        self.assertEqual(sound_capture.play(["plan", "--state-at", "1"]), 20)
+        self.assertEqual(rand_override.main(["--mode", "original", "--state-at=1"]), 20)
+
+    def test_a_wait_met_before_the_save_is_kept_for_a_stop_after_it(self):
+        self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        self.plan["stops"][2] = {"ms": 2500, "shot": "last"}
+        self.plan["stops"].append({"after": {"wait": "menu", "ms": 1500, "limit_ms": 3000}})
+        made = self.cached("a")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b")
+        self.assertEqual(used["same"]["start"], {"state_at": 1})
+        self.assertEqual(used["waits"], made["waits"])
+        self.assertEqual(used["stops"][-1]["ns"], made["stops"][-1]["ns"])
+
+    def test_two_runs_from_the_state_compare_with_a_stop_after_a_wait_before_it(self):
+        wait = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        key = [{"type": "key", "key": "a"}]
+        self.plan["stops"][0:1] = [
+            {"ms": 500, "input": wait},
+            {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key},
+        ]
+        self.cached("x", at=2)
+        a, b = self.cached("a", at=2), self.cached("b", at=2)
+        self.assertEqual(a["stops_before"], [{}, {"after": {"wait": "menu", "ms": 100}}])
+        self.assertEqual(b["same"]["start"], {"state_at": 2})
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 0, text)
+        self.assertIn("The inputs' times are the same.", text)
+
+    def test_a_state_at_a_stop_after_a_wait_keeps_what_counts_from_it(self):
+        # The save is at a stop after a wait, and the check plays on to
+        # another one; a run from the state compares with one like it.
+        wait = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        key = [{"type": "key", "key": "a"}]
+        self.plan["stops"] = [
+            {"ms": 500, "input": wait},
+            {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key, "shot": "s"},
+            {"after": {"wait": "menu", "ms": 900, "limit_ms": 2000}, "shot": "t"},
+            {"ms": 3000},
+        ]
+        made = self.cached("x")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        a, b = self.cached("a"), self.cached("b")
+        self.assertEqual(a["same"]["start"], {"state_at": 1})
+        self.assertEqual(a["stops_before"], [{}])
+        # The first stop has what the run from power-on saved of it.
+        keys = ("ns", "icount", "after", "target_ms")
+        self.assertEqual(
+            [{k: s[k] for k in keys if k in s} for s in a["stops"]],
+            [{k: s[k] for k in keys if k in s} for s in made["stops"][1:]],
+        )
+        self.assertIn("after", a["stops"][0])
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 0, text)
+
+    def test_the_check_plays_on_to_a_wait_its_own_input_sends(self):
+        late = [{"type": "wait_text", "text": "x", "label": "late"}]
+        self.plan["stops"][1]["input"] = late
+        self.plan["stops"][2] = {"after": {"wait": "late", "ms": 50, "limit_ms": 3000}}
+        self.plan["stops"].append({"ms": 4000})
+        made = self.cached("a", waits={"late": 300})
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b", waits={"late": 300})
+        self.assertEqual(used["cache"]["used"], True)
+        self.assertEqual(used["waits"], made["waits"])
+        plain = [(s["ns"], s["icount"]) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"]) for s in used["stops"]], plain)
+
+    def test_the_check_plays_on_to_a_breakpoint(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][2] = {"break": spot, "shot": "last"}
+        self.plan["stops"].append({"ms": 4000})
+        made = self.cached("a")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b")
+        self.assertEqual(used["cache"]["used"], True)
+        plain = [(s["ns"], s["icount"]) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"]) for s in used["stops"]], plain)
+
+    def test_each_build_has_its_own(self):
+        self.cached("a", "main")
+        branch = self.cached("b", "branch")
+        self.assertEqual(branch["same"]["start"], "power-on")
+        self.assertTrue(branch["cache"]["made"])
+        self.assertEqual(len(list(self.cache.glob("*/host-*"))), 2)
+
+    def test_another_host_makes_its_own(self):
+        self.cached("a")
+        other = self.cached("b", display="OpenGL 4.6 core, 2.0, Other GPU, Tester")
+        self.assertEqual(other["same"]["start"], "power-on")
+        self.assertTrue(other["cache"]["made"])
+        self.assertEqual(len(self.entries()), 2)
+
+    def test_the_gpu_is_the_host_only_where_opengl_draws(self):
+        # A state of a run that OpenGL drew holds that GPU's pixels.
+        for path, value, drawn in (
+            ("video.toadforce.renderer", "OpenGL", True),
+            ("video.toadforce.renderer", "software", False),
+            ("video.voodoo.renderer", "opengl", True),
+            ("video.voodoo.renderer", "software", False),
+            ("video.voodoo.opengl", True, True),
+            ("video.voodoo.opengl", False, False),
+        ):
+            with self.subTest(path=path, value=value):
+                setup = {"renderer": [path, value]}
+                self.assertIs(self.run.draws_with_opengl(setup), drawn)
+
+    def test_a_changed_input_makes_a_new_state(self):
+        self.cached("a")
+        (self.root / "game" / "OTHER.DAT").write_bytes(b"changed")
+        changed = self.cached("b")
+        self.assertEqual(changed["same"]["start"], "power-on")
+        self.assertEqual(len(list(self.cache.glob("*/host-*"))), 2)
+
+    def test_a_refused_load_starts_again_from_power_on(self):
+        self.cached("a")
+        [entry] = self.cache.glob("*/host-*")
+        before = sorted(p.relative_to(entry) for p in entry.rglob("*"))
+        for fault in ("load_refused", "unchecked"):
+            with self.subTest(fault=fault):
+                name = f"b-{fault.replace('_', '-')}"
+                again = self.cached(name, **{fault: True})
+                self.assertEqual(again["same"]["start"], "power-on")
+                self.assertEqual(again["cache"]["used"], False)
+                self.assertEqual(again["cache"]["made"], False)
+                self.assertIn("load", again["cache"]["why"])
+                self.assertEqual([s["planned_ms"] for s in again["stops"]], [1000, 2000, 3000])
+                after = sorted(p.relative_to(entry) for p in entry.rglob("*"))
+                self.assertEqual(after, before)
+
+    def test_a_state_whose_load_differs_is_not_kept(self):
+        made = self.cached("a", blue_after_load=9)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("a load of the new state reached", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_load_at_another_time_is_not_kept(self):
+        made = self.cached("a", load_moves=1)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_failed_save_leaves_nothing(self):
+        made = self.cached("a", save_fails=True)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("the save failed", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_save_that_answers_504_counts_once_the_journal_has_it(self):
+        made = self.cached("a", save_504=True)
+        self.assertTrue(made["cache"]["made"], made["cache"])
+
+    def test_an_interrupted_run_leaves_nothing_a_later_run_uses(self):
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        code, text = self.play("a", extra=extra, exit_at=3)
+        self.assertEqual(code, 21, text)
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+        # A tmp-* folder that another run left behind is neither used nor
+        # touched.
+        key = self.cache / "k"
+        (key / "tmp-other").mkdir(parents=True)
+        self.cached("b")
+        self.assertTrue((key / "tmp-other").is_dir())
+
+    def test_a_state_made_meanwhile_by_another_run_is_kept_as_it_is(self):
+        keep = self.run.StateCache.keep
+
+        def raced(cache, check):
+            target = cache.folder / cache.hash / f"host-{cache.host}"
+            target.mkdir()
+            (target / "theirs").write_text("theirs", encoding="utf-8")
+            return keep(cache, check)
+
+        with mock.patch.object(self.run.StateCache, "keep", raced):
+            made = self.cached("a")
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("made by another run first", made["cache"]["why"])
+        [entry] = self.cache.glob("*/host-*")
+        self.assertEqual(os.listdir(entry), ["theirs"])
+        self.assertEqual(list(self.cache.glob("*/tmp-*")), [])
+
+    def test_input_not_delivered_by_the_save_makes_no_state(self):
+        self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "late"}]
+        made = self.cached("a", waits={"late": 1500})
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("wasn't delivered by the save", made["cache"]["why"])
+
+    def test_the_cache_folder_comes_from_the_environment(self):
+        self.env[self.run.CACHE_ENV] = str(self.cache)
+        code, text = self.play("a", extra=["--state-at", "1"])
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.result()["cache"]["made"])
+        code, text = self.play("b", extra=["--state-at", "1", "--no-state-cache"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("cache", self.result("b"))
+        self.assertEqual(self.result("b")["same"]["start"], "power-on")
+
+    def test_without_a_cache_folder_the_plan_is_played(self):
+        code, text = self.play("a", extra=["--state-at", "1"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("cache", self.result())
+
+    def test_a_stop_that_cannot_be_saved_at_is_refused(self):
+        for at in ("2", "3", "-1"):
+            with self.case(at=at):
+                extra = ["--state-at", at, "--state-cache", str(self.root / "cache")]
+                self.refused("isn't the number of a stop", extra=extra)
+
+    def test_a_cache_folder_in_the_work_folder_is_refused(self):
+        inside = self.root / "work" / "cache"
+        inside.mkdir()
+        code, text = self.play("a", extra=["--state-at", "1", "--state-cache", str(inside)])
+        self.assertEqual(code, 20, text)
+        self.assertIn("are in each other", text)
+
+    def test_runs_that_start_differently_are_not_compared(self):
+        self.cached("a")
+        self.cached("b")
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 21, text)
+        self.assertIn("different start", text)
 
 
 class Compare(Tools):
@@ -2054,10 +2452,6 @@ class Compare(Tools):
         saved = self.result("b")
         for change, why in (
             (lambda same: same["environment"].update(SDL_VIDEO_DRIVER="dummy"), "environment"),
-            (
-                lambda same: same["environment"].pop("RUST_DOS_TOADFORCE_GL_DETERMINISTIC"),
-                "environment",
-            ),
             (lambda same: same.update(plan="other"), "plan"),
             (lambda same: same.update(sdl="other"), "sdl"),
         ):
@@ -2228,15 +2622,23 @@ class Compare(Tools):
                 self.assertEqual(self.call(self.compare, args)[0], 20)
 
     def test_the_table(self):
-        self.complete()
+        import xxhash
+
+        self.complete(blue_at={"3": 4}, flips_at={"2": 8, "3": 9})
         code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
         self.assertEqual(code, 0, text)
-        rows = text.splitlines()
-        picture = self.compare.hash_bytes(b"1x1\n" + bytes([1, 2, 3, 255]))
-        named = self.compare.hash_bytes(b'[["/api/status", "activity.flips", 7]]')
-        self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
-        self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
-        self.assertEqual(len(rows), 5)
+        first = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x03\xff")
+        last = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x04\xff")
+        a = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 7]]')
+        b = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 8]]')
+        c = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 9]]')
+        self.assertEqual(text.splitlines(), [
+            "| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |",
+            "|---|---|---|---|---|",
+            f"| 1000 | 1000000000 | 100000000 | `{first}` | `{a}` |",
+            f"| 2000 | 2000000000 | 200000000 | none | `{b}` |",
+            f"| 3000 | 3000000000 | 300000000 | `{last}` | `{c}` |",
+        ])
 
     def test_a_run_without_a_named_answer_has_no_table(self):
         self.plan["setups"]["gl"]["answers"] = {"/api/status": ["activity.nothing"]}

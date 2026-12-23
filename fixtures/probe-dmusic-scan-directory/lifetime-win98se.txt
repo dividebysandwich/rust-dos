@@ -1,0 +1,29 @@
+Current directory: 00000000
+Matches guest file order=1 entries=3
+  Cached=0 Absolute name=0 GetObject=00000000
+  Cached=0 Absolute name=0 GetObject=00000000
+  Cached=0 Absolute name=0 GetObject=00000000
+Enum count=3 end=00000001
+Invalid cache with matches: 00000000
+  Cached=0 Absolute name=1 GetObject=00000000
+  Cached=0 Absolute name=1 GetObject=00000000
+  Cached=0 Absolute name=1 GetObject=00000000
+Enum count=3 end=00000001
+Existing invalid cache: 00000000
+C:\DMSCAN\INDEX.DAT size=76 fnv1a=0974A9AA
+First, before clear lookup: 00000000
+SetObject: 00000000
+Changed directory clear: 00000000
+Loaded after clear lookup: 00000000
+Unloaded after clear lookup: 88781186
+Explicit after clear lookup: 88781186
+  Cached=1 Absolute name=1 GetObject=00000000
+Enum count=1 end=00000001
+Fresh same directory: 00000000
+Same directory clear: 00000001
+Enum count=0 end=00000001
+Empty scan: 00000001
+SetObject: 00000000
+Explicit after empty scan lookup: 00000000
+Enum count=0 end=00000001
+done

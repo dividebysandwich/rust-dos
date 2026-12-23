@@ -29,8 +29,8 @@ driver, which uses every corner of the chip.
 
 ## The card in short
 
-ToadForce is a PCI display adapter that never existed. rust-dos defines
-it: its PCI identity, registers, memory layout, command set,
+ToadForce is an AGP display adapter that never existed. rust-dos
+defines it: its PCI identity, registers, memory layout, command set,
 capabilities, and the arithmetic of its pixel pipeline. Its feature set
 is that of the cards of 2000 to 2002, taken as a union: hardware
 transform and lighting, four textures at once, DXT1 to DXT5, 32-bit
@@ -119,9 +119,9 @@ the same values from the same inputs.
 2. **The card's own state is the whole state**: card memory, the ring,
    registers and the state commands set. A save state holds them and
    nothing from the host's GPU.
-3. **The software renderer defines the pixels.** `--deterministic` runs
-   it. The OpenGL renderer is an accelerator that has to agree with it
-   within the tolerances this document states.
+3. **The software renderer defines the pixels.** The OpenGL renderer is an
+   accelerator that has to agree with it within the tolerances this document
+   states.
 4. **Everything else the guest can read has one defined value**:
    capabilities, format lists, error codes, status bits, memory sizes.
    None of it depends on the host's GPU, driver or speed.
@@ -134,9 +134,9 @@ the same values from the same inputs.
    cards of 2000 to 2002 reported, because games size their data from
    them. Where a game can't see the difference (operations accepted,
    internal precision), the card does the complete thing.
-7. **The host's GPU is the path games run on.** The card is designed
-   for the OpenGL renderer's speed first, and the software renderer
-   pays for it where the two pull apart. Three things follow:
+7. **The host's GPU is the path games run on.** What the card defines
+   is designed for the OpenGL renderer's speed first, and the software
+   renderer pays for it where the two pull apart. Three things follow:
    - Whatever the card defines, an OpenGL 3.2 GPU can do in its own
      pipeline. A definition that would make the renderer read a target
      back during a frame, or do on the processor what a shader can do,
@@ -152,10 +152,15 @@ the same values from the same inputs.
      reads them.
 
    The software renderer is the definition, the test reference and the
-   fallback. It is several times slower than a GPU, and too slow for
-   some games at their usual resolutions. Speed work on it comes
-   after the OpenGL renderer's, and no feature of the card is held back
-   or bent to make it faster.
+   fallback. It is several times slower than a GPU, and too slow for some
+   games at their usual resolutions. No feature of the card is held back or
+   bent to make it faster. Its speed is still important. Every run with
+   `renderer=software` draws with it: the committed plans whose pictures
+   have to be the same on every host, usually on main and on the branch. Its
+   speed sets how long those checks take and how long they hold the
+   processors that other builds and runs share. It is also what players get
+   in the web build and on hosts without desktop OpenGL 3.2. Speed work on
+   it keeps its pixels exactly as they are.
 
 ## The card
 
@@ -167,7 +172,37 @@ arguments of each command. It is the one to follow where the two differ.
 
 One PCI function, class 03h/00h (VGA-compatible display controller), in
 the slot the other display adapters use (`S3_DEVICE` in `src/pci.rs`,
-with `Target::ToadForce`).
+with `Target::ToadForce`). Its configuration space has an AGP
+capability that offers 1x, 2x and 4x and Fast Writes, and the emulator
+charges the CPU's writes to card memory at AGP's clock
+(`src/bus/video_bus.rs`). The card stays on bus 0, as the Voodoo3
+does: rust-dos has no host bridge, and so none of the PCI-to-PCI bridge
+behind which a real AGP card sits (#4132).
+
+The writes that reach the linear frame buffer write-combined go as AGP
+4x Fast Writes: three clocks of 66 MHz for each 32 bytes, an address
+clock and two clocks of 16 bytes, whatever the width of the accesses
+that filled the burst. That is 5.625 ns a dword, against the Voodoo3's
+15 ns, so a 1600x1200 frame in 32-bit colour takes 10.8 ms to write
+against 28.8 ms in dwords (the Voodoo3 takes two clocks for a byte or a
+word). AGP 2.0, 3.5.3.4 (p. 79), moves 16 bytes a clock in 4x mode;
+3.5.3.5 (pp. 83 and 85) has the core logic pass the CPU's writes to the
+card at 4x, after an address clock; and 4.1.1 (p. 155) gives 4x mode's
+peak of up to 1066 MB/s. With the address clock, the rate is two thirds
+of that peak, about 711 MB/s: the best the spec allows a 32-byte
+transaction, not a measured sustained rate. The card takes Fast Writes
+only with a Pentium III or a later `cpu`, since they came with the
+Pentium III's chipsets (the 440BX has none), and only while a program
+of the built-in Windows runs: a real PC needs a display driver that
+maps the frame buffer write-combining through the MTRRs, which rust-dos
+doesn't model (#4116), so the emulator takes its own Windows, whose
+driver is rust-dos's, as the sign. A DOS program started from DOS, a
+Windows booted from a disk image, which has no driver for the card, and
+an older `cpu` keep the Voodoo3's charge of one clock a dword, as do
+writes to a VESA mode's window at A0000h, which is uncached, and all
+reads. A DOS program that a program of the built-in Windows starts runs
+while that program waits for it (`win32::dosvm`), so it gets Fast
+Writes too.
 
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is
@@ -215,7 +250,7 @@ The preset changes what `src/win32/identity.rs` reports: both
 identifiers, the adapter's name that EnumDisplayDevicesA gives, the
 device's keys under `HKLM\Enum\PCI` and `Class\Display`, and OpenGL's
 GL_VENDOR and GL_RENDERER ("NVIDIA Corporation", "GeForce4 MX
-440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay the
+440/AGP/SSE" on a Pentium III). OpenGL's version and extensions stay the
 card's: none of NVIDIA's own (`NV_`) extensions is there, so a game that
 looks for them takes its generic path. A save state of a ToadForce
 records the setting, and loading the state brings it back; one saved
@@ -659,7 +694,7 @@ section covers names that section.
   still waits), on top of the vertex work above. It draws wherever the
   OpenGL renderer doesn't: a window without desktop OpenGL 3.2 (OpenGL
   ES included, `gl_api`), a window drawn by SDL's renderer, the web
-  build, and a run with `--deterministic`. Users are told to keep
+  build, and a run with `renderer=software`. Users are told to keep
   `toadforce_renderer` at `auto` or `opengl` (CONFIGURATION.md).
 - **Declined states.** A draw in a state the OpenGL renderer declines
   is drawn in software, with its target and depth buffer read back
@@ -679,9 +714,10 @@ section covers names that section.
   new state combination, in every run ("Shader cache").
 - **Copies made again.** The host knows that card memory changed by
   4 KiB page, so a write to one small surface makes the host's copies
-  of the others on its page stale, and they are uploaded again. The
-  Direct3D HAL converts a palettized texture to 8-8-8-8, and again
-  whenever its palette changes.
+  of the others on its page stale, and they are uploaded again. A
+  palettized texture that the Direct3D HAL samples in place is decoded
+  again on the host each time it is drawn with another palette, as its
+  palette's block is another.
 
 ## Defined behaviour
 
@@ -829,8 +865,7 @@ smoke and particles.
 | 16-bit targets on a host with no renderable 565 format, or one that doesn't round a blend to the nearest value | blended layers keep 8 bits until they are read back; several steps of the target's |
 
 Tests compare the two renderers on fixed scenes with these bounds (see
-"Testing"). Under `--deterministic` the software renderer draws and none
-of this applies.
+"Testing"). Where the software renderer draws, none of this applies.
 
 ## How the emulator draws it
 
@@ -870,19 +905,33 @@ addition to the lowering and to the two small sets of primitives.
 
 ### The software renderer
 
-A module of its own (`src/toadforce/raster/`), which draws into card
-memory with span workers of the Voodoo renderer's kind: up to four
-threads on interleaved rows, so the picture doesn't depend on the thread
-count. It is what `--deterministic`, the tests, the web build, and hosts
-without OpenGL 3.2 use.
+A module of its own (`src/toadforce/raster/`), which draws into card memory
+with span workers of the Voodoo renderer's kind: up to four threads on
+interleaved rows, so the picture doesn't depend on the thread count. It is
+what `renderer=software`, the tests, the web build, and hosts without
+OpenGL 3.2 use.
 
-It is slow next to a GPU, and the design accepts that (rule 7). Each
-pixel runs up to eight stages and four texture samples on the processor,
-with transform and lighting for every vertex before it, on threads the
-emulated machine also needs. The aim is a 640x480 game with one or two
-textures playable on it. A game at 1024x768 with four textures, or one
-that leans on hardware T&L for its vertex counts, doesn't reach full
-speed, and a user with such a game needs a host with OpenGL 3.2.
+It is slow next to a GPU, and the card's definition accepts that (rule 7),
+but speed work on it is still wanted: every check that has to give the same
+pictures on every host waits for it. Each pixel runs up to eight stages and
+four texture samples on the processor, with transform and lighting for every
+vertex before it, on threads the emulated machine also needs. The aim is at
+least a 640x480 game with one or two textures playable on it. A game at
+1024x768 with four textures, or one that leans on hardware T&L for its
+vertex counts, doesn't reach full speed, and a user with such a game needs a
+host with OpenGL 3.2.
+
+A change for speed here keeps every pixel. A chunk's steps go over its
+pixels from the first live one to the last, and the sample step works
+out each live pixel's coordinates and level of detail before it samples
+any, so the divisions of several pixels overlap. SSE2 lanes take a
+primitive's four colour channels at once and the four texels of a
+bilinear sample: the same sums as the scalar forms, which tests check
+them against. `raster::tests::play_a_capture` draws a capture (`POST
+/api/toadforce/capture`, below) in software alone, with a checksum of
+card memory after each run of commands and the time of each play
+(`TOADFORCE_CAPTURE`, `TOADFORCE_PLAYS`, `TOADFORCE_WORKERS`): a change
+that keeps the pictures keeps the checksum.
 
 It doesn't break rule 2 of the built-in Windows, which keeps a second
 3D pipeline out of the Direct3D layer: this renderer is the card's, as
@@ -915,8 +964,8 @@ directly, at the points where the software renderer would draw them
   (`geometry::Setup::hosted`), and wrapped coordinates (`WRAP0` to `WRAP7`),
   flat shading, lines and points: for those the host gets screen vertices
   after the card's transform, lighting, clipping and culling. It keeps no
-  copies of the vertex buffers in card memory. Under `--deterministic` the
-  software renderer draws, so the card transforms everything there.
+  copies of the vertex buffers in card memory. Where the software
+  renderer draws, the card transforms everything.
 - **Textures** are host textures decoded once and kept by their
   description (format, size, levels and the offset of each image), with
   the write counters of the pages each image covers. A write to a page
@@ -931,7 +980,8 @@ directly, at the points where the software renderer would draw them
   the software renderer read the rows back into card memory first. A
   save state and the program's reads of it read nothing back into card
   memory, and the program's writes only where they write parts of
-  pixels or more than 1024 rectangles (see "Between the card and the
+  pixels or more than 1024 rectangles of a surface it didn't read
+  since the GPU last changed it (see "Between the card and the
   host renderer"). The host keeps a framebuffer for each pair of a
   target and its depth buffer, and asks the driver whether it is
   complete once, when it makes it. A driver that runs the commands on
@@ -1096,7 +1146,7 @@ later.
 The card and the display run on one thread, as the Voodoo's renderers
 do, so the card calls the host renderer directly. `toadforce::gpu` has
 the interface (`Host`), which the display attaches to the card when it
-has an OpenGL 3.2 context and the run isn't deterministic.
+has an OpenGL 3.2 context, unless `renderer=software`.
 
 - **What the host gets.** The card's renderer queues the primitives of a
   run of commands as it does for the software renderer, and hands the
@@ -1204,8 +1254,12 @@ has an OpenGL 3.2 context and the run isn't deterministic.
   runs joined into one. A game that locks its back buffer every frame
   to write a picture into it, as Nocturne does with its backgrounds,
   so costs one copy of that picture to the GPU. A surface written in
-  parts of pixels, or in more than 1024 rectangles, is read back
-  around what was written and copied to the host again.
+  parts of pixels, or in more than 1024 rectangles, goes in a few
+  larger rectangles when the program read it first: the pixels fetched
+  for the read (below) fill them around the written ones. MechWarrior 3
+  does this with the compass and crosshair it blends into every frame.
+  Without such a read the surface is read back around what was written
+  and copied to the host again.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),
@@ -1289,13 +1343,13 @@ everything back before the renderer changes. `Display::run_toadforce`
 does this once a frame from the main loop:
 
 - A machine with a ToadForce and no link gets one when
-  `toadforce_renderer` is `auto` or `opengl`, the window has desktop
-  OpenGL 3.2 and the run isn't deterministic. A new machine's card
-  gets the same renderer, which first drops every copy it has.
-- With `software`, in a deterministic run, or in a window drawn by
-  SDL's renderer, a card that has a link loses it, and its memory
-  holds every pixel from then on. `opengl` says once in the log why
-  OpenGL doesn't draw; `auto` says nothing.
+  `toadforce_renderer` is `opengl` or `auto` and the window has desktop
+  OpenGL 3.2, in a deterministic run too. A new machine's card gets the
+  same renderer, which first drops every copy it has.
+- With `software`, or in a window drawn by SDL's renderer, a card that
+  has a link loses it, and its memory holds every pixel from then on.
+  `opengl` says once in the log why OpenGL doesn't draw; `auto` says
+  nothing.
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,
@@ -1336,7 +1390,7 @@ The picture comes from card memory, read back once a frame
 
 - something wants the frame in memory: a screenshot, a recording, the
   debugger's picture, the settings window or an overlay, a phosphor
-  monitor, a deterministic run;
+  monitor;
 - the processor wrote the surface while the host's copy wasn't
   ahead, as GDI and DirectDraw's blits on the processor do on a
   desktop the host never drew, until the host draws into it again
@@ -1356,10 +1410,9 @@ flipped draws its next frame into.
 `/api/status` has the renderer's name and what it costs under
 `video.toadforce` (`docs/llm-debugging.md`): the read-backs by what
 asked for them, the declined draws, and the renderer's own counts.
-`RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` keeps OpenGL drawing in a
-deterministic run, for comparing the two renderers' frames at equal
-emulated times. It is a tool for that comparison only: the frames of
-such a run depend on the host's GPU.
+OpenGL draws in a deterministic run too ("OpenGL in a deterministic
+run" in `docs/comparing-builds.md`), whose frames then depend on the
+host's GPU.
 
 ### Shader cache
 
@@ -1386,13 +1439,9 @@ to run, since the card consumes them at each `RING_PUT`, but the guest
 reads back what it wrote there, so its contents are saved with the
 rest.
 
-With `--deterministic` no GPU link is attached, as for the Voodoo, and
+With `renderer=software` no GPU link is attached, as for the Voodoo, and
 the software renderer draws, so a change to the OpenGL renderer isn't
-run there, as AGENTS.md says of the Voodoo's. To compare the two
-renderers' frames at equal emulated times,
-`RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` keeps OpenGL drawing in a
-deterministic run (see "The window's side"); such a run's frames depend
-on the host's GPU.
+run there.
 
 ## Guest software
 
@@ -1453,9 +1502,12 @@ are the emulator's.
   has `ProcessVertices` transform them. The 16-bit shadows of 32-bit
   targets (`d3d/shadow.rs`) aren't used on the card. A texture surface
   in video memory in one of the card's formats is sampled where it is.
-  The HAL copies into card memory only what the card can't read there:
-  textures in system memory, palettized ones, and sizes that are no
-  power of two.
+  A palettized one is too, as `P8`, through a copy of its palette that
+  the HAL writes to a block of card memory, one for each set of entries
+  (`hal::toadforce::paletted`). The HAL copies into card memory only
+  what the card can't read there: textures in system memory, sizes that
+  are no power of two, and a palettized texture keyed by a range of
+  entries, or whose levels have other keys than its top one.
 - **State kept between draws.** Most draws follow one with the same
   states, textures and target, and the card's state is then right
   already. What a draw is made from carries a stamp

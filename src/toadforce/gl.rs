@@ -382,6 +382,21 @@ fn put_rows(s: &Surface, first: u32, pixels: &[u8], memory: &mut [u8]) {
     }
 }
 
+/// `pixels`, four bytes each from blue to alpha, as R5G6B5 in `out`:
+/// what `span::pack` gives. A frame that a program locks comes back
+/// through here each time, so the arithmetic is one that the compiler
+/// turns into vector code: `v * 31 / 255` and `v * 63 / 255`, each to
+/// the nearest, in 16 bits without a division.
+fn pack_565(pixels: &[u8], out: &mut Vec<u8>) {
+    out.resize(pixels.len() / 2, 0);
+    let from = pixels.as_chunks::<4>().0;
+    for (to, &[b, g, r, _]) in out.as_chunks_mut::<2>().0.iter_mut().zip(from) {
+        let five = |v: u8| (u16::from(v) * 249 + 1014) >> 11;
+        let six = |v: u8| (u16::from(v) * 253 + 505) >> 10;
+        *to = (five(r) << 11 | six(g) << 5 | five(b)).to_le_bytes();
+    }
+}
+
 /// The pixels of `rect` of `s` in `memory`, a row after another with
 /// nothing between them.
 fn rect_rows(s: &Surface, rect: &Rect, memory: &[u8]) -> Vec<u8> {
@@ -613,6 +628,8 @@ pub struct ToadForceGl {
     /// The bytes of the last read back, kept from read to read for
     /// their room.
     read_bytes: Vec<u8>,
+    /// The room `pack_565` packs a copy's pixels in.
+    packed_bytes: Vec<u8>,
     /// The pixels drawn over the picture last composed, kept from one
     /// picture to the next for their room (`composite`).
     over: Vec<u8>,
@@ -637,6 +654,10 @@ pub struct ToadForceGl {
     writes: u64,
     /// The frames the window showed from a copy (`composite`).
     presents: u64,
+    /// The rows of those frames given to compare with the machine's
+    /// picture for what is drawn over it (`overlay::band`, which stops
+    /// at the first and the last that differ).
+    overlay_rows: u64,
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).
     framebuffers_made: u64,
@@ -742,6 +763,7 @@ impl ToadForceGl {
                 batch: 0,
                 vertex_bytes: Vec::new(),
                 read_bytes: Vec::new(),
+                packed_bytes: Vec::new(),
                 over: Vec::new(),
                 slots: Vec::new(),
                 runs: 0,
@@ -757,6 +779,7 @@ impl ToadForceGl {
                 blits: 0,
                 writes: 0,
                 presents: 0,
+                overlay_rows: 0,
                 broken: false,
                 notes: RefCell::default(),
             }
@@ -1182,15 +1205,8 @@ impl ToadForceGl {
         // The read waited for every command before it.
         self.queued.set(false);
         if wide {
-            // In place: pixel `i`'s two bytes go where its four began
-            // at half the offset, behind the pixels still to be packed.
-            let count = pixels.len() / 4;
-            for i in 0..count {
-                let c = [0, 1, 2, 3].map(|k| pixels[i * 4 + k]);
-                let packed = (span::pack(Format::R5G6B5, c) as u16).to_le_bytes();
-                pixels[i * 2..i * 2 + 2].copy_from_slice(&packed);
-            }
-            pixels.truncate(count * 2);
+            pack_565(&pixels, &mut self.packed_bytes);
+            std::mem::swap(&mut pixels, &mut self.packed_bytes);
         }
         self.read_bytes = pixels;
         true
@@ -2102,7 +2118,8 @@ impl ToadForceGl {
     /// differ from `base` (a cursor, messages): a texture of 8 bits a
     /// channel with the picture's first row first, and its size. The
     /// picture goes through the card's gamma `ramp`, if it has one,
-    /// and what is drawn over it doesn't. None without a copy of the
+    /// and what is drawn over it doesn't. Only the rows in `candidates`
+    /// are compared (`overlay::band`). None without a copy of the
     /// surface.
     pub fn composite(
         &mut self,
@@ -2110,6 +2127,7 @@ impl ToadForceGl {
         ramp: Option<&[u32; 256]>,
         screen: &Frame,
         base: &Frame,
+        candidates: std::ops::Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32))> {
         let copy = self
             .copies
@@ -2125,7 +2143,9 @@ impl ToadForceGl {
         let (w, h) = (size.0 as i32, size.1 as i32);
         // The rows where something is drawn over the machine's picture,
         // and their pixels: opaque where the two differ.
-        let over = overlay::band(screen, base, size, &mut self.over);
+        let compared = candidates.end.min(size.1 as usize).saturating_sub(candidates.start);
+        self.overlay_rows += compared as u64;
+        let over = overlay::band(screen, base, size, candidates, &mut self.over);
         self.presents += 1;
         let gl = Rc::clone(&self.gl);
         // The window draws the picture and swaps its buffers next, which
@@ -2572,6 +2592,7 @@ impl Host for ToadForceGl {
             "blits": self.blits,
             "writes": self.writes,
             "presents": self.presents,
+            "overlay_rows": self.overlay_rows,
             "framebuffers_made": self.framebuffers_made,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),

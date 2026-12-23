@@ -1,0 +1,23 @@
+diff --git a/src/dynrec/block.rs b/src/dynrec/block.rs
+index 3d78e3b5e..f63e4edcb 100644
+--- a/src/dynrec/block.rs
++++ b/src/dynrec/block.rs
+@@ -212,9 +212,15 @@ impl BlockData {
+                 max = head;
+                 continue;
+             }
+-            let mut outside =
+-                (0..n - 1).filter(|&ix| side_exit(&data.instrs[ix]) && data.target(ix).is_none());
+-            let Some(first_extra) = outside.nth(SIDE_EXITS) else {
++            let mut visited = 0;
++            let first_extra = (0..n - 1)
++                .filter(|&ix| side_exit(&data.instrs[ix]) && data.target(ix).is_none())
++                .inspect(|_| visited += 1)
++                .nth(SIDE_EXITS);
++            if visited != 0 {
++                eprintln!("EXITS visited {visited}");
++            }
++            let Some(first_extra) = first_extra else {
+                 return Some(data);
+             };
+             max = first_extra + 1;

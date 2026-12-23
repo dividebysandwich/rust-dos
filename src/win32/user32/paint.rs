@@ -68,6 +68,13 @@ pub const PAINT_DELAYED_ERASE: u32 = 0x08;
 /// class brush away for BeginPaint, and the menus' animations invalidate
 /// without an erase.
 pub const PAINT_BEGIN_ERASE: u32 = 0x10;
+/// BeginPaint ran during the enclosing DispatchMessageA(WM_PAINT), so
+/// `pending_erase` does not immediately erase damage added afterwards
+/// (fixtures/probe-child-zorder, C8). `PAINT_IN_DISPATCH` scopes it so
+/// `BeginPaint` outside `DispatchMessageA(WM_PAINT)` leaves neither flag
+/// set.
+pub const PAINT_BEGUN: u32 = 0x20;
+pub const PAINT_IN_DISPATCH: u32 = 0x40;
 
 /// ScrollWindowEx's flags.
 const SW_SCROLLCHILDREN: u32 = 0x0001;
@@ -213,8 +220,12 @@ fn restore_bits(cpu: &mut Cpu, hwnd: u32, old: Rect) -> Option<Region> {
     let shown = Region::from_rect(saved.rect)
         .diff(&covered_by_above(state, hwnd, saved.rect))
         .diff(&saved.stale);
-    let bytes = if mode.bpp == 8 { 1 } else { 4 };
+    let bytes = crate::win32::screen::gdi_pixel_bytes(mode.bpp) as usize;
     let row = saved.rect.width() as usize * bytes;
+    // An older save state's 16-bit screen was kept as 32-bit pixels.
+    if saved.data.len() != row * saved.rect.height() as usize {
+        return None;
+    }
     for r in &shown.rects {
         let cols = r.width() as usize;
         let skip = (r.left - saved.rect.left) as usize * bytes;
@@ -264,6 +275,16 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
             s.stale = s.stale.or(&part);
         }
     }
+}
+
+/// The caret of the window `hwnd` came or went at `r`, in the window's
+/// client coordinates: a menu or a dialog over it kept the pixels as they
+/// were.
+pub fn caret_changed(cpu: &mut Cpu, hwnd: u32, r: Rect) {
+    let state = user(cpu);
+    let client = state.screen_client(hwnd);
+    let at = r.offset(client.left, client.top).intersect(&client);
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
 }
 
 /// The window tree changed: nothing is kept that depends on it, as
@@ -318,10 +339,22 @@ fn fix_flags(state: &State, hwnd: u32, flags: u32) -> u32 {
     flags
 }
 
+/// The region that cuts the window `w` off, if it has one. A minimized
+/// top-level window shows all of its caption, which stands in for a
+/// taskbar button (`window::minimize`): the region was made for the whole
+/// window and can miss the caption, and a click there is how the player
+/// gets the window back.
+pub(super) fn cut_to(w: &Window) -> Option<&Region> {
+    // The style changes before the window's place does.
+    let button =
+        w.flags & super::window::ALL_CAPTION != 0 && !super::window::is_child_style(w.style);
+    w.region.as_ref().filter(|_| !button)
+}
+
 /// The window's shape on the screen: its rectangle, or its region.
 fn shape(state: &State, hwnd: u32) -> Region {
     let r = state.screen_rect(hwnd);
-    match state.window(hwnd).and_then(|w| w.region.as_ref()) {
+    match state.window(hwnd).and_then(cut_to) {
         Some(region) => region.offset_by(r.left, r.top).and_rect(&r),
         None => Region::from_rect(r),
     }
@@ -342,6 +375,18 @@ fn clips_out(state: &State, hwnd: u32) -> bool {
     state
         .window(hwnd)
         .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT == 0)
+}
+
+/// What of `area` on the screen the children of the window `parent` can
+/// show: what lies in its client area, and in its region if it has one
+/// (fixtures/probe-window-region).
+fn within_parent(state: &State, parent: u32, area: &Region) -> Region {
+    let area = area.and_rect(&state.screen_client(parent));
+    if state.window(parent).is_some_and(|w| w.region.is_some()) {
+        area.and(&shape(state, parent))
+    } else {
+        area
+    }
 }
 
 /// What of the screen the window `hwnd` may draw on, by GetDCEx's
@@ -381,8 +426,8 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
             }
         }
     }
-    // Up the tree: each parent's client area, and the siblings above
-    // that clip.
+    // Up the tree: what each parent lets its children show
+    // (`within_parent`), and the siblings above that clip.
     let mut h = hwnd;
     let mut clip_siblings = flags & DCX_CLIPSIBLINGS != 0;
     while h != DESKTOP {
@@ -404,7 +449,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         if parent == DESKTOP || parent == 0 {
             break;
         }
-        vis = vis.and_rect(&state.screen_client(parent));
+        vis = within_parent(state, parent, &vis);
         h = parent;
         clip_siblings = state
             .window(h)
@@ -629,7 +674,28 @@ pub fn window_from_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Change the update regions of `hwnd` and its children by RedrawWindow's
 /// `flags`, over `area` (screen coordinates).
 fn redraw_tree(state: &mut State, hwnd: u32, area: &Region, flags: u32) {
-    redraw_in(state, hwnd, area, flags, false, false);
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, false));
+}
+
+/// Run `change` on the update regions of `hwnd` and its children, and
+/// keep the QS_PAINT change bit of each thread they belong to up to date
+/// across it (`message::sync_paint`).
+fn with_paint_status(state: &mut State, hwnd: u32, change: impl FnOnce(&mut State)) {
+    let mut tids = Vec::new();
+    for h in super::window::pre_order(state, hwnd) {
+        if let Some(w) = state.window(h)
+            && !tids.contains(&w.tid)
+        {
+            tids.push(w.tid);
+        }
+    }
+    for &tid in &tids {
+        super::message::sync_paint(state, tid);
+    }
+    change(state);
+    for &tid in &tids {
+        super::message::sync_paint(state, tid);
+    }
 }
 
 /// redraw_tree for `hwnd`; `from_parent` when its parent's area spreads
@@ -737,7 +803,10 @@ fn redraw_in(
     if !to_children {
         return;
     }
-    let inside = area.and_rect(&client);
+    // Of what a change on the screen uncovers, its children only have what
+    // its region lets them show.
+    let reach = if uncovered { &own } else { area };
+    let inside = reach.and_rect(&client);
     // A child that its parent's invalidation reaches is invalidated with
     // its frame and to be erased, whatever the parent was given: on
     // Windows 98 SE it gets WM_NCPAINT and WM_ERASEBKGND after an
@@ -793,7 +862,7 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
     let flags = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
-    redraw_in(state, hwnd, area, flags, false, true);
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, true));
 }
 
 /// What a window that is hidden needs painted goes: a window shows
@@ -802,7 +871,7 @@ fn clear_updates(state: &mut State, hwnd: u32) {
     for h in super::window::pre_order(state, hwnd) {
         if let Some(w) = state.window_mut(h) {
             w.update = Region::new();
-            w.paint = 0;
+            w.paint &= PAINT_BEGUN | PAINT_IN_DISPATCH;
         }
     }
 }
@@ -874,20 +943,45 @@ pub fn covered(state: &State, hwnd: u32) -> Cover {
 
 /// `covered`, leaving the sibling `but` out.
 pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
-    let siblings = state
-        .window(state.parent(hwnd))
-        .map_or(&[][..], |p| &p.children[..]);
+    let Some(w) = state.window(hwnd) else {
+        return Cover {
+            any: Region::new(),
+            opaque: Region::new(),
+        };
+    };
+    let parent = w.parent;
+    let child = !matches!(parent, DESKTOP | 0);
+    // A child window without WS_CLIPSIBLINGS is not clipped by its
+    // siblings, so restacking it in place uncovers nothing on Windows
+    // 98 SE (fixtures/probe-child-zorder, C1/C2/C4/C6).
+    if child && w.style & WS_CLIPSIBLINGS == 0 {
+        return Cover {
+            any: Region::new(),
+            opaque: Region::new(),
+        };
+    }
+    let siblings = state.window(parent).map_or(&[][..], |p| &p.children[..]);
     let mut any = Region::new();
     let mut opaque = Region::new();
     for &h in siblings.iter().take_while(|&&h| h != hwnd) {
         if h != but && state.window(h).is_some_and(|w| w.style & WS_VISIBLE != 0) {
-            any = any.or(&shape(state, h));
             if clips_out(state, h) {
-                opaque = opaque.or(&shape(state, h));
+                let s = shape(state, h);
+                any = any.or(&s);
+                opaque = opaque.or(&s);
+            } else if !child {
+                any = any.or(&shape(state, h));
             }
         }
     }
-    let own = shape(state, hwnd);
+    let mut own = shape(state, hwnd);
+    if child {
+        let mut h = parent;
+        while !matches!(h, DESKTOP | 0) {
+            own = within_parent(state, h, &own);
+            h = state.parent(h);
+        }
+    }
     Cover {
         any: any.and(&own),
         opaque: opaque.and(&own),
@@ -895,9 +989,10 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
 }
 
 /// SetWindowPos brought `hwnd` above siblings that covered `before` of
-/// it: what they no longer cover needs painting.
-pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) {
-    raised_but(cpu, hwnd, before, 0);
+/// it: what they no longer cover needs painting. Returns the root windows
+/// invalidated when `hwnd` is a child window.
+pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) -> Vec<u32> {
+    raised_but(cpu, hwnd, before, 0)
 }
 
 /// `raised`, for `before` from `covered_but` with the sibling `but` left
@@ -908,16 +1003,39 @@ pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) {
 /// above it that it doesn't rise over drew over what it showed before,
 /// so it doesn't repaint there for that alone; where it does repaint, the
 /// transparent windows above it paint over it again.
-pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) {
+pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) -> Vec<u32> {
     let state = user(cpu);
     let now = covered_but(state, hwnd, but);
     let gone = before.opaque.diff(&now.opaque);
     let shown = before.any.diff(&now.any).or(&gone);
+    let mut targets = Vec::new();
     if !shown.is_empty() {
-        invalidate_screen(state, hwnd, &shown);
-        repaint_transparent_above(state, hwnd, &shown, None);
+        let parent = state.parent(hwnd);
+        // On Windows 98 SE, raising a WS_CLIPSIBLINGS child over an
+        // opaque sibling invalidates the parent and its children when
+        // the parent lacks WS_CLIPCHILDREN, and only the raised child
+        // when the parent has WS_CLIPCHILDREN
+        // (fixtures/probe-child-zorder, C3/C3b/C5).
+        let is_child = !matches!(parent, DESKTOP | 0);
+        if is_child
+            && state
+                .window(parent)
+                .is_some_and(|p| p.style & WS_CLIPCHILDREN == 0)
+        {
+            invalidate_screen(state, parent, &shown);
+            repaint_transparent_above(state, hwnd, &shown, None);
+            targets.push(parent);
+        } else {
+            invalidate_screen(state, hwnd, &shown);
+            let transparent = repaint_transparent_above(state, hwnd, &shown, None);
+            if is_child {
+                targets.extend(transparent);
+                targets.push(hwnd);
+            }
+        }
         thread::wake(cpu);
     }
+    targets
 }
 
 /// What of the screen the window `hwnd` shows, frame and children
@@ -1021,7 +1139,8 @@ pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region, above_before: &[u32]) 
 /// SetWindowPos moved, sized, showed, hid or restacked `hwnd`, which
 /// showed `old_shown` of the screen (`shown_region`) at `old` before:
 /// what it uncovered shows what is under it, and the window needs
-/// painting where it is.
+/// painting where it is. Returns the root windows invalidated by an
+/// in-place child restack (`old == new`, visible before and after).
 pub fn moved(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1030,7 +1149,7 @@ pub fn moved(
     was_visible: bool,
     now_visible: bool,
     flags: u32,
-) {
+) -> Vec<u32> {
     if now_visible && !user(cpu).desktop {
         ensure_desktop(cpu);
     }
@@ -1057,7 +1176,7 @@ pub fn moved(
         state.saved_bits.retain(|s| s.hwnd != hwnd);
     }
     if flags & SWP_NOREDRAW != 0 && flags & SWP_HIDEWINDOW == 0 {
-        return;
+        return Vec::new();
     }
     // A top-level window of a class with CS_SAVEBITS that hides gives the
     // screen back what was under it: the windows there paint only what
@@ -1081,25 +1200,59 @@ pub fn moved(
     if let Some(stale) = &stale {
         gone = gone.and(stale);
     }
+    let mut restack_targets = Vec::new();
     if !gone.is_empty() {
         // What is under it: its parent, or the desktop and the windows
         // there.
         let parent = state.parent(hwnd);
         if parent != DESKTOP && parent != 0 {
-            invalidate_screen(state, parent, &gone);
+            let in_place = was_visible && now_visible && old == new;
+            // Lowering a WS_CLIPSIBLINGS child in place inside a
+            // WS_CLIPCHILDREN parent uncovers the siblings that came above
+            // it, not the parent; if any such sibling lacks
+            // WS_CLIPSIBLINGS, the lowered child is invalidated too
+            // (fixtures/probe-child-zorder, C3b/C5b/C3bp/C12/C13).
+            if in_place
+                && state
+                    .window(parent)
+                    .is_some_and(|p| p.style & WS_CLIPCHILDREN != 0)
+            {
+                let siblings = state
+                    .window(parent)
+                    .map(|p| p.children.clone())
+                    .unwrap_or_default();
+                let mut lowered_under_unclipped = Region::new();
+                for s in siblings {
+                    if s == hwnd {
+                        break;
+                    }
+                    if let Some(sw) = state.window(s)
+                        && sw.style & WS_VISIBLE != 0
+                    {
+                        let part = gone.and(&shown_region(state, s));
+                        if !part.is_empty() {
+                            let unclipped_opaque = sw.style & WS_CLIPSIBLINGS == 0
+                                && sw.ex_style & WS_EX_TRANSPARENT == 0;
+                            invalidate_screen(state, s, &part);
+                            restack_targets.push(s);
+                            if unclipped_opaque {
+                                lowered_under_unclipped = lowered_under_unclipped.or(&part);
+                            }
+                        }
+                    }
+                }
+                if !lowered_under_unclipped.is_empty() {
+                    invalidate_screen(state, hwnd, &lowered_under_unclipped);
+                    restack_targets.push(hwnd);
+                }
+            } else {
+                invalidate_screen(state, parent, &gone);
+                if in_place {
+                    restack_targets.push(parent);
+                }
+            }
         } else {
-            for top in state.top_levels() {
-                if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
-                    invalidate_screen(state, top, &gone);
-                }
-            }
-            let mut background = gone.clone();
-            for top in state.top_levels() {
-                if clips_out(state, top) {
-                    background = background.diff(&shape(state, top));
-                }
-            }
-            paint_background(cpu, &background);
+            uncover_tops(cpu, hwnd, &gone);
         }
     }
     if top_level && now_visible && !was_visible && saves_bits(user(cpu), hwnd) {
@@ -1124,6 +1277,56 @@ pub fn moved(
         repaint_transparent_above(state, hwnd, &shown, None);
     }
     thread::wake(cpu);
+    restack_targets
+}
+
+/// The top-level window `hwnd` no longer shows `gone` of the screen: the
+/// other ones paint there, and the desktop's background where there is
+/// none.
+fn uncover_tops(cpu: &mut Cpu, hwnd: u32, gone: &Region) {
+    let state = user(cpu);
+    for top in state.top_levels() {
+        if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+            invalidate_screen(state, top, gone);
+        }
+    }
+    let mut background = gone.clone();
+    for top in state.top_levels() {
+        if clips_out(state, top) {
+            background = background.diff(&shape(state, top));
+        }
+    }
+    paint_background(cpu, &background);
+}
+
+/// SetWindowRgn gave the window `hwnd`, which showed `old_shown` of the
+/// screen (`shown_region`), another region or none: what is under it
+/// paints where it no longer shows, and it and its children where they
+/// didn't show before (fixtures/probe-window-region). A child's parent
+/// without WS_CLIPCHILDREN paints both, as it lies under the child.
+pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
+    let state = user(cpu);
+    let shown = shown_region(state, hwnd);
+    let gone = old_shown.diff(&shown);
+    let new = shown.diff(old_shown);
+    let changed = gone.or(&new);
+    stale_bits_under(state, hwnd, &changed);
+    let parent = state.parent(hwnd);
+    if !matches!(parent, DESKTOP | 0) {
+        let clips = state.window(parent).is_some_and(|w| w.style & WS_CLIPCHILDREN != 0);
+        let under = if clips { &gone } else { &changed };
+        invalidate_screen(state, parent, under);
+    } else if !gone.is_empty() {
+        uncover_tops(cpu, hwnd, &gone);
+    }
+    let state = user(cpu);
+    if !new.is_empty() {
+        invalidate_screen(state, hwnd, &new);
+    }
+    // Its parent paints `gone`, also under the transparent windows above
+    // that parent.
+    repaint_transparent_above(state, hwnd, &changed, None);
+    thread::wake(cpu);
 }
 
 /// SetWindowPos changed the place of `hwnd` among its siblings and left
@@ -1133,6 +1336,12 @@ pub fn moved(
 /// already drew over it, and its pixels haven't changed.
 pub fn restacked(cpu: &mut Cpu, hwnd: u32, above_before: &[u32]) {
     let state = user(cpu);
+    // On Windows 98 SE, restacking a child window in place under a
+    // WS_EX_TRANSPARENT sibling invalidates nothing
+    // (fixtures/probe-child-zorder, C6/C7).
+    if !matches!(state.parent(hwnd), DESKTOP | 0) {
+        return;
+    }
     let shown = shown_region(state, hwnd);
     repaint_transparent_above(state, hwnd, &shown, Some(above_before));
     thread::wake(cpu);
@@ -1176,9 +1385,10 @@ fn repaint_transparent_above(
     hwnd: u32,
     shown: &Region,
     above_before: Option<&[u32]>,
-) {
+) -> Vec<u32> {
+    let mut direct = Vec::new();
     if shown.is_empty() {
-        return;
+        return direct;
     }
     let mut h = hwnd;
     loop {
@@ -1189,6 +1399,9 @@ fn repaint_transparent_above(
             let area = shown.and(&shape(state, s));
             if !area.is_empty() {
                 invalidate_screen(state, s, &area);
+                if h == hwnd {
+                    direct.push(s);
+                }
             }
         }
         let parent = state.parent(h);
@@ -1197,12 +1410,19 @@ fn repaint_transparent_above(
         }
         h = parent;
     }
+    direct
 }
 
 /// Put the desktop on the screen, if it isn't: the VBE mode, the
 /// background and the windows that show.
 pub fn ensure_desktop(cpu: &mut Cpu) {
     if user(cpu).desktop {
+        return;
+    }
+    // A DOS program has the screen in the Windows threads' turn: the
+    // desktop comes when it ends.
+    if crate::win32::dosvm::windows_turn(&cpu.bus.win32) {
+        crate::win32::dosvm::want_desktop(&mut cpu.bus.win32);
         return;
     }
     super::init(cpu);
@@ -1276,6 +1496,35 @@ pub fn leave_desktop(cpu: &mut Cpu) {
     user(cpu).desktop = false;
     super::saver::desktop_ended(cpu);
     crate::win32::screen::set_text_mode(cpu);
+    // It may come back for a program without a window
+    // (`win32::show_desktop_for`).
+    cpu.bus.reschedule_timers();
+}
+
+/// Take the desktop off the screen (`leave_desktop`) if only its
+/// background shows there: no window is visible, no DirectDraw, Glide or
+/// DISPDIB mode is set, and no program but `ending` (0 for none) has a
+/// surface in video memory, which the mode sets would clear. A program
+/// for the GUI subsystem that runs for a while has the desktop also
+/// before it makes a window (`win32::show_desktop_for`). When the
+/// built-in Windows ends such a program with a message on DOS's standard
+/// error (`win32::say`), the text screen has to be back first: the
+/// desktop's end as the program goes sets text mode again and would clear
+/// the message.
+pub fn leave_bare_desktop(cpu: &mut Cpu, ending: u32) {
+    use crate::win32::ddraw;
+    if !user(cpu).desktop || ddraw::owns_display(cpu) || ddraw::display::holds_surfaces(cpu, ending)
+    {
+        return;
+    }
+    let state = user(cpu);
+    let shown = state
+        .top_levels()
+        .into_iter()
+        .any(|top| state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0));
+    if !shown {
+        leave_desktop(cpu);
+    }
 }
 
 /// Paint the whole screen again: after the colors changed, or when the
@@ -1487,6 +1736,9 @@ pub fn begin_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(w) = state.window_mut(hwnd) {
         w.update = Region::new();
         w.paint &= !PAINT_INTERNAL;
+        if w.paint & PAINT_IN_DISPATCH != 0 {
+            w.paint |= PAINT_BEGUN;
+        }
     }
     let vars = vec![K_BEGIN, hwnd, 0, 0, hdc, ps, 0, hwnd];
     task::start(cpu, TASK_PAINT, vars, 0)
@@ -1514,7 +1766,13 @@ fn validate_parents(state: &mut State, hwnd: u32) {
     // may reach over the parent's client area (see `redraw_in`), which
     // the child needn't paint. Wine's regions never leave the window.
     let wr = state.screen_rect(hwnd);
-    let painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
+    // Where its own region cuts it off, the windows it is in show, and
+    // still have to paint. The region of one of those doesn't count
+    // (Windows 98 SE, RGNPAINT.EXE of fixtures/probe-window-region).
+    let mut painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
+    if w.region.is_some() {
+        painted = painted.and(&shape(state, hwnd));
+    }
     let mut h = hwnd;
     while state.is_child_window(h) {
         h = state.parent(h);
@@ -1662,6 +1920,17 @@ pub fn invalidate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let flags = RDW_INVALIDATE | if erase != 0 { RDW_ERASE } else { 0 };
     redraw_window(cpu, &[hwnd, rect, 0, flags])
+}
+
+/// InvalidateRect(hwnd, `rect`, FALSE), for a rectangle that isn't in the
+/// program's memory.
+pub(crate) fn invalidate_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
+    let state = user(cpu);
+    if !rect.is_empty() && state.is_window(hwnd) {
+        let client = state.screen_client(hwnd);
+        let area = Region::from_rect(rect.offset(client.left, client.top));
+        redraw(cpu, hwnd, &area, RDW_INVALIDATE);
+    }
 }
 
 /// InvalidateRgn(hwnd, region, erase).
@@ -1823,9 +2092,25 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     Next::Done(hdc)
 }
 
+/// Windows 98 SE defers a synchronous transparent window paint (child
+/// or top-level) behind a sibling of the same thread that has a paint
+/// of its own. Either sibling may be transparent. Pending paints of a
+/// sibling's children don't defer this paint.
+fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
+    window.ex_style & WS_EX_TRANSPARENT != 0
+        && super::window::siblings_below(state, hwnd)
+            .iter()
+            .any(|&h| {
+                state
+                    .window(h)
+                    .is_some_and(|sibling| sibling.tid == window.tid && needs_paint(sibling))
+            })
+}
+
 /// RedrawWindow's RDW_ERASENOW and RDW_UPDATENOW: the windows in the
 /// list erased, or sent WM_PAINT, each once.
 fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let root = t.var(V_HWND);
     let flags = t.var(V_FLAGS);
     loop {
         if t.step >= STEP_ERASE {
@@ -1855,6 +2140,25 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let paint = w.paint;
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
+            // Windows 98 leaves a transparent window and its
+            // descendants pending when a sibling underneath it still
+            // needs painting, both when the transparent window itself
+            // is dirty and when it is the root of UpdateWindow or
+            // RedrawWindow(RDW_UPDATENOW). The walk continues with the
+            // remaining windows without revisiting the skipped subtree,
+            // even if it then paints the sibling. When a parent walk
+            // visits a clean transparent child, it still descends into
+            // that child's descendants.
+            if (needs || hwnd == root) && synchronous_paint_blocked(state, hwnd, w) {
+                let mut next = at + 1;
+                while let Some(&desc) = t.vars.get(V_LIST + next)
+                    && state.is_descendant(hwnd, desc)
+                {
+                    next += 1;
+                }
+                t.set(V_AT, next as u32);
+                continue;
+            }
             t.set(V_AT, at as u32 + 1);
             if needs {
                 // UpdateWindow sends an internal paint's WM_PAINT once
@@ -2110,6 +2414,15 @@ fn brush_of(cpu: &mut Cpu, hdc: u32, brush: u32) -> u32 {
     brush
 }
 
+/// The brush that FillRect and FrameRect were given for a metafile DC, or
+/// for a system color's number plus one that color's.
+fn metafile_brush(cpu: &mut Cpu, brush: u32) -> u32 {
+    match brush {
+        1..=25 => sysparams::brush(cpu, brush - 1),
+        _ => brush,
+    }
+}
+
 /// The device rectangle of the logical rectangle `r` on `hdc`.
 fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
     let dc = gdi32::gdi(cpu).dc(hdc)?;
@@ -2118,6 +2431,11 @@ fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
 
 /// Fill the logical rectangle `r` of `hdc` with `brush`.
 pub fn fill(cpu: &mut Cpu, hdc: u32, r: Rect, brush: u32) -> bool {
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let r = [r.left, r.top, r.width(), r.height()];
+        return gdi32::record::fill(cpu, hdc, &[r], Some(brush));
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return false;
@@ -2147,6 +2465,18 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if r.is_empty() {
         return Some(TRUE);
     }
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let (w, h) = (r.width(), r.height());
+        let sides = [
+            [r.left, r.top, w, 1],
+            [r.left, r.bottom - 1, w, 1],
+            [r.left, r.top + 1, 1, h - 2],
+            [r.right - 1, r.top + 1, 1, h - 2],
+        ];
+        let done = gdi32::record::fill(cpu, hdc, &sides, Some(brush));
+        return Some(done as u32);
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return Some(FALSE);
@@ -2165,6 +2495,10 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// InvertRect(hdc, rect).
 pub fn invert_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::read(cpu, args[1]);
+    if gdi32::record::recording(cpu, args[0]) {
+        let r = [r.left, r.top, r.width(), r.height()];
+        return Some(gdi32::record::fill(cpu, args[0], &[r], None) as u32);
+    }
     let Some(d) = device_rect(cpu, args[0], r) else {
         return Some(FALSE);
     };
@@ -2725,21 +3059,226 @@ pub fn draw_icon_at(
     size: (i32, i32),
     flags: u32,
 ) -> bool {
-    draw_icon_step(cpu, hdc, at, icon, 0, size, flags)
+    draw_icon_step(cpu, hdc, at, icon, None, size, flags)
 }
 
-/// `draw_icon_at` for step `step` of an animated cursor, which another
-/// icon or cursor ignores: false past an animated cursor's last step.
+/// A 32px colour icon supplied explicitly at 16px. The two Win98 SE
+/// drivers in fixtures/probe-caption-icon agree on the mask but pick
+/// different columns on a compatible target. Both take odd columns
+/// into a 24-bit DIB section.
+fn small_icon_column(cpu: &mut Cpu, hdc: u32, color: u32) -> Option<i32> {
+    use crate::video::adapter::Adapter;
+    use gdi32::dc;
+
+    if !crate::win32::version::is_98(cpu)
+        || super::current_pid(cpu) == cpu.bus.win32.win16.pid
+        || dc::device_depth(cpu) != 16
+    {
+        return None;
+    }
+    let column = match *cpu.bus.vga.adapter {
+        Adapter::Voodoo3 => 0,
+        Adapter::S3Virge => 1,
+        _ => return None,
+    };
+    let gdi = gdi32::gdi(cpu);
+    let dst = gdi.dc(hdc)?;
+    let compatible = |h| {
+        gdi.bitmap(h)
+            .is_some_and(|b| b.dib.is_none() && b.bpp == 16)
+    };
+    // MM_TEXT alone does not exclude a metafile playback transform.
+    // The mask maps both corners. Require a translation only, so the
+    // colour pass covers the same 16 by 16 device rectangle.
+    if dst.attrs.map_mode != dc::MM_TEXT
+        || dst.attrs.playback.is_some()
+        || dst.attrs.window_ext != dst.attrs.viewport_ext
+        || !compatible(color)
+    {
+        return None;
+    }
+    match dst.kind {
+        dc::WINDOW => Some(column),
+        dc::MEMORY if compatible(dst.attrs.bitmap) => Some(column),
+        dc::MEMORY => {
+            let b = gdi.bitmap(dst.attrs.bitmap)?;
+            (b.dib.is_some() && b.bpp == 24).then_some(1)
+        }
+        _ => None,
+    }
+}
+
+/// The Voodoo3 colour pass on a compatible target. Load exactly the
+/// icon, as a StretchBlt with a source rectangle outside a bitmap of
+/// GDI's would fail. At 2:1, COLORONCOLOR picks 1,3,...,31. Moving the
+/// loaded surface's origin left by one gives 0,2,...,30, all inside
+/// its rows. The blitter clips the destination and checks the loaded
+/// source bounds as usual.
+fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
+    use gdi32::surface::{Surface, Target};
+
+    let Some(surface) = Surface::load_all(cpu, Target::Bitmap(color)) else {
+        return;
+    };
+    let Some(dst) = gdi32::gdi(cpu).dc(hdc) else {
+        return;
+    };
+    let (x, y) = dst.to_device(at.0, at.1);
+    let source = draw::Source {
+        surface,
+        bk_color: 0,
+        bk_through: None,
+        origin: (-1, 0),
+        drawn: None,
+    };
+    draw::blit_with(
+        cpu,
+        hdc,
+        (x, y, x.wrapping_add(16), y.wrapping_add(16)),
+        Some((source, (0, 0, 32, 32))),
+        SRCINVERT,
+        draw::Stretch::Gdi,
+    );
+}
+
+/// The colours of the 16 by 16 icon that Windows 95 and 98 SE make of the
+/// icon `ic` with only a 32 by 32 image, for the caption of a window that
+/// has no small one. Each pixel is the average of a 2 by 2 block of the
+/// image's own colours. On a 256-colour desktop it is also rounded down to
+/// multiples of 51 and matched to the static colours. 98 SE draws two
+/// things differently: the first row averages the block's second row alone,
+/// and with 256 colours the rows are one pixel too far to the right, with
+/// the next row's last pixel in the first column (fixtures/probe-class-icon).
+fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surface::Surface> {
+    use gdi32::surface::{Surface, Target, default_masks, nearest};
+
+    let is_98 = crate::win32::version::is_98(cpu);
+    let depth = gdi32::dc::device_depth(cpu);
+    // The bits that each channel of a pixel of the desktop lacks to 8.
+    let lacks: [u32; 3] = if depth == 16 { [3, 2, 3] } else { [0; 3] };
+    // An icon that no resource has (CreateIcon) is left with its bitmap,
+    // where the bits that a channel lacks repeat its lowest one.
+    let (big, repeated) = match super::resource::original_colors(cpu, ic) {
+        Some(original) => (original, [0; 3]),
+        None => (Surface::load_all(cpu, Target::Bitmap(ic.color))?, lacks),
+    };
+    // CreateIconIndirect takes a colour bitmap of another size than the mask.
+    if big.width < 32 || big.height < 32 {
+        return None;
+    }
+    let average = |x: i32, y: i32| -> [u32; 3] {
+        let rows = if y == 0 && is_98 { [1, 1] } else { [2 * y, 2 * y + 1] };
+        let mut sum = [0; 3];
+        for row in rows {
+            for column in [2 * x, 2 * x + 1] {
+                let c = big.color_of(big.get(column, row));
+                for (i, sum) in sum.iter_mut().enumerate() {
+                    *sum += (c >> (8 * i) & 0xFF) >> repeated[i] << repeated[i];
+                }
+            }
+        }
+        sum.map(|s| s / 4)
+    };
+    let shift = i32::from(depth == 8 && is_98);
+    // With 256 colours the copy keeps the static colours' own indices: the
+    // blit would match a deeper copy to the 16 VGA colours alone.
+    let table = gdi32::static_colors();
+    let mut small = if depth == 8 {
+        Surface::memory(16, 16, 8, table.to_vec(), default_masks(8))
+    } else {
+        Surface::memory(16, 16, 32, Vec::new(), default_masks(32))
+    };
+    for y in 0..16 {
+        for x in 0..16 {
+            let c = match (x - shift, y) {
+                (-1, 15) => [0; 3],
+                (-1, y) => average(15, y + 1),
+                (x, y) => average(x, y),
+            };
+            let value = if depth == 8 {
+                let rgb = c.map(|v| v / 51 * 51);
+                nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16)
+            } else {
+                small.value_of(c[0] | c[1] << 8 | c[2] << 16)
+            };
+            small.put(x, y, value);
+        }
+    }
+    Some(small)
+}
+
+/// Draw the 32 by 32 icon `ic` at 16 by 16 as the caption of a window
+/// without a small icon shows it (`small_copy`). The mask, and the image
+/// of a two-colour icon, take the AND of each block's four bits. False,
+/// with nothing drawn, for a DC whose mapping scales or that plays or
+/// records a metafile, and for an icon that `small_copy` can't take.
+fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource::Icon) -> bool {
+    use gdi32::dc;
+
+    let to = gdi32::gdi(cpu).dc(hdc).and_then(|d| {
+        let plain = matches!(d.kind, dc::DISPLAY | dc::WINDOW | dc::MEMORY)
+            && d.attrs.map_mode == dc::MM_TEXT
+            && d.attrs.playback.is_none()
+            && d.attrs.window_ext == d.attrs.viewport_ext;
+        plain.then(|| d.to_device(at.0, at.1))
+    });
+    let Some((x, y)) = to else {
+        return false;
+    };
+    let copy = match ic.color {
+        0 => None,
+        _ => match small_copy(cpu, ic) {
+            Some(copy) => Some(copy),
+            None => return false,
+        },
+    };
+    let Some(mem) = dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
+        return false;
+    };
+    let mode = dc::set_stretch_blt_mode(cpu, &[hdc, dc::BLACKONWHITE]);
+    let old = dc::select_object(cpu, &[mem, ic.mask]).unwrap_or(0);
+    let blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
+        let (x, y) = (at.0 as u32, at.1 as u32);
+        draw::stretch_blt(cpu, &[hdc, x, y, 16, 16, mem, 0, sy, 32, 32, rop]);
+    };
+    blt(cpu, 0, SRCAND);
+    if let Some(surface) = copy {
+        let source = draw::Source {
+            surface,
+            bk_color: 0,
+            bk_through: None,
+            origin: (0, 0),
+            drawn: None,
+        };
+        let from = Some((source, (0, 0, 16, 16)));
+        let to = (x, y, x.wrapping_add(16), y.wrapping_add(16));
+        draw::blit_from(cpu, hdc, to, from, SRCINVERT);
+    } else {
+        blt(cpu, 32, SRCINVERT);
+    }
+    if old != 0 {
+        dc::select_object(cpu, &[mem, old]);
+    }
+    if let Some(mode) = mode.filter(|&m| m != 0) {
+        dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
+    }
+    dc::delete_dc(cpu, &[mem]);
+    true
+}
+
+/// A step passed to DrawIconEx, or the first step for an explicit small
+/// caption icon. Other USER draws take the ordinary path with no step.
 fn draw_icon_step(
     cpu: &mut Cpu,
     hdc: u32,
     (x, y): (i32, i32),
     icon: u32,
-    step: u32,
+    step: Option<u32>,
     (cx, cy): (i32, i32),
     flags: u32,
 ) -> bool {
-    let Some(ic) = super::resource::icon(cpu, icon).and_then(|ic| ic.step(step)) else {
+    let Some(ic) = super::resource::icon(cpu, icon).and_then(|ic| ic.step(step.unwrap_or(0)))
+    else {
         return false;
     };
     let (w, h) = (ic.width, ic.height);
@@ -2760,11 +3299,27 @@ fn draw_icon_step(
     let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
         return false;
     };
+    // DrawIconEx normally drops rows and columns (probe-enh-metafile,
+    // "DrawIconEx 32 to 16"). Here the compatible DC instead combines
+    // all four mask bits with AND and drops samples only for the XOR.
+    let small =
+        if step.is_some() && !ic.cursor && flags == DI_NORMAL && (w, h, cx, cy) == (32, 32, 16, 16)
+        {
+            small_icon_column(cpu, hdc, ic.color)
+        } else {
+            None
+        };
+    let stretch = if small.is_some() {
+        gdi32::dc::BLACKONWHITE
+    } else {
+        gdi32::dc::COLORONCOLOR
+    };
+    let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, stretch]);
     let blt = |cpu: &mut Cpu, bitmap: u32, sy: i32, rop: u32| {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
         let args = [
-            hdc, x as u32, y as u32, cx as u32, cy as u32, mem, 0, sy as u32, w as u32, h as u32,
-            rop,
+            hdc, x as u32, y as u32, cx as u32, cy as u32, mem, 0, sy as u32, w as u32,
+            h as u32, rop,
         ];
         draw::stretch_blt(cpu, &args);
         if old != 0 {
@@ -2776,12 +3331,20 @@ fn draw_icon_step(
         blt(cpu, ic.mask, 0, if both { SRCAND } else { SRCCOPY });
     }
     if flags & DI_IMAGE != 0 {
+        if small.is_some() {
+            gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::COLORONCOLOR]);
+        }
         let rop = if both { SRCINVERT } else { SRCCOPY };
-        if ic.color != 0 {
+        if small == Some(0) {
+            small_icon_color(cpu, hdc, (x, y), ic.color);
+        } else if ic.color != 0 {
             blt(cpu, ic.color, 0, rop);
         } else {
             blt(cpu, ic.mask, h, rop);
         }
+    }
+    if let Some(mode) = mode.filter(|&m| m != 0) {
+        gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
     }
     gdi32::dc::delete_dc(cpu, &[mem]);
     true
@@ -2823,7 +3386,8 @@ pub fn draw_icon_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         flags
     };
-    Some(draw_icon_step(cpu, hdc, (x, y), icon, step, (cx, cy), flags) as u32)
+    let ok = draw_icon_step(cpu, hdc, (x, y), icon, Some(step), (cx, cy), flags);
+    Some(ok as u32)
 }
 
 /// DrawCaption's flags.
@@ -2870,7 +3434,20 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
         if icon != 0 {
             let size = sysparams::metric(49);
             let y = r.top + (r.height() - size) / 2;
-            draw_icon_at(cpu, hdc, (left, y), icon, (size, size), DI_NORMAL);
+            let given = state.window(hwnd).is_some_and(|w| w.icons[1] != 0);
+            let class_gives = super::class::of(state, hwnd).is_some_and(|c| c.icon_small == icon);
+            let copied = super::resource::icon(cpu, icon)
+                .filter(|ic| !ic.cursor && (ic.width, ic.height, size) == (32, 32, 16))
+                .filter(|_| !given && !class_gives);
+            let own = copied
+                .as_ref()
+                .and_then(|ic| super::resource::small_of(cpu, ic));
+            if let Some(small) = own {
+                draw_icon_at(cpu, hdc, (left, y), small, (size, size), DI_NORMAL);
+            } else if !copied.is_some_and(|ic| draw_small_copy(cpu, hdc, (left, y), &ic)) {
+                let step = given.then_some(0);
+                draw_icon_step(cpu, hdc, (left, y), icon, step, (size, size), DI_NORMAL);
+            }
             left += size + 2;
         }
     }
@@ -2962,6 +3539,125 @@ mod tests {
         assert_eq!(update(state), Rect::new(0, 0, 50, 50));
         redraw_tree(state, hwnd, &Region::from_rect(rect), RDW_INVALIDATE);
         assert_eq!(update(state), rect);
+    }
+
+    /// A child draws, and is there for the mouse, only within the region
+    /// of the window it is in. Taking the region away paints what it cut
+    /// off (Windows 98 SE, fixtures/probe-window-region). The dialogs of
+    /// Flight Simulator 2000 had a line of their pictures' magenta beside
+    /// them, where a page reaches past the dialog's region.
+    #[test]
+    fn a_window_region_holds_its_children() {
+        use super::super::window::{ALL_CAPTION, WS_CHILD, child_window_from_point};
+        use super::super::window::{set_window_rgn, window_at};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let all = Rect::new(100, 100, 200, 200);
+        let parent = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: all,
+                client: all,
+                region: Some(Region::from_rect(Rect::new(20, 30, 70, 80))),
+                ..Window::default()
+            })
+            .expect("a window");
+        // Class 0 has CS_PARENTDC, whose windows draw within the parent's
+        // region by drawing with its DC.
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let at = Rect::new(10, 10, 90, 90);
+        let child = state
+            .new_window(Window {
+                class,
+                style: WS_VISIBLE | WS_CHILD,
+                parent,
+                rect: at,
+                client: at,
+                ..Window::default()
+            })
+            .expect("a window");
+        for (h, below) in [(parent, child), (DESKTOP, parent)] {
+            state.window_mut(h).expect("a window").children = vec![below];
+        }
+        let within = Rect::new(120, 130, 170, 180);
+        assert_eq!(get_dc_visible_region(state, child).bounds(), within);
+        assert_eq!(window_at(state, 150, 150), child);
+        assert_eq!(window_at(state, 115, 150), DESKTOP);
+        assert_eq!(child_window_from_point(&mut cpu, &[parent, 50, 50]), Some(child));
+        assert_eq!(child_window_from_point(&mut cpu, &[parent, 15, 50]), Some(0));
+        let state = user(&mut cpu);
+        // Minimized, the caption shows and takes clicks past the region
+        // too, until SetWindowPos gives the window another place.
+        let w = state.window_mut(parent).expect("a window");
+        w.style |= WS_MINIMIZE;
+        w.flags |= ALL_CAPTION;
+        assert_eq!(window_at(state, 115, 150), parent);
+        assert_eq!(shown_region(state, parent).bounds(), all);
+        let w = state.window_mut(parent).expect("a window");
+        w.style &= !WS_MINIMIZE;
+        w.flags &= !ALL_CAPTION;
+        assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        let update = &state.window(child).unwrap().update;
+        assert_eq!(update.bounds(), Rect::new(0, 0, 80, 80));
+        assert!(update.contains(5, 40), "the region cut it off");
+        assert!(!update.contains(50, 50), "it showed there before");
+        assert_eq!(window_at(state, 115, 150), child);
+    }
+
+    /// What a child's region cuts off is its parent's to paint. The
+    /// child's own child no longer shows there and gets nothing to paint.
+    /// A child with a region that paints first leaves the area to the
+    /// parent, or the old picture would stay on the screen (Windows 98 SE,
+    /// fixtures/probe-window-region).
+    #[test]
+    fn what_a_childs_region_cuts_off_is_left_to_its_parent() {
+        use super::super::window::{WS_CHILD, set_window_rgn};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let region = Region::from_rect(Rect::new(0, 0, 40, 80));
+        let rgn = gdi32::add(&mut cpu, gdi32::Kind::Region { region });
+        let state = user(&mut cpu);
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let all = Rect::new(100, 100, 200, 200);
+        let mut add = |parent: u32, style: u32, rect: Rect| {
+            let hwnd = state
+                .new_window(Window {
+                    class,
+                    style: WS_VISIBLE | style,
+                    parent,
+                    rect,
+                    client: rect,
+                    ..Window::default()
+                })
+                .expect("a window");
+            state.window_mut(parent).expect("a window").children = vec![hwnd];
+            hwnd
+        };
+        let top = add(DESKTOP, 0, all);
+        let child = add(top, WS_CHILD, Rect::new(10, 10, 90, 90));
+        let inner = add(child, WS_CHILD, Rect::new(0, 0, 80, 80));
+        assert_eq!(set_window_rgn(&mut cpu, &[child, rgn, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        let update = |state: &State, h: u32| state.window(h).unwrap().update.clone();
+        let cut = Region::from_rect(Rect::new(50, 10, 90, 90));
+        assert_eq!(update(state, top), cut);
+        assert!(update(state, child).is_empty());
+        assert!(update(state, inner).is_empty());
+        redraw_tree(state, child, &Region::from_rect(all), RDW_INVALIDATE);
+        assert!(!update(state, child).is_empty());
+        validate_parents(state, child);
+        assert_eq!(update(state, top), cut);
+        // The region taken away, only the child and its own child paint
+        // under a parent that keeps to the areas between its children.
+        let top_window = state.window_mut(top).expect("a window");
+        top_window.update = Region::new();
+        top_window.style |= WS_CLIPCHILDREN;
+        assert_eq!(set_window_rgn(&mut cpu, &[child, 0, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        assert!(update(state, top).is_empty());
+        assert!(!update(state, child).is_empty());
     }
 
     /// A WS_EX_TRANSPARENT window stays in the region of the windows
@@ -3298,5 +3994,112 @@ mod tests {
             "................",
         ];
         assert_eq!(grid(DFCS_CAPTIONRESTORE), restore);
+    }
+
+    /// QS_PAINT's change bit belongs to the queue. It comes when the
+    /// thread goes from no window to paint to some, so a second window
+    /// to paint isn't new once the first was read (Windows 98 SE:
+    /// probe-input-state/details.c, "new dirty window"). Painting or
+    /// validating the first window without reading the queue leaves the
+    /// second one new: a message loop that waits with
+    /// MsgWaitForMultipleObjects wakes for it. A per-window mark took
+    /// the second window as read, and the loop slept with it unpainted.
+    #[test]
+    fn validating_the_first_window_to_paint_leaves_the_others_new() {
+        use super::super::message::{QS_PAINT, get_queue_status, msg_wait_for_multiple_objects_ex};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::message::tests::process_with_threads(&mut cpu, &[1]);
+        let state = user(&mut cpu);
+        let desktop = Window {
+            style: WS_VISIBLE,
+            ..Window::default()
+        };
+        assert_eq!(state.new_window(desktop), Some(DESKTOP));
+        let top = Window {
+            style: WS_VISIBLE,
+            tid: 1,
+            parent: DESKTOP,
+            ..Window::default()
+        };
+        let a = state.new_window(top.clone()).expect("a window");
+        let b = state.new_window(top).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![a, b];
+        state.queue_mut(1);
+        let internal = |cpu: &mut Cpu, hwnd, flags| {
+            redraw_tree(user(cpu), hwnd, &Region::new(), flags);
+        };
+        let wait = |cpu: &mut Cpu| msg_wait_for_multiple_objects_ex(cpu, &[0, 0, 0, QS_PAINT, 0]);
+        let status = |cpu: &mut Cpu| get_queue_status(cpu, &[QS_PAINT]);
+
+        internal(&mut cpu, a, RDW_INTERNALPAINT);
+        internal(&mut cpu, b, RDW_INTERNALPAINT);
+        internal(&mut cpu, a, RDW_NOINTERNALPAINT);
+        assert_eq!(wait(&mut cpu), Some(0), "b is new after a is validated");
+        assert_eq!(status(&mut cpu), Some(QS_PAINT << 16 | QS_PAINT));
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT), "read");
+
+        // The probe's order: the first window is new, the second isn't.
+        internal(&mut cpu, b, RDW_NOINTERNALPAINT);
+        assert_eq!(status(&mut cpu), Some(0));
+        internal(&mut cpu, a, RDW_INTERNALPAINT);
+        assert_eq!(status(&mut cpu), Some(QS_PAINT << 16 | QS_PAINT));
+        internal(&mut cpu, b, RDW_INTERNALPAINT);
+        assert_eq!(status(&mut cpu), Some(QS_PAINT << 16));
+    }
+
+    #[test]
+    fn covered_but_clips_children_to_ancestor_client_rect() {
+        use super::super::window::WS_CHILD;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let parent = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: Rect::new(0, 0, 200, 200),
+                client: Rect::new(10, 20, 190, 190),
+                ..Window::default()
+            })
+            .expect("a window");
+        let make_child = |state: &mut State, at: Rect| {
+            state
+                .new_window(Window {
+                    style: WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS,
+                    parent,
+                    rect: at,
+                    client: at,
+                    ..Window::default()
+                })
+                .expect("a window")
+        };
+        // Both children extend into the parent's top non-client area (y = -15..0 in
+        // client coordinates, i.e. screen y = 5..20) and overlap there and at x = 0..40.
+        let top_sib = make_child(state, Rect::new(0, -15, 40, 25));
+        let low_sib = make_child(state, Rect::new(0, -15, 40, 25));
+        if let Some(p) = state.window_mut(parent) {
+            p.children = vec![top_sib, low_sib];
+        }
+        let cov = covered_but(state, low_sib, 0);
+        // Overlap is clipped to parent's screen_client (top >= 20), never reaching frame.
+        assert_eq!(cov.any.bounds(), Rect::new(10, 20, 50, 45));
+        assert_eq!(cov.opaque.bounds(), Rect::new(10, 20, 50, 45));
+    }
+
+    #[test]
+    fn begin_paint_outside_dispatch_leaves_dispatch_flags_clear() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let hwnd = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: Rect::new(0, 0, 100, 100),
+                client: Rect::new(0, 0, 100, 100),
+                ..Window::default()
+            })
+            .expect("a window");
+        begin_paint(&mut cpu, &[hwnd, 0x1000]);
+        let paint = user(&mut cpu).window(hwnd).expect("window").paint;
+        assert_eq!(paint & (PAINT_BEGUN | PAINT_IN_DISPATCH), 0);
     }
 }

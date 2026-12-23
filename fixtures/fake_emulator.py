@@ -81,6 +81,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
     # The waits' entries still to come, the journal, the failed inputs
     # {op: (time, error, label)}, and the wait of the last stop.
     coming, journal, failures, ended = [], [], {}, None
+    # The journal's state_saved entries, and whether a state was loaded.
+    saved, loaded = [], False
 
     @classmethod
     def reach(cls, ns):
@@ -128,6 +130,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if path.startswith("/api/journal?"):
             # journal_page in src/debug/server.rs, for after= and type=.
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
+            if query["type"] == "state_saved":
+                return self.answer({"next": len(fake.saved), "entries": fake.saved})
             assert query["type"] == "wait_met", path
             after = int(query["after"])
             entries = [e for e in fake.journal if e["seq"] > after]
@@ -150,27 +154,34 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if old or path.endswith("reset_peak=true"):
                 fake.peak = 0
             audio = {"peak": peak} if old else {"peak": peak, "peak_reset": "on_request"}
+            flips = faults.get("flips_at", {}).get(str(fake.stops), faults.get("flips", 7))
             return self.answer(
                 {
                     "audio": {} if faults.get("no_peak") else audio,
                     "paused": not faults.get("not_paused"),
                     "warnings": faults.get("status_warnings", []),
-                    "icount": fake.icount + faults.get("icount", 0),
+                    "icount": "5" if faults.get("bad_icount") else fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
-                    "activity": {"emulated_ns": fake.ns, "flips": faults.get("flips", 7)},
+                    "activity": {"emulated_ns": fake.ns, "flips": flips},
                     "video": {"toadforce": {"renderer": renderer}, "voodoo": card},
+                    # The log's [DISPLAY] line (src/debug/status.rs).
+                    "display": faults.get("display", "OpenGL 4.6 core, 1.0, Test GPU, Tester"),
                 }
             )
         if path == "/api/screenshot":
             if faults.get("text_picture"):
                 return self.answer({})
             # src/capture/png.rs: 8-bit RGBA.
-            row = bytes([0, 1, 2, faults.get("blue", 3), 255])
+            blue = faults.get("blue_at", {}).get(str(fake.stops), faults.get("blue", 3))
+            if fake.loaded and "blue_after_load" in faults:
+                blue = faults["blue_after_load"]
+            row = bytes([0, 1, 2, blue, 255])
             return self.answer(png(1, 1, row, faults.get("level", 1)), kind="image/png")
         if path.startswith("/api/memory?addr=phys:417&"):
             # mem_get in src/debug/server.rs, with hex_bytes of trace.rs.
             byte = fake.locks | faults.get("locks_at_end", 0) * (fake.stops > 1)
-            return self.answer({"addr": "00417", "len": 1, "hex": f"{byte:02X}"})
+            value = faults.get("lock_hex", f"{byte:02X}")
+            return self.answer({"addr": "00417", "len": 1, "hex": value})
         if path.startswith("/api/memory?addr=lin:00401000&"):
             return self.answer({"addr": "01000", "len": 2, "hex": faults.get("code", "55 8B")})
         if path.startswith("/api/ops/"):
@@ -190,6 +201,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if path == "/api/breakpoints":
             # breakpoints_json in src/debug/status.rs. A spot's name can be
             # another than the address that was asked for.
+            if faults.get("other_breakpoint"):
+                return self.answer({"breakpoints": ["00500"], "once": []})
             return self.answer({"breakpoints": fake.breakpoints, "once": fake.breakpoints})
         return self.answer({"error": "not found"}, 404)
 
@@ -211,11 +224,15 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/control/quit":
             # Cmd::Quit in src/debug/dispatch.rs. main() ends the process
             # once this connection is closed.
+            if faults.get("bad_quit"):
+                return self.answer([])
             Fake.exit_code = faults.get("exit_code", 0)
             return self.answer({"ok": True, "shutting_down": True})
         if self.path == "/api/breakpoints":
             fake.breakpoints = ["01000"]
             return self.answer({"breakpoints": ["01000"], "once": ["01000"]})
+        if self.path.startswith("/api/state/"):
+            return self.state(self.path.rsplit("/", 1)[1], body)
         Fake.operation += 1
         if self.path == "/api/input/batch?wait=false":
             # Cmd::Input in src/debug/dispatch.rs.
@@ -227,7 +244,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 fake.failures[fake.operation] = failed
             # Each press of a lock key toggles its bit (src/keyboard.rs).
             for event in events:
-                Fake.locks ^= toggled(event)
+                if faults.get("sticky_locks"):
+                    Fake.locks |= toggled(event)
+                else:
+                    Fake.locks ^= toggled(event)
             held = not faults.get("not_held")
             return self.answer({"ok": True, "queued": 1, "held": held, "op": fake.operation})
         # Cmd::Resume in src/debug/dispatch.rs, which refuses a time that
@@ -279,6 +299,44 @@ class Fake(http.server.BaseHTTPRequestHandler):
         fake.icount = fake.ns // 10
         return self.answer({"ok": True, "paused": False, "op": fake.operation})
 
+    def state(self, action, body):
+        """save_state and load_state in src/debug/dispatch.rs. The state
+        file holds the machine's time, count and lock byte; a save writes
+        an overlay's copy beside it (a.C.overlay)."""
+        fake, faults = Fake, Fake.faults
+        if "bodies" in faults:
+            with open(faults["bodies"], "a", encoding="utf-8") as file:
+                file.write(json.dumps({"action": action, **body}) + "\n")
+        state = pathlib.Path(body["path"])
+        if action == "save":
+            if faults.get("save_fails"):
+                return self.answer({"error": "the save failed"}, 400)
+            saved = {"ns": fake.ns, "icount": fake.icount, "locks": fake.locks}
+            state.write_text(json.dumps(saved), encoding="utf-8")
+            (state.parent / f"{state.stem}.C.overlay").mkdir()
+            if faults.get("save_504"):
+                # Cmd::SaveState's journal entry, after the request's 504.
+                request = self.headers.get("X-Request-Id")
+                fake.saved.append({"seq": 1, "type": "state_saved", "request_id": request})
+                return self.answer({"error": "timed out, the save may still finish"}, 504)
+            return self.answer({"saved": str(state), "header": {}})
+        if faults.get("load_refused"):
+            return self.answer({"error": "drive C: a file changed"}, 400)
+        saved = json.loads(state.read_text(encoding="utf-8"))
+        fake.ns, fake.icount, fake.loaded = saved["ns"], saved["icount"], True
+        fake.locks = saved["locks"]
+        fake.ns += faults.get("load_moves", 0)
+        # reset_after_load in src/debug/state.rs: what a strict load
+        # cleared.
+        cleared = {"breakpoints": 0, "watchpoints": 0, "overrides": 0, "break_on": []}
+        cleared |= {"run_to": False, "step": False, "pause_waits": 0, "run": False}
+        cleared |= {"input": 0, "held_keys": 0, "until_ms": False, "until_wait": False}
+        cleared |= faults.get("cleared", {})
+        reply = {"loaded": str(state), "header": {}, "debugger_reset": cleared}
+        if faults.get("unchecked"):
+            reply["unchecked"] = ["drive C: wasn't checked"]
+        return self.answer(reply)
+
     def body(self):
         return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
 
@@ -290,6 +348,7 @@ def main(faults, args):
     end.daemon = True
     end.start()
     Fake.faults = json.loads(faults)
+    Fake.reason = Fake.faults.get("reason", {}).get("0", "startup")
     Fake.args = args
     if "run_file" in Fake.faults:
         pathlib.Path(Fake.faults["run_file"]).write_text("changed by the run", encoding="utf-8")

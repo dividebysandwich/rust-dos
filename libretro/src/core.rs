@@ -199,12 +199,17 @@ impl Core {
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
+        // No window to ask in (`glide_box`).
+        cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
             let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the game waits.
+        cpu.bus.mixer.keep_history(true);
         // Printouts go in the core's folder in the save directory.
         cpu.bus.printer_dir = Some(dirs.data.join("printouts"));
         warnings.extend(hardware::configure(&mut cpu, &settings, Layout::us()));
@@ -248,6 +253,7 @@ impl Core {
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
 
         let saved_drives = host::mounted_drives(&cpu);
+        options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
@@ -267,6 +273,8 @@ impl Core {
                 confirm_launch: None,
                 saved_drives,
                 notices: Vec::new(),
+                memory_hint: None,
+                file_hint: None,
                 program_closed: false,
             },
             content,
@@ -337,6 +345,9 @@ impl Core {
         }
         m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
         m.cpu.start_dos();
+        if let Some(overlay) = &plan.overlay {
+            m.show_metadata(&overlay.file, m.settings.known_good_notice);
+        }
         if let Some(profile) = &plan.profile {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {
@@ -399,13 +410,18 @@ impl Core {
 
         self.after_batch(cb);
 
-        // The sound of the frame; silence while the machine waits, for the
-        // frontend to go on at its pace.
+        // The sound of the frame; while the machine waits, silence for the
+        // frontend to go on at its pace, or on the settings window's Mixer
+        // page the sources' last seconds played over again.
         let m = &mut self.m;
+        m.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         let mut samples = audio::pump_audio(&mut m.cpu.bus, waiting);
+        let frames = (rust_dos::opl::RATE as f64 / FPS) as usize;
         if waiting || fast {
-            samples = vec![0; (rust_dos::opl::RATE as f64 / FPS) as usize * 2];
-        } else if m.cpu.bus.mixer.muted {
+            let preview = if waiting { m.cpu.bus.mixer.preview(frames) } else { None };
+            samples = preview.unwrap_or_else(|| vec![0; frames * 2]);
+        }
+        if m.cpu.bus.mixer.muted {
             samples.fill(0);
         }
         let audio_start = Instant::now();
@@ -424,6 +440,24 @@ impl Core {
         // demand, as the program's OSD shows them.
         let machine = std::mem::take(&mut m.cpu.bus.notices);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
+        // A program lacks memory: once for each time the hint shows.
+        // Or it uses more than there is, which is told once a session.
+        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        let paging = rust_dos::win32::memory_hint::take_paging(&mut m.cpu);
+        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()).or(paging) {
+            let (problem, answer) = (hint.problem(), hint.answer());
+            let place = m.memory_place(hint.next.is_none());
+            m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));
+        }
+        m.memory_hint = hint;
+        // And while its error box is open after it couldn't write a file,
+        // or once it has ended.
+        let file = rust_dos::file_trouble::shown(&m.cpu).map(str::to_string);
+        let news = file.clone().filter(|_| m.file_hint != file);
+        m.file_hint = file;
+        for hint in [news, m.cpu.bus.file_trouble.ended.take()].into_iter().flatten() {
+            m.notices.push(hint.replace('\n', ". "));
+        }
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);
@@ -599,7 +633,7 @@ impl Core {
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, false, dir));
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
@@ -614,7 +648,7 @@ impl Core {
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
         let voodoo_gl = crate::gl::with_screen(|s| {
-            s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir)
+            s.cards.run_voodoo(bus, renderer, &voodoo_settings, dir)
         })
         .is_some_and(|run| run.shown);
         if !voodoo_gl
@@ -757,7 +791,7 @@ impl Core {
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
-        self.release_input();
+        self.match_held_keys();
     }
 
     // ------------------------------------------------------------------
@@ -816,6 +850,18 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // The gamepad mapping's editor takes the PC's keys a button
+        // presses as they are pressed, Enter and Esc ending it, before
+        // the core's own keys: Ctrl+F4 is a key a button can press, not
+        // a disk swap, as in the program.
+        if self.ui.capturing_pad_keys() {
+            if e.down
+                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
+            {
+                self.ui.pad_key_pressed(scan, extended);
+            }
+            return;
+        }
         let ctrl = e.modifiers & RETROKMOD_CTRL != 0;
         let shift = e.modifiers & RETROKMOD_SHIFT != 0;
         if e.down && ctrl && e.keycode == key::F12 {
@@ -879,6 +925,30 @@ impl Core {
             }
         }
         self.m.cpu.bus.joystick.set_pad(0, None);
+    }
+
+    /// After a state was loaded (RetroArch's rewind loads one each frame):
+    /// the machine holds the keys it was saved with, whose key-ups the
+    /// frontend may never send, as a key let go while rewinding came up
+    /// for an older machine. So it holds what the frontend's keyboard
+    /// holds: the keys the frontend doesn't hold go up, those it holds
+    /// stay down or go down again. The buttons go up as in
+    /// `release_input`; the pads' mappings press what the pads still
+    /// hold at the next frame. No PC has an equivalent: this is the
+    /// core's choice, so that a player who let go of a direction while
+    /// rewinding stops, and one who still holds it goes on.
+    fn match_held_keys(&mut self) {
+        let held: Vec<(u32, (u8, bool))> = self.held.drain().collect();
+        self.release_input();
+        let keys: Vec<(u8, bool)> = held.iter().map(|&(_, key)| key).collect();
+        let bus = &mut self.m.cpu.bus;
+        keyboard::release_all_but(bus, &keys);
+        // A key the machine holds already stays down without a second
+        // make code (`keyboard::key_event`).
+        for (keycode, (scan, extended)) in held {
+            keyboard::key_event(bus, scan, extended, true, None);
+            self.held.insert(keycode, (scan, extended));
+        }
     }
 
     /// Let go of every key and button, so no game is left with Ctrl or a
@@ -969,11 +1039,14 @@ impl Core {
                 self.toggle_settings();
                 continue;
             }
+            // The gamepad mapping's editor, finding a button's row, has the
+            // first pad's presses: they move nothing else in the window.
+            let found = port == 0 && self.ui.pad_inputs(pad_snapshot(buttons, axes).inputs());
             if self.ui.is_open() {
                 // Select is half of the hold that opens the on-screen
                 // keyboard: the other buttons do nothing in the window
                 // while it is down.
-                if port == 0 && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
+                if port == 0 && !found && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
                     self.pad_ui(pressed);
                 }
                 if device == DEVICE_GAMEPORT {
@@ -1056,7 +1129,9 @@ impl Core {
                     keyboard::key_event(&mut self.m.cpu.bus, scan, extended, down, None);
                 }
                 osk::Out::Ui(key) => {
-                    self.ui.key(key, &mut self.m);
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    self.ui.pad_key(key, &mut self.m);
                     self.finish_program_close();
                 }
             }
@@ -1077,10 +1152,13 @@ impl Core {
             (RETRO_DEVICE_ID_JOYPAD_L, UiKey::BackTab),
             (RETRO_DEVICE_ID_JOYPAD_R, UiKey::Tab),
             (RETRO_DEVICE_ID_JOYPAD_X, UiKey::Save),
+            // Space on the Mixer and Stats pages: runs the game behind
+            // them, or pauses it.
+            (RETRO_DEVICE_ID_JOYPAD_Y, UiKey::RunGame),
         ];
         for (id, key) in map {
             if pressed & (1 << id) != 0 && self.ui.is_open() {
-                self.ui.key(key, &mut self.m);
+                self.ui.pad_key(key, &mut self.m);
             }
         }
     }

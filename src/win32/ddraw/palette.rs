@@ -22,7 +22,7 @@ const DDPCAPS_ALLOW256: u32 = 0x40;
 const DDPCAPS_VSYNC: u32 = 0x80;
 const DDPCAPS_1BIT: u32 = 0x100;
 const DDPCAPS_2BIT: u32 = 0x200;
-const DDPCAPS_ALPHA: u32 = 0x400;
+pub const DDPCAPS_ALPHA: u32 = 0x400;
 
 /// The W32 section's version that saves a palette's GDI palette
 /// (`Palette::gdi`). An older state's palettes load without, and map
@@ -168,6 +168,40 @@ pub fn create_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     Some(DD_OK)
+}
+
+/// Give the 8-bit surface `id` of the DirectDraw object `dd` a palette of
+/// its own with these colors (0xRRGGBB), and black after them.
+pub fn attach_new(cpu: &mut Cpu, dd: u32, id: u32, colors: &[u32]) {
+    let mut entries = vec![0u8; 1024];
+    for (entry, color) in entries.as_chunks_mut::<4>().0.iter_mut().zip(colors) {
+        *entry = [(color >> 16) as u8, (color >> 8) as u8, *color as u8, 0];
+    }
+    let made = super::add_object(
+        cpu,
+        Object {
+            owner: dd,
+            palette: Some(Palette {
+                caps: DDPCAPS_8BIT | DDPCAPS_ALLOW256,
+                entries,
+                ..Palette::default()
+            }),
+            ..Object::default()
+        },
+    );
+    let interface = super::iface(cpu, made, V_PALETTE);
+    let size = super::com::HEADER as usize;
+    if interface == 0 || !cpu.bus.guest_probe(interface, size, true) {
+        super::destroy(cpu, made);
+        return;
+    }
+    super::add_ref(cpu, interface);
+    let old = state(cpu)
+        .surface_mut(id)
+        .map_or(0, |s| std::mem::replace(&mut s.palette, interface));
+    if old != 0 {
+        super::release(cpu, old);
+    }
 }
 
 /// The first and last entries of an 8-bit palette without

@@ -13,19 +13,27 @@
 //! never drives, commands or paths. With them goes what the game's
 //! profile says of the game (`About`): its year, publisher and the
 //! player's notes, and its UUID, with which the almanac replaces the
-//! report the profile sent before instead of adding another.
+//! report the profile sent before instead of adding another. A report
+//! also names the game fixes that applied in the run
+//! (`Bus::game_fixes_applied`), which the almanac shows with it and never
+//! hands back as a setting: a player gets the fixes their own Rust-DOS
+//! has, under their own `game_fixes` setting.
 //!
 //! `rust-dos report` (main_report.rs) sends a report from the command
 //! line: the settings rust-dos would start with, for a program's file.
 
 use crate::config::{self, Settings};
 use crate::cpu::Cpu;
+use crate::launch::Launch;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The almanac's address, for the messages.
 pub const SITE: &str = "almanac.rust-dos.com";
+/// The most game fixes a report names, as the almanac takes no more: the
+/// first to apply.
+pub const MAX_REPORT_FIXES: usize = 32;
 /// Its JSON API.
 pub const API: &str = "https://almanac.rust-dos.com/api/v1";
 /// The variable that names another almanac's API, one's own or a test's.
@@ -44,7 +52,7 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// pregap (`cd_pregap`), as some games run with only one of the two, and
 /// how fast they read (`cd_speed`), for games that pace themselves by
 /// their reads.
-pub const KEYS: [(&str, &str); 45] = [
+pub const KEYS: [(&str, &str); 46] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -56,11 +64,12 @@ pub const KEYS: [(&str, &str); 45] = [
     ("emulator", "dpmi"),
     ("emulator", "dos_high"),
     ("emulator", "dos_version"),
-    ("emulator", "win32"),
-    ("emulator", "win32_version"),
-    ("emulator", "win32_depth"),
-    ("emulator", "win32_desktop"),
-    ("emulator", "win32_locale"),
+    ("emulator", "builtin_windows"),
+    ("emulator", "windows_version"),
+    ("emulator", "windows_color_depth"),
+    ("emulator", "windows_resolution"),
+    ("emulator", "windows_locale"),
+    ("emulator", "windows_shims"),
     ("emulator", "voodoo"),
     ("emulator", "voodoo_model"),
     ("emulator", "voodoo_memory"),
@@ -133,7 +142,7 @@ pub fn file_info(name: &str, bytes: &[u8]) -> FileInfo {
 /// What the program `bytes` are, as the almanac files a version under:
 /// `win32` for a Windows 95/98 program (PE), `win16` for a Windows 3.1
 /// one (NE, not OS/2's), `dos` for anything else. The Windows ones run on
-/// the built-in Windows (`win32`).
+/// the built-in Windows (`builtin_windows`).
 pub fn platform_of(bytes: &[u8]) -> &'static str {
     if rust_dos_pe::is_pe(bytes) {
         "win32"
@@ -241,6 +250,44 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         name,
         about: None,
     })
+}
+
+/// The contents of the file at the full DOS path `path` (`D:\GAME.EXE`)
+/// on the drive that `drives` mounts there, without starting a machine:
+/// a host folder, or a CD or disk image read through the emulator's own
+/// image readers, as a program running from it reads it. Nothing is
+/// written to the drive. The changes a machine made to it show, as they
+/// do in the machine: a disk image's delta file, and the files in the
+/// drive's overlay folder (`-overlay`, or a game's saves folder that
+/// `games::set_saves_overlays` gave it) if that folder is there.
+pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Result<Vec<u8>, String> {
+    let path = crate::launch::dos_path(path)?;
+    let letter = &path[..1];
+    let drive = path.as_bytes()[0] - b'A';
+    let spec = drives
+        .iter()
+        .find(|d| d.drive == drive)
+        .ok_or_else(|| format!("{}: drive {}: isn't mounted", path, letter))?;
+    let mut opts = spec.opts.clone();
+    // A missing overlay folder holds no changes, and isn't made here.
+    opts.overlay = opts.overlay.filter(|dir| crate::hostfs::is_dir(dir));
+    // A disk image shows its delta read-only. A folder or an archive shows
+    // its overlay folder only on a writable mount, as in the machine, and
+    // nothing here writes to it.
+    let image = crate::hostfs::is_file(&spec.path) && !crate::archive::is_archive_name(&spec.path);
+    opts.read_only |= opts.overlay.is_none() || image;
+    opts.in_place = false;
+    opts.boot = false;
+    let mut disk = crate::disk::DiskController::new(std::path::PathBuf::new());
+    let mounted = disk.mount(drive, &spec.path, opts, true);
+    // What mounting had to tell is for a machine's log, which there isn't.
+    let _ = crate::diskdelta::take_notes();
+    mounted.map_err(|e| format!("{}: drive {}: {}", path, letter, e))?;
+    let data = disk
+        .own_file_data(&path)
+        .ok_or_else(|| format!("{}: no such file on drive {}:", path, letter))?;
+    let bytes = data.read().map_err(|e| format!("{}: {}", path, e))?;
+    Ok(bytes.into_owned())
 }
 
 /// A report's colour.
@@ -395,6 +442,57 @@ pub struct Recommendation {
     /// one's, or those of the reports the consensus counts, red ones too.
     #[serde(default)]
     pub notes: Vec<Note>,
+    /// How the game starts: the launch of the version asked for, or,
+    /// asked without one, the launch that every version with one has.
+    /// None when nobody entered one, or when the versions differ.
+    #[serde(default)]
+    pub launch: Option<StoredLaunch>,
+}
+
+/// A version's launch as the almanac keeps it (`launch` in
+/// `GET /games/{slug}/config`): the DOS paths of the game's program and
+/// its installer, for a `[launch]` section, or notes for a game that
+/// starts in a way of its own. The almanac checks the paths as
+/// `launch::dos_path` does, and keeps no arguments.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct StoredLaunch {
+    #[serde(default)]
+    pub game: Option<String>,
+    #[serde(default)]
+    pub installer: Option<String>,
+    /// `structured` (the two paths are enough), `custom` (the game needs
+    /// commands of its own, which the notes describe), or none (nobody
+    /// said whether the paths are enough).
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+impl StoredLaunch {
+    /// The `[launch]` it gives, for a structured one whose paths read as
+    /// a `[launch]` section's: None for a custom one, one whose kind
+    /// nobody gave, or one a `[launch]` would refuse.
+    pub fn structured(&self) -> Option<Launch> {
+        if !self.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("structured")) {
+            return None;
+        }
+        let mut lines = vec![("game".to_string(), self.game.clone()?)];
+        if let Some(installer) = self.installer.clone().filter(|i| !i.trim().is_empty()) {
+            lines.push(("installer".to_string(), installer));
+        }
+        let (launch, _, errors) = crate::launch::parse(&lines);
+        launch.filter(|_| errors.is_empty())
+    }
+
+    /// What the notes of a custom one say the game needs, one line each.
+    pub fn custom_notes(&self) -> Vec<String> {
+        if !self.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("custom")) {
+            return Vec::new();
+        }
+        let notes = self.notes.as_deref().unwrap_or("");
+        notes.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
+    }
 }
 
 impl Recommendation {
@@ -502,20 +600,26 @@ pub fn subject_for(candidates: &[Candidate], name: Option<&str>) -> Option<Subje
 
 /// The settings a report sends: `settings`' values of `KEYS`, by section.
 /// The memory is `memory_mb`, the size the machine runs with, also where
-/// `memsize` isn't set: the default for its CPU and display adapter is
-/// what the game ran with, and whoever takes the report's settings may
-/// have another. (A CPU chosen in the settings window changes the
-/// settings' default at once, the machine's memory at the next start.)
-/// The CPU is the model the machine has, also where `cpu` isn't set and
-/// the model follows the display adapter (`Settings::cpu_model`).
+/// `memsize` isn't set: the default for its CPU and display adapter is what
+/// the game ran with, and whoever takes the report's settings may have
+/// another. (A CPU chosen in the settings window changes the settings'
+/// default at once, the machine's memory at the next start.) The CPU is the
+/// model the machine has, also where `cpu` isn't set and the model follows
+/// the display adapter (`Settings::cpu_model`), and the desktop the size
+/// the built-in Windows has, also where `windows_resolution` isn't set and
+/// the size follows the version (`Settings::win32_desktop`).
 pub fn report_settings(
     settings: &Settings,
     memory_mb: usize,
     home: Option<&Path>,
 ) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    let memory =
-        Settings { memsize: Some(memory_mb), cpu: Some(settings.cpu_model()), ..settings.clone() };
+    let memory = Settings {
+        memsize: Some(memory_mb),
+        cpu: Some(settings.cpu_model()),
+        win32_desktop: Some(settings.win32_desktop()),
+        ..settings.clone()
+    };
     for (section, key, value) in config::values(&memory, home) {
         if let Some(value) = value
             && known(section, key)
@@ -551,24 +655,33 @@ pub fn with_drives_pregap<'a>(
 ///
 /// Reports send the memory the game ran with, set or not, so a
 /// recommendation always has a `memsize`. Where `base` doesn't set it and
-/// the recommended size is the default for the recommended CPU and display
-/// adapter, it stays unset: the machine gets the same size, and saving
-/// the settings writes no `memsize` line that would stop it following a
-/// later change of the CPU or the adapter. Any other recommended size is
-/// set, below the default too, as the game is known to run with it. The
-/// CPU, which reports always send too, stays unset the same way where
+/// the recommended size is the default for the recommended CPU, display
+/// adapter and `builtin_windows`, it stays unset: the machine gets the
+/// same size, and saving the settings writes no `memsize` line that would
+/// stop it following a later change of any of them. Any other recommended
+/// size is set, below the default too, as the game is known to run with
+/// it: a report from before the built-in Windows had 64 MB keeps its 16.
+/// The CPU, which reports always send too, stays unset the same way where
 /// `base` doesn't set it and the recommended model is the default for the
-/// recommended display adapter (`default_cpu`).
+/// recommended display adapter (`default_cpu`), and so does the desktop's
+/// size where it is the recommended version's (`DesktopSize::for_version`).
+///
+/// A recommended 640x480 beside Windows 95 is left out, and the desktop
+/// is `base`'s (`without_old_desktop`). A game that needs 640x480 under
+/// 95 sets it in its profile.
 pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Settings {
+    let clean = |t: &str| !t.is_empty() && !t.contains(['\n', '\r', '[', ']', '=']);
+    let taken = settings
+        .iter()
+        .copied()
+        .filter(|s| known(&s.section, &s.key) && clean(&s.value))
+        .collect();
     let mut sections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for s in settings {
-        let clean = |t: &str| !t.is_empty() && !t.contains(['\n', '\r', '[', ']', '=']);
-        if known(&s.section, &s.key) && clean(&s.value) {
-            sections
-                .entry(s.section.as_str())
-                .or_default()
-                .push(format!("{}={}", s.key, s.value.trim()));
-        }
+    for s in without_old_desktop(taken, base.win32_version) {
+        sections
+            .entry(s.section.as_str())
+            .or_default()
+            .push(format!("{}={}", s.key, s.value.trim()));
     }
     let mut text = config::update_text("", &Settings::default(), base, &[], home);
     for (section, lines) in sections {
@@ -579,11 +692,60 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
         layered.cpu = None;
     }
     if base.memsize.is_none()
-        && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
+        && layered.memsize
+            == Some(config::default_memsize(layered.cpu_model(), layered.machine, layered.win32))
     {
         layered.memsize = None;
     }
+    let version_size = config::DesktopSize::for_version(layered.win32_version);
+    if base.win32_desktop.is_none() && layered.win32_desktop == Some(version_size) {
+        layered.win32_desktop = None;
+    }
     layered
+}
+
+/// `settings`, a recommendation's, without their desktop's size where it
+/// is 640x480 beside Windows 95: until 800x600 became Windows 95's
+/// default, after 1.10.2, every report sent the 640x480 it had, so
+/// nearly all of these are that old default, not a size the game needed.
+/// The size and the version are each the last of their lines that the
+/// configuration's parser takes, as in a file; `version` is the one the
+/// game runs under where no line names one. Whatever takes an almanac's
+/// settings goes through this: `layer`, and make-config, which writes
+/// them into a profile, where a 640x480 would pin the old size.
+pub fn without_old_desktop(
+    settings: Vec<&Setting>,
+    version: config::WindowsVersion,
+) -> Vec<&Setting> {
+    fn is(s: &Setting, key: &str) -> bool {
+        s.section.trim().eq_ignore_ascii_case("emulator")
+            && config::renamed(&s.section, s.key.trim()).eq_ignore_ascii_case(key)
+    }
+    let version = settings
+        .iter()
+        .rev()
+        .filter(|s| is(s, "windows_version"))
+        .find_map(|s| config::WindowsVersion::parse(&s.value))
+        .unwrap_or(version);
+    // `auto` is a size the parser takes too: the version's.
+    let desktop = settings
+        .iter()
+        .rev()
+        .filter(|s| is(s, "windows_resolution"))
+        .find_map(|s| match config::DesktopSize::parse(&s.value) {
+            Some(size) => Some(Some(size)),
+            None if s.value.trim().eq_ignore_ascii_case("auto") => Some(None),
+            None => None,
+        });
+    let old = desktop == Some(Some(config::DesktopSize::Vga));
+    if old && version == config::WindowsVersion::Win95 {
+        settings
+            .into_iter()
+            .filter(|s| !is(s, "windows_resolution"))
+            .collect()
+    } else {
+        settings
+    }
 }
 
 /// How long a program waits for the almanac at most, in the host's time:
@@ -819,12 +981,13 @@ pub fn report(
     rating: Rating,
     settings: &BTreeMap<String, BTreeMap<String, String>>,
     about: &About,
+    fixes: &[String],
 ) -> Result<Reported, String> {
     #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
-    return client::report(subject, files, platform, rating, settings, about);
+    return client::report(subject, files, platform, rating, settings, about, fixes);
     #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
     {
-        let _ = (subject, files, platform, rating, settings, about);
+        let _ = (subject, files, platform, rating, settings, about, fixes);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
     }
 }
@@ -1128,6 +1291,7 @@ pub mod client {
         rating: Rating,
         settings: &BTreeMap<String, BTreeMap<String, String>>,
         about: &About,
+        fixes: &[String],
     ) -> Result<Reported, String> {
         let key = about.key.as_deref();
         let mut existing = false;
@@ -1173,6 +1337,7 @@ pub mod client {
             "key": about.key,
             "year": about.year,
             "publisher": about.publisher,
+            "game_fixes": &fixes[..fixes.len().min(MAX_REPORT_FIXES)],
         });
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {
@@ -1187,6 +1352,68 @@ pub mod client {
 mod tests {
     use super::*;
     use crate::frame_cap::Cap;
+
+    /// The recommendation's `launch`, as the almanac's API sends it
+    /// (rust-dos-almanac#3: `GET /games/{slug}/config`), read into the
+    /// `[launch]` a profile gets: a structured one's two paths, with no
+    /// launch for a custom one, one whose kind nobody gave, one without
+    /// it, or one whose paths a `[launch]` refuses.
+    #[test]
+    fn the_almanac_s_launch_gives_a_launch_section() {
+        let read = |launch: &str| -> Recommendation {
+            let json = format!(
+                r#"{{"source": {{"kind": "none"}}, "settings": [],
+                    "launch": {}, "launch_version_id": 1}}"#,
+                launch
+            );
+            serde_json::from_str(&json).unwrap()
+        };
+        let r = read(
+            r#"{"game": "C:\\PROGRA~1\\MICROS~1\\MONSTE~1\\MONSTER.EXE",
+                "installer": "D:\\SETUP.EXE", "kind": "structured", "notes": null}"#,
+        );
+        let launch = r.launch.as_ref().and_then(StoredLaunch::structured).unwrap();
+        assert_eq!(launch.game, r"C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE");
+        assert_eq!(launch.installer.as_deref(), Some(r"D:\SETUP.EXE"));
+        assert_eq!(
+            launch.to_section(),
+            "[launch]\ngame=C:\\PROGRA~1\\MICROS~1\\MONSTE~1\\MONSTER.EXE\n\
+             installer=D:\\SETUP.EXE\n\n"
+        );
+
+        // No installer: the game alone.
+        let r = read(r#"{"game": "C:\\GAME\\GAME.EXE", "kind": "structured"}"#);
+        let launch = r.launch.as_ref().and_then(StoredLaunch::structured).unwrap();
+        assert_eq!((launch.game.as_str(), launch.installer), (r"C:\GAME\GAME.EXE", None));
+
+        // A custom one has notes, and no section.
+        let r = read(
+            r#"{"game": null, "installer": null, "kind": "custom",
+                "notes": "Start it from the CD's AUTOPLAY.EXE menu\n\nthen pick Play"}"#,
+        );
+        let stored = r.launch.unwrap();
+        assert_eq!(stored.structured(), None);
+        assert_eq!(
+            stored.custom_notes(),
+            ["Start it from the CD's AUTOPLAY.EXE menu", "then pick Play"]
+        );
+
+        // Paths with nobody saying they are enough, and none at all.
+        let r = read(r#"{"game": "C:\\GAME\\GAME.EXE", "kind": null}"#);
+        assert_eq!(r.launch.as_ref().and_then(StoredLaunch::structured), None);
+        assert!(r.launch.unwrap().custom_notes().is_empty());
+        let r = read("null");
+        assert_eq!(r.launch, None);
+        let r: Recommendation =
+            serde_json::from_str(r#"{"source": {"kind": "none"}, "settings": []}"#).unwrap();
+        assert_eq!(r.launch, None, "an almanac from before launches");
+
+        // A program without its extension can't take an install test.
+        let r = read(
+            r#"{"game": "C:\\GAME\\GAME", "installer": "D:\\SETUP.EXE", "kind": "structured"}"#,
+        );
+        assert_eq!(r.launch.as_ref().and_then(StoredLaunch::structured), None);
+    }
 
     #[test]
     fn a_profile_keeps_what_the_report_says_of_its_game() {
@@ -1358,6 +1585,132 @@ mod tests {
         assert_eq!(pentium_ii.memory_mb(), 64);
         assert_eq!(report_settings(&pentium_ii, 16, None)["emulator"]["memsize"], "16");
         assert_eq!(report_settings(&pentium_ii, 64, None)["emulator"]["memsize"], "64");
+        // The desktop's size the built-in Windows has, also where
+        // windows_resolution isn't set: 800x600 under 95 and 98 SE.
+        assert_eq!(settings["emulator"]["windows_resolution"], "800x600");
+        let win98se = Settings {
+            win32_version: crate::config::WindowsVersion::Win98Se,
+            ..Settings::default()
+        };
+        let reported = report_settings(&win98se, 16, None);
+        assert_eq!(reported["emulator"]["windows_resolution"], "800x600");
+        let vga = Settings {
+            win32_desktop: Some(crate::config::DesktopSize::Vga),
+            ..Settings::default()
+        };
+        let reported = report_settings(&vga, 16, None);
+        assert_eq!(reported["emulator"]["windows_resolution"], "640x480");
+    }
+
+    /// A recommended desktop size that is the recommended version's leaves
+    /// windows_resolution unset, so the desktop goes on following the
+    /// version. Another size is set, and over a configuration that sets
+    /// one, the recommendation's is set.
+    #[test]
+    fn a_recommended_version_desktop_stays_unset() {
+        use crate::config::DesktopSize;
+        let setting = |key: &str, value: &str| Setting {
+            section: "emulator".into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        let win98se = setting("windows_version", "98se");
+        let svga = setting("windows_resolution", "800x600");
+        let vga = setting("windows_resolution", "640x480");
+        let unset = Settings::default();
+        let layered = layer(&unset, &[&win98se, &svga], None);
+        assert_eq!(layered.win32_desktop, None);
+        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
+        // An older report's 640x480 beside 98 SE: what the game ran with.
+        let layered = layer(&unset, &[&win98se, &vga], None);
+        assert_eq!(layered.win32_desktop, Some(DesktopSize::Vga));
+        // Windows 95's 800x600 is its own size and stays unset. A 640x480
+        // beside it is the default it had until after 1.10.2 and is left out:
+        // the desktop is the configuration's, unset or set.
+        let layered = layer(&unset, &[&svga], None);
+        assert_eq!(layered.win32_desktop, None);
+        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
+        let layered = layer(&unset, &[&vga], None);
+        assert_eq!(layered.win32_desktop, None);
+        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
+        let win95 = setting("windows_version", "95");
+        let layered = layer(&unset, &[&win95, &vga], None);
+        assert_eq!(layered.win32_desktop, None);
+        let xga = Settings { win32_desktop: Some(DesktopSize::Xga), ..Settings::default() };
+        assert_eq!(layer(&xga, &[&vga], None).win32_desktop, Some(DesktopSize::Xga));
+        // The configuration's own 640x480 stays when the recommendation
+        // says nothing of the desktop.
+        let own_vga = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
+        assert_eq!(layer(&own_vga, &[&win95], None).win32_desktop, Some(DesktopSize::Vga));
+        // A recommendation of 98 SE over a configuration of 95 keeps
+        // its 640x480 (above), and one of 95 over a configuration of
+        // 98 SE leaves it out.
+        let base98 = Settings {
+            win32_version: crate::config::WindowsVersion::Win98Se,
+            ..Settings::default()
+        };
+        let layered = layer(&base98, &[&win95, &vga], None);
+        assert_eq!(layered.win32_desktop, None);
+        // Spelled in capitals, as the configuration's parser takes it too.
+        let shouted = Setting {
+            section: "Emulator".into(),
+            key: "WIN32_DESKTOP".into(),
+            value: "640x480".into(),
+        };
+        assert_eq!(layer(&unset, &[&shouted], None).win32_desktop, None);
+        // The last line is the one that counts, as in a file.
+        let xga_line = setting("windows_resolution", "1024x768");
+        let layered = layer(&unset, &[&vga, &xga_line], None);
+        assert_eq!(layered.win32_desktop, Some(DesktopSize::Xga));
+        let base = Settings {
+            win32_desktop: Some(DesktopSize::Vga),
+            ..Settings::default()
+        };
+        let layered = layer(&base, &[&win98se, &svga], None);
+        assert_eq!(layered.win32_desktop, Some(DesktopSize::Svga));
+    }
+
+    /// make-config writes an almanac's settings into a profile without
+    /// `layer`: Windows 95's old 640x480 is left out there too, by the
+    /// recommended version, else the one given, and by the last line the
+    /// configuration's parser takes of each.
+    #[test]
+    fn the_old_windows_95_desktop_is_left_out_of_a_recommendation() {
+        use crate::config::WindowsVersion::{Win95, Win98Se};
+        let setting = |key: &str, value: &str| Setting {
+            section: "emulator".into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        let lines = |settings: Vec<&Setting>| -> Vec<String> {
+            settings
+                .iter()
+                .map(|s| format!("{}={}", s.key, s.value))
+                .collect()
+        };
+        let (win95, win98se) = (
+            setting("windows_version", "95"),
+            setting("windows_version", "98se"),
+        );
+        let vga = setting("windows_resolution", "640x480");
+        let cpu = setting("cpu", "pentium");
+        let kept = without_old_desktop(vec![&win95, &vga, &cpu], Win98Se);
+        assert_eq!(lines(kept), ["windows_version=95", "cpu=pentium"]);
+        assert_eq!(without_old_desktop(vec![&win98se, &vga], Win95).len(), 2);
+        // No version line: the one given.
+        assert!(without_old_desktop(vec![&vga], Win95).is_empty());
+        assert_eq!(without_old_desktop(vec![&vga], Win98Se).len(), 1);
+        // A value the parser doesn't take leaves the line before it.
+        let huge = setting("windows_resolution", "huge");
+        assert!(without_old_desktop(vec![&vga, &huge], Win95).is_empty());
+        let nt = setting("windows_version", "nt");
+        assert_eq!(
+            without_old_desktop(vec![&win98se, &nt, &vga], Win95).len(),
+            3
+        );
+        // auto after it is the version's size, not 640x480.
+        let auto = setting("windows_resolution", "auto");
+        assert_eq!(without_old_desktop(vec![&vga, &auto], Win95).len(), 2);
     }
 
     /// A recommendation that sets the CPU or the display adapter and no
@@ -1437,6 +1790,13 @@ mod tests {
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
         let layered = layer(&unset, &[&cpu, &setting("memsize", "128")], None);
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(128), 128));
+        // With the built-in Windows on, 64 MB is a Pentium's default too,
+        // and the 16 MB of a report from before that is set.
+        let (pentium, windows) = (setting("cpu", "pentium"), setting("builtin_windows", "true"));
+        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "64")], None);
+        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
+        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "16")], None);
+        assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
 
         // The user's own memsize is replaced by the recommendation's, which
         // is then set even where it is the default.
@@ -1499,6 +1859,7 @@ mod tests {
             rating: Ratings::default(),
             settings: vec![setting("voodoo_fps_cap", "60")],
             notes: Vec::new(),
+            launch: None,
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -1536,6 +1897,7 @@ mod tests {
             rating: Ratings::default(),
             settings: vec![setting("opengl")],
             notes: Vec::new(),
+            launch: None,
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -1581,7 +1943,7 @@ mod tests {
         use crate::config::Win32Locale;
         let locale = |value: &str| Setting {
             section: "emulator".into(),
-            key: "win32_locale".into(),
+            key: "windows_locale".into(),
             value: value.into(),
         };
         let base = Settings {
@@ -1595,13 +1957,13 @@ mod tests {
         let thai = locale("th-TH");
         assert_eq!(layer(&base, &[&thai], None).win32_locale, Win32Locale::PlPl);
         let reported = report_settings(&base, base.memory_mb(), None);
-        assert_eq!(reported["emulator"]["win32_locale"], "pl-PL");
+        assert_eq!(reported["emulator"]["windows_locale"], "pl-PL");
         // Every locale goes through by its name and is reported by it.
         for l in Win32Locale::ALL {
             let layered = layer(&base, &[&locale(l.name())], None);
             assert_eq!(layered.win32_locale, l);
             let reported = report_settings(&layered, layered.memory_mb(), None);
-            assert_eq!(reported["emulator"]["win32_locale"], l.name());
+            assert_eq!(reported["emulator"]["windows_locale"], l.name());
         }
     }
 
@@ -1622,6 +1984,7 @@ mod tests {
                     value: "8".into(),
                 }],
                 notes: Vec::new(),
+                launch: None,
             }),
         };
         let list = [

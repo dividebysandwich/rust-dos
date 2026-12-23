@@ -1,0 +1,86 @@
+desktop bpp=8
+full_0 bpp=8 top_down=0 64x40 start=0 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_1 bpp=8 top_down=0 64x40 start=0 lines=36864 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_2 bpp=8 top_down=0 64x40 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_3 bpp=8 top_down=1 64x40 start=20 lines=65535 returned=-1
+ rows w w w w w w w w w w w w w w w w w w w w w 43271 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+ after: same_dc=40 new_dc=40 new_process=40
+full_4 bpp=24 top_down=0 64x40 start=0 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_5 bpp=24 top_down=0 64x40 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_6 bpp=24 top_down=1 64x40 start=20 lines=65535 returned=-1
+ rows w w w w w w w w w w w w w w w w w w w w w 33891 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+ after: same_dc=40 new_dc=40 new_process=40
+full_7 bpp=8 top_down=0 416x158 start=0 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_8 bpp=8 top_down=0 416x158 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_9 bpp=8 top_down=1 416x158 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w 0 0 13 0 26 0 39 0 52 0 65 0 78 0 91 0 104 0 117
+ after: same_dc=40 new_dc=40 new_process=40
+full_10 bpp=8 top_down=0 416x158 start=0 lines=32768 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+full_11 bpp=8 top_down=0 64x40 start=0 lines=1000 returned=40
+ rows 39 38 37 36 35 34 33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0
+ after: same_dc=40 new_dc=40 new_process=40
+short 0 before: works=40
+short_0 bpp=8 top_down=0 64x40 start=0 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 1 before: works=40
+short_1 bpp=8 top_down=0 64x40 start=0 lines=36864 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 2 before: works=40
+short_2 bpp=8 top_down=0 64x40 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 3 before: works=40
+short_3 bpp=8 top_down=1 64x40 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+ after: same_dc=40 new_dc=40 new_process=40
+short 4 before: works=40
+short_4 bpp=24 top_down=0 64x40 start=0 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 5 before: works=40
+short_5 bpp=24 top_down=0 64x40 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 6 before: works=40
+short_6 bpp=24 top_down=1 64x40 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+ after: same_dc=40 new_dc=40 new_process=40
+short 7 before: works=40
+short_7 bpp=8 top_down=0 416x158 start=0 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 8 before: works=40
+short_8 bpp=8 top_down=0 416x158 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 9 before: works=40
+short_9 bpp=8 top_down=1 416x158 start=20 lines=65535 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 10 before: works=40
+short_10 bpp=8 top_down=0 416x158 start=0 lines=32768 returned=0
+ rows w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+ after: same_dc=40 new_dc=40 new_process=40
+short 11 before: works=40
+short_11 bpp=8 top_down=0 64x40 start=0 lines=1000 returned=40
+ rows 39 38 37 36 35 34 33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0
+ after: same_dc=40 new_dc=40 new_process=40
+done

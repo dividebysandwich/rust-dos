@@ -325,8 +325,15 @@ impl DebugHub {
         for request in std::mem::take(&mut self.host_pad_requests) {
             self.answer(&request.ctx, request.reply, gone());
         }
-        // Requests still queued get 503, and the channel closes: one sent
-        // later fails at once, and the server answers it with 503 too.
+        for request in std::mem::take(&mut self.host_keys_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
+        // Requests still queued get 503, the one that ended the front end's
+        // last wait first, and the channel closes: one sent later fails at
+        // once, and the server answers it with 503 too.
+        if let Some(req) = self.woken.take() {
+            let _ = req.reply.send(Answer { reply: gone(), meta: Meta::default() });
+        }
         if let Some(rx) = self.rx.take() {
             while let Ok(req) = rx.try_recv() {
                 let _ = req.reply.send(Answer { reply: gone(), meta: Meta::default() });

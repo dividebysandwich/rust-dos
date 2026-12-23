@@ -9,10 +9,10 @@ use super::math;
 use super::mem::Mem;
 use super::pipeline::{Arg, DrawState, Fog, REGS, Reg, Step};
 use super::sample::{Sampler, cube_face};
-use super::setup::{Prim, colour};
+use super::setup::{self, Prim};
 use super::texel::{self, A, B, G, R, Rgba};
 use crate::toadforce::format::Format;
-use crate::toadforce::level1::depth_value;
+use crate::toadforce::level1::depth_value_unit;
 use crate::toadforce::level1::states::STAGES;
 
 /// The pixels worked on at once.
@@ -101,41 +101,65 @@ impl<'a> Ctx<'a> {
         // Where the pixels are from the planes' origin.
         let fx = x as f32 - p.ox;
         let fy = y as f32 - p.oy;
-        if p.q.flat() {
-            c.w[..n].fill(1.0 / p.q.at);
-        } else {
-            for (i, w) in c.w[..n].iter_mut().enumerate() {
-                *w = 1.0 / p.q.eval(fx + i as f32, fy);
-            }
-        }
+        // The pixels from the first alive to the last. Each step goes
+        // over these only: what it would make of the others is never
+        // read, since a fragment only ever reads its own registers and
+        // the steps that read or write memory look at `mask`.
+        let (mut lo, mut hi) = (0, n);
+        // w is found after the depth test, for the pixels it leaves.
+        let mut w_ready = false;
         for step in &st.steps {
+            if !w_ready && !matches!(step, Step::Depth { .. }) {
+                if p.q.flat() {
+                    c.w[lo..hi].fill(1.0 / p.q.at);
+                } else {
+                    for (i, w) in c.w[lo..hi].iter_mut().enumerate() {
+                        *w = 1.0 / p.q.eval(fx + (lo + i) as f32, fy);
+                    }
+                }
+                w_ready = true;
+            }
             match *step {
                 Step::Depth {
                     func,
                     write,
                     stencil,
                     ranged,
-                } => self.depth(p, x, y, n, c, (func, write, ranged), stencil),
+                } => self.depth(p, x, y, (lo, hi), c, (func, write, ranged), stencil),
                 Step::Colours { specular } => {
                     match p.flat {
                         Some((diffuse, spec)) => {
-                            c.regs[Reg::Diffuse as usize][..n].fill(diffuse);
-                            c.regs[Reg::Specular as usize][..n].fill(spec);
+                            c.regs[Reg::Diffuse as usize][lo..hi].fill(diffuse);
+                            c.regs[Reg::Specular as usize][lo..hi].fill(spec);
                         }
+                        #[cfg(target_arch = "x86_64")]
                         None => {
-                            for i in 0..n {
+                            let diffuse = setup::Colours::new(&p.diffuse);
+                            let spec = setup::Colours::new(&p.specular);
+                            for i in lo..hi {
                                 let (px, w) = (fx + i as f32, c.w[i]);
-                                c.regs[Reg::Diffuse as usize][i] = colour(&p.diffuse, px, fy, w);
+                                c.regs[Reg::Diffuse as usize][i] = diffuse.at(px, fy, w);
+                                if specular {
+                                    c.regs[Reg::Specular as usize][i] = spec.at(px, fy, w);
+                                }
+                            }
+                        }
+                        #[cfg(not(target_arch = "x86_64"))]
+                        None => {
+                            for i in lo..hi {
+                                let (px, w) = (fx + i as f32, c.w[i]);
+                                c.regs[Reg::Diffuse as usize][i] =
+                                    setup::colour(&p.diffuse, px, fy, w);
                                 if specular {
                                     c.regs[Reg::Specular as usize][i] =
-                                        colour(&p.specular, px, fy, w);
+                                        setup::colour(&p.specular, px, fy, w);
                                 }
                             }
                         }
                     }
                     c.regs[Reg::Current as usize] = c.regs[Reg::Diffuse as usize];
-                    c.regs[Reg::Temp as usize][..n].fill([0; 4]);
-                    c.regs[Reg::Factor as usize][..n].fill(st.values.factor);
+                    c.regs[Reg::Temp as usize][lo..hi].fill([0; 4]);
+                    c.regs[Reg::Factor as usize][lo..hi].fill(st.values.factor);
                 }
                 Step::Sample {
                     stage,
@@ -147,7 +171,7 @@ impl<'a> Ctx<'a> {
                 } => self.sample(
                     p,
                     (fx, fy),
-                    n,
+                    (lo, hi),
                     c,
                     stage as usize,
                     slot as usize,
@@ -158,7 +182,7 @@ impl<'a> Ctx<'a> {
                 ),
                 Step::Bump { stage, luminance } => {
                     let m = st.values.bump[stage as usize];
-                    for i in 0..n {
+                    for i in lo..hi {
                         let t = c.regs[Reg::Texture as usize][i];
                         // The offsets are kept 128 above their values.
                         let du = (t[R] as i32 - 128) as f32 / 128.0;
@@ -179,9 +203,9 @@ impl<'a> Ctx<'a> {
                     alpha,
                     scale,
                     to,
-                } => combine(c, n, op, args, by, colour, alpha, scale as i32, to),
+                } => combine(c, (lo, hi), op, args, by, colour, alpha, scale as i32, to),
                 Step::SpecularAdd => {
-                    for i in 0..n {
+                    for i in lo..hi {
                         let s = c.regs[Reg::Specular as usize][i];
                         let cur = &mut c.regs[Reg::Current as usize][i];
                         for ch in [B, G, R] {
@@ -191,7 +215,7 @@ impl<'a> Ctx<'a> {
                 }
                 Step::Fog(fog) => {
                     let v = &st.values;
-                    for i in 0..n {
+                    for i in lo..hi {
                         let f = match fog {
                             Fog::Vertex => c.regs[Reg::Specular as usize][i][A] as i32,
                             Fog::Table { mode, by_w } => {
@@ -224,7 +248,7 @@ impl<'a> Ctx<'a> {
                     }
                 }
                 Step::AlphaTest { func } => {
-                    for i in 0..n {
+                    for i in lo..hi {
                         let alpha = c.regs[Reg::Current as usize][i][A] as u32;
                         if !combine::compare(func, alpha, st.values.alpha_ref) {
                             c.mask &= !(1 << i);
@@ -232,8 +256,8 @@ impl<'a> Ctx<'a> {
                     }
                 }
                 Step::Dither => {
-                    for (i, cur) in c.regs[Reg::Current as usize][..n].iter_mut().enumerate() {
-                        *cur = combine::dither(*cur, x + i as i32, y);
+                    for (i, cur) in c.regs[Reg::Current as usize][lo..hi].iter_mut().enumerate() {
+                        *cur = combine::dither(*cur, x + (lo + i) as i32, y);
                     }
                 }
                 Step::Write { blend, mask } => {
@@ -241,7 +265,7 @@ impl<'a> Ctx<'a> {
                     let bytes = t.format.bytes();
                     let row = t.offset as usize + y as usize * t.pitch as usize;
                     let plain = blend.is_none() && mask == 0xF;
-                    for i in 0..n {
+                    for i in lo..hi {
                         if c.mask >> i & 1 == 0 {
                             continue;
                         }
@@ -269,6 +293,8 @@ impl<'a> Ctx<'a> {
             if c.mask == 0 {
                 return;
             }
+            lo = c.mask.trailing_zeros() as usize;
+            hi = N - c.mask.leading_zeros() as usize;
         }
     }
 
@@ -280,7 +306,7 @@ impl<'a> Ctx<'a> {
         p: &Prim,
         x: i32,
         y: i32,
-        n: usize,
+        (lo, hi): (usize, usize),
         c: &mut Chunk,
         (func, write, ranged): (u32, bool, bool),
         stencil: Option<super::pipeline::Stencil>,
@@ -299,7 +325,7 @@ impl<'a> Ctx<'a> {
         };
         let row = d.offset as usize + y as usize * d.pitch as usize;
         let (fx, fy) = (x as f32 - p.ox, y as f32 - p.oy);
-        for i in 0..n {
+        for i in lo..hi {
             if c.mask >> i & 1 == 0 {
                 continue;
             }
@@ -315,7 +341,7 @@ impl<'a> Ctx<'a> {
             }
             // A depth that is no number is the nearest.
             let z = if z.is_nan() { 0.0 } else { z.clamp(0.0, 1.0) };
-            let new = (depth_value(d.format, z) << shift).saturating_sub(v.z_bias) & z_mask;
+            let new = (depth_value_unit(d.format, z) << shift).saturating_sub(v.z_bias) & z_mask;
             let old = self.mem.pixel(at, bytes);
             let z_passes = combine::compare(func, new, old & z_mask);
             let mut out = old;
@@ -354,7 +380,7 @@ impl<'a> Ctx<'a> {
         &self,
         p: &Prim,
         (fx, fy): (f32, f32),
-        n: usize,
+        (lo, hi): (usize, usize),
         c: &mut Chunk,
         stage: usize,
         slot: usize,
@@ -377,8 +403,15 @@ impl<'a> Ctx<'a> {
         };
         let (tw, th) = (tex.texture.width as f32, tex.texture.height as f32);
         let needs_lod = tex.needs_lod();
-        let aniso = (tex.anisotropy * tex.anisotropy) as f32;
-        for i in 0..n {
+        // None to leave out the division: a number divided by 1 is
+        // itself, whatever it is.
+        let aniso = Some((tex.anisotropy * tex.anisotropy) as f32).filter(|&a| a != 1.0);
+        // Where each pixel samples, all of them first and then the
+        // samples: each pixel's sums are the same, and the long chains
+        // of divisions in the level of detail of several pixels run
+        // side by side.
+        let mut places = [(0u32, 0.0f32, 0.0f32, 0.0f32); N];
+        for (i, place) in places.iter_mut().enumerate().take(hi).skip(lo) {
             if c.mask >> i & 1 == 0 {
                 continue;
             }
@@ -423,10 +456,17 @@ impl<'a> Ctx<'a> {
                 let (major, minor) = (rx.max(ry), rx.min(ry));
                 // With anisotropy the level follows the smaller side,
                 // as far as the ratio allowed.
-                0.5 * math::log2(minor.max(major / aniso))
+                let major = aniso.map_or(major, |a| major / a);
+                0.5 * math::log2(minor.max(major))
             } else {
                 f32::NEG_INFINITY
             };
+            *place = (face, u, v, lod);
+        }
+        for (i, &(face, mut u, mut v, lod)) in places.iter().enumerate().take(hi).skip(lo) {
+            if c.mask >> i & 1 == 0 {
+                continue;
+            }
             if bumped.is_some() {
                 u += c.bump[i][0];
                 v += c.bump[i][1];
@@ -446,11 +486,57 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// A stage operation on the first `n` fragments.
+/// A stage operation on the fragments from `lo` up to `hi`.
 #[allow(clippy::too_many_arguments)]
 fn combine(
     c: &mut Chunk,
-    n: usize,
+    range: (usize, usize),
+    op: Op,
+    args: [Arg; 3],
+    by: Option<Arg>,
+    colour: bool,
+    alpha: bool,
+    scale: i32,
+    to: Reg,
+) {
+    // A loop of its own for each operation, so that none decides
+    // the operation again at each pixel and channel.
+    macro_rules! each {
+        ($($op:ident),*) => {
+            match op {
+                $(Op::$op => combine_op(c, range, Op::$op, args, by, colour, alpha, scale, to),)*
+            }
+        };
+    }
+    each!(
+        SelectArg1,
+        SelectArg2,
+        Modulate,
+        Modulate2x,
+        Modulate4x,
+        Add,
+        AddSigned,
+        AddSigned2x,
+        Subtract,
+        AddSmooth,
+        BlendAlpha,
+        BlendAlphaPm,
+        ModulateAlphaAddColor,
+        ModulateColorAddAlpha,
+        ModulateInvAlphaAddColor,
+        ModulateInvColorAddAlpha,
+        MultiplyAdd,
+        Lerp,
+        DotProduct3
+    )
+}
+
+/// `combine` with `op` known where it is inlined.
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn combine_op(
+    c: &mut Chunk,
+    (lo, hi): (usize, usize),
     op: Op,
     args: [Arg; 3],
     by: Option<Arg>,
@@ -460,7 +546,7 @@ fn combine(
     to: Reg,
 ) {
     let reads = op.reads();
-    for i in 0..n {
+    for i in lo..hi {
         let fetch = |arg: Arg| {
             let mut v = c.regs[arg.reg as usize][i];
             if arg.complement {

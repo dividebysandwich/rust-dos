@@ -1,0 +1,97 @@
+drive A:\ type 2
+drive C:\ type 3
+drive D:\ type 5
+DefineDosDevice: -1 last 2
+S: type 3
+plain, MoveFileA S:\PLAIN.TXT to C:\MOVED.TXT: 1 last 0 errno 0; attributes: source FFFFFFFF, target 80
+plain, rename S:\PLAIN.TXT to C:\MOVED.TXT: 0 last 0 errno 0; attributes: source FFFFFFFF, target 80
+read-only, MoveFileA S:\READ.TXT to C:\MOVED.TXT: 1 last 0 errno 0; attributes: source FFFFFFFF, target 1
+read-only, rename S:\READ.TXT to C:\MOVED.TXT: 0 last 0 errno 0; attributes: source FFFFFFFF, target 1
+open, MoveFileA S:\OPEN.TXT to C:\MOVED.TXT: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+open, rename S:\OPEN.TXT to C:\MOVED.TXT: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+directory, MoveFileA S:\SUB to C:\MOVEDSUB: 1 last 0 errno 0; attributes: source FFFFFFFF, target 10
+directory, rename S:\SUB to C:\MOVEDSUB: 0 last 0 errno 0; attributes: source FFFFFFFF, target 10
+directory, no drive, MoveFileA C:\WMOVEDIR\SUB to Q:\SUB: 0 last 5 errno 0; attributes: source 10, target FFFFFFFF
+directory, no drive, rename C:\WMOVEDIR\SUB to Q:\SUB: -1 last 5 errno 13; attributes: source 10, target FFFFFFFF
+file, no drive, MoveFileA C:\WMOVEDIR\A.TXT to Q:\A.TXT: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+file, no drive, rename C:\WMOVEDIR\A.TXT to Q:\A.TXT: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+disc, MoveFileA D:\DISC.TXT to C:\MOVED.TXT: 1 last 5 errno 0; attributes: source 1, target 1
+disc, rename D:\DISC.TXT to C:\MOVED.TXT: 0 last 5 errno 0; attributes: source 1, target 1
+to the disc, MoveFileA C:\WMOVEDIR\A.TXT to D:\NEW.TXT: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+to the disc, rename C:\WMOVEDIR\A.TXT to D:\NEW.TXT: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+floppy, plain, MoveFileA A:\PLAIN.TXT to C:\MOVED.TXT: 1 last 0 errno 0; attributes: source FFFFFFFF, target 80
+floppy, plain, rename A:\PLAIN.TXT to C:\MOVED.TXT: 0 last 0 errno 0; attributes: source FFFFFFFF, target 80
+floppy, read-only, MoveFileA A:\READ.TXT to C:\MOVED.TXT: 1 last 5 errno 0; attributes: source FFFFFFFF, target 1
+floppy, read-only, rename A:\READ.TXT to C:\MOVED.TXT: 0 last 5 errno 0; attributes: source FFFFFFFF, target 1
+floppy, open, MoveFileA A:\OPEN.TXT to C:\MOVED.TXT: 1 last 5 errno 0; attributes: source 80, target 80
+floppy, open, rename A:\OPEN.TXT to C:\MOVED.TXT: 0 last 5 errno 0; attributes: source 80, target 80
+floppy, directory, MoveFileA A:\SUB to C:\MOVEDSUB: 0 last 5 errno 0; attributes: source 10, target FFFFFFFF
+floppy, directory, rename A:\SUB to C:\MOVEDSUB: -1 last 5 errno 13; attributes: source 10, target FFFFFFFF
+directory to the floppy, MoveFileA C:\WMOVEDIR\NEWSUB to A:\NEWSUB: 0 last 5 errno 0; attributes: source 10, target FFFFFFFF
+directory to the floppy, rename C:\WMOVEDIR\NEWSUB to A:\NEWSUB: -1 last 5 errno 13; attributes: source 10, target FFFFFFFF
+10 sectors free on the floppy
+to a full floppy, MoveFileA C:\WMOVEDIR\BIG.TXT to A:\BIG.TXT: 0 last 112 errno 0; attributes: source 20, target FFFFFFFF
+to a full floppy, rename C:\WMOVEDIR\BIG.TXT to A:\BIG.TXT: -1 last 112 errno 28; attributes: source 20, target FFFFFFFF
+CopyFileA to a full floppy: 0 last 112, target FFFFFFFF
+name there, MoveFileA C:\WMOVEDIR\A.TXT to A:\THERE.TXT: 0 last 80 errno 0; attributes: source 80, target 80
+name there, rename C:\WMOVEDIR\A.TXT to A:\THERE.TXT: -1 last 80 errno 17; attributes: source 80, target 80
+read-only name there, MoveFileA C:\WMOVEDIR\A.TXT to A:\THERE.TXT: 0 last 5 errno 0; attributes: source 80, target 1
+read-only name there, rename C:\WMOVEDIR\A.TXT to A:\THERE.TXT: -1 last 5 errno 13; attributes: source 80, target 1
+folder there, MoveFileA C:\WMOVEDIR\A.TXT to A:\SUB: 0 last 5 errno 0; attributes: source 80, target 10
+folder there, rename C:\WMOVEDIR\A.TXT to A:\SUB: -1 last 5 errno 13; attributes: source 80, target 10
+no folder, MoveFileA C:\WMOVEDIR\A.TXT to A:\NODIR\A.TXT: 0 last 3 errno 0; attributes: source 80, target FFFFFFFF
+no folder, rename C:\WMOVEDIR\A.TXT to A:\NODIR\A.TXT: -1 last 3 errno 2; attributes: source 80, target FFFFFFFF
+A:\NODIR: FFFFFFFF
+floppy, not shared, MoveFileA A:\OPEN.TXT to C:\MOVED.TXT: 0 last 32 errno 0; attributes: source 80, target FFFFFFFF
+floppy, not shared, rename A:\OPEN.TXT to C:\MOVED.TXT: -1 last 32 errno 13; attributes: source 80, target FFFFFFFF
+copied 1, loaded 1
+floppy, loaded, MoveFileA A:\LOADED.DLL to C:\MOVED.DLL: 1 last 5 errno 0; attributes: source 80, target 20
+floppy, loaded, rename A:\LOADED.DLL to C:\MOVED.DLL: 0 last 5 errno 0; attributes: source 80, target 80
+wildcard, MoveFileA C:\WMOVEDIR\A.TXT to C:\WMOVEDIR\B*.TXT: 0 last 2 errno 0; attributes: source 80, target FFFFFFFF
+wildcard, rename C:\WMOVEDIR\A.TXT to C:\WMOVEDIR\B*.TXT: -1 last 2 errno 2; attributes: source 80, target FFFFFFFF
+no name, MoveFileA  to C:\MOVED.TXT: 0 last 161 errno 0; attributes: source FFFFFFFF, target FFFFFFFF
+no name, rename  to C:\MOVED.TXT: -1 last 161 errno 2; attributes: source FFFFFFFF, target FFFFFFFF
+to no name, MoveFileA C:\WMOVEDIR\A.TXT to : 0 last 161 errno 0; attributes: source 80, target FFFFFFFF
+to no name, rename C:\WMOVEDIR\A.TXT to : -1 last 161 errno 2; attributes: source 80, target FFFFFFFF
+open with fopen, MoveFileA C:\WMOVEDIR\A.TXT to C:\WMOVEDIR\B.TXT: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+open with fopen, rename C:\WMOVEDIR\A.TXT to C:\WMOVEDIR\B.TXT: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+GetFileAttributesA '': FFFFFFFF last 161
+GetFileAttributesA '*.TXT': FFFFFFFF last 2
+GetFileAttributesA 'C:\WMOVEDIR\*.TXT': FFFFFFFF last 2
+FindFirstFileA '': none last 161
+in C:\, _stat 'C:\': 0 errno 0 last 2
+in C:\, _stat 'C:\\': -1 errno 2 last 53
+in C:\, _stat '\\': -1 errno 2 last 161
+in C:\, _stat '.': 0 errno 0 last 2
+in C:\, _stat '.\': 0 errno 0 last 2
+in C:\, _stat 'C:.': 0 errno 0 last 2
+in C:\, _stat 'WMOVEDIR\..': 0 errno 0 last 2
+in C:\, _stat 'WMOVEDIR\..\': 0 errno 0 last 2
+in C:\, _stat 'C:\WMOVEDIR\..': 0 errno 0 last 2
+in C:\, _stat 'C:\WMOVEDIR\..\': 0 errno 0 last 2
+in C:\WMOVEDIR, _stat '..': 0 errno 0 last 2
+in C:\WMOVEDIR, _stat '..\': 0 errno 0 last 2
+in C:\WMOVEDIR, _stat 'SUB\..': 0 errno 0 last 0
+in C:\WMOVEDIR, _stat 'SUB\..\': 0 errno 0 last 0
+in C:\WMOVEDIR, _stat '.': 0 errno 0 last 0
+in C:\WMOVEDIR, _stat '.\': -1 errno 2 last 3
+in C:\WMOVEDIR\SUB, _stat '..\': 0 errno 0 last 0
+in C:\WMOVEDIR\SUB, _stat '..': 0 errno 0 last 0
+in C:\WMOVEDIR\SUB, _stat 'DEEP\..\': 0 errno 0 last 0
+in C:\, _stat 'C:\WMOVEDIR\SUB\DEEP\..\': 0 errno 0 last 0
+in C:\, _stat 'C:\WMOVEDIR\SUB\.\': -1 errno 2 last 3
+in C:\, _stat 'C:\WMOVEDIR\SUB\': -1 errno 2 last 3
+in C:\, _stat 'C:\WMOVEDIR\SUB\\': -1 errno 2 last 3
+in C:\, _stat 'C:\WMOVEDIR\\A.TXT': 0 errno 0 last 0
+before: GetEnvironmentVariableA none, getenv none, _wgetenv none
+_putenv: GetEnvironmentVariableA narrow, getenv narrow, _wgetenv 006E 0061 0072 0072 006F 0077
+_wputenv 0 errno 0 last 120
+_wputenv: GetEnvironmentVariableA narrow, getenv wide, _wgetenv 0077 0069 0064 0065
+_wputenv 0 errno 0 last 120
+_wputenv of U+0416, x: GetEnvironmentVariableA narrow, getenv ?x, _wgetenv 0416 0078
+_wputenv 0 errno 0 last 120
+_wputenv of nothing: GetEnvironmentVariableA narrow, getenv none, _wgetenv none
+_putenv after it: GetEnvironmentVariableA again, getenv again, _wgetenv 0061 0067 0061 0069 006E
+_wputenv 0 errno 0 last 120
+_wputenv of a new one: GetEnvironmentVariableA none, getenv new, _wgetenv 006E 0065 0077
+done

@@ -28,21 +28,26 @@ Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
 Explorer, a game's launcher or its autorun. `almanac_auto` takes the
 settings of a game only when the checksums match, and asks only for programs
-started at the prompt. The almanac carries the machine's settings only: the
-graphics card, processor, speed, memory, DPMI, the DOS and Windows versions,
-the Windows desktop's colour depth (`win32_depth`), size (`win32_desktop`)
-and system locale (`win32_locale`), the 3D cards and what draws them
-(OpenGL or software), the sound cards, the joystick and the disks'
-speeds.
+started at the prompt. Of the settings, the almanac carries the machine's
+only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
+versions, the Windows desktop's colour depth (`windows_color_depth`), size
+(`windows_resolution`) and system locale (`windows_locale`), the 3D cards
+and what draws them (OpenGL or software), the sound cards, the joystick and
+the disks' speeds. A version can also keep how the game starts: the game's
+program and its installer, which
+[`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
+into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
+settings from Almanac* into the profile of the game playing when it doesn't
+say how the game starts.
 
 A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
 with a Windows 3.1 setup. For a Windows version the almanac recommends
-`win32=true` even before anyone has reported on it, so with `almanac_auto` a
-Windows game started at the prompt runs on the built-in Windows rather than
-as its DOS stub, which only says it needs Windows. A report that sets
-`win32` itself wins.
+`builtin_windows=true` even before anyone has reported on it, so with
+`almanac_auto` a Windows game started at the prompt runs on the built-in
+Windows rather than as its DOS stub, which only says it needs Windows. A
+report that sets `builtin_windows` itself wins.
 
 Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its
@@ -55,13 +60,15 @@ What the almanac can't carry:
 
 * files to copy or remove, drivers, command-line switches and install
   steps;
-* the drives and commands of a game installed from its CD images: a
-  [game profile](../CONFIGURATION.md#game-profiles) that mounts the
-  images, runs the game's setup on the first start and starts the game
-  on every start after it. The paths under `~/game-files` are examples:
-  put your own. A game started from its profile runs with the profile's
-  settings, so these profiles carry them too;
-* settings outside its list, such as `win32_dlls` and `win32_trace`;
+* the drives of a game installed from its CD images, and its commands where
+  the almanac has no launch for it: a [game
+  profile](../CONFIGURATION.md#game-profiles) that mounts the images, runs
+  the game's setup on the first start and starts the game on every start
+  after it. The paths under `~/game-files` are examples: put your own. A
+  game started from its profile runs with the profile's settings, so these
+  profiles carry them too;
+* settings outside its list, such as `windows_dll_folder` and
+  `windows_call_log`;
 * limits that are known;
 * games on a Windows 95 or 98 disk image. There the game is started by
   the Windows inside the image, not at Rust-DOS's prompt, so Rust-DOS
@@ -73,15 +80,17 @@ What the almanac can't carry:
 Where an entry also names settings the almanac takes, they can be
 fetched from it or reported to it like any other.
 
-Most profiles start the game with a
-[`[launch]`](../CONFIGURATION.md#launch) section: `game=` is the program
-the setup installs, and `installer=` the setup, which runs while that
-program isn't there. `[autoexec]` keeps what has to come first, such as
-`SET TEMP`. A profile that writes its commands in `[autoexec]` instead
-does what `[launch]` can't say: it tests for one file and starts another
-(a batch file the installer writes), passes the installer arguments,
-starts the game from a folder other than its own (the CD's, as its
-shortcut does), or has steps between the install and the start, such as
+Most profiles start the game with a [`[launch]`](../CONFIGURATION.md#launch)
+section: `game=` is the program the setup installs, and `installer=` the
+setup, which runs while that program isn't there. `[autoexec]` keeps what
+has to come first, such as a `SET` line. Windows programs get TMP and TEMP
+naming `C:\WINDOWS\TEMP` without one ([a profile to start
+from](../CONFIGURATION.md#a-profile-to-start-from)), so the entries set them
+only to name another folder. A profile that writes its commands in
+`[autoexec]` instead does what `[launch]` can't say: it tests for one file
+and starts another (a batch file the installer writes), passes the installer
+arguments, starts the game from a folder other than its own (the CD's, as
+its shortcut does), or has steps between the install and the start, such as
 changing discs.
 
 A patch, a sound setup or another program that an entry runs after the
@@ -396,8 +405,11 @@ that names the game, its settings and what happened.
   options (`Acceleration_Toggle=On` in `OPTIONS.INI`). It loads 3dfx's
   `GLIDE2X.OVL`, which the settings window's Emulator page downloads
   onto Z: for the card picked. On a Voodoo2 (`voodoo_model=voodoo2`) it
-  takes the Voodoo2's overlay: a Voodoo Graphics `GLIDE2X.OVL` beside
-  the game finds no card, and the game stops with a page fault.
+  takes the Voodoo2's overlay: with a Voodoo Graphics `GLIDE2X.OVL`
+  beside the game, rust-dos asks which one the game gets
+  ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)). Pick the
+  Voodoo2's: the other finds no card, and the game stops with a page
+  fault.
 * **King's Quest, Ultima and other early CGA games**: their composite
   colours need `machine=cga`; `composite` and `composite_era` keep their
   defaults, `auto` and `old`
@@ -583,11 +595,18 @@ that names the game, its settings and what happened.
 ## Windows games on the built-in Windows
 
 [Windows games](../CONFIGURATION.md#windows-games) and
-[when a game doesn't run](../CONFIGURATION.md#when-a-game-doesnt-run)
-cover the settings most games need: `cpu=pentium_ii` for an invalid
-opcode, `win32_version=98se` when a message names the version, more
-`memsize` when it runs out. `win32_depth` and `win32_desktop` are in
+[when a game doesn't run](../CONFIGURATION.md#when-a-game-doesnt-run) cover
+the settings most games need: `cpu=pentium_ii` for an invalid opcode,
+`windows_version=98se` when a message names the version, more `memsize` when
+it runs out. `windows_color_depth` and `windows_resolution` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
+
+These games draw a 640x480 screen, which the 800x600 desktop shows inside a
+black border; `windows_resolution=640x480` makes them fill the screen:
+Autobahn Raser II, Civilization II: Test of Time, CyberStorm 2: Corporate
+Wars, Great Adventures by Fisher-Price: Pirate Ship, The Magic School Bus
+Explores the Human Body, the Ocean and the Solar System, Schoolhouse Rock!
+America Rock, and Smart Steps 1st to 4th Grade.
 
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
@@ -609,15 +628,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/adrenix/installed
   D=~/game-files/adrenix/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\ADRENIX\ADRENIXD.EXE
@@ -640,14 +655,11 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/age-of-empires-gold/installed
   D=~/game-files/age-of-empires-gold/aoe.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\PROGRA~1\MICROS~1\AGEOFE~1\EMPIRES.EXE
@@ -671,7 +683,7 @@ opcode, `win32_version=98se` when a message names the version, more
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
@@ -708,14 +720,11 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [emulator]
   machine=svga_toadforce
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/beasts-and-bumpkins/installed
   D=~/game-files/beasts-and-bumpkins/beasts-and-bumpkins.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\BEASTS AND BUMPKINS\BEASTS.EXE
@@ -739,14 +748,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/beetle-crazy-cup/installed
   D=~/game-files/beetle-crazy-cup/Beetle.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Beetle Crazy Cup\beetle.exe
@@ -774,15 +780,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/biosys/installed
   D=~/game-files/biosys/disc1/Biosys.cue ~/game-files/biosys/disc2/Biosys.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\JUMPSTART SOLUTIONS\BIOSYS\BIOSYS.EXE
@@ -806,14 +808,11 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   cpu=pentium
   memsize=32
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/civilization-2/installed
   D=~/game-files/civilization-2/civ2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\MPS\CIV2\CIV2.EXE
@@ -835,7 +834,7 @@ opcode, `win32_version=98se` when a message names the version, more
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
@@ -843,9 +842,6 @@ opcode, `win32_version=98se` when a message names the version, more
   [drives]
   C=~/game-files/civilization-2-mge/installed
   D=~/game-files/civilization-2-mge/civ2-mge.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\MicroProse Software\Civilization II Multiplayer Gold Edition\civ2.exe
@@ -870,15 +866,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/cyberstorm-2/installed
   D=~/game-files/cyberstorm-2/cyberstorm-2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\SIERRA\STORM\STORM.EXE
@@ -907,14 +899,11 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/cyberswine/installed
   D=~/game-files/cyberswine/Cyberswine.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\BDE\Projector.exe
@@ -939,15 +928,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/deadlock-2/installed
   D=~/game-files/deadlock-2/deadlock2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Accolade\Deadlock II\DEADLOCK.EXE
@@ -971,14 +956,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/delta-force/installed
   D="~/game-files/delta-force/Delta Force (USA).cue" cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\NOVALOGIC\DELTA FORCE\DF.EXE
@@ -1005,15 +987,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/demolition-racer/installed
   D=~/game-files/demolition-racer/demolition-racer.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Infogrames\Demolition Racer\DR.exe
@@ -1038,14 +1016,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/diablo/installed
   D=~/game-files/diablo/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Diablo\Diablo.exe
@@ -1071,14 +1046,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/drakan/installed
   D=~/game-files/drakan/drakan.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\PSYGNOSIS\DRAKAN\DRAKAN.EXE
@@ -1105,7 +1077,7 @@ opcode, `win32_version=98se` when a message names the version, more
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   voodoo=true
   cpu=pentium
   memsize=32
@@ -1115,7 +1087,6 @@ opcode, `win32_version=98se` when a message names the version, more
   D=~/game-files/redguard/disc1.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
   D:
   IF NOT EXIST C:\PROGRA~1\REDGUARD\REDGUARD.EXE SETUP.EXE
   MOUNT -u D
@@ -1130,7 +1101,7 @@ opcode, `win32_version=98se` when a message names the version, more
   installs it with its InstallShield 5 setup and runs it. For a CD
   copied to a folder, give the drive the label `EI` ([the CD's drive
   letter and label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
-* **Evil Islands: Curse of the Lost Soul** (GOG): `win32=true`,
+* **Evil Islands: Curse of the Lost Soul** (GOG): `builtin_windows=true`,
   `machine=svga_toadforce` ([ToadForce](../CONFIGURATION.md#toadforce))
   and a processor with MMX, `cpu=pentium_mmx` or later; on the default
   486 it stops with "MMX required in this version". GOG's installer
@@ -1141,13 +1112,14 @@ opcode, `win32_version=98se` when a message names the version, more
   videos don't play. The game needs no registry keys: it starts at
   800x600 in 16 bits without them, and its Options set the rest. On the
   ToadForce it plays the first island, and saves and loads.
-* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, for the
-  setup as well as the game, which checks the desktop's size. The disc image
-  goes on D:, and C: is an empty folder before the first start. The disc's
-  `SETUP.EXE` (InstallShield) runs on the built-in Windows: pick the
-  Complete install into its default folder, which `game=` below names, and
-  untick the readme and DirectX 5 at the end ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+* **Fields of Fire: War Along the Mohawk**: `windows_resolution=800x600`,
+  the default, for the setup as well as the game, which checks the desktop's
+  size; the profile's line keeps it over a `640x480` the configuration file
+  may have. The disc image goes on D:, and C: is an empty folder before the
+  first start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
+  Windows: pick the Complete install into its default folder, which `game=`
+  below names, and untick the readme and DirectX 5 at the end
+  ([running the setup on first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1158,37 +1130,34 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
-  win32_desktop=800x600
+  windows_version=98se
+  windows_resolution=800x600
 
   [drives]
   C=~/game-files/fields-of-fire/installed
   D=~/game-files/fields-of-fire/fields-of-fire.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\EMPIRE INTERACTIVE\FIELDS OF FIRE\FOF.EXE
   installer=D:\SETUP.EXE
   ```
 
-* **Future Cop: L.A.P.D.**: `win32_depth=16` and `win32_desktop=800x600`.
-  The menu draws in a window, in the desktop's format, and its picture
-  loader takes only 16 bits a pixel: on a deeper desktop, such as the 32
-  bits of the [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes
-  after the intro. The menu's window is 640x480, which with its frame
-  doesn't fit the default 640x480 desktop. The disc image goes on D:, and C:
-  is an empty folder before the first start. Pick Install on the disc's menu
-  and keep the Typical install into its default folder, which `game=` below
-  names, then pick Quit on the disc's menu: the profile goes on and starts
-  the game. The installer's 3D Setup picks the software renderer for a card
-  it doesn't know. For Direct3D, add the lines `C:`,
+* **Future Cop: L.A.P.D.**: `windows_color_depth=16` and
+  `windows_resolution=800x600`. The menu draws in a window, in the desktop's
+  format, and its picture loader takes only 16 bits a pixel: on a deeper
+  desktop, such as the 32 bits of the
+  [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes after the
+  intro. The menu's window is 640x480, which with its frame doesn't fit a
+  640x480 desktop. The disc image goes on D:, and C: is an empty folder
+  before the first start. Pick Install on the disc's menu and keep the
+  Typical install into its default folder, which `game=` below names, then
+  pick Quit on the disc's menu: the profile goes on and starts the game. The
+  installer's 3D Setup picks the software renderer for a card it doesn't
+  know. For Direct3D, add the lines `C:`,
   `CD "\Program Files\Electronic Arts\Future Cop"` and `SETUP\3DSETUP.EXE`
-  to the profile's `[autoexec]` for one start, pick "Direct3D Device 1"
-  and accept the warning ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+  to the profile's `[autoexec]` for one start, pick "Direct3D Device 1" and
+  accept the warning
+  ([running the setup on first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1199,9 +1168,9 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_toadforce
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
-  win32_depth=16
-  win32_desktop=800x600
+  windows_version=98se
+  windows_color_depth=16
+  windows_resolution=800x600
 
   [drives]
   C=~/game-files/future-cop/installed
@@ -1233,21 +1202,18 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_s3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/galapagos/installed
   D=~/game-files/galapagos/galapagos.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Galapagos\Galapagos.exe
   installer=D:\SETUP.EXE
   ```
 
-* **GeoSafari Animals**: `win32_depth=8`. The CD image on D: and an
+* **GeoSafari Animals**: `windows_color_depth=8`. The CD image on D: and an
   empty folder as C:. The first start runs the CD's `SETUP.EXE`: press
   Enter to keep the folder it suggests, `G_Safari`. It then installs
   QuickTime 2.1.1, which plays the game's films, and Acrobat Reader 3.0,
@@ -1268,8 +1234,8 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [printer]
   output=pdf
@@ -1277,9 +1243,6 @@ opcode, `win32_version=98se` when a message names the version, more
   [drives]
   C=~/game-files/geosafari-animals/installed
   D=~/game-files/geosafari-animals/GSA.ISO cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\G_SAFARI\GEOANMLS.EXE
@@ -1305,21 +1268,18 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/glover/installed
   D=~/game-files/glover/GLOVER.iso cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\PROGRA~1\HASBRO~1\GLOVER\GLOVER.EXE
   installer=D:\SETUP.EXE
   ```
 
-* **Grom**: `win32=true` and `machine=svga_toadforce`
+* **Grom**: `builtin_windows=true` and `machine=svga_toadforce`
   ([ToadForce](../CONFIGURATION.md#toadforce)). It stops at start with
   an assertion (`screen.Init`) when Direct3D lists no 32-bit texture
   format. A Voodoo3 (`svga_voodoo3`) lists none, as the real card
@@ -1349,19 +1309,42 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/hardcore-4x4/installed
   D=~/game-files/hardcore-4x4/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\Gremlin Interactive\Hardcore 4x4\4x4.exe
   installer=D:\SETUP.EXE
+  ```
+
+* **Impossible Creatures** (GOG release, 1.1 patch 3 hotfix): copy
+  the installed game's folder to
+  `C:\Program Files\Microsoft Games\Impossible Creatures`, where the
+  profile below starts it ([copying an installed
+  game](../CONFIGURATION.md#copying-an-installed-game)). It starts
+  without its registry keys. It draws with Direct3D 8, and its own list
+  of cards (`Drivers\spdx8_config.txt`) turns 32-bit colour off on a
+  Voodoo3, so give it a [ToadForce](../CONFIGURATION.md#toadforce):
+
+  ```ini
+  [game]
+  name=Impossible Creatures
+  windows=builtin
+
+  [emulator]
+  machine=svga_toadforce
+  cpu=pentium_iii
+  memsize=256
+  windows_version=98se
+
+  [drives]
+  C=~/game-files/impossible-creatures/installed
+
+  [launch]
+  game=C:\Program Files\Microsoft Games\Impossible Creatures\IC.exe
   ```
 
 * **Interstate '76** (Activision's two CDs): both images on D:, disc 1
@@ -1386,21 +1369,18 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_s3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/interstate-76/installed
   D=~/game-files/interstate-76/disc1.cue ~/game-files/interstate-76/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Activision\Interstate76\I76.EXE
   installer=D:\SETUP.EXE
   ```
 
-* **Iron Helix**: `win32_depth=8` (256 colours).
+* **Iron Helix**: `windows_color_depth=8` (256 colours).
 * **Jane's AH-64D Longbow Gold** (Origin's three CDs): install the
   official 1.04F patch, `LBG104E.EXE`, before playing. Version 1.03F,
   the one on the discs, can stop with a black screen when a film
@@ -1421,7 +1401,7 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_s3
   cpu=pentium
   memsize=32
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/longbow-gold/installed
@@ -1453,15 +1433,11 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/war-of-the-worlds/installed
   D=~/game-files/war-of-the-worlds/disc1.cue ~/game-files/war-of-the-worlds/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\JEFF WAYNE'S 'THE WAR OF THE WORLDS'\WOW.EXE
@@ -1486,15 +1462,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/leadfoot/installed
   D=~/game-files/leadfoot/disc.iso cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Ratbag\Leadfoot\Leadfoot.exe
@@ -1519,14 +1491,11 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/mageslayer/installed
   D=~/game-files/mageslayer/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\MageSlayer\mageslay.exe
@@ -1534,7 +1503,7 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **The Magic School Bus Explores the Solar System** (Microsoft Home,
-  Windows 3.1 CD): `win32_depth=8`. The CD image on D: and an empty
+  Windows 3.1 CD): `windows_color_depth=8`. The CD image on D: and an empty
   folder as C:. The first start runs the CD's `SETUP.EXE`, which
   installs to `C:\MSKIDS\MSBSOLAR`; later starts run `MSBSOLAR.EXE`
   there
@@ -1548,15 +1517,12 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [emulator]
   cpu=pentium_ii
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [drives]
   C=~/game-files/magic-school-bus-solar-system/installed
   D=~/game-files/magic-school-bus-solar-system/MSBSOLAR.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\MSKIDS\MSBSOLAR\MSBSOLAR.EXE
@@ -1585,14 +1551,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/mechcommander/installed
   D=~/game-files/mechcommander/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\FASAINTERACTIVE\MECHCMDR\MECHCMDR.EXE
@@ -1614,7 +1577,7 @@ opcode, `win32_version=98se` when a message names the version, more
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
@@ -1622,9 +1585,6 @@ opcode, `win32_version=98se` when a message names the version, more
   [drives]
   C=~/game-files/men-in-black/installed
   D=~/game-files/men-in-black/men-in-black.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Men In Black\MIB.exe
@@ -1650,28 +1610,25 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/monopoly/installed
   D=~/game-files/monopoly/monopoly.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\WESTWOOD\MONOPOLY\MONOPOLY.EXE
   installer=D:\SETUP.EXE
   ```
 
-* **Moto Racer**: `win32_depth=16`; it checks the desktop's depth before
-  it sets its own mode. For its 3D races, `machine=svga_voodoo3`. Start
-  the GOG release's `game.EXE` without the `-FrameRateMax60` parameter
+* **Moto Racer**: `windows_color_depth=16`; it checks the desktop's depth
+  before it sets its own mode. For its 3D races, `machine=svga_voodoo3`.
+  Start the GOG release's `game.EXE` without the `-FrameRateMax60` parameter
   that GOG's `motoracer.ini` adds: the game stops at "Unknown parameter"
-  with it. *Play Link* races between instances in a [LAN
-  room](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)
-  over the IPX connection, the only one the game takes; it lists the
-  TCP/IP one but ignores it, on Windows too.
+  with it. *Play Link* races between instances in a
+  [LAN room](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)
+  over the IPX connection, the only one the game takes; it lists the TCP/IP
+  one but ignores it, on Windows too.
 * **Myth: The Fallen Lords**: `machine=svga_toadforce`
   ([ToadForce](../CONFIGURATION.md#toadforce)). The CD image on D: and
   an empty folder as C:. The first start runs the CD's `SETUP.EXE`:
@@ -1696,15 +1653,11 @@ opcode, `win32_version=98se` when a message names the version, more
   renderer=opengl
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/myth-the-fallen-lords/installed
   D="~/game-files/myth-the-fallen-lords/Myth - The Fallen Lords.cue" cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\MYTH_TFL\MYTH_TFL.EXE
@@ -1739,15 +1692,13 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/myth-2/installed
   D=~/game-files/myth-2/myth2.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
   D:
   CD \SETUP
   IF NOT EXIST C:\PROGRA~1\MYTHII~1\UNINST.ISU SETUP.EXE
@@ -1783,15 +1734,11 @@ opcode, `win32_version=98se` when a message names the version, more
   toadforce_renderer=opengl
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/myth-3/installed
   D=~/game-files/myth-3/myth-3.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\MUMBOJUMBO\MYTH III - THE WOLF AGE\MYTH3.EXE
@@ -1820,15 +1767,11 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=256
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/nocturne/installed
   D=~/game-files/nocturne/disc1.cue ~/game-files/nocturne/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\TERMINAL REALITY\NOCTURNE\NOCTURNE.EXE
@@ -1836,15 +1779,15 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **Omikron: The Nomad Soul** on an S3 with a Voodoo2 (`machine=svga_s3`,
-  `voodoo=true`, `voodoo_model=voodoo2`): `win32_depth=16`. The game sets
-  640x480 in 16 bits on the Voodoo2 and plays its movies through
+  `voodoo=true`, `voodoo_model=voodoo2`): `windows_color_depth=16`. The game
+  sets 640x480 in 16 bits on the Voodoo2 and plays its movies through
   DirectShow, which takes its picture format from the S3's desktop. That
-  desktop stays at 32 bits, the S3's default, and the movies show as
-  stripes and colour noise. Windows 98 SE with an S3 Trio64 and a
-  Voodoo2 also reports the display at 32 bits while the Voodoo2's mode is
-  set. On `svga_voodoo3` and `svga_toadforce` the game sets its 16-bit
-  mode on the display card itself, which DirectShow then reads, so the
-  movies play without the setting.
+  desktop stays at 32 bits, the S3's default, and the movies show as stripes
+  and colour noise. Windows 98 SE with an S3 Trio64 and a Voodoo2 also
+  reports the display at 32 bits while the Voodoo2's mode is set. On
+  `svga_voodoo3` and `svga_toadforce` the game sets its 16-bit mode on the
+  display card itself, which DirectShow then reads, so the movies play
+  without the setting.
 * **Outlaw Racers** (Sold Out Software's CD of 1999): the CD image on
   D:, and an empty folder as C:. The first start runs the CD's
   installer, `D:\DATA\SOLDSET.EXE`, into the folder it offers
@@ -1864,15 +1807,13 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/outlaw-racers/installed
   D=~/game-files/outlaw-racers/disc.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
   IF NOT EXIST C:\OUTLAW~1\OR.EXE D:\DATA\SOLDSET.EXE
   C:
   CD \OUTLAW~1
@@ -1901,15 +1842,11 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/phoenix/installed
   D=~/game-files/phoenix/disc1.cue ~/game-files/phoenix/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\TEAM17\PHOENIX\Alternity.exe
@@ -1935,7 +1872,7 @@ opcode, `win32_version=98se` when a message names the version, more
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
@@ -1994,15 +1931,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/rage-rally/installed
   D="~/game-files/rage-rally/Rage Rally.iso" cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Rage Software\Rage Rally\rally.exe
@@ -2030,14 +1963,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_s3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/rent-a-hero/installed
   D=~/game-files/rent-a-hero/disc1.cue ~/game-files/rent-a-hero/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\NEOSOFTWARE\RENT-A-HERO\Rent-A-Hero.exe
@@ -2065,14 +1995,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_toadforce
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/sanity/installed
   D="~/game-files/sanity/Sanity - Aiken's Artifact.cue" cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Fox\Sanity\lithtech\sanity.exe
@@ -2097,14 +2024,11 @@ opcode, `win32_version=98se` when a message names the version, more
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/shipwreckers/installed
   D=~/game-files/shipwreckers/shipwreckers.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Psygnosis\Shipwreckers!\Sw.exe
@@ -2166,14 +2090,13 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/sorry/installed
   D=~/game-files/sorry/disc.iso cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
   D:
   CD \SETUP
   IF NOT EXIST "C:\Program Files\Hasbro Interactive\Sorry!\Play.exe" SETUP.EXE
@@ -2208,15 +2131,12 @@ opcode, `win32_version=98se` when a message names the version, more
   voodoo_scale=2
   voodoo_msaa=2
   fps_cap=auto
-  win32_version=98se
-  win32_desktop=1024x768
+  windows_version=98se
+  windows_resolution=1024x768
 
   [drives]
   C=~/game-files/ds9-the-fallen/installed
   D=~/game-files/ds9-the-fallen/StarTrekDeepSpaceNine-TheFallen-Win95-Eng.iso cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\DS9TheFallen\system\DS9.exe
@@ -2239,15 +2159,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/stratosphere/installed
   D=~/game-files/stratosphere/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\STRATOSPHERE\STRAT.EXE
@@ -2276,15 +2192,11 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/sub-culture/installed
   D=~/game-files/sub-culture/sub-culture.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\CRITERION STUDIOS\SUB CULTURE\SC3DFX.EXE
@@ -2319,14 +2231,11 @@ opcode, `win32_version=98se` when a message names the version, more
   voodoo_renderer=opengl
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/test-drive-4/installed
   D=~/game-files/test-drive-4/TestDrive4.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\TEST DRIVE 4\TD4_3DFX.EXE
@@ -2334,7 +2243,7 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **Timon & Pumbaa's Jungle Games** (a Windows 3.1 game):
-  `win32_depth=8`. The CD image on D: and an empty folder as C:. The
+  `windows_color_depth=8`. The CD image on D: and an empty folder as C:. The
   first start runs the CD's `SETUP.EXE`: pick Full, then Quick, which
   installs to `C:\DISNEY\JUNGLE`, and answer its MIDI test. The setup
   also puts the game's Hyena font in `C:\WINDOWS\SYSTEM`
@@ -2348,15 +2257,12 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [emulator]
   cpu=pentium_ii
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [drives]
   C=~/game-files/timon-and-pumbaa/installed
   D=~/game-files/timon-and-pumbaa/jungle.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\DISNEY\JUNGLE\jungle.exe
@@ -2386,15 +2292,11 @@ opcode, `win32_version=98se` when a message names the version, more
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/tone-rebellion/installed
   D=~/game-files/tone-rebellion/tone-rebellion.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\TONE\FLOAT.EXE
@@ -2424,22 +2326,18 @@ opcode, `win32_version=98se` when a message names the version, more
   toadforce_renderer=opengl
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/tribal-rage/installed
   D=~/game-files/tribal-rage/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\TRIBAL RAGE\TribalRage.exe
   installer=D:\SETUP.EXE
   ```
 
-* **Wages of War**: `win32_depth=8`; it says it must run with 256
+* **Wages of War**: `windows_color_depth=8`; it says it must run with 256
   colours and stops on the default desktop, which has more. Its setup
   (InstallShield 3's 32-bit engine) runs, and its archives also unpack
   ([installer archives](#installer-archives)).
@@ -2459,15 +2357,12 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [drives]
   C=~/game-files/wages-of-war/installed
   D=~/game-files/wages-of-war/WagesOfWar.iso cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\WAGES OF WAR\WOW.EXE
@@ -2492,14 +2387,11 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/wargames/installed
   D=~/game-files/wargames/wargames.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\WARGAMES\WARGAMES.EXE
@@ -2517,7 +2409,7 @@ opcode, `win32_version=98se` when a message names the version, more
   there only with a 3dfx card: `voodoo=true`, or
   `machine=svga_voodoo3` or `svga_banshee`
   ([the system folder](builtin-windows.md#the-system-folder)).
-* **Zanzarah: The Hidden Portal**: `win32=true` and
+* **Zanzarah: The Hidden Portal**: `builtin_windows=true` and
   `machine=svga_toadforce` ([ToadForce](../CONFIGURATION.md#toadforce)).
   It reads its DDS textures only when Direct3D lists a compressed (DXT)
   texture format. Without one it reads BMP files, and its BMP reader
@@ -2544,14 +2436,11 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [emulator]
   machine=svga_toadforce
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/zax/installed
   D=~/game-files/zax/zax.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\ZAX\ZAX.EXE
@@ -2567,7 +2456,7 @@ opcode, `win32_version=98se` when a message names the version, more
 ### Games in other languages
 
 A game translated for a Windows of another language may need that
-Windows' locale, `win32_locale` in
+Windows' locale, `windows_locale` in
 [`[emulator]`](../CONFIGURATION.md#emulator). The built-in Windows is a
 US English one unless the setting says otherwise.
 

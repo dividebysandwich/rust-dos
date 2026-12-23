@@ -7,7 +7,7 @@ use crate::games::{GameEntry, NewGame};
 use crate::mount::MountSpec;
 use crate::sb::SbModel;
 use crate::timer::CpuSpeed;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::path::Path;
 
 fn drive_info(spec: &MountSpec) -> DriveInfo {
@@ -28,6 +28,10 @@ fn drive_info(spec: &MountSpec) -> DriveInfo {
 
 /// Records what the window asks for.
 struct FakeHost {
+    /// The Glide overlays chosen (`glide_answer`).
+    glide_files: Vec<crate::voodoo::overlay::GlideFile>,
+    /// Whether a game's profile keeps the choice.
+    keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
     applied: Vec<Settings>,
     /// How many times the machine was reset.
@@ -37,6 +41,10 @@ struct FakeHost {
     /// The drives booted from.
     booted: Vec<u8>,
     saved: Vec<Settings>,
+    /// The settings each save left to the configuration, and the layers of
+    /// the game playing.
+    inherited: Vec<Vec<crate::config::SettingKey>>,
+    layer: Option<crate::games::ProfileLayer>,
     /// The drives `choose_image` was asked for.
     images: Vec<Option<u8>>,
     /// Whether CRT shaders are refused, as without OpenGL 3.
@@ -77,6 +85,8 @@ struct FakeHost {
     reinserted: Vec<u8>,
     /// The program the almanac is asked about.
     almanac: Option<crate::almanac::Program>,
+    /// The almanac's launches the game's profile was given.
+    launches: Vec<crate::launch::Launch>,
     /// The note `apply` returns, as the real host's while a program runs.
     note: Option<String>,
     /// What Windows setups installed, the programs started from it and
@@ -89,6 +99,24 @@ struct FakeHost {
     remembered: usize,
     /// Started with --no-config: no profiles can be made.
     no_config: bool,
+    /// Whether profiles are made from disc images, what making one
+    /// answers to each request (the last one again once used up), the
+    /// requests, and the profiles written.
+    disc_games: bool,
+    disc_answers: Vec<DiscAnswer>,
+    disc_requests: Vec<DiscRequest>,
+    disc_added: Vec<DiscGame>,
+    /// The configuration's known-good settings as `known_good` gives
+    /// them, and the settings restoring them gives.
+    known_good: Option<(String, crate::known_good::Check)>,
+    restored: Option<Settings>,
+    /// The `[gamepad]` lines of every profile, and the lines saved to
+    /// each.
+    pad: Vec<(String, String)>,
+    pad_saves: Vec<(String, Vec<(String, String)>)>,
+    /// Saves and loads say "please wait" in a frame first, as the
+    /// desktop's do.
+    states_take_time: bool,
 }
 
 impl FakeHost {
@@ -98,6 +126,8 @@ impl FakeHost {
         z.kind = DriveKind::Virtual;
         z.mount = None;
         Self {
+            glide_files: Vec::new(),
+            keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
             resets: 0,
@@ -105,6 +135,8 @@ impl FakeHost {
             unmounts: vec![],
             booted: vec![],
             saved: vec![],
+            inherited: vec![],
+            layer: None,
             images: vec![],
             no_shaders: false,
             games: vec![],
@@ -132,18 +164,33 @@ impl FakeHost {
             synced: vec![],
             reinserted: vec![],
             almanac: None,
+            launches: vec![],
             note: None,
             installed: vec![],
             started: vec![],
             added: vec![],
             remembered: 0,
             no_config: false,
+            known_good: None,
+            restored: None,
             refreshed: 0,
+            disc_games: false,
+            disc_answers: vec![],
+            disc_requests: vec![],
+            disc_added: vec![],
+            pad: vec![],
+            pad_saves: vec![],
+            states_take_time: false,
         }
     }
 }
 
 impl Host for FakeHost {
+    fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
+        self.glide_files.push(file);
+        Ok(self.keeps_glide_file)
+    }
+
     fn installed_programs(&self) -> Vec<crate::win32::installed::InstalledGroup> {
         self.installed.clone()
     }
@@ -166,6 +213,31 @@ impl Host for FakeHost {
 
     fn can_add_games(&self) -> bool {
         !self.no_config
+    }
+
+    fn makes_disc_games(&self) -> bool {
+        self.disc_games
+    }
+
+    fn disc_game(&mut self, request: &DiscRequest) -> Result<DiscJob, String> {
+        self.disc_requests.push(request.clone());
+        let answer = match self.disc_answers.len() {
+            0 => return Err("no answer".to_string()),
+            1 => self.disc_answers[0].clone(),
+            _ => self.disc_answers.remove(0),
+        };
+        Ok(Box::new(move || answer))
+    }
+
+    fn add_disc_game(&mut self, game: &DiscGame) -> Result<String, String> {
+        self.disc_added.push(game.clone());
+        let id = game.id().unwrap();
+        self.games.push(GameEntry {
+            id: id.clone(),
+            name: game.name.clone(),
+            command: String::new(),
+        });
+        Ok(id)
     }
 
     fn add_installed_game(
@@ -193,7 +265,8 @@ impl Host for FakeHost {
 
     fn apply(&mut self, settings: &Settings) -> Result<Option<String>, String> {
         self.applied.push(settings.clone());
-        if self.no_shaders && settings.shader != Shader::None {
+        let shades = settings.shader != Shader::None || settings.upscaler != Upscaler::None;
+        if self.no_shaders && shades {
             return Err("CRT shaders need OpenGL 3".to_string());
         }
         Ok(self.note.clone())
@@ -245,9 +318,18 @@ impl Host for FakeHost {
         Ok(())
     }
 
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(
+        &mut self,
+        settings: &Settings,
+        inherit: &[crate::config::SettingKey],
+    ) -> Result<(), String> {
         self.saved.push(settings.clone());
+        self.inherited.push(inherit.to_vec());
         Ok(())
+    }
+
+    fn profile_layer(&self) -> Option<crate::games::ProfileLayer> {
+        self.layer.clone()
     }
 
     fn choose_image(&mut self, drive: Option<u8>) -> Result<(), String> {
@@ -262,8 +344,26 @@ impl Host for FakeHost {
         self.games.clone()
     }
 
+    fn known_good(&self) -> Option<(String, crate::known_good::Check)> {
+        self.known_good.clone()
+    }
+
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let mut settings = current.clone();
+        settings.cycles = self.restored.take().ok_or("nothing to restore")?.cycles;
+        self.known_good = self
+            .known_good
+            .take()
+            .map(|(revision, _)| (revision, crate::known_good::Check::Matches));
+        Ok((settings, "Restored".to_string()))
+    }
+
     fn active_game(&self) -> Option<String> {
         self.launched.last().cloned()
+    }
+
+    fn config_sources(&self) -> Option<String> {
+        Some("Active configuration details".into())
     }
 
     fn program_running(&self) -> bool {
@@ -293,6 +393,14 @@ impl Host for FakeHost {
 
     fn almanac_program(&mut self) -> Option<crate::almanac::Program> {
         self.almanac.clone()
+    }
+
+    fn almanac_save_launch(
+        &mut self,
+        launch: &crate::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        self.launches.push(launch.clone());
+        Ok(Some("its profile starts EI.EXE from the next start".to_string()))
     }
 
     fn create_game(&mut self, game: &NewGame, _settings: &Settings) -> Result<String, String> {
@@ -348,6 +456,10 @@ impl Host for FakeHost {
         true
     }
 
+    fn states_take_time(&self) -> bool {
+        self.states_take_time
+    }
+
     fn states(&self) -> Vec<SlotView> {
         self.states.clone()
     }
@@ -377,6 +489,16 @@ impl Host for FakeHost {
 
     fn autoexec(&self) -> Result<Vec<String>, String> {
         Ok(self.autoexec.clone())
+    }
+
+    fn game_pad(&self, _id: &str) -> Result<Vec<(String, String)>, String> {
+        Ok(self.pad.clone())
+    }
+
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        self.pad_saves.push((id.to_string(), lines.to_vec()));
+        self.pad = lines.to_vec();
+        Ok(format!("/cfg/games/{}.conf", id).into())
     }
 
     fn save_autoexec(&mut self, lines: &[String]) -> Result<(), String> {
@@ -726,6 +848,8 @@ fn settings_change_live() {
 fn sound_conflicts_are_reported() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Sound);
     // The Ultrasound's base port onto the Sound Blaster's 220h.
     ui.row = ui.items().iter().position(|&i| i == Item::GusPorts).unwrap();
@@ -745,6 +869,8 @@ fn sound_conflicts_are_reported() {
 fn a_cards_port_irq_and_dma_share_a_row() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     use UiKey::*;
     ui.show_page(Page::Sound);
     ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
@@ -1315,12 +1441,9 @@ fn the_crt_shader_steps_through_the_looks() {
     use UiKey::*;
     ui.show_page(Page::Display);
     ui.row = ui.items().iter().position(|&i| i == Item::Shader).unwrap();
-    keys(&mut ui, &mut host, &[Right, Right, Right, Right, Right]);
+    keys(&mut ui, &mut host, &[Right, Right, Right, Right]);
     let looks: Vec<Shader> = host.applied.iter().map(|s| s.shader).collect();
-    assert_eq!(
-        looks,
-        [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::Xbrz, Shader::None]
-    );
+    assert_eq!(looks, [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::None]);
     assert_eq!(listed(&mut ui, &mut host), Shader::ALL.map(Shader::describe));
     pick(&mut ui, &mut host, "CRT");
     assert_eq!(host.applied.last().unwrap().shader, Shader::Crt);
@@ -1369,6 +1492,22 @@ fn the_crt_shader_steps_through_the_looks() {
     assert_eq!(ui.settings.shader, Shader::Scanlines);
     keys(&mut ui, &mut host, &[Save]);
     assert_eq!(host.saved.last().unwrap().shader, Shader::Scanlines);
+}
+
+#[test]
+fn the_upscaler_is_chosen_beside_the_crt_shader() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Display);
+    ui.row = ui.items().iter().position(|&i| i == Item::Upscaler).unwrap();
+    assert_eq!(ui.items()[ui.row + 1], Item::Shader);
+    assert_eq!(listed(&mut ui, &mut host), Upscaler::ALL.map(Upscaler::describe));
+    pick(&mut ui, &mut host, "xBRZ 2x");
+    ui.row += 1;
+    pick(&mut ui, &mut host, "CRT");
+    let applied = host.applied.last().unwrap();
+    assert_eq!((applied.upscaler, applied.shader), (Upscaler::Xbrz, Shader::Crt));
+    assert_eq!(Item::Upscaler.applies(), Applies::Now);
 }
 
 #[test]
@@ -1505,29 +1644,97 @@ fn the_mixer_page_switches_filters_and_effects() {
     assert_eq!(ui.item(), Some(Item::Chorus));
 }
 
+/// By default (`pause_in_settings=all`) the window pauses the program on
+/// every page, Mixer and Stats included, where a player felt exposed with
+/// it running; Space there runs it, and the page changing pauses it again.
 #[test]
-fn the_machine_plays_on_while_the_mixer_page_shows() {
-    let host = FakeHost::new();
+fn the_machine_waits_on_every_page_and_space_runs_it_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
     assert!(!ui.pauses_machine());
     ui.open(&Settings::default(), None, &host);
+    for page in PAGES {
+        ui.show_page(page);
+        assert!(ui.pauses_machine(), "{page:?}");
+    }
+    ui.show_page(Page::Mixer);
+    assert!(ui.previews_mixer(), "the Mixer page previews the sound while paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine() && !ui.previews_mixer(), "Space runs it");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "and pauses it again");
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "another page starts paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine());
+    ui.show_page(Page::Sound);
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "Space runs nothing on other pages");
+    ui.show_page(Page::Stats);
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "the window opening again starts paused");
+}
+
+/// `pause_in_settings=not_mixer_stats`, as `true` was before `all`: the
+/// Mixer and Stats pages run the program, and Space, or a gamepad's
+/// button for it, pauses it there.
+#[test]
+fn the_machine_plays_on_the_mixer_and_stats_pages_with_not_mixer_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let pause_in_settings = PauseInSettings::NotMixerOrStats;
+    let settings = Settings { pause_in_settings, ..Settings::default() };
+    ui.open(&settings, None, &host);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Mixer);
-    assert!(!ui.pauses_machine());
+    assert!(!ui.pauses_machine() && !ui.previews_mixer());
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine() && ui.previews_mixer(), "Space pauses it");
     ui.show_page(Page::Sound);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Stats);
     assert!(!ui.pauses_machine(), "the Stats page shows it running");
+    ui.key(UiKey::RunGame, &mut host);
+    assert!(ui.pauses_machine(), "the pad's Space pauses it too");
 }
 
 #[test]
 fn the_machine_runs_on_with_pause_in_settings_off() {
-    let host = FakeHost::new();
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
-    let settings = Settings { pause_in_settings: false, ..Settings::default() };
+    let settings = Settings { pause_in_settings: PauseInSettings::Never, ..Settings::default() };
     ui.open(&settings, None, &host);
+    for page in [Page::Sound, Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        ui.key(UiKey::Char(' '), &mut host);
+        assert!(!ui.pauses_machine() && !ui.previews_mixer(), "{page:?}");
+    }
+}
+
+/// The hint names what Space does, and the status line says so while the
+/// program runs behind the page.
+#[test]
+fn space_s_hint_and_the_running_banner_show_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let space_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Char(' ')))).map(|h| h.width)
+    };
+    for page in [Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Run game".len()), "{page:?}");
+        ui.key(UiKey::Char(' '), &mut host);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Pause game".len()), "{page:?}");
+        assert!(ui.runs_on_page());
+    }
     ui.show_page(Page::Sound);
-    assert!(!ui.pauses_machine());
+    assert_eq!(space_hint(&mut ui, &mut frame), None);
 }
 
 #[test]
@@ -1816,6 +2023,46 @@ fn a_voodoo3_with_voodoo_on_in_the_file_is_the_card_the_list_opens_on() {
 }
 
 #[test]
+fn portable_mode_switch_preserves_layout_and_leaves_this_session_alone() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let dir = std::env::temp_dir().join(format!("rust-dos-portable-ui-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let marker = dir.join("portable.ini");
+    let disabled = dir.join("portable.ini.disabled");
+    ui.portable_marker = Some(marker.clone());
+    ui.portable_default = false;
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|i| *i == Item::PortableMode).unwrap();
+    use UiKey::{Down, Enter, Esc, Up};
+    keys(&mut ui, &mut host, &[Enter, Down, Esc]);
+    assert!(!marker.exists());
+    keys(&mut ui, &mut host, &[Enter, Down, Enter]);
+    assert!(ui.portable_default);
+    let text = std::fs::read_to_string(&marker).unwrap();
+    assert!(text.contains("data_dir=portable-data"));
+    let layout = "[portable]\ndata_dir=../data\n";
+    std::fs::write(&marker, layout).unwrap();
+    std::fs::write(&disabled, "conflict").unwrap();
+    keys(&mut ui, &mut host, &[Enter, Up, Enter]);
+    assert!(status(&ui).1);
+    assert!(ui.portable_default);
+    assert_eq!(std::fs::read_to_string(&disabled).unwrap(), "conflict");
+    std::fs::remove_file(&disabled).unwrap();
+    keys(&mut ui, &mut host, &[Enter, Up, Enter]);
+    assert!(!ui.portable_default);
+    assert!(!marker.exists());
+    keys(&mut ui, &mut host, &[Enter, Down, Enter]);
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), layout);
+    std::fs::remove_file(&marker).unwrap();
+    std::fs::write(dir.join("rust-dos.conf"), "existing").unwrap();
+    crate::hostdirs::set_portable_default(&marker, true).unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "");
+    assert!(host.applied.is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn version_check_never_leaves_the_window_and_the_switch_toggles_on_and_off() {
     use crate::version_check::Setting;
     let item = Item::VersionCheck;
@@ -1835,6 +2082,30 @@ fn version_check_never_leaves_the_window_and_the_switch_toggles_on_and_off() {
     ui.open(&s, None, &host);
     ui.page = Page::Emulator;
     assert!(!ui.items().contains(&item));
+}
+
+/// A `game_fixes` list, or `none`, shows as what it allows, and on or off
+/// replaces it, so the window can go back to every fix.
+#[test]
+fn a_game_fixes_list_shows_and_on_or_off_replaces_it() {
+    let item = Item::GameFixes;
+    let listed = vec!["nfl-football-win31-ticks".to_string()];
+    for (only, shown) in [(listed, "only listed"), (Vec::new(), "none")] {
+        let list = Settings {
+            game_fixes_only: Some(only),
+            ..Settings::default()
+        };
+        assert_eq!(item.value(&list, None), shown);
+        let mut s = list.clone();
+        item.step(&mut s, 1, &[], Frontend::DESKTOP);
+        assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (false, None));
+        item.step(&mut s, 1, &[], Frontend::DESKTOP);
+        assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (true, None));
+        assert_eq!(item.value(&s, None), "on");
+        let mut s = list.clone();
+        item.step(&mut s, -1, &[], Frontend::DESKTOP);
+        assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (true, None));
+    }
 }
 
 #[test]
@@ -1886,11 +2157,11 @@ fn expanded_memory_changes_at_the_prompt() {
 }
 
 #[test]
-fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
+fn the_built_in_windows_comes_after_the_memory_and_changes_at_the_prompt() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
     ui.show_page(Page::Emulator);
-    ui.row = ui.items().iter().position(|&i| i == Item::Dpmi).unwrap();
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
     ui.key(UiKey::Down, &mut host);
     assert_eq!(ui.item(), Some(Item::Win32));
     assert_eq!(Item::Win32.label(), "Built-in Windows");
@@ -1909,14 +2180,16 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
     assert_eq!(host.applied.last().unwrap().win32, Win32Mode::Auto);
 }
 
-/// The built-in Windows' desktop depth (`win32_depth`) follows it on the
-/// Emulator page while it can run programs (on, or on demand), and
+/// The built-in Windows' desktop depth (`windows_color_depth`) follows it
+/// on the Emulator page while it can run programs (on, or on demand), and
 /// changes at the prompt.
 #[test]
 fn the_windows_color_depth_follows_the_built_in_windows() {
     use crate::config::DesktopDepth;
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     assert!(
         ui.items().contains(&Item::Win32Depth),
@@ -1929,7 +2202,7 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         "hidden with the built-in Windows off"
     );
     pick(&mut ui, &mut host, "on");
-    ui.key(UiKey::Down, &mut host);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32Depth).unwrap();
     assert_eq!(ui.item(), Some(Item::Win32Depth));
     assert_eq!(Item::Win32Depth.label(), "Windows color depth");
     assert_eq!(Item::Win32Depth.applies(), Applies::AtPrompt);
@@ -1968,9 +2241,137 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         host.applied.last().unwrap().win32_depth,
         DesktopDepth::Adapter
     );
-    ui.key(UiKey::Up, &mut host);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
     pick(&mut ui, &mut host, "off");
     assert!(!ui.items().contains(&Item::Win32Depth));
+}
+
+/// The built-in Windows' version and desktop size are rows on the
+/// Emulator page while it can run programs, and change at the prompt.
+/// The desktop size, unset, is the default 800x600 and shows as auto.
+#[test]
+fn the_windows_version_and_desktop_size_are_rows() {
+    use crate::config::{DesktopSize, WindowsVersion};
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let win32 = at(&ui, Item::Win32).unwrap();
+    assert_eq!(at(&ui, Item::Win32Version), Some(win32 + 1), "after the built-in Windows");
+    assert_eq!(at(&ui, Item::Win32Locale), Some(win32 + 2));
+    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 3));
+    assert!(Item::Win32Depth.rare(), "the depth is under More settings");
+    for (item, label) in [
+        (Item::Win32Version, "Windows version"),
+        (Item::Win32Desktop, "Windows resolution"),
+    ] {
+        assert_eq!(item.label(), label);
+        assert_eq!(item.applies(), Applies::AtPrompt);
+    }
+
+    // Under the default Windows 95 the desktop is 800x600 too.
+    assert_eq!(ui.settings.win32_version, WindowsVersion::Win95);
+    ui.row = at(&ui, Item::Win32Desktop).unwrap();
+    assert_eq!(Item::Win32Desktop.value(&ui.settings, None), "auto (800x600)");
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        ["auto (800x600)", "640x480", "800x600", "1024x768"]
+    );
+    pick(&mut ui, &mut host, "640x480");
+    let applied = host.applied.last().unwrap();
+    assert_eq!(applied.win32_desktop, Some(DesktopSize::Vga));
+    assert_eq!(applied.win32_desktop(), DesktopSize::Vga);
+    // The list selects the size the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 1);
+    ui.key(UiKey::Esc, &mut host);
+    // auto leaves the setting unset again: the version's size.
+    pick(&mut ui, &mut host, "auto (800x600)");
+    let applied = host.applied.last().unwrap();
+    assert_eq!(applied.win32_desktop, None);
+    assert_eq!(applied.win32_desktop(), DesktopSize::Svga);
+
+    ui.row = at(&ui, Item::Win32Version).unwrap();
+    assert_eq!(Item::Win32Version.value(&ui.settings, None), "95");
+    assert_eq!(listed(&mut ui, &mut host), ["95", "98", "98 SE"]);
+    pick(&mut ui, &mut host, "98 SE");
+    assert_eq!(host.applied.last().unwrap().win32_version, WindowsVersion::Win98Se);
+    assert_eq!(Item::Win32Version.value(&ui.settings, None), "98 SE");
+
+    ui.row = at(&ui, Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert_eq!(at(&ui, Item::Win32Version), None, "hidden with the built-in Windows off");
+    assert_eq!(at(&ui, Item::Win32Desktop), None);
+}
+
+/// The built-in Windows' language is a row after its version, listing
+/// every locale it has by name and language, and the pick is the
+/// `windows_locale` the host applies and F2 saves. While a game plays, a
+/// profile's own `windows_locale` marks the row as the game's.
+#[test]
+fn the_windows_language_is_a_row() {
+    use crate::config::Win32Locale;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let version = at(&ui, Item::Win32Version).unwrap();
+    assert_eq!(at(&ui, Item::Win32Locale), Some(version + 1));
+    assert_eq!(Item::Win32Locale.label(), "Windows language");
+    assert_eq!(Item::Win32Locale.applies(), Applies::AtPrompt);
+    assert_eq!(Item::Win32Locale.help(), "windows-locale");
+    assert!(super::help::topic("windows-locale").is_some(), "F1 finds its topic");
+
+    ui.row = at(&ui, Item::Win32Locale).unwrap();
+    assert_eq!(
+        Item::Win32Locale.value(&ui.settings, None),
+        "en-US English (United States)"
+    );
+    let values = listed(&mut ui, &mut host);
+    // The 35 locales of the setting, the Western, Central European,
+    // Cyrillic, Greek, Turkish, Baltic and East Asian ones.
+    assert_eq!(values.len(), 35, "{values:?}");
+    for value in [
+        "en-US English (United States)",
+        "ru-RU Russian",
+        "pl-PL Polish",
+        "el-GR Greek",
+        "tr-TR Turkish",
+        "lt-LT Lithuanian",
+        "de-DE German (Standard)",
+        "ja-JP Japanese",
+        "zh-TW Chinese (Taiwan)",
+    ] {
+        assert!(values.iter().any(|v| v == value), "{value} isn't in {values:?}");
+    }
+    pick(&mut ui, &mut host, "ru-RU Russian");
+    assert_eq!(host.applied.last().unwrap().win32_locale, Win32Locale::RuRu);
+    // The list selects the locale the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    let popup = ui.popup.as_ref().unwrap();
+    assert_eq!(popup.item.value(&popup.choices[popup.selected], None), "ru-RU Russian");
+    ui.key(UiKey::Esc, &mut host);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.saved.last().unwrap().win32_locale, Win32Locale::RuRu);
+    let saved = crate::config::update_text(
+        "",
+        &Settings::default(),
+        host.saved.last().unwrap(),
+        &[],
+        None,
+    );
+    assert!(saved.contains("windows_locale=ru-RU\n"), "{saved}");
+
+    ui.row = at(&ui, Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert_eq!(at(&ui, Item::Win32Locale), None, "hidden with the built-in Windows off");
+
+    let mut host = FakeHost::new();
+    let ui = playing(&mut host, "", "[emulator]\nbuiltin_windows=true\nwindows_locale=ja-JP\n");
+    assert_eq!(ui.settings.win32_locale, Win32Locale::JaJp);
+    assert_eq!(Item::Win32Locale.value(&ui.settings, None), "ja-JP Japanese");
+    let origins = ui.origins(&[Item::Win32Locale, Item::Win32Version]);
+    assert_eq!(origins, [super::origin::Origin::Game, super::origin::Origin::Main]);
 }
 
 /// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window
@@ -1989,6 +2390,8 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
     };
     let mut ui = ConfigUi::new();
     ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     ui.row = ui
         .items()
@@ -2028,6 +2431,8 @@ fn the_windows_color_depth_steps_from_the_other_true_color() {
     };
     let mut ui = ConfigUi::new();
     ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     ui.row = ui
         .items()
@@ -2130,6 +2535,7 @@ fn a_browser_gets_what_it_has() {
             Item::UiScale,
             Item::FpsCap,
             Item::Filter,
+            Item::Upscaler,
             Item::Shader,
             Item::Monochrome,
             Item::Composite,
@@ -2147,6 +2553,8 @@ fn a_browser_gets_what_it_has() {
     // The page records the canvas, into files of its own.
     ui.show_page(Page::Emulator);
     assert!(![Item::CaptureDir, Item::RecordUi, Item::RecordShader].iter().any(|i| ui.items().contains(i)));
+    // Its page maps no gamepad, and has no profile files to map one in.
+    assert!(!ui.items().contains(&Item::PadButtons));
 
     // Drives come from images the frontend picks, not a dialog of host paths.
     ui.show_page(Page::Drives);
@@ -2353,6 +2761,11 @@ fn the_games_page_launches_makes_and_deletes_games() {
     assert_eq!(ui.active_game.as_deref(), Some("stunts"));
     ui.show_page(Page::Games);
     ui.draw(&mut Frame::new(640, 400));
+    keys(&mut ui, &mut host, &[Char('c')]);
+    assert_eq!(ui.help.as_ref().unwrap().body(), "Active configuration details");
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.help.is_none());
+    assert!(ui.is_open());
 }
 
 /// A PNG `width` x `height` big, all `color`.
@@ -2624,6 +3037,47 @@ fn the_states_page_saves_loads_and_empties_slots() {
     assert_eq!(host.loaded, [4]);
     assert!(!ui.is_open());
     assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 4"));
+}
+
+/// A large state takes a while to save or load, which blocks: the page
+/// says "please wait" in a frame drawn before it starts, and the result
+/// after, so a player doesn't take the still picture for a hang.
+#[test]
+fn the_states_page_says_please_wait_in_a_frame_before_a_save_or_load() {
+    let mut host = FakeHost::new();
+    host.states_take_time = true;
+    let mut ui = opened(&host);
+    use UiKey::*;
+    ui.show_states(&host);
+    let mut frame = Frame::new(640, 400);
+    ui.key(Insert, &mut host);
+    assert_eq!(status(&ui), ("Saving, please wait", false));
+    ui.poll(&mut host);
+    assert!(host.states.is_empty(), "nothing saved before a frame shows the message");
+    ui.key(Down, &mut host);
+    assert_eq!(ui.row, 0, "keys wait too");
+    ui.draw(&mut frame);
+    assert!(host.states.is_empty());
+    ui.poll(&mut host);
+    assert_eq!(status(&ui), ("Saved to slot 1", false));
+    assert!(ui.states[0].header.is_some());
+    ui.key(Enter, &mut host);
+    assert_eq!(status(&ui), ("Loading, please wait", false));
+    ui.draw(&mut frame);
+    assert!(host.loaded.is_empty() && ui.is_open());
+    ui.poll(&mut host);
+    assert_eq!(host.loaded, [1]);
+    assert!(!ui.is_open());
+    assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 1"));
+    // Closed while it waits, the window drops it.
+    ui.open(&Settings::default(), None, &host);
+    ui.show_states(&host);
+    ui.key(Insert, &mut host);
+    ui.draw(&mut frame);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.poll(&mut host);
+    assert_eq!(host.states.len(), 1, "no second save");
 }
 
 #[test]
@@ -2936,7 +3390,17 @@ fn the_room_this_instance_hosts_shows_who_is_in_it() {
 
 #[test]
 fn every_setting_page_and_dialog_has_help() {
-    let mut used = vec!["mount", "new-image", "new-game", "autoexec", "rooms", "vr-scenes", "manuals"];
+    // The window's keys follow every page's help.
+    let mut used = vec![
+        "mount",
+        "new-image",
+        "new-game",
+        "autoexec",
+        "rooms",
+        "vr-scenes",
+        "manuals",
+        "window-keys",
+    ];
     for page in PAGES {
         used.extend(page.help());
         for &item in page.items() {
@@ -2944,7 +3408,8 @@ fn every_setting_page_and_dialog_has_help() {
             used.extend(item.fields(&Settings::default()).into_iter().map(Item::help));
         }
     }
-    for pick in [Pick::MountPath, Pick::SoundFont, Pick::Mt32Roms, Pick::Sc55Roms, Pick::ImportGame, Pick::ImagePath, Pick::AchievementsArchive, Pick::Manual, Pick::OverlayPath] {
+    used.push(Item::MoreSettings.help());
+    for pick in [Pick::MountPath, Pick::SoundFont, Pick::Mt32Roms, Pick::Sc55Roms, Pick::ImportGame, Pick::ImagePath, Pick::AchievementsArchive, Pick::Manual, Pick::OverlayPath, Pick::DiscFolder] {
         used.push(pick.help());
     }
     for id in &used {
@@ -3016,7 +3481,17 @@ fn f1_shows_help_on_pages_and_dialogs() {
     };
     ui.show_page(Page::Drives);
     assert_eq!(topic(&mut ui, &mut host), Some("drives"));
+    // A page's help ends with the window's keys; a dialog's, whose Tab
+    // goes to its next field, doesn't.
+    let keys_shown = |ui: &mut ConfigUi, host: &mut FakeHost| {
+        ui.key(UiKey::Help, host);
+        let shown = ui.help.as_ref().unwrap().body().contains("**Ctrl+Left**");
+        ui.key(UiKey::Esc, host);
+        shown
+    };
+    assert!(keys_shown(&mut ui, &mut host), "the Drives page's help");
     ui.key(UiKey::Insert, &mut host);
+    assert!(!keys_shown(&mut ui, &mut host), "the mount dialog's help");
     assert!(ui.dialog.is_some());
     assert_eq!(topic(&mut ui, &mut host), Some("mount"));
     assert!(ui.dialog.is_some(), "Esc closed the help, not the dialog");
@@ -3083,6 +3558,94 @@ fn the_sound_canvas_download_asks_first() {
     // The window is still open.
     assert!(ui.open);
     let _ = std::fs::remove_dir_all(&empty);
+}
+
+#[test]
+fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
+    use crate::voodoo::overlay::{GlideFile, Question};
+    let mut host = FakeHost::new();
+    let asked = |host: &FakeHost, there| {
+        let mut ui = opened(host);
+        ui.settings.pause_in_settings = crate::config::PauseInSettings::Never;
+        ui.show_glide_question(&Question::sample(there));
+        ui
+    };
+    let mut ui = asked(&host, true);
+    assert!(ui.pauses_machine());
+    // Nothing but a choice closes it.
+    keys(&mut ui, &mut host, &[UiKey::Esc, UiKey::Tab, UiKey::Help]);
+    assert!(ui.is_open() && ui.asks_glide_file() && host.glide_files.is_empty());
+    // A click on the second choice, at any size of picture.
+    for (width, height) in [(320, 200), (640, 480), (1024, 768)] {
+        let mut ui = asked(&host, true);
+        ui.draw(&mut Frame::new(width, height));
+        let (row, col) = ui
+            .hits
+            .iter()
+            .find(|hit| matches!(hit.target, Target::Row(1)))
+            .map(|hit| (hit.row, hit.col))
+            .unwrap();
+        let layout = ui.layout.unwrap();
+        let (x, y) = (layout.x + col * 8 + 4, layout.y + row * layout.cell_h + 4);
+        ui.click(x as i32, y as i32, &mut host);
+        assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+        assert!(!ui.is_open());
+    }
+    // The first choice is the card's file.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    assert!(!ui.is_open() && ui.take_notice().is_none());
+    // Kept in the game's profile: where to change it.
+    host.keeps_glide_file = true;
+    let mut ui = asked(&host, true);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    let label = super::item::Item::VoodooGlideFile.label();
+    assert!(ui.take_notice().unwrap().contains(label.trim()));
+    // Not downloaded yet: the question first, whose Esc goes back.
+    let mut ui = asked(&host, false);
+    keys(&mut ui, &mut host, &[UiKey::Enter, UiKey::Esc]);
+    assert!(host.glide_files.is_empty() && ui.glide_download.is_none());
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+}
+
+#[test]
+fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
+    use crate::voodoo::overlay::{GlideFile, Question};
+    let mut host = FakeHost::new();
+    // A download under way, for the box's first choice.
+    let mut downloading = |host: &mut FakeHost| {
+        let mut ui = opened(host);
+        ui.show_glide_question(&Question::sample(false));
+        let (done, result) = std::sync::mpsc::channel();
+        ui.glide_download = Some(result);
+        ui.key(UiKey::Enter, host);
+        (ui, done)
+    };
+    // The program gets the file once it is there.
+    let (mut ui, done) = downloading(&mut host);
+    ui.poll_glide_download(&mut host);
+    assert!(ui.asks_glide_file() && host.glide_files.is_empty());
+    done.send(Ok("GLIDE2X-VOODOO2.OVL".into())).unwrap();
+    ui.poll_glide_download(&mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    assert!(!ui.is_open());
+    // Esc goes back to the choice, which then has the file.
+    let (mut ui, done) = downloading(&mut host);
+    ui.key(UiKey::Esc, &mut host);
+    done.send(Ok("GLIDE2X-VOODOO2.OVL".into())).unwrap();
+    ui.poll_glide_download(&mut host);
+    assert!(ui.asks_glide_file() && host.glide_files.is_empty());
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    // One that fails: the choice again, and the game's own still there.
+    let (mut ui, done) = downloading(&mut host);
+    done.send(Err("no connection".to_string())).unwrap();
+    ui.poll_glide_download(&mut host);
+    assert!(ui.asks_glide_file() && host.glide_files.is_empty());
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
 }
 
 #[test]
@@ -3356,6 +3919,74 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
     );
     ui.text("93", &mut host);
     assert!(ui.almanac.as_ref().unwrap().about().is_err());
+}
+
+/// Enter on a game in *Fetch settings from Almanac* gives the profile
+/// playing the game's launch when the almanac has a structured one, with
+/// its settings, and says so; a custom one, which only has notes, isn't
+/// given to it, and a game without settings still gives its launch.
+#[test]
+fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Setting, Source, StoredLaunch};
+    use crate::launch::Launch;
+    let candidate = |settings: Vec<Setting>, launch: StoredLaunch| Candidate {
+        slug: "enemy-infestation".into(),
+        name: "Enemy Infestation".into(),
+        version: None,
+        hash_match: false,
+        ratings: Ratings::default(),
+        recommendation: Some(Recommendation {
+            source: Source::Consensus { reports: 1 },
+            rating: Ratings::default(),
+            settings,
+            notes: Vec::new(),
+            launch: Some(launch),
+        }),
+    };
+    let memsize =
+        || vec![Setting { section: "emulator".into(), key: "memsize".into(), value: "64".into() }];
+    let structured = StoredLaunch {
+        game: Some(r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into()),
+        installer: Some(r"D:\SETUP.EXE".into()),
+        kind: Some("structured".into()),
+        notes: None,
+    };
+    let expected = Launch {
+        game: r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into(),
+        installer: Some(r"D:\SETUP.EXE".into()),
+        ..Launch::default()
+    };
+
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), structured.clone())]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launches, std::slice::from_ref(&expected));
+    assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
+    let (text, error) = status(&ui);
+    assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
+
+    // A custom launch says what the game needs, and gives no section.
+    let custom = StoredLaunch {
+        kind: Some("custom".into()),
+        notes: Some("Start it from the CD's menu".into()),
+        ..StoredLaunch::default()
+    };
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), custom)]);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.launches.is_empty());
+
+    // No settings yet, but a launch: the profile still gets it.
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(Vec::new(), structured)]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launches, [expected]);
 }
 
 /// The window on its Hotkeys page, with custom profiles kept in a folder
@@ -3900,7 +4531,7 @@ fn an_install_on_another_c_is_launched_from_its_profile() {
     assert_eq!(
         status(&ui),
         (
-            "The Game: on another C:, A adds it to the games to launch",
+            "The Game needs its own settings or drives. Press A to add it to Games.",
             true
         )
     );
@@ -3942,4 +4573,1041 @@ fn win_with_nothing_installed_selects_a_row_there_is() {
     let mut ui = opened(&host);
     ui.show_installed(&mut host, &[]);
     assert!(ui.row < ui.row_count());
+}
+
+/// Poll the window until the host's work for the disc images is done.
+fn disc_settled(ui: &mut ConfigUi, host: &mut FakeHost) {
+    for _ in 0..5000 {
+        ui.poll(host);
+        if ui.disc_game.as_ref().is_none_or(|v| v.asking.is_none()) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    panic!("making the profile didn't end");
+}
+
+/// What the view of the disc images shows, a line a row.
+fn disc_screen(ui: &mut ConfigUi) -> String {
+    let mut g = Grid::new(76, 23);
+    ui.draw_disc_game(&mut g, 3..19);
+    (0..g.rows)
+        .map(|r| {
+            (0..g.cols)
+                .map(|c| g.cell(c, r) as char)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The profile of Enemy Infestation, as the host makes it with
+/// `installer` of AUTO.EXE and SETUP.EXE.
+fn enemy_infestation(installer: &str) -> DiscGame {
+    DiscGame {
+        name: "Enemy Infestation".into(),
+        discs: vec!["/games/Enemy Infestation (1998)/EI.iso".into()],
+        installers: vec!["D:\\AUTO.EXE".into(), "D:\\SETUP.EXE".into()],
+        installer: Some(installer.into()),
+        slug: Some("enemy-infestation".into()),
+        files: vec![crate::make_config::File {
+            path: "/library/games/enemy-infestation.conf".into(),
+            text: format!("[autoexec]\n{}\n", installer),
+        }],
+        c_folder: Some("/games/Enemy Infestation (1998)/installed".into()),
+        notes: vec![format!(
+            "The game's program isn't known yet, so the profile runs {}",
+            installer
+        )],
+    }
+}
+
+#[test]
+fn a_game_s_profile_is_made_from_the_folder_with_its_cd_images() {
+    use UiKey::*;
+    // A host that doesn't make them has no row for it.
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    assert_eq!(ui.row_count(), 2, "a new game and an imported one");
+    host.disc_games = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    assert_eq!(ui.row_count(), 3);
+
+    // Its row, the last, picks a folder; an image in it stands for it.
+    keys(&mut ui, &mut host, &[End, Enter]);
+    let (browser, pick) = ui.browser.as_ref().expect("the file picker is open");
+    assert_eq!(*pick, Pick::DiscFolder);
+    assert!(browser.pick_dirs);
+    let dir = std::env::temp_dir()
+        .join(format!("rust-dos-ui-disc-{}", std::process::id()))
+        .join("Enemy Infestation (1998)");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("EI.iso"), b"").unwrap();
+    let mut browser = browser::Browser::new("t", &dir, true, crate::make_config::DISC_EXTENSIONS);
+    let image = (0..browser.rows())
+        .find(|&i| matches!(browser.row(i), Some(browser::Row::Entry(e)) if e.name == "EI.iso"))
+        .expect("the image is listed");
+    browser.select(image);
+    ui.browser = Some((browser, Pick::DiscFolder));
+    host.disc_answers = vec![
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+        DiscAnswer::Made(enemy_infestation("D:\\SETUP.EXE")),
+    ];
+    ui.key(Enter, &mut host);
+    assert!(ui.browser.is_none());
+    let asked = std::fs::canonicalize(&host.disc_requests[0].dir).unwrap();
+    assert_eq!(asked, std::fs::canonicalize(&dir).unwrap());
+    assert_eq!(
+        host.disc_requests[0],
+        DiscRequest {
+            dir: host.disc_requests[0].dir.clone(),
+            ..DiscRequest::default()
+        }
+    );
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(shown.contains("Enemy Infestation"), "{shown}");
+    assert!(
+        shown.contains("D:\\AUTO.EXE") && shown.contains("2 on the disc"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("almanac.rust-dos.com/games/enemy-infestation"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("isn't known yet, so the profile runs D:\\AUTO.EXE"),
+        "{shown}"
+    );
+    assert!(shown.contains("[ Create ]"), "{shown}");
+    assert_eq!(ui.disc_game.as_ref().unwrap().focus, DiscRow::Create);
+
+    // Right on the installer asks for the next, for the almanac's game
+    // found, without searching again.
+    keys(&mut ui, &mut host, &[Up, Right]);
+    assert_eq!(
+        host.disc_requests[1],
+        DiscRequest {
+            dir: host.disc_requests[0].dir.clone(),
+            slug: Some("enemy-infestation".into()),
+            installer: Some("D:\\SETUP.EXE".into()),
+            offline: false,
+        }
+    );
+    disc_settled(&mut ui, &mut host);
+    assert!(disc_screen(&mut ui).contains("D:\\SETUP.EXE"));
+
+    // Create writes the profile made last, which the page lists and
+    // selects.
+    assert!(host.disc_added.is_empty());
+    keys(&mut ui, &mut host, &[Down, Enter]);
+    assert_eq!(host.disc_added, [enemy_infestation("D:\\SETUP.EXE")]);
+    assert!(ui.disc_game.is_none());
+    assert_eq!(ui.games.len(), 1);
+    assert_eq!((ui.row, ui.games[0].id.as_str()), (0, "enemy-infestation"));
+    assert_eq!(
+        status(&ui),
+        ("Enemy Infestation has its profile. Enter starts it.", false)
+    );
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+#[test]
+fn a_name_the_almanac_has_several_games_of_is_picked_or_left() {
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.disc_games = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    let game = |slug: &str, name: &str, year| crate::almanac::GameSummary {
+        slug: slug.into(),
+        name: name.into(),
+        year,
+        rating: Default::default(),
+    };
+    let several = DiscAnswer::Several(vec![
+        game("outlaws", "Outlaws", Some(1997)),
+        game(
+            "outlaws-handful",
+            "Outlaws: A Handful of Missions",
+            Some(1998),
+        ),
+    ]);
+    host.disc_answers = vec![
+        several.clone(),
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+    ];
+    ui.open_disc_game("/games/Outlaws".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(shown.contains("several games of this name"), "{shown}");
+    assert!(
+        shown.contains("Outlaws (1997)") && shown.contains("Outlaws: A Handful of Missions (1998)"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("None of these") && !shown.contains("[ Create ]"),
+        "{shown}"
+    );
+    // Nothing to create until one is picked.
+    keys(&mut ui, &mut host, &[Down, Down, Down]);
+    assert_eq!(ui.disc_game.as_ref().unwrap().focus, DiscRow::Cancel);
+    keys(&mut ui, &mut host, &[Down, Down, Enter]);
+    assert_eq!(
+        host.disc_requests[1].slug.as_deref(),
+        Some("outlaws-handful")
+    );
+    assert!(!host.disc_requests[1].offline);
+    disc_settled(&mut ui, &mut host);
+    assert!(disc_screen(&mut ui).contains("[ Create ]"));
+
+    // None of these: Rust-DOS's own settings, the almanac asked nothing.
+    host.disc_answers = vec![several, DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE"))];
+    ui.key(Esc, &mut host);
+    assert!(ui.disc_game.is_none() && host.disc_added.is_empty());
+    ui.open_disc_game("/games/Outlaws".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    keys(&mut ui, &mut host, &[Down, Down, Enter]);
+    let request = host.disc_requests.last().unwrap();
+    assert!(request.offline && request.slug.is_none(), "{request:?}");
+}
+
+#[test]
+fn a_long_disc_game_list_shows_the_selected_slug_and_local_choice() {
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    let games = (0..30)
+        .map(|i| crate::almanac::GameSummary {
+            slug: format!("outlaws-{i}"),
+            name: "Outlaws".into(),
+            year: Some(1997),
+            rating: Default::default(),
+        })
+        .collect();
+    host.disc_answers = vec![
+        DiscAnswer::Several(games),
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+    ];
+    ui.open_disc_game("/games/Outlaws".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    keys(&mut ui, &mut host, &[Up, Up]);
+    assert!(disc_screen(&mut ui).contains("None of these"));
+    ui.key(Up, &mut host);
+    assert!(disc_screen(&mut ui).contains("Outlaws (1997)  [outlaws-29]"));
+    ui.key(Enter, &mut host);
+    assert_eq!(
+        host.disc_requests.last().unwrap().slug.as_deref(),
+        Some("outlaws-29")
+    );
+    disc_settled(&mut ui, &mut host);
+}
+
+#[test]
+fn a_failed_lookup_allows_local_settings() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    host.disc_answers = vec![
+        DiscAnswer::LookupFailed("Network unavailable".into()),
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+    ];
+    ui.open_disc_game("/games/Game".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(shown.contains("Network unavailable") && shown.contains("[ Use local settings ]"));
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.disc_requests[1].offline);
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(shown.contains("[ Create ]"), "{shown}");
+}
+
+#[test]
+fn a_folder_with_a_profile_selects_it_in_games_without_writing() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    for id in ["other", "mine"] {
+        host.games.push(GameEntry {
+            id: id.into(),
+            name: id.into(),
+            command: String::new(),
+        });
+    }
+    host.disc_answers = vec![DiscAnswer::Existing("mine".into())];
+    ui.open_disc_game("/games/Game".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    assert!(ui.disc_game.is_none() && host.disc_added.is_empty());
+    assert_eq!(ui.games[ui.row].id, "mine");
+    assert!(status(&ui).0.contains("F2"));
+}
+
+#[test]
+fn a_disc_preview_never_overwrites_a_profile_created_in_the_meantime() {
+    use std::fs;
+    let mut profile = enemy_infestation("D:\\AUTO.EXE");
+    let dir = crate::test_dir::path("competing-previews");
+    let path = dir.join("new.conf");
+    profile.files[0].path = path.clone();
+    profile.c_folder = None;
+    let mut other = profile.clone();
+    other.files[0].text = "first writer".into();
+    assert_eq!(other.save().unwrap(), "new");
+    let error = profile.save().unwrap_err();
+    assert!(error.contains("Games list"), "{error}");
+    assert_eq!(fs::read_to_string(path).unwrap(), "first writer");
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+
+#[test]
+fn a_folder_without_a_profile_to_make_says_why() {
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.disc_games = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    host.disc_answers = vec![DiscAnswer::Failed("/games/Empty has no disc images".into())];
+    ui.open_disc_game("/games/Empty".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(
+        shown.contains("has no disc images") && !shown.contains("[ Create ]"),
+        "{shown}"
+    );
+    ui.key(Enter, &mut host);
+    assert!(
+        ui.disc_game.is_none() && host.disc_added.is_empty(),
+        "Enter on Cancel closes it"
+    );
+
+    // A host that can't make them says so at once.
+    let mut ui = opened(&host);
+    host.disc_answers.clear();
+    ui.open_disc_game("/games/Empty".into(), &mut host);
+    assert!(ui.disc_game.as_ref().unwrap().asking.is_none());
+    assert!(disc_screen(&mut ui).contains("no answer"));
+}
+
+/// A row that named the wrong line of the file would say that the game
+/// has a value it hasn't, and R would change another setting.
+#[test]
+fn each_row_names_the_settings_it_changes() {
+    let start = Settings::default();
+    let drives = FakeHost::new().drives;
+    let frontend = ConfigUi::new().frontend;
+    let mut rows: Vec<Item> = PAGES.iter().flat_map(|p| p.items().iter().copied()).collect();
+    rows.extend([Item::SbBase, Item::SbIrq, Item::SbDma, Item::SbHdma]);
+    rows.extend([Item::GusBase, Item::GusIrq, Item::GusDma]);
+    let mut wrong = Vec::new();
+    for item in rows {
+        for (section, key) in item.keys() {
+            let line = format!("[{section}]\n{key}=1\n");
+            assert_eq!(crate::config::set_keys(&line), [(section, key)], "{item:?}");
+        }
+        let mut values = item.choices(&start, &drives, frontend);
+        for dir in [-1, 1] {
+            let mut stepped = start.clone();
+            item.step(&mut stepped, dir, &drives, frontend);
+            values.push(stepped);
+        }
+        for text in ["1", "20", "3000", "x.y", "02:00:00:00:00:01"] {
+            let mut typed = start.clone();
+            if item.input() == Input::Text && item.set_text(&mut typed, text).is_ok() {
+                values.push(typed);
+            }
+        }
+        for value in values.into_iter().filter(|v| *v != start) {
+            let changed = crate::config::changed_keys(&start, &value, None);
+            let back = crate::config::with_keys_of(&value, &start, &item.keys(), None);
+            if back != start {
+                wrong.push(format!("{item:?}: {:?}, changes {changed:?}", item.keys()));
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The layers of a game whose profile has `text`, over a configuration
+/// with `base`.
+fn layer(base: &str, text: &str) -> (Settings, crate::games::ProfileLayer) {
+    let text = format!("[game]\nname=Keen\n{text}\n[autoexec]\nKEEN\n");
+    let base = crate::config::parse(base, std::path::Path::new("/"), None);
+    let base = Settings::from_config(&base);
+    let dir = std::path::Path::new("/cfg/games");
+    let prepared = crate::games::prepare("keen", &base, &text, dir, None).unwrap();
+    let game = crate::games::ActiveGame {
+        id: "keen".into(),
+        name: prepared.name,
+        base,
+        below: prepared.base,
+        saved: prepared.settings.clone(),
+        replaced: Vec::new(),
+        programs_before: 0,
+        input: None,
+        pad: None,
+        choose_after: false,
+        saves_lock: None,
+        lan: None,
+    };
+    (prepared.settings, game.layer(&text))
+}
+
+/// Opened on the Emulator page while a game with the profile `text` plays.
+fn playing(host: &mut FakeHost, base: &str, text: &str) -> ConfigUi {
+    let (settings, layer) = layer(base, text);
+    host.launched.push("keen".into());
+    host.layer = Some(layer);
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/games/keen.conf".into()), host);
+    ui.show_page(Page::Emulator);
+    ui
+}
+
+#[test]
+fn rows_say_whether_the_game_or_the_configuration_sets_them() {
+    use super::origin::Origin;
+    let mut host = FakeHost::new();
+    // EMS has a line with the value the configuration has too.
+    let profile = "[emulator]\ncycles=10000\nems=true\n";
+    let mut ui = playing(&mut host, "[emulator]\ncycles=3000\numb=false\n", profile);
+    let rows = [Item::Cycles, Item::Ems, Item::Umb, Item::Autoexec];
+    let expected = [Origin::Game, Origin::Game, Origin::Main, Origin::Main];
+    assert_eq!(ui.origins(&rows), expected);
+
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    let note = ui.origin_note().unwrap();
+    assert!(note.starts_with("This game's value. Main configuration: 3000"), "{note}");
+    ui.row = ui.items().iter().position(|&i| i == Item::Umb).unwrap();
+    assert_eq!(ui.origin_note(), None);
+    ui.key(UiKey::Right, &mut host);
+    assert_eq!(ui.origins(&rows)[2], Origin::Unsaved);
+
+    let row = |g: &Grid, r: usize| (0..g.cols).map(|c| g.cell(c, r) as char).collect::<String>();
+    let mut g = Grid::new(76, 8);
+    g.text(27, 0, "10000", super::draw::BRIGHT);
+    // A long value keeps its end: the word has no room.
+    g.text(27, 1, &"x".repeat(33), super::draw::BRIGHT);
+    ui.scroll = 0;
+    ui.draw_origins(&mut g, 0..4, &[Item::Cycles, Item::Ems, Item::Umb, Item::Autoexec], (27, 62));
+    assert!(row(&g, 0)[27..62].ends_with("this game"), "{}", row(&g, 0));
+    assert!(!row(&g, 1).contains("this"), "{}", row(&g, 1));
+    assert!(row(&g, 2).contains("not saved"), "{}", row(&g, 2));
+    assert_eq!(row(&g, 3).trim(), "");
+
+    // No game plays: nothing is marked, changes included.
+    let ui = opened(&FakeHost::new());
+    assert_eq!(ui.origins(&rows), [Origin::Main; 4]);
+}
+
+#[test]
+fn r_leaves_a_setting_to_the_configuration_again() {
+    use super::origin::Origin;
+    const CYCLES: crate::config::SettingKey = ("emulator", "cycles");
+    let base = "[emulator]\ncycles=3000\n";
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\nems=false\n");
+    let origin = |ui: &ConfigUi| ui.origins(&[Item::Cycles])[0];
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+
+    ui.key(UiKey::Char('r'), &mut host);
+    assert_eq!(ui.settings.cycles, crate::timer::CpuSpeed::Fixed(3000));
+    assert!(!ui.settings.ems, "the other settings stay the game's");
+    assert_eq!(origin(&ui), Origin::Unsaved);
+    // Closed and opened again before it is saved.
+    let settings = ui.settings.clone();
+    ui.close();
+    ui.open(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    host.layer = Some(layer(base, "[emulator]\nems=false\n").1);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[CYCLES]);
+    assert_eq!(origin(&ui), Origin::Main);
+
+    // A value picked after R is the game's own.
+    host.layer = Some(layer(base, "[emulator]\ncycles=10000\n").1);
+    ui.open(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    ui.key(UiKey::Char('r'), &mut host);
+    ui.key(UiKey::Right, &mut host);
+    ui.key(UiKey::Save, &mut host);
+    assert!(host.inherited.last().unwrap().is_empty());
+}
+
+#[test]
+fn r_keeps_the_windows_that_the_profile_asks_for() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "windows=builtin\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
+    let before = ui.settings.clone();
+    ui.key(UiKey::Char('r'), &mut host);
+    assert!(status(&ui).1, "{:?}", status(&ui));
+    assert!(ui.settings == before);
+}
+
+/// The row takes Left, Right and Enter for its fields, and dropped R.
+#[test]
+fn r_leaves_a_row_of_several_to_the_configuration() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "[sound]\nirq=5\n", "[sound]\nirq=7\n");
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
+    ui.show_page(Page::Sound);
+    ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
+    assert!(ui.can_follow(Item::SbPorts), "the key hints offer R");
+    ui.key(UiKey::Char('r'), &mut host);
+    assert_eq!(ui.settings.sound.sb.irq, 5);
+    ui.key(UiKey::Save, &mut host);
+    assert!(host.inherited.last().unwrap().contains(&("sound", "irq")));
+}
+
+/// The word would look like a part of the value being typed.
+#[test]
+fn the_value_being_typed_has_no_word_in_its_field() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.edit.is_some());
+    let mut g = Grid::new(76, 8);
+    g.text(27, 0, "10000", super::draw::BRIGHT);
+    let items = ui.items();
+    ui.scroll = 0;
+    ui.draw_origins(&mut g, 0..4, &items, (27, 62));
+    let typed: String = (27..62).map(|c| g.cell(c, 0) as char).collect();
+    assert_eq!(typed.trim_end(), "10000");
+}
+
+/// A picture 200 pixels wide leaves the values no columns, and the width
+/// of the marks went below zero.
+#[test]
+fn the_marks_fit_a_small_picture() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\n");
+    for width in (160..330).step_by(8) {
+        ui.draw(&mut Frame::new(width, 200));
+    }
+}
+
+/// The status line kept what R or F2 had said of the row before, so it
+/// said nothing of where the next one's value comes from.
+#[test]
+fn the_status_line_tells_of_the_row_selected() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\nems=false\n");
+    let row = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item).unwrap();
+    for key in [UiKey::Char('r'), UiKey::Save] {
+        ui.row = row(&ui, Item::Cycles);
+        ui.key(key, &mut host);
+        assert_ne!(status(&ui).0, "");
+        while ui.row < row(&ui, Item::Ems) {
+            ui.key(UiKey::Down, &mut host);
+        }
+        assert_eq!(status(&ui).0, "", "{key:?}");
+        assert!(ui.origin_note().is_some());
+    }
+}
+
+/// Another game whose profile has the configuration's value on a line of
+/// its own lost the line at the next F2.
+#[test]
+fn r_holds_for_the_game_it_was_pressed_in() {
+    let base = "[emulator]\ncycles=3000\n";
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    ui.close();
+    let (settings, mut next) = layer(base, "[emulator]\ncycles=3000\n");
+    next.run.0 = "next".into();
+    host.layer = Some(next);
+    ui.open(&settings, Some("/cfg/games/next.conf".into()), &host);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[]);
+}
+
+/// The profile keeps a value picked by hand, the configuration's too.
+#[test]
+fn a_value_picked_after_r_stays_in_the_profile() {
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncycles=3000\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    let pressed = [UiKey::Char('r'), UiKey::Right, UiKey::Left];
+    keys(&mut ui, &mut host, &pressed);
+    assert_eq!(ui.settings.cycles, crate::timer::CpuSpeed::Fixed(3000));
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[]);
+}
+
+/// The BIOS setup saves the settings as the window has them, R's too.
+#[test]
+fn the_setup_leaves_what_r_did_to_the_configuration() {
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncycles=3000\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    let settings = ui.settings.clone();
+    ui.close();
+    ui.open_setup(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    keys(&mut ui, &mut host, &[UiKey::F10, UiKey::Enter]);
+    assert_eq!(host.inherited.last().unwrap(), &[("emulator", "cycles")]);
+}
+
+/// A profile that sets nothing changes nothing, whatever the
+/// configuration has: a value that came out of `prepare` different would
+/// be marked as the game's.
+#[test]
+fn a_profile_without_settings_marks_no_rows() {
+    let start = Settings::default();
+    let drives = FakeHost::new().drives;
+    let frontend = ConfigUi::new().frontend;
+    let mut wrong = Vec::new();
+    for item in PAGES.iter().flat_map(|p| p.items().iter().copied()) {
+        for base in item.choices(&start, &drives, frontend) {
+            let text = crate::config::update_text("", &start, &base, &[], None);
+            let (_, layer) = layer(&text, "");
+            if !layer.affected.is_empty() {
+                wrong.push(format!("{item:?}: {:?}", layer.affected));
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A 386 takes 64 MB, so a game that has one changes a larger `memsize`
+/// of the configuration with no line for it.
+#[test]
+fn a_value_another_of_the_game_s_settings_changes_is_the_game_s() {
+    use super::origin::Origin;
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncpu=pentium\nmemsize=128\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncpu=386\n");
+    assert_eq!(ui.settings.memsize, Some(64));
+    assert_eq!(ui.origins(&[Item::Memsize]), [Origin::Game]);
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    assert!(status(&ui).1, "{:?}", status(&ui));
+    assert_eq!(ui.settings.memsize, Some(64));
+}
+
+/// R refused a value that another of the game's settings limits, and the
+/// profile's own line for it could only go in a text editor.
+#[test]
+fn r_takes_out_a_line_whose_main_value_the_game_can_t_have() {
+    use super::origin::Origin;
+    const MEMSIZE: crate::config::SettingKey = ("emulator", "memsize");
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncpu=pentium\nmemsize=128\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncpu=386\nmemsize=32\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
+    assert!(ui.can_follow(Item::Memsize));
+    ui.key(UiKey::Char('r'), &mut host);
+    // What the next start gives without the line.
+    assert_eq!(ui.settings.memsize, Some(64));
+    assert_eq!(ui.origins(&[Item::Memsize]), [Origin::Unsaved]);
+    assert!(!status(&ui).1, "{:?}", status(&ui));
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[MEMSIZE]);
+}
+
+/// The Games page with the profile `keen`, whose `[gamepad]` has `lines`.
+fn pad_game(lines: &[(&str, &str)]) -> (ConfigUi, FakeHost) {
+    let mut host = FakeHost::new();
+    host.games.push(GameEntry { id: "keen".into(), name: "Keen".into(), command: "KEEN".into() });
+    host.pad = lines.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    (ui, host)
+}
+
+/// The editor's value of the input `key`.
+fn pad_value<'a>(ui: &'a ConfigUi, key: &str) -> Option<&'a str> {
+    ui.pad_editor.as_ref().expect("the editor is open").value(key)
+}
+
+/// Select the editor's row of the input `key`.
+fn pad_row(ui: &mut ConfigUi, host: &mut FakeHost, key: &str) {
+    let at = crate::padmap::INPUTS.iter().position(|i| *i == key).unwrap();
+    ui.key(UiKey::Home, host);
+    for _ in 0..at {
+        ui.key(UiKey::Down, host);
+    }
+}
+
+/// The PC key `name` pressed while the editor takes keys.
+fn press_pc_key(ui: &mut ConfigUi, name: &str) {
+    let key = crate::keyboard::lookup(name).unwrap();
+    ui.pad_key_pressed(key.scan, key.extended);
+}
+
+#[test]
+fn the_pad_editor_binds_the_keys_pressed() {
+    let (mut ui, mut host) = pad_game(&[("x", "space Jump"), ("padmousespeed", "150")]);
+    use UiKey::*;
+    // P opens the editor on the game's [gamepad] lines.
+    keys(&mut ui, &mut host, &[Char('p')]);
+    assert_eq!(pad_value(&ui, "x"), Some("space Jump"));
+    pad_row(&mut ui, &mut host, "x");
+    // Enter waits for keys: the front end hands them over, Enter too.
+    ui.key(Enter, &mut host);
+    assert!(ui.capturing_pad_keys());
+    ui.draw(&mut Frame::new(640, 400));
+    for name in ["leftctrl", "f10", "enter"] {
+        press_pc_key(&mut ui, name);
+    }
+    assert!(!ui.capturing_pad_keys());
+    assert_eq!(pad_value(&ui, "x"), Some("leftctrl+f10 Jump"), "the words stay");
+    // Esc in the middle leaves the binding as it was.
+    keys(&mut ui, &mut host, &[Enter]);
+    press_pc_key(&mut ui, "a");
+    press_pc_key(&mut ui, "escape");
+    assert_eq!(pad_value(&ui, "x"), Some("leftctrl+f10 Jump"));
+    // F2 writes every line, the ones the editor has no row for too.
+    keys(&mut ui, &mut host, &[Save]);
+    let lines = vec![
+        ("x".to_string(), "leftctrl+f10 Jump".to_string()),
+        ("padmousespeed".to_string(), "150".to_string()),
+    ];
+    assert_eq!(host.pad_saves, vec![("keen".to_string(), lines)]);
+    assert!(!status(&ui).1, "{:?}", status(&ui));
+}
+
+/// Only Enter and Esc end the keys taken, as the row asks. A fourth key
+/// that ended them left Enter, pressed after it as asked, to wait for keys
+/// again; and the text the key typed reached the rows, where an R typed by
+/// another layout's key restored the whole mapping.
+#[test]
+fn enter_binds_up_to_four_keys_and_a_fifth_is_refused() {
+    let (mut ui, mut host) = pad_game(&[("b", "leftctrl Fire")]);
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p'), Enter]);
+    for name in ["q", "w", "e", "o"] {
+        press_pc_key(&mut ui, name);
+    }
+    assert!(ui.capturing_pad_keys());
+    // The text the last key types, an R on a Dvorak keyboard, goes to
+    // the keys taken, which drop it.
+    ui.text("r", &mut host);
+    press_pc_key(&mut ui, "t");
+    assert!(ui.capturing_pad_keys());
+    assert!(status(&ui).1, "a fifth key is refused: {:?}", status(&ui));
+    press_pc_key(&mut ui, "enter");
+    assert!(!ui.capturing_pad_keys());
+    assert_eq!(pad_value(&ui, "up"), Some("q+w+e+o"));
+}
+
+#[test]
+fn the_pad_picks_actions_from_a_list() {
+    let (mut ui, mut host) = pad_game(&[]);
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "a");
+    // The pad's Enter lists the actions, as it has no keys to press.
+    ui.pad_key(Enter, &mut host);
+    assert!(!ui.capturing_pad_keys());
+    ui.draw(&mut Frame::new(640, 400));
+    // A letter finds the next name with it: J the joystick's.
+    keys(&mut ui, &mut host, &[Char('j')]);
+    ui.pad_key(Enter, &mut host);
+    assert_eq!(pad_value(&ui, "a"), Some("joy_up"));
+    // Right adds one to what it has.
+    ui.pad_key(Enter, &mut host);
+    keys(&mut ui, &mut host, &[Char('j'), Char('j'), Char('j'), Char('j'), Char('j')]);
+    ui.pad_key(Right, &mut host);
+    ui.pad_key(Esc, &mut host);
+    assert_eq!(pad_value(&ui, "a"), Some("joy_up+joy_button1"));
+    // The list's first rows type the words and clear the row.
+    ui.pad_key(Enter, &mut host);
+    keys(&mut ui, &mut host, &[Home, Down, Enter, Char('U'), Char('p'), Enter]);
+    assert_eq!(pad_value(&ui, "a"), Some("joy_up+joy_button1 Up"));
+    ui.pad_key(Enter, &mut host);
+    keys(&mut ui, &mut host, &[Home, Enter]);
+    assert_eq!(pad_value(&ui, "a"), None);
+}
+
+#[test]
+fn the_pad_editor_clears_and_restores_rows() {
+    let (mut ui, mut host) = pad_game(&[("start", "enter Menu"), ("x", "space Jump")]);
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "start");
+    keys(&mut ui, &mut host, &[Delete]);
+    assert_eq!(pad_value(&ui, "start"), None);
+    // Esc with a change asks first.
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.pad_editor.is_some() && status(&ui).1);
+    // R takes the profile's mapping back, and Esc then leaves at once.
+    keys(&mut ui, &mut host, &[Char('r')]);
+    assert_eq!(pad_value(&ui, "start"), Some("enter Menu"));
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.pad_editor.is_none());
+    // A row cleared and saved goes from the lines.
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "start");
+    keys(&mut ui, &mut host, &[Delete, Save]);
+    assert_eq!(host.pad_saves.last().unwrap().1, vec![("x".to_string(), "space Jump".to_string())]);
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.pad_editor.is_none(), "nothing left unsaved");
+}
+
+#[test]
+fn a_pad_button_pressed_finds_its_row() {
+    let (mut ui, mut host) = pad_game(&[]);
+    let bit = |name| crate::padmap::input_bit(name).unwrap();
+    // Opened by the keyboard, the editor has the pad's presses.
+    keys(&mut ui, &mut host, &[UiKey::Char('p')]);
+    assert!(ui.pad_inputs(bit("start")));
+    assert_eq!(ui.pad_editor.as_ref().unwrap().row, 15);
+    ui.pad_inputs(0);
+    assert!(ui.pad_inputs(bit("r3")));
+    assert_eq!(ui.pad_editor.as_ref().unwrap().row, 13);
+    // F turns it off: the pad moves through the window again.
+    keys(&mut ui, &mut host, &[UiKey::Char('f')]);
+    assert!(!ui.pad_inputs(bit("x")));
+    assert_eq!(ui.pad_editor.as_ref().unwrap().row, 13);
+}
+
+#[test]
+fn the_emulator_page_maps_the_game_playing() {
+    let (mut ui, mut host) = pad_game(&[("b", "leftctrl Fire")]);
+    let row = |ui: &ConfigUi| ui.items().iter().position(|&i| i == Item::PadButtons).unwrap();
+    // No game plays: a profile is made first, and the editor opens on it.
+    ui.show_page(Page::Emulator);
+    let at = row(&ui);
+    ui.select(at);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.game_dialog.as_ref().is_some_and(|d| d.for_pad));
+    keys(&mut ui, &mut host, &[UiKey::Char('Z'), UiKey::Tab, UiKey::Tab]);
+    for c in "ZAP".chars() {
+        ui.key(UiKey::Char(c), &mut host);
+    }
+    keys(&mut ui, &mut host, &[UiKey::Enter]);
+    assert_eq!(ui.pad_editor.as_ref().map(|e| e.id.as_str()), Some("z"));
+    keys(&mut ui, &mut host, &[UiKey::Esc]);
+    // With a game playing, the editor opens on its mapping; opened with
+    // the pad, the pad moves through it.
+    host.launched.push("keen".into());
+    ui.refresh_games(&host);
+    ui.pad_key(UiKey::Enter, &mut host);
+    let editor = ui.pad_editor.as_ref().expect("the editor");
+    assert_eq!((editor.id.as_str(), editor.finding), ("keen", false));
+    assert_eq!(pad_value(&ui, "b"), Some("leftctrl Fire"));
+}
+
+#[test]
+fn the_editor_names_keys_as_a_mapping_writes_them() {
+    use crate::keyboard::key_name;
+    assert_eq!(key_name(0x1D, false), Some("leftctrl"));
+    assert_eq!(key_name(0x1D, true), Some("rightctrl"));
+    assert_eq!(key_name(0x01, false), Some("escape"));
+    assert_eq!(key_name(0x1C, true), Some("kpenter"));
+    assert_eq!(key_name(0x48, true), Some("up"));
+    assert_eq!(key_name(0x48, false), Some("kp8"));
+    for name in crate::keyboard::key_names() {
+        assert!(crate::padmap::is_action(name), "{}", name);
+    }
+    for (name, _) in crate::padmap::OTHER_ACTIONS {
+        assert!(crate::padmap::is_action(name), "{}", name);
+    }
+}
+
+/// Ctrl+Left and Right (or Ctrl+Page Up and Down) change the page from
+/// any row of it, while Left and Right go on changing the value; a
+/// dialog's fields leave them alone.
+#[test]
+fn ctrl_left_and_right_change_the_page_and_left_and_right_the_value() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = PAGES.iter().position(|&p| p == Page::Sound).unwrap();
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!(ui.page, PAGES[at + 1]);
+    ui.key(UiKey::PrevPage, &mut host);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[at - 1]);
+    ui.show_page(PAGES[0]);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[PAGES.len() - 1], "round from the first page to the last");
+
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Insert, &mut host);
+    assert!(ui.dialog.is_some());
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!((ui.page, ui.dialog.is_some()), (Page::Drives, true), "a dialog keeps its page");
+}
+
+/// The hint says Shift+Tab goes back where there is room for it, and
+/// gives it up first, before any other hint, on a crowded page.
+#[test]
+fn the_page_hint_names_shift_tab_where_it_fits() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let tab_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        // The last: the tabs' row may have a ► for Tab too.
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Tab))).map(|h| h.width)
+    };
+    ui.show_page(Page::Sound);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab/Shift+Tab Page".len()));
+    ui.show_page(Page::Games);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab Page".len()));
+}
+
+#[test]
+fn a_changed_known_good_configuration_can_be_restored_from_the_games_page() {
+    use crate::known_good::{Check, Difference};
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.games.push(GameEntry { id: "keen".into(), name: "Keen".into(), command: "KEEN".into() });
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    // Without a difference, no row: the games, + New game and the import.
+    let rows = ui.row_count();
+    host.known_good = Some(("1.2.0".into(), Check::Matches));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows);
+    assert_eq!(ui.restore_row(), None);
+
+    let cycles = Difference::Changed {
+        key: "emulator.cycles".into(),
+        was: "20000".into(),
+        now: "30000".into(),
+    };
+    let drive = Difference::Added { key: "drives.D".into(), now: "cdrom".into() };
+    host.known_good = Some(("1.2.0".into(), Check::Differs(vec![cycles, drive])));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows + 1);
+    let at = ui.restore_row().expect("the row");
+    assert_eq!(ui.restore_label(), "Restore known-good settings (2 changed)...");
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+
+    // Enter asks first; Esc keeps the settings.
+    ui.select(at);
+    keys(&mut ui, &mut host, &[Enter]);
+    assert!(ui.confirm_known_good);
+    ui.draw(&mut frame);
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(!ui.confirm_known_good && ui.is_open());
+    assert!(host.applied.is_empty());
+
+    // Enter, Enter restores them, into the machine too.
+    let good = Settings {
+        cycles: crate::timer::CpuSpeed::parse("20000").unwrap(),
+        ..Settings::default()
+    };
+    host.restored = Some(good.clone());
+    keys(&mut ui, &mut host, &[Enter, Enter]);
+    assert_eq!(ui.settings.cycles, good.cycles);
+    assert_eq!(host.applied.last().map(|s| s.cycles), Some(good.cycles));
+    assert_eq!(status(&ui), ("Restored", false));
+    // The row goes once the configuration has them.
+    assert_eq!(ui.restore_row(), None);
+    assert_eq!(ui.row_count(), rows);
+}
+
+/// The Sound page's rare rows fold under its last row, "More settings":
+/// Enter, Right and a click on the selected row show them, Enter and
+/// Left fold them again, and each page keeps its own state, also when
+/// the window closes and opens again.
+#[test]
+fn rare_rows_fold_under_more_settings() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let fold = at(&ui, Item::MoreSettings).expect("the Sound page has rare rows");
+    assert_eq!(fold, ui.items().len() - 1, "the last row");
+    assert_eq!(at(&ui, Item::SbPorts), None, "folded at first");
+    assert!(at(&ui, Item::SbType).is_some(), "common rows stay");
+    assert_eq!(Item::MoreSettings.help(), "more-settings");
+    assert!(super::help::topic("more-settings").is_some());
+
+    ui.row = fold;
+    ui.key(UiKey::Enter, &mut host);
+    let sb_ports = at(&ui, Item::SbPorts).expect("shown under the fold row");
+    assert!(sb_ports > fold);
+    assert_eq!(ui.item(), Some(Item::MoreSettings), "the cursor stays");
+    // Its rows work as anywhere: the Sound Blaster's IRQ is listed.
+    ui.row = sb_ports;
+    ui.field = 1;
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().map(|p| p.item), Some(Item::SbIrq));
+    ui.key(UiKey::Esc, &mut host);
+
+    // Another page has its own fold, folded.
+    ui.show_page(Page::Emulator);
+    assert!(at(&ui, Item::MoreSettings).is_some());
+    assert_eq!(at(&ui, Item::FloppyController), None);
+    // Closed and opened again, the Sound page still shows its rows.
+    ui.close();
+    ui.open(&Settings::default(), Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Sound);
+    assert!(at(&ui, Item::SbPorts).is_some());
+    ui.row = at(&ui, Item::MoreSettings).unwrap();
+    ui.key(UiKey::Left, &mut host);
+    assert_eq!(at(&ui, Item::SbPorts), None);
+    ui.key(UiKey::Right, &mut host);
+    assert!(at(&ui, Item::SbPorts).is_some());
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(at(&ui, Item::SbPorts), None);
+
+    // A click on the selected fold row is Enter, as for any row.
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+    let layout = ui.layout.unwrap();
+    let fold = at(&ui, Item::MoreSettings).unwrap();
+    let hit = ui.hits.iter().find(|h| matches!(h.target, Target::Row(r) if r == fold)).unwrap();
+    let (x, y) = ((layout.x + hit.col * 8 + 4) as i32, (layout.y + hit.row * layout.cell_h + 4) as i32);
+    ui.click(x, y, &mut host);
+    assert!(at(&ui, Item::SbPorts).is_some());
+}
+
+/// The fold row counts the page's rare rows and those that differ from
+/// the defaults, so a changed one never hides without a word, and a rare
+/// row away from the row it is indented under says whose it is.
+#[test]
+fn the_fold_row_says_how_many_rare_rows_changed() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let fold = ui.items().iter().position(|&i| i == Item::MoreSettings).unwrap();
+    let text = |ui: &mut ConfigUi| {
+        let mut g = Grid::new(76, 40);
+        ui.row = 0;
+        ui.scroll = 0;
+        ui.draw_settings(&mut g, 0..40);
+        (0..g.cols).map(|c| g.cell(c, fold) as char).collect::<String>()
+    };
+    let (rows, changed) = ui.folded_rows();
+    assert_eq!(changed, 0);
+    let line = text(&mut ui);
+    assert!(line.contains(&format!("More settings ({rows})")), "{line}");
+    assert!(!line.contains("changed"), "{line}");
+
+    ui.settings.sound.sb.irq = 5;
+    ui.settings.sound.pit2_gate_at_start = !Settings::default().sound.pit2_gate_at_start;
+    assert_eq!(ui.folded_rows(), (rows, 2));
+    let line = text(&mut ui);
+    assert!(line.contains("2 changed"), "{line}");
+
+    // Shown, the network card's IRQ isn't "IRQ" alone, as under its card.
+    let labels: Vec<&str> = [Item::IpxIrq, Item::NicIrq, Item::NicBase, Item::SerialIrq(1)]
+        .map(Item::folded_label)
+        .to_vec();
+    assert_eq!(labels, ["IPX IRQ", "Network card IRQ", "Network card port", "COM2 IRQ"]);
+    for page in PAGES {
+        let rare: Vec<&str> =
+            page.items().iter().filter(|i| i.rare()).map(|i| i.folded_label()).collect();
+        for label in &rare {
+            assert!(!label.starts_with(' '), "{page:?}: {label:?}");
+            assert_eq!(rare.iter().filter(|l| *l == label).count(), 1, "{page:?}: {label:?}");
+        }
+    }
 }

@@ -95,6 +95,8 @@ pub(crate) const WINDOWS_DIR: &str = "C:\\WINDOWS";
 pub(crate) const SYSTEM_DIR: &str = "C:\\WINDOWS\\SYSTEM";
 /// The fonts folder, which shows while the built-in Windows is on.
 pub(crate) const FONTS_DIR: &str = "C:\\WINDOWS\\FONTS";
+/// The INF folder, which shows while the built-in Windows is on.
+pub(crate) const INF_DIR: &str = "C:\\WINDOWS\\INF";
 
 /// What a module is (`Module::flags`): a built-in DLL, a DLL that stays
 /// while the program runs (it came with the program, or for a built-in
@@ -108,13 +110,15 @@ pub(crate) const DATAFILE: u32 = 0x04;
 pub(super) const UNRESOLVED: u32 = 0x08;
 pub(super) const ATTACHED: u32 = 0x10;
 pub(super) const NO_THREAD_CALLS: u32 = 0x20;
-/// A DLL of the folder the `win32_dlls` setting names, guest code
+/// A DLL of the folder the `windows_dll_folder` setting names, guest code
 /// (`guest_file`): the functions it imports that the built-in DLLs lack
 /// fail where it calls them, rather than ending the program.
 pub(super) const GUEST: u32 = 0x40;
 /// A DLL whose DLL_PROCESS_DETACH has started. It stays if a load takes
 /// it again meanwhile, and isn't attached again.
 pub(super) const DETACHED: u32 = 0x80;
+/// A DLL targeting Windows before 4.0, for USER's dialog fonts.
+pub(super) const WIN3_DLL: u32 = 0x100;
 
 /// LoadLibraryExA's flags.
 pub(super) const DONT_RESOLVE_DLL_REFERENCES: u32 = 0x01;
@@ -395,6 +399,8 @@ fn build(
         first_dir: String::new(),
         mapped: Vec::new(),
         raised: Vec::new(),
+        importing: Vec::new(),
+        forwarding: false,
     };
     loader.first_dir = directory_of(&loader.process.path);
     let descriptors = image.import_descriptors();
@@ -409,6 +415,7 @@ fn build(
     // floor below it.
     let reserve = image.headers.stack_reserve.clamp(GRANULARITY, 0x100_0000);
     process.stack_reserve = reserve;
+    *process.fiber_commit = image.headers.stack_commit;
     let headers = &image.headers;
     process.subsystem_version =
         (headers.major_subsystem as u32) << 16 | headers.minor_subsystem as u32;
@@ -653,6 +660,13 @@ pub(super) struct Loader<'a> {
     pub mapped: Vec<u32>,
     /// The modules loaded before whose count it raised.
     pub raised: Vec<u32>,
+    /// The built-in DLLs whose Windows 98 imports it is loading
+    /// (`load_builtin`), by their places in `stubs::DLLS`: OPENGL32.DLL
+    /// and GLU32.DLL import each other.
+    pub importing: Vec<usize>,
+    /// Whether it is loading a DLL that a forwarder file's export leads
+    /// to (`resolve_export`), which settles MSVCRT.DLL's filter itself.
+    pub forwarding: bool,
 }
 
 /// A function a module exports, as it is asked for.
@@ -750,6 +764,20 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     search_path(l, file)
 }
 
+/// A bare name reuses the most recently loaded module, even when it
+/// came from a folder outside the search path. Otherwise keep a copy
+/// installed by the application ahead of the partial built-in runtime.
+fn use_mfc42_fallback(l: &Loader, name: &str, has_path: bool, datafile: bool) -> bool {
+    if !has_path
+        && let Some(m) = l.process.modules.iter().rev().find(|m| {
+            m.name.eq_ignore_ascii_case("MFC42.DLL") && (datafile || m.flags & DATAFILE == 0)
+        })
+    {
+        return m.flags & BUILTIN != 0;
+    }
+    find_file(l, name, "MFC42.DLL").is_none_or(|p| l.bus.disk.is_system_entry(&p))
+}
+
 /// Whether `name` is a relative path with a folder in it, such as
 /// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
 /// root, a separator, and a first folder other than `.` or `..`. A path
@@ -781,8 +809,31 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
     dirs.into_iter()
         .filter(|d| !d.is_empty())
         .map(|d| join(&d, relative))
-        .find(|p| disk.is_file(p))
+        // The fallback must not hide a DLL later in the search path.
+        .find(|p| {
+            let fallback = relative == super::iphlpapi::DLL.name
+                || relative.eq_ignore_ascii_case(super::mfc42::DLL.name);
+            disk.is_file(p) && (!fallback || !disk.is_system_entry(p))
+        })
         .and_then(|p| disk.qualify_path(&p))
+}
+
+/// The DLL file `bytes`, read from `path`, as a game fix patches it
+/// before it loads, or None when no fix applies. A DLL with the name of
+/// one that a fix is for, but in another version, gets a line in the log.
+fn patch_library(bus: &mut Bus, path: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    let patched = super::patch_at_load(bus, path, bytes);
+    if patched.is_none() && bus.game_fixes {
+        let misses =
+            crate::game_fixes::library_misses(path, bytes, |fix| bus.game_fix_enabled(fix));
+        for fix in misses {
+            bus.log_string(&format!(
+                "[game fix] {}: {} isn't the version of the file that the fix is for",
+                fix.name, path
+            ));
+        }
+    }
+    patched
 }
 
 /// The contents of the file at the DOS path `path`, a module to load:
@@ -836,6 +887,42 @@ pub(crate) fn map_builtin(
     Some(base)
 }
 
+/// Old D3DRM images already reserve the entire 64 KiB image range.
+/// Back only the extra RX page in that same reservation. A detached
+/// DLL can still have its mapping, so reattachment needs this too.
+pub(super) fn extend_d3drm(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    stub_pages: &mut Vec<u32>,
+    base: u32,
+    data: &[u8],
+) -> Option<()> {
+    let at = base + stubs::RM_TEXT2;
+    let r = memory.region(at)?;
+    if r.start != base || r.kind != super::memory::MEM_IMAGE || r.end() < at + PAGE {
+        return None;
+    }
+    if let Some(phys) = memory.translate(bus, at) {
+        if !stub_pages.contains(&(phys >> 12)) {
+            return None;
+        }
+        return memory
+            .set_protection(bus, at, super::memory::PAGE_EXECUTE_READ)
+            .then_some(());
+    }
+    if memory.entry(bus, at).is_some_and(|entry| entry != 0) {
+        return None;
+    }
+    let bytes = data.get(stubs::RM_TEXT2 as usize..(stubs::RM_TEXT2 + PAGE) as usize)?;
+    memory.commit(bus, at, PAGE, USER)?;
+    memory.write(bus, at, bytes)?;
+    memory
+        .set_protection(bus, at, super::memory::PAGE_EXECUTE_READ)
+        .then_some(())?;
+    stub_pages.push(memory.translate(bus, at)? >> 12);
+    Some(())
+}
+
 /// Put the built-in DLL `index` in the process if it isn't there, as a
 /// module nothing holds yet. One whose last reference went is still mapped
 /// (`unmap`), and starts again: its image as it was, its variables filled.
@@ -879,6 +966,9 @@ fn attach_builtin(
         for page in (dll.base..dll.base + size).step_by(PAGE as usize) {
             process.stub_pages.push(memory.translate(bus, page)? >> 12);
         }
+    }
+    if dll.name == "D3DRM.DLL" {
+        extend_d3drm(bus, memory, &mut process.stub_pages, dll.base, &data)?;
     }
     memory.write(bus, dll.base, &data)?;
     super::stub_tables::attached(bus, process, index);
@@ -974,7 +1064,7 @@ pub(super) fn load_module(
             )
         } else if from_windows_98(&file) {
             format!(
-                "{} needs {}, a DLL of Windows 98: win32_version=98 has it.",
+                "{} needs {}, a DLL of Windows 98: windows_version=98 has it.",
                 importer, name
             )
         } else {
@@ -988,11 +1078,35 @@ pub(super) fn load_module(
         return Err(not_found());
     }
 
-    // A built-in DLL, by its name alone or in the system directory.
-    if let Some(index) = builtin_for(l.bus, &file)
-        && (!has_path || in_system)
-    {
-        return load_builtin(l, index).ok_or_else(|| out_of_memory(importer));
+    // A built-in DLL, by its name alone or in the system directory. Under
+    // Windows 98 SE one that isn't in the process is mapped as data from
+    // its file (`builtin_as_data`).
+    // A supplied IPHLPAPI can have other exports. For a bare name,
+    // let the normal lookup below reuse a copy loaded by full path,
+    // even from outside the search path.
+    let builtin = builtin_for(l.bus, &file).filter(|_| {
+        if file == super::mfc42::DLL.name {
+            return use_mfc42_fallback(l, name, has_path, datafile);
+        }
+        if file != super::iphlpapi::DLL.name {
+            return true;
+        }
+        if !has_path && l.process.module(&file).is_some() {
+            return false;
+        }
+        find_file(l, name, &file).is_none_or(|p| l.bus.disk.is_system_entry(&p))
+    });
+    if let Some(index) = builtin.filter(|_| !has_path || in_system) {
+        let attached = l
+            .process
+            .modules
+            .iter()
+            .any(|m| m.base == stubs::DLLS[index].base);
+        let applies = super::system_imports::applies(super::version::shown(&l.bus.win32));
+        if datafile && !attached && applies {
+            return builtin_as_data(l, index, &file, importer);
+        }
+        return load_builtin(l, index, flags).ok_or_else(|| out_of_memory(importer));
     }
 
     // One loaded already. A bare name is known by its file name, and
@@ -1018,12 +1132,17 @@ pub(super) fn load_module(
         return Ok(m.base);
     }
 
-    // On the disks, or else in the `win32_dlls` folder, as if it were
-    // in the system directory.
+    // On the disks, or else in the `windows_dll_folder` folder, as if it
+    // were in the system directory.
     let (path, bytes, guest) = match find_file(l, name, &file) {
         Some(path) => {
             let bytes = read_file(l.bus, &path).ok_or_else(not_found)?;
-            (path, bytes, false)
+            let patched = if datafile {
+                None
+            } else {
+                patch_library(l.bus, &path, &bytes)
+            };
+            (path, patched.map_or(bytes, Into::into), false)
         }
         None if !has_path || in_system => {
             let host = guest_file(l.bus, &file).ok_or_else(not_found)?;
@@ -1052,23 +1171,7 @@ pub(super) fn load_module(
 
     // As data: the image as it is, where there is room.
     if datafile {
-        let base = l
-            .memory
-            .reserve_image(Some(preferred), size, PRIVATE, SHARED)
-            .or_else(|| l.memory.reserve_image(None, size, PRIVATE, SHARED))
-            .ok_or_else(|| out_of_memory(importer))?;
-        map_image(l.bus, l.memory, &image, base, true).ok_or_else(|| out_of_memory(importer))?;
-        l.process.modules.push(Module {
-            name: file,
-            path,
-            base,
-            size,
-            entry: 0,
-            refs: 1,
-            flags: DATAFILE,
-            deps: Vec::new(),
-        });
-        return Ok(base);
+        return map_as_data(l, &image, true, file, path, importer);
     }
 
     // Where it wants to be, in the private or the shared arena, or
@@ -1099,13 +1202,22 @@ pub(super) fn load_module(
             });
         }
     };
-    let resolve = flags & DONT_RESOLVE_DLL_REFERENCES == 0;
+    // Windows 98 SE loads a module's imports, and a DLL's entry point
+    // runs, with DONT_RESOLVE_DLL_REFERENCES as without it: QUARTZ.DLL
+    // and NOTEPAD.EXE bring their imports, and MSVCRT.DLL's entry point
+    // sets its filter (fixtures/probe-system-imports).
+    let ignored = super::system_imports::applies(super::version::shown(&l.bus.win32));
+    let resolve = flags & DONT_RESOLVE_DLL_REFERENCES == 0 || ignored;
     let entry = if image.headers.is_dll() && image.headers.entry != 0 && resolve {
         base + image.headers.entry
     } else {
         0
     };
     let mut module_flags = if l.static_load { STATIC } else { 0 };
+    let version = (image.headers.major_subsystem, image.headers.minor_subsystem);
+    if version != (0, 0) && version.0 < 4 {
+        module_flags |= WIN3_DLL;
+    }
     if !resolve {
         module_flags |= UNRESOLVED;
     }
@@ -1146,23 +1258,198 @@ pub(super) fn load_module(
     Ok(base)
 }
 
+/// Map the DLL `image`, the file `path`, as data for `l`: the image as it
+/// is, at its preferred base if `preferred` and there is room there, as a
+/// module of its own that runs nothing and that GetModuleHandle doesn't
+/// find. Its base.
+fn map_as_data(
+    l: &mut Loader,
+    image: &pe::Image,
+    preferred: bool,
+    file: String,
+    path: String,
+    importer: &str,
+) -> Result<u32, LoadError> {
+    let (wanted, size) = (image.headers.image_base, image.headers.size_of_image);
+    let base = preferred
+        .then(|| l.memory.reserve_image(Some(wanted), size, PRIVATE, SHARED))
+        .flatten()
+        .or_else(|| l.memory.reserve_image(None, size, PRIVATE, SHARED))
+        .ok_or_else(|| out_of_memory(importer))?;
+    map_image(l.bus, l.memory, image, base, true).ok_or_else(|| out_of_memory(importer))?;
+    l.process.modules.push(Module {
+        name: file,
+        path,
+        base,
+        size,
+        entry: 0,
+        refs: 1,
+        flags: DATAFILE,
+        deps: Vec::new(),
+    });
+    Ok(base)
+}
+
+/// LoadLibraryEx of the built-in DLL `index`, the file `file`, with
+/// LOAD_LIBRARY_AS_DATAFILE, while it isn't in the process: its file in
+/// the system directory, the drive's own if it has one and else the one
+/// the built-in Windows shows there (`stubs::file`), mapped as data, as
+/// Windows maps a DLL loaded that way, with no imports and no entry point
+/// (fixtures/probe-system-imports, the `data` step: QUARTZ.DLL brings
+/// nothing, and GetModuleHandle doesn't find it). It goes elsewhere than
+/// the built-in DLL's base, which a later plain load takes. One mapped as
+/// data already gets a reference more. Its base.
+fn builtin_as_data(
+    l: &mut Loader,
+    index: usize,
+    file: &str,
+    importer: &str,
+) -> Result<u32, LoadError> {
+    let path = join(SYSTEM_DIR, file);
+    let mapped = l
+        .process
+        .modules
+        .iter_mut()
+        .rev()
+        .find(|m| m.flags & DATAFILE != 0 && m.path.eq_ignore_ascii_case(&path));
+    if let Some(m) = mapped {
+        m.refs += 1;
+        if !l.mapped.contains(&m.base) {
+            l.raised.push(m.base);
+        }
+        return Ok(m.base);
+    }
+    let bytes = match read_file(l.bus, &path) {
+        Some(bytes) => bytes,
+        None => stubs::file(index, super::version::shown(&l.bus.win32)).into(),
+    };
+    let image = pe::Image::load(&bytes).map_err(|e| LoadError {
+        code: ERROR_BAD_FORMAT,
+        message: format!("{} can't be loaded: {}.", file, e),
+    })?;
+    map_as_data(l, &image, false, file.to_string(), path, importer)
+}
+
 /// Load the built-in DLL `index` for `l`: with the program it stays, and
 /// for LoadLibrary it holds a reference more, as a DLL file does. Its base.
-fn load_builtin(l: &mut Loader, index: usize) -> Option<u32> {
+/// One that isn't in the process yet first gets the DLLs its Windows 98
+/// SE counterpart imports (`system_imports`), as Windows loads a DLL's
+/// imports with it: QUARTZ.DLL brings MSVCRT.DLL, whose entry point sets
+/// the unhandled exception filter. It holds a reference on each, which
+/// FreeLibrary gives back. Loaded as data (LOAD_LIBRARY_AS_DATAFILE)
+/// while it is in the process, it only gets a reference more.
+fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
+    let dll_base = stubs::DLLS[index].base;
+    let there = l.process.modules.iter().any(|m| m.base == dll_base);
+    let deps = if there {
+        Vec::new()
+    } else {
+        load_system_imports(l, index)
+    };
     if l.static_load {
         return map_builtin(l.bus, l.memory, l.process, index);
     }
-    let dll_base = stubs::DLLS[index].base;
-    let there = l.process.modules.iter().any(|m| m.base == dll_base);
     let base = attach_builtin(l.bus, l.memory, l.process, index)?;
     let module = l.process.modules.iter_mut().find(|m| m.base == base)?;
     if module.flags & STATIC == 0 {
         module.refs += 1;
         if there {
             l.raised.push(base);
+        } else {
+            module.deps = deps;
         }
     }
+    // MSVCRT.DLL's filter: a load after one that didn't take the filter
+    // does take it. A data load runs no entry point; one of MSVCRT.DLL
+    // while it isn't in the process doesn't come here
+    // (`builtin_as_data`).
+    let data = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
+    let crt = Some(index) == stubs::find_dll("MSVCRT.DLL");
+    if crt && there && !data && !l.forwarding {
+        super::msvcrt::take_filter(l.bus, l.memory, l.process);
+    }
     Some(base)
+}
+
+/// Load the DLLs that Windows 98's own copy of the built-in DLL `index`
+/// imports, for `l`, as its import table names them: the built-in DLLs
+/// and the system directory's forwarder files (CRTDLL.DLL) among them.
+/// One that isn't built in is looked for as any import is, along the
+/// search path and in the `windows_dll_folder` folder, and loaded if it is
+/// there. One found nowhere (NETBIOS.DLL, WS2HELP.DLL), or that fails
+/// to load, is left out (`load_or_undo`), where Windows would have it.
+/// Under Windows 95 and the first edition of Windows 98, whose DLLs'
+/// imports haven't been read yet (#4102), only the dependencies of
+/// MFC42. The fallback models the same redistributable on all three
+/// versions and shares MSVCRT's heap. Returns the bases it loaded.
+fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
+    let dll = stubs::DLLS[index];
+    if dll.name != "MFC42.DLL"
+        && !super::system_imports::applies(super::version::shown(&l.bus.win32))
+    {
+        return Vec::new();
+    }
+    l.importing.push(index);
+    let mut deps = Vec::new();
+    for &name in super::system_imports::of(dll.name) {
+        let busy = stubs::find_dll(name).is_some_and(|i| l.importing.contains(&i));
+        if busy {
+            continue;
+        }
+        if let Some(base) = load_or_undo(l, name, dll.name) {
+            deps.push(base);
+        }
+    }
+    if dll.name == super::iphlpapi::DLL.name {
+        // The extra built-ins that the probe found at run time.
+        // Only load built-ins directly here. Their own imports use
+        // normal lookup, so WININET can load a supplied SHLWAPI.
+        for name in ["WININET.DLL", "WSOCK32.DLL"] {
+            if let Some(i) = builtin_for(l.bus, name)
+                && !l.importing.contains(&i)
+                && let Some(base) = load_builtin(l, i, 0)
+            {
+                deps.push(base);
+            }
+        }
+    }
+    l.importing.pop();
+    deps
+}
+
+/// `load_module` of the DLL `name` that the built-in DLL `importer`
+/// imports, which a failure leaves out. A load can fail after it has
+/// added modules, raised counts and given TLS slots, for a DLL file
+/// whose own imports fail, so all of that is undone then, as a failed
+/// LoadLibrary's modules go (`roll_back`): nothing is left in the
+/// process half loaded, with its imports unbound and no entry point
+/// run. Its base, or None.
+fn load_or_undo(l: &mut Loader, name: &str, importer: &str) -> Option<u32> {
+    let before: Vec<(u32, u32)> = l.process.modules.iter().map(|m| (m.base, m.refs)).collect();
+    let (mapped, raised) = (l.mapped.len(), l.raised.len());
+    let (tls_used, dll_tls) = (l.process.tls_used, l.process.dll_tls.len());
+    let filter = super::msvcrt::save_filter(l.bus, l.memory, l.process);
+    let error = match load_module(l, name, 0, importer) {
+        Ok(base) => return Some(base),
+        Err(error) => error,
+    };
+    let bases: Vec<u32> = before.iter().map(|&(base, _)| base).collect();
+    roll_back(l.bus, l.memory, l.process, &bases, &[]);
+    super::msvcrt::restore_filter(l.bus, l.memory, l.process, &filter);
+    for m in l.process.modules.iter_mut() {
+        if let Some(&(_, refs)) = before.iter().find(|&&(base, _)| base == m.base) {
+            m.refs = refs;
+        }
+    }
+    l.mapped.truncate(mapped);
+    l.raised.truncate(raised);
+    l.process.tls_used = tls_used;
+    l.process.dll_tls.truncate(dll_tls);
+    l.bus.log_string(&format!(
+        "[W32] {} is loaded without {}: {}",
+        importer, name, error.message
+    ));
+    None
 }
 
 /// The static TLS of the DLL `image`, which `load_module` mapped: with the
@@ -1311,7 +1598,7 @@ fn bind_imports(
                     // Windows 95 says no more, but the setting that has
                     // the function is worth naming.
                     let hint = if withheld {
-                        " It is a Windows 98 function: win32_version=98 has it."
+                        " It is a Windows 98 function: windows_version=98 has it."
                     } else {
                         ""
                     };
@@ -1392,7 +1679,7 @@ fn open_import_pages(
 }
 
 /// The built-in DLL the module `file` (as `module_file_name` gives it)
-/// names. With the `win32_dlls` setting, UCRT's ucrtbase.dll and
+/// names. With the `windows_dll_folder` setting, UCRT's ucrtbase.dll and
 /// api-ms-win-crt-*.dll are MSVCRT.DLL and KERNELBASE.DLL is KERNEL32.DLL,
 /// which Wine's DLLs import; a DLL the setting replaces, which the folder
 /// has, isn't. Nor is GLU32.DLL when the folder has one and the setting
@@ -1412,7 +1699,13 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         let replaced = |stem: &str| win32.guest_replace.iter().any(|s| s == stem);
         let on_guest_gl =
             stem == "glu32" && replaced("opengl32") && guest_file(bus, "OPENGL32.DLL").is_some();
-        if (replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
+        // The fallback shares the built-in CRT heap. Do not mix it
+        // with a separately configured allocator.
+        if stem == "mfc42" && replaced("msvcrt") && guest_file(bus, "MSVCRT.DLL").is_some() {
+            return None;
+        }
+        let fallback = file == super::iphlpapi::DLL.name || stem == "mfc42";
+        if (fallback || replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
             return None;
         }
         match stem.as_str() {
@@ -1431,11 +1724,22 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
 /// doesn't have it: MSIMG32.DLL; SHLWAPI.DLL and WININET.DLL, which a
 /// Windows 95 machine has only once Internet Explorer is installed (4 or
-/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it
-/// has only with Internet Explorer 5 or a program's setup that brings
-/// it; and RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship
-/// beside its Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has
-/// it only from another product's setup.
+/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it has
+/// only with Internet Explorer 5 or a program's setup that brings it;
+/// MSXML.DLL, Internet Explorer's XML parser, which Windows 98 has from its
+/// Internet Explorer 4.01 and Windows 98 SE from its Internet Explorer 5,
+/// and a Windows 95 machine only with one of them; and RICHED20.DLL, Rich
+/// Edit 2.0, which Windows 95 doesn't ship beside its Rich Edit 1.0
+/// (RICHED32.DLL), so a Windows 95 machine has it only from another
+/// product's setup. SETUPAPI.DLL and WINTRUST.DLL are Windows 98 SE's
+/// under both Windows 98 settings; the first edition's weren't probed
+/// (#4580). The registry of the built-in Windows 95 says that Internet
+/// Explorer 4 is installed all the same (`registry::INTERNET_EXPLORER_95`),
+/// as Windows 95 OSR2.5's does, while its DLLs stay under Windows 98.
+/// MSVCIRT.DLL, a file of forwarders (forwarders.rs), is in Windows 98
+/// SE's system directory; that Windows 95 lacks it wasn't probed
+/// (#4854). So is STREAMCI.DLL, Windows 98's streaming class installer
+/// (streamci.rs); whether Windows 95 has it wasn't probed either.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1443,13 +1747,20 @@ fn from_windows_98(file: &str) -> bool {
         super::riched32::DLL20.name,
         super::wininet::DLL.name,
         super::shfolder::DLL.name,
+        super::msxml::DLL.name,
+        super::shdocvw::DLL.name,
+        super::setupapi::DLL.name,
+        super::wintrust::DLL.name,
+        super::iphlpapi::DLL.name,
+        "MSVCIRT.DLL",
+        super::streamci::DLL.name,
     ]
     .contains(&file)
 }
 
-/// The DLL `file` in the host folder the `win32_dlls` setting names,
-/// whatever the case of its name there.
-fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
+/// The DLL `file` in the host folder the `windows_dll_folder` setting
+/// names, whatever the case of its name there.
+pub(super) fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
     let folder = bus.win32.guest_dlls.as_ref()?;
     std::fs::read_dir(folder)
         .ok()?
@@ -1459,7 +1770,7 @@ fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
         .filter(|path| path.is_file())
 }
 
-/// The import library of the DLL `dll` in the `win32_dlls` folder
+/// The import library of the DLL `dll` in the `windows_dll_folder` folder
 /// ("lib<name>.a", as Wine's i386-windows folder has one for each of its
 /// DLLs), or nothing.
 fn import_library(bus: &Bus, dll: &str) -> Vec<u8> {
@@ -1516,8 +1827,15 @@ fn resolve_export(
             let Some((dll, function)) = forward.rsplit_once('.').filter(|_| depth < 8) else {
                 return Ok(None);
             };
-            let dep = load_module(l, dll, 0, importer)?;
+            let crt_there = crt_there(l.process);
+            let forwarding = std::mem::replace(&mut l.forwarding, true);
+            let dep = load_module(l, dll, 0, importer);
+            l.forwarding = forwarding;
+            let dep = dep?;
             deps.push(dep);
+            if !l.static_load {
+                crt_for_forwarder(l.bus, l.memory, l.process, base, dep, crt_there);
+            }
             resolve_export(l, dep, &forwarded(function), importer, deps, depth + 1)
         }
     }
@@ -1533,7 +1851,8 @@ fn forwarded(function: &str) -> Wanted {
 
 /// The address of the export `wanted` of the module at `base`, for
 /// GetProcAddress: forwarders are followed to DLLs the process has
-/// already, and to built-in ones, which are mapped for it.
+/// already, and to built-in ones, which are mapped for it with their
+/// imports (`map_builtin_with_imports`).
 pub(super) fn find_export(
     bus: &mut Bus,
     process: &mut Process,
@@ -1549,16 +1868,24 @@ pub(super) fn find_export(
             Target::Address(address) => return Some(address),
             Target::Forward(forward) => {
                 let (dll, function) = forward.rsplit_once('.')?;
+                let forwarder = base;
+                let crt_there = crt_there(process);
+                let mut memory = std::mem::take(&mut process.memory);
                 base = match process.module(dll) {
                     Some(base) => base,
                     None => {
-                        let index = stubs::find_dll(&module_file_name(dll))?;
-                        let mut memory = std::mem::take(&mut process.memory);
-                        let mapped = map_builtin(bus, &mut memory, process, index);
-                        process.memory = memory;
-                        mapped?
+                        let index = stubs::find_dll(&module_file_name(dll));
+                        let mapped = index
+                            .and_then(|i| map_builtin_with_imports(bus, &mut memory, process, i));
+                        let Some(base) = mapped else {
+                            process.memory = memory;
+                            return None;
+                        };
+                        base
                     }
                 };
+                crt_for_forwarder(bus, &memory, process, forwarder, base, crt_there);
+                process.memory = memory;
                 wanted = forwarded(function);
             }
         }
@@ -1568,15 +1895,110 @@ pub(super) fn find_export(
 
 /// Map the built-in DLL named `name` in the running process if it isn't
 /// there: COM makes objects of DLLs that programs don't import, and the
-/// objects' methods are in the DLL's image. Its base, or None.
+/// objects' methods are in the DLL's image. One that isn't there yet
+/// first gets the built-in DLLs its Windows 98 counterpart imports
+/// (`map_system_imports`), as COM's LoadLibrary of it loads them:
+/// CoCreateInstance of DirectShow's filter graph brings MSVCRT.DLL with
+/// QUARTZ.DLL. Its base, or None.
 pub(super) fn map_builtin_named(cpu: &mut crate::cpu::Cpu, name: &str) -> Option<u32> {
     let index = stubs::find_dll(name)?;
     super::with_process(cpu, |process, bus| {
         let mut memory = std::mem::take(&mut process.memory);
-        let mapped = map_builtin(bus, &mut memory, process, index);
+        let mapped = map_builtin_with_imports(bus, &mut memory, process, index);
         process.memory = memory;
         mapped
     })
+}
+
+/// `map_builtin` of the built-in DLL `index` for the system's own needs
+/// (COM's objects, GetProcAddress's forwarders), after the built-in DLLs
+/// its Windows 98 counterpart imports (`map_system_imports`), as the
+/// LoadLibrary that Windows makes for them loads those. Its base.
+fn map_builtin_with_imports(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    process: &mut Process,
+    index: usize,
+) -> Option<u32> {
+    map_system_imports(bus, memory, process, index, &mut Vec::new());
+    map_builtin(bus, memory, process, index)
+}
+
+/// Map, to stay as `map_builtin` maps a DLL, the built-in DLLs that
+/// Windows 98's own copy of the built-in DLL `index` imports, each after
+/// those it imports, when `index` isn't in the process yet: what
+/// `load_system_imports` loads for LoadLibrary, for a DLL that the
+/// system maps itself. The DLL files among them (CRTDLL.DLL) are left
+/// out, since their entry points would have to run before the call that
+/// maps the DLL returns, and so is a built-in DLL that can't be mapped.
+/// `importing` has the DLLs whose imports are being mapped, as
+/// `Loader::importing` does. Under Windows 95 and the first edition of
+/// Windows 98, none (#4102).
+fn map_system_imports(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    process: &mut Process,
+    index: usize,
+    importing: &mut Vec<usize>,
+) {
+    let dll = stubs::DLLS[index];
+    let there = process.modules.iter().any(|m| m.base == dll.base);
+    if there || !super::system_imports::applies(super::version::shown(&bus.win32)) {
+        return;
+    }
+    importing.push(index);
+    for &name in super::system_imports::of(dll.name) {
+        let Some(dep) = builtin_for(bus, name).filter(|i| !importing.contains(i)) else {
+            continue;
+        };
+        let dep_there = process.modules.iter().any(|m| m.base == stubs::DLLS[dep].base);
+        map_system_imports(bus, memory, process, dep, importing);
+        map_builtin(bus, memory, process, dep);
+        if dep_there && Some(dep) == stubs::find_dll("MSVCRT.DLL") {
+            super::msvcrt::take_filter(bus, memory, process);
+        }
+    }
+    importing.pop();
+}
+
+/// Whether MSVCRT.DLL is in `process`.
+fn crt_there(process: &Process) -> bool {
+    let crt = stubs::find_dll("MSVCRT.DLL").map(|i| stubs::DLLS[i].base);
+    process.modules.iter().any(|m| Some(m.base) == crt)
+}
+
+/// A forwarder file's export at `forwarder` led to the module at `dep`,
+/// MSVCRT.DLL's built-in runtime among them, which was in `process`
+/// before if `crt_there`. CRTDLL.DLL is a runtime of its own on Windows
+/// 98 SE, which never touches the filter, so MSVCRT.DLL loaded for it
+/// leaves the filter (`msvcrt::leave_filter`). MSVCRT20.DLL and
+/// MSVCRT40.DLL are runtimes of their own there too, which take the
+/// filter when they load (fixtures/probe-msvcrt-filter, `crtuef3.c`), so
+/// MSVCRT.DLL loaded for their forwarders takes it
+/// (`msvcrt::take_filter`). Loading one of those forwarder files alone
+/// changes no filter, unlike on Windows 98 SE (#4641).
+fn crt_for_forwarder(
+    bus: &mut Bus,
+    memory: &Memory,
+    process: &mut Process,
+    forwarder: u32,
+    dep: u32,
+    crt_there: bool,
+) {
+    let crt = stubs::find_dll("MSVCRT.DLL").map(|i| stubs::DLLS[i].base);
+    if Some(dep) != crt {
+        return;
+    }
+    let crtdll = process.modules.iter().any(|m| {
+        m.base == forwarder
+            && m.name.eq_ignore_ascii_case("CRTDLL.DLL")
+            && forwarders::is_shown(bus, &m.path)
+    });
+    if crtdll && !crt_there {
+        super::msvcrt::leave_filter(bus, memory, process);
+    } else if !crtdll {
+        super::msvcrt::take_filter(bus, memory, process);
+    }
 }
 
 /// `len` bytes at `lin` in `memory`, read through its page tables
@@ -1718,8 +2140,24 @@ pub(super) fn release(process: &mut Process, base: u32, freed: &mut Vec<u32>) {
         return;
     }
     let deps = module.deps.clone();
+    let ip_helper = module.flags & BUILTIN != 0 && module.name == super::iphlpapi::DLL.name;
     freed.push(base);
     for dep in deps {
+        // On the last FreeLibrary of IPHLPAPI, the network modules
+        // stay and the CRT still owns the filter. Keep one process
+        // lifetime hold, even over reloads. This also keeps their
+        // imports loaded. Only built-ins get the hold directly.
+        // See tests/win32/data/getadaptersinfo/load.txt.
+        if ip_helper
+            && let Some(m) = process.modules.iter_mut().find(|m| m.base == dep)
+            && m.flags & BUILTIN != 0
+            && matches!(
+                m.name.as_str(),
+                "WS2_32.DLL" | "WININET.DLL" | "WSOCK32.DLL" | "MSVCRT.DLL"
+            )
+        {
+            m.flags |= STATIC;
+        }
         release(process, dep, freed);
     }
 }
@@ -1791,6 +2229,40 @@ mod tests {
     use crate::cpu::Cpu;
 
     #[test]
+    fn stub_tables_reattach_d3drm_to_an_old_mapping_and_reuse_its_rx_page() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::memory::{PAGE_EXECUTE_READ, PAGE_READWRITE, protection};
+        use super::super::version::WindowsVersion;
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.win32.pool = Pool::take(bus, 0x40_0000);
+        bus.win32.os = WindowsVersion::Win98Se;
+        let mut memory = Memory::new(bus).unwrap();
+        let mut process = super::Process::default();
+        let index = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[index].base;
+        memory.reserve_image(Some(base), 0x4000, SHARED, SYSTEM).unwrap();
+        memory.commit(bus, base, 0x4000, USER).unwrap();
+        assert!(memory.set_protection(bus, base + 0x2000, PAGE_READWRITE));
+        for offset in (0..0x4000).step_by(0x1000) {
+            process.stub_pages.push(memory.translate(bus, base + offset).unwrap() >> 12);
+        }
+        for _ in 0..2 {
+            let at = super::attach_builtin(bus, &mut memory, &mut process, index);
+            assert_eq!(at, Some(base));
+            assert_eq!(process.stub_pages.len(), 5);
+            let protect = |offset| protection(memory.entry(bus, base + offset).unwrap());
+            assert_eq!(protect(0x2000), Some(PAGE_READWRITE));
+            assert_eq!(protect(0x4000), Some(PAGE_EXECUTE_READ));
+            assert_eq!(super::peek_32(bus, &memory, base + 0x2020), Some(0));
+            let addr = stubs::vtable_address(index, 14);
+            assert_eq!(super::peek_32(bus, &memory, addr), Some(base + 0x4000));
+            process.modules.clear();
+        }
+    }
+
+    #[test]
     fn a_directory_ends_at_the_last_separator_of_either_kind() {
         assert_eq!(directory_of(r"C:\WINDOWS\SYSTEM\X.DLL"), r"C:\WINDOWS\SYSTEM");
         assert_eq!(directory_of("D:/METAL.EXE"), "D:");
@@ -1799,8 +2271,8 @@ mod tests {
     }
 
     /// The built-in GLU32 draws through the built-in OPENGL32, so an
-    /// OPENGL32 from the `win32_dlls` folder takes the folder's GLU32
-    /// with it, when the folder has one.
+    /// OPENGL32 from the `windows_dll_folder` folder takes the folder's
+    /// GLU32 with it, when the folder has one.
     #[test]
     fn glu32_follows_a_replaced_opengl32() {
         let dir = std::env::temp_dir().join(format!("rust-dos-glu-{}", std::process::id()));

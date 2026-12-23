@@ -1,4 +1,4 @@
-# The locales of the built-in Windows (`win32_locale`), from which
+# The locales of the built-in Windows (`windows_locale`), from which
 # tools/gen_locales.py writes src/win32/nls/locales.rs.
 #
 # Each block is one locale: "[name]" (the setting's value), then one

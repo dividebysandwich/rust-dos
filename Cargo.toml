@@ -1,6 +1,6 @@
 [package]
 name = "rust-dos"
-description = "An x86 DOS emulator written in Rust"
+description = "An x86 DOS and Windows 3.x/9x emulator written in Rust"
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
@@ -71,7 +71,7 @@ default-members = ["."]
 authors = ["dividebysandwich"]
 repository = "https://github.com/dividebysandwich/rust-dos"
 license = "GPL-2.0-or-later"
-version = "1.10.1"
+version = "1.11.0"
 edition = "2024"
 
 [dependencies]
@@ -115,6 +115,9 @@ oxideav-core = "=0.1.42"
 cfb = "0.16"
 # The CLSIDs of compound files' storages, as cfb takes them.
 uuid = "1"
+# An XML tokenizer, which MSXML.DLL's DOM builds its documents from
+# (src/win32/msxml/dom.rs). It has no dependencies of its own.
+xmlparser = "0.13"
 # The sound cards, each a crate of its own (crates/).
 rust-dos-opl = { path = "crates/opl" }
 rust-dos-tandy = { path = "crates/tandy" }
@@ -141,6 +144,9 @@ ab_glyph_rasterizer = "0.1"
 skrifa = { version = "0.46", default-features = false, features = ["std"] }
 # zlib for the ZMBV video codec of the AVI recordings.
 flate2 = "1"
+# MSZIP blocks of cabinets, each of which can refer back to the one
+# before (src/win32/cabinet.rs).
+miniz_oxide = "0.9"
 # Checksums of BPS patches (src/archive/patch.rs).
 crc32fast = "1"
 base64 = "0.23.1"
@@ -152,6 +158,9 @@ sha2 = "0.11"
 # The hashes RetroAchievements knows games by, and signs unlocks with
 # (src/achievements).
 md-5 = "0.11"
+# Authenticode digests of signed programs and cabinets that the built-in
+# WINTRUST.DLL checks (src/win32/wintrust.rs).
+sha1 = "0.10"
 # Compressed audio tracks of CD images (Ogg Vorbis, FLAC, MP3).
 symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "wav", "pcm"], optional = true }
 # CD images in MAME's compressed CHD files (src/cdrom/chd.rs).
@@ -226,8 +235,10 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Environment"] }
-# The rust-dos program's allocator on Windows, with the `mimalloc`
-# feature (below).
+
+# The rust-dos program's allocator on Windows and on musl, with the
+# `mimalloc` feature (below).
+[target.'cfg(any(windows, target_env = "musl"))'.dependencies]
 mimalloc = { version = "0.1", optional = true }
 
 [features]
@@ -235,13 +246,15 @@ default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "m
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
 sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
-# mimalloc as the rust-dos program's allocator on Windows (src/main.rs);
-# other systems keep their own. Rust's allocator takes every block from
-# the process heap, whose calls took 7.7 % of the host's time in Soldier
-# of Fortune II's fights, where the emulator allocates a few dozen small
-# blocks for each draw (#2363). A build without it (`--no-default-features`
-# with the features it wants, leaving this one out) uses the process
-# heap, for a system where mimalloc misbehaves.
+# mimalloc as the rust-dos program's allocator on Windows and on Linux
+# with musl (src/main.rs); other systems keep their own. On Windows,
+# Rust's allocator takes every block from the process heap, whose calls
+# took 7.7 % of the host's time in Soldier of Fortune II's fights, where
+# the emulator allocates a few dozen small blocks for each draw (#2363).
+# musl's malloc takes one lock for every block (#4324). A build without
+# the feature (`--no-default-features` with the features it wants,
+# leaving this one out) uses the system's allocator, for a system where
+# mimalloc misbehaves.
 mimalloc = ["dep:mimalloc"]
 # The glyphs of the East Asian code pages' characters (GNU Unifont, about
 # 500 KB packed in the program, src/win32/gdi32/cjk.rs), which the
@@ -399,3 +412,16 @@ path = "tests/program/main.rs"
 [profile.test]
 opt-level = 1
 debug = "line-tables-only"
+
+# `cargo build --profile quick`: release's optimization, compiled
+# incrementally, for rebuilding while you work on a fix. Cargo leaves
+# `incremental` off in release, so there every edit compiles the whole
+# rust-dos crate again. `lto = "off"` leaves out the pass that inlines
+# across the crate's 256 units: with it, a fix of one file made the
+# compiler write all 256 again. Without it the program is slower, about
+# half of release's speed in a 3D game drawn in software. "Choosing a
+# build profile" in docs/llm-debugging.md says when to use which.
+[profile.quick]
+inherits = "release"
+incremental = true
+lto = "off"

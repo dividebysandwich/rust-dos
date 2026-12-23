@@ -123,17 +123,32 @@ fn the_modem_answers_at() {
 }
 
 #[test]
-fn ports_in_a_save_state() {
+fn a_byte_in_flight_arrives_on_the_restored_loopback_port() {
     use rust_dos::savestate::{Reader, State, Writer};
     let mut bus = bus_with(SerialSettings::default());
-    setup(&mut bus, COM2, 3, 0x1B);
+    setup(&mut bus, COM2, 0x0103, 0x1B);
     bus.io_write(COM2 + 7, 0x5A);
+    bus.io_write(COM2 + 4, 0x18);
+    bus.io_write(COM2, 0xA5);
+    assert_eq!(bus.io_read(COM2 + 5) & 1, 0);
     let mut w = Writer::new();
     bus.serial.save(&mut w);
     let mut other = bus_with(SerialSettings { ports: [PortType::Off; 4], ..Default::default() });
     other.serial.load(&mut Reader::new(&w.buf)).unwrap();
     assert_eq!(other.io_read(COM2 + 7), 0x5A);
     assert_eq!(other.io_read(COM2 + 3), 0x1B);
+    assert_eq!(other.io_read(COM2 + 5) & 1, 0);
+    // Start, eight data bits, parity and stop take 11 bit periods.
+    // With divisor 259 that is 11 * 259 / 115200 s, about 24.7 ms.
+    pass(&mut other, 24);
+    assert_eq!(other.io_read(COM2 + 5) & 1, 0);
+    pass(&mut other, 1);
+    assert_eq!(other.io_read(COM2 + 5) & 1, 1);
+    assert_eq!(other.io_read(COM2), 0xA5);
+    assert_eq!(other.io_read(COM2 + 5) & 1, 0);
+    other.io_write(COM2 + 3, 0x80);
+    assert_eq!(other.io_read(COM2), 3);
+    assert_eq!(other.io_read(COM2 + 1), 1);
     assert_eq!(other.serial.ports[0].as_ref().map(|p| p.backend.kind()), Some(PortType::Mouse));
 }
 

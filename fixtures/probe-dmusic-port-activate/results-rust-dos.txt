@@ -1,0 +1,30 @@
+version C0000A04
+CoInitialize 00000000
+DirectSoundCreate 00000000
+SetCooperativeLevel(PRIORITY) 00000000
+CoCreateInstance(DirectMusic) 00000000
+SetDirectSound(the program's, NULL) 00000000
+-- CreatePort with 1000 channel groups asked for
+CreatePort 00000000, channel groups now 1000
+-- a port as a game makes it
+CreatePort 00000000
+CreateMusicBuffer 00000000
+new port: PackStructured 00000000, PlayBuffer 8878113D
+new port: port SetDirectSound(NULL, NULL) 00000000
+new port: port Activate(FALSE) 00000001
+new port: port Activate(TRUE) 00000000
+active: port Activate(TRUE) 00000001
+active: PackStructured 00000000, PlayBuffer 00000000
+active: port SetDirectSound(NULL, NULL) 8878113A
+active: port Activate(FALSE) 00000000
+inactive: port Activate(FALSE) 00000001
+inactive: PackStructured 00000000, PlayBuffer 8878113D
+-- IDirectMusic's Activate
+IDirectMusic Activate(TRUE) 00000000
+after IDirectMusic Activate(TRUE): port Activate(TRUE) 00000001
+IDirectMusic Activate(FALSE) 00000000
+after IDirectMusic Activate(FALSE): port Activate(FALSE) 00000001
+IDirectMusic Activate(FALSE) 00000000
+after another IDirectMusic Activate(FALSE): port Activate(TRUE) 00000000
+then: port Activate(FALSE) 00000000
+done

@@ -29,6 +29,9 @@ const DEF_WINDOW_PROC: u16 = 107;
 const SET_WINDOWS_HOOK_EX: u16 = 291;
 const POST_QUIT_MESSAGE: u16 = 6;
 const GET_DLG_ITEM_INT: u16 = 95;
+const GET_SYSTEM_DEBUG_STATE: u16 = 231;
+const GET_SYS_COLOR: u16 = 180;
+const SET_SYS_COLORS: u16 = 181;
 const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
@@ -51,6 +54,70 @@ const BS_GROUPBOX: u32 = 0x0007;
 
 /// SBM_GETRANGE as Windows 3.1 numbers it.
 const SBM_GETRANGE16: u16 = 0x0403;
+
+#[test]
+fn get_system_debug_state_ordinal_returns_zero_when_idle() {
+    // Stock Windows 98 SE returns zero in DX:AX before creating a window.
+    let mut code = Code::new();
+    code.call("USER", GET_SYSTEM_DEBUG_STATE)
+        .emit(&[
+            0x09, 0xC2, // or dx,ax
+            0xB0, 0x01, // mov al,1
+            0x74, 0x02, // jz end
+            0xB0, 0x02, // mov al,2
+        ])
+        .exit_al();
+    let (exit, log) = run_with("user_debug_state", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// SetSysColors takes 16-bit indices, and ignores one past the last color.
+/// A palette's color becomes the default palette's (Windows for Workgroups
+/// 3.11 keeps the COLORREF). Iron Helix gives the 20 system colors values
+/// of its own this way, so that its dialogs can be read in its palette. The
+/// colors are Windows 98 SE's (fixtures/probe-win16-sys-colors).
+#[test]
+fn set_sys_colors_changes_the_colors_it_names() {
+    let mut code = Code::new();
+    code.push(5);
+    let indices_at = code.here() + 2;
+    code.push_far(0);
+    let colors_at = code.here() + 2;
+    code.push_far(0).call("USER", SET_SYS_COLORS);
+    // It returns 1, and GetSysColor gives each color: BL counts the ones
+    // that aren't as expected.
+    code.emit(&[0x48, 0x8B, 0xD8]); // dec ax; mov bx,ax
+    for (index, color) in [(15, 0x80_u32), (5, 0x12_3456), (2, 0x8080), (18, 0)] {
+        code.emit(&[0x53]) // push bx
+            .push(index)
+            .call("USER", GET_SYS_COLOR)
+            .emit(&[0x5B]); // pop bx
+        let [a, b, c, d] = color.to_le_bytes();
+        code.emit(&[
+            0x3D, a, b, // cmp ax,low
+            0x75, 0x06, // jne count
+            0x81, 0xFA, c, d, // cmp dx,high
+            0x74, 0x02, // je next
+            0xFE, 0xC3, // count: inc bl
+        ]);
+    }
+    code.emit(&[0x8A, 0xC3]).exit_al(); // mov al,bl
+    let indices = code.here();
+    for index in [15u16, 60, 5, 2, 18] {
+        code.emit(&index.to_le_bytes());
+    }
+    code.patch(indices_at, indices);
+    let colors = code.here();
+    // The last two are PALETTEINDEX(3) and PALETTERGB(1, 2, 3).
+    for color in [0x80_u32, 0x01_0203, 0x12_3456, 0x0100_0003, 0x0203_0201] {
+        code.emit(&color.to_le_bytes());
+    }
+    code.patch(colors_at, colors);
+    let (exit, log) = run("user_set_sys_colors", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
 
 /// A program's code, and the strings that go after it.
 #[derive(Default)]
@@ -703,6 +770,144 @@ fn a_subclassed_combo_box_gives_back_the_selected_items_text() {
     p.code.emit(&[0xB0, 0x01]).exit_al();
     pass_on_procedure(&mut p, proc_at);
     let (exit, log) = run("combobox_subclass_strings", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// SendMessage(SI, msg, wParam, lParam).
+fn send(p: &mut Program, msg: u16, wp: u16, lp: u32) {
+    p.code
+        .emit(&[0x56])
+        .push(msg)
+        .push(wp)
+        .push((lp >> 16) as u16)
+        .push(lp as u16)
+        .call("USER", SEND_MESSAGE);
+}
+
+/// Windows 3.1's numbers of the list box's and combo box's messages.
+const LB_ADDSTRING16: u16 = 0x0401;
+const LB_SETSEL16: u16 = 0x0406;
+const LB_SETCURSEL16: u16 = 0x0407;
+const LB_GETCURSEL16: u16 = 0x0409;
+const LB_GETSELCOUNT16: u16 = 0x0411;
+const LB_SETTOPINDEX16: u16 = 0x0418;
+const LB_GETTOPINDEX16: u16 = 0x040F;
+const LB_GETITEMDATA16: u16 = 0x041A;
+const LB_SETITEMDATA16: u16 = 0x041B;
+const LB_SETCARETINDEX16: u16 = 0x041F;
+const LB_GETCARETINDEX16: u16 = 0x0420;
+const CB_ADDSTRING16: u16 = 0x0403;
+const CB_GETCURSEL16: u16 = 0x0407;
+const CB_SETCURSEL16: u16 = 0x040E;
+const LBS_EXTENDEDSEL: u32 = 0x0800;
+
+/// A list box (`style`) with the items "a", "b" and "c", its window in SI.
+fn list_of_three(p: &mut Program, class: &'static [u8], style: u32, add: u16) {
+    p.create_window(class, POPUP | style, [0, 0, 100, 40], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(p, add, 0, b"a\0");
+    send_string(p, add, 0, b"b\0");
+    send_string(p, add, 0, b"c\0");
+}
+
+#[test]
+fn lb_setcursel_ffff_from_win16_clears_the_selection() {
+    // NFL Football for Windows (#4017) clears the other list of its Open
+    // dialog with LB_SETCURSEL FFFFh. On Windows 98 SE a Win16 program's
+    // FFFFh is -1: the list box returns LB_ERR and has no selection
+    // (fixtures/probe-win16-listbox-index). Exit code 1, or which check
+    // failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 1, 0);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, LB_SETCURSEL16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 3);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setcursel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn cb_setcursel_ffff_from_win16_clears_the_selection() {
+    // As LB_SETCURSEL: CB_SETCURSEL FFFFh empties a drop-down list's
+    // selection on Windows 98 SE (fixtures/probe-win16-listbox-index).
+    // Exit code 1, or which check failed.
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETCURSEL16, 1, 0);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_SETCURSEL16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 3);
+    send(&mut p, CB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_setcursel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_with_ffff_in_lparam_selects_every_item() {
+    // Windows 3.1's LB_SETSEL takes the index in lParam's low word, and
+    // FFFFh there is every item, on Windows 98 SE
+    // (fixtures/probe-win16-listbox-index). Exit code 1, or which check
+    // failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    expect_ax(&mut p.code, 0, 2);
+    send(&mut p, LB_GETSELCOUNT16, 0, 0);
+    expect_ax(&mut p.code, 3, 3);
+    send(&mut p, LB_SETSEL16, 0, 0xFFFF);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, LB_GETSELCOUNT16, 0, 0);
+    expect_ax(&mut p.code, 0, 5);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_list_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE, for a Win16 program's FFFFh and a Win32 one's -1
+    // alike (fixtures/probe-win16-listbox-index): LB_SETITEMDATA gives
+    // every item the data and returns 1, LB_SETTOPINDEX returns LB_ERR
+    // and keeps the top item, and LB_SETCARETINDEX returns 0, takes the
+    // caret off every item and scrolls back to the first. Exit code 1, or
+    // which check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, LB_GETITEMDATA16, 2, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, LB_SETTOPINDEX16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 5);
+    send(&mut p, LB_SETCARETINDEX16, 2, 0);
+    expect_ax(&mut p.code, 0, 6);
+    send(&mut p, LB_SETCARETINDEX16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0, 7);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 8);
+    // The caret at the last item scrolled the list; -1 scrolls it back.
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_index_ffff", p.build());
     assert_eq!(exit, 1, "{log}");
 }
 
@@ -2069,5 +2274,300 @@ fn the_desktops_instance_is_users_dgroup() {
     code.patch(name_at, name);
     code.emit(b"USER.EXE\0");
     let (exit, log) = run("desktop_instance", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// A Windows 3.1 dialog with 8-point Helv uses seven pixels for
+/// four horizontal dialog units. With six, Invention Studio's
+/// heading wraps outside its control. Windows 98 SE uses six for the
+/// same template in a program made for Windows 4.0
+/// (fixtures/probe-dialog-units).
+#[test]
+fn win31_dialog_uses_bold_font_to_size_its_controls() {
+    const CREATE_DIALOG_INDIRECT: u16 = 219;
+    const GET_DLG_ITEM: u16 = 91;
+    const GET_CLIENT_RECT: u16 = 33;
+    let mut p = Program::default();
+    p.code.emit(&[0x57]); // push di: instance
+    p.push_string(&[
+        0x40, 0, 0xC0, 0x80, // WS_POPUP | WS_CAPTION | DS_SETFONT
+        1, 10, 0, 10, 0, 227, 0, 174, 0, // one control, dialog bounds
+        0, 0, 0, 8, 0, b'H', b'e', b'l', b'v', 0, // 8-point Helv
+        65, 0, 5, 0, 158, 0, 25, 0, 9, 0, // control bounds and ID
+        0, 0, 0, 0x50, 0x82, 0, 0, // visible child, STATIC
+    ]);
+    p.code
+        .push(0) // no owner
+        .push(0)
+        .push(0) // no dialog procedure
+        .call("USER", CREATE_DIALOG_INDIRECT)
+        .emit(&[0x50]) // push ax: dialog
+        .push(9)
+        .call("USER", GET_DLG_ITEM)
+        .emit(&[0x50, 0x1E]) // push ax: control, push ds
+        .push(0x80)
+        .call("USER", GET_CLIENT_RECT)
+        .emit(&[0xA1, 0x84, 0x00]) // mov ax,[84h]: right
+        .exit_al();
+    let mut exe = p.build();
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    for (version, width) in [(0x030Au16, 277u16), (0x0400, 237)] {
+        exe[ne + 0x3E..ne + 0x40].copy_from_slice(&version.to_le_bytes());
+        let (exit, log) = run(&format!("dialog_units_{version:x}"), exe.clone());
+        assert_eq!(exit, width as u8, "version {version:x}: {log}");
+    }
+}
+
+/// IsDialogMessage sends WM_GETDLGCODE with lParam pointing to MSG. When
+/// the target is a 16-bit subclassed control, lParam must be thunked to a
+/// 16:16 pointer to a MSG16 (and back to a 32-bit MSG in CallWindowProc),
+/// otherwise dereferencing lParam as LPMSG faults with #GP.
+#[test]
+fn win16_wm_getdlgcode_thunks_msg_pointer() {
+    const IS_DIALOG_MESSAGE: u16 = 90;
+    const GWL_WNDPROC: u16 = 0xFFFC;
+    const WM_GETDLGCODE: u16 = 0x0087;
+    const WM_KEYDOWN: u16 = 0x0100;
+    const VK_DOWN: u16 = 0x0028;
+
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP, [0, 0, 200, 100], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax (dialog)
+    p.create_window(b"EDIT\0", CHILD | WS_TABSTOP, [10, 10, 100, 20], true, 1);
+    p.code.emit(&[0x8B, 0xF8]); // mov di,ax (edit)
+    p.code.emit(&[0x57]).push(GWL_WNDPROC).emit(&[0x0E]); // push di; push -4; push cs
+    let proc_at = p.code.here() + 1;
+    p.code
+        .push(0)
+        .call("USER", SET_WINDOW_LONG)
+        .emit(&[
+            0xA3,
+            0x40,
+            0x00, // mov [40h],ax
+            0x89,
+            0x16,
+            0x42,
+            0x00, // mov [42h],dx
+            0x33,
+            0xC0, // xor ax,ax
+            0xA3,
+            0x44,
+            0x00, // mov [44h],ax (observed message)
+            0xA3,
+            0x46,
+            0x00, // mov [46h],ax (observed wParam)
+            0x89,
+            0x3E,
+            0x50,
+            0x00, // mov [50h],di (MSG16.hwnd)
+            0xC7,
+            0x06,
+            0x52,
+            0x00, // mov word [52h],WM_KEYDOWN
+            WM_KEYDOWN as u8,
+            (WM_KEYDOWN >> 8) as u8,
+            0xC7,
+            0x06,
+            0x54,
+            0x00, // mov word [54h],VK_DOWN
+            VK_DOWN as u8,
+            (VK_DOWN >> 8) as u8,
+            0xA3,
+            0x56,
+            0x00, // mov [56h],ax (lParam low)
+            0xA3,
+            0x58,
+            0x00, // mov [58h],ax (lParam high)
+            0xA3,
+            0x5A,
+            0x00, // mov [5Ah],ax (time low)
+            0xA3,
+            0x5C,
+            0x00, // mov [5Ch],ax (time high)
+            0xA3,
+            0x5E,
+            0x00, // mov [5Eh],ax (pt.x)
+            0xA3,
+            0x60,
+            0x00, // mov [60h],ax (pt.y)
+            0x56, // push si (dialog)
+            0x1E, // push ds
+        ])
+        .push(0x0050)
+        .call("USER", IS_DIALOG_MESSAGE)
+        .emit(&[
+            0x81,
+            0x3E,
+            0x44,
+            0x00, // cmp word [44h],WM_KEYDOWN
+            WM_KEYDOWN as u8,
+            (WM_KEYDOWN >> 8) as u8,
+            0x75,
+            0x0C, // jne fail2 (+12)
+            0x81,
+            0x3E,
+            0x46,
+            0x00, // cmp word [46h],VK_DOWN
+            VK_DOWN as u8,
+            (VK_DOWN >> 8) as u8,
+            0x75,
+            0x08, // jne fail3 (+8)
+            0xB0,
+            0x01, // mov al,1
+            0xEB,
+            0x06, // jmp exit (+6)
+            // fail2:
+            0xB0,
+            0x02, // mov al,2
+            0xEB,
+            0x02, // jmp exit (+2)
+            // fail3:
+            0xB0,
+            0x03, // mov al,3
+        ])
+        .exit_al();
+
+    let proc = p.code.here();
+    p.code
+        .emit(&[
+            0x55, // push bp
+            0x8B, 0xEC, // mov bp,sp
+            0xFF, 0x36, 0x42, 0x00, // push [42h] (old proc seg)
+            0xFF, 0x36, 0x40, 0x00, // push [40h] (old proc off)
+            0xFF, 0x76, 0x0E, // push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam high)
+            0xFF, 0x76, 0x06, // push [bp+6] (lParam low)
+        ])
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[
+            0x52, // push dx
+            0x50, // push ax
+            0x81,
+            0x7E,
+            0x0C, // cmp word [bp+0Ch],WM_GETDLGCODE
+            WM_GETDLGCODE as u8,
+            (WM_GETDLGCODE >> 8) as u8,
+            0x75,
+            0x19, // jne done (+25)
+            0x8B,
+            0x46,
+            0x08, // mov ax,[bp+8]
+            0x0B,
+            0x46,
+            0x06, // or ax,[bp+6]
+            0x74,
+            0x11, // jz done (+17)
+            0xC4,
+            0x5E,
+            0x06, // les bx,[bp+6]
+            0x26,
+            0x8B,
+            0x47,
+            0x02, // mov ax,es:[bx+2] (MSG16.message)
+            0xA3,
+            0x44,
+            0x00, // mov [44h],ax
+            0x26,
+            0x8B,
+            0x47,
+            0x04, // mov ax,es:[bx+4] (MSG16.wParam)
+            0xA3,
+            0x46,
+            0x00, // mov [46h],ax
+            // done:
+            0x58, // pop ax
+            0x5A, // pop dx
+            0x5D, // pop bp
+            0xCA,
+            0x0A,
+            0x00, // retf 0Ah
+        ]);
+    p.code.patch(proc_at, proc);
+    let (exit, log) = run("wm_getdlgcode_msg16", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): CB_SETITEMDATA
+    // FFFFh gives every item the data and returns 1, CB_GETITEMHEIGHT
+    // FFFFh gives the selection field's height, and CB_SETITEMHEIGHT
+    // FFFFh sets it and returns 0. Exit code 1, or which check failed.
+    const CB_GETITEMDATA16: u16 = 0x0410;
+    const CB_SETITEMDATA16: u16 = 0x0411;
+    const CB_SETITEMHEIGHT16: u16 = 0x0413;
+    const CB_GETITEMHEIGHT16: u16 = 0x0414;
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_GETITEMDATA16, 1, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 30);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 30, 5);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 256);
+    expect_ax(&mut p.code, 0xFFFF, 6);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFE, 0);
+    expect_ax(&mut p.code, 16, 7);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_index_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL with
+    // TRUE moves the caret and the anchor to the item, and with FALSE, or
+    // for every item, leaves the caret. Exit code 1, or which check failed.
+    const LB_GETANCHORINDEX16: u16 = 0x041E;
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 2);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 2);
+    send(&mut p, LB_GETANCHORINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 5);
+    send(&mut p, LB_SETSEL16, 0, 1);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 3);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_caret", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_single_selection_list_refuses_lb_setsel_and_a_top_index_past_the_end() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL
+    // returns LB_ERR in a single-selection list and keeps the selection,
+    // and so does LB_SETTOPINDEX with the count. Exit code 1, or which
+    // check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 0, 0);
+    send(&mut p, LB_SETSEL16, 1, 1);
+    expect_ax(&mut p.code, 0xFFFF, 2);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0, 3);
+    send(&mut p, LB_SETTOPINDEX16, 3, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_single_setsel", p.build());
     assert_eq!(exit, 1, "{log}");
 }

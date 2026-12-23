@@ -31,10 +31,11 @@
 //! arguments in other calls isn't here (issue 443).
 //!
 //! Wine's MSACM32.DLL and its codecs convert too, as guest code:
-//! `win32_dlls_replace=msacm32` puts them in place of this one.
+//! `windows_replaced_dlls=msacm32` puts them in place of this one.
 
 pub mod adpcm;
 pub mod builtin;
+pub mod codec_files;
 pub mod drivers;
 pub mod formats;
 pub mod pcm;

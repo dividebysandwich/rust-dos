@@ -1679,6 +1679,10 @@ mod tests {
         b
     }
 
+    fn survivors(b: &Backlog) -> Vec<u64> {
+        b.jobs.iter().map(|job| job.2).collect()
+    }
+
     #[test]
     fn a_fill_hides_what_was_drawn_before() {
         let mut b = backlog(&[
@@ -1688,11 +1692,11 @@ mod tests {
             write(0, tile(1, 0)),
         ]);
         b.prune();
-        assert_eq!(b.len(), 3, "the triangle in buffer 0 goes, the one in buffer 1 stays");
+        assert_eq!(survivors(&b), [1, 2, 3]);
         assert_eq!(b.pruned, 1);
         assert_eq!(b.jobs[0].1, write(1, tile(0, 0)));
         b.prune();
-        assert_eq!(b.len(), 3, "pruning again must retain the surviving jobs");
+        assert_eq!(survivors(&b), [1, 2, 3], "after pruning again");
         assert_eq!(b.pruned, 1);
     }
 
@@ -1702,9 +1706,14 @@ mod tests {
         // before it stays although a fill kills aux later.
         let mut reader = write(1, tile(0, 0));
         reader.reads[AUX] = tile(0, 0);
-        let mut b = backlog(&[write(AUX, tile(0, 0)), reader, fill(AUX)]);
+        let mut b = backlog(&[write(AUX, tile(0, 0)), reader.clone(), fill(AUX)]);
         b.prune();
-        assert_eq!(b.len(), 3);
+        assert_eq!(survivors(&b), [0, 1, 2]);
+
+        // A depth write outside the reader's tile should disappear.
+        let mut b = backlog(&[write(AUX, tile(1, 0)), reader, fill(AUX)]);
+        b.prune();
+        assert_eq!(survivors(&b), [1, 2]);
     }
 
     #[test]
@@ -1718,7 +1727,7 @@ mod tests {
         viewport.kills[0] = tile(0, 0);
         let mut b = backlog(&[write(0, tile(0, 0)), write(0, tile(1, 0)), blend, viewport]);
         b.prune();
-        assert_eq!(b.len(), 3);
+        assert_eq!(survivors(&b), [1, 2, 3]);
         assert_eq!(b.jobs[0].1, write(0, tile(1, 0)));
     }
 
@@ -1743,7 +1752,7 @@ mod tests {
         ];
         let mut b = backlog(&accesses);
         b.prune();
-        assert_eq!(b.len(), 3);
+        assert_eq!(survivors(&b), [2, 3, 4]);
         assert_eq!(b.jobs[0].1, write(0, tile(6, 5)));
         assert_eq!(b.jobs[1].1, write(1, tile(0, 0)));
     }
@@ -1808,7 +1817,7 @@ mod tests {
         viewport.kills[0] = tile(0, 0);
         let mut b = backlog(&[write(0, tile(0, 0)), write(0, tile(1, 0)), viewport]);
         b.prune();
-        assert_eq!(b.len(), 2);
+        assert_eq!(survivors(&b), [1, 2]);
         assert_eq!(b.jobs[0].1, write(0, tile(1, 0)));
     }
 
@@ -1816,10 +1825,14 @@ mod tests {
     fn pinned_jobs_keep_everything_before_them() {
         let mut b = backlog(&[write(0, tile(0, 0)), Access::PINNED, fill(0)]);
         b.prune();
-        assert_eq!(b.len(), 3, "the pinned job may read the first one's pixels");
+        assert_eq!(
+            survivors(&b),
+            [0, 1, 2],
+            "the pinned job may read the first one's pixels"
+        );
         let mut b = backlog(&[write(0, tile(0, 0)), fill(0), Access::PINNED]);
         b.prune();
-        assert_eq!(b.len(), 2, "but not through a fill before it");
+        assert_eq!(survivors(&b), [1, 2], "a fill comes before the pinned job");
     }
 
     #[test]
@@ -1957,7 +1970,11 @@ mod tests {
         wide.kept = true;
         let mut b = backlog(&[write(0, tile(0, 0)), wide.clone(), fill(0)]);
         b.prune();
-        assert_eq!(b.len(), 2, "the first job goes, the kept one stays");
+        assert_eq!(
+            survivors(&b),
+            [1, 2],
+            "the first job goes, the kept one stays"
+        );
         assert_eq!(b.jobs[0].1, wide);
     }
 

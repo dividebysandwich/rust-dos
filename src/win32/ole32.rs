@@ -20,6 +20,7 @@ use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 
+mod advise;
 mod calls;
 mod compobj;
 mod dragdrop;
@@ -34,6 +35,7 @@ pub mod stream;
 
 pub use calls::step;
 pub(super) use moniker::{get_active, register_active, revoke_active};
+pub(super) use calls::call_list;
 pub(super) use propvariant::call_all;
 pub(super) use rpc::ndr;
 pub(super) use stream::method;
@@ -319,6 +321,22 @@ static APIS: &[Api] = &[
         3,
         compobj::co_lock_object_external,
     ),
+    stdcall(
+        "OleRegGetMiscStatus",
+        205,
+        3,
+        compobj::ole_reg_get_misc_status,
+    ),
+    stdcall("CreateOleAdviseHolder", 94, 1, advise::create_ole_advise_holder),
+    stdcall("IOleAdviseHolder_QueryInterface", 0, 3, advise::query_interface),
+    stdcall("IOleAdviseHolder_AddRef", 0, 1, advise::add_ref),
+    stdcall("IOleAdviseHolder_Release", 0, 1, advise::release),
+    stdcall("IOleAdviseHolder_Advise", 0, 3, advise::advise),
+    stdcall("IOleAdviseHolder_Unadvise", 0, 2, advise::unadvise),
+    stdcall("IOleAdviseHolder_EnumAdvise", 0, 2, advise::enum_advise),
+    stdcall("IOleAdviseHolder_SendOnRename", 0, 2, advise::send_on_rename),
+    stdcall("IOleAdviseHolder_SendOnSave", 0, 1, advise::send_on_save),
+    stdcall("IOleAdviseHolder_SendOnClose", 0, 1, advise::send_on_close),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
@@ -491,6 +509,20 @@ static VTABLES: &[Vtable] = &[
             "IRunningObjectTable_EnumRunning",
         ],
     },
+    Vtable {
+        name: "IOleAdviseHolder",
+        methods: &[
+            "IOleAdviseHolder_QueryInterface",
+            "IOleAdviseHolder_AddRef",
+            "IOleAdviseHolder_Release",
+            "IOleAdviseHolder_Advise",
+            "IOleAdviseHolder_Unadvise",
+            "IOleAdviseHolder_EnumAdvise",
+            "IOleAdviseHolder_SendOnRename",
+            "IOleAdviseHolder_SendOnSave",
+            "IOleAdviseHolder_SendOnClose",
+        ],
+    },
 ];
 const CLASS_FACTORY: usize = 0;
 const MALLOC: usize = 1;
@@ -658,6 +690,16 @@ fn co_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A DLL's DllGetClassObject(clsid, iid, out), for its classes alone: the
 /// DLL `dll`, as `stubs::DLLS` names it. Needs no CoInitialize.
 pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
+    dll_get_class_object_of(cpu, args, |class| class.dll == dll)
+}
+
+/// DllGetClassObject(clsid, iid, out) of a DLL whose classes are those
+/// of `com::CLASSES` that `owns` gives.
+pub fn dll_get_class_object_of(
+    cpu: &mut Cpu,
+    args: &[u32],
+    owns: impl Fn(&com::Class) -> bool,
+) -> u32 {
     let [clsid, iid, out] = args[..] else {
         return E_INVALIDARG;
     };
@@ -669,7 +711,7 @@ pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
         return E_INVALIDARG;
     };
     match com::find_class(&clsid) {
-        Some((index, class)) if class.dll == dll => new_factory(cpu, index, &iid, out),
+        Some((index, class)) if owns(class) => new_factory(cpu, index, &iid, out),
         _ => CLASS_E_CLASSNOTAVAILABLE,
     }
 }
@@ -677,7 +719,7 @@ pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
 /// A class factory of the class at `index` of `com::CLASSES`, given as
 /// the interface `iid` at `out`. Its block keeps its reference count
 /// after the header.
-fn new_factory(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
+pub(crate) fn new_factory(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
     if *iid != IID_ICLASSFACTORY && *iid != IID_IUNKNOWN {
         return E_NOINTERFACE;
     }
@@ -752,6 +794,12 @@ fn factory_create_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(E_POINTER);
     }
+    // The NAT helpers' factories leave the out pointer as it was when
+    // they refuse an outer object, without calling it, as Windows 98 SE's
+    // DirectX 9.0c does (fixtures/probe-dpnh-win98, the third round).
+    if outer != 0 && is_nat_factory(index) {
+        return Some(CLASS_E_NOAGGREGATION);
+    }
     com::write_out(cpu, out, 0);
     if outer != 0 {
         return Some(CLASS_E_NOAGGREGATION);
@@ -760,6 +808,12 @@ fn factory_create_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     Some(create(cpu, index, &iid, out))
+}
+
+/// Whether the class at `index` of `com::CLASSES` is one of DirectPlay
+/// 8's NAT helpers' (dpnet/nathelp.rs).
+fn is_nat_factory(index: usize) -> bool {
+    com::class_at(index).is_some_and(|c| super::dpnet::nathelp::is_nat_class(&c.clsid))
 }
 
 /// Make an object of the class at `index` of `com::CLASSES`, given as
@@ -782,13 +836,33 @@ fn create(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
     result
 }
 
-fn factory_lock_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// IClassFactory::LockServer(this, lock): S_OK. The NAT helpers'
+/// factories give CO_E_NOTINITIALIZED in a thread that hasn't initialized
+/// COM, as Windows 98 SE's DirectX 9.0c does (fixtures/probe-dpnh-win98,
+/// the third round); a lock doesn't change their DllCanUnloadNow there.
+fn factory_lock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let nat = args
+        .first()
+        .and_then(|&this| factory(cpu, this))
+        .is_some_and(is_nat_factory);
+    if nat && !compobj::initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
     Some(S_OK)
 }
 
 /// A block of the process heap for the task allocator, or 0.
 pub(crate) fn task_alloc(cpu: &mut Cpu, size: u32) -> u32 {
     super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, size.max(1))).unwrap_or(0)
+}
+
+/// A call that frees the task allocator's block `at`, for a task to make
+/// after calls into the program that read it: HeapFree on the process
+/// heap, which KERNEL32 has in every process, where OLE32's
+/// CoTaskMemFree is there only once a program loads OLE32.
+pub(crate) fn task_free_call(cpu: &mut Cpu, at: u32) -> Vec<u32> {
+    let heap = super::with_process(cpu, |p, _| p.heap.base);
+    vec![super::kernel32::address_of(cpu, "HeapFree"), heap, 0, at]
 }
 
 pub(crate) fn task_free(cpu: &mut Cpu, at: u32) {
@@ -1145,6 +1219,33 @@ pub(super) fn uuid_from_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         RPC_S_INVALID_ARG
     })
+}
+
+/// RPCRT4's UuidEqual(uuid1, uuid2, status): TRUE if the two UUIDs are
+/// the same. A NULL pointer is the nil UUID. As on Windows 98 SE, RPC_S_OK
+/// goes to `status` before the UUIDs are read, so a status inside one of
+/// them counts, and the reads stop at the first byte that differs, or with
+/// a NULL pointer at the first four bytes that aren't 0.
+pub(super) fn uuid_equal(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let bus = &mut cpu.bus;
+    let (first, second) = (args[0], args[1]);
+    // A status that crosses into missing memory keeps its bytes.
+    if !bus.guest_probe(args[2], 4, true) {
+        return None;
+    }
+    bus.guest_write_32(args[2], RPC_S_OK);
+    let equal = if first == 0 || second == 0 {
+        let uuid = first | second;
+        uuid == 0
+            || (0..16)
+                .step_by(4)
+                .all(|i| bus.guest_read_32(uuid.wrapping_add(i)) == 0)
+    } else {
+        (0..16).all(|i| {
+            bus.guest_read_8(first.wrapping_add(i)) == bus.guest_read_8(second.wrapping_add(i))
+        })
+    };
+    (!bus.guest_faulted()).then_some(equal as u32)
 }
 
 fn co_get_current_process(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

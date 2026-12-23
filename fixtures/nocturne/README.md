@@ -17,6 +17,12 @@ Both scenes use `toadforce.conf`: the built-in Windows 98 SE, a
 ToadForce, `pentium_ii`, 256 MB, 150000 cycles. The ToadForce draws in
 software in these runs.
 
+`volume1-hq` also has a `toadforce-p3` setup, `toadforce-p3.conf`: the
+same machine with a `pentium_iii`, the processor from which the
+ToadForce takes write-combined writes to its linear frame buffer as AGP
+4x Fast Writes (`src/bus/video_bus.rs`). The game's writes to the
+locked back buffer go that way there.
+
 ## Scene: opening
 
     python fixtures/run.py fixtures/nocturne/opening.plan.json \

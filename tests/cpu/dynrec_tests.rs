@@ -3482,6 +3482,245 @@ fn the_instructions_before_a_deadline_a_block_doesnt_fit_get_no_blocks_of_their_
 }
 
 #[test]
+fn a_block_that_starts_inside_another_stops_where_the_next_block_starts() {
+    // A loop of 41 instructions, 3000 times, in batches of 997: each batch
+    // ends, and the next starts, at another place in the loop, as a timer
+    // event or a thread switch leaves a game's code (#3912). Each place
+    // gets a block, and without a stop each of those translated the rest
+    // of the loop again: about 41 * 41 / 2 instructions in all. A block
+    // that starts inside another stops where the next block starts, so
+    // the blocks share the loop out between them.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut top = a.create_label();
+            a.mov(ecx, 3000u32)?;
+            a.set_label(&mut top)?;
+            for k in 0..39u32 {
+                a.add(eax, k)?;
+            }
+            a.dec(ecx)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {}).unwrap();
+    assert!(halted(&a.cpu));
+    let stats = b.cpu.dynrec.stats();
+    if AVAILABLE {
+        assert!(stats.live_blocks > 20, "too few starts inside the loop: {:?}", stats);
+        assert!(stats.instructions < 200, "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_loop_that_the_block_before_it_runs_into_runs_in_one_block() {
+    // Ten instructions lead into a loop of 60, so the block from the
+    // first ends after 54 of the loop's (`MAX_BLOCK`, 64), and the next
+    // block has the other 6. The loop's start is inside the first block,
+    // but the loop's own block holds all 60: stopped where the next
+    // block starts, after 54, it would leave its block every time round.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut top = a.create_label();
+                a.mov(ecx, 10u32)?;
+                for k in 0..9u32 {
+                    a.add(ebx, k)?;
+                }
+                a.set_label(&mut top)?;
+                for k in 0..58u32 {
+                    a.add(eax, k)?;
+                }
+                a.dec(ecx)?;
+                a.jnz(top)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    // The blocks that getting to CODE takes.
+    let (mut a, mut b) = twins(|rig| rig.load(CODE, &asm32(CODE, |a| a.hlt())));
+    let setup = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // Blocks of 64, 6 and 60 instructions. (The run ends in its first
+        // batch: no deadline in the loop adds a block there.)
+        let ours = (
+            stats.blocks - setup.blocks,
+            stats.instructions - setup.instructions,
+        );
+        assert_eq!(ours, (3, 130), "{:?}", stats);
+    }
+}
+
+#[test]
+fn code_copied_over_old_code_isnt_cut_where_the_old_blocks_started() {
+    // A function of 20 NOPs in another page is called at its start and
+    // 10 bytes in, which get blocks. Then 30 INC EBX and a RET are copied
+    // over it and called 5 bytes in: inside the old block at the start,
+    // with the other old block's start on an instruction of the new code.
+    // Neither old block's code is there any more, and the new block runs
+    // to the RET. Cut where the old block started, it would run into
+    // that block, find it stale and translate the code again.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        let mut code = vec![0x43u8; 30]; // inc ebx
+        code.push(0xC3); // ret
+        rig.load(DATA, &code);
+        rig.load(
+            f,
+            &asm32(f, |a| {
+                for _ in 0..20 {
+                    a.nop()?;
+                }
+                a.ret()
+            }),
+        );
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                a.call(f as u64)?;
+                a.call(f as u64 + 10)?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, f)?;
+                a.mov(ecx, 31u32)?;
+                a.rep().movsb()?;
+                a.call(f as u64 + 5)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 25);
+    if AVAILABLE {
+        assert_eq!(stats.stale, 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_block_that_starts_inside_another_is_decoded_once() {
+    // A function of 30 INC EBX and a RET is called at its start, 20
+    // bytes in and then 10 bytes in. The last block starts inside the
+    // first and stops where the second starts, after 10 instructions.
+    // Seeing that it doesn't loop back to its start takes decoding the
+    // 21 instructions up to the RET, and the 10 it keeps are among
+    // them: decoding them again, to build the block stopped, would make
+    // 31.
+    let f = CODE + 0x1000;
+    let calls = |offs: &'static [u64]| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x43u8; 30]; // inc ebx
+            code.push(0xC3); // ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.xor(ebx, ebx)?;
+                    for &off in offs {
+                        a.call(f as u64 + off)?;
+                    }
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(calls(&[0, 20, 10]));
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 30 + 10 + 20);
+    // The same without the call 10 bytes in.
+    let (mut a, mut b) = twins(calls(&[0, 20]));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The block 10 bytes in, and the one after its CALL.
+        let ours = (
+            stats.instructions - base.instructions,
+            stats.decoded - base.decoded,
+        );
+        assert_eq!(ours, (10 + 1, 21 + 1), "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_stop_past_a_loops_start_doesnt_take_the_block_into_the_loop() {
+    // f: CMP EAX,1 / JE out / NOP, NOP / X: 4 NOPs / H: NOP, NOP / S:
+    // NOP, NOP, NOP / DEC ECX / JNZ H / out: RET. Called with EAX = 1,
+    // its block runs from f to the loop's start H, which ends it, and
+    // leaves at the JE: H gets no block. Called at S, the loop's second
+    // part gets a block. Called at X, inside the first block, the new
+    // block stops before H as the first did, and doesn't run on to S,
+    // the next start in the page: that would hold H's first two NOPs,
+    // which H's own block translates again.
+    let f = CODE + 0x1000;
+    let (x, h, s) = (f + 7, f + 11, f + 13);
+    let program = |last: u32| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x83, 0xF8, 0x01, 0x74, 0x0E]; // cmp eax,1; je out
+            code.extend([0x90; 11]); // nops: f+5..f+15
+            code.extend([0x49, 0x75, 0xF8]); // dec ecx; jnz H
+            code.push(0xC3); // out: ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.mov(eax, 1u32)?;
+                    a.call(f as u64)?;
+                    a.xor(eax, eax)?;
+                    a.mov(ecx, 1u32)?;
+                    a.call(s as u64)?;
+                    a.mov(ecx, 3u32)?;
+                    a.call(last as u64)?;
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(program(x));
+    let stats = run_both(&mut a, &mut b);
+    // The same, with the last call at H.
+    let (mut a, mut b) = twins(program(h));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The block from X: its four NOPs. (Each run translates H's block
+        // once, from H to the JNZ.)
+        let ours = (
+            stats.blocks as i64 - base.blocks as i64,
+            stats.instructions as i64 - base.instructions as i64,
+        );
+        assert_eq!(ours, (1, 4), "{:?}", stats);
+    }
+}
+
+#[test]
+fn finding_where_a_block_stops_looks_at_the_starts_near_it() {
+    // 300 functions of INC EBX and RET, 2 bytes each in one page, are
+    // called in turn: each call translates a block in a page with all
+    // the blocks of the functions before it. Finding whether the new
+    // block starts inside one of them looks only at the blocks that
+    // could hold it, a few, not at all the others: about 300 * 300 / 2
+    // in all.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(f, &[0x43, 0xC3].repeat(300)); // inc ebx; ret
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                for k in 0..300u64 {
+                    a.call(f as u64 + 2 * k)?;
+                }
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 300);
+    if AVAILABLE {
+        assert!(stats.scanned < 300 * 4, "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_stack_operations_that_fault_leave_the_stack_pointer_as_it_was() {
     // After a few instructions in the block: POP into memory past DS's
     // limit, PUSH of memory there, ENTER with a frame past SS's limit
@@ -4744,6 +4983,150 @@ fn a_link_to_a_page_the_tlb_lost_looks_it_up_as_the_fetch_would() {
     }
 }
 
+/// Page tables that map the first 8 MB as they are, set up by `rig`, and
+/// the code at CODE that turns paging on and jumps to `start`.
+fn identity_map_of_8_mb(rig: &mut Rig, start: u32) {
+    let (dir, tables) = (0x80000u32, 0x81000u32);
+    rig.write32(dir, tables | 3);
+    rig.write32(dir + 4, (tables + 0x1000) | 3);
+    for i in 0..2048u32 {
+        rig.write32(tables + 4 * i, (i << 12) | 3);
+    }
+    rig.load(
+        CODE,
+        &asm32(CODE, |a| {
+            a.mov(eax, dir)?;
+            a.mov(cr3, eax)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 0x8000_0000u32)?;
+            a.mov(cr0, eax)?;
+            a.jmp(start as u64)
+        }),
+    );
+}
+
+/// A loop calls a function in its own page, which reads through EBX. After
+/// 100 calls, which make the return's link, that is a page 4 MB above the
+/// code's, whose translation takes the code's place in the TLB. The
+/// interpreter's fetch goes on in its page without looking it up again, and
+/// so must the return.
+#[test]
+fn a_return_within_its_page_leaves_the_tlb_alone() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x30000);
+        rig.load(0x30800, &asm32(0x30800, |a| {
+            a.add(edx, dword_ptr(ebx))?;
+            a.ret()
+        }));
+        rig.load(0x30000, &asm32(0x30000, |a| {
+            a.mov(ebx, DATA)?;
+            a.mov(ecx, 3000u32)?;
+            let (mut top, mut near) = (a.create_label(), a.create_label());
+            a.set_label(&mut top)?;
+            a.call(0x30800u64)?;
+            a.cmp(ecx, 2900u32)?;
+            a.jne(near)?;
+            a.mov(ebx, 0x43_0000u32)?;
+            a.set_label(&mut near)?;
+            a.dec(ecx)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 0x43_0000);
+}
+
+/// A block reads a page 4 MB above its own, whose translation takes its
+/// page's place in the TLB, and runs on into its page's last 15 bytes. There
+/// the interpreter's fetch looks its own page up as well as the next one.
+/// The code then loops in another page, where batches end.
+#[test]
+fn code_in_its_pages_tail_looks_its_own_page_up_as_the_fetch_would() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x32000);
+        rig.load(0x32000, &asm32(0x32000, |a| {
+            a.mov(ecx, 60u32)?;
+            // The next page's translation, which the tail's code needs.
+            a.add(edx, dword_ptr(0x31000))?;
+            a.jmp(0x30FE0u64)
+        }));
+        let tail = asm32(0x30FE0, |a| {
+            a.add(edx, dword_ptr(0x43_0000))?;
+            for _ in 0..15 {
+                a.inc(edx)?;
+            }
+            a.jmp(0x32800u64)
+        });
+        assert!(0x30FE0 + tail.len() > 0x30FF5 && 0x30FE0 + tail.len() <= 0x31000);
+        rig.load(0x30FE0, &tail);
+        rig.load(0x32800, &asm32(0x32800, |a| {
+            a.mov(esi, 700u32)?;
+            let mut wait = a.create_label();
+            a.set_label(&mut wait)?;
+            a.add(edi, esi)?;
+            a.dec(esi)?;
+            a.jnz(wait)?;
+            a.dec(ecx)?;
+            a.jnz(0x30FE0u64)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ecx(), 0);
+}
+
+/// A block changes its own page's table entry, without a flush, and has the
+/// TLB lose the page and get it again: the new one, whose code decrements
+/// where the old one's increments. The interpreter goes on with the old
+/// page's code up to the last 15 bytes, and looks the page up there.
+#[test]
+fn code_in_its_pages_tail_follows_the_pages_remapping() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x32000);
+        rig.load(0x32000, &asm32(0x32000, |a| {
+            a.mov(ecx, 60u32)?;
+            a.xor(edx, edx)?;
+            a.add(ebx, dword_ptr(0x31000))?;
+            a.jmp(0x30FC0u64)
+        }));
+        for (page, down) in [(0x30000, false), (0x50000, true)] {
+            let code = asm32(0x30FC0, |a| {
+                a.mov(dword_ptr(0x81000 + 4 * 0x30), 0x50003u32)?;
+                a.add(ebx, dword_ptr(0x43_0000))?;
+                a.add(ebx, dword_ptr(0x30100))?;
+                for _ in 0x30FD6..0x30FF9 {
+                    if down { a.dec(edx)? } else { a.inc(edx)? }
+                }
+                a.jmp(0x32800u64)
+            });
+            assert_eq!(code.len(), 0x3E);
+            rig.load(page + 0xFC0, &code);
+        }
+        rig.load(0x32800, &asm32(0x32800, |a| {
+            // The old page again, and a loop where batches end.
+            a.mov(dword_ptr(0x81000 + 4 * 0x30), 0x30003u32)?;
+            a.mov(eax, cr3)?;
+            a.mov(cr3, eax)?;
+            a.mov(esi, 700u32)?;
+            let mut wait = a.create_label();
+            a.set_label(&mut wait)?;
+            a.add(edi, esi)?;
+            a.dec(esi)?;
+            a.jnz(wait)?;
+            a.add(ebx, dword_ptr(0x31000))?;
+            a.dec(ecx)?;
+            a.jnz(0x30FC0u64)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    // 27 up to 30FF0h and 8 down after it, and more of them down in the few
+    // rounds where a batch ends within the code, which ends the window.
+    let up = b.cpu.edx();
+    assert!(up > 1000 && up <= 60 * (27 - 8), "{up}");
+}
+
 #[test]
 fn links_to_another_page_follow_its_remapping() {
     assert_eq!(remapped_callee(true), 50 + 5000);
@@ -5660,13 +6043,14 @@ fn fpu_square_roots_run_as_their_handlers() {
     });
     assert_ne!(b.cpu.ebx(), 0);
     if AVAILABLE && cfg!(target_arch = "x86_64") {
-        // FXAM alone runs as its handler, as in a loop of it alone.
-        let (_, _, fxam) = fpu_loop(|a| {
-            a.fld(dword_ptr(esi))?;
-            a.fxam()?;
-            a.fstp(st0)
-        });
-        assert_eq!(untranslated(&stats), untranslated(&fxam), "handlers ran them: {:?}", stats);
+        // FXAM alone may run as its handler. (Counted by mnemonic: how
+        // many blocks hold an instruction depends on where the timer's
+        // deadlines start them, and a block that starts inside another
+        // stops where the next one starts.)
+        use iced_x86::Mnemonic::{Add, Fchs, Fild, Fld, Fmul, Fnstsw, Fsqrt, Fst, Fstp};
+        for m in [Fld, Fsqrt, Fnstsw, Add, Fst, Fchs, Fstp, Fild, Fmul] {
+            assert_eq!(handled(&b, m), 0, "{m:?} ran as its handler: {stats:?}");
+        }
     }
 }
 
@@ -5876,6 +6260,116 @@ fn fpu_logarithms_and_constants_run_in_translated_code() {
 }
 
 #[test]
+fn fpu_powers_scales_and_arctangents_run_in_translated_code() {
+    for fast in [false, true] {
+        let (_, b, _) = fpu_loop_in(fast, |a| {
+            // F2XM1 of every single, in range or not, and FSCALE and
+            // FPATAN of every pair both ways round: zeros, infinities,
+            // NaNs and powers past the 80 bits' range included. The status
+            // words go into EBX, the results to EDI.
+            a.fld(dword_ptr(esi))?;
+            a.f2xm1()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fscale()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi + 10))?;
+            a.fstp(qword_ptr(edi + 20))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fscale()?;
+            a.fstp(tword_ptr(edi + 28))?;
+            a.fstp(st0)?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fpatan()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 38))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fpatan()?;
+            a.fstp(qword_ptr(edi + 46))?;
+            // 2^x as the C library's pow and exp take it: x split into
+            // its integer and its fraction, F2XM1 of the fraction, 1
+            // added, and FSCALE by the integer. Of a sum whose 80 bits
+            // hold more than its double.
+            a.fild(dword_ptr(esi + 8))?;
+            a.fld(dword_ptr(esi))?;
+            a.faddp(st1, st0)?;
+            a.fldl2e()?;
+            a.fmulp(st1, st0)?;
+            a.fld(st0)?;
+            a.frndint()?;
+            a.fsub_2(st1, st0)?;
+            a.fxch(st0, st1)?;
+            a.f2xm1()?;
+            a.fld1()?;
+            a.faddp(st1, st0)?;
+            a.fscale()?;
+            a.fstp(st1)?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 54))?;
+            a.fninit()
+        });
+        assert_ne!(b.cpu.ebx(), 0);
+        if AVAILABLE {
+            use iced_x86::Mnemonic::{F2xm1, Fpatan, Fscale};
+            for m in [F2xm1, Fscale, Fpatan] {
+                assert_eq!(handled(&b, m), 0, "{m:?} (fast {fast})");
+            }
+        }
+    }
+}
+
+#[test]
+fn fpu_powers_scales_and_arctangents_of_empty_registers_are_the_handlers() {
+    // F2XM1 of an empty register, and FSCALE and FPATAN with an empty
+    // ST(1), then with an empty ST(0).
+    let (_, b, _) = fpu_loop(|a| {
+        a.f2xm1()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi))?;
+        a.fscale()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 8))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi))?;
+        a.fpatan()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 16))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fscale()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 24))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fpatan()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 32))?;
+        a.fninit()
+    });
+    assert_ne!(b.cpu.ebx(), 0);
+}
+
+#[test]
 fn fpu_logarithms_of_empty_registers_are_the_handlers() {
     // FYL2X with an empty ST(1), then with an empty ST(0): the handler
     // reads the real indefinite for it.
@@ -6054,6 +6548,93 @@ fn fild_and_fistp_of_qwords_copy_them_in_translated_code() {
             handled(&b, iced_x86::Mnemonic::Fistp),
         );
         assert_eq!(handlers, (0, 0), "{:?}", stats);
+    }
+}
+
+/// An unrolled copy of 256 bytes with FILD and FISTP of qwords: a block of
+/// 64 instructions, the most there are in one. On ARM64 its slow paths take
+/// more than the 32 KB a TBZ reaches, so a FISTP late in it that goes to its
+/// handler's call with one can't be translated (dynasm's "Impossible
+/// relocation").
+#[test]
+fn a_full_block_of_qword_copies_is_translated() {
+    const PAIRS: u32 = 32;
+    let (input, output) = (DATA, DATA + 0x8000);
+    let value = |i: u32| QWORDS[i as usize % QWORDS.len()] as u64;
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..PAIRS {
+            rig.write32(input + 8 * i, value(i) as u32);
+            rig.write32(input + 8 * i + 4, (value(i) >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, 16u32)?;
+                a.set_label(&mut again)?;
+                for i in 0..PAIRS {
+                    a.fild(qword_ptr(esi + 8 * i))?;
+                    a.fistp(qword_ptr(edi + 8 * i))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    for i in 0..PAIRS {
+        let at = output + 8 * i;
+        let got = b.read32(at) as u64 | (b.read32(at + 4) as u64) << 32;
+        assert_eq!(got, value(i), "qword {i}");
+    }
+    if AVAILABLE {
+        let fistp = handled(&b, iced_x86::Mnemonic::Fistp);
+        assert_eq!(fistp, 0, "{:?}", stats);
+    }
+}
+
+/// The same for a block of FCOMPs, whose way to the handler is after the
+/// whole block too: equal doubles, and one NaN at the end, whose compare
+/// its handler runs.
+#[test]
+fn a_full_block_of_compares_is_translated() {
+    const PAIRS: u32 = 31;
+    let input = DATA;
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..PAIRS {
+            let v = if i == PAIRS - 1 { f64::NAN } else { i as f64 + 0.5 };
+            rig.write32(input + 8 * i, v.to_bits() as u32);
+            rig.write32(input + 8 * i + 4, (v.to_bits() >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(ecx, 16u32)?;
+                a.set_label(&mut again)?;
+                for i in 0..PAIRS {
+                    a.fld(qword_ptr(esi + 8 * i))?;
+                    a.fcomp(qword_ptr(esi + 8 * i))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.fnstsw(ax)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    // Unordered.
+    assert_eq!(b.cpu.eax() & 0x4500, 0x4500);
+    if AVAILABLE {
+        let fcomp = handled(&b, iced_x86::Mnemonic::Fcomp);
+        assert_eq!(fcomp, 16, "{:?}", stats);
     }
 }
 
@@ -6340,7 +6921,12 @@ fn fpu_square_roots_of_80_bit_values_run_as_their_handlers() {
 
 #[test]
 fn fpu_sums_of_80_bit_values_run_as_their_handlers() {
-    sums_of_80_bit_values(false);
+    // Also where the block's code has sums inline (translated to nearest
+    // at 53 and 24 bits): registers that hold more than their doubles
+    // take the routine there.
+    for hint in [0x037F, 0x027F, 0x007F] {
+        sums_of_80_bit_values(false, hint);
+    }
 }
 
 #[test]
@@ -6711,12 +7297,17 @@ const PRECISIONS: [[u32; 4]; 4] = [
 /// double and as 80 bits, the difference with a double in memory as 80
 /// bits, the reversed one with a single as a double, FSUBRP's difference
 /// plus a dword integer (FIADD) as 80 bits, and the first double less a
-/// word integer (FISUB) as a double).
-fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
+/// word integer (FISUB) as a double). The loop's block is translated
+/// under control word `hint`, which chooses the sums the recompiler's
+/// code has inline (`Env::fpu_control`), whatever the control words it
+/// then runs with.
+fn sums_at_precisions(hint: u32, controls: &[u32; 4]) -> Rig {
     let (input, output) = (DATA, DATA + 0x8000);
     let n = NARROW_DOUBLES.len() as u32;
     let count = n * n * controls.len() as u32;
+    let hint_at = DATA + 0x7FF0;
     let (mut a, mut b) = twins(|rig| {
+        rig.write16(hint_at, hint as u16);
         for k in 0..count {
             let at = input + 24 * k;
             let pair = [
@@ -6732,9 +7323,15 @@ fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
         rig.load(CODE, &asm32(CODE, |a| {
             let mut again = a.create_label();
             a.fninit()?;
+            a.fldcw(word_ptr(hint_at))?;
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, count)?;
+            // The jump ends the block: the loop is a block of its own,
+            // translated as the jump enters it, under `hint`. Without it
+            // the first block runs the first pass, and the loop's block is
+            // translated after that pass's FLDCW, under `controls[0]`.
+            a.jmp(again)?;
             a.set_label(&mut again)?;
             a.fldcw(word_ptr(esi + 16))?;
             a.fld(qword_ptr(esi + 8))?;
@@ -6768,11 +7365,18 @@ fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
 
 #[test]
 fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
-    // The other roundings, which the cores compare and nothing more.
-    for controls in &PRECISIONS[1..] {
-        sums_at_precisions(controls);
+    // The other roundings, which the cores compare and nothing more. The
+    // loop is translated under each control word that has its sums
+    // inline in the recompiler's code (to nearest at 53 and 24 bits) and
+    // under one that has none, and runs under all of them: the code
+    // checks the control word on each sum.
+    for hint in [0x027F, 0x007F, 0x037F] {
+        for controls in &PRECISIONS[1..] {
+            sums_at_precisions(hint, controls);
+        }
+        sums_at_precisions(hint, &PRECISIONS[0]);
     }
-    let b = sums_at_precisions(&PRECISIONS[0]);
+    let b = sums_at_precisions(0x007F, &PRECISIONS[0]);
     let n = NARROW_DOUBLES.len();
     // The sum of NARROW_DOUBLES[i] and NARROW_DOUBLES[j] as a double,
     // with PRECISIONS[0][p].
@@ -6795,9 +7399,374 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // bits of exponent, where a single's denormals would round up.
     let (min_single, minus_tiny) = (13, 16);
     assert_eq!(sum(min_single, minus_tiny, 1), 2f64.powi(-126) - 2f64.powi(-150));
+    // Sums whose doubles have 24 bits, which the recompiler's code stores
+    // as they are: beyond a single's range, and in its denormals' range,
+    // both kept with the 80 bits' exponent; and zeros, with their signs.
+    let (minus_one, zero, minus_zero, max_single) = (4, 7, 8, 12);
+    assert_eq!(sum(max_single, max_single, 1), 2f64.powi(129) - 2f64.powi(105));
+    assert_eq!(sum(minus_tiny, minus_tiny, 1), -2f64.powi(-149));
+    assert_eq!(sum(one, minus_one, 1).to_bits(), 0);
+    assert_eq!(sum(zero, minus_zero, 1).to_bits(), 0);
+    assert_eq!(sum(minus_zero, minus_zero, 1).to_bits(), 0x8000_0000_0000_0000);
     // At 64 bits the sum keeps what a double hasn't, and stores as the
     // double it rounds to.
     assert_eq!(sum(one, more, 2), 1.0 + 2f64.powi(-24));
+}
+
+#[test]
+fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
+    // A block translated under a control word whose sums the recompiler
+    // has inline (to nearest at 53 or 24 bits): a sum of empty registers,
+    // control words changed in the block to round down and to 64 bits,
+    // a register with 80 bits that its double doesn't hold, and the
+    // control word put back. Each result is stored as 80 bits (FST has no
+    // 80-bit form: FLD ST(0) and FSTP store a copy).
+    let (input, output) = (DATA, DATA + 0x100);
+    for hint in [0x027Fu16, 0x007F] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.write16(input, hint);
+            rig.write16(input + 2, hint | 0x400);
+            rig.write16(input + 4, 0x037F);
+            // 1 + 2^-52 and 0.1.
+            rig.write32(input + 8, 1);
+            rig.write32(input + 12, 0x3FF0_0000);
+            rig.write32(input + 16, 0x9999_999A);
+            rig.write32(input + 20, 0x3FB9_9999);
+            let top = CODE + 0x40;
+            rig.load(CODE, &asm32(CODE, |a| {
+                a.fninit()?;
+                a.fldcw(word_ptr(input))?;
+                a.jmp(top as u64)
+            }));
+            rig.load(top, &asm32(top, |a| {
+                a.fadd_2(st0, st1)?;
+                a.fstp(tword_ptr(output))?;
+                a.fninit()?;
+                a.fldcw(word_ptr(input))?;
+                a.fld(qword_ptr(input + 8))?;
+                a.fld(qword_ptr(input + 16))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x10))?;
+                a.fldcw(word_ptr(input + 2))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x20))?;
+                // About 2.1 plus 1 + 2^-52: 54 bits, which the 80 bits keep
+                // and the double doesn't. (A difference here would fit in
+                // a double, which the routine stores alone.)
+                a.fldcw(word_ptr(input + 4))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x30))?;
+                a.fldcw(word_ptr(input))?;
+                a.fadd_2(st0, st1)?;
+                a.fsubr(qword_ptr(input + 8))?;
+                a.faddp(st1, st0)?;
+                a.fstp(tword_ptr(output + 0x40))?;
+                a.fld(tword_ptr(output + 0x30))?;
+                a.fadd(qword_ptr(input + 16))?;
+                a.fstp(tword_ptr(output + 0x50))?;
+                a.hlt()
+            }));
+        });
+        // (The lockstep compares the results in memory.)
+        run_both(&mut a, &mut b);
+        // The sum at 64 bits has bits below a double's 53.
+        assert_ne!(b.read32(output + 0x30) & 0x7FF, 0, "hint {hint:04X}");
+    }
+}
+
+/// The sums the recompiler's code has inline (translated to nearest at 24
+/// and 53 bits, `Gen::fpu_sum`) against the interpreter's exact handlers,
+/// on random operands and on operands built at the edges of that code's
+/// tests. Each pair is added and subtracted in ten forms (registers with
+/// ST(0) or ST(1) as the destination, FSUBP, and a double, a single and a
+/// dword integer from memory), and each result is stored as 80 bits, with
+/// the status word of the pair. Each machine runs on its own, and then the
+/// stored bytes are compared. `FPU_SUM_ROUNDS` sets the rounds of 32768
+/// pairs for each control word: 1 by default (65536 pairs, each kind of
+/// built operand hundreds of times or more), and 32 (two million pairs) in
+/// the Linux jobs' "Run tests" step of .github/workflows/rust.yml.
+#[test]
+fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
+    let rounds: u64 = std::env::var("FPU_SUM_ROUNDS")
+        .map_or(1, |r| r.parse().expect("FPU_SUM_ROUNDS is a number"));
+    assert!(rounds > 0, "FPU_SUM_ROUNDS is 0");
+    const PAIRS: u32 = 32768;
+    const IN: u32 = 24;
+    const OUT: u32 = 112;
+    // Above the first megabyte, in plain RAM: below it the buffers would
+    // reach the video memory and the ROMs.
+    let (control, input, output) = (0x10_0000, 0x11_0000, 0x20_0000);
+    for hint in [0x027Fu16, 0x007F] {
+        for round in 0..rounds {
+            let mut rng = SplitMix(0x4118_0000 ^ u64::from(hint) << 32 ^ round);
+            let operands: Vec<(u64, u64, u32, u32)> =
+                (0..PAIRS).map(|_| sum_operands(&mut rng)).collect();
+            let (mut a, mut b) = twins(|rig| {
+                rig.write16(control, hint);
+                let bytes: Vec<u8> = operands
+                    .iter()
+                    .flat_map(|&(x, y, single, int)| {
+                        [x.to_le_bytes(), y.to_le_bytes()]
+                            .concat()
+                            .into_iter()
+                            .chain(single.to_le_bytes())
+                            .chain(int.to_le_bytes())
+                    })
+                    .collect();
+                rig.load(input, &bytes);
+                rig.load(
+                    CODE,
+                    &asm32(CODE, |a| {
+                        let mut again = a.create_label();
+                        a.fninit()?;
+                        a.fldcw(word_ptr(control))?;
+                        a.mov(esi, input)?;
+                        a.mov(edi, output)?;
+                        a.mov(ecx, PAIRS)?;
+                        // The jump ends the block: the loop's block is
+                        // translated under `hint`.
+                        a.jmp(again)?;
+                        a.set_label(&mut again)?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fadd_2(st0, st1)?;
+                        a.fstp(tword_ptr(edi))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fsub_2(st0, st1)?;
+                        a.fstp(tword_ptr(edi + 10))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fsubr_2(st0, st1)?;
+                        a.fstp(tword_ptr(edi + 20))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fadd_2(st1, st0)?;
+                        a.fstp(st0)?;
+                        a.fstp(tword_ptr(edi + 30))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fsubp(st1, st0)?;
+                        a.fstp(tword_ptr(edi + 40))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fadd(qword_ptr(esi + 8))?;
+                        a.fstp(tword_ptr(edi + 50))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fsub(qword_ptr(esi + 8))?;
+                        a.fstp(tword_ptr(edi + 60))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fsubr(qword_ptr(esi + 8))?;
+                        a.fstp(tword_ptr(edi + 70))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fadd(dword_ptr(esi + 16))?;
+                        a.fstp(tword_ptr(edi + 80))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fisub(dword_ptr(esi + 20))?;
+                        a.fstp(tword_ptr(edi + 90))?;
+                        a.fnstsw(word_ptr(edi + 100))?;
+                        a.fnclex()?;
+                        a.add(esi, IN)?;
+                        a.add(edi, OUT)?;
+                        a.dec(ecx)?;
+                        a.jnz(again)?;
+                        a.hlt()
+                    }),
+                );
+            });
+            for rig in [&mut a, &mut b] {
+                for _ in 0..1000 {
+                    if halted(&rig.cpu) {
+                        break;
+                    }
+                    dyndiff::batch(&mut rig.cpu, 1_000_000, true);
+                }
+                assert!(halted(&rig.cpu), "no HLT: EIP {:08X}", rig.cpu.eip());
+            }
+            // The loop ran as translated code. No count separates the
+            // inline sums from the trampoline's routine (and the handlers'
+            // count is mostly the 80-bit stores, three calls each), so
+            // breaking the inline code is how to see that this test
+            // reaches it.
+            if AVAILABLE {
+                let translated = b.cpu.dynrec.counts().executed;
+                assert!(
+                    translated > b.cpu.executed * 9 / 10,
+                    "{} of {}",
+                    translated,
+                    b.cpu.executed
+                );
+            }
+            let (p, q) = (a.cpu.bus.ram(), b.cpu.bus.ram());
+            let mut wrong = Vec::new();
+            for (k, &(x, y, single, int)) in operands.iter().enumerate() {
+                let at = (output + OUT * k as u32) as usize;
+                for form in 0..11 {
+                    let (from, len) = (at + 10 * form, if form == 10 { 2 } else { 10 });
+                    if p[from..from + len] != q[from..from + len] && wrong.len() < 10 {
+                        wrong.push(format!(
+                            "control {hint:04X} round {round} pair {k} form {form}: {:016X} {:016X} \
+                             single {:08X} int {:08X}: handlers {:02X?}, recompiler {:02X?}",
+                            x, y, single, int, &p[from..from + len], &q[from..from + len]
+                        ));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        }
+    }
+}
+
+/// SplitMix64: a seeded generator, so a failure repeats.
+struct SplitMix(u64);
+
+impl SplitMix {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// Two doubles, a single and a dword integer for
+/// `fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands`:
+/// random ones, and pairs whose sums sit where the inline code decides
+/// (at a single's rounding halfway point and next to it, at a double's,
+/// at the ends of the normal range, zeros, cancellation, and the values
+/// that aren't normal doubles).
+fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
+    const SIGN: u64 = 1 << 63;
+    const MAN: u64 = (1 << 52) - 1;
+    let sign = |rng: &mut SplitMix| if rng.below(2) == 1 { SIGN } else { 0 };
+    // A normal double with a random significand, its exponent within
+    // `spread` of 2^0.
+    let near = |rng: &mut SplitMix, spread: u64| {
+        sign(rng) | (1023 + rng.below(2 * spread + 1) - spread) << 52 | rng.next() & MAN
+    };
+    let (x, y) = match rng.below(10) {
+        // Random, of any size the sum can mix.
+        0 => (near(rng, 64), near(rng, 64)),
+        // Close in size: carries, and borrows that cancel bits.
+        2 => {
+            let x = near(rng, 8);
+            let y = (x ^ SIGN ^ rng.below(2) << 63) ^ (rng.next() & ((1 << rng.below(53)) - 1));
+            (x, y)
+        }
+        // A sum s whose low 29 significand bits sit at, or next to, the
+        // halfway point between two 24-bit values, split into x + y with
+        // no rounding; and with a piece below s's last bit added, so that
+        // the double sum is s but the exact sum is not.
+        1 | 3 | 4 => {
+            const LOW: [u64; 10] = [
+                0x1000_0000,
+                0x0FFF_FFFF,
+                0x1000_0001,
+                0,
+                0x1FFF_FFFF,
+                1,
+                0x0800_0000,
+                0x1800_0000,
+                0x0FFF_FFFE,
+                0x1000_0002,
+            ];
+            let s = near(rng, 120) & !0x1FFF_FFFF | LOW[rng.below(10) as usize];
+            let high = s & !((1 << 40) - 1);
+            let mut low = f64::from_bits(s) - f64::from_bits(high);
+            if rng.below(2) == 1 && low != 0.0 {
+                // At most a quarter of s's last bit, and no smaller than
+                // the last bit low can hold: low's top bit is `top` bits
+                // above s's last, and a double holds 52 more below it.
+                let top = 63 - (s & ((1 << 40) - 1)).leading_zeros() as i32;
+                let ulp = f64::from_bits(s & !MAN & !SIGN) * 2f64.powi(-52);
+                let piece = ulp
+                    * 2f64.powi(-2 - rng.below(51 - top as u64) as i32)
+                    * if rng.below(2) == 1 { -1.0 } else { 1.0 };
+                assert_eq!((low + piece) - low, piece);
+                low += piece;
+            }
+            if rng.below(2) == 1 {
+                (high, low.to_bits())
+            } else {
+                (low.to_bits(), high)
+            }
+        }
+        // A double's tie: x and half its last bit, or close to half.
+        5 => {
+            let x = near(rng, 120);
+            let half = f64::from_bits(x & !MAN & !SIGN) * 2f64.powi(-53);
+            let nudge =
+                [1.0, 1.0 + 2f64.powi(-20), 1.0 - 2f64.powi(-20), 3.0][rng.below(4) as usize];
+            (
+                x,
+                (half * nudge * if rng.below(2) == 1 { -1.0 } else { 1.0 }).to_bits(),
+            )
+        }
+        // The ends of the normal range: sums that become subnormal, and
+        // sums that overflow a double, or a 24-bit significand rounded up.
+        6 => {
+            let x = sign(rng) | (1 + rng.below(3)) << 52 | rng.next() & MAN;
+            let y = (x ^ SIGN) + rng.below(1 << 30) - (1 << 29);
+            let big = sign(rng) | 0x7FE << 52 | (MAN & !0x1FFF_FFFF) | rng.next() & 0x1FFF_FFFF;
+            match rng.below(4) {
+                0 => (x, y),
+                1 => (x, near(rng, 1) & MAN | x & SIGN | 1 << 52),
+                2 => (big, big),
+                _ => (
+                    big,
+                    (big & SIGN) | (0x7FE - 30 - rng.below(4)) << 52 | rng.next() & MAN,
+                ),
+            }
+        }
+        // Zeros with both signs, and a value less itself.
+        7 => {
+            let x = near(rng, 20);
+            let zeros = [0, SIGN];
+            match rng.below(4) {
+                0 => (zeros[rng.below(2) as usize], zeros[rng.below(2) as usize]),
+                1 => (x, x ^ SIGN),
+                2 => (x, x),
+                _ => (zeros[rng.below(2) as usize], x),
+            }
+        }
+        // Values that aren't normal doubles: subnormals, infinities and
+        // NaNs, with each other and with normal ones.
+        8 => {
+            let odd = |rng: &mut SplitMix| match rng.below(4) {
+                0 => sign(rng) | rng.next() & MAN,
+                1 => sign(rng) | 0x7FF << 52,
+                2 => sign(rng) | 0x7FF8 << 48 | rng.next() & ((1 << 51) - 1),
+                _ => sign(rng) | 0x7FF << 52 | (1 + (rng.next() & ((1 << 51) - 1))),
+            };
+            let x = odd(rng);
+            (
+                x,
+                if rng.below(2) == 1 {
+                    odd(rng)
+                } else {
+                    near(rng, 4)
+                },
+            )
+        }
+        // Doubles that already have 24 bits.
+        _ => (near(rng, 30) & !0x1FFF_FFFF, near(rng, 30) & !0x1FFF_FFFF),
+    };
+    let single = match rng.below(4) {
+        0 => (f64::from_bits(y) as f32).to_bits(),
+        1 => rng.next() as u32,
+        2 => (f64::from_bits(x) as f32).to_bits() ^ 0x8000_0000,
+        _ => (rng.next() as u32 & 0x807F_FFFF) | (127 + rng.below(30) as u32 - 15) << 23,
+    };
+    let int = match rng.below(3) {
+        0 => rng.next() as u32,
+        1 => f64::from_bits(x) as i32 as u32,
+        _ => rng.below(64) as u32,
+    };
+    (x, y, single, int)
 }
 
 #[test]
@@ -6855,8 +7824,8 @@ fn fpu_sums_leave_formats_a_387_does_not_take_to_the_80_bits_on_both_cores() {
 fn fpu_sums_in_fast_mode_are_the_doubles_on_both_cores() {
     // The same sums come out otherwise (1 and a bit a double hasn't, ...),
     // and the cores agree on them.
-    let exact = sums_of_80_bit_values(false);
-    let fast = sums_of_80_bit_values(true);
+    let exact = sums_of_80_bit_values(false, 0x037F);
+    let fast = sums_of_80_bit_values(true, 0x037F);
     let n = EXTENDED.len() * EXTENDED.len() * 60;
     let out = |rig: &Rig| (0..n as u32).map(|i| rig.cpu.bus.read_8((DATA + 0x8000 + i) as usize)).collect::<Vec<_>>();
     assert_ne!(out(&exact), out(&fast));
@@ -6901,12 +7870,13 @@ fn fpu_sums_in_fast_mode_run_without_the_handlers() {
 
 /// Every pair of `EXTENDED` added and subtracted both ways, in registers
 /// and with a double, the results stored as they are; in fast mode with
-/// `fast`. The recompiler's machine.
-fn sums_of_80_bit_values(fast: bool) -> Rig {
+/// `fast`, under FPU control word `control`. The recompiler's machine.
+fn sums_of_80_bit_values(fast: bool, control: u16) -> Rig {
     let (input, output) = (DATA, DATA + 0x8000);
     let n = EXTENDED.len() as u32;
     let (mut a, mut b) = twins(|rig| {
         rig.cpu.set_fpu_fast(fast);
+        rig.write16(DATA + 0x7F10, control);
         for k in 0..n * n {
             let at = input + 32 * k;
             for (o, (se, man)) in [(0, EXTENDED[(k % n) as usize]), (16, EXTENDED[(k / n) as usize])] {
@@ -6920,6 +7890,7 @@ fn sums_of_80_bit_values(fast: bool) -> Rig {
         rig.load(CODE, &asm32(CODE, |a| {
             let mut again = a.create_label();
             a.fninit()?;
+            a.fldcw(word_ptr(DATA + 0x7F10))?;
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, n * n)?;
@@ -7035,6 +8006,421 @@ const DOUBLES: [u64; 12] = [
     0x01A5_6E1F_C2F8_F359, // 1e-300
     0x3FB9_9999_9999_999A, // 0.1
 ];
+
+/// 80 bits of every kind: numbers, zeros, a denormal, one that holds more
+/// than its double, infinities, quiet and signalling NaNs with payloads of
+/// their own, and formats a 387 doesn't take.
+const KINDS_80: [(u16, u64); 15] = [
+    (0x3FFF, 0xC000_0000_0000_0000), // 1.5
+    (0xC000, 0x9000_0000_0000_0000), // -2.25
+    (0x3FFF, 0xC000_0000_0000_0001), // just over 1.5
+    (0x0000, 0),
+    (0x8000, 0),
+    (0x0000, 0x0000_0000_0000_1234), // a denormal
+    (0x7FFF, 0x8000_0000_0000_0000), // the infinities
+    (0xFFFF, 0x8000_0000_0000_0000),
+    (0x7FFF, 0xC000_0000_00AA_0000), // quiet NaNs
+    (0xFFFF, 0xC000_0000_0000_0000),
+    (0x7FFF, 0x8000_0000_0055_0000), // signalling NaNs
+    (0xFFFF, 0xA000_0000_0000_0800),
+    (0x3FFF, 0x4000_0000_0000_0000), // an unnormal
+    (0x7FFF, 0),                     // a pseudo-infinity
+    (0x7FFF, 0x0000_0000_0033_0000), // a pseudo-NaN
+];
+
+/// Doubles of the same kinds.
+const KINDS_64: [u64; 11] = [
+    0x3FF8_0000_0000_0000, // 1.5
+    0xC002_0000_0000_0000, // -2.25
+    0x0000_0000_0000_0000,
+    0x8000_0000_0000_0000,
+    0x0000_0000_0000_1234, // a denormal
+    0x7FF0_0000_0000_0000,
+    0xFFF0_0000_0000_0000,
+    0x7FF8_0000_0000_CC00, // a quiet NaN
+    0x7FF0_0000_0000_DD00, // signalling NaNs
+    0xFFF4_0000_0000_0001,
+    0x7FEF_FFFF_FFFF_FFFF,
+];
+
+#[test]
+fn fpu_nans_of_arithmetic_and_compares_are_the_handlers_on_both_cores() {
+    // Every pair of kinds through the products, quotients, sums and
+    // compares, with each result's 80 bits and its status word: which
+    // operand's NaN it is, that it is quiet, and IE. Translated code
+    // leaves a NaN as the host's arithmetic gives it.
+    const RESULTS: u32 = 16;
+    let (input, output) = (DATA, DATA + 0x10000);
+    let pairs = (KINDS_80.len() * KINDS_64.len()) as u32;
+    for fast in [false, true] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.set_fpu_fast(fast);
+            let mut at = input;
+            for (exponent, significand) in KINDS_80 {
+                for double in KINDS_64 {
+                    rig.write32(at, significand as u32);
+                    rig.write32(at + 4, (significand >> 32) as u32);
+                    rig.write32(at + 8, exponent as u32);
+                    rig.write32(at + 16, double as u32);
+                    rig.write32(at + 20, (double >> 32) as u32);
+                    at += 32;
+                }
+            }
+            rig.load(CODE, &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, pairs)?;
+                a.set_label(&mut again)?;
+                for op in 0..RESULTS {
+                    a.fnclex()?;
+                    a.fld(qword_ptr(esi + 16))?;
+                    a.fld(tword_ptr(esi))?;
+                    match op {
+                        0 => a.fmul(qword_ptr(esi + 16))?,
+                        1 => a.fmul(dword_ptr(esi + 20))?,
+                        2 => a.fmul_2(st0, st1)?,
+                        3 => a.fmul_2(st1, st0)?,
+                        4 => a.fmul_2(st0, st0)?,
+                        5 => a.fdiv(qword_ptr(esi + 16))?,
+                        6 => a.fdivr(qword_ptr(esi + 16))?,
+                        7 => a.fdiv_2(st0, st1)?,
+                        8 => a.fdivr_2(st1, st0)?,
+                        9 => a.fadd(qword_ptr(esi + 16))?,
+                        10 => a.fsubr(dword_ptr(esi + 20))?,
+                        11 => a.fsub_2(st1, st0)?,
+                        12 => a.fcom(qword_ptr(esi + 16))?,
+                        13 => a.fcom(dword_ptr(esi + 20))?,
+                        14 => a.fcom_2(st0, st1)?,
+                        _ => a.fucom(st0, st1)?,
+                    }
+                    a.fnstsw(ax)?;
+                    if matches!(op, 3 | 8 | 11) {
+                        a.fxch(st0, st1)?;
+                    }
+                    a.fstp(tword_ptr(edi))?;
+                    a.mov(word_ptr(edi + 10), ax)?;
+                    a.fstp(st0)?;
+                    a.add(edi, 12)?;
+                }
+                a.add(esi, 32)?;
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }));
+        });
+        run_both(&mut a, &mut b);
+        // Pair (i, j)'s result `op`: its 80 bits and the status word.
+        let result = |i: usize, j: usize, op: u32| {
+            let at = output + 12 * (RESULTS * (i * KINDS_64.len() + j) as u32 + op);
+            let man = b.read32(at) as u64 | (b.read32(at + 4) as u64) << 32;
+            let top = b.read32(at + 8);
+            (top as u16, man, (top >> 16) as u16)
+        };
+        for i in 0..KINDS_80.len() {
+            for j in 0..KINDS_64.len() {
+                for op in 0..12 {
+                    let (exponent, man, _) = result(i, j, op);
+                    let nan = exponent & 0x7FFF == 0x7FFF && man << 1 != 0;
+                    assert!(!nan || man >> 62 == 3, "{i} {j} {op}: {exponent:04X} {man:016X}");
+                }
+            }
+        }
+        // 1.5 times the signalling 7FF0_0000_0000_DD00: that NaN, quiet.
+        assert_eq!(result(0, 8, 0).1, 0xC000_0000_06E8_0000);
+        // Infinity times 0, a NaN of two operands that aren't.
+        assert_eq!(result(6, 2, 0).1, 0xC000_0000_0000_0000);
+        // 1.5 against 1.5, -2.25, the largest double and a NaN (IE).
+        assert_eq!(result(0, 0, 12).2 & 0x4501, 0x4000);
+        assert_eq!(result(0, 1, 12).2 & 0x4501, 0);
+        assert_eq!(result(0, 10, 12).2 & 0x4501, 0x0100);
+        assert_eq!(result(0, 7, 12).2 & 0x4501, 0x4501);
+        // Just over 1.5 is above 1.5, though its double is equal.
+        assert_eq!(result(2, 0, 14).2 & 0x4501, 0);
+    }
+}
+
+#[test]
+fn fpu_registers_known_as_doubles_are_forgotten_where_they_hold_more() {
+    // A block knows that a product or a loaded single is a double and no
+    // more, and leaves out what a register with 80 bits of its own needs.
+    // Here each way to give such a register 80 bits comes after a product
+    // in the same block, and then what rounds or compares it, under each
+    // rounding: both cores have to use the 80 bits.
+    const MAKERS: u32 = 22;
+    let (input, output) = (DATA, DATA + 0x10000);
+    let (mut a, mut b) = twins(|rig| {
+        // (With MMX.)
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumII;
+        // Just over 1.5 and its double, 2^53 + 1, 3.0 and 1e-3 as singles.
+        for (at, v) in [
+            (0, 1u32),
+            (4, 0xC000_0000),
+            (8, 0x3FFF),
+            (16, 0),
+            (20, 0x3FF8_0000),
+            (24, 1),
+            (28, 0x0020_0000),
+            (32, 0x4040_0000),
+            (36, 0x3A83_126F),
+        ] {
+            rig.write32(input + at, v);
+        }
+        for rc in 0..4 {
+            rig.write32(input + 64 + 4 * rc, 0x037F | rc << 10);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(edi, output)?;
+            a.xor(ecx, ecx)?;
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            for maker in 0..MAKERS {
+                a.fninit()?;
+                a.fldcw(word_ptr(ecx * 4 + (input + 64) as i32))?;
+                // Three products: ST(0) to ST(2) known.
+                for _ in 0..3 {
+                    a.fld(dword_ptr(input + 32))?;
+                    a.fmul(dword_ptr(input + 36))?;
+                }
+                match maker {
+                    0 => a.fld(tword_ptr(input))?,
+                    1 => a.fild(qword_ptr(input + 24))?,
+                    2 => a.fldpi()?,
+                    3 => a.fadd_2(st0, st1)?,
+                    4 => a.fadd(dword_ptr(input + 32))?,
+                    5 => {
+                        a.fldz()?;
+                        a.fdiv(dword_ptr(input + 16))?;
+                    }
+                    6 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st2)?;
+                        a.fstp(st0)?;
+                        a.fxch(st0, st1)?;
+                    }
+                    7 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fst(st2)?;
+                        a.fstp(st0)?;
+                        a.fstp(st0)?;
+                    }
+                    8 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fld(st0)?;
+                    }
+                    9 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fchs()?;
+                        a.fabs()?;
+                    }
+                    10 => {
+                        a.fld1()?;
+                        a.fscale()?;
+                    }
+                    11 => a.fsin()?,
+                    12 => a.fyl2x()?,
+                    13 => a.fptan()?,
+                    14 => a.fpatan()?,
+                    19 => {
+                        // An MMX register is the significand of one, and
+                        // the top is 0 after it.
+                        a.movq(mm0, qword_ptr(input))?;
+                        a.fld1()?;
+                        a.fxch(st0, st1)?;
+                    }
+                    15 => {
+                        a.fninit()?;
+                        a.fldcw(word_ptr(ecx * 4 + (input + 64) as i32))?;
+                        a.fld1()?;
+                        a.fld(tword_ptr(input))?;
+                    }
+                    16 => {
+                        // The environment holds the stack top.
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st1)?;
+                        a.fnstenv(ptr(input + 0x100))?;
+                        a.fincstp()?;
+                        a.fst(dword_ptr(edi + 44))?;
+                        a.fstp(st0)?;
+                        a.fldenv(ptr(input + 0x100))?;
+                        a.fxch(st0, st1)?;
+                    }
+                    17 => {
+                        a.fld(tword_ptr(input))?;
+                        a.fnsave(ptr(input + 0x100))?;
+                        a.fld(dword_ptr(input + 32))?;
+                        a.fmul(dword_ptr(input + 36))?;
+                        a.frstor(ptr(input + 0x100))?;
+                    }
+                    18 => {
+                        // One way here ST(0) is a product, on the other it
+                        // has 80 bits.
+                        let mut skip = a.create_label();
+                        a.test(ecx, 1)?;
+                        a.jnz(skip)?;
+                        a.fstp(st0)?;
+                        a.fld(tword_ptr(input))?;
+                        a.set_label(&mut skip)?;
+                        a.fst(dword_ptr(edi + 44))?;
+                    }
+                    20 => {
+                        // FISTP of a qword pops the product over it, into
+                        // the text screen's memory.
+                        a.fld(tword_ptr(input))?;
+                        a.fxch(st0, st1)?;
+                        a.fistp(qword_ptr(0xB_8000 + 8 * ecx))?;
+                    }
+                    _ => {
+                        // The same with the 80 bits where the jump is taken.
+                        let mut skip = a.create_label();
+                        a.fxch(st0, st2)?;
+                        a.fstp(st0)?;
+                        a.fld(tword_ptr(input))?;
+                        a.test(ecx, 1)?;
+                        a.jz(skip)?;
+                        a.fmul(dword_ptr(input + 36))?;
+                        a.set_label(&mut skip)?;
+                        a.fst(dword_ptr(edi + 44))?;
+                    }
+                }
+                a.fst(dword_ptr(edi))?;
+                a.fst(qword_ptr(edi + 4))?;
+                a.fist(dword_ptr(edi + 12))?;
+                a.fcom(qword_ptr(input + 16))?;
+                a.fnstsw(ax)?;
+                a.mov(word_ptr(edi + 16), ax)?;
+                a.fcom_2(st0, st1)?;
+                a.fnstsw(ax)?;
+                a.mov(word_ptr(edi + 18), ax)?;
+                a.fmul_2(st0, st1)?;
+                a.fadd_2(st0, st1)?;
+                a.fstp(tword_ptr(edi + 20))?;
+                a.fstp(tword_ptr(edi + 32))?;
+                a.add(edi, 48)?;
+            }
+            a.inc(ecx)?;
+            a.cmp(ecx, 4)?;
+            a.jne(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let at = |maker: u32, rc: u32| output + 48 * (MAKERS * rc + maker);
+    // Just over 1.5, rounded up to a single and a double, and above 1.5.
+    assert_eq!(b.read32(at(0, 2)), 0x3FC0_0001);
+    assert_eq!(b.read32(at(0, 2) + 4), 1);
+    assert_eq!(b.read32(at(0, 0) + 16) & 0x4500, 0);
+    // The same through FXCH, FST ST(i) and FLD ST(i).
+    for maker in [6, 7, 8, 9, 15, 16, 17, 18, 20] {
+        assert_eq!(b.read32(at(maker, 2)), 0x3FC0_0001, "maker {maker}");
+    }
+    // 2^53 + 1 rounded up to a double.
+    assert_eq!(b.read32(at(1, 2) + 4), 1);
+}
+
+#[test]
+fn fpu_registers_known_as_doubles_are_forgotten_by_faults_tasks_and_entries() {
+    // The code from `middle` runs after products in the same block, then
+    // with other registers under it: after a handler gave the FPU another
+    // state and went back to the instruction (a #GP in the middle of the
+    // block, and #NM, by which systems switch tasks' states), and after a
+    // jump to it with 80 bits in ST(0).
+    const NM: u8 = 7;
+    let (out, wide, image) = (DATA + 0x1000, DATA, DATA + 0x100);
+    let (body, handler_count) = (CODE + 0x200, DATA + 0x20);
+    let (mut a, mut b) = twins(|rig| {
+        rig.set_gdt(FREE, seg_desc(out, 0xFF, DATA_R0, 0x4));
+        for (at, v) in [(0, 1u32), (4, 0xC000_0000), (8, 0x3FFF), (12, 0x4040_0000), (16, 0x0B7F)] {
+            rig.write32(wide + at, v);
+        }
+        rig.handler(GP, 0, |a| {
+            a.add(esp, 4)?;
+            a.push(eax)?;
+            a.frstor(ptr(image))?;
+            a.mov(ax, DATA32 as u32)?;
+            a.mov(fs, ax)?;
+            a.inc(dword_ptr(handler_count))?;
+            a.pop(eax)?;
+            a.iretd()
+        });
+        rig.handler(NM, 0, |a| {
+            a.clts()?;
+            a.frstor(ptr(image))?;
+            a.inc(dword_ptr(handler_count + 4))?;
+            a.iretd()
+        });
+        rig.load(CODE, &asm32(CODE, |a| {
+            // The other state: over 1.5 in ST(0), rounding up.
+            a.fninit()?;
+            a.fldcw(word_ptr(wide + 16))?;
+            a.fld1()?;
+            a.fld(tword_ptr(wide))?;
+            a.fnsave(ptr(image))?;
+            a.mov(ax, DATA32 as u32)?;
+            a.mov(fs, ax)?;
+            a.mov(edi, out)?;
+            a.mov(ecx, 4u32)?;
+            a.jmp(body as u64)
+        }));
+        rig.load(body, &asm32(body, |a| {
+            let (mut top, mut middle, mut done) = (a.create_label(), a.create_label(), a.create_label());
+            let mut enter = a.create_label();
+            a.set_label(&mut top)?;
+            a.fninit()?;
+            a.fldcw(word_ptr(wide + 16))?;
+            for _ in 0..2 {
+                a.fld(dword_ptr(wide + 12))?;
+                a.fmul(dword_ptr(wide + 12))?;
+            }
+            a.set_label(&mut middle)?;
+            // Of FS's 256 bytes the second time (a #GP), of 4 GB before.
+            a.fst(dword_ptr(edi).fs())?;
+            a.fst(dword_ptr(edi + 4))?;
+            a.fcom_2(st0, st1)?;
+            a.fnstsw(ax)?;
+            a.mov(dword_ptr(edi + 8), eax)?;
+            a.fst(qword_ptr(edi + 16))?;
+            a.fadd_2(st0, st1)?;
+            a.fstp(tword_ptr(edi + 32))?;
+            a.fstp(st0)?;
+            a.add(edi, 64)?;
+            a.dec(ecx)?;
+            a.jz(done)?;
+            a.cmp(ecx, 2)?;
+            a.je(enter)?;
+            a.jb(top)?;
+            a.mov(ax, FREE as u32)?;
+            a.mov(fs, ax)?;
+            a.jmp(top)?;
+            // The third time in at the middle, with TS set: #NM.
+            a.set_label(&mut enter)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 8)?;
+            a.mov(cr0, eax)?;
+            a.jmp(middle)?;
+            a.set_label(&mut done)?;
+            // And in at the middle again, with no fault.
+            a.cmp(dword_ptr(handler_count + 8), 0)?;
+            let mut end = a.create_label();
+            a.jne(end)?;
+            a.inc(dword_ptr(handler_count + 8))?;
+            a.inc(ecx)?;
+            a.fninit()?;
+            a.fldcw(word_ptr(wide + 16))?;
+            a.fld1()?;
+            a.fld(tword_ptr(wide))?;
+            a.jmp(middle)?;
+            a.set_label(&mut end)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!((b.read32(handler_count), b.read32(handler_count + 4)), (1, 1));
+    // 9 for the products, and over 1.5 rounded up for the others.
+    let singles: Vec<u32> = (0..5).map(|i| b.read32(out + 64 * i + 4)).collect();
+    assert_eq!(singles, [0x4110_0000, 0x3FC0_0001, 0x3FC0_0001, 0x4110_0000, 0x3FC0_0001]);
+}
 
 #[test]
 fn fpu_doubles_in_memory_run_as_their_handlers() {
@@ -8030,6 +9416,126 @@ fn an_mmx_store_into_a_voodoo3s_memory_calls_nothing() {
     let (_, _, fewer) = voodoo3_stores(16);
     let (_, _, more) = voodoo3_stores(32);
     assert_eq!(more, fewer);
+}
+
+/// MageSlayer's copy of its frame into the desktop shown in a Voodoo3's
+/// memory: 32 bytes a turn with FILD and FISTP of qwords, from the last
+/// ones down. Then FISTP of doubles that round differently, don't fit or
+/// are NaNs, under each rounding mode, there and in the text screen's
+/// memory, and one across a page's end, the only one its handler runs.
+#[test]
+fn fistp_of_qwords_into_a_cards_memory_runs_in_translated_code() {
+    use rust_dos::voodoo::banshee::{
+        LFB_MEMORY_CONFIG, VGA_INIT0, VID_DESKTOP_OVERLAY_STRIDE, VID_DESKTOP_START_ADDR,
+        VID_PROC_CFG,
+    };
+    const BAR0: usize = 0xD000_0000;
+    const BAR1: u32 = 0xD200_0000;
+    const DOUBLES: u32 = DATA + 0x4000;
+    const CONTROLS: u32 = DATA + 0x4100;
+    const TEXT: u32 = 0xB_8000;
+    let doubles = [
+        2.5,
+        -2.5,
+        0.75,
+        -1e15 - 0.5,
+        1e19,
+        f64::NAN,
+        -9_223_372_036_854_775_808.0,
+    ];
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu
+            .bus
+            .configure_voodoo(Some(rust_dos::voodoo::Board::Voodoo3));
+        let bus = &mut rig.cpu.bus;
+        bus.write_32(BAR0 + LFB_MEMORY_CONFIG as usize, 0x400);
+        bus.write_32(BAR0 + VGA_INIT0 as usize, 0x0000_1140);
+        bus.write_32(BAR0 + VID_PROC_CFG as usize, 0x0004_0081);
+        bus.write_32(BAR0 + VID_DESKTOP_OVERLAY_STRIDE as usize, 0x400);
+        bus.write_32(BAR0 + VID_DESKTOP_START_ADDR as usize, 0x1800);
+        for i in 0..0x1000u32 {
+            rig.write32(DATA + 4 * i, i.wrapping_mul(0x0103_0507) ^ 0x8000_0000);
+        }
+        for (i, v) in (0u32..).zip(doubles) {
+            rig.write32(DOUBLES + 8 * i, v.to_bits() as u32);
+            rig.write32(DOUBLES + 8 * i + 4, (v.to_bits() >> 32) as u32);
+        }
+        for i in 0..4u32 {
+            rig.write32(CONTROLS + 4 * i, 0x023F | i << 10);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let (mut copy, mut mode) = (a.create_label(), a.create_label());
+                a.fninit()?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, BAR1 + 0x1800)?;
+                a.mov(ecx, 0x3FE0u32)?;
+                a.set_label(&mut copy)?;
+                a.fild(qword_ptr(esi + ecx))?;
+                a.fild(qword_ptr(esi + ecx + 8))?;
+                a.fild(qword_ptr(esi + ecx + 16))?;
+                a.fxch(st0, st2)?;
+                a.fild(qword_ptr(esi + ecx + 24))?;
+                a.fxch(st0, st2)?;
+                a.fistp(qword_ptr(edi + ecx + 8))?;
+                a.fistp(qword_ptr(edi + ecx))?;
+                a.fistp(qword_ptr(edi + ecx + 24))?;
+                a.fistp(qword_ptr(edi + ecx + 16))?;
+                a.sub(ecx, 32)?;
+                a.jge(copy)?;
+                a.xor(ebx, ebx)?;
+                a.xor(ecx, ecx)?;
+                a.mov(edi, BAR1 + 0x8000)?;
+                a.mov(esi, TEXT)?;
+                a.set_label(&mut mode)?;
+                a.fldcw(word_ptr(CONTROLS + ecx * 4))?;
+                for i in 0..doubles.len() as u32 {
+                    a.fnclex()?;
+                    a.fld(qword_ptr(DOUBLES + 8 * i))?;
+                    a.fistp(qword_ptr(edi + 8 * i))?;
+                    a.fnstsw(ax)?;
+                    a.rol(ebx, 3)?;
+                    a.add(ebx, eax)?;
+                    a.fld(qword_ptr(DOUBLES + 8 * i))?;
+                    a.fistp(qword_ptr(esi + 8 * i))?;
+                }
+                a.add(edi, 0x40)?;
+                a.add(esi, 0x40)?;
+                a.inc(ecx)?;
+                a.cmp(ecx, 4)?;
+                a.jne(mode)?;
+                a.fild(qword_ptr(DATA + 8))?;
+                a.fistp(qword_ptr(BAR1 + 0x9FFC))?;
+                a.hlt()
+            }),
+        );
+    });
+    run_both(&mut a, &mut b);
+    let memory = |rig: &Rig, at: u32, len: usize| -> Vec<u32> {
+        let at = at as usize;
+        (at..at + len)
+            .step_by(4)
+            .map(|i| rig.cpu.bus.read_32(i))
+            .collect()
+    };
+    let card = memory(&b, BAR1 + 0x1800, 0x8800);
+    assert!(
+        memory(&a, BAR1 + 0x1800, 0x8800) == card,
+        "the card's memory differs"
+    );
+    assert_eq!(card[..0x1000], memory(&b, DATA, 0x4000));
+    // To nearest: 2.5 is 2, and 1e19 the integer indefinite.
+    let rounded = &card[(0x8000 - 0x1800) / 4..];
+    assert_eq!(rounded[..2], [2, 0]);
+    assert_eq!(rounded[8..10], [0, 0x8000_0000]);
+    assert_eq!(memory(&a, TEXT, 0x100), memory(&b, TEXT, 0x100));
+    assert_eq!(memory(&b, TEXT, 0x38), rounded[..14]);
+    assert_eq!(a.cpu.ebx(), b.cpu.ebx());
+    assert_same_activity(&a, &b);
+    if AVAILABLE {
+        assert_eq!(handled(&b, iced_x86::Mnemonic::Fistp), 1);
+    }
 }
 
 /// A software renderer's loops on a locked surface in a Voodoo3's memory

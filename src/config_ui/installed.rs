@@ -41,7 +41,8 @@ pub(super) struct Suggest {
 impl ConfigUi {
     /// The first of the Games page's rows that is the section's.
     pub(super) fn installed_base(&self) -> usize {
-        self.games.len() + 1 + self.frontend.host_files as usize
+        self.games.len() + 1 + self.frontend.host_files as usize + self.disc_games as usize
+            + self.restore_row().is_some() as usize
     }
 
     /// The section's rows, in order.
@@ -152,7 +153,7 @@ impl ConfigUi {
             }
             _ => Vec::new(),
         };
-        hints.extend([("Tab", "Page", UiKey::Tab), ("Esc", "Close", UiKey::Esc)]);
+        hints.extend([(super::PAGE_KEYS, "Page", UiKey::Tab), ("Esc", "Close", UiKey::Esc)]);
         hints
     }
 
@@ -188,13 +189,13 @@ impl ConfigUi {
                 let why = self.installed[g].items[i].not_startable();
                 self.error(why);
             }
-            // An install of another run, on a C: that isn't mounted: its
-            // profile mounts its drives, and gives them back after.
+            // A different launcher can have its own CD on the same C:.
+            // The profile restores its settings and drives together.
             (Row::Item(g, i), UiKey::Enter) if !self.installed[g].items[i].drives.is_empty() => {
                 let item = &self.installed[g].items[i];
                 let title = &item.title;
                 self.error(format!(
-                    "{}: on another C:, A adds it to the games to launch",
+                    "{} needs its own settings or drives. Press A to add it to Games.",
                     title
                 ));
             }

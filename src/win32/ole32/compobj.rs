@@ -29,6 +29,7 @@ use crate::win32::com::{
 };
 use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
+use crate::win32::stubs;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::{current_pid, current_tid};
 
@@ -404,6 +405,61 @@ fn wide_at(cpu: &mut Cpu, at: u32) -> String {
         text.push(char::from_u32(c as u32).unwrap_or('?'));
     }
     text
+}
+
+/// OleRegGetMiscStatus(clsid, aspect, out): the OLEMISC bits the
+/// registry gives the class for the aspect, from
+/// HKEY_CLASSES_ROOT\CLSID\{clsid}\MiscStatus, its subkey named by the
+/// aspect in decimal taking the place of its own value. Windows 98 SE
+/// reads each value as strtol reads text in base 10 (leading spaces, a
+/// sign, the digits up to the first other character, clamped to a
+/// LONG), so a value that is no number, or none, is 0. The class not
+/// registered is REGDB_E_CLASSNOTREG; a class with no MiscStatus key
+/// has 0 (fixtures/probe-ole-misc-status).
+pub fn ole_reg_get_misc_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[clsid, aspect, out] = args else {
+        unreachable!()
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(E_INVALIDARG);
+    }
+    let Some(clsid) = Guid::read(cpu, clsid) else {
+        return Some(E_INVALIDARG);
+    };
+    let class = format!("CLSID\\{}", clsid);
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &class) {
+        return Some(REGDB_E_CLASSNOTREG);
+    }
+    let misc = format!("{class}\\MiscStatus");
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &misc) {
+        return Some(S_OK);
+    }
+    let for_aspect = format!("{misc}\\{aspect}");
+    let key = if registry::key_exists(cpu, HKEY_CLASSES_ROOT, &for_aspect) {
+        for_aspect
+    } else {
+        misc
+    };
+    let text = class_value(cpu, &key).unwrap_or_default();
+    com::write_out(cpu, out, strtol(&text) as u32);
+    Some(S_OK)
+}
+
+/// The number at the start of `text` as C's strtol reads it in base 10,
+/// clamped to an i32.
+fn strtol(text: &str) -> i32 {
+    let t = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let (negative, digits) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let mut n: i64 = 0;
+    for d in digits.bytes().take_while(u8::is_ascii_digit) {
+        n = (n * 10 + (d - b'0') as i64).min(1 << 32);
+    }
+    let n = if negative { -n } else { n };
+    n.clamp(i32::MIN as i64, i32::MAX as i64) as i32
 }
 
 /// The ProgID's CLSID, as HKEY_CLASSES_ROOT\<ProgID>\CLSID names it.
@@ -798,8 +854,12 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     // InprocHandler32, so CLSCTX_INPROC_HANDLER alone doesn't find it.
     // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
     // (fixtures/probe-std-objects).
+    // DirectPlay 8's NAT helpers are their files' classes, which the
+    // registry names (dpnet/nathelp.rs).
     if context & CLSCTX_INPROC_SERVER != 0
-        && let Some((index, _)) = com::find_class(clsid)
+        && let Some((index, class)) = com::find_class(clsid)
+        && !crate::win32::dpnet::nathelp::is_nat_class(clsid)
+        && !served_elsewhere(cpu, clsid, class)
     {
         return Some(Source::Builtin(index));
     }
@@ -818,6 +878,30 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
         }
     }
     None
+}
+
+/// Whether the registry names another DLL than its built-in one as the
+/// in-process server of `class`, which is then made by that DLL, as
+/// Windows makes every class. Only the classes `com::yields_to_registry`
+/// gives go this way: the others are the built-in DLL's whatever a setup
+/// registered (docs/builtin-windows.md, "Runtimes a setup offers").
+///
+/// Such a class is the registry's too while its DLL isn't a built-in one
+/// (`loader::builtin_for`): MSXML.DLL under Windows 95, where a setup's
+/// own MSXML.DLL serves it, as on main, or else nothing does.
+fn served_elsewhere(cpu: &mut Cpu, clsid: &Guid, class: &com::Class) -> bool {
+    if !com::yields_to_registry(class) {
+        return false;
+    }
+    if crate::win32::loader::builtin_for(&cpu.bus, class.dll).is_none() {
+        return true;
+    }
+    let path = format!("CLSID\\{}\\InprocServer32", clsid);
+    let Some(server) = class_value(cpu, &path) else {
+        return false;
+    };
+    let file = server.trim().trim_matches('"').rsplit(['\\', '/']).next().unwrap_or_default();
+    !file.is_empty() && stubs::find_dll(file) != stubs::find_dll(class.dll)
 }
 
 // The task that gets a class object from a registered object or a DLL,

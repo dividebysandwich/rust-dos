@@ -71,7 +71,7 @@
             <Component Id="StartMenuShortcut" Guid="6780D0A0-5F22-4598-9DF2-E54C6570DFDD">
                 <Shortcut Id="AppShortcut"
                           Name="rust-dos"
-                          Description="An x86 DOS emulator written in Rust"
+                          Description="An x86 DOS and Windows 3.x/9x emulator written in Rust"
                           Target="[INSTALLFOLDER]rust-dos.exe"
                           WorkingDirectory="INSTALLFOLDER" />
                 <RegistryValue Root="HKCU" Key="Software\rust-dos" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />

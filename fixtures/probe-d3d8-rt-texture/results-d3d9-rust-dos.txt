@@ -1,0 +1,292 @@
+ChangeDisplaySettings 640x480x16 0
+Direct3DCreate9(32)
+Windows 4.10 build 2222
+adapter 3dfx Voodoo3 driver display.drv 4.10.0.1998
+desktop 640x480 format 23
+== adapter format R5G6B5
+CheckDeviceType windowed back 23 D3D_OK(00000000)
+CheckDeviceType windowed back 22 D3D_OK(00000000)
+CheckDeviceType windowed back 21 D3D_OK(00000000)
+  R8G8B8 (20) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8R8G8B8 (21) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X8R8G8B8 (22) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  R5G6B5 (23) check rt texture D3D_OK(00000000) texture D3D_OK(00000000)
+  X1R5G5B5 (24) check rt texture NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+  A1R5G5B5 (25) check rt texture NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+  A4R4G4B4 (26) check rt texture NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+  R3G3B2 (27) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8 (28) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8R3G3B2 (29) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X4R4G4B4 (30) check rt texture NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+  A8P8 (40) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  P8 (41) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  L8 (50) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8L8 (51) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A4L4 (52) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  V8U8 (60) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  L6V5U5 (61) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X8L8V8U8 (62) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  Q8W8V8U8 (63) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  V16U16 (64) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  W11V11U10 (65) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  UYVY (1498831189) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  YUY2 (844715353) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  DXT1 (827611204) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  DXT3 (861165636) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  DXT5 (894720068) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 23 depth 80 D3D_OK(00000000)
+CheckDepthStencilMatch target 23 depth 77 INVALIDCALL(8876086C)
+CheckDepthStencilMatch target 22 depth 80 D3D_OK(00000000)
+CheckDepthStencilMatch target 22 depth 77 INVALIDCALL(8876086C)
+CheckDepthStencilMatch target 21 depth 80 INVALIDCALL(8876086C)
+CheckDepthStencilMatch target 21 depth 77 INVALIDCALL(8876086C)
+== adapter format X8R8G8B8
+CheckDeviceType windowed back 23 NOTAVAILABLE(8876086A)
+CheckDeviceType windowed back 22 NOTAVAILABLE(8876086A)
+CheckDeviceType windowed back 21 NOTAVAILABLE(8876086A)
+  R8G8B8 (20) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8R8G8B8 (21) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X8R8G8B8 (22) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  R5G6B5 (23) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X1R5G5B5 (24) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A1R5G5B5 (25) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A4R4G4B4 (26) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  R3G3B2 (27) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8 (28) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8R3G3B2 (29) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X4R4G4B4 (30) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8P8 (40) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  P8 (41) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  L8 (50) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A8L8 (51) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  A4L4 (52) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  V8U8 (60) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  L6V5U5 (61) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  X8L8V8U8 (62) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  Q8W8V8U8 (63) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  V16U16 (64) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  W11V11U10 (65) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  UYVY (1498831189) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  YUY2 (844715353) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  DXT1 (827611204) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  DXT3 (861165636) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+  DXT5 (894720068) check rt texture NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 23 depth 80 NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 23 depth 77 NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 22 depth 80 NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 22 depth 77 NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 21 depth 80 NOTAVAILABLE(8876086A)
+CheckDepthStencilMatch target 21 depth 77 NOTAVAILABLE(8876086A)
+GetAdapterModeCount 23: 6
+GetAdapterModeCount 22: 0
+CheckDeviceFormatConversion 23 to 23 D3D_OK(00000000)
+CheckDeviceFormatConversion 23 to 22 NOTAVAILABLE(8876086A)
+CheckDeviceFormatConversion 23 to 21 NOTAVAILABLE(8876086A)
+CheckDeviceFormatConversion 22 to 23 NOTAVAILABLE(8876086A)
+CheckDeviceFormatConversion 22 to 22 D3D_OK(00000000)
+CheckDeviceFormatConversion 22 to 21 NOTAVAILABLE(8876086A)
+CheckDeviceFormatConversion 21 to 23 NOTAVAILABLE(8876086A)
+CheckDeviceFormatConversion 21 to 22 NOTAVAILABLE(8876086A)
+CheckDeviceFormatConversion 21 to 21 D3D_OK(00000000)
+CreateDevice full screen back 21 count 1 NOTAVAILABLE(8876086A)
+CreateDevice full screen back 24 count 1 NOTAVAILABLE(8876086A)
+CreateDevice full screen back 74565 count 1 INVALIDCALL(8876086C)
+CreateDevice full screen back 22 count 5 NOTAVAILABLE(8876086A)
+CreateDevice full screen back 23 count 5 INVALIDCALL(8876086C)
+== full screen 640x480 R5G6B5
+CheckDeviceType D3D_OK(00000000)
+CreateDevice D3D_OK(00000000)
+  R8G8B8 (20)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 20 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A8R8G8B8 (21)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 21 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  X8R8G8B8 (22)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 22 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  R5G6B5 (23)
+    check rt texture D3D_OK(00000000) rt surface D3D_OK(00000000) texture D3D_OK(00000000)
+    tex rt default D3D_OK(00000000) out set level fmt 23 usage 1 pool 0
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 23 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target D3D_OK(00000000) out set
+  X1R5G5B5 (24)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 24 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A1R5G5B5 (25)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 25 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A4R4G4B4 (26)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 26 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  R3G3B2 (27)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A8 (28)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A8R3G3B2 (29)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  X4R4G4B4 (30)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture D3D_OK(00000000)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default D3D_OK(00000000) out set level fmt 30 usage 0 pool 0
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A8P8 (40)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  P8 (41)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  L8 (50)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A8L8 (51)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  A4L4 (52)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  V8U8 (60)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  L6V5U5 (61)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  X8L8V8U8 (62)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  Q8W8V8U8 (63)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  V16U16 (64)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  W11V11U10 (65)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  UYVY (1498831189)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  YUY2 (844715353)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  DXT1 (827611204)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  DXT3 (861165636)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+  DXT5 (894720068)
+    check rt texture NOTAVAILABLE(8876086A) rt surface NOTAVAILABLE(8876086A) texture NOTAVAILABLE(8876086A)
+    tex rt default INVALIDCALL(8876086C) out null
+    tex rt managed INVALIDCALL(8876086C) out null
+    tex plain default INVALIDCALL(8876086C) out null
+    cube rt default INVALIDCALL(8876086C) out null
+    render target INVALIDCALL(8876086C) out null
+== full screen 640x480 X8R8G8B8
+CheckDeviceType NOTAVAILABLE(8876086A)
+CreateDevice NOTAVAILABLE(8876086A)
+CreateDevice without a depth buffer NOTAVAILABLE(8876086A)
+done

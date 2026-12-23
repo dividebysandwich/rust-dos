@@ -1,0 +1,5 @@
+frame read from FRAME.BIN: 57618 bytes
+biSizeImage 14404: begin 0, ICDecompress 0, picture 4BBE445A
+biSizeImage 0: begin 0, ICDecompress 0, picture 4BBE445A
+biSizeImage 57618: begin 0, ICDecompress 0, picture 4BBE445A
+done

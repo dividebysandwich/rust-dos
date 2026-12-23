@@ -1,0 +1,55 @@
+GetVersion C0000A04
+"Square Soft, Inc": GetShortPathNameA 17 "C:\PRB\N\SQUARE~1", cAlternateFileName "SQUARE~1"
+"x, y": GetShortPathNameA 14 "C:\PRB\N\X_Y~1", cAlternateFileName "X_Y~1"
+"a,b": GetShortPathNameA 14 "C:\PRB\N\A_B~1", cAlternateFileName "A_B~1"
+"c+d": GetShortPathNameA 14 "C:\PRB\N\C_D~1", cAlternateFileName "C_D~1"
+"e;f": GetShortPathNameA 14 "C:\PRB\N\E_F~1", cAlternateFileName "E_F~1"
+"g=h": GetShortPathNameA 14 "C:\PRB\N\G_H~1", cAlternateFileName "G_H~1"
+"i[j]": GetShortPathNameA 15 "C:\PRB\N\I_J_~1", cAlternateFileName "I_J_~1"
+",lead": GetShortPathNameA 16 "C:\PRB\N\_LEAD~1", cAlternateFileName "_LEAD~1"
+"a,b.txt": GetShortPathNameA 18 "C:\PRB\N\A_B~1.TXT", cAlternateFileName "A_B~1.TXT"
+"Note, two.doc": GetShortPathNameA 21 "C:\PRB\N\NOTE_T~1.DOC", cAlternateFileName "NOTE_T~1.DOC"
+"q.t,x": GetShortPathNameA 16 "C:\PRB\N\Q~1.T_X", cAlternateFileName "Q~1.T_X"
+>> DIR /B C:\PRB\N
+Square Soft, Inc
+x, y
+a,b
+c+d
+e;f
+g=h
+i[j]
+,lead
+a,b.txt
+Note, two.doc
+q.t,x
+
+>> DIR "C:\PRB\N\Square Soft, Inc"
+
+ Volume in drive C has no label
+ Volume Serial Number is 2217-11F8
+ Directory of C:\PRB\N\Square Soft, Inc
+
+.              <DIR>        12-12-26  8:39p .
+..             <DIR>        12-12-26  8:39p ..
+GAMEDI~1       <DIR>        12-12-26  8:39p Game Dir
+         0 file(s)              0 bytes
+         3 dir(s)   1,859,960,832 bytes free
+
+>> DIR C:\PRB\N\Square Soft, Inc
+
+batch: CD "C:\PRB\N\Square Soft, Inc\Game Dir"
+>> C:\PRB\CDT.BAT
+
+batch: CD C:\PRB\N\Square Soft, Inc\Game Dir
+>> C:\PRB\CDT.BAT
+
+>> "C:\PRB\N\Square Soft, Inc\Game Dir\HELLO.EXE" one, two
+command line: [C:\PRB\N\SQUARE~1\GAMEDI~1\HELLO.EXE one, two ]
+
+>> C:\PRB\N\SQUARE~1\GAMEDI~1\HELLO.EXE one,two;three=four
+command line: [C:\PRB\N\SQUARE~1\GAMEDI~1\HELLO.EXE one,two;three=four ]
+
+>> ECHO a,b;c=d
+a,b;c=d 
+
+done

@@ -9,18 +9,21 @@
 //! ported from Wine's device.c.
 
 use super::super::dxt_blt::{self, Plan};
+use super::super::links;
+use super::super::palette::DDPCAPS_ALPHA;
 use super::super::surface::{
-    self, DDSCAPS_MIPMAP, DDSCAPS2_CUBEMAP as CUBEMAP,
-    DDSCAPS2_CUBEMAP_ALLFACES as CUBEMAP_ALLFACES, DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX,
-    DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL, KEY_SRC_BLT,
+    self, DDSCAPS_VIDEOMEMORY, DDSCAPS2_CUBEMAP as CUBEMAP,
+    DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX, DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL,
+    KEY_SRC_BLT, Surface,
 };
 use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
-    DDERR_NOTFOUND, state,
+    DDERR_NOTFOUND, State, state,
 };
 use super::device::{self, HANDLE_TEXTURE};
 use super::{D3D_OK, D3DERR_TEXTURE_LOAD_FAILED, probe, read_dwords};
 use crate::cpu::Cpu;
+use crate::win32::com::E_NOTIMPL;
 use crate::win32::gdi32::Rect;
 
 /// The surface of the texture interface `this`.
@@ -67,21 +70,110 @@ pub fn palette_changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The next level of the mipmap `id`.
 pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
-    let s = state(cpu).surface(id)?.clone();
-    if s.caps[0] & DDSCAPS_MIPMAP == 0 {
-        return None;
+    // Draws look up their textures' levels each time, so this borrows
+    // the surfaces in place.
+    let st = &*state(cpu);
+    level_under(st, st.surface(id)?)
+}
+
+/// The next level of the mipmap `s`.
+fn level_under(st: &State, s: &Surface) -> Option<u32> {
+    links::level_under(st, s)
+}
+
+/// The surface `id` and the mipmap levels after it that halve each time
+/// and have its format, which the HALs draw with. AddAttachedSurface
+/// attaches levels of any size up to the one above, and of any format.
+/// To stop at the first that doesn't fit is our choice: no log shows
+/// which levels a card takes.
+pub fn halving_levels(cpu: &mut Cpu, id: u32) -> Vec<u32> {
+    let mut levels = vec![id];
+    let top = state(cpu).surface(id);
+    let Some((mut w, mut h, format)) = top.map(|s| (s.width, s.height, s.format)) else {
+        return levels;
+    };
+    let mut at = id;
+    while (w > 1 || h > 1)
+        && let Some(next) = next_level(cpu, at)
+    {
+        (w, h) = ((w / 2).max(1), (h / 2).max(1));
+        let fits = state(cpu)
+            .surface(next)
+            .is_some_and(|l| (l.width, l.height) == (w, h) && l.format == format);
+        if !fits {
+            break;
+        }
+        levels.push(next);
+        at = next;
     }
-    // A cube map's face has the other faces attached too: its levels
-    // are of the same face.
-    let face = |caps: &[u32; 4]| caps[1] & CUBEMAP_ALLFACES;
-    s.attached.iter().map(|a| a.0).find(|&a| {
-        state(cpu).surface(a).is_some_and(|l| {
-            l.caps[0] & DDSCAPS_MIPMAP != 0
-                && l.width <= s.width
-                && l.height <= s.height
-                && face(&l.caps) == face(&s.caps)
-        })
-    })
+    levels
+}
+
+/// What changes when AddAttachedSurface puts another level under the
+/// mipmap `s`, or the pixels of one under it change, for the HALs'
+/// copies of a texture, which have those levels too. 0 if it has only
+/// the levels it was made with: a HAL asks this at every draw, so these
+/// are told by their number, without a walk through them.
+pub fn attached_stamp(st: &State, s: &Surface) -> u32 {
+    if s.mipmaps as usize <= s.children.len() + 1 {
+        return 0;
+    }
+    let mut h = 0x811C_9DC5u32;
+    let mut at = level_under(st, s);
+    while let Some(id) = at {
+        let Some(l) = st.surface(id) else {
+            break;
+        };
+        for word in [id, l.uniqueness] {
+            h = (h ^ word).wrapping_mul(0x0100_0193);
+        }
+        at = level_under(st, l);
+    }
+    h | 1
+}
+
+/// Whether the texture `id` has alpha of its own: alpha bits in its
+/// pixels, or a palette made with DDPCAPS_ALPHA, whose entries' fourth
+/// bytes are their alpha. Lemmings Revolution's sprites are 8-bit
+/// textures with such a palette, drawn with D3DTBLEND_MODULATE and an
+/// alpha test that leaves out their clear background.
+pub fn has_alpha(cpu: &mut Cpu, id: u32) -> bool {
+    let Some(s) = state(cpu).surface(id) else {
+        return false;
+    };
+    if s.format.a != 0 {
+        return true;
+    }
+    if s.format.flags & surface::DDPF_PALETTEINDEXED8 == 0 {
+        return false;
+    }
+    palette(cpu, id)
+        .and_then(|pid| state(cpu).object(pid)?.palette.as_ref())
+        .is_some_and(|p| p.caps & DDPCAPS_ALPHA != 0)
+}
+
+/// The surface `id`'s palette as ARGB, or opaque black, as the HALs
+/// sample a palettized texture and the software device draws an 8-bit
+/// target. The alpha is each entry's fourth byte in a palette made
+/// with DDPCAPS_ALPHA, which the description's
+/// D3DPTEXTURECAPS_ALPHAPALETTE offers, and 255 in any other.
+pub fn palette_argb(cpu: &mut Cpu, id: u32) -> [u32; 256] {
+    match palette(cpu, id).and_then(|pid| state(cpu).object(pid)?.palette.as_ref()) {
+        Some(p) => argb_entries(p.caps, &p.entries),
+        None => [0xFF00_0000; 256],
+    }
+}
+
+/// A palette's entries (red, green, blue and flags each) as ARGB: the
+/// flags byte is the alpha if `caps` has DDPCAPS_ALPHA, else 255.
+pub fn argb_entries(caps: u32, entries: &[u8]) -> [u32; 256] {
+    let mut out = [0xFF00_0000; 256];
+    let alpha = caps & DDPCAPS_ALPHA != 0;
+    for (o, [r, g, b, a]) in out.iter_mut().zip(entries.as_chunks::<4>().0) {
+        let a = if alpha { *a as u32 } else { 0xFF };
+        *o = a << 24 | (*r as u32) << 16 | (*g as u32) << 8 | *b as u32;
+    }
+    out
 }
 
 /// The top level of the face `face` (0 to 5: +x, -x, +y, -y, +z, -z)
@@ -97,7 +189,7 @@ pub fn cube_face(cpu: &mut Cpu, id: u32, face: u32) -> Option<u32> {
         return Some(id);
     }
     let attached = state(cpu).surface(id)?.attached.clone();
-    attached.into_iter().map(|a| a.0).find(|&a| is(cpu, a))
+    attached.iter().map(|l| l.to()).find(|&a| is(cpu, a))
 }
 
 /// The palette object of a surface, if it has one.
@@ -145,9 +237,9 @@ fn format_name(s: &surface::Surface) -> String {
 }
 
 /// Log, the first time for each reason, that Load left the level `d`
-/// as it was instead of copying the rectangle `r` of `s` into it. The
-/// call still succeeds, as Wine's Load does: a game that goes on draws
-/// the level with what it held before, and the log says why.
+/// as it was instead of copying the rectangle `r` of `s` into it. A game
+/// that goes on draws the level with what it held before, and the log
+/// says why.
 fn unloaded(cpu: &mut Cpu, why: Unloaded, d: &surface::Surface, s: &surface::Surface, r: Rect) {
     let bit = 1 << why as u32;
     if state(cpu).load_logged & bit != 0 {
@@ -273,6 +365,74 @@ fn stretch_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Su
     surface::changed(cpu, dest);
 }
 
+/// Copy the level `s` into the level `dest` in video memory, described by
+/// `d`, of the same size and another format: each row takes as many bytes
+/// as it has itself from the start of the source's row, whatever they are
+/// there, and where the source's rows are shorter they go on into its next
+/// ones. This is one driver's answer: 3dfx's for the Voodoo 3
+/// (4.11.01.1151) on Windows 98 SE, for the pairs of formats without DXT
+/// that the probe has (`fixtures/probe-ddraw-attach-mipmap/`, ddmip5.c).
+/// That driver keeps a texture made with 24 or 32 bits a pixel in 16, so
+/// its rows there take fewer bytes than they do here.
+///
+/// A row of `dest` is written whole and no further, so what is left of
+/// the source's longer rows is dropped. After the source's last byte the
+/// rest is 0.
+fn copy_other_format(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
+    let mut row = vec![0; (d.width * d.bytes_per_pixel()) as usize];
+    let size = s.pitch * s.height;
+    surface::will_read_rows(cpu, s, 0, s.pitch, s.height, s.pitch as usize);
+    for y in 0..d.height {
+        let from = y * s.pitch;
+        let held = row.len().min((size - from) as usize);
+        surface::read_bytes(cpu, s, from, &mut row[..held]);
+        row[held..].fill(0);
+        surface::write_bytes(cpu, d, y * d.pitch, &row);
+    }
+    surface::changed(cpu, dest);
+}
+
+/// Whether Load converts between the levels' formats: between DXT1 and
+/// 565, either way, into system memory, where Windows 98 SE succeeds
+/// (`fixtures/probe-ddraw-attach-mipmap/`). Its logs fit a conversion,
+/// but would fit a copy of the bytes too (#4490). They have no other
+/// pair with DXT, and into the Voodoo 3's memory Load of DXT1 into 565
+/// fails. Those other pairs leave the level as it was.
+fn converts(d: &surface::Surface, s: &surface::Surface) -> bool {
+    let dxt1 = |x: &surface::Surface| {
+        surface::dxt_format(&x.format) == Some(crate::video::dxt::Format::Dxt1)
+    };
+    let r565 = |x: &surface::Surface| x.format == surface::rgb_format(16);
+    d.caps[0] & surface::DDSCAPS_SYSTEMMEMORY != 0
+        && ((dxt1(d) && r565(s)) || (r565(d) && dxt1(s)))
+}
+
+/// Copy the level `s` to `dest`, described by `d`, where `converts` says
+/// so: the blocks are decoded or compressed, as a blit does it. Where a
+/// blit fails, the level stays as it was, which is logged.
+fn convert_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
+    let whole = Rect::new(0, 0, d.width as i32, d.height as i32);
+    let done = match dxt_blt::plan(s, d) {
+        Ok(Plan::Decode) => {
+            let data = dxt_blt::decode(cpu, s, &whole, &whole, &whole, [false; 2], d);
+            let row = (d.width * d.bytes_per_pixel()) as usize;
+            for (y, line) in data.chunks_exact(row).enumerate() {
+                surface::write_bytes(cpu, d, y as u32 * d.pitch, line);
+            }
+            true
+        }
+        Ok(Plan::Compress) => {
+            dxt_blt::compress(cpu, s, &whole, d, &whole, &[whole], [false; 2]).is_ok()
+        }
+        _ => false,
+    };
+    if done {
+        surface::changed(cpu, dest);
+    } else {
+        unloaded(cpu, Unloaded::Formats, d, s, whole);
+    }
+}
+
 /// Load(this, source) of IDirect3DTexture and 2: the source's pixels,
 /// level by level, its palette's entries and its source color key.
 pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -289,6 +449,13 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// Whether the two levels' formats differ, where Load fails into system
+/// memory. Pairs with DXT aren't among them: `converts` says which of
+/// those `convert_level` converts, and the rest are left as they were.
+fn formats_differ(a: &surface::Surface, b: &surface::Surface) -> bool {
+    a.format != b.format && !a.compressed() && !b.compressed()
+}
+
 /// Load the texture `src` into `dest`, as IDirect3DTexture's Load and
 /// an execute buffer's TEXTURELOAD do: level by level, each level of
 /// another size than the source's stretched over it.
@@ -296,23 +463,46 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     if dest == src {
         return Ok(());
     }
+    // The top levels' palettes count alone, as on Windows 98 SE
+    // (`fixtures/probe-ddraw-attach-mipmap/`): Panzer Commander sets one
+    // on each level of the source, and on the destination's top only.
+    // Formats that differ fail before the palettes do.
+    let st = state(cpu);
+    let differ = match (st.surface(dest), st.surface(src)) {
+        (Some(a), Some(b)) => formats_differ(a, b),
+        _ => false,
+    };
+    if !differ && let Some(from) = palette(cpu, src) {
+        let Some(to) = palette(cpu, dest) else {
+            return Err(DDERR_NOPALETTEATTACHED);
+        };
+        copy_palette(cpu, to, from);
+    }
     let (mut d, mut s) = (Some(dest), Some(src));
     while let (Some(dl), Some(sl)) = (d, s) {
-        let pal_src = palette(cpu, sl);
-        let pal = palette(cpu, dl);
-        if let Some(ps) = pal_src {
-            let Some(p) = pal else {
-                return Err(DDERR_NOPALETTEATTACHED);
-            };
-            copy_palette(cpu, p, ps);
-        }
         let (Some(a), Some(b)) = (
             state(cpu).surface(dl).cloned(),
             state(cpu).surface(sl).cloned(),
         ) else {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         };
+        // At a level of another format than the destination's Load fails,
+        // also where only the alpha bits differ, with the levels above it
+        // copied (`fixtures/probe-ddraw-attach-mipmap/`). In video memory
+        // the card's driver copies it, and Load goes on. With a level of
+        // another size there 3dfx's driver copies bytes or fails. Here
+        // it is stretched, as in system memory, where both formats have
+        // as many bits a pixel.
+        let differ = formats_differ(&a, &b);
         let stretch = (a.width, a.height) != (b.width, b.height);
+        let video = a.caps[0] & DDSCAPS_VIDEOMEMORY != 0;
+        let whole_bytes = a.format.bits >= 8 && b.format.bits >= 8;
+        let copies = whole_bytes && (!stretch || a.format.bits == b.format.bits);
+        if differ && !(video && copies) {
+            let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
+            unloaded(cpu, Unloaded::Formats, &a, &b, whole);
+            return Err(E_NOTIMPL);
+        }
         // The probe measured stretches of 16-bit levels only. One of DXT
         // levels would have to decode and compress the blocks again, and
         // one of levels of less than a byte a pixel would have to take
@@ -327,13 +517,14 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             t.keys[KEY_SRC_BLT] = b.keys[KEY_SRC_BLT];
             t.key_set |= 1 << KEY_SRC_BLT;
         }
-        if !stretch {
-            copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
-        } else if a.format.bits == b.format.bits {
+        if stretch {
             stretch_level(cpu, dl, &a, &b);
+        } else if differ {
+            copy_other_format(cpu, dl, &a, &b);
+        } else if converts(&a, &b) {
+            convert_level(cpu, dl, &a, &b);
         } else {
-            let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
-            unloaded(cpu, Unloaded::Formats, &a, &b, whole);
+            copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
         }
         d = next_level(cpu, dl);
         s = next_level(cpu, sl);
@@ -346,21 +537,39 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     }
 }
 
-/// Whether the levels of the mipmap `dest` are some of `src`'s: at least
-/// one of the same size, and none that `src` has no level of its size
-/// for.
+/// Whether the levels of the mipmap `dest` are some of `src`'s: one that
+/// `src` was made with has the size of `dest`'s top, and `src` counts as
+/// many from there as `dest` has. Windows 98 SE goes by the count, so a
+/// level that was attached counts too, also one of another size
+/// (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c).
 fn is_mip_level_subset(cpu: &mut Cpu, dest: u32, src: u32) -> bool {
-    let size = |cpu: &mut Cpu, id: u32| state(cpu).surface(id).map(|s| (s.width, s.height));
-    let mut found = false;
-    let (mut d, mut s) = (Some(dest), Some(src));
-    while let (Some(dl), Some(sl)) = (d, s) {
-        if size(cpu, dl) == size(cpu, sl) {
-            found = true;
-            d = next_level(cpu, dl);
+    let surface = |cpu: &mut Cpu, id: u32| {
+        let s = state(cpu).surface(id)?;
+        Some((s.width, s.height, s.mipmaps.max(1)))
+    };
+    let (Some(d), Some(s)) = (surface(cpu, dest), surface(cpu, src)) else {
+        return false;
+    };
+    let (mut level, mut left) = (Some(src), s.2);
+    while let Some(id) = level.filter(|_| left >= d.2) {
+        if surface(cpu, id).is_some_and(|l| (l.0, l.1) == (d.0, d.1)) {
+            return true;
         }
-        s = next_level(cpu, sl);
+        level = made_level(cpu, id);
+        left -= 1;
     }
-    d.is_none() && found
+    false
+}
+
+/// The level that the mipmap `id` was made with under it. IDirect3DDevice7's
+/// Load leaves out a source's that AddAttachedSurface attached, on Windows
+/// 98 SE with DirectX 8.0a (`fixtures/probe-ddraw-attach-mipmap/`). No log
+/// has a destination with one, which is treated the same here.
+fn made_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let next = next_level(cpu, id)?;
+    let s = state(cpu).surface(id)?;
+    let made = s.attached.iter().any(|l| l.to() == next && l.implicit());
+    made.then_some(next)
 }
 
 /// Copy the levels of `src` into those of `dest` of the same sizes,
@@ -386,9 +595,9 @@ fn copy_mipmap_chain(cpu: &mut Cpu, dest: u32, src: u32, point: (u32, u32), rect
             == state(cpu).surface(sl).map(|x| (x.width, x.height));
         if same {
             copy_rect(cpu, dl, sl, point, rect);
-            d = next_level(cpu, dl);
+            d = made_level(cpu, dl);
         }
-        s = next_level(cpu, sl);
+        s = made_level(cpu, sl);
         point = (point.0 / 2, point.1 / 2);
         rect = [
             rect[0] / 2,
@@ -454,6 +663,13 @@ pub fn load7(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let rect = [left as u32, top as u32, right as u32, bottom as u32];
     let point = (point[0] as u32, point[1] as u32);
+    // As in `load_surfaces`. What a card's driver does between two
+    // formats here hasn't been tried.
+    if formats_differ(&d, &s) && d.caps[0] & DDSCAPS_VIDEOMEMORY == 0 {
+        let whole = Rect::new(0, 0, s.width as i32, s.height as i32);
+        unloaded(cpu, Unloaded::Formats, &d, &s, whole);
+        return Some(E_NOTIMPL);
+    }
     if (s.caps[1] ^ d.caps[1]) & CUBEMAP != 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
@@ -488,4 +704,66 @@ pub fn load7(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     copy_mipmap_chain(cpu, dest, src, point, rect);
     Some(D3D_OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mipmap(cpu: &mut Cpu, size: u32, levels: u32) -> u32 {
+        let surface = surface::Surface {
+            caps: [surface::DDSCAPS_MIPMAP, 0, 0, 0],
+            width: size,
+            height: size,
+            mipmaps: levels,
+            ..Default::default()
+        };
+        let object = super::super::super::Object {
+            surface: Some(surface),
+            ..Default::default()
+        };
+        super::super::super::add_object(cpu, object)
+    }
+
+    /// IDirect3DDevice7's Load on Windows 98 SE takes a source with an
+    /// attached level for a destination of its size with as many levels,
+    /// whatever size the attached one has, and copies the top one alone.
+    /// A smaller destination matches only a level made with the source.
+    #[test]
+    fn load7_counts_attached_levels_and_leaves_them_out() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let top = mipmap(&mut cpu, 64, 2);
+        let level = mipmap(&mut cpu, 32, 1);
+        // Attached by the program, which left an interface with the link,
+        // then made with the mipmap.
+        for (held, made) in [(0x1000, None), (0, Some(level))] {
+            let link = links::Link::new(level, held, false, held == 0);
+            state(&mut cpu).surface_mut(top).unwrap().attached = links::Links(vec![link]);
+            assert_eq!(made_level(&mut cpu, top), made);
+            for (size, levels, fits) in [
+                (64, 1, true),
+                (64, 2, true),
+                (64, 3, false),
+                (32, 1, made.is_some()),
+                (32, 2, false),
+                (16, 1, false),
+            ] {
+                let dest = mipmap(&mut cpu, size, levels);
+                let subset = is_mip_level_subset(&mut cpu, dest, top);
+                assert_eq!(subset, fits, "{size} with {levels} levels, {held}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_palette_with_alpha_gives_its_entries_alpha() {
+        // DDPCAPS_8BIT, with DDPCAPS_ALPHA and without.
+        let entries = [0x11, 0x22, 0x33, 0x40, 0xAA, 0xBB, 0xCC, 0x00];
+        let with = argb_entries(0x4 | DDPCAPS_ALPHA, &entries);
+        assert_eq!(with[..2], [0x4011_2233, 0x00AA_BBCC]);
+        let without = argb_entries(0x4, &entries);
+        assert_eq!(without[..2], [0xFF11_2233, 0xFFAA_BBCC]);
+        // Entries the palette hasn't got are opaque black.
+        assert_eq!(with[2], 0xFF00_0000);
+    }
 }

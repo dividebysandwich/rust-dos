@@ -85,12 +85,6 @@ const SEED: &str = r#"REGEDIT4
 @="txtfile"
 "Content Type"="text/plain"
 
-[HKEY_LOCAL_MACHINE\Software\Classes\txtfile]
-@="Text Document"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\open\command]
-@="C:\\WINDOWS\\NOTEPAD.EXE %1"
-
 [HKEY_LOCAL_MACHINE\Software\Classes\.hlp]
 @="hlpfile"
 
@@ -119,6 +113,10 @@ const SEED: &str = r#"REGEDIT4
 "DevicePath"="C:\\WINDOWS\\INF"
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths]
+
+; Present on Windows 98 SE (fixtures/probe-registry-fonts-key); left empty
+; here so pre-installed font names don't interfere with outline loading.
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Fonts]
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run]
 
@@ -252,6 +250,297 @@ const SEED: &str = r#"REGEDIT4
 @="C:\\WINDOWS\\SYSTEM"
 "#;
 
+/// The extensions a fresh Windows 98 SE has a key for under
+/// HKEY_CLASSES_ROOT (classes98.reg), which Windows 98 gets too. They
+/// go in before the seed and the registry file, so that RegEnumKeyEx
+/// gives them first, in Windows' order, and a value that the seed or
+/// the file sets wins.
+const CLASSES_98_SEED: &str = include_str!("classes98.reg");
+
+/// The same for Windows 95 OSR2.5 (classes95.reg).
+const CLASSES_95_SEED: &str = include_str!("classes95.reg");
+
+/// Whether a fresh Windows names the type `class` for one of its
+/// extensions (classes98.reg and classes95.reg). Windows is taken to have
+/// the keys of these types, which no probe has listed. The registry here
+/// has only some of them (#4048).
+pub fn windows_has_type(class: &str) -> bool {
+    // The files write a backslash twice, as in `CLSID\\{...}`.
+    let value = format!("@=\"{}\"", class.replace('\\', "\\\\"));
+    [CLASSES_98_SEED, CLASSES_95_SEED]
+        .iter()
+        .any(|seed| seed.lines().any(|line| line.eq_ignore_ascii_case(&value)))
+}
+
+/// The types that WordPad and Notepad open, the same on Windows 98 SE and
+/// 95 OSR2.5 (document_types.reg), so that ShellExecute of a readme starts
+/// one of them. Metal Gear Solid's setup opens its README.RTF (#4048).
+const DOCUMENT_TYPES: &str = include_str!("document_types.reg");
+
+/// The registrations of MSXML.DLL's DOM document classes (msxml/mod.rs),
+/// as Windows 98 SE has them from its Internet Explorer 5
+/// (fixtures/probe-msxml-dom), without the type library that the
+/// built-in DLL doesn't have. A setup that registers MSXML 3 makes its
+/// MSXML3.DLL the classes' server, and their objects then come from
+/// it, as on Windows. They go in before the registry file, so that its
+/// keys win.
+const MSXML_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\MSXML.DLL"
+"ThreadingModel"="Both"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\ProgID]
+@="Microsoft.XMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+@="Microsoft.XMLDOM"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\Version]
+@="1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM\CLSID]
+@="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM\CurVer]
+@="Microsoft.XMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM.1.0]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM.1.0\CLSID]
+@="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.DOMDocument]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.DOMDocument\CLSID]
+@="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.DOMDocument\CurVer]
+@="Microsoft.XMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\MSXML.DLL"
+"ThreadingModel"="Both"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\ProgID]
+@="Microsoft.FreeThreadedXMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+@="Microsoft.FreeThreadedXMLDOM"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\Version]
+@="1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM\CLSID]
+@="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM\CurVer]
+@="Microsoft.FreeThreadedXMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.FreeThreadedDOMDocument]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.FreeThreadedDOMDocument\CLSID]
+@="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.FreeThreadedDOMDocument\CurVer]
+@="Microsoft.FreeThreadedXMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM.1.0]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM.1.0\CLSID]
+@="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+"#;
+
+/// The user's start and search pages, which the WebBrowser control's
+/// GoHome and GoSearch go to, as a fresh Windows 98 SE has them
+/// (`fixtures/probe-webbrowser/fail-win98se-86box.txt`, 8f). Only a new
+/// registry gets them, so that a program can delete them (8g).
+const IE_PAGES_SEED: &str = r#"REGEDIT4
+
+[HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main]
+"Start Page"="http://www.msn.com"
+"Search Page"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+"#;
+
+/// The machine's start and search pages, which GoHome and GoSearch go to
+/// when the user has none: the values that
+/// `fixtures/probe-webbrowser/fail-win98se-86box.txt` lists for this key
+/// in 8f and 8g, whose lengths and hashes these addresses match. The
+/// start page is a template whose `{SUB_*}` parts the control fills in
+/// (shdocvw/mod.rs, `fill_page_template`).
+const IE_MACHINE_PAGES_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Internet Explorer\Main]
+"Start Page"="http://www.microsoft.com/isapi/redir.dll?prd={SUB_PRD}&clcid={SUB_CLSID}&pver={SUB_PVER}&ar=home"
+"Search Page"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+"Default_Page_URL"="http://www.msn.com"
+"Default_Search_URL"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+"#;
+
+/// The registrations of SHDOCVW.DLL's WebBrowser ActiveX control
+/// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5:
+/// the keys and values that
+/// `fixtures/probe-webbrowser/props-win98se-86box.txt` lists (test 14).
+const SHDOCVW_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Control]
+@=""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
+"ThreadingModel"="Apartment"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus]
+@="0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus\1]
+@="131473"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ProgID]
+@="Shell.Explorer.2"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ToolboxBitmap32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\TypeLib]
+@="{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Version]
+@="1.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\VersionIndependentProgID]
+@="Shell.Explorer"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}]
+@="Microsoft Web Browser Version 1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
+"ThreadingModel"="Apartment"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus]
+@="0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus\1]
+@="131473"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ProgID]
+@="Shell.Explorer.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ToolboxBitmap32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\TypeLib]
+@="{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\Version]
+@="1.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\VersionIndependentProgID]
+@="Shell.Explorer"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CurVer]
+@="Shell.Explorer.2"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1\CLSID]
+@="{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+"#;
+
+/// The App Paths key of Internet Explorer's program (iexplore.rs), with
+/// the values and in the order Windows 98 SE has them
+/// (`fixtures/probe-iexplore-exe`). Setups find the browser through it.
+const IEXPLORE_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths\IEXPLORE.EXE]
+@="C:\\PROGRA~1\\INTERN~1\\iexplore.exe"
+"Path"="C:\\PROGRA~1\\INTERN~1;"
+"#;
+
+/// Internet Explorer's key, where programs read `Version` to find out
+/// whether Internet Explorer 4 or later is installed: Das Geheimnis der
+/// Ringe's quiz doesn't start without it (#4193).
+const INTERNET_EXPLORER: &str = "Software\\Microsoft\\Internet Explorer";
+
+/// The processor's key, which `Registry::describe_processor` fills in.
+const PROCESSOR: &str = "Hardware\\Description\\System\\CentralProcessor\\0";
+
+/// A value of Internet Explorer's key: its name, type and data.
+type IeValue = (&'static str, u32, &'static [u8]);
+
+/// The values of Internet Explorer's key on a fresh English Windows 95
+/// OSR2.5, from the Internet Explorer 4 it installs (4.72.2106.8), in the
+/// order RegEnumValue gives them there (fixtures/probe-ie-version, in
+/// 86Box; other languages: #4335).
+/// `ProductID` is Internet Explorer's own product id, in the form of the
+/// `ProductId` of Windows (`#####-OEM-#######-#####`) but not the same
+/// one; the probe logs its digits as `#`, and its digits here are made up
+/// as the seed's `ProductId`'s are. The built-in Windows 95 tells programs
+/// it is the first release (4.00.950) and gets OSR2.5's key all the same,
+/// as no probe ran on a first release with Internet Explorer 4 (#4332).
+/// It has none of the DLLs that Internet Explorer 4 brings there
+/// (SHLWAPI, WININET, MSXML, SHDOCVW, URLMON and MSHTML, in the probe's
+/// log; `loader::from_windows_98`), with the key or without it: a program
+/// that loads one there needs `windows_version=98`.
+const INTERNET_EXPLORER_95: &[IeValue] = &[
+    ("Build", REG_SZ, b"42106.8\0"),
+    ("", REG_SZ, b"\0"),
+    ("IVer", REG_SZ, b"103\0"),
+    ("ProductID", REG_SZ, b"12345-OEM-0067890-12345\0"),
+    ("Version", REG_SZ, b"4.72.2106.8\0"),
+    ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+    ("MkEnabled", REG_SZ, b"Yes\0"),
+];
+
+/// The values of Internet Explorer's key on a fresh English Windows 98
+/// SE, from its Internet Explorer 5, in the order RegEnumValue gives
+/// them there (fixtures/probe-ie-version, in 86Box; other languages:
+/// #4335). The built-in Windows 98 has them too, as it has Windows 98
+/// SE's Internet Explorer 5 DLLs (SHLWAPI, WININET, SHFOLDER and MSXML,
+/// verdll.rs). No probe ran on the first edition, so its values rest on
+/// no evidence yet (#4333).
+const INTERNET_EXPLORER_98: &[IeValue] = &[
+    ("ChannelLocale", REG_SZ, b"0000\0"),
+    ("Build", REG_SZ, b"52614.3500\0"),
+    ("Version", REG_SZ, b"5.00.2614.3500\0"),
+    ("", REG_SZ, b"\0"),
+    ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+    ("MkEnabled", REG_SZ, b"Yes\0"),
+];
+
 /// A named value. The default value of a key has the empty name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Value {
@@ -317,7 +606,6 @@ pub enum Open {
     Error(u32),
 }
 
-const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_BADKEY: u32 = 1010;
 const ERROR_KEY_DELETED: u32 = 1018;
 
@@ -342,13 +630,134 @@ impl Registry {
     /// .reg file) put over it, and the version's values over that.
     pub fn seeded(text: Option<&str>, version: super::version::WindowsVersion) -> Registry {
         let mut registry = Registry::empty();
+        // The version's extension keys come first, so that RegEnumKeyEx
+        // gives them in its order, .txt and .hlp among them.
+        registry.import(if version.is_98() {
+            CLASSES_98_SEED
+        } else {
+            CLASSES_95_SEED
+        });
+        registry.import(DOCUMENT_TYPES);
         registry.import(SEED);
+        if version.is_98() {
+            registry.import(MSXML_SEED);
+            registry.import(SHDOCVW_SEED);
+            registry.import(IE_MACHINE_PAGES_SEED);
+            if text.is_none() {
+                registry.import(IE_PAGES_SEED);
+            }
+            registry.import(IEXPLORE_SEED);
+        }
+        if super::directx_files::has_nat_helpers(version) {
+            super::dpnet::nathelp::seed(&mut registry);
+        }
+        // DirectInput's classes, which DllUnregisterServer can delete:
+        // a saved registry keeps them or their absence.
+        if text.is_none() {
+            super::dinput::seed(&mut registry, version);
+        }
         if let Some(text) = text {
             registry.import(text);
         }
         registry.import(&super::version::registry_values(version));
+        registry.follow_internet_explorer(version);
         registry.read_or_saved();
         registry
+    }
+
+    /// Give Internet Explorer's key the values of `version`'s Internet
+    /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file, as
+    /// the version values follow the setting. A key without `Version`,
+    /// `IVer` and `Build`, as in a file saved before the key was seeded,
+    /// gets the values it lacks in the probe's order, before those a
+    /// program wrote there. A key that holds all of the other version's
+    /// values and none of the names that only this version's values have,
+    /// as a file saved under the other setting does, gets this version's
+    /// in their place, in that order, and keeps the values it has besides.
+    /// Any other key is a program's doing and stays as it is. A program
+    /// that leaves the key in one of the first two forms finds it changed
+    /// at the next start, as nothing in the file tells its key from a
+    /// seeded one: one that deletes the key, or each of `Version`, `IVer`
+    /// and `Build`, gets the seed back, and one that leaves all of the
+    /// other version's values and none of the names only this version's
+    /// have gets this version's (#4334).
+    fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
+        let (own, other) = if version.is_98() {
+            (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
+        } else {
+            (INTERNET_EXPLORER_95, INTERNET_EXPLORER_98)
+        };
+        let key = self.create(LOCAL_MACHINE, INTERNET_EXPLORER).0;
+        let values = &self.key(key).values;
+        let named = |table: &[IeValue], v: &Value| {
+            table.iter().any(|(n, ..)| v.name.eq_ignore_ascii_case(n))
+        };
+        let holds = |&(name, kind, data): &IeValue| {
+            values
+                .iter()
+                .any(|v| v.name.eq_ignore_ascii_case(name) && v.kind == kind && v.data == data)
+        };
+        let saved_under_other =
+            other.iter().all(holds) && values.iter().all(|v| named(other, v) || !named(own, v));
+        let unseeded = !values.iter().any(|v| {
+            ["Version", "IVer", "Build"]
+                .iter()
+                .any(|n| v.name.eq_ignore_ascii_case(n))
+        });
+        if !unseeded && !saved_under_other {
+            return;
+        }
+        // Either check leaves out the values of `own` the key has, so no
+        // name comes twice in the key.
+        let besides: Vec<Value> = values
+            .iter()
+            .filter(|v| if unseeded { true } else { !named(other, v) })
+            .cloned()
+            .collect();
+        let lacks = |name: &str| !besides.iter().any(|v| v.name.eq_ignore_ascii_case(name));
+        let mut values: Vec<Value> = own
+            .iter()
+            .filter(|(name, ..)| lacks(name))
+            .map(|&(name, kind, data)| Value {
+                name: name.to_string(),
+                kind,
+                data: data.to_vec(),
+            })
+            .collect();
+        values.extend(besides);
+        self.key_mut(key).values = values;
+        self.changed();
+    }
+
+    /// The processor's key, as a start of Windows 98 SE leaves it
+    /// (`fixtures/probe-hardware-key`, in 86Box). On a processor with
+    /// CPUID it writes `VendorIdentifier`, CPUID's vendor, over what is
+    /// there, and keeps `Identifier` and the values it doesn't know. On a
+    /// 486 without CPUID it doesn't make the key, and one that is there
+    /// keeps the vendor it has. A 386, which has no CPUID either, is taken
+    /// to be the same.
+    ///
+    /// Two values that an installed system can have are left out.
+    /// `Identifier`, the processor's name, comes from System Properties as
+    /// it opens, which the built-in Windows doesn't have. `Update Status`
+    /// comes with the second start, and no probe has shown what decides
+    /// its value: 7 in the Pentium II runs, 1 in the 486DX2 runs. There is
+    /// no `~MHz`.
+    ///
+    /// Impossible Creatures' ICConfig.exe looks for `~MHz` here. It
+    /// doesn't check that the key opened, and without the key it asks
+    /// RegEnumValueA for the next value of a null key forever (#5062).
+    fn describe_processor(&mut self, model: crate::cpu::CpuModel) {
+        if model < crate::cpu::CpuModel::Pentium {
+            return;
+        }
+        let vendor = if model.is_amd() {
+            "AuthenticAMD"
+        } else {
+            "GenuineIntel"
+        };
+        let key = self.create(LOCAL_MACHINE, PROCESSOR).0;
+        self.keep_text(key, "VendorIdentifier", vendor);
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -420,6 +829,18 @@ impl Registry {
         self.save_failed = false;
     }
 
+    /// Whether `key` is `ancestor` or one of its subkeys, at any depth.
+    pub fn is_within(&self, key: u32, ancestor: u32) -> bool {
+        let mut at = key;
+        while at != NO_PARENT {
+            if at == ancestor {
+                return true;
+            }
+            at = self.key(at).parent;
+        }
+        false
+    }
+
     pub fn key(&self, id: u32) -> &Key {
         self.keys[id as usize].as_ref().expect("a key")
     }
@@ -482,6 +903,18 @@ impl Registry {
         };
         self.key_mut(parent).children.push(id);
         id
+    }
+
+    /// Whether `key` has neither values nor subkeys.
+    pub fn is_empty(&self, key: u32) -> bool {
+        let k = self.key(key);
+        k.values.is_empty() && k.children.is_empty()
+    }
+
+    /// The numbers of values and of subkeys of `key`.
+    pub fn counts(&self, key: u32) -> (u32, u32) {
+        let k = self.key(key);
+        (k.values.len() as u32, k.children.len() as u32)
     }
 
     /// Whether `key` is a tree's root.
@@ -587,7 +1020,10 @@ impl Registry {
     }
 
     /// The key the handle `hkey` of the process `process` names: a
-    /// predefined key or one the process opened.
+    /// predefined key or one the process opened. A handle that names
+    /// neither gives ERROR_BADKEY, as RegOpenKeyExA, RegQueryValueExA and
+    /// RegCloseKey give for 1234h on Windows 98 SE
+    /// (`fixtures/probe-shgetvalue`).
     pub fn open(&mut self, hkey: u32, process: u32) -> Open {
         if hkey == 0 {
             return Open::Error(ERROR_BADKEY);
@@ -598,7 +1034,7 @@ impl Registry {
         match self.handle(hkey, process) {
             Some(Handle { key: Some(key), .. }) => Open::Key(*key),
             Some(Handle { key: None, .. }) => Open::Error(ERROR_KEY_DELETED),
-            None => Open::Error(ERROR_INVALID_HANDLE),
+            None => Open::Error(ERROR_BADKEY),
         }
     }
 
@@ -1007,6 +1443,9 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
+        if version.is_98() {
+            registry.describe_processor(cpu.model);
+        }
         registry.sync_printer(printer_present);
         registry.read_or_saved();
         cpu.bus.win32.registry = registry;
@@ -1503,6 +1942,57 @@ mod tests {
         assert!(registry.child(machine, DEVICE).is_none());
     }
 
+    /// The processor's key as `fixtures/probe-hardware-key` found it on
+    /// Windows 98 SE after the start that makes it: the vendor alone, and
+    /// no key at all without CPUID. Without the key, Impossible Creatures'
+    /// ICConfig.exe never shows its window (#5062). It opens the key by a
+    /// path with a backslash at its end.
+    #[test]
+    fn windows_98_describes_the_processor() {
+        use crate::cpu::CpuModel;
+
+        let path = format!("{PROCESSOR}\\");
+        let values = |registry: &Registry| -> Option<Vec<(String, String)>> {
+            let key = registry.find(LOCAL_MACHINE, &path)?;
+            let values = &registry.key(key).values;
+            Some(values.iter().map(|v| (v.name.clone(), v.text())).collect())
+        };
+        let named = |values: &[(&str, &str)]| -> Vec<(String, String)> {
+            let owned = |&(name, text): &(&str, &str)| (name.to_string(), text.to_string());
+            values.iter().map(owned).collect()
+        };
+        for (model, vendor) in [
+            (CpuModel::I486, None),
+            (CpuModel::K6_2, Some("AuthenticAMD")),
+            (CpuModel::PentiumII, Some("GenuineIntel")),
+        ] {
+            let mut cpu = Cpu::new(crate::test_dir::path("registry-processor"));
+            cpu.bus.win32.os = Win98Se;
+            cpu.model = model;
+            let expected = vendor.map(|vendor| named(&[("VendorIdentifier", vendor)]));
+            assert_eq!(values(get(&mut cpu)), expected, "{model:?}");
+        }
+
+        // The values that are there: a start writes the vendor again, if
+        // there is CPUID, and keeps the rest.
+        let planted = [
+            ("VendorIdentifier", "planted vendor"),
+            ("Identifier", "planted name"),
+            ("Planted", "here"),
+        ];
+        let mut started = planted;
+        started[0].1 = "GenuineIntel";
+        for (model, expected) in [(CpuModel::I486, planted), (CpuModel::PentiumII, started)] {
+            let mut registry = Registry::empty();
+            let key = registry.create(LOCAL_MACHINE, PROCESSOR).0;
+            for (name, text) in planted {
+                registry.keep_text(key, name, text);
+            }
+            registry.describe_processor(model);
+            assert_eq!(values(&registry), Some(named(&expected)), "{model:?}");
+        }
+    }
+
     #[test]
     fn the_seed_has_windows_95s_version() {
         let registry = Registry::seeded(None, Win95);
@@ -1515,6 +2005,281 @@ mod tests {
         let value = registry.value(key, "versionnumber").unwrap();
         assert_eq!(value.data, b"4.00.950\0");
         assert!(registry.find(USERS, ".Default\\Software").is_some());
+    }
+
+    /// The built-in MSXML.DLL, with Windows 98 SE's XML DOM, serves
+    /// both editions of Windows 98. Windows 95 has none.
+    #[test]
+    fn windows_98_has_the_xml_dom_and_95_hasnt() {
+        for (version, has) in [(Win95, false), (Win98, true), (Win98Se, true)] {
+            let registry = Registry::seeded(None, version);
+            let key = registry.find(LOCAL_MACHINE, "Software\\Classes\\Microsoft.XMLDOM");
+            assert_eq!(key.is_some(), has, "{version:?}");
+        }
+    }
+
+    /// The WebBrowser control's keys under HKEY_CLASSES_ROOT, as
+    /// `fixtures/probe-webbrowser/props-win98se-86box.txt` (test 14) lists
+    /// them from Windows 98 SE: each key, then its values.
+    #[test]
+    fn the_web_browser_keys_are_windows_98_ses() {
+        let registry = Registry::seeded(None, Win98Se);
+        let mut lines = Vec::new();
+        for path in [
+            "CLSID\\{8856F961-340A-11D0-A96B-00C04FD705A2}",
+            "CLSID\\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}",
+            "Shell.Explorer",
+            "Shell.Explorer.1",
+            "Shell.Explorer.2",
+        ] {
+            let classes = registry.find(LOCAL_MACHINE, "Software\\Classes").unwrap();
+            let mut queue = vec![(path.to_string(), registry.find(classes, path).unwrap())];
+            while let Some((name, key)) = queue.pop() {
+                lines.push(format!("[{name}]"));
+                for v in &registry.key(key).values {
+                    let shown = if v.name.is_empty() { "@" } else { &v.name };
+                    lines.push(format!("  {shown}={}", v.text()));
+                }
+                let mut kids: Vec<_> = registry
+                    .key(key)
+                    .children
+                    .iter()
+                    .map(|&c| (format!("{name}\\{}", registry.key(c).name), c))
+                    .collect();
+                kids.sort_by_key(|(n, _)| std::cmp::Reverse(n.to_ascii_lowercase()));
+                queue.extend(kids);
+            }
+        }
+        let control = |c: &str, name: &str, progid: &str, has_control: bool| {
+            let k = format!("CLSID\\{{{c}}}");
+            let mut out = vec![format!("[{k}]"), format!("  @={name}")];
+            if has_control {
+                out.extend([format!("[{k}\\Control]"), "  @=".to_string()]);
+            }
+            out.extend([
+                format!("[{k}\\InProcServer32]"),
+                "  @=C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL".to_string(),
+                "  ThreadingModel=Apartment".to_string(),
+                format!("[{k}\\MiscStatus]"),
+                "  @=0".to_string(),
+                format!("[{k}\\MiscStatus\\1]"),
+                "  @=131473".to_string(),
+                format!("[{k}\\ProgID]"),
+                format!("  @={progid}"),
+                format!("[{k}\\ToolboxBitmap32]"),
+                "  @=C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257".to_string(),
+                format!("[{k}\\TypeLib]"),
+                "  @={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}".to_string(),
+                format!("[{k}\\Version]"),
+                "  @=1.1".to_string(),
+                format!("[{k}\\VersionIndependentProgID]"),
+                "  @=Shell.Explorer".to_string(),
+            ]);
+            out
+        };
+        let mut want = control(
+            "8856F961-340A-11D0-A96B-00C04FD705A2",
+            "Microsoft Web Browser",
+            "Shell.Explorer.2",
+            true,
+        );
+        want.extend(control(
+            "EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B",
+            "Microsoft Web Browser Version 1",
+            "Shell.Explorer.1",
+            false,
+        ));
+        for (name, clsid, cur) in [
+            (
+                "Shell.Explorer",
+                "8856F961-340A-11D0-A96B-00C04FD705A2",
+                true,
+            ),
+            (
+                "Shell.Explorer.1",
+                "EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B",
+                false,
+            ),
+            (
+                "Shell.Explorer.2",
+                "8856F961-340A-11D0-A96B-00C04FD705A2",
+                false,
+            ),
+        ] {
+            want.extend([
+                format!("[{name}]"),
+                "  @=Microsoft Web Browser".to_string(),
+                format!("[{name}\\CLSID]"),
+                format!("  @={{{clsid}}}"),
+            ]);
+            if cur {
+                want.extend([
+                    format!("[{name}\\CurVer]"),
+                    "  @=Shell.Explorer.2".to_string(),
+                ]);
+            }
+        }
+        assert_eq!(lines, want);
+    }
+
+    /// Internet Explorer's values of a registry, with their types.
+    fn internet_explorer(registry: &Registry) -> Vec<(String, u32, Vec<u8>)> {
+        let key = registry
+            .find(LOCAL_MACHINE, INTERNET_EXPLORER)
+            .expect("the key");
+        let values = &registry.key(key).values;
+        values
+            .iter()
+            .map(|v| (v.name.clone(), v.kind, v.data.clone()))
+            .collect()
+    }
+
+    fn owned(values: &[IeValue]) -> Vec<(String, u32, Vec<u8>)> {
+        values
+            .iter()
+            .map(|&(n, k, d)| (n.to_string(), k, d.to_vec()))
+            .collect()
+    }
+
+    /// Das Geheimnis der Ringe's quiz reads Internet Explorer's
+    /// `Version` and asks for Internet Explorer 4 or later without it
+    /// (#4193). Windows 95 OSR2.5 has its Internet Explorer 4's values
+    /// and Windows 98 SE its Internet Explorer 5's, in their order
+    /// (fixtures/probe-ie-version); both editions of 98 get 98 SE's. The
+    /// expected values are the probe's logs, copied here, and not the
+    /// tables the seeding reads; Windows 95's `ProductID` has the form the
+    /// log shows, with made-up digits, as the probe masks the real ones.
+    #[test]
+    fn internet_explorers_version_is_the_windows_versions() {
+        let one = &[1, 0, 0, 0][..];
+        let ie4: &[IeValue] = &[
+            ("Build", REG_SZ, b"42106.8\0"),
+            ("", REG_SZ, b"\0"),
+            ("IVer", REG_SZ, b"103\0"),
+            ("ProductID", REG_SZ, b"12345-OEM-0067890-12345\0"),
+            ("Version", REG_SZ, b"4.72.2106.8\0"),
+            ("IntegratedBrowser", REG_DWORD, one),
+            ("MkEnabled", REG_SZ, b"Yes\0"),
+        ];
+        let ie5: &[IeValue] = &[
+            ("ChannelLocale", REG_SZ, b"0000\0"),
+            ("Build", REG_SZ, b"52614.3500\0"),
+            ("Version", REG_SZ, b"5.00.2614.3500\0"),
+            ("", REG_SZ, b"\0"),
+            ("IntegratedBrowser", REG_DWORD, one),
+            ("MkEnabled", REG_SZ, b"Yes\0"),
+        ];
+        for (version, values) in [(Win95, ie4), (Win98, ie5), (Win98Se, ie5)] {
+            let registry = Registry::seeded(None, version);
+            assert_eq!(internet_explorer(&registry), owned(values), "{version:?}");
+        }
+    }
+
+    /// The registry file holds the key too, so a file saved under one
+    /// version and read under the other gives that version's values, in
+    /// the probe's order, both ways, and keeps a value a program added.
+    #[test]
+    fn internet_explorer_follows_the_setting_over_the_file() {
+        for (saved, read, values) in [
+            (Win98Se, Win95, INTERNET_EXPLORER_95),
+            (Win95, Win98Se, INTERNET_EXPLORER_98),
+        ] {
+            let mut registry = Registry::seeded(None, saved);
+            let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+            registry.set_value(key, "Download Complete", REG_SZ, b"Yes\0".to_vec());
+            let registry = Registry::seeded(Some(&registry.export()), read);
+            let mut want = owned(values);
+            want.push(("Download Complete".to_string(), REG_SZ, b"Yes\0".to_vec()));
+            let got = internet_explorer(&registry);
+            assert_eq!(got, want, "saved under {saved:?}, read under {read:?}");
+        }
+    }
+
+    /// A key whose values a program set stays as the program left it,
+    /// also where they equal some of the other version's, and a value a
+    /// program deleted stays deleted.
+    #[test]
+    fn an_installed_internet_explorers_values_stay() {
+        let some = "REGEDIT4\r\n\r\n\
+                   [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                   \"Version\"=\"5.00.2614.3500\"\r\n\"Build\"=\"52614.3500\"\r\n";
+        let ie55 = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"Version\"=\"5.50.4134.0600\"\r\n";
+        let installed = |file: &str| -> Vec<(String, u32, Vec<u8>)> {
+            let mut lines = Registry::empty();
+            lines.import(file);
+            internet_explorer(&lines)
+        };
+        for (file, version) in [(some, Win95), (ie55, Win95), (ie55, Win98Se)] {
+            let registry = Registry::seeded(Some(file), version);
+            assert_eq!(internet_explorer(&registry), installed(file), "{version:?}");
+        }
+        let mut registry = Registry::seeded(None, Win98Se);
+        let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        registry.delete_value(key, "ChannelLocale");
+        let again = Registry::seeded(Some(&registry.export()), Win98Se);
+        let key = again.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        assert!(again.value(key, "ChannelLocale").is_none());
+    }
+
+    /// A file saved on main, where a program wrote a value of its own to
+    /// the key that had no `Version`, gets the seed's values before it,
+    /// so a program that looks for Internet Explorer finds it.
+    #[test]
+    fn a_key_without_version_gets_the_seed() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"Download Complete\"=\"Yes\"\r\n";
+        for (version, values) in [(Win95, INTERNET_EXPLORER_95), (Win98Se, INTERNET_EXPLORER_98)] {
+            let registry = Registry::seeded(Some(file), version);
+            let mut want = owned(values);
+            want.push(("Download Complete".to_string(), REG_SZ, b"Yes\0".to_vec()));
+            assert_eq!(internet_explorer(&registry), want, "{version:?}");
+        }
+    }
+
+    /// A key with `IVer` and `Build` but no `Version` is a program's doing
+    /// and stays as it is under every setting.
+    #[test]
+    fn a_key_with_iver_and_build_stays() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"IVer\"=\"103\"\r\n\"Build\"=\"1300\"\r\n";
+        let mut lines = Registry::empty();
+        lines.import(file);
+        for version in [Win95, Win98, Win98Se] {
+            let registry = Registry::seeded(Some(file), version);
+            let want = internet_explorer(&lines);
+            assert_eq!(internet_explorer(&registry), want, "{version:?}");
+        }
+    }
+
+    /// A program under `95` that writes all of Windows 98 SE's values over
+    /// the seed's leaves IVer and ProductID beside them, and a program
+    /// under `98se` can add a ProductID, which only Windows 95's seed has.
+    /// Neither key is the other version's seed, so under `95` each stays
+    /// as the program left it, the first with Version 5.00.2614.3500, and
+    /// no value is there twice.
+    #[test]
+    fn a_key_with_values_only_this_versions_seed_has_stays() {
+        let mut over = Registry::seeded(None, Win95);
+        let key = over.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        for &(name, kind, data) in INTERNET_EXPLORER_98 {
+            over.set_value(key, name, kind, data.to_vec());
+        }
+        let mut added = Registry::seeded(None, Win98Se);
+        let key = added.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        let id = b"54321-OEM-0054321-54321\0".to_vec();
+        added.set_value(key, "ProductID", REG_SZ, id);
+        for (what, registry) in [
+            ("98 SE's over 95's", over),
+            ("ProductID under 98 SE", added),
+        ] {
+            let again = Registry::seeded(Some(&registry.export()), Win95);
+            let left = internet_explorer(&registry);
+            assert_eq!(internet_explorer(&again), left, "{what}");
+        }
     }
 
     #[test]
@@ -1530,6 +2295,28 @@ mod tests {
         assert_eq!(value("WinDir"), b"C:\\WINDOWS\0");
         assert_eq!(value("SysDir"), b"C:\\WINDOWS\\SYSTEM\0");
         assert_eq!(value("BootDir"), b"C:\\\0");
+    }
+
+    #[test]
+    fn the_seed_has_the_fonts_key() {
+        let path = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Fonts";
+        for version in [Win95, Win98, Win98Se] {
+            let registry = Registry::seeded(None, version);
+            assert!(registry.find(LOCAL_MACHINE, path).is_some(), "{version:?}");
+
+            // An existing REGISTRY.REG without the key still inherits it.
+            let old = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Other]\r\n\"A\"=\"1\"\r\n";
+            let registry = Registry::seeded(Some(old), version);
+            assert!(registry.find(LOCAL_MACHINE, path).is_some(), "{version:?} old");
+
+            // An existing font value in REGISTRY.REG is preserved.
+            let with_font = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Fonts]\r\n\"Test (TrueType)\"=\"TEST.TTF\"\r\n";
+            let registry = Registry::seeded(Some(with_font), version);
+            let key = registry.find(LOCAL_MACHINE, path).unwrap();
+            let val = registry.value(key, "Test (TrueType)").unwrap();
+            assert_eq!(val.kind, REG_SZ);
+            assert_eq!(val.data, b"TEST.TTF\0");
+        }
     }
 
     #[test]
@@ -1577,7 +2364,7 @@ mod tests {
     }
 
     /// Display Properties writes the desktop's size to the registry, so
-    /// its Resolution follows `win32_desktop`, over what the file has.
+    /// its Resolution follows `windows_resolution`, over what the file has.
     #[test]
     fn the_resolution_follows_the_desktops_own_size() {
         let file = "REGEDIT4\r\n\r\n\
@@ -1651,6 +2438,52 @@ mod tests {
         }
     }
 
+    /// DirectX 9.0c's registry has the NAT helpers registered, as its
+    /// setup leaves them on Windows 98 SE (fixtures/probe-dpnh-win98):
+    /// their classes, ProgIDs and DirectPlayNATHelp keys, DPNHUPnP's first.
+    /// Windows 95's 8.0a has none of them.
+    #[test]
+    fn directx_9_registers_the_nat_helpers() {
+        let past = "Software\\Classes\\CLSID\\{963AB779-16A1-477C-A36D-CB5E711938F7}";
+        let upnp = "Software\\Classes\\CLSID\\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}";
+        let nat = "Software\\Microsoft\\DirectPlayNATHelp";
+        let registry = Registry::seeded(None, Win95);
+        for path in [past, upnp, nat] {
+            assert!(registry.find(LOCAL_MACHINE, path).is_none(), "{path}");
+        }
+        let registry = Registry::seeded(None, Win98Se);
+        let server = registry
+            .find(LOCAL_MACHINE, &format!("{past}\\InProcServer32"))
+            .unwrap();
+        assert_eq!(registry.value(server, "").unwrap().data, b"dpnhpast.dll\0");
+        assert_eq!(registry.value(server, "ThreadingModel").unwrap().data, b"Both\0");
+        let server = registry
+            .find(LOCAL_MACHINE, &format!("{upnp}\\InProcServer32"))
+            .unwrap();
+        assert_eq!(registry.value(server, "").unwrap().data, b"dpnhupnp.dll\0");
+        for progid in [
+            "DirectPlayNATHelperPAST",
+            "DirectPlayNATHelperPAST.1",
+            "DirectPlayNATHelperUPnP",
+            "DirectPlayNATHelperUPnP.1",
+        ] {
+            let key = format!("Software\\Classes\\{progid}\\CLSID");
+            assert!(registry.find(LOCAL_MACHINE, &key).is_some(), "{progid}");
+        }
+        let nat = registry.find(LOCAL_MACHINE, nat).unwrap();
+        let names: Vec<&str> = registry
+            .key(nat)
+            .children
+            .iter()
+            .map(|&k| registry.key(k).name.as_str())
+            .collect();
+        assert_eq!(names, ["DPNHUPnP", "DPNHPAST"]);
+        let past = registry.find(nat, "DPNHPAST").unwrap();
+        let dword = |name| registry.value(past, name).unwrap().data.clone();
+        assert_eq!(dword("DirectPlay8Priority"), 2u32.to_le_bytes());
+        assert_eq!(dword("DirectPlay8InitFlags"), 2u32.to_le_bytes());
+    }
+
     #[test]
     fn shell_folders_is_known_by_its_name_under_explorer() {
         let mut registry = Registry::seeded(None, Win95);
@@ -1708,7 +2541,7 @@ mod tests {
         assert!(matches!(registry.open(handle, 7), Open::Key(k) if k == key));
         assert!(matches!(
             registry.open(handle, 8),
-            Open::Error(ERROR_INVALID_HANDLE)
+            Open::Error(ERROR_BADKEY)
         ));
         let doomed = registry.find(LOCAL_MACHINE, "software\\doomed").unwrap();
         registry.delete(doomed);

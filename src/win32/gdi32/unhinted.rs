@@ -1,6 +1,6 @@
 //! The Liberation fonts without their hinting, as the files of Arial,
 //! Times New Roman and Courier New that C:\WINDOWS\FONTS shows when
-//! `win32_fonts` finds no file of Windows' (`outlines::font_files`).
+//! `windows_fonts` finds no file of Windows' (`outlines::font_files`).
 //!
 //! A program that draws its text with its own TrueType rasterizer reads
 //! these files itself, as Civilization: Call to Power does with the

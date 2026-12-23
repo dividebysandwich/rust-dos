@@ -198,6 +198,13 @@ pub const CLSID_MPEG_VIDEO_CODEC: Guid = guid(
     0x11CE,
     [0x9B, 0xD9, 0x00, 0x00, 0xE2, 0x02, 0x59, 0x9C],
 );
+pub const TIME_FORMAT_NONE: Guid = guid(0, 0, 0, [0; 8]);
+pub const TIME_FORMAT_FRAME: Guid = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
 pub const TIME_FORMAT_MEDIA_TIME: Guid = guid(
     0x7B78_5574,
     0x8C82,
@@ -265,8 +272,11 @@ pub const E_UNEXPECTED: u32 = 0x8000_FFFF;
 pub const FILE_NOT_FOUND: u32 = 0x8007_0002;
 pub const VFW_E_UNKNOWN_FILE_TYPE: u32 = 0x8004_0240;
 pub const VFW_E_NO_PALETTE_AVAILABLE: u32 = 0x8004_0220;
+pub const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
 pub const VFW_E_WRONG_STATE: u32 = 0x8004_0227;
 pub const VFW_S_DUPLICATE_NAME: u32 = 0x0004_022D;
+/// IMediaControl's GetState: the graph's move to the state isn't over.
+pub const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
 pub const VFW_S_NO_STOP_TIME: u32 = 0x0004_0270;
 pub const VFW_E_NOT_CONNECTED: u32 = 0x8004_0209;
 pub const VFW_E_NO_ACCEPTABLE_TYPES: u32 = 0x8004_0207;
@@ -398,9 +408,9 @@ static QUARTZ_APIS: &[Api] = &[
     method("Seeking_GetCapabilities", 2, graph::get_capabilities),
     method("Seeking_CheckCapabilities", 2, graph::check_capabilities),
     method("Seeking_IsFormatSupported", 2, graph::is_format_supported),
-    method("Seeking_QueryPreferredFormat", 2, graph::get_time_format),
+    method("Seeking_QueryPreferredFormat", 2, graph::query_preferred_format),
     method("Seeking_GetTimeFormat", 2, graph::get_time_format),
-    method("Seeking_IsUsingTimeFormat", 2, graph::is_format_supported),
+    method("Seeking_IsUsingTimeFormat", 2, graph::is_using_time_format),
     method("Seeking_SetTimeFormat", 2, graph::set_time_format),
     method("Seeking_GetDuration", 2, graph::get_duration),
     method("Seeking_GetStopPosition", 2, graph::get_stop_position),
@@ -1722,9 +1732,18 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         })
         .filter(|&e| e != 0)
         .collect();
+    // A film that covered the screen had the mouse pointer hidden.
+    let covered = state(cpu).objects.iter().any(|o| {
+        o.pid == pid
+            && matches!(&o.kind, Kind::Graph { g }
+                if g.full_screen.as_ref().is_some_and(|s| s.on))
+    });
     state(cpu).objects.retain(|o| o.pid != pid);
     for e in events {
         super::object::objects(cpu).release(e);
+    }
+    if covered {
+        graph::show_pointer(cpu);
     }
 }
 
@@ -1745,7 +1764,7 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 /// or its clocks an advise.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
     let s = &cpu.bus.win32.dshow;
-    [stream::next_due(s, pid), sample::next_due(s, pid)]
+    [stream::next_due(s, pid), sample::next_due(s, crate::idle::uptime_ms(cpu), pid)]
         .into_iter()
         .flatten()
         .min()
@@ -1860,8 +1879,13 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A graph's last reference: its video window is destroyed, and the
     // program's filters in it are told before it goes. Both call into
     // the program (`graph::release_last`).
-    if state(cpu).get(id).is_some_and(|o| o.refs == 1) && graph::graph(cpu, id).is_some() {
-        return graph::release_last(cpu, id);
+    if state(cpu).get(id).is_some_and(|o| o.refs == 1) {
+        if graph::graph(cpu, id).is_some() {
+            return graph::release_last(cpu, id);
+        }
+        if stream::needs_guest_release(cpu, id) {
+            return stream::release_last(cpu, id);
+        }
     }
     Some(drop_ref(cpu, id))
 }

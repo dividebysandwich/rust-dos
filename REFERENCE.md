@@ -67,7 +67,7 @@ programs, the prompt has these commands:
 | `LOADHIGH` (`LH`) | load a program into upper memory |
 | `MEM [/C\|/D\|/F\|/M name]` | the memory used and free, as in MS-DOS 6.22; `/C` lists the programs in memory, `/F` the free blocks, `/M` one program's blocks and `/D` all of them |
 | `DOSCONFIG` | open the settings window |
-| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program; at the prompt with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
+| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program, in a batch file too; with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
 | `EXIT` | quit Rust-DOS, or go back from `COMMAND` |
 | `COMMAND [/C command \| /K command]` | a second prompt, until `EXIT`; `/C` runs the command and goes back, `/K` runs it and stays |
 
@@ -127,11 +127,13 @@ running in the machine.
 
 | Key | Action |
 |---|---|
+| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now: the list's own key and the settings window's on top, then the rest in groups (save states, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
 | Ctrl+F12 | Open or close the [settings window](CONFIGURATION.md#settings-window) |
 | Right mouse button (held still for 1.5 s) | Open the settings window without a keyboard (`mouse_menu_hold`) |
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
 | Gamepad Select+R (held for 1 s) | Open or close the [on-screen keyboard](CONFIGURATION.md#on-screen-keyboard) (`pad_keyboard_hold`); on it, the D-pad moves, the right face button presses a key, the bottom one closes it, the top one is Backspace, the left one Space, Start Enter, L Shift, R the other page and L2 moves it to the other edge |
 | Ctrl+Shift+F12 | Show or hide the performance overlay: the frames a second and the host's CPU use, with small graphs, at the bottom right, and what the [frame rate cap](CONFIGURATION.md#frame-rate-cap) holds while a game's frames go through it |
+| Ctrl+Shift+A | Show or hide the sound overlay: at the bottom left, the gaps (the host's sound device ran dry) and skips (sound that came too late after a slow frame was dropped) in the sound so far, how long ago the latest of each was, and the sound queued (see [the mixer](CONFIGURATION.md#mixer)) |
 | Ctrl+Shift+D | Degauss the monitor: the picture wobbles with colour fringes, with the coil's thump with [`monitor_effects`](CONFIGURATION.md#emulator) sound |
 | Ctrl+Shift+S | Show or hide the sound visualizer: an oscilloscope of each sound source, the FM synthesizer's channels, the Ultrasound's voices and the MIDI notes held; click one to mute it, or a source's S to hear it alone (until the visualizer closes) |
 | Ctrl+F1 | Save the machine to the current [save state](#save-states) slot |
@@ -143,7 +145,7 @@ running in the machine.
 | Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
-| Alt+F11 (held) | Rewind: go back in time, half a second every third frame (with `rewind=true`) |
+| Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`). In the pause, Alt+F11 or Left (arrow key, d-pad, left stick) steps back a state and Right steps forward one, up to where rewinding started |
 | Ctrl+F11 | Slow the CPU down by a tenth (from `max`, from the speed it reached) |
 | Ctrl+Shift+F11 | Speed the CPU up by a tenth |
 | Ctrl+F8 | Turn the sound off and on (in the browser, the page's Sound button) |
@@ -175,8 +177,10 @@ and Rust-DOS's own key for the rest. A dash is an action without a key.
 | `settings_window` | Ctrl+F12 | Ctrl+F12 | Ctrl+F12 | Ctrl+F12 | Ctrl+F12 | F1, Ctrl+F12 | Ctrl+F1 | Ctrl+F12 |
 | `save_states_page` | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 |
 | `performance_overlay` | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 |
+| `sound_overlay` | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A |
 | `sound_visualizer` | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S |
 | `manuals` | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M |
+| `hotkey_help` | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H |
 | `save_state` | Ctrl+F1 | F1 | F2 | F1 | F1 | F2 | Ctrl+Shift+F1 | Ctrl+F1 |
 | `load_state` | Ctrl+F2 | F3 | F1 | F2 | F3 | F4 | Ctrl+F2 | Ctrl+F2 |
 | `next_slot` | Ctrl+F3 | F2 | F4 | Ctrl+F3 | F2 | F7 | Ctrl+F3 | Ctrl+F3 |
@@ -260,7 +264,9 @@ got to. **Ctrl+F1** saves to the current slot, **Ctrl+F2** loads it, and
 window's **States** page (Ctrl+F9) shows when each was saved, and a picture.
 A [game profile](CONFIGURATION.md#game-profiles) has slots of its own, in
 `states/<game>` beside the configuration file; otherwise they are in
-`states/dos`.
+`states/dos`. A large state takes a moment to save or load, and the
+picture stops meanwhile: *Saving, please wait* or *Loading, please wait*
+shows over it until it is done, and then the result.
 
 * Loading a state puts its hardware settings back first, the memory size
   (`memsize`) and network card among them. (The libretro core loads only
@@ -296,12 +302,20 @@ Rust-DOS runs in a web browser as a WebAssembly module and a page that
 runs it. Releases include the whole site as
 `rust-dos-<version>-web.zip`, for any web server that serves `.wasm` as
 `application/wasm`; [docs/building.md](docs/building.md#the-browser-version)
-says how to build it.
+says how to build it. [web/README.md](web/README.md) says where the page
+keeps C:, the settings and the save states, how to back up C:, how a web
+server hands it games, and its size limits.
 
 * C: is a 250 MB hard disk image kept in the browser's storage. Drop files,
-  folders or `.zip` archives on the page (or use *Add files* and *Add
-  folder*) to copy them to C:, and floppy, CD or hard disk images to insert
-  them. *Drives* inserts and ejects images, and downloads or erases C:.
+  folders or `.zip` or `.7z` archives on the page (or use *Add files* and
+  *Add folder*) to copy them to C:, and floppy, CD or hard disk images to
+  insert them. An archive is used as `?zip=` uses it (below): its disk and
+  CD images go in drives, and one with a `rust-dos.conf` restarts the
+  machine with its settings, for the rest of the tab's visit. *Drives*
+  inserts and ejects images, and downloads or erases C:. Its *Saves* part
+  exports the saved games, the changes to `?dir=` drives and the save
+  states as a `.zip` archive, imports one back in any browser, and puts
+  a `?zip=` archive's or a `?dir=` directory's changed files back.
 * *Settings* opens the [settings window](CONFIGURATION.md#settings-window),
   and *Config file* edits `rust-dos.conf` as text; the browser keeps both.
   There are no host directories to mount.
@@ -313,17 +327,50 @@ says how to build it.
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 
-The page takes parameters: `?zip=URL` copies an archive to C: at startup,
-`?run=COMMAND` types a command at the first prompt (both can repeat), and
-`?game=NAME` launches a game profile, for example
-`?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?persist=0` keeps C: in
-memory only, `?log` sends the log to the browser console, and
-`?renderer=2d` draws without WebGL 2 (and so without the CRT shaders).
-`?section.key=value` sets any [`rust-dos.conf`](CONFIGURATION.md) setting
-for that visit only, for example `?emulator.cycles=3000&sound.sbtype=sb2`:
-the browser's saved settings stay as they are, and a game profile's own
-settings still win over them (`[autoexec]` and `[drives]` can't be set
-this way).
+The page takes parameters: `?zip=URL` copies a zip or 7z archive to C: at
+startup, `?dir=URL` mounts a directory on the web server as a drive from D:
+on (`?dir=E:URL` names the drive) whose files download as programs open them
+and whose changes the browser keeps with C: (`?prefetch=MB` downloads that
+many megabytes of it ahead, 32 by default), `?run=COMMAND` types a command
+at the first prompt (these three can repeat), and `?game=NAME` launches a
+game profile, for example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A
+`?dir=` directory needs a `rust-dos-index.json`, which
+`tools/web_dir_index.py` makes (see
+[web/README.md](web/README.md#directories-on-the-server)). `?disk=NAME`
+keeps a C: of its own, with its own save states, apart from the page's C: (a
+name of 1 to 64 letters, digits, `.`, `_` and `-`), so a site can give each
+game one. `?persist=0` keeps C: in memory only, `?log` sends the log to the
+browser console, and `?renderer=2d` draws without WebGL 2 (and so without
+the CRT shaders). `?section.key=value` sets any
+[`rust-dos.conf`](CONFIGURATION.md) setting for that visit only, for example
+`?emulator.cycles=3000&sound.sbtype=sb2`: the browser's saved settings stay
+as they are, and a game profile's own settings still win over them
+(`[autoexec]` and `[drives]` can't be set this way).
+
+For a site that shows the page in an iframe, `?embed=1` shows the screen
+alone, without the bar and the status line, `?parent=ORIGIN` (repeatable,
+an origin such as `https://games.example`, never `*`) lets the page at
+that origin drive it with `postMessage` messages, and `?autostart=0`
+waits for that page's `start` message, or a click on *Start*, before DOS
+starts. [web/README.md](web/README.md#embedding) lists the messages.
+
+An archive can carry its own settings: a `rust-dos.conf` at the
+archive's root, or in the one directory that holds all its files,
+applies for that visit too, and so does a file named with `?conf=URL`.
+The saved settings come first, then these files in the order the address
+names them, then `?section.key=value`, each winning over the ones
+before. Each file's `[autoexec]` commands run after the saved ones and
+before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on C:,
+so a `keen.zip` with `keen1` in its `[autoexec]` starts the game with
+`?zip=games/keen.zip` alone. An archive's `[drives]` puts the disk and
+CD images and the folders in the archive in drives, which aren't copied
+to C: (`D=CD/POOL.CUE`, `E=DATA`, paths from the archive's top), and
+the browser keeps what programs write on a folder's drive with C:. A
+disk image mounted with `-boot` boots at the start. Paths outside the
+archive are left out, and so is a `?conf=` file's `[drives]`. An archive
+with no `[drives]` gets its one disk or CD image put in a drive, as
+`D=game.zip` picks it in the program. See
+[web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
 
@@ -392,18 +439,18 @@ flame graphs. Without a profile running it costs nothing.
 
 ## Log file
 
-Rust-DOS logs what it does to `rust-dos.log` in the
-[per-user configuration directory](CONFIGURATION.md#configuration-file):
-the programs it runs, DOS and BIOS functions and I/O ports it doesn't
-emulate, failed file operations, CPU exceptions, configuration warnings
-and the calls of the built-in Windows' functions (`win32_trace`). Attach
-it to bug reports. It is replaced on every start and holds at most
-64 MB: its first 16 MB stay, and once it is full, the lines after them
-are cut down to the latest 24 MB, behind a `[LOG]` line that says how
-much was left out, so it keeps the start of the session and its latest
-lines. `--log FILE` writes it to `FILE` instead, so instances running
-at the same time keep separate logs. Rust-DOS stops with an error if it
-cannot create `FILE`.
+Rust-DOS writes `rust-dos.log` in the
+[configuration directory](CONFIGURATION.md#configuration-file) or the
+[portable data folder](CONFIGURATION.md#portable-mode). It lists the
+programs it runs, DOS and BIOS functions and I/O ports it doesn't emulate,
+failed file operations, CPU exceptions, configuration warnings and the calls
+of the built-in Windows' functions (`windows_call_log`). Attach it to bug
+reports. It is replaced on every start and holds at most 64 MB: its first 16
+MB stay, and once it is full, the lines after them are cut down to the
+latest 24 MB, behind a `[LOG]` line that says how much was left out, so it
+keeps the start of the session and its latest lines. `--log FILE` writes it
+to `FILE` instead, so instances running at the same time keep separate logs.
+Rust-DOS stops with an error if it cannot create `FILE`.
 
 If Rust-DOS crashes, the log's last line starts with `[CRASH]` and says
 why: the error and where it happened, such as the graphics driver's

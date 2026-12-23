@@ -110,6 +110,10 @@ pub(crate) struct Args {
     #[arg(long)]
     pub(crate) no_config: bool,
 
+    /// Keep emulator data and the shared game library beside the executable
+    #[arg(long, global = true)]
+    pub(crate) portable: bool,
+
     /// Write the log to FILE, replacing it, instead of rust-dos.log in the
     /// configuration directory, so instances running at the same time keep
     /// separate logs
@@ -174,6 +178,13 @@ pub(crate) struct Args {
     /// --debug-server the machine starts paused
     #[arg(long)]
     pub(crate) deterministic: bool,
+
+    /// With --deterministic, run as fast as the host can rather than at
+    /// real time: each host frame runs one input tick (10 ms) of emulated
+    /// time, or a sixtieth of a second while OpenGL draws a 3D card, and
+    /// doesn't wait for the next. The run is the same; the sound is muted
+    #[arg(long, requires = "deterministic")]
+    pub(crate) unpaced: bool,
 
     /// The date and time the clock starts at with --deterministic
     /// [default: 1995-04-11 12:34:56]
@@ -298,11 +309,34 @@ pub(crate) enum Command {
     /// has for the game, where a way of keeping games wants it
     /// (exo-layout, rust-dos or package)
     MakeConfig(MakeConfigArgs),
+    /// Record a configuration's settings as the ones a game was validated
+    /// with, in the metadata file beside it (`config_hash` and
+    /// `[known_good]`); with --check, compare the configuration with
+    /// them, and with --restore, put them back
+    KnownGood(KnownGoodArgs),
     /// Hold the machine-wide run lock around a command, or list who holds
     /// it: `lock shared|exclusive -- CMD`, `lock status`, as rust-dos-lock
     /// does (`lock --help`)
     #[command(disable_help_flag = true)]
     Lock(LockArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub(crate) struct KnownGoodArgs {
+    /// The configuration file, such as a game's rust-dos.conf or its
+    /// profile; the metadata is the .meta file beside it
+    pub(crate) config: std::path::PathBuf,
+
+    /// Compare the configuration with its known-good settings and list
+    /// the differences, writing nothing. Exits with 0 when it has them,
+    /// 1 when it doesn't, and 2 when there are none to compare with or
+    /// they were edited
+    #[arg(long, conflicts_with = "restore")]
+    pub(crate) check: bool,
+
+    /// Put the known-good settings back into the configuration file
+    #[arg(long)]
+    pub(crate) restore: bool,
 }
 
 #[derive(clap::Args, Debug)]
@@ -422,9 +456,11 @@ fn parse_profile(value: &str) -> Result<rust_dos::make_config::Profile, String> 
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct ReportArgs {
-    /// The game's program on the host: the file its players start, whose
-    /// name, size and checksums the almanac knows it by
-    pub(crate) program: std::path::PathBuf,
+    /// The game's program: the file its players start, whose name, size
+    /// and checksums the almanac knows it by. A file on the host, else a
+    /// full DOS path on a drive the game starts with (D:\GAME.EXE on a CD
+    /// image) [default: the program [launch] starts]
+    pub(crate) program: Option<std::path::PathBuf>,
 
     /// How it plays: green (runs great), yellow (playable, some problems)
     /// or red (not playable)
@@ -526,7 +562,8 @@ pub(crate) struct RunArgs {
     #[arg(long, default_value_t = 100_000)]
     pub(crate) cycles: u32,
 
-    /// The machine's memory in MB [default: 16, the 486's]
+    /// The machine's memory in MB [default: 16, the 486's, or 64 with
+    /// --builtin-windows]
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..=256))]
     pub(crate) mem: Option<u32>,
 
@@ -536,9 +573,10 @@ pub(crate) struct RunArgs {
     pub(crate) screen: bool,
 
     /// Have the built-in Windows on from the start (the config file's
-    /// win32=true); without it, it starts for the first Windows program
-    /// (win32=auto)
-    #[arg(long)]
+    /// builtin_windows=true); without it, it starts for the first Windows
+    /// program (builtin_windows=auto)
+    // `--win32` is its name from before 1.11.0, kept hidden.
+    #[arg(long = "builtin-windows", alias = "win32")]
     pub(crate) win32: bool,
 
     /// The command line, as typed at the DOS prompt

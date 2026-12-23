@@ -1,0 +1,240 @@
+link 00000000
+no key for the extension
+  ShellExecuteExA 0h: 1, hInstApp 42, error 0, process no, 0 boxes
+  ShellExecuteExA 400h: 1, hInstApp 42, error 0, process no, 0 boxes
+    box "Open With", with Cancel
+    box "C:\PRB\A.ZZ0", with Cancel
+    box "Open With", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 31, error 1155, process no, 3 boxes
+  ShellExecuteExA 440h: 0, hInstApp 31, error 1155, process no, 0 boxes
+  ShellExecuteA: 31, error 1155, 0 boxes
+  FindExecutableA: 31, error 1234, ""
+no extension
+  ShellExecuteExA 0h: 1, hInstApp 42, error 0, process no, 0 boxes
+  ShellExecuteExA 400h: 1, hInstApp 42, error 0, process no, 0 boxes
+    box "Open With", with Cancel
+    box "C:\PRB\NOEXT", with Cancel
+    box "Open With", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 31, error 1155, process no, 3 boxes
+  ShellExecuteExA 440h: 0, hInstApp 31, error 1155, process no, 0 boxes
+  ShellExecuteA: 31, error 1155, 0 boxes
+  FindExecutableA: 31, error 2, ""
+a type without a key
+    box "C:\PRB\A.ZZ1", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 1 boxes
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 0 boxes
+    box "C:\PRB\A.ZZ1", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 31, error 1155, process no, 1 boxes
+  ShellExecuteExA 440h: 0, hInstApp 31, error 1155, process no, 0 boxes
+  ShellExecuteA: 31, error 1155, 0 boxes
+  FindExecutableA: 31, error 1234, ""
+a type without verbs
+  ShellExecuteExA 0h: 1, hInstApp 42, error 0, process no, 0 boxes
+  ShellExecuteExA 400h: 1, hInstApp 42, error 0, process no, 0 boxes
+    box "Open With", with Cancel
+    box "C:\PRB\A.ZZ2", with Cancel
+    box "Open With", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 31, error 1155, process no, 3 boxes
+  ShellExecuteExA 440h: 0, hInstApp 31, error 1155, process no, 0 boxes
+  ShellExecuteA: 31, error 1155, 0 boxes
+  FindExecutableA: 31, error 1234, ""
+a type whose program is missing
+    box "Program Not Found", with Cancel
+    box "C:\PRB\A.ZZ3", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 2 boxes
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 1 boxes
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 1, error 1223, process no, 1 boxes
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 440h: 0, hInstApp 1, error 1223, process no, 1 boxes
+    box "Program Not Found", with Cancel
+  ShellExecuteA: 1, error 1223, 1 boxes
+  FindExecutableA: 33, error 2, "C:\PRB\GONE.EXE"
+a type whose program is bad
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.ZZ4", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.ZZ4", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 11, error 11, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 11, error 11, process no, 0 boxes
+  ShellExecuteA: 11, error 11, 0 boxes
+  FindExecutableA: 33, error 0, "C:\PRB\BAD.EXE"
+a type whose program lacks a DLL
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.ZZ5", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 0 boxes
+  ShellExecuteExA 40h: 0, hInstApp 32, error 1157, process no, 0 boxes
+  ShellExecuteExA 440h: 0, hInstApp 32, error 1157, process no, 0 boxes
+  ShellExecuteA: 32, error 1157, 0 boxes
+  FindExecutableA: 33, error 0, "C:\PRB\NODLL.EXE"
+a type whose program's folder is missing
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.ZZ6", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 4 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 2 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 1, error 1223, process no, 2 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 440h: 0, hInstApp 1, error 1223, process no, 2 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteA: 1, error 1223, 2 boxes
+  FindExecutableA: 33, error 3, "C:\GONE\A.EXE"
+a verb the type lacks
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.TXT", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 31, error 1155, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 31, error 1155, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.TXT", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 31, error 1155, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 31, error 1155, process no, 0 boxes
+  ShellExecuteA: 31, error 1155, 0 boxes
+a missing document
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\GONE.TXT", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\GONE.TXT", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 2, ""
+a missing document of no type
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\GONE.ZZ0", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\GONE.ZZ0", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 2, ""
+a missing program
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\GONE.EXE", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\GONE.EXE", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 2, ""
+a missing program by name
+    box "Error Starting Program", with Cancel
+    box "GONE.EXE", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "GONE.EXE", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 2, ""
+a document in a missing folder
+    box "Error Starting Program", with Cancel
+    box "C:\GONE\A.TXT", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "C:\GONE\A.TXT", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 1 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 3, ""
+a program in a missing folder
+    box "C:\GONE\A.EXE", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 1 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "C:\GONE\A.EXE", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 1 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 3, ""
+a bad program
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\BAD.EXE", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\BAD.EXE", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 11, error 11, process no, 2 boxes
+  ShellExecuteExA 440h: 0, hInstApp 11, error 11, process no, 0 boxes
+  ShellExecuteA: 11, error 11, 0 boxes
+  FindExecutableA: 33, error 1234, "C:\PRB\BAD.EXE"
+a program that lacks a DLL
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\NODLL.EXE", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 5, error 5, process no, 2 boxes
+  ShellExecuteExA 400h: 0, hInstApp 5, error 5, process no, 0 boxes
+  ShellExecuteExA 40h: 0, hInstApp 32, error 1157, process no, 0 boxes
+  ShellExecuteExA 440h: 0, hInstApp 32, error 1157, process no, 0 boxes
+  ShellExecuteA: 32, error 1157, 0 boxes
+  FindExecutableA: 33, error 1234, "C:\PRB\NODLL.EXE"
+a class without a key
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.ZZ0", with Cancel
+  ShellExecuteExA 1h: 0, hInstApp 31, error 1155, process no, 2 boxes
+  ShellExecuteExA 401h: 0, hInstApp 31, error 1155, process no, 0 boxes
+    box "Error Starting Program", with Cancel
+    box "C:\PRB\A.ZZ0", with Cancel
+  ShellExecuteExA 41h: 0, hInstApp 31, error 1155, process no, 2 boxes
+  ShellExecuteExA 441h: 0, hInstApp 31, error 1155, process no, 0 boxes
+a class whose program is missing
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 1h: 0, hInstApp 1, error 1223, process no, 2 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 401h: 0, hInstApp 1, error 1223, process no, 2 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 41h: 0, hInstApp 1, error 1223, process no, 2 boxes
+    box "Error Starting Program", with Cancel
+    box "Program Not Found", with Cancel
+  ShellExecuteExA 441h: 0, hInstApp 1, error 1223, process no, 2 boxes
+a URL of no scheme's
+    box "Error Starting Program", with Cancel
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteExA 0h: 1, hInstApp 42, error 14, process no, 2 boxes
+  ShellExecuteExA 400h: 1, hInstApp 42, error 14, process no, 0 boxes
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteExA 40h: 1, hInstApp 42, error 14, process no, 1 boxes
+  ShellExecuteExA 440h: 1, hInstApp 42, error 14, process no, 0 boxes
+  ShellExecuteA: 42, error 14, 0 boxes
+  FindExecutableA: 2, error 2, ""
+a shortcut to a missing program
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteExA 0h: 1, hInstApp 42, error 0, process no, 1 boxes
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteExA 400h: 1, hInstApp 42, error 2, process no, 1 boxes
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteExA 40h: 1, hInstApp 42, error 2, process no, 1 boxes
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteExA 440h: 1, hInstApp 42, error 2, process no, 1 boxes
+    box "Problem with Shortcut", with Cancel
+  ShellExecuteA: 42, error 2, 1 boxes
+  FindExecutableA: 31, error 1234, ""
+a missing document, with a missing directory
+    box "GONE.TXT", with Cancel
+  ShellExecuteExA 0h: 0, hInstApp 2, error 2, process no, 1 boxes
+  ShellExecuteExA 400h: 0, hInstApp 2, error 2, process no, 0 boxes
+    box "GONE.TXT", with Cancel
+  ShellExecuteExA 40h: 0, hInstApp 2, error 2, process no, 1 boxes
+  ShellExecuteExA 440h: 0, hInstApp 2, error 2, process no, 0 boxes
+  ShellExecuteA: 2, error 2, 0 boxes
+  FindExecutableA: 2, error 2, ""
+URL schemes with an open command: http https ftp file gopher mailto news nntp snews telnet rlogin ldap callto
+done

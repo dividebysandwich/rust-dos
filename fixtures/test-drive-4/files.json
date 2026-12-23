@@ -1,0 +1,13 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "06fe0d54041cdf98ad3731a4ec1cbcc8",
+   "Program Files/TEST DRIVE 4/3.EXE": "02d5682365bc5338c895174ec653469f",
+   "Program Files/TEST DRIVE 4/TD4_3DFX.EXE": "88ba4063628f89ae9fe1fcee8e786305"
+  },
+  "disc": {
+   ".": "1496eb625ac6c6ce1f1b4e21793aac08",
+   "TestDrive4.bin": "d76968765ba8ea1c1f5f3a1a9fb5ee34"
+  }
+ }
+}

@@ -152,6 +152,7 @@ A package looks like this:
 ```
 Pool of Radiance.zip
     rust-dos.conf           settings and start commands (optional)
+    rust-dos.meta           title, version, who validated it (optional)
     START.EXE               the game's own files...
     DATA/
     CD/                     ...a CD as a folder or an image (optional)
@@ -233,6 +234,19 @@ START
   file and then more commands, start it with `CALL`, as in DOS: without
   `CALL`, the batch file ends the list.
 
+`rust-dos.meta`, beside it at the package's root, says which edition and
+version of the game the package has, who made its configuration, and
+whether someone validated that the game runs well with it, which
+Rust-DOS then says as the game starts. `rust-dos known-good
+rust-dos.conf` records the settings it was validated with, so that a
+start that finds them changed warns of it, and the settings window can
+put them back. See [Game metadata](CONFIGURATION.md#game-metadata).
+
+In `rust-dos.meta`, the optional `[game]` entries `developer=id Software`
+and `release_date=1991` give the game's developer and release year. Use
+`release_date=1991-12` or `release_date=1991-12-15` if you know the month
+or day. The `author` in `[configuration]` is who made the configuration.
+
 Without a `rust-dos.conf`, a zip or 7z archive still works: it becomes C:
 and its single program starts, with the default settings. A folder needs
 the `rust-dos.conf` to count as a package; without it, a dropped folder is
@@ -249,9 +263,11 @@ equivalent for (CPU speed, memory, video card, sound cards, MIDI,
 joystick, network), the drives its `[autoexec]` mounts, with paths taken
 from the package's root, and its commands. A configuration beside the
 package can be only an `[autoexec]` section. The package is C: before
-the commands run, so they can move it (`REMOUNT C D`), make one of its folders C: (`REMOUNT C X`,
-then `SUBST C: X:\GAME`) or mount another C:. What doesn't come across
-goes to the log. A folder with a `dosbox.conf` is imported the same way.
+the commands run. If D: is free, `REMOUNT C D` moves the package there.
+Then `SUBST C: D:\GAME` makes its `GAME` folder C:, or you can mount
+another C:. Use `C:` to switch back to that drive. What doesn't come
+across goes to the log. A folder with a `dosbox.conf` is imported the
+same way.
 
 **CONFIG -SET in a batch file.** A launcher that sets up the machine for
 the choice made in its menu with DOSBox's `CONFIG -set "section
@@ -428,8 +444,41 @@ system comes before one of that name in the OS images folder.
   the folder's drive on that letter is left out.
 - In a booted system, the first other hard disk image is the second hard
   disk; the machine has two, so further ones are left out. Discs stay CDs.
+- The browser version reads the folder too, but C: is the page's own
+  disk there, so the folder's C: goes in the first free drive from D:.
+  What programs write to a folder that is a hard drive is kept in the
+  browser's storage ([images in the
+  archive](web/README.md#images-in-the-archive)).
 
 The log lists what was left out and why.
+
+### Which disc images go in drives
+
+Rust-DOS decides which of a package's disk and CD images are drives by
+one rule, whether the package is dropped on the program, added as a
+game, or loaded in the browser version (see its
+[README](web/README.md#images-in-the-archive) for what differs there):
+
+1. A `[drives]` section in the package's `rust-dos.conf` names them.
+   An empty one keeps every image a file on C:.
+2. Otherwise the [automount folder](#the-automount-folder) names them.
+3. Otherwise the package's one disc image goes in a drive: a CD image
+   in D: (or the first free drive after it), a `.vhd` as a hard disk
+   there. The log says which image went in which drive.
+
+The pick in step 3 looks only at files whose extension game data doesn't
+use: `.cue`, `.bdn`, `.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and
+`.vhd`, and GOG's `.ins` or `.inst` beside the `.gog` of its name,
+anywhere in the package but the automount folder. A game's `.bin`,
+`.img` or `.dsk` data files stay files. One disc's files with the same
+name in one folder (`GAME.CUE` and `GAME.CCD`) are one image. With two
+or more images, none goes in a drive, and the log names them: a
+`[drives]` line or the automount folder then says which to mount.
+
+In the program, step 3 is skipped for a package made for DOSBox, a
+`.dosz` whose DOS.YML mounts drives, a package whose `[autoexec]` or
+`[launch]` mounts drives itself (`MOUNT`, `IMGMOUNT`, `REMOUNT`), and an
+archive with no programs in it, which is its image already.
 
 ### Saves and the write overlay
 

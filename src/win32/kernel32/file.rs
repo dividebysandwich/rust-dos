@@ -13,6 +13,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
+use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Wait};
 
@@ -46,6 +47,7 @@ const ERROR_NEGATIVE_SEEK: u32 = 131;
 const ERROR_BAD_NETPATH: u32 = 53;
 const ERROR_IO_INCOMPLETE: u32 = 996;
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_GEN_FAILURE: u32 = 31;
 const STATUS_PENDING: u32 = 0x103;
 
@@ -117,8 +119,27 @@ pub(super) fn dos_error(cpu: &mut Cpu, code: u8) -> u32 {
 
 /// Open the file `name` through DOS as CreateFileA does, with `access`,
 /// `share` and `disposition`, as its file table's entry and whether it was
-/// there already; or the error.
+/// there already; or the error, which is noted (`file_trouble`).
 pub(crate) fn open_file(
+    cpu: &mut Cpu,
+    name: &str,
+    access: u32,
+    share: u32,
+    disposition: u32,
+) -> Result<(u16, bool), u32> {
+    let opened = open_through_dos(cpu, name, access, share, disposition);
+    if let Err(code) = opened {
+        let asked = match disposition {
+            CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS => Asked::Create,
+            _ if access & GENERIC_WRITE != 0 => Asked::Write,
+            _ => Asked::Read,
+        };
+        file_trouble::failed(cpu, asked, name, code);
+    }
+    opened
+}
+
+fn open_through_dos(
     cpu: &mut Cpu,
     name: &str,
     access: u32,
@@ -170,6 +191,9 @@ pub(crate) fn open_file(
             return Err(ERROR_GEN_FAILURE);
         }
         return Ok((sft, true));
+    }
+    if matches!(disposition, CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS) {
+        disk.look_again();
     }
     if disk.is_directory(&name) {
         return Err(ERROR_ACCESS_DENIED);
@@ -266,6 +290,9 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// for writing (fixtures/probe-delete-running-program). The built-in
 /// DLLs aren't loaded from their files.
 ///
+/// The same goes for the file of a metafile GetEnhMetaFileA opened, until
+/// its handle is deleted (fixtures/probe-enh-metafile).
+///
 /// `name` is found as the call running now finds it, and a module's path,
 /// which has long names as GetModuleFileNameA gives it, as a long-name
 /// call finds it: a DOS call's "C:\PROGRA~1\GAME\GAME.EXE" is the file
@@ -276,38 +303,68 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// runs alone, the name isn't looked up on the disk at all.
 pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
     let bus = &mut cpu.bus;
-    let mut paths = bus
+    let paths = bus
         .win32
         .processes
         .iter()
         .flat_map(|p| &p.modules)
         .filter(|m| m.flags & crate::win32::loader::BUILTIN == 0)
         .map(|m| &m.path)
-        .peekable();
+        .chain(crate::win32::gdi32::emf::files(&bus.win32.gdi));
+    one_of(&mut bus.disk, name, paths)
+}
+
+/// Whether `name` is the file of a metafile GetEnhMetaFileA has open
+/// (`loaded_module`).
+fn metafiles_file(cpu: &mut Cpu, name: &str) -> bool {
+    let bus = &mut cpu.bus;
+    let paths = crate::win32::gdi32::emf::files(&bus.win32.gdi);
+    one_of(&mut bus.disk, name, paths)
+}
+
+/// Whether `name`, found as the call running now finds it, is one of the
+/// files `paths`, found as a long-name call finds them
+/// (`loaded_module`): not looked up at all without any.
+fn one_of<'a>(
+    disk: &mut crate::disk::DiskController,
+    name: &str,
+    paths: impl Iterator<Item = &'a String>,
+) -> bool {
+    let mut paths = paths.peekable();
     if paths.peek().is_none() {
         return false;
     }
-    let key = bus.disk.file_key(name);
-    bus.disk
-        .long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
+    let key = disk.file_key(name);
+    disk.long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
 }
 
 /// CreateFileA(name, access, share, security, disposition, flags,
 /// template): a handle of the file or device, or INVALID_HANDLE_VALUE.
 /// The last error is ERROR_ALREADY_EXISTS when CREATE_ALWAYS or
-/// OPEN_ALWAYS found the file there. Windows 95 does no overlapped I/O
+/// OPEN_ALWAYS found the file there. OPEN_EXISTING leaves it as it was,
+/// and an empty name gives ERROR_BAD_PATHNAME, as on Windows 98 SE
+/// (`fixtures/probe-shlwapi-url`). Windows 95 does no overlapped I/O
 /// on files; FILE_FLAG_OVERLAPPED is taken and does nothing.
 pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[name, access, share, _, disposition, flags, _] = args else {
-        unreachable!()
-    };
-    if name == 0 {
+    if args[0] == 0 {
         set_error(cpu, super::ERROR_PATH_NOT_FOUND);
         return Some(INVALID_HANDLE_VALUE);
     }
-    let name = string_at(cpu, name)?;
+    let name = string_at(cpu, args[0])?;
+    create_file_named(cpu, &name, args)
+}
+
+/// CreateFileA of the file `name`, with the other arguments of `args`.
+pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    let &[_, access, share, _, disposition, flags, _] = args else {
+        unreachable!()
+    };
+    if name.is_empty() {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        return Some(INVALID_HANDLE_VALUE);
+    }
     // A VxD's name opens it whatever the other arguments say.
-    match super::device::open(cpu, &name, disposition, flags) {
+    match super::device::open(cpu, name, disposition, flags) {
         Some(crate::win32::vxdldr::Opened::Done(vxd)) => {
             return Some(vxd.unwrap_or_else(|code| {
                 set_error(cpu, code);
@@ -325,22 +382,24 @@ pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(INVALID_HANDLE_VALUE);
     }
-    match open_file(cpu, &name, access, share, disposition) {
+    match open_file(cpu, name, access, share, disposition) {
         Ok((sft, existed)) => {
             if !existed && flags & FILE_ATTRIBUTE_READONLY != 0 {
-                let name = path::dos_path(&name);
+                let name = path::dos_path(name);
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
             let handle = new_file(cpu, sft, access, share);
             let reported = matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS);
-            set_error(
-                cpu,
-                if existed && reported {
-                    ERROR_ALREADY_EXISTS
-                } else {
-                    0
-                },
-            );
+            if disposition != OPEN_EXISTING {
+                set_error(
+                    cpu,
+                    if existed && reported {
+                        ERROR_ALREADY_EXISTS
+                    } else {
+                        0
+                    },
+                );
+            }
             Some(handle)
         }
         Err(code) => {
@@ -388,16 +447,29 @@ pub(super) fn read_console_line(cpu: &mut Cpu, n: u32) -> Option<Vec<u8>> {
     line
 }
 
-/// ReadFile's and WriteFile's answer to a buffer the program can't
-/// reach: nothing done, ERROR_INVALID_PARAMETER.
-fn bad_buffer(cpu: &mut Cpu, done: u32) -> Option<u32> {
+/// A bad buffer or invalid handle clears the byte count even when
+/// the caller gave an OVERLAPPED (fixtures/probe-win98-pipe).
+fn io_failure(cpu: &mut Cpu, done: u32, error: u32) -> Option<u32> {
     if done != 0 {
         cpu.bus.guest_write_32(done, 0);
         if cpu.bus.guest_faulted() {
             return None;
         }
     }
-    set_error(cpu, ERROR_INVALID_PARAMETER);
+    set_error(cpu, error);
+    Some(FALSE)
+}
+
+/// Windows 98 SE distinguishes an event from a stale handle. Both
+/// clear the count. Leave other objects on the existing error path.
+fn failed_open(cpu: &mut Cpu, handle: u32, done: u32) -> Option<u32> {
+    let Some(id) = object::resolve(cpu, handle).filter(|_| handle != INVALID_HANDLE_VALUE) else {
+        return io_failure(cpu, done, ERROR_INVALID_HANDLE);
+    };
+    if matches!(object::objects(cpu).get(id)?.kind, Kind::Event { .. }) {
+        return io_failure(cpu, done, ERROR_ACCESS_DENIED);
+    }
+    set_error(cpu, ERROR_INVALID_HANDLE);
     Some(FALSE)
 }
 
@@ -411,10 +483,13 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // Windows 9x checks the buffer first, without a page fault.
     if n != 0 && (buffer == 0 || !allows(cpu, buffer, n, true)) {
-        return bad_buffer(cpu, read);
+        return io_failure(cpu, read, ERROR_INVALID_PARAMETER);
     }
-    let Some(open) = open_or_fail(cpu, handle) else {
-        return Some(FALSE);
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Read);
+    }
+    let Some(open) = open_of(cpu, handle) else {
+        return failed_open(cpu, handle, read);
     };
     if open.access & GENERIC_READ == 0 {
         set_error(cpu, ERROR_ACCESS_DENIED);
@@ -493,14 +568,29 @@ fn read_open(cpu: &mut Cpu, open: Open, buffer: u32, n: u32) -> Option<(u32, Opt
     Some((count, None))
 }
 
-/// WriteFile and WriteConsoleA: `n` bytes at `buffer` to `handle`, the
-/// count written to `*written` (when it isn't NULL). Writing no bytes to
-/// a file sets its end where the file pointer is, as DOS does. A full
-/// disk writes fewer bytes, and succeeds.
+/// Windows 98 SE refuses a pipe even where WriteFile can write to it.
+/// Keep the existing file and console paths for all other handles.
+pub(super) fn write_console(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(id) = super::pipe::endpoint(cpu, args[0]) {
+        return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Console);
+    }
+    write_file(cpu, args)
+}
+
+/// WriteFile: `n` bytes at `buffer` to `handle`, the count written to
+/// `*written` (when it isn't NULL). Writing no bytes to a file sets its
+/// end where the file pointer is, as DOS does. A full disk writes fewer
+/// bytes, and succeeds.
 pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, buffer, n, written, overlapped] = args else {
         unreachable!()
     };
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        if n != 0 && buffer != 0 && !allows(cpu, buffer, n, false) {
+            return io_failure(cpu, written, ERROR_INVALID_PARAMETER);
+        }
+        return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Write);
+    }
     // Windows 9x checks the buffer first, without a page fault. It
     // reports writing all of a NULL buffer, and writes nothing here.
     if n != 0 && buffer == 0 && open_or_fail(cpu, handle).is_some() {
@@ -510,10 +600,10 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     }
     if n != 0 && buffer != 0 && !allows(cpu, buffer, n, false) {
-        return bad_buffer(cpu, written);
+        return io_failure(cpu, written, ERROR_INVALID_PARAMETER);
     }
-    let Some(open) = open_or_fail(cpu, handle) else {
-        return Some(FALSE);
+    let Some(open) = open_of(cpu, handle) else {
+        return failed_open(cpu, handle, written);
     };
     if open.access & GENERIC_WRITE == 0 {
         set_error(cpu, ERROR_ACCESS_DENIED);
@@ -668,8 +758,11 @@ pub(super) fn get_file_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(size_of(&cpu.bus.disk, open.sft))
 }
 
-/// Disk files, and the character devices (the console, NUL, the ports).
+/// Disk files, character devices and anonymous pipes.
 pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if super::pipe::endpoint(cpu, args[0]).is_some() {
+        return Some(3); // FILE_TYPE_PIPE
+    }
     let Some(open) = open_or_fail(cpu, args[0]) else {
         return Some(FILE_TYPE_UNKNOWN);
     };
@@ -680,8 +773,7 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// PeekNamedPipe(handle, buffer, size, read, available, left): what a
-/// pipe holds, without taking it. There are no pipes here, so it fails
-/// and writes nothing, with the errors Windows 98 SE gives for handles
+/// pipe holds, without taking it. It fails and writes nothing for handles
 /// that aren't pipes (fixtures/probe-kernel32-win98): ERROR_INVALID_HANDLE
 /// for a file, the console, the pseudo-handles of GetCurrentThread and
 /// GetCurrentProcess and a handle that isn't open; ERROR_ACCESS_DENIED for
@@ -693,6 +785,9 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// and the others ERROR_ACCESS_DENIED.
 pub(super) fn peek_named_pipe(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        return super::pipe::peek(cpu, id, args);
+    }
     let pseudo = handle == object::CURRENT_PROCESS || handle == object::CURRENT_THREAD;
     let error = match object::kind_of(cpu, handle) {
         _ if pseudo => ERROR_INVALID_HANDLE,
@@ -1117,18 +1212,33 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut bytes = crate::dosstr::to_bytes(&full);
     bytes.push(0);
     cpu.bus.guest_write_bytes(of + 8, &bytes);
+    let mut open_metafile = false;
     let result = if style & OF_PARSE != 0 {
         Ok(0)
     } else if style & OF_DELETE != 0 {
         let path = path::dos_path(&full);
+        // The file of a metafile GetEnhMetaFileA has open stays, and
+        // Windows 98 SE returns neither 1 nor HFILE_ERROR for it, but 16
+        // in one probe and 52 in another, with error 5, and fills the
+        // OFSTRUCT as for a deleted file but for nErrCode, 5
+        // (fixtures/probe-enh-metafile, "OpenFile OF_DELETE while a
+        // handle has it: 16 err 5" in results-win98se-86box.txt; "52 err
+        // 00000005 cBytes 136 ... nErrCode 5 ... path "C:\PASS\B.EMF"" in
+        // results-pass-win98se-86box.txt). What decides the value
+        // wasn't found. Its fFixedDisk (223) and reserved words aren't
+        // those of a deleted file, and the emulator puts what it does for
+        // a deleted file there.
+        if metafiles_file(cpu, &path) {
+            set_error(cpu, ERROR_ACCESS_DENIED);
+            open_metafile = true;
+            Ok(16)
         // A running program's or loaded DLL's file stays, as it does for
         // DeleteFileA and DOS (`loaded_module`).
-        if loaded_module(cpu, &path) {
+        } else if loaded_module(cpu, &path) {
             Err(ERROR_ACCESS_DENIED)
         } else {
-            cpu.bus
-                .disk
-                .delete_file(&path)
+            let deleted = cpu.bus.disk.delete_file(&path);
+            file_trouble::note_dos(cpu, Asked::Delete, &path, deleted)
                 .map(|()| 1)
                 .map_err(|e| e as u32)
         }
@@ -1159,7 +1269,8 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(handle) => {
             cpu.bus.guest_write_8(of, OFSTRUCT as u8);
             cpu.bus.guest_write_8(of + 1, fixed as u8);
-            cpu.bus.guest_write_16(of + 2, 0);
+            let code = if open_metafile { ERROR_ACCESS_DENIED } else { 0 };
+            cpu.bus.guest_write_16(of + 2, code as u16);
             Some(handle)
         }
         Err(code) => {

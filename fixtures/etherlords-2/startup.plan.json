@@ -1,0 +1,50 @@
+{
+  "cycles": 150000,
+  "start_time": "2003-10-01 12:00:00",
+  "click_settle_ms": 300,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    }
+  },
+  "setups": {
+    "toadforce": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_toadforce"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "video.width",
+          "video.height"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 30000,
+      "shot": "30s"
+    },
+    {
+      "ms": 60000,
+      "shot": "60s"
+    },
+    {
+      "ms": 120000,
+      "shot": "120s"
+    },
+    {
+      "ms": 180000,
+      "shot": "180s"
+    },
+    {
+      "ms": 240000,
+      "shot": "240s"
+    }
+  ]
+}

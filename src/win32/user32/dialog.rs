@@ -21,8 +21,8 @@ use super::message::{
     WM_CTLCOLORDLG, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, WM_ENTERIDLE, WM_ENTERMENULOOP,
     WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_GETTEXTLENGTH, WM_INITDIALOG,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL,
-    WM_QUERYDRAGICON, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR, WM_TIMER,
-    WM_USER, WM_VKEYTOITEM,
+    WM_QUERYDRAGICON, WM_QUIT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR,
+    WM_TIMER, WM_USER, WM_VKEYTOITEM,
 };
 use super::window::{
     self, CW_USEDEFAULT, DWL_DLGPROC, DWL_MSGRESULT, SW_SHOWNORMAL, SWP_HIDEWINDOW, SWP_NOACTIVATE,
@@ -151,6 +151,19 @@ const DF_END: u16 = 0x0001;
 /// A modal dialog disabled its owner, which it enables again if the
 /// dialog can't be made. EndDialog enables the owner in any case.
 const DF_OWNERENABLED: u16 = 0x0002;
+/// EndDialog enabled the windows a task-modal message box disabled.
+const DF_TASK_ENABLED: u16 = 0x0004;
+/// The program's own EndDialog ended a message box: what a task-modal
+/// box disabled stays disabled.
+const DF_DIRECT: u16 = 0x0010;
+/// The end of the loop is the dialog's end: MFC leaves its modal loop
+/// without EndDialog, which the loop then calls itself.
+const DF_ENDS_WITH_LOOP: u16 = 0x0020;
+/// A message box about too little memory (`memory_hint`).
+const DF_MEMORY: u16 = 0x0040;
+/// A message box just after the program couldn't write a file
+/// (`file_trouble`), with the hint or without.
+const DF_FILE: u16 = 0x0080;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -236,6 +249,25 @@ fn make_info(state: &mut State, hwnd: u32) -> Option<Info> {
     Some(i)
 }
 
+/// Whether a message box about too little memory is open.
+pub fn memory_box_open(state: &State) -> bool {
+    box_open(state, DF_MEMORY)
+}
+
+/// Whether a message box is open that came just after the program couldn't
+/// write a file.
+pub fn file_box_open(state: &State) -> bool {
+    box_open(state, DF_FILE)
+}
+
+/// Whether a message box with `flag` is open.
+fn box_open(state: &State, flag: u16) -> bool {
+    let about = |hwnd| info(state, hwnd).is_some_and(|i| i.flags & flag != 0);
+    state
+        .window(DESKTOP)
+        .is_some_and(|desktop| desktop.children.iter().any(|&hwnd| about(hwnd)))
+}
+
 fn update_info(state: &mut State, hwnd: u32, f: impl FnOnce(&mut Info)) {
     if let Some(mut i) = info(state, hwnd) {
         f(&mut i);
@@ -276,7 +308,7 @@ fn usable(state: &State, hwnd: u32) -> bool {
     style(state, hwnd) & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE
 }
 
-fn children(state: &State, hwnd: u32) -> Vec<u32> {
+pub(crate) fn children(state: &State, hwnd: u32) -> Vec<u32> {
     state
         .window(hwnd)
         .map(|w| w.children.clone())
@@ -392,7 +424,7 @@ fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
 const MAX_WALK: usize = 0x4000;
 
 /// GetNextDlgGroupItem.
-fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
+pub(super) fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
     if ctrl == 0 && prev {
         return 0;
@@ -600,34 +632,6 @@ fn accelerator_order(state: &State, start: u32, dlg: u32) -> Vec<u32> {
     out
 }
 
-/// Whether the text's mnemonic (the character after a single &) is the
-/// character `key`.
-fn has_accelerator(text: &[u8], key: u32) -> bool {
-    let mut i = 0;
-    while i < text.len() {
-        if text[i] == b'&' {
-            match text.get(i + 1) {
-                Some(b'&') => {
-                    i += 2;
-                    continue;
-                }
-                Some(&c) => return c.to_ascii_uppercase() as u32 == upper(key),
-                None => return false,
-            }
-        }
-        i += 1;
-    }
-    false
-}
-
-fn upper(c: u32) -> u32 {
-    if c < 0x80 {
-        (c as u8).to_ascii_uppercase() as u32
-    } else {
-        c
-    }
-}
-
 /// MulDiv: a * b / c, rounded half away from zero.
 fn mul_div(a: i32, b: i32, c: i32) -> i32 {
     if c == 0 {
@@ -707,6 +711,7 @@ struct Header {
     point: u16,
     weight: u16,
     italic: u8,
+    charset: u8,
     face: Vec<u16>,
     /// Where the first control is.
     items: u32,
@@ -784,7 +789,8 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
     let (menu, next) = name_at(cpu, p);
     let (class, next) = name_at(cpu, next);
     let (caption, mut p) = wide_string(cpu, next);
-    let (mut point, mut weight, mut italic, mut face) = (0, 0, 0, Vec::new());
+    let (mut point, mut weight, mut face) = (0, 0, Vec::new());
+    let (mut italic, mut charset) = (0, nls::DEFAULT_CHARSET);
     if style & DS_SETFONT != 0 {
         point = r16(cpu, p);
         p += 2;
@@ -792,7 +798,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         if point != 0x7FFF {
             if ex_form {
                 weight = r16(cpu, p);
-                italic = r16(cpu, p + 2) as u8;
+                [italic, charset] = r16(cpu, p + 2).to_le_bytes();
                 p += 4;
             }
             let (f, next) = wide_string(cpu, p);
@@ -819,6 +825,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         point,
         weight,
         italic,
+        charset,
         face,
         items: (p + 3) & !3,
     })
@@ -933,30 +940,59 @@ fn put_name(cpu: &mut Cpu, at: u32, size: u32, name: &Res, number_as_text: bool)
     }
 }
 
-/// The LOGFONTA of a template's font, its face's name in the system's
-/// ANSI code page.
-fn template_font(cpu: &Cpu, h: &Header) -> Vec<u8> {
+/// The font selected for the dialog and given out by WM_GETFONT.
+fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let page = nls::ansi(cpu);
     if h.point == 0x7FFF {
-        return super::sysparams::sans_serif(cpu, false);
+        let log = super::sysparams::sans_serif(cpu, false);
+        return gdi32::font::new_font(cpu, log);
     }
     // Points to pixels at 96 dots an inch, negative for the em height.
     let pixels = mul_div(h.point as i16 as i32, 96, 72);
-    let mut log = gdi32::font::logfont(
-        -pixels,
-        0,
-        h.weight as i32,
-        gdi32::font::DEFAULT_CHARSET,
-        0,
-        "",
-    );
-    log[20] = h.italic;
-    // PROOF_QUALITY.
-    log[26] = 2;
+    // Windows 98 uses bold for Windows 3.x programs, or their
+    // explicit weight in an extended template. For newer programs
+    // it uses normal weight even with an explicit request. See
+    // fixtures/probe-dialog-units.
+    // Either an old caller or an old template instance suffices.
+    let pid = super::current_pid(cpu);
+    let win3 = window::expects_win3(cpu, pid, current_tid(cpu), instance)
+        || crate::win16::expects_win3(cpu, pid, instance)
+        || crate::win32::running(cpu).is_some_and(|p| {
+            p.modules.iter().any(|m| {
+                m.base == instance && m.flags & crate::win32::loader::WIN3_DLL != 0
+            })
+        });
+    let weight = match (win3, h.ex_form) {
+        (true, false) => 700,
+        (true, true) => h.weight as i32,
+        (false, _) => 400,
+    };
     let face = ansi(page, &h.face);
-    let n = face.len().min(31);
-    log[28..28 + n].copy_from_slice(&face[..n]);
-    log
+    // These names give the system's MS Sans Serif. A 4.0 program
+    // gets the stock GUI font at 8 points even when it asks for
+    // italic. Other sizes keep their own logical font.
+    let sans = face.eq_ignore_ascii_case(b"Helv")
+        || face.eq_ignore_ascii_case(b"MS Shell Dlg")
+        || face.eq_ignore_ascii_case(b"MS Sans Serif");
+    if sans && !win3 && h.point == 8 {
+        return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
+    }
+    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
+        nls::current(cpu).charset
+    } else {
+        h.charset
+    };
+    let mut log = gdi32::font::logfont(-pixels, 0, weight, charset, 0, "MS Sans Serif");
+    log[20] = h.italic;
+    if !sans {
+        log[28..].fill(0);
+        let n = face.len().min(31);
+        log[28..28 + n].copy_from_slice(&face[..n]);
+        if !gdi32::font::keeps_face(cpu, &log) {
+            return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
+        }
+    }
+    gdi32::font::new_font(cpu, log)
 }
 
 // The task.
@@ -970,6 +1006,7 @@ const K_SETINT: u32 = 4;
 const K_GETINT: u32 = 5;
 const K_SEND: u32 = 6;
 const K_RADIO: u32 = 7;
+const K_BOXPROC: u32 = 8;
 
 /// The dialog the task works on.
 const V_HWND: usize = 1;
@@ -1008,6 +1045,16 @@ const C_I: usize = 29;
 const M_MODAL: u32 = 1;
 const M_MSGBOX: u32 = 2;
 const M_TASKMODAL: u32 = 4;
+/// The box's EndDialog enabled the windows it disabled.
+const M_ENABLED: u32 = 8;
+/// The program's own EndDialog ended the box (`DF_DIRECT`).
+const M_DIRECT: u32 = 16;
+/// The box is about too little memory (`DF_MEMORY`).
+const M_MEMORY: u32 = 32;
+/// The box follows trouble with a file (`DF_FILE`).
+const M_FILE: u32 = 64;
+/// DefDlgProcA's step after a message box's button called EndDialog.
+const BUTTON_END: u16 = 302;
 
 // DefDlgProcA's variables: the message, the dialog procedure's result
 // and a value a branch keeps.
@@ -1122,7 +1169,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step {
         0 => match t.var(0) {
             K_CREATE => goto(80),
-            K_DEFDLG => goto(300),
+            K_DEFDLG | K_BOXPROC => goto(300),
             K_END => goto(400),
             K_ISDLG => goto(500),
             K_SETINT => goto(700),
@@ -1236,8 +1283,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             let (mut xb, mut yb) = base_units(cpu);
             if !msgbox && h.style & DS_SETFONT != 0 {
-                let log = template_font(cpu, &h);
-                let font = gdi32::add(cpu, Kind::Font { font: Font { log } });
+                let font = template_font(cpu, &h, t.var(C_INST));
                 t.set(C_FONT, font);
                 if font != 0 {
                     let (cx, cy) = char_dimensions(cpu, font);
@@ -1389,6 +1435,12 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if msgbox {
                 flags |= DF_MSGBOX;
             }
+            if t.var(C_MODE) & M_MEMORY != 0 {
+                flags |= DF_MEMORY;
+            }
+            if t.var(C_MODE) & M_FILE != 0 {
+                flags |= DF_FILE;
+            }
             let mb_style = t.var(C_MB) as u16;
             let state = user(cpu);
             if let Some(mut i) = make_info(state, hwnd) {
@@ -1405,7 +1457,15 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 w.help_id = help;
             }
-            set_dlg_long(state, hwnd, DWL_DLGPROC, proc);
+            // CTL3D calls the message box's procedure directly to ask for
+            // a button colour (fixtures/probe-msgbox-proc). Older saved
+            // USER32 images lack the stub and use the inline path below.
+            let callback = if msgbox {
+                address_of(cpu, "MessageBoxDlgProc")
+            } else {
+                proc
+            };
+            set_dlg_long(user(cpu), hwnd, DWL_DLGPROC, callback);
             let h = header(cpu, t.var(C_TEMPLATE));
             t.set(C_ITEM, 0);
             t.set(C_PTR, h.map_or(0, |h| h.items));
@@ -1585,6 +1645,23 @@ fn style_of_root_enabled(state: &State, root: u32) -> bool {
     state.is_window(root) && style(state, root) & WS_DISABLED == 0
 }
 
+/// The queued message behind a command handled in MFC's modal loop.
+/// Dispatch can synchronously send a different message to the dialog.
+pub(crate) fn pumped_message(cpu: &Cpu, hwnd: u32) -> Option<[u32; 7]> {
+    let ptr = task::current_scratch(cpu, TASK_DIALOG, |step, v| {
+        // Only IsDialogMessage, TranslateMessage and DispatchMessage
+        // have a current MSG. Initialization can send commands too.
+        matches!(step, 207..=209)
+            && v.first() == Some(&K_CREATE)
+            && v.get(V_HWND) == Some(&hwnd)
+    })?;
+    let mut msg = [0; 7];
+    for (word, at) in msg.iter_mut().zip((ptr.wrapping_add(MSG_AT)..).step_by(4)) {
+        *word = crate::win32::peek_32(cpu, at)?;
+    }
+    Some(msg)
+}
+
 /// DIALOG_DoDialogBox: the modal loop, and the task's end.
 fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(V_HWND);
@@ -1604,7 +1681,8 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         201 => call_api(cpu, "PeekMessageA", &[msg, 0, 0, 0, PM_REMOVE], 202),
         202 => {
             if value != 0 {
-                return goto(206);
+                let message = cpu.bus.guest_read_32(msg + 4);
+                return goto(if message == WM_QUIT { 210 } else { 206 });
             }
             // The dialog shows the first time the queue is empty.
             if t.var(C_FIRST) != 0 {
@@ -1621,12 +1699,7 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(204)
         }
         204 => call_api(cpu, "GetMessageA", &[msg, 0, 0, 0], 205),
-        205 => {
-            if value == 0 {
-                return goto(220);
-            }
-            goto(206)
-        }
+        205 => goto(if value == 0 { 210 } else { 206 }),
         206 => {
             let state = user(cpu);
             if !state.is_window(hwnd) {
@@ -1660,9 +1733,43 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(201)
         }
+        // WM_QUIT ends the loop and stays for the program's own, with its
+        // code. The result is the ID of the default button, or 1
+        // (fixtures/probe-win16-modal-quit). MFC's result is -1, and the
+        // code 0 (fixtures/probe-mfc42-window-slots).
+        210 => {
+            let mut code = cpu.bus.guest_read_32(msg + 8);
+            let state = user(cpu);
+            if let Some(mut i) = info(state, hwnd) {
+                let mfc = i.flags & DF_ENDS_WITH_LOOP != 0;
+                if mfc {
+                    code = 0;
+                }
+                if i.flags & DF_END == 0 {
+                    i.result = if mfc { u32::MAX } else { i.result.max(1) };
+                    set_info(state, hwnd, &i);
+                }
+            }
+            super::message::post_quit_message(cpu, &[code]);
+            goto(220)
+        }
         220 => {
+            if let Some(i) = info(user(cpu), hwnd)
+                && i.flags & DF_ENDS_WITH_LOOP != 0
+            {
+                return call_api(cpu, "EndDialog", &[hwnd, i.result], 220);
+            }
+            if t.var(C_MODE) & M_MSGBOX != 0 {
+                super::input::message_box_ended(cpu, t.var(C_OWNER));
+            }
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
+            if i.flags & DF_TASK_ENABLED != 0 {
+                t.set(C_MODE, t.var(C_MODE) | M_ENABLED);
+            }
+            if i.flags & DF_DIRECT != 0 {
+                t.set(C_MODE, t.var(C_MODE) | M_DIRECT);
+            }
             // The owner isn't enabled here: EndDialog did, and Windows
             // leaves one the program disabled again, or one the loop
             // left by WM_QUIT, disabled (Wine's test_dialog_parent).
@@ -1670,12 +1777,18 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         221 => call_api(cpu, "DestroyWindow", &[hwnd], 222),
         222 => finish(t, t.var(C_RESULT)),
-        // The end: what a task-modal message box disabled is enabled.
+        // The end: what a task-modal message box disabled is enabled,
+        // unless its EndDialog did so already. The program's own
+        // EndDialog of the box leaves it disabled, after MessageBox
+        // returns too, on Windows for Workgroups 3.11 and Windows 98
+        // (fixtures/probe-win16-taskmodal-end). A state saved by an older
+        // rust-dos during an EndDialog has neither mark and gets them
+        // enabled here, as it did.
         250 | 251 => {
             if t.step == 251 {
                 t.set(C_I, t.var(C_I) + 1);
             }
-            if t.var(C_MODE) & M_TASKMODAL != 0
+            if t.var(C_MODE) & (M_TASKMODAL | M_ENABLED | M_DIRECT) == M_TASKMODAL
                 && let Some(h) = list_at(t, t.var(C_I))
             {
                 return call_api(cpu, "EnableWindow", &[h, TRUE], 251);
@@ -1785,7 +1898,7 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         300 => {
             let state = user(cpu);
             let proc = dlg_long(state, hwnd, DWL_DLGPROC);
-            if proc != 0 {
+            if t.var(0) == K_DEFDLG && proc != 0 {
                 return Next::call(proc, &[hwnd, msg, wp, lp], 301);
             }
             if let Some(i) = info(state, hwnd)
@@ -1793,11 +1906,15 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 && msg == WM_COMMAND
                 && let Some(code) = message_box_end(state, hwnd, i.mb_style as u32, wp)
             {
-                return call_api(cpu, "EndDialog", &[hwnd, code], 302);
+                return call_api(cpu, "EndDialog", &[hwnd, code], BUTTON_END);
+            }
+            if t.var(0) == K_BOXPROC {
+                return Next::Done(FALSE);
             }
             goto(301)
         }
-        302 => goto(301),
+        BUTTON_END if t.var(0) == K_BOXPROC => Next::Done(value),
+        BUTTON_END => goto(301),
         301 => {
             t.set(D_RESULT, value);
             let state = user(cpu);
@@ -1875,7 +1992,16 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 WM_GETFONT => Next::Done(i.font),
                 WM_CLOSE => {
+                    // With its Cancel button disabled, a dialog doesn't
+                    // close on Windows 98 SE
+                    // (fixtures/probe-propsheet-close, S11).
                     let cancel = dlg_item(state, hwnd, IDCANCEL);
+                    if state
+                        .window(cancel)
+                        .is_some_and(|w| w.style & WS_DISABLED != 0)
+                    {
+                        return Next::Done(0);
+                    }
                     super::message::post_message(cpu, &[hwnd, WM_COMMAND, IDCANCEL, cancel]);
                     Next::Done(0)
                 }
@@ -2117,6 +2243,12 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+// EndDialog's variables after the owner (3): the index into the list
+// of windows to enable, its length and the list.
+const E_I: usize = 4;
+const E_LEN: usize = 5;
+const E_LIST: usize = 6;
+
 // EndDialog.
 
 fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
@@ -2130,7 +2262,26 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         400 => {
             let owner = t.var(3);
             if owner != 0 && owner != DESKTOP && user(cpu).is_window(owner) {
-                return call_api(cpu, "EnableWindow", &[owner, TRUE], 401);
+                return call_api(cpu, "EnableWindow", &[owner, TRUE], 405);
+            }
+            goto(405)
+        }
+        // A task-modal message box has no owner: the windows it disabled
+        // are enabled, so that the window that was active before the box
+        // can be activated as it hides. Otherwise its end activates no
+        // window and the thread loses activation for a moment. The
+        // Vampire's Coffin, a Director projector, makes a cover window
+        // each time it loses activation and destroys it as it gets
+        // activation back: with its windows still disabled, each destroy
+        // lost activation again, nested, until its stack ran out (#3782).
+        405 | 406 => {
+            if t.step == 406 {
+                t.set(E_I, t.var(E_I) + 1);
+            }
+            let i = t.var(E_I);
+            if i < t.var(E_LEN) {
+                let h = t.var(E_LIST + i as usize);
+                return call_api(cpu, "EnableWindow", &[h, TRUE], 406);
             }
             goto(401)
         }
@@ -2148,7 +2299,8 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         403 => {
             if user(cpu).is_active(hwnd) {
-                return call_api(cpu, "ActivateOtherWindow", &[hwnd], 404);
+                let args = [hwnd, super::input::DIALOG_ENDED];
+                return call_api(cpu, "ActivateOtherWindow", &args, 404);
             }
             goto(404)
         }
@@ -2349,7 +2501,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some(w) => (w.text.clone(), w.style),
                 None => return goto(541),
             };
-            if value & (DLGC_BUTTON | DLGC_STATIC) == 0 || !has_accelerator(&text, wp) {
+            let page = crate::win32::nls::ansi(cpu);
+            if value & (DLGC_BUTTON | DLGC_STATIC) == 0
+                || !super::text::matches_mnemonic(page, &text, wp)
+            {
                 return goto(541);
             }
             if value & DLGC_STATIC != 0 || s & 0x0F == BS_GROUPBOX {
@@ -2564,13 +2719,80 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(mut i) = info(state, hwnd) else {
         return Some(FALSE);
     };
+    if i.flags & DF_FILE != 0 {
+        crate::file_trouble::box_ended(cpu);
+    }
+    // A task-modal message box's windows, which it disabled: enabled
+    // before it hides, as an owner is, when its own button ends it.
+    // Windows for Workgroups 3.11 enables them so for a click on OK;
+    // the program's own EndDialog of the box leaves them disabled there
+    // and on Windows 98 (fixtures/probe-win16-taskmodal-end).
+    // The button's end is DefDlgProc's call for the box's WM_COMMAND,
+    // told by the caller, so a state an older rust-dos saved as that
+    // call was made ends the same way.
+    let mut list = Vec::new();
+    let button = i.flags & DF_MSGBOX != 0
+        && task::any_running_at(cpu, TASK_DIALOG, BUTTON_END, |v| {
+            matches!(v.first().copied(), Some(K_DEFDLG | K_BOXPROC))
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(D_MSG) == Some(&WM_COMMAND)
+        });
+    if i.flags & DF_MSGBOX != 0 && !button {
+        i.flags |= DF_DIRECT;
+    }
+    if button && i.flags & DF_TASK_ENABLED == 0 {
+        let vars = task::running_vars(cpu, TASK_DIALOG, |v| {
+            v.first() == Some(&K_CREATE)
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(C_MODE).is_some_and(|m| m & M_TASKMODAL != 0)
+        });
+        if let Some(v) = vars {
+            let len = v.get(LIST_LEN).copied().unwrap_or(0) as usize;
+            list = v.iter().skip(LIST).take(len).copied().collect();
+            i.flags |= DF_TASK_ENABLED;
+        }
+    }
+    let state = user(cpu);
     i.result = result;
-    i.flags |= DF_END;
+    i.flags = i.flags & !DF_ENDS_WITH_LOOP | DF_END;
     set_info(state, hwnd, &i);
     // The variable after the dialog is unused. The owner keeps its
-    // place, so a state saved during an EndDialog goes on after a load.
+    // place, so a state saved during an EndDialog goes on after a load;
+    // so does the list's place after it (E_I, E_LIST).
     let owner = state.window(hwnd).map_or(0, super::window::hwnd_parent_of);
-    task::start(cpu, TASK_DIALOG, vec![K_END, hwnd, 0, owner], 0)
+    let mut vars = vec![K_END, hwnd, 0, owner, 0, list.len() as u32];
+    vars.extend_from_slice(&list);
+    task::start(cpu, TASK_DIALOG, vars, 0)
+}
+
+/// Let the end of the modal loop of `hwnd` end the dialog, for MFC.
+pub(in crate::win32) fn end_with_loop(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    if let Some(mut i) = info(state, hwnd) {
+        i.flags |= DF_ENDS_WITH_LOOP;
+        set_info(state, hwnd, &i);
+    }
+}
+
+/// Leave the modal loop of `hwnd` after the message it is at. The dialog
+/// stays as it is until then.
+pub(in crate::win32) fn leave_loop(cpu: &mut Cpu, hwnd: u32, result: u32) {
+    let state = user(cpu);
+    if let Some(mut i) = info(state, hwnd) {
+        i.result = result;
+        i.flags |= DF_END | DF_ENDS_WITH_LOOP;
+        set_info(state, hwnd, &i);
+    }
+}
+
+/// The procedure a message box exposes at DWL_DLGPROC. DefDlgProc
+/// handles the messages it leaves to the dialog's default processing.
+pub fn message_box_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] != WM_COMMAND {
+        return Some(FALSE);
+    }
+    let vars = vec![K_BOXPROC, args[0], args[1], args[2], args[3]];
+    task::start(cpu, TASK_DIALOG, vars, 0)
 }
 
 /// DefDlgProcA(hwnd, msg, wParam, lParam).
@@ -2585,8 +2807,13 @@ pub fn def_dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // No room for a dialog's state.
         return super::defwnd::def_window_proc(cpu, args);
     };
-    set_dlg_long(state, hwnd, DWL_MSGRESULT, 0);
     let proc = dlg_long(state, hwnd, DWL_DLGPROC);
+    if msg == super::message::WM_DRAWITEM
+        && let Some(result) = super::super::mfc42::modal_draw(cpu, proc, args)
+    {
+        return result;
+    }
+    set_dlg_long(user(cpu), hwnd, DWL_MSGRESULT, 0);
     let message_box = i.flags & DF_MSGBOX != 0 && msg == WM_COMMAND;
     if proc == 0 && !message_box && !handled(msg) && !returns_result(msg) {
         return super::defwnd::def_window_proc(cpu, args);
@@ -3046,6 +3273,15 @@ fn message_box_with(
     icon_name: u32,
 ) -> Option<u32> {
     super::init(cpu);
+    if cpu.bus.logs() {
+        // A message can have any length and line breaks.
+        let shown = |text: &[u8]| {
+            let text: String = crate::dosstr::from_bytes(text).chars().take(500).collect();
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let line = format!("[W32] Message box \"{}\": {}", shown(&caption), shown(&text));
+        cpu.bus.log_limited(&line, || line.clone());
+    }
     let system_icon = match style & MB_ICONMASK {
         MB_ICONHAND => 32513,
         MB_ICONQUESTION => 32514,
@@ -3084,6 +3320,13 @@ fn message_box_with(
             .collect();
     }
     let mut mode = M_MODAL | M_MSGBOX;
+    let error = matches!(style & MB_ICONMASK, MB_ICONHAND | MB_ICONEXCLAMATION);
+    if crate::win32::memory_hint::about_memory(cpu, &text, error) {
+        mode |= M_MEMORY;
+    }
+    if crate::file_trouble::boxed(cpu, error) {
+        mode |= M_FILE;
+    }
     let mut restore = 0;
     if !disabled.is_empty() {
         mode |= M_TASKMODAL;

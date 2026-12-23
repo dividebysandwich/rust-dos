@@ -38,7 +38,8 @@
 # How the picture is scaled up: sharp (pixels of equal size, blended at
 # their edges where the scale isn't a whole number), hard (nearest
 # neighbour: unblended, in two widths at such a scale) or linear
-# (smooth). Only without a CRT shader, which does its own scaling.
+# (smooth). Only without a CRT shader or an upscaler, which do their
+# own scaling.
 # nearest is the old name of sharp.
 #filter=sharp
 # The OpenGL the window asks the graphics driver for, at the next start:
@@ -47,6 +48,10 @@
 #   es       OpenGL ES 3.0 first, then desktop OpenGL 3 (for a device
 #            whose desktop OpenGL is slow or broken)
 #gl_api=auto
+# Draw the picture at twice its size first: none (the default), xbrz,
+# which smooths the diagonal edges of pixel art, or 2xsai, which is
+# softer. They go with any shader and need OpenGL 3.
+#upscaler=none
 # A CRT look for the picture:
 #   none       the pixels as they are (the default)
 #   scanlines  a flat screen with the scanlines of a VGA monitor
@@ -191,6 +196,11 @@
 # is read, or exact, the card's own pixels, which the software rasterizer
 # draws as well. exact costs the host's CPU more.
 #voodoo_readback=gpu
+# What a DOS game gets whose own GLIDE2X.OVL is for the other 3dfx card,
+# the Voodoo Graphics' with a Voodoo2 or the reverse: ask (the default), a
+# box that lets you choose as the game opens it, card, the file for the
+# card in the machine, or game, its own.
+#voodoo_glide_file=ask
 # Texture anisotropy for the OpenGL Voodoo renderer: off, 2, 4, 8 or 16.
 #voodoo_anisotropy=off
 # The gamma Glide applies to the 3dfx picture, as the environment variables
@@ -238,7 +248,8 @@
 # machine has what one with its CPU came with: 16 MB up to a Pentium,
 # 32 MB with a Pentium MMX, K6-2 or Pentium Pro, 64 MB with a Pentium II
 # and 128 MB with a Pentium III, or with a ToadForce (machine) and any
-# CPU.
+# CPU. With builtin_windows=true, or windows=builtin in a game's profile,
+# it has 64 MB at least, for DOS programs too.
 #memsize=16
 # Expanded memory (EMS 4.0), which many games of the early 1990s need: 16 KB
 # pages of extended memory, shown through a page frame at E000h, as
@@ -265,16 +276,16 @@
 # without a copy of Windows, using KERNEL32 functions written into the
 # emulator. Few functions exist yet; a program that calls one that doesn't
 # ends with a message naming it. true or false (the default).
-#win32=false
+#builtin_windows=false
 # After a Windows setup typed at the DOS prompt makes shortcuts, the
 # settings window opens at them on the Games page, to start one or add
 # it to the games. The page lists them either way. true (the default) or
 # false.
-#win32_setup_list=true
+#open_games_after_setup=true
 # The version of Windows the built-in Windows is: 95 (the default), 98 or
 # 98se. Programs are told it, and under 98 the DLLs have Windows 98's
 # functions.
-#win32_version=95
+#windows_version=95
 # The system locale of the built-in Windows, the language edition of
 # Windows 98 it is: en-US (the default), or by code page: 1250 cs-CZ,
 # hr-HR, hu-HU, pl-PL, ro-RO, sk-SK, sl-SI, sr-Latn-YU; 1251 be-BY, bg-BG,
@@ -282,26 +293,27 @@
 # it-IT, nb-NO, nl-NL, pt-BR, pt-PT, sv-SE; 1253 el-GR; 1254 tr-TR; 1257
 # et-EE, lt-LT, lv-LV. Programs made for that language's Windows need it
 # to show their text.
-#win32_locale=en-US
+#windows_locale=en-US
 # The depth of the built-in Windows' desktop: auto (the default), the
 # display adapter's own (32 bits a pixel, 24 on an S3 ViRGE, 16 on a 3dfx
 # Banshee or Voodoo3), or 8, 256 colours from a palette, for programs that
 # need them.
-#win32_depth=auto
+#windows_color_depth=auto
 # The size of the built-in Windows' desktop, as Display Properties set it
-# on Windows: 640x480 (the default), 800x600 or 1024x768. Programs that
-# say they need 800x600 or more, such as Fields of Fire, need 800x600.
-#win32_desktop=640x480
+# on Windows: 640x480, 800x600 or 1024x768, or auto, the default: 800x600
+# under Windows 95, 98 and 98 SE. A game that fills the screen only in a
+# 640x480 window needs 640x480.
+#windows_resolution=800x600
 # Where the built-in Windows reads Arial, Times New Roman and Courier New:
 # auto (the default), Windows' own files in the emulated C:\WINDOWS\FONTS,
 # then the computer's fonts folder on Windows and macOS; liberation, the
 # Liberation fonts rust-dos comes with; or a folder of the font files.
 # Each font not found is drawn from Liberation.
-#win32_fonts=auto
+#windows_fonts=auto
 # Which calls of the built-in Windows' functions the log gets a line for:
 # all, every call; collapsed (the default), the first few calls from each
 # place in a program a second and a count of the rest; or off.
-#win32_trace=collapsed
+#windows_call_log=collapsed
 # The DOS version programs are told, such as 5.00 (the default), 6.22 or
 # 7.10. The FAT32 functions of MS-DOS 7 (INT 21h AX=7302h to 7305h), which
 # disk utilities use, answer from 7.00 on; FAT32 drives mount at any
@@ -327,9 +339,10 @@
 # Say over the picture when the mouse is captured or let go: true (the
 # default) or false.
 #mouse_capture_messages=true
-# Pause the program while the settings window is open (but for the Mixer
-# and Stats pages; never in a LAN room): true (the default) or false.
-#pause_in_settings=true
+# Pause the program while the settings window is open (never in a LAN
+# room): all (the default) or true on every page, not_mixer_stats on all
+# but the Mixer and Stats pages, where Space pauses it, or false.
+#pause_in_settings=all
 # Ask rust-dos.com at startup whether a newer version is out, and say so
 # over the picture and under the box above the first prompt: true (the
 # default), false, or never (off, and left out of the settings window,
@@ -344,13 +357,15 @@
 # and play it with them; your own come back when it ends. The start waits
 # for the answer, a few seconds at most: true or false (the default).
 #almanac_auto=false
-# Rewind: holding Alt+F11 goes back in time, half a second a step. It keeps
+# Rewind: holding Alt+F11 goes back in time, a state at a time. It keeps
 # the machine's states of the last minutes, which take memory and a little
 # of the host's time: true or false (the default).
 #rewind=false
 # The memory rewind's states may take, in MB (16 to 4096); the oldest go
 # when they need more.
 #rewind_memory=256
+# The emulated time between rewind's states, in seconds (0.25 to 60).
+#rewind_interval=2
 # Skip the passes of busy-wait loops that change nothing until the next
 # timer event (a program waiting for a key, the retrace or the timer), so
 # the emulator sleeps instead. Exact: programs see nothing of it.
@@ -365,6 +380,10 @@
 # separated by commas. CONFIGURATION.md's "Game fixes" lists them.
 #game_fixes=true
 #game_fixes_off=
+# Say so for a moment as a game starts with a configuration that its
+# metadata file calls known-good: true (the default) or false.
+# CONFIGURATION.md's "Game metadata" describes the file.
+#known_good_notice=true
 # How fast hard disks are, as DOSBox Staging has it:
 #   maximum  as fast as possible, no slowdown (the default)
 #   fast     a mid-1990s hard disk (~15 MB/s)

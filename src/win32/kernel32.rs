@@ -4,11 +4,12 @@
 pub(super) mod atom;
 pub(super) mod change;
 pub(crate) mod comm;
-mod console;
+pub(super) mod console;
 mod device;
 mod disk;
-pub(crate) use disk::free_space;
+pub(crate) use disk::{drives, free_space};
 mod env;
+pub(crate) mod fibers;
 mod file;
 pub(crate) use file::{loaded_module, retry_at};
 mod global;
@@ -19,13 +20,16 @@ mod memory;
 mod message;
 pub(super) mod module;
 pub(crate) mod path;
+pub(super) mod pipe;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
 pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number, profile_values};
-pub(crate) use profile::{profile_value, update_profile};
+pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
+pub(crate) use sync::{past_trap, run_apcs};
+mod system_messages;
 mod text;
 mod threads;
 pub(crate) mod time;
@@ -38,10 +42,11 @@ mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_text};
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, win_exec_step};
+pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -123,7 +128,7 @@ static APIS: &[Api] = &[
     stdcall("ExitProcess", 248, 1, exit_process),
     stdcall("GetStdHandle", 443, 1, get_std_handle),
     stdcall("WriteFile", 822, 5, file::write_file),
-    stdcall("WriteConsoleA", 813, 5, file::write_file),
+    stdcall("WriteConsoleA", 813, 5, file::write_console),
     stdcall("GetCommandLineA", 329, 0, get_command_line),
     stdcall("GetVersion", 476, 0, get_version),
     stdcall("GetModuleHandleA", 397, 1, get_module_handle),
@@ -1053,6 +1058,22 @@ static APIS: &[Api] = &[
     // Windows 98's ThunkInitLS, which it exports by ordinal only
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
+    stdcall("CreatePipe", 197, 4, pipe::create),
+    stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
+    stdcall("EnumCalendarInfoA", 226, 4, locale::enum_calendar_info_a),
+    stdcall("ConvertThreadToFiber", 171, 1, fibers::convert),
+    stdcall("CreateFiber", 184, 3, fibers::create),
+    stdcall("DeleteFiber", 215, 1, fibers::delete),
+    stdcall("SwitchToFiber", 761, 1, fibers::switch),
+    // A terminal frame passes control to the existing unhandled path.
+    Api {
+        name: "FiberEndHandler",
+        ordinal: 0,
+        args: 4,
+        conv: Conv::Cdecl,
+        handler: |_, _| Some(1), // ExceptionContinueSearch
+    },
+    stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1084,6 +1105,11 @@ pub fn call_return_address() -> u32 {
 /// Whether the running process's environment has the variable `name`.
 pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
+}
+
+/// Whether a program has a file mapping, apart from the system's own page.
+pub fn programs_have_mappings(cpu: &Cpu) -> bool {
+    mapping::programs_have(&cpu.bus.win32.sections)
 }
 
 /// Let go of the file mappings no handle or view holds any more, when a
@@ -1265,6 +1291,16 @@ pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     path::open_sharing(cpu, &full).is_some()
 }
 
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
+}
+
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)
 /// gives it.
 pub fn program_path(cpu: &mut Cpu) -> Option<String> {
@@ -1312,8 +1348,16 @@ pub fn win16_thunk_id() -> u32 {
 /// function's error.
 pub mod files {
     use super::path;
+    pub(crate) use super::path::note_move;
     use crate::cpu::Cpu;
+    use crate::file_trouble::{self, Asked};
     pub use crate::win32::object::FindEntry;
+
+    /// OpenFile(name, ofstruct, style), for tests elsewhere.
+    #[cfg(test)]
+    pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+        super::file::open_file_16(cpu, args)
+    }
 
     /// The full path of `name` as DOS takes it.
     pub fn full_path(cpu: &Cpu, name: &str) -> String {
@@ -1322,32 +1366,45 @@ pub mod files {
 
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::make_directory(cpu, &full)
+        let path = path::dos_path(name);
+        let done = path::make_directory(cpu, &path);
+        file_trouble::note(cpu, Asked::MakeFolder, &path, done)
+    }
+
+    /// CreateDirectoryA of the name at `name` in the program's memory,
+    /// with the last error set if it fails: None if a page isn't there.
+    pub fn create_directory_at(cpu: &mut Cpu, name: u32) -> Option<bool> {
+        path::create_directory(cpu, &[name, 0]).map(|done| done != 0)
     }
 
     /// RemoveDirectoryA.
     pub fn remove_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::unmake_directory(cpu, &full)
+        let path = path::dos_path(name);
+        let done = path::unmake_directory(cpu, &path);
+        file_trouble::note(cpu, Asked::RemoveFolder, &path, done)
     }
 
     /// DeleteFileA.
     pub fn delete_file(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         let full = full_path(cpu, name);
-        path::delete(cpu, &full)
+        let done = path::delete(cpu, &full);
+        file_trouble::note(cpu, Asked::Delete, &full, done)
     }
 
     /// CopyFileA.
     pub fn copy_file(cpu: &mut Cpu, from: &str, to: &str, fail: bool) -> Result<(), u32> {
         let (from, to) = (full_path(cpu, from), full_path(cpu, to));
-        path::copy_path(cpu, &from, &to, fail)
+        let done = path::copy_path(cpu, &from, &to, fail);
+        path::note_copy(cpu, &from, &to, done);
+        done
     }
 
     /// MoveFileA.
     pub fn move_file(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
         let (from, to) = (full_path(cpu, from), full_path(cpu, to));
-        path::move_path(cpu, &from, &to)
+        let done = path::move_path(cpu, &from, &to);
+        path::note_move(cpu, &from, &to, done);
+        done
     }
 
     /// GetFileAttributesA.
@@ -1383,6 +1440,17 @@ pub mod files {
     pub fn read_whole(cpu: &mut Cpu, name: &str) -> Result<Vec<u8>, u32> {
         let full = full_path(cpu, name);
         path::read_whole(cpu, &full).map(|(data, _, _)| data)
+    }
+
+    /// `read_whole`, stopping where `keep` is no longer true of the bytes
+    /// read so far (`path::read_while`).
+    pub fn read_while(
+        cpu: &mut Cpu,
+        name: &str,
+        keep: impl Fn(&[u8]) -> bool,
+    ) -> Result<Vec<u8>, u32> {
+        let full = full_path(cpu, name);
+        path::read_while(cpu, &full, keep).map(|(data, _, _)| data)
     }
 
     /// Whether `name` is a file.
@@ -1422,11 +1490,34 @@ pub mod files {
         crate::win32::object::close(cpu, handle);
     }
 
+    /// Whether the file `handle` was opened with GENERIC_WRITE.
+    pub fn writable(cpu: &mut Cpu, handle: u32) -> bool {
+        super::file::open_of(cpu, handle)
+            .is_some_and(|open| open.access & super::GENERIC_WRITE != 0)
+    }
+
+    /// SetEndOfFile at `size`, for a file opened to write. False if the
+    /// size can't be set.
+    pub fn set_size(cpu: &mut Cpu, handle: u32, size: u32) -> bool {
+        let Some(open) = super::file::open_of(cpu, handle) else {
+            return false;
+        };
+        open.access & super::GENERIC_WRITE != 0
+            && !super::file::resize_locked(cpu, open.sft, size)
+            && cpu.bus.disk.set_file_size(open.sft, size as u64).is_ok()
+    }
+
     /// SearchPathA without an extension: the full path of the file
     /// `name` in `dirs` (separated by semicolons), or where SearchPathA
     /// looks without them.
     pub fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
         path::search(cpu, dirs, name)
+    }
+
+    /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
+    /// it writes there, and the size the whole expansion needs.
+    pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {
+        super::env::expand_into(cpu, text, room)
     }
 
     /// ExpandEnvironmentStringsA.
@@ -1443,6 +1534,12 @@ pub mod files {
     /// SetCurrentDirectoryA.
     pub fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         path::change_directory(cpu, name)
+    }
+
+    /// GetTempPathA's folder, with a backslash at its end, made if it
+    /// isn't there.
+    pub fn temp_dir(cpu: &mut Cpu) -> String {
+        path::temp_dir(cpu)
     }
 }
 
@@ -1487,6 +1584,41 @@ pub fn named_resource_data(
     name: u32,
 ) -> Option<Result<(u32, u32), u32>> {
     module::named_resource_data(cpu, module, kind, name)
+}
+
+/// CreateFileA(name, access, share, security, disposition, flags,
+/// template) of the file `name`, with the other arguments of `args`, for
+/// SHLWAPI's wrapper of CreateFileW.
+pub fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    file::create_file_named(cpu, name, args)
+}
+
+/// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
+pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    module::find_resource_w(cpu, args)
+}
+
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in `module` (`module::resource_of_type`).
+pub fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_of_type(cpu, module, kind, name)
+}
+
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_named(cpu, module, kind, name)
 }
 
 /// `named_resource_data` with `name` a Unicode string, or an id.
@@ -1555,6 +1687,37 @@ pub fn ansi_to_wide(cpu: &Cpu, bytes: &[u8]) -> Vec<u16> {
 /// Unicode text in the system's ANSI code page, '?' for what it lacks.
 pub fn wide_to_ansi(cpu: &Cpu, units: &[u16]) -> Vec<u8> {
     text::wide_to_ansi(cpu, units)
+}
+
+/// CreateEventA(attributes, manual, initial, name), for SHLWAPI's
+/// wrapper of CreateEventW.
+pub fn create_event_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sync::create_event(cpu, args)
+}
+
+/// The UTF-16 string at `at` up to its zero, without it. None if a page
+/// isn't there.
+pub fn read_wide_string(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
+    text::read_wide_string(cpu, at)
+}
+
+/// CompareStringA(locale, flags, a, a_len, b, b_len) on Unicode strings,
+/// their lengths in characters, for SHLWAPI's wrapper of CompareStringW.
+pub fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sort::compare_string_wide(cpu, args)
+}
+
+/// lstrcmpA's comparison of two Unicode strings, without their zeros,
+/// or lstrcmpiA's with `ignore_case`.
+pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    let flags = if ignore_case { sort::NORM_IGNORECASE } else { 0 };
+    sort::compare(flags, a, b)
+}
+
+/// CompareStringA's comparison of two Unicode strings with `flags`
+/// (NORM_IGNORECASE and the others it takes), for OLEAUT32's VarBstrCmp.
+pub fn sort_compare(flags: u32, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    sort::compare(flags, a, b)
 }
 
 /// lstrcmpiA's comparison of two strings of the code page `page`,
@@ -1650,6 +1813,7 @@ const TRUE: u32 = 1;
 const FALSE: u32 = 0;
 const INVALID_HANDLE_VALUE: u32 = 0xFFFF_FFFF;
 /// Error codes (GetLastError).
+const ERROR_INVALID_FUNCTION: u32 = 1;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_INVALID_HANDLE: u32 = 6;
@@ -1722,10 +1886,17 @@ fn exit_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// STD_INPUT_HANDLE, STD_OUTPUT_HANDLE and STD_ERROR_HANDLE (-10, -11
-/// and -12): handles of DOS's handles 0, 1 and 2.
+/// and -12): handles of DOS's handles 0, 1 and 2, or those the parent or
+/// SetStdHandle gave. A GUI program has none unless it was given them or
+/// made them with AllocConsole. For one it doesn't have, the call gives
+/// INVALID_HANDLE_VALUE and leaves the last error as it was, as on
+/// Windows 98 SE (fixtures/probe-gui-std-handles).
 fn get_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match args[0] as i32 {
-        n @ -12..=-10 => Some(super::process(cpu).std[(-10 - n) as usize]),
+        n @ -12..=-10 => match super::process(cpu).std[(-10 - n) as usize] {
+            0 => Some(INVALID_HANDLE_VALUE),
+            handle => Some(handle),
+        },
         _ => {
             set_error(cpu, ERROR_INVALID_HANDLE);
             Some(INVALID_HANDLE_VALUE)
@@ -1760,20 +1931,29 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// protections read.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
-        let process = super::process(cpu);
-        let (base, record) = (process.image_base, process.command_line);
-        cpu.set_edx(super::loader::module_record(record));
-        return Some(base);
+        return Some(module_handle(cpu, None));
     }
     let name = crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(args[0], 260));
     if cpu.bus.guest_faulted() {
         return None;
     }
-    match super::running_module_named(cpu, &name) {
-        Some(base) => Some(base),
+    Some(module_handle(cpu, Some(&name)))
+}
+
+/// What GetModuleHandleA gives for the name `name`, or for None the
+/// program's handle.
+pub fn module_handle(cpu: &mut Cpu, name: Option<&str>) -> u32 {
+    let Some(name) = name else {
+        let process = super::process(cpu);
+        let (base, record) = (process.image_base, process.command_line);
+        cpu.set_edx(super::loader::module_record(record));
+        return base;
+    };
+    match super::running_module_named(cpu, name) {
+        Some(base) => base,
         None => {
             set_error(cpu, ERROR_MOD_NOT_FOUND);
-            Some(0)
+            0
         }
     }
 }
@@ -1832,10 +2012,11 @@ fn set_file_apis_to_ansi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Milliseconds since the machine started, by its clock. A Win16 task
-/// with the shim `Win31Ticks` gets Windows 3.1's, which move on once a
-/// tick of the PC's timer (win32/shims/win31.rs): USER's GetTickCount and
-/// GetCurrentTime, and SYSTEM.DRV's GetSystemMSecCount, come here.
+/// Milliseconds since Windows started (`idle::windows_millis`), by the
+/// machine's clock. A Win16 task with the shim `Win31Ticks` gets Windows
+/// 3.1's, which move on once a tick of the PC's timer
+/// (win32/shims/win31.rs): USER's GetTickCount and GetCurrentTime, and
+/// SYSTEM.DRV's GetSystemMSecCount, come here.
 fn get_tick_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if crate::win16::has_task_shim(cpu, super::shims::Shim::Win31Ticks) {
         return Some(crate::idle::win31_tick_count(cpu));

@@ -144,7 +144,7 @@ Build: main at dbd336288. One run, from power-on.
 
 - **What it runs:** the disc's installer, `D:\DATA\SOLDSET.EXE`, from
   `[autoexec]` (`setup.conf`), on the built-in Windows 98 SE with an
-  empty C: (overlay) and `win32_trace=all`. `--arg empty=DIR` is an
+  empty C: (overlay) and `windows_call_log=all`. `--arg empty=DIR` is an
   empty folder; `setup.files.json` checks that it has no `WINDOWS`.
   Next is clicked on each wizard page and Finish on the last.
 - **What it reaches:** the four pages of its PropertySheet wizard,
@@ -155,3 +155,46 @@ Build: main at dbd336288. One run, from power-on.
 - **Limits:** the input is at fixed times, with no waits. run.py refuses
   a CUE sheet with a subchannel file beside it, so `--arg disc` names a
   copy of the .cue in a folder that holds only it and the .img.
+
+## Scene: setup95
+
+    python fixtures/run.py fixtures/outlaw-racers/setup95.plan.json \
+        --setup setup95 --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+- **What it runs:** the disc's Visual Basic 5 front end, `D:\SETUP95.EXE`,
+  from `[autoexec]` (`setup95.conf`), on the built-in Windows 98 SE with
+  an empty C: (overlay) and `windows_call_log=all`. `--arg empty=DIR` and
+  `--arg disc=FILE` are as in the scene above. The plan clicks through
+  its Acrobat, manual and DirectX questions from 6 to 15 s and on
+  Install Now at 17 s.
+- **What it reaches:** the setup program it starts, up to its Welcome
+  dialog at 30 and 40 s. It calls OLEAUT32's VariantChangeType 6 times,
+  with the string functions and the font and picture objects.
+- **Limits:** the input is at fixed times, with no waits.
+
+### Results
+
+Builds: main at 71cf60b05, and #3995 at 3d0c1d6b9 and a0ed2682b, one
+run each, from power-on. All three gave this table.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 6000 | 6000000010 | 693646 | `79878428d32f635da346271a7ce20c98` | `ff093b7b9119016c3e498d4e274afb4c` |
+| 9000 | 9000000010 | 824012 | `d2650e1d3d9ac7cbe4f4b8ed93cf64b7` | `ff093b7b9119016c3e498d4e274afb4c` |
+| 12000 | 12000000010 | 980128 | `8b9f6ce8ffbaaf25148a7fad33df591c` | `ff093b7b9119016c3e498d4e274afb4c` |
+| 15000 | 15000000010 | 1145398 | `f8984aec8bb7c40333ea296026775cd9` | `ff093b7b9119016c3e498d4e274afb4c` |
+| 17000 | 17000000010 | 1296833 | `60897832fa643a3009749c58a4158d04` | `ff093b7b9119016c3e498d4e274afb4c` |
+| 30000 | 30000000010 | 57007924 | `aeca30fc41af3f81c2b81cec9ba88695` | `ff093b7b9119016c3e498d4e274afb4c` |
+| 40000 | 40000000010 | 57031018 | `aeca30fc41af3f81c2b81cec9ba88695` | `ff093b7b9119016c3e498d4e274afb4c` |
+
+### On the ToadForce
+
+The `toadforce` setup of `rain-race.plan.json` runs the scene on the
+ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with the
+ToadForce for the Voodoo3 and a 16-bit desktop (`windows_color_depth=16`),
+the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
+reaches the palettized textures that #940 samples in place: at the last stop
+the branch of #940 had written 28 palettes and made no copy, where its first
+commit (the counters alone) had made 28 copies of 1,729,024 bytes. Their
+pictures, instruction counts and audio are the same at every stop.

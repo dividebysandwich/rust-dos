@@ -1,0 +1,141 @@
+{
+  "cycles": 150000,
+  "start_time": "1999-10-01 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "copy"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "win98se": {
+      "window": "none",
+      "audio_peak": true,
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_voodoo3"
+      ],
+      "answers": {
+        "/api/frame/hash": [
+          "hash"
+        ],
+        "/api/status": [
+          "program",
+          "video.name"
+        ],
+        "/api/stats": [
+          "idle_skip.skipped",
+          "idle_skip.proofs",
+          "win32_calls.calls",
+          "win32_calls.traced",
+          "win32_calls.caller_reads",
+          "win32_calls.with_mappings",
+          "win32_calls.mapping_sweeps"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 1000,
+      "shot": "initial",
+      "input": [
+        {
+          "type": "wait_frame",
+          "label": "sign-in",
+          "hash": "30e624f5e844bf1d08f5e236",
+          "timeout_ms": 250000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "sign-in",
+        "ms": 200,
+        "limit_ms": 255000
+      },
+      "shot": "sign-in",
+      "input": [
+        {"type": "key", "key": "r"},
+        {"type": "key", "key": "e"},
+        {"type": "key", "key": "p"},
+        {"type": "key", "key": "l"},
+        {"type": "key", "key": "a"},
+        {"type": "key", "key": "y"},
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 472,
+          "y": 418
+        },
+        {
+          "type": "wait_frame",
+          "label": "map",
+          "hash": "164ae1c4c21d59f197ed1d44",
+          "timeout_ms": 20000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "map",
+        "ms": 1000,
+        "limit_ms": 280000
+      },
+      "shot": "map",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 165,
+          "y": 141
+        },
+        {
+          "type": "wait_frame",
+          "label": "desert-missions",
+          "hash": "b1b1828af2c12ed7b81303ad",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "desert-missions",
+        "ms": 700,
+        "limit_ms": 300000
+      },
+      "shot": "desert-missions",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 128,
+          "y": 157
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "desert-missions",
+        "ms": 7700,
+        "limit_ms": 310000
+      },
+      "shot": "desert-start"
+    },
+    {
+      "after": {
+        "wait": "desert-missions",
+        "ms": 17700,
+        "limit_ms": 320000
+      },
+      "shot": "desert-end"
+    }
+  ]
+}

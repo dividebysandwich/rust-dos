@@ -1,0 +1,44 @@
+diff --git a/src/video/mod.rs b/src/video/mod.rs
+index a96422d53..bc4e45147 100644
+--- a/src/video/mod.rs
++++ b/src/video/mod.rs
+@@ -516,6 +516,7 @@ pub fn render_screen_rows(frame: &mut Frame, bus: &Bus) -> std::ops::Range<usize
+         } else {
+             0..frame.height as usize
+         };
++        eprintln!("VGA256 outer-size");
+         render_graphics_mode(
+             &mut frame.rgba,
+             width,
+@@ -1365,6 +1366,7 @@ fn render_graphics_mode(
+     // mode 13h) that is where CPU address y * 320 + x lands. Unchained
+     // "mode X" games draw into several pages and flip between them with
+     // the Start Address.
++    eprintln!("VGA256 inner-size");
+     let (width, rows) = bus.vga.graphics_size();
+     let start = bus.vga.latched_start_addr;
+     let stride = match bus.vga.offset_words() {
+@@ -1405,6 +1407,7 @@ fn render_graphics_mode(
+     let mask = bus.vga.display_address_mask();
+     drawn_from.line.resize(width, 0);
+     let DrawnFrom { rows: cached_rows, line, changed, .. } = drawn_from;
++    let mut extensions = 0usize;
+     let mut changed_rows = 0..0;
+     for y in source_rows {
+         // The canvas rows showing row y.
+@@ -1426,6 +1429,8 @@ fn render_graphics_mode(
+         // Only the first changed row sets the top of the band.
+         if changed_rows.is_empty() {
+             changed_rows.start = first;
++        } else {
++            extensions += 1;
+         }
+         changed_rows.end = end;
+         let dst = &mut canvas[first * row_bytes..(first + 1) * row_bytes];
+@@ -1445,5 +1450,6 @@ fn render_graphics_mode(
+             canvas.copy_within(first * row_bytes..(first + 1) * row_bytes, ty * row_bytes);
+         }
+     }
++    eprintln!("VGA256 extensions {extensions}");
+     *changed = changed_rows;
+ }

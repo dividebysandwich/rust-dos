@@ -308,14 +308,19 @@ impl ConfigUi {
         }
     }
 
-    /// Fetching: the settings `c` recommends over these.
+    /// Fetching: the settings `c` recommends over these, and its
+    /// `[launch]` in the profile of the game playing, if that doesn't say
+    /// how the game starts.
     fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
+        let launch = c.recommendation.as_ref().and_then(|r| r.launch.as_ref()?.structured());
         let Some(recommendation) = c.recommendation.as_ref().filter(|_| c.has_settings()) else {
+            let note = match launch.map(|l| host.almanac_save_launch(&l)) {
+                Some(Ok(Some(saved))) => (format!("{}: {}", c.name, saved), false),
+                Some(Err(problem)) => (problem, true),
+                _ => (format!("{} has no settings in the almanac yet", c.name), true),
+            };
             if let Some(view) = &mut self.almanac {
-                view.note = Some((
-                    format!("{} has no settings in the almanac yet", c.name),
-                    true,
-                ));
+                view.note = Some(note);
             }
             return;
         };
@@ -331,10 +336,15 @@ impl ConfigUi {
             c.name,
             recommendation.describe()
         );
+        let saved = match launch.map(|l| host.almanac_save_launch(&l)) {
+            Some(Ok(Some(saved))) => format!("; {}", saved),
+            Some(Err(problem)) => format!("; its launch wasn't saved: {}", problem),
+            _ => String::new(),
+        };
         match host.apply(&self.settings) {
             Err(problem) => self.error(problem),
-            Ok(Some(note)) => self.info(format!("Applied {}. {}", about, note)),
-            Ok(None) => self.info(format!("Applied {} (F2 saves them)", about)),
+            Ok(Some(note)) => self.info(format!("Applied {}{}. {}", about, saved, note)),
+            Ok(None) => self.info(format!("Applied {} (F2 saves them){}", about, saved)),
         }
     }
 
@@ -356,6 +366,7 @@ impl ConfigUi {
             drives.iter().filter_map(|d| d.mount.as_ref()).map(|m| &m.opts),
         );
         let settings = almanac::report_settings(&settings, memory_mb, self.home.as_deref());
+        let fixes = host.game_fixes_applied();
         let Some(view) = &mut self.almanac else {
             return;
         };
@@ -402,6 +413,7 @@ impl ConfigUi {
                     rating,
                     &settings,
                     &about,
+                    &fixes,
                 );
                 let _ = done.send(Answer::Reported(result, name, unkept));
             });
@@ -647,6 +659,18 @@ fn almanac_subject(c: &Candidate) -> Subject {
     }
 }
 
+#[cfg(test)]
+impl AlmanacView {
+    /// The games the almanac found, as an answer would give them, with
+    /// the cursor on the first.
+    pub(super) fn found(&mut self, candidates: Vec<Candidate>) {
+        self.asking = None;
+        self.candidates = candidates;
+        let lines = ConfigUi::almanac_lines(self);
+        self.selected = lines.iter().position(|l| matches!(l, Line::Game(_))).unwrap_or(0);
+    }
+}
+
 /// What the line `line` of the list is, under it.
 fn about(view: &AlmanacView, line: &Line) -> String {
     let program = view.program.as_ref().and_then(|p| p.files.first());
@@ -715,7 +739,24 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                 }
                 _ => String::new(),
             };
-            format!("{} {}{}", found, what, notes)
+            let starts = match c.recommendation.as_ref().and_then(|r| r.launch.as_ref()) {
+                _ if view.report => String::new(),
+                Some(stored) => match stored.structured() {
+                    Some(l) => match &l.installer {
+                        Some(installer) => {
+                            format!(" It starts with {}, installed by {}.", l.game, installer)
+                        }
+                        None => format!(" It starts with {}.", l.game),
+                    },
+                    None if !stored.custom_notes().is_empty() => format!(
+                        " It starts in a way of its own: {}",
+                        stored.custom_notes().join(" ")
+                    ),
+                    None => String::new(),
+                },
+                None => String::new(),
+            };
+            format!("{} {}{}{}", found, what, starts, notes)
         }
         Line::NewGame => "Adds the game to the almanac by this name, with the program's name and \
                           checksums, and your report. If the almanac has a game of this name \

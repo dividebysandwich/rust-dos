@@ -27,6 +27,20 @@
      "instructions"
     ]
    }
+  },
+  "s3virge-smooth": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_s3virge"
+   ],
+   "answers": {
+    "/api/stats": [
+     "instructions"
+    ]
+   }
   }
  },
  "stops": [

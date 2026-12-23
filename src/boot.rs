@@ -310,6 +310,10 @@ pub struct Startup {
     /// name, or None if `[hotkeys]` leaves it without one. Ctrl+F12 unless
     /// the front end says otherwise.
     pub settings_key: Option<String>,
+    /// The key of the list of the hotkeys, which the box names, or None
+    /// where the front end has no such list (the libretro core) or
+    /// `[hotkeys]` leaves it without a key.
+    pub help_key: Option<String>,
 }
 
 impl Default for Startup {
@@ -319,6 +323,7 @@ impl Default for Startup {
             update: None,
             commands: Vec::new(),
             settings_key: Some("Ctrl+F12".to_string()),
+            help_key: None,
         }
     }
 }
@@ -330,6 +335,30 @@ pub enum StartupItem {
     Lines(Vec<String>),
     /// A batch file, if it's there: C:\AUTOEXEC.BAT.
     BatchFile(String),
+}
+
+/// What a session runs after its `[autoexec]` lines (`Startup::commands`),
+/// which may mount more for it: the system on the disk image mounted with
+/// -boot (`DiskController::boot_drive`), which has an AUTOEXEC.BAT of its
+/// own, or else C:\AUTOEXEC.BAT. `skip` (--no-boot, a game launched)
+/// leaves the disk unbooted. Logs which, and gives a warning for a -boot
+/// drive that isn't a disk image, which then isn't booted.
+pub fn after_autoexec(cpu: &mut Cpu, skip: bool) -> (StartupItem, Option<String>) {
+    let autoexec = StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string());
+    let Some(drive) = cpu.bus.disk.boot_drive() else {
+        return (autoexec, None);
+    };
+    let name = drive_name(drive);
+    if skip {
+        cpu.bus.log_string(&format!("[BOOT] Not booting from drive {} at startup", name));
+        return (autoexec, None);
+    }
+    if cpu.bus.disk.bios_image(drive).is_none() {
+        return (autoexec, Some(format!("drive {} can't boot: it isn't a disk image", name)));
+    }
+    cpu.bus.log_string(&format!("[BOOT] Booting from drive {} at startup", name));
+    let line = format!("BOOT -l {}", crate::disk::drive_key(drive));
+    (StartupItem::Lines(vec![line]), None)
 }
 
 /// The line of the box above the first prompt (`Startup::notes`) that

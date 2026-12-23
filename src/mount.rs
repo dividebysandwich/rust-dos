@@ -51,8 +51,8 @@ Usage: MOUNT drive directory|archive [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
        MOUNT drive image [image ...] [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
                          [-chs C,H,S] [-size 512,S,H,C] [-overlay DIR|-inplace]\r
        MOUNT number image [image ...] [-chs C,H,S] [-ro] [-overlay DIR]\r
-       MOUNT -u drive\r
-       MOUNT             lists the drives\r
+       MOUNT -u drive    unmount a drive (MOUNT alone lists drives)\r
+To change C:, run MOUNT -u C, then MOUNT C \"DOS Files\", then C:\r
 An image can be on a mounted drive (C:\\GAME\\CD.CUE), and a wildcard\r
 (disk*.img) mounts the images that match. Ctrl+F4 puts the next image of a\r
 list in. -pr takes relative paths from the configuration file's folder.\r
@@ -130,6 +130,36 @@ const FLAGS: &[&str] =
 
 fn is_option(token: &str) -> bool {
     VALUE_OPTIONS.iter().chain(FLAGS).any(|option| token.eq_ignore_ascii_case(option))
+}
+
+/// Rebase paths without opening images or expanding wildcards. Preserve
+/// the mount options, including -fs none, and leave labels alone.
+pub(crate) fn map_paths(value: &str, map: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut tokens = tokenize(value).ok()?;
+    let mut changed = false;
+    let mut iter = tokens.iter_mut().peekable();
+    while let Some(token) = iter.next() {
+        let option = token.to_ascii_lowercase();
+        let path = if VALUE_OPTIONS.contains(&option.as_str()) {
+            let arg = iter.next()?;
+            if option != "-overlay" {
+                continue;
+            }
+            arg
+        } else if option == "-ide" {
+            iter.next_if(|arg| !arg.starts_with('-'));
+            continue;
+        } else if option.starts_with('-') {
+            continue;
+        } else {
+            token
+        };
+        if let Some(new) = map(path) {
+            *path = new;
+            changed = true;
+        }
+    }
+    changed.then(|| tokens.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" "))
 }
 
 /// A mount command line taken apart: the words that aren't options (the
@@ -791,7 +821,7 @@ mod tests {
 
     /// A scratch folder with these empty files in it.
     fn scratch(name: &str, files: &[&str]) -> PathBuf {
-        let dir = PathBuf::from("target/test_mount").join(name);
+        let dir = crate::test_dir::path("mount").join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for file in files {

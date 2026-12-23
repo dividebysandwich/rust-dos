@@ -282,6 +282,23 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             }
         }
 
+        // HLT: the processor stays halted until an interrupt, a debug
+        // exception or a reset (Intel SDM Vol. 2A, HLT). A timer event
+        // that raised none passes the time to the next one, and the
+        // program doesn't go on. A reset the machine's reset button or
+        // the debugger asked for comes now: no instruction ends for
+        // `finish_instruction` to find it after.
+        if cpu.state == CpuState::Halted {
+            if cpu.bus.reset_requested {
+                finish_instruction(cpu);
+            } else if mouse_moved(cpu) {
+                cpu.state = CpuState::Running;
+            } else {
+                cpu.bus.clock.skip_to_deadline();
+            }
+            continue;
+        }
+
         // An instruction in an interrupt shadow runs on its own, as the
         // loop checks for interrupts again after it, and traced code (TF)
         // and code under instruction breakpoints (DR7) on the
@@ -352,8 +369,10 @@ fn held(cpu: &mut Cpu) -> bool {
 
 impl Cpu {
     /// Execute one step: service a due timer, deliver a pending hardware
-    /// interrupt, or run one instruction or emulator service trap. The
-    /// shell's command hand-off is left to `run_batch`.
+    /// interrupt, or run one instruction or emulator service trap. A
+    /// halted CPU that takes no interrupt passes the time to the next
+    /// timer event, as `run_batch` passes it. The shell's command hand-off
+    /// is left to `run_batch`.
     pub fn step(&mut self) {
         if self.bus.clock.icount >= self.bus.clock.deadline {
             self.bus.service_timers();
@@ -366,10 +385,17 @@ impl Cpu {
         self.bus.refresh_irq();
         match self.state {
             CpuState::Running => {}
-            // HLT: only an interrupt resumes execution.
+            // HLT: only an interrupt or a reset resumes execution. Without
+            // either, the time goes on to the next timer event, which the
+            // next step services. With no event scheduled (a CPU stepped
+            // by itself, outside a batch) the time stays where it is.
             CpuState::Halted => {
-                if deliver_interrupts(self) {
+                if self.bus.reset_requested {
+                    finish_instruction(self);
+                } else if mouse_moved(self) || deliver_interrupts(self) {
                     self.state = CpuState::Running;
+                } else if self.bus.clock.deadline != u64::MAX {
+                    self.bus.clock.skip_to_deadline();
                 }
                 return;
             }
@@ -450,6 +476,7 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // interrupt still in service.
     if let Some(irq) = cpu.bus.pic_pending_irq() {
         let _profile = profile::zone(profile::Zone::Irq);
+        cpu.interrupts_taken += 1;
         if let Some(p) = &mut cpu.bus.profile {
             p.irqs[irq as usize & 15] += 1;
         }
@@ -460,12 +487,17 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
             let entry = cpu.ivt_base().wrapping_add(real as u32 * 4);
             if cpu.read_linear_u16(entry) == 0 && cpu.read_linear_u16(entry.wrapping_add(2)) == 0 {
                 // No handler installed — drop the IRQ rather than spinning on it.
+                // The processor took it, which ends a HLT.
                 cpu.bus.pic_drop(irq);
+                if cpu.state == CpuState::Halted {
+                    cpu.state = CpuState::Running;
+                }
                 return true;
             }
         }
+        // Delivery ends a HLT (`Cpu::deliver_interrupt`) and leaves a
+        // program's exit (RebootShell) waiting for the shell.
         cpu.bus.pic_acknowledge(irq);
-        cpu.state = CpuState::Running;
         let (eip, esp) = (cpu.eip(), cpu.esp());
         if let Err(fault) = cpu.deliver_interrupt(vector, IntSource::External, None) {
             cpu.set_eip(eip);
@@ -476,8 +508,17 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     }
 
     // Mouse event handler installed with INT 33h AX=000C, called in real
-    // mode (reflected there for a DPMI client in protected mode).
+    // mode (reflected there for a DPMI client in protected mode). The
+    // built-in driver calls it in place of the handler of the IRQ a real
+    // driver unmasks for the mouse, so a call ends a HLT, whatever the
+    // PICs' masks (#4025).
     let called = crate::mouse::deliver_callback(cpu);
+    if called {
+        cpu.interrupts_taken += 1;
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
+    }
     cpu.bus.refresh_irq();
     called
 }
@@ -522,6 +563,11 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     if cpu.pending_command.is_some() {
         let cmd = cpu.pending_command.take().unwrap();
         cpu.bus.clear_disk_time();
+        // The shell may wait at its HLT (PAUSE, CHOICE): the command
+        // runs from here, not after an interrupt.
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
         // A batch file a batch line starts takes the place of the one
         // running.
         cpu.batch.dispatching = from_batch;
@@ -800,6 +846,11 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         None => {}
     }
     let mut data = Vec::new();
+    // A file another program made since a read that lacked it keeps what
+    // it has (`look_again`).
+    if *append {
+        cpu.bus.disk.look_again();
+    }
     if *append && let Some(file) = cpu.bus.disk.file_data(path) {
         data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
         if data.last() == Some(&0x1A) {
@@ -816,6 +867,11 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
 /// made if it isn't there. A device (NUL, CON) is left alone.
 fn create_output(bus: &mut Bus, path: &str, append: bool) {
     let is_device = crate::disk::char_device(path).is_some();
+    // A file another program made since a read that lacked it is there,
+    // and >> leaves it as it is (`look_again`).
+    if append {
+        bus.disk.look_again();
+    }
     if !is_device && (!append || !bus.disk.exists(path)) {
         let _ = bus.disk.write_whole_file(path, &[], None);
     }
@@ -904,6 +960,7 @@ pub fn bad_command(cpu: &mut Cpu) {
 
 /// `run_program`, and with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
+    cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
         return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);
@@ -982,10 +1039,16 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     })
 }
 
-/// Load a program from the shell with its command line arguments.
+/// Load a program from the shell with its command line arguments. It is
+/// the program a report to the almanac is about (`last_program`), so the
+/// game fixes the report names (`Bus::game_fixes_applied`) start afresh
+/// with it, before its file loads: those of the programs before it were
+/// for them. A program that doesn't load leaves them as they were.
 fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
+    let fixes_before = std::mem::take(&mut cpu.bus.game_fixes_applied);
     let loaded = if high { cpu.load_executable_high(filename) } else { cpu.load_executable(filename, None) };
     if !loaded {
+        cpu.bus.game_fixes_applied = fixes_before;
         return false;
     }
     cpu.almanac.last_program = Some(filename.to_string());
@@ -1390,16 +1453,64 @@ pub(crate) fn finish_instruction(cpu: &mut Cpu) {
     }
 }
 
-/// After an instruction that left the CPU halted or wanting the shell back.
-/// HLT: nothing runs until the next interrupt, so skip ahead to the next
-/// timer event. With nothing scheduled (a CPU stepped outside a batch) it
-/// stays halted until an interrupt arrives.
-#[cold]
-fn halt(cpu: &mut Cpu) {
-    if cpu.state == CpuState::Halted && cpu.bus.clock.deadline != u64::MAX {
-        cpu.state = CpuState::Running;
+/// A HLT that a level 3 program ran and the built-in DPMI host or the
+/// V86 monitor took over. With interrupts on it waits for one, as the
+/// processor's own HLT does. With them off it goes on at the next timer
+/// event, as main did for every HLT: no probe has shown what these hosts
+/// do then, and halting would hang the machine (#4024).
+pub(crate) fn trapped_hlt(cpu: &mut Cpu) {
+    if cpu.get_cpu_flag(CpuFlags::IF) {
+        cpu.state = CpuState::Halted;
+    } else if cpu.bus.clock.deadline != u64::MAX {
         cpu.bus.clock.skip_to_deadline();
     }
+}
+
+/// After an instruction that left the CPU halted or wanting the shell back.
+/// HLT: nothing runs until the next interrupt, so skip ahead to the next
+/// timer event. The CPU stays halted until an interrupt or an exception
+/// is delivered (`Cpu::deliver_interrupt`, and a mouse handler's call in
+/// `deliver_pending`), a reset comes, or the emulator sends it elsewhere
+/// (the shell's command hand-off, the debugger's register writes and
+/// calls). Until then `run` and `Cpu::step` pass the time from one timer
+/// event to the next.
+#[cold]
+fn halt(cpu: &mut Cpu) {
+    if cpu.state != CpuState::Halted {
+        return;
+    }
+    cpu.halt_mouse = mouse_mark(cpu);
+    if cpu.bus.clock.deadline != u64::MAX {
+        cpu.bus.clock.skip_to_deadline();
+    }
+}
+
+/// What the mouse's position, buttons and motion counters were.
+fn mouse_mark(cpu: &Cpu) -> (i32, i32, u8, i16, i16) {
+    let m = &cpu.bus.mouse;
+    (m.x, m.y, m.buttons, m.mickey_x, m.mickey_y)
+}
+
+/// Take the mouse's mark again after a state was loaded. The mark isn't
+/// in the state, and the one the CPU had is the machine's from before,
+/// which would end at once a HLT that the state was saved in.
+pub(crate) fn mark_halt_mouse(cpu: &mut Cpu) {
+    cpu.halt_mouse = mouse_mark(cpu);
+}
+
+/// Whether the mouse moved or a button changed since the CPU halted, with
+/// the built-in driver installed and interrupts on. A real mouse driver
+/// unmasks its mouse's IRQ, which then ends a HLT; the built-in driver
+/// raises none, so the change itself ends it, standing in for a driver
+/// that unmasked its IRQ: the PICs' masks, which DOS leaves on IRQ 12,
+/// don't hold it back (#4025 for a source). With interrupts off the IRQ
+/// wouldn't end it either; a move made then is forgotten (#4031). A booted system has none of the built-in
+/// driver (`bios::boot_ivt`), and its own driver's IRQ ends its HLTs.
+fn mouse_moved(cpu: &Cpu) -> bool {
+    cpu.bus.mouse.installed
+        && cpu.bus.boot.is_none()
+        && cpu.get_cpu_flag(CpuFlags::IF)
+        && mouse_mark(cpu) != cpu.halt_mouse
 }
 
 /// Where the instruction at `eip` (linear address `lin_ip`) is, when it
@@ -1792,14 +1903,18 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     cpu.bus.guest_paging = None;
     // The thread waits while the CD drive reads what the call read.
     crate::win32::thread::hold_for_cd(cpu, caller);
-    // A DOS program the service started runs now, and the caller goes on
-    // after it once it ends (win32/dosvm.rs).
+    // A DOS program a Win16 task's service started runs now, and the task
+    // goes on after it ends; a Win32 program's starts later
+    // (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);
     if reads_clock {
         crate::idle::clock_read(cpu, trap.0, trap.1);
     }
     if std::mem::take(&mut cpu.bus.observe.peeked) {
         crate::idle::message_peeked(cpu, trap.0, trap.1);
+    }
+    if std::mem::take(&mut cpu.bus.observe.yielded) {
+        crate::idle::yield_polled(cpu, trap.0, trap.1);
     }
     if std::mem::take(&mut cpu.bus.observe.polled) {
         crate::idle::service_polled(cpu, trap.0, trap.1);
