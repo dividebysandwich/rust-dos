@@ -1209,6 +1209,7 @@ impl Edit {
     fn empty_undo(&mut self) {
         self.undo_count = 0;
         self.undo_text.clear();
+        self.formats.undone.clear();
     }
 }
 
@@ -1413,13 +1414,19 @@ impl Ctx {
         self.e.line_height = height;
         self.e.char_width = average;
         rich::own_font_set(cpu, &mut self.e, font);
-        let client = self.client;
-        self.set_rect_np(cpu, client);
-        self.set_margins(
-            EC_LEFTMARGIN | EC_RIGHTMARGIN,
-            EC_USEFONTINFO,
-            EC_USEFONTINFO,
-        );
+        if self.e.flags & EF_RICH != 0 {
+            // A rich edit's rectangle and margins stay
+            // (fixtures/probe-rich-edit, change.c).
+            self.adjust_format_rect();
+        } else {
+            let client = self.client;
+            self.set_rect_np(cpu, client);
+            self.set_margins(
+                EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                EC_USEFONTINFO,
+                EC_USEFONTINFO,
+            );
+        }
         if redraw {
             self.redraw = true;
         }
@@ -1442,6 +1449,7 @@ impl Ctx {
         };
         if (start, end) != (e.sel_start, e.sel_end) {
             self.redraw = true;
+            e.formats.next.clear();
         }
         e.sel_start = start;
         e.sel_end = end;
@@ -1616,18 +1624,23 @@ impl Ctx {
             self.notify(cpu, EN_MAXTEXT);
         }
         let e = &mut self.e;
+        let mut gone = e.runs_between(s, e_);
         e.runs_replaced(s, e_, strl);
         if e_ != s {
             if can_undo {
                 let deleted = &deleted[..e_ - s];
                 if e.undo_count == 0 && !e.undo_text.is_empty() && s as u32 == e.undo_pos {
+                    rich::join(&mut e.formats.undone, gone);
                     e.undo_text.extend_from_slice(deleted);
                 } else if e.undo_count == 0 && !e.undo_text.is_empty() && e_ as u32 == e.undo_pos {
                     let mut t = deleted.to_vec();
                     t.extend_from_slice(&e.undo_text);
+                    rich::join(&mut gone, std::mem::take(&mut e.formats.undone));
+                    e.formats.undone = gone;
                     e.undo_text = t;
                     e.undo_pos = s as u32;
                 } else {
+                    e.formats.undone = gone;
                     e.undo_text = deleted.to_vec();
                     e.undo_pos = s as u32;
                 }
@@ -1646,6 +1659,7 @@ impl Ctx {
                     e.undo_pos = s as u32;
                     e.undo_count = strl as u32;
                     e.undo_text.clear();
+                    e.formats.undone.clear();
                 }
             } else {
                 e.empty_undo();
@@ -1677,7 +1691,7 @@ impl Ctx {
 
     fn set_text(&mut self, cpu: &mut Cpu, text: &[u8]) {
         self.set_sel(0, u32::MAX, false);
-        self.e.formats.runs.clear();
+        self.e.formats.forget();
         self.replace_sel(cpu, false, text, false, false);
         self.e.x_offset = 0;
         self.e.flags &= !EF_MODIFIED;
@@ -1696,9 +1710,11 @@ impl Ctx {
         }
         let text = e.undo_text.clone();
         let (pos, count) = (e.undo_pos, e.undo_count);
+        let runs = std::mem::take(&mut self.e.formats.undone);
         self.set_sel(pos, pos + count, false);
         self.e.empty_undo();
         self.replace_sel(cpu, true, &text, true, true);
+        self.e.runs_undone(pos as usize, runs);
         let (pos, count) = (self.e.undo_pos, self.e.undo_count);
         self.set_sel(pos, pos + count, false);
         self.notify(cpu, EN_CHANGE);
@@ -2038,7 +2054,7 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     vec![]
                 };
                 c.e.text = text;
-                c.e.formats.runs.clear();
+                c.e.formats.forget();
                 c.e.handle = wp;
                 c.e.x_offset = 0;
                 c.e.y_offset = 0;
@@ -3036,7 +3052,10 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
     let (first, last) = if e.ml() {
         let end = e.top_shown(&lines) + e.format.bottom - e.format.top;
         let after = lines.partition_point(|l| l.top < end) as i32;
-        (e.y_offset, (after - 1).max(e.y_offset))
+        // Fewer lines than before can end above the first one shown.
+        let most = lines.len() as i32 - 1;
+        let first = e.y_offset.min(most);
+        (first, (after - 1).clamp(first, most))
     } else {
         (0, 0)
     };

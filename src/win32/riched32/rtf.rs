@@ -344,7 +344,11 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                             let hex = rtf.get(i..i + 2).and_then(|h| std::str::from_utf8(h).ok());
                             if let Some(byte) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
                                 i += 2;
-                                put(&mut out, &group, &mut pending, byte);
+                                if group.fonts {
+                                    entry.name.push(byte);
+                                } else {
+                                    put(&mut out, &group, &mut pending, byte);
+                                }
                             }
                         }
                         b'~' => put(&mut out, &group, &mut pending, ansi(0xA0, b' ')),

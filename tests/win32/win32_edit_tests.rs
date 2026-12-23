@@ -1126,6 +1126,124 @@ fn a_rich_edit_finds_and_formats_the_parts_of_its_text() {
     assert_eq!(&text[..11], b"line\r\n\r\nSe\0");
 }
 
+/// What becomes of the formats of a rich edit's text as the text and the
+/// control's own format change, as fixtures/probe-rich-edit (change.c)
+/// shows on Windows 98 SE for both versions: the format of an empty
+/// selection is that of what is put in next, text in place of other text
+/// has that one's, undo brings the formats back, a new format of new text
+/// changes the first run in 1.0 alone, and the format rectangle stays.
+/// The scroll bar is there when the text needs it in its own fonts.
+#[test]
+fn a_rich_edits_formats_go_on_as_its_text_changes() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_XY: u32 = FREE + 0x1C;
+    /// CHARFORMATs: a color, a size, and one that the control fills.
+    const COLOR: u32 = FREE + 0x20;
+    const SIZE: u32 = FREE + 0x60;
+    const GOT: u32 = FREE + 0xA0;
+    const RECT: u32 = FREE + 0xE0;
+    const EM_SETRECT: u32 = 0x00B3;
+    const EM_REPLACESEL: u32 = 0x00C2;
+    const EM_UNDO: u32 = 0x00C7;
+    const EM_GETCHARFORMAT: u32 = 0x043A;
+    const EM_SETCHARFORMAT: u32 = 0x0444;
+    const GWL_STYLE: u32 = (-16i32) as u32;
+    let rtf = br"{\rtf1{\fonttbl{\f0 Arial;}{\f1 \'43ourier New;}}
+{\colortbl;\red1\green0\blue0;\red2\green0\blue0;}
+\f0\fs20\cf1 abc\f1\fs80\cf2 def\par ghi}";
+    let versions = [
+        ("RICHED32.DLL", "RICHEDIT", [5, 2]),
+        ("RICHED20.DLL", "RichEdit20A", [1, 2]),
+    ];
+    for (dll, class, after_default) in versions {
+        let mut d = vec![0u8; DATA_SIZE];
+        let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+            d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+        };
+        put(&mut d, S_DLL, dll.as_bytes());
+        put(&mut d, S_CLASS, class.as_bytes());
+        put(&mut d, S_XY, b"XY");
+        for (at, words) in [
+            (COLOR, vec![60, 0x4000_0000, 0, 0, 0, 5]),
+            (SIZE, vec![60, 0x8000_0000, 0, 600]),
+            (GOT, vec![60]),
+            (RECT, vec![20, 10, 200, 70]),
+        ] {
+            for (i, w) in words.iter().enumerate() {
+                put(&mut d, at + 4 * i as u32, &u32::to_le_bytes(*w));
+            }
+        }
+        put(&mut d, STREAM_TEXT, rtf);
+        let style = I(WS_POPUP | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL);
+        let mut calls = vec![
+            call("LoadLibraryA", &[At(S_DLL)]),
+            call(
+                "CreateWindowExA",
+                &[
+                    I(0),
+                    At(S_CLASS),
+                    I(0),
+                    style,
+                    I(0),
+                    I(0),
+                    I(400),
+                    I(90),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+        ];
+        let to = |msg: u32, wp: Arg, lp: Arg| call("SendMessageA", &[Res(1), I(msg), wp, lp]);
+        // The document again.
+        let stream = |calls: &mut Vec<Call>| {
+            let text = [At(STREAM_LEFT), At(STREAM_TEXT)];
+            calls.push(call("InterlockedExchange", &text));
+            let left = [At(STREAM_LEFT + 4), I(rtf.len() as u32)];
+            calls.push(call("InterlockedExchange", &left));
+            calls.push(to(EM_STREAMIN, I(SF_RTF), At(STREAM)));
+        };
+        // The color of the character `i`: the call that gives it.
+        let color = |calls: &mut Vec<Call>, i: u32| {
+            calls.push(to(EM_SETSEL, I(i), I(i + 1)));
+            calls.push(to(EM_GETCHARFORMAT, I(1), At(GOT)));
+            calls.push(call("InterlockedExchange", &[At(GOT + 20), I(0)]));
+            calls.len() - 1
+        };
+        stream(&mut calls);
+        calls.push(call("GetWindowLongA", &[Res(1), I(GWL_STYLE)]));
+        let bar = calls.len() - 1;
+        calls.push(to(EM_SETSEL, I(4), I(4)));
+        calls.push(to(EM_SETCHARFORMAT, I(0), At(COLOR)));
+        let default = [0, 3].map(|i| color(&mut calls, i));
+        stream(&mut calls);
+        calls.push(to(EM_SETSEL, I(1), I(1)));
+        calls.push(to(EM_SETCHARFORMAT, I(1), At(COLOR)));
+        calls.push(to(EM_REPLACESEL, I(0), At(S_XY)));
+        let next = [0, 1, 2, 3].map(|i| color(&mut calls, i));
+        stream(&mut calls);
+        calls.push(to(EM_SETSEL, I(2), I(5)));
+        calls.push(to(EM_REPLACESEL, I(1), At(S_XY)));
+        let replaced = [2, 3, 4].map(|i| color(&mut calls, i));
+        calls.push(to(EM_UNDO, I(0), I(0)));
+        let undone = [2, 3, 5].map(|i| color(&mut calls, i));
+        calls.push(to(EM_SETRECT, I(0), At(RECT)));
+        calls.push(to(EM_SETCHARFORMAT, I(0), At(SIZE)));
+        calls.push(to(EM_GETRECT, I(0), At(RECT)));
+        let (r, cpu, data) = run(&format!("rich_edit_changes_{class}"), &d, &calls);
+        assert_ne!(r[bar] & WS_VSCROLL, 0, "{class}: the scroll bar");
+        assert_eq!(default.map(|i| r[i]), after_default, "{class}: default");
+        assert_eq!(next.map(|i| r[i]), [1, 5, 5, 1], "{class}: put in");
+        assert_eq!(replaced.map(|i| r[i]), [1, 1, 2], "{class}: replaced");
+        assert_eq!(undone.map(|i| r[i]), [1, 2, 2], "{class}: undone");
+        let rect = [0, 4, 8].map(|i| peek(&cpu, data + RECT + i));
+        assert_eq!(rect, [20, 10, 200], "{class}: the rectangle");
+    }
+}
+
 /// A multi-line Rich Edit 1.0 control wraps its lines unless it has
 /// ES_AUTOHSCROLL, WS_HSCROLL or not, and goes without WS_HSCROLL then;
 /// its vertical scroll bar goes while its text fits. Windows 98 SE's

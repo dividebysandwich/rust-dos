@@ -47,7 +47,8 @@ and run with `tools/guest_probe.py --kind windows`, with
 - An RTF document's text has the font, size, styles, color and offset
   that its control words give. In 1.0, text before any `\f` or `\plain`
   is in System at 12 points. In 2.0 it is in the document's default font,
-  or in the control's own where the document has no font table. `\plain`
+  or in the control's own where the document has no font table, with the
+  sizes and styles that its control words give. `\plain`
   and a font number that the table lacks give the default font in both.
 - `WM_SETFONT` gives all of the text the font and the window text's color
   in 1.0. In 2.0 it changes the format of new text alone.
@@ -73,14 +74,47 @@ about `EM_STREAMOUT`, with which the game reads the name of a saved game.
 - With all of the text selected through -1, 1.0 adds a CR and an LF for
   the last paragraph.
 
+`change.c` (`CHANGE.EXE`, `CHANGE.TXT`) follows the formats as the text and
+the control's own format change (`results-change-win98se-86box.txt`). A
+line has each character with its size in points, the first letter of its
+font, its effects and its color.
+
+- An empty selection's `EM_SETCHARFORMAT` gives the format of what is put
+  in there next, by `EM_REPLACESEL` or typed. It is forgotten when the
+  selection moves away and back.
+- Text put in place of other text has the format of the first character
+  that went, and text put between two characters that of the one before.
+  `EM_UNDO` brings the text back with its formats.
+- A new format of new text (`EM_SETCHARFORMAT` with wParam 0) also becomes
+  that of the text's first run in 1.0, wherever the selection is. In 2.0
+  the text stays as it is.
+- In an empty control the format given for the selection is that of the
+  text that `WM_SETTEXT` puts in next in 1.0, but not in 2.0.
+- 1.0 takes no size of 0 or less and makes 1638 points of a larger one.
+  2.0 keeps what it is given.
+- Neither `EM_SETCHARFORMAT` nor `WM_SETFONT` changes the format rectangle.
+  `EM_SETMARGINS` does nothing in 1.0.
+- The vertical scroll bar comes and goes as the text's formats make it
+  higher or lower.
+- The font table's names can have characters in hex (`\'43`).
+
 ## What rust-dos does differently
 
 - The text of 2.0 has a CR and an LF for each break. The real control has
   a CR alone, so its character numbers after a break are lower.
 - Both controls draw the selection in the highlight's colors. The real 1.0
   inverts it.
-- An empty selection's `EM_SETCHARFORMAT` changes nothing. In the real
-  controls it is the format of what is put in there next.
+- In an empty control of 1.0 the format given for the selection is that of
+  the control's own too. The real one keeps its other parts from the text
+  that was there, and still gives the old format for wParam 0.
+- When the text of 1.0 is typed over a selection of several formats, the
+  real control gives the second character the format after the selection
+  (`2-5`, `typed`).
+- After `EM_SETMARGINS` in 2.0 the real rectangle's sides are those of the
+  client area and the margins, and `EM_GETMARGINS` gives 0.
+- In 2.0 a document without a font table keeps the color of new text until
+  `\plain`. rust-dos gives it the window text's color.
+- `EM_STREAMOUT` with `SF_UNICODE` gives ANSI text. That isn't measured.
 - New text of 2.0 is in the control's own font, which begins at System's
   own size and not at 12 points.
 - `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
