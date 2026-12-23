@@ -1367,6 +1367,8 @@ impl Bus {
         // SDA holds: until the next DOS call writes it, nothing in it
         // counts as the program's.
         self.sda_written = None;
+        // The shell's code, which older builds cleared as an .EXE started.
+        crate::shell::repair_code(self);
         // DOS's Ctrl+C code in the ROM, which a state of an older build
         // lacks.
         crate::bios::write_break_code(self);
