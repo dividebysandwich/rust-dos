@@ -279,10 +279,10 @@ fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
 /// so many times z. By any other w, such as one with the camera in it, it
 /// stays `FogBy::W`, which the card doesn't have.
 ///
-/// No probe says what such a card does behind the eye. This one fogs a
-/// vertex there as it does one in front, where Windows leaves a z below 0
-/// without fog. A w below 0 is behind the eye and never on the screen, so
-/// the probe doesn't show its factor.
+/// This card fogs a vertex behind the eye as it does one in front. On
+/// Windows such a vertex has no fog on the devices the probe ran, by z and
+/// by w: a surface that runs past the eye is lighter near it there. No
+/// probe covers a card that transforms vertices.
 fn on_card(fog: Fog, projection: &pipeline::Matrix) -> Fog {
     match fog.by {
         FogBy::Depth | FogBy::Range => fog,
