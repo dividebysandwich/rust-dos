@@ -4319,6 +4319,7 @@ ClosePrinter
 DocumentPropertiesA
 GetPrinterA
 SetPrinterA
+DeviceCapabilitiesA
 
 DLL MPR.DLL
 WNetGetConnectionA

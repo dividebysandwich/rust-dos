@@ -9,6 +9,7 @@
 //! SetPrinterA read and change its settings: Deer Hunter 2 turns the paper
 //! to landscape with them to print its trophy room, and back. What the two
 //! do is what `fixtures/probe-set-printer` logged on Windows 98 SE.
+//! DeviceCapabilitiesA says what the printer can do.
 
 use super::gdi32::print;
 use super::registry::{self, HKEY_LOCAL_MACHINE, REG_BINARY, REG_DWORD};
@@ -50,6 +51,7 @@ static APIS: &[Api] = &[
     stdcall("DocumentPropertiesA", 145, 6, document_properties_a),
     stdcall("GetPrinterA", 175, 5, get_printer_a),
     stdcall("SetPrinterA", 197, 4, set_printer_a),
+    stdcall("DeviceCapabilitiesA", 143, 5, device_capabilities_a),
 ];
 
 const ERROR_INVALID_LEVEL: u32 = 124;
@@ -521,6 +523,86 @@ fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(IDOK)
 }
 
+/// DeviceCapabilitiesA(device, port, capability, output, devmode): what
+/// the printer can do, written to `output` if there is one, for the
+/// capabilities that give a list; -1 for one it doesn't know and for
+/// another printer. It leaves the last error alone and doesn't look at the
+/// port (fixtures/probe-device-capabilities). The answers are those of the
+/// built-in printer, which has the one paper and resolution of
+/// `[printer]`: Simba's Pride Active Play asks for the resolutions before
+/// it prints.
+fn device_capabilities_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::printer::Paper;
+    const DC_FIELDS: u32 = 1;
+    const DC_PAPERS: u32 = 2;
+    const DC_PAPERSIZE: u32 = 3;
+    const DC_MINEXTENT: u32 = 4;
+    const DC_MAXEXTENT: u32 = 5;
+    const DC_BINS: u32 = 6;
+    const DC_DUPLEX: u32 = 7;
+    const DC_SIZE: u32 = 8;
+    const DC_EXTRA: u32 = 9;
+    const DC_VERSION: u32 = 10;
+    const DC_DRIVER: u32 = 11;
+    const DC_BINNAMES: u32 = 12;
+    const DC_ENUMRESOLUTIONS: u32 = 13;
+    const DC_TRUETYPE: u32 = 15;
+    const DC_PAPERNAMES: u32 = 16;
+    const DC_ORIENTATION: u32 = 17;
+    const DC_COPIES: u32 = 18;
+    const DC_BINADJUST: u32 = 19;
+    const DC_EMF_COMPLIANT: u32 = 20;
+    const DCTT_BITMAP: u32 = 1;
+    let &[device, _port, capability, output, _devmode] = args else {
+        unreachable!()
+    };
+    if !names_printer(cpu, device) {
+        return Some(FAILED);
+    }
+    let devmode = print::devmode(cpu, None);
+    let word = |at: usize| u32::from(u16::from_le_bytes([devmode[at], devmode[at + 1]]));
+    // In tenths of a millimetre.
+    let (width, height, name) = match cpu.bus.printer_settings.paper {
+        Paper::Letter => (2159, 2794, "Letter"),
+        Paper::Legal => (2159, 3556, "Legal"),
+        Paper::A4 => (2100, 2970, "A4"),
+        Paper::Custom(w, h) => (w * 254 / 100, h * 254 / 100, "Custom"),
+    };
+    let string = |s: &str| [s.as_bytes(), &[0]].concat();
+    let two = |a: u32, b: u32| [a.to_le_bytes(), b.to_le_bytes()].concat();
+    // The answer, and the list's one entry.
+    let (answer, entry) = match capability {
+        DC_FIELDS => (word(40) | word(42) << 16, Vec::new()),
+        DC_PAPERS => (1, devmode[46..48].to_vec()),
+        DC_PAPERSIZE => (1, two(width, height)),
+        DC_MINEXTENT | DC_MAXEXTENT => (height << 16 | width, Vec::new()),
+        DC_BINS => (1, vec![1, 0]),
+        DC_BINNAMES => (1, string("Paper tray")),
+        DC_SIZE => (word(36), Vec::new()),
+        DC_EXTRA => (word(38), Vec::new()),
+        DC_VERSION => (word(32), Vec::new()),
+        DC_DRIVER => (word(34), Vec::new()),
+        DC_ENUMRESOLUTIONS => {
+            let dpi = print::dpi(cpu);
+            (1, two(dpi, dpi))
+        }
+        DC_TRUETYPE => (DCTT_BITMAP, Vec::new()),
+        DC_PAPERNAMES => (1, string(name)),
+        DC_ORIENTATION => (90, Vec::new()),
+        DC_COPIES | DC_EMF_COMPLIANT => (1, Vec::new()),
+        // And the two after DC_COLLATE, as on Windows 98 SE.
+        DC_DUPLEX | DC_BINADJUST | 23 | 24 => (0, Vec::new()),
+        _ => return Some(FAILED),
+    };
+    if output != 0 && !entry.is_empty() {
+        if !cpu.bus.guest_probe(output, entry.len(), true) {
+            return Some(FAILED);
+        }
+        cpu.bus.guest_write_bytes(output, &entry);
+    }
+    Some(answer)
+}
+
 fn fail(cpu: &mut Cpu, code: u32) -> Option<u32> {
     super::set_last_error(cpu, code);
     Some(0)
@@ -580,6 +662,41 @@ mod tests {
 
     const ORIENTATION: u32 = 44;
     const QUALITY: u32 = 58;
+
+    /// The resolutions Simba's Pride Active Play asks for, the paper as
+    /// `[printer]` has it, and the answers that Windows 98 SE gives
+    /// whatever the printer is (fixtures/probe-device-capabilities).
+    #[test]
+    fn device_capabilities_are_the_printers() {
+        let (mut cpu, out) = printer_machine("device-capabilities");
+        cpu.bus.printer_settings.paper = crate::printer::Paper::A4;
+        let (name, other) = (0x7000, 0x7100);
+        cpu.bus
+            .guest_write_bytes(name, format!("{DEVICE}\0").as_bytes());
+        cpu.bus.guest_write_bytes(other, b"No printer\0");
+        set_last_error(&mut cpu, 4242);
+        let mut ask = |device: u32, capability: u32, out: u32| {
+            device_capabilities_a(&mut cpu, &[device, 0, capability, out, 0]).unwrap()
+        };
+        let (resolutions, paper, size) = (13, 2, 3);
+        assert_eq!(ask(name, resolutions, 0), 1);
+        assert_eq!(ask(name, resolutions, out), 1);
+        assert_eq!(ask(name, paper, out + 8), 1);
+        assert_eq!(ask(name, size, out + 12), 1);
+        assert_eq!(ask(name, 10, 0), 0x400, "DC_VERSION");
+        assert_eq!(ask(name, 17, 0), 90, "DC_ORIENTATION");
+        for unknown in [0, 14, 21, 30] {
+            assert_eq!(ask(name, unknown, 0), FAILED, "{unknown}");
+        }
+        for device in [other, 0] {
+            assert_eq!(ask(device, resolutions, 0), FAILED);
+        }
+        let dpi = print::dpi(&cpu);
+        let written = [0, 4, 12, 16].map(|at| cpu.bus.guest_read_32(out + at));
+        assert_eq!(written, [dpi, dpi, 2100, 2970]);
+        assert_eq!(cpu.bus.guest_read_16(out + 8), 9, "DMPAPER_A4");
+        assert_eq!(last_error(&mut cpu), 4242);
+    }
 
     /// What Deer Hunter 2 does to print its trophy room: it asks for the
     /// size of PRINTER_INFO_2, gets it twice, sets landscape and
