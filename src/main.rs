@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use crate::audio::{pump_audio, pump_early};
+use crate::audio::pump_audio;
 use crate::config::Settings;
 use crate::config_ui::osd::Osd;
 use crate::config_ui::hotkey_help::HelpPause;
@@ -67,6 +67,7 @@ use rust_dos::hardware::Hardware;
 use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
+use rust_dos::soundwatch::Helper;
 use rust_dos::savestate::{self, slots};
 use rust_dos::win32::installed::Request;
 
@@ -913,6 +914,7 @@ fn main() -> Result<ExitCode, String> {
     // the journal told last.
     let mut shutdown = debug::ShutdownReason::Window;
     let mut told_cycles = settings.cycles;
+    let mut sound_helper = None;
 
     // The monitor's power effects: it comes on now, and again at each
     // reset, and syncs anew at each change of frequency.
@@ -2524,6 +2526,15 @@ fn main() -> Result<ExitCode, String> {
         // only consulted when something actually needs it.
         let dbg_hot = dbg.begin_batch(&cpu);
         cpu.bus.host_frames.lap(Phase::Other);
+        // At `cycles=auto`, a batch that takes the host long hands over its
+        // sound in between, and slows down if the device would run dry.
+        let watched = det.is_none() && !waiting && pacer.guards_sound(&cpu);
+        let looks = &cpu.bus.audio_feed.looks;
+        let watched = Helper::keep(&mut sound_helper, looks, pacer.at_auto(), watched);
+        if !waiting {
+            pacer.watch_sound(&mut cpu.bus, watched, batch_start);
+        }
+        let batch_end = if watched { cpu.bus.clock.batch_end() } else { batch_end };
         if let Some(mode) = &mut det {
             // A millisecond of emulated time at a time, with the input, the
             // frozen values and the profile's keys at its ticks.
@@ -2547,68 +2558,23 @@ fn main() -> Result<ExitCode, String> {
                     }
                 });
             }
-        } else if !waiting {
-            // The batch runs a millisecond of emulated time at a time, or
-            // `idle::LEAST_SLICE` if that is more, and hands over its sound
-            // in between when it takes the host long. Each stop also ends
-            // what the idle skip has proven, so a program found waiting
-            // runs on to the batch's end: the host hardly works meanwhile.
-            // At a fixed speed or `max` the batch runs whole.
+        } else if achievements.checking() && !waiting {
             // A game's achievements are checked every 1/60 s of emulated
             // time, as in the emulators the sets are made with, fast
             // forwarding or not: the batch runs to each check. The frame
             // still ends at the emulated time it was to end at if the speed
             // drops in it (`Bus::end_work_boost`), as a batch does.
-            let checking = achievements.checking();
-            let early = pacer.at_auto()
-                && cpu.bus.audio_device.is_some()
-                && !cpu.bus.mixer.fast_forward
-                && !cpu.bus.mixer.unpaced;
             let mut speed = cpu.bus.clock.cycles_per_ms();
             let end_ticks = cpu.bus.clock.ticks_at(batch_end);
             let mut batch_end = batch_end;
-            let mut guard = early.then(|| pacer.sound_guard(&mut cpu, batch_start)).flatten();
-            if cpu.bus.clock.cycles_per_ms() != speed {
-                speed = cpu.bus.clock.cycles_per_ms();
-                batch_end = cpu.bus.clock.icount_at(end_ticks);
-            }
-            let mut waits = false;
             loop {
-                let mut end = batch_end;
-                if early && !waits {
-                    let ms = cpu.bus.clock.cycles_per_ms() as u64;
-                    let slice = ms.max(rust_dos::idle::LEAST_SLICE);
-                    end = end.min(cpu.bus.clock.icount + slice);
-                }
-                let clock = &cpu.bus.clock;
-                let from = (clock.icount, clock.idle, clock.disk_wait);
-                if checking {
-                    cpu.bus.start_batch(end.min(cpu.bus.clock.icount_at(next_check)));
-                } else {
-                    cpu.bus.go_on_batch(end);
-                }
+                cpu.bus.start_batch(batch_end.min(cpu.bus.clock.icount_at(next_check)));
                 let reason = exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
-                // The time a disk takes isn't the program's waiting.
-                let clock = &cpu.bus.clock;
-                let disk = clock.disk_wait.saturating_sub(from.2);
-                let idle = clock.idle.saturating_sub(from.1).saturating_sub(disk);
-                waits = idle > clock.icount.saturating_sub(from.0) / 2;
                 let now = cpu.bus.clock.now_ticks();
-                if checking && now >= next_check {
+                if now >= next_check {
                     achievements.do_frame(cpu.bus.ram(), cpu.bus.boot.is_some());
                     let frame = timer::frame_ticks();
                     next_check = if next_check + frame <= now { now + frame } else { next_check + frame };
-                }
-                let going_on = reason == exec::StopReason::BatchEnd && now < end_ticks;
-                let now = std::time::Instant::now();
-                if early && going_on && cpu.bus.audio_feed.early_due(now) {
-                    cpu.bus.host_frames.lap(Phase::Cpu);
-                    cpu.bus.audio_feed.due = pacer.sound_due(&cpu.bus.clock, batch_end, now);
-                    pump_early(&mut cpu.bus);
-                    if let Some(guard) = &mut guard {
-                        guard.look(&mut cpu.bus, now);
-                    }
-                    cpu.bus.host_frames.lap(Phase::Other);
                 }
                 if cpu.bus.clock.cycles_per_ms() != speed {
                     speed = cpu.bus.clock.cycles_per_ms();
@@ -2618,12 +2584,10 @@ fn main() -> Result<ExitCode, String> {
                     break;
                 }
             }
-            if let Some(guard) = guard {
-                pacer.owe(guard.finish(&mut cpu.bus, std::time::Instant::now()));
-            }
         } else {
             exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
         }
+        let looked = pacer.unwatch_sound(&mut cpu.bus, std::time::Instant::now());
         cpu.bus.host_frames.lap(Phase::Cpu);
         profile::set_host(Zone::Debug);
         dbg.end_batch(&cpu);
@@ -2755,7 +2719,7 @@ fn main() -> Result<ExitCode, String> {
             eprintln!("[stall] test stall of {} ms", stall.as_millis());
             std::thread::sleep(stall);
         }
-        let exec_time = batch_start.elapsed();
+        let exec_time = batch_start.elapsed().saturating_sub(looked);
         let stalled = cpu.bus.clock.stalled - batch_stalled;
         let idle = cpu.bus.clock.idle - batch_idle;
         let executed = cpu.bus.clock.icount - batch_icount - idle - stalled;
@@ -2985,7 +2949,6 @@ fn main() -> Result<ExitCode, String> {
         // Update Audio
         cpu.bus.host_frames.lap(Phase::Other);
         profile::set_host(Zone::AudioPump);
-        cpu.bus.audio_feed.due = pacer.sound_due(&cpu.bus.clock, cpu.bus.clock.icount, std::time::Instant::now());
         let samples = pump_audio(&mut cpu.bus, waiting);
         profile::set_host(Zone::Frontend);
         if let Some(wav) = &mut sound_recording

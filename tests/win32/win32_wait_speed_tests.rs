@@ -7,8 +7,12 @@
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::soundguard::SoundGuard;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 /// The speed `auto` gave Grom, in instructions a millisecond, and a frame
 /// of 1/60 s at it.
@@ -79,9 +83,10 @@ fn wait_by(clock: Clock) -> Result<Vec<u8>, IcedError> {
 
 /// Run `clock`'s program in batches of a frame until it ends. Gives the
 /// milliseconds the machine ran for, and the share of the wait's
-/// instructions that were skipped.
-fn run(clock: Clock) -> (u64, f64) {
-    let name = format!("rust-dos-wait-{clock:?}-{}", std::process::id());
+/// instructions that were skipped. With `looks`, every batch hands over its
+/// sound (`soundwatch`) as often as another thread can ask for it.
+fn run(clock: Clock, looks: bool) -> (u64, f64) {
+    let name = format!("rust-dos-wait-{clock:?}-{looks}-{}", std::process::id());
     let path = std::env::temp_dir().join(name);
     fs::create_dir_all(&path).unwrap();
     fs::write(path.join("WAIT.EXE"), wait_by(clock).unwrap()).unwrap();
@@ -92,11 +97,30 @@ fn run(clock: Clock) -> (u64, f64) {
     cpu.bus.set_cycles_per_ms(SPEED);
     cpu.load_shell();
     assert!(cpu.load_executable("WAIT.EXE", None));
+    let ask = cpu.bus.audio_feed.looks.asker();
+    let over = Arc::new(AtomicBool::new(!looks));
+    let stop = over.clone();
+    let asking = std::thread::spawn(move || {
+        while !stop.load(Ordering::Relaxed) {
+            ask();
+            std::hint::spin_loop();
+        }
+    });
     let start = cpu.bus.clock.now_ns();
     let ended = (0..100).any(|_| {
         cpu.bus.start_batch(cpu.bus.clock.icount + FRAME);
-        run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded
+        if looks {
+            let now = Instant::now();
+            let guard = SoundGuard::new(&mut cpu.bus, now, 20_000);
+            cpu.bus.audio_feed.looks.begin(guard, now);
+        }
+        let reason = run_batch(&mut cpu, &mut NoHook, false);
+        let ns = cpu.bus.clock.now_ns();
+        cpu.bus.audio_feed.looks.end(Instant::now(), ns);
+        reason == StopReason::ShellReloaded
     });
+    over.store(true, Ordering::Relaxed);
+    asking.join().unwrap();
     assert!(ended, "{clock:?}: the program didn't end");
     assert_eq!(cpu.errorlevel, 0x2A, "{clock:?}");
     let ms = (cpu.bus.clock.now_ns() - start) / 1_000_000;
@@ -119,8 +143,10 @@ fn a_wait_at_the_speed_auto_picks_is_skipped() {
         (Clock::MultimediaTime, 0.98),
         (Clock::PerformanceCounter, 0.85),
     ] {
-        let (ms, share) = run(clock);
-        assert!((499..=505).contains(&ms), "{clock:?}: {ms} ms");
-        assert!(share > least, "{clock:?}: {share:.3} of the wait skipped");
+        for looks in [false, true] {
+            let (ms, share) = run(clock, looks);
+            assert!((499..=505).contains(&ms), "{clock:?}, {looks}: {ms} ms");
+            assert!(share > least, "{clock:?}, {looks}: {share:.3} skipped");
+        }
     }
 }

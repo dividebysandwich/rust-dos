@@ -3324,14 +3324,12 @@ impl AutoSpeed {
         least.max(self.even_at.map_or(0, |even| even.min(host_max)))
     }
 
-    /// The least speed for a program whose frames the host can't run in
-    /// time (`SoundGuard`). In real mode that is the speed `auto` starts
-    /// at, which the program's interrupt handlers keep up with: slower, one
-    /// would be interrupted by the next until its stack is full. In
-    /// protected mode it is a 486's whatever the CPU model, whose own least
-    /// (`set_protected_least`) can be more than the host runs in a load.
-    pub(crate) fn least_paced(&self, protected: bool) -> u32 {
-        if protected { PROTECTED_LEAST } else { self.base }
+    /// The least speed for a protected-mode program whose frames the host
+    /// can't run in time (`SoundGuard`): a 486's whatever the CPU model,
+    /// whose own least (`set_protected_least`) can be more than the host
+    /// runs in a load.
+    pub(crate) fn least_held(&self) -> u32 {
+        self.base.max(PROTECTED_LEAST)
     }
 
     /// The speed to go on at from `current`, after a measurement there.

@@ -1952,11 +1952,10 @@ order.
   the work stops. Resetting the Sound Blaster, as a sound driver does before
   it times the card with delay loops, ends the loading speed at once.
 
-  When the host can't run a program at this speed for a moment, as in a
-  load, and the sound queued for the host's device runs short, the
-  program runs at the speed the host manages for those frames (no less
-  than 3000 in real mode and 20000 in protected mode), so that its sound
-  goes on.
+  When the host can't run a protected-mode program at this speed for a
+  moment, as in a load, and the sound queued for the host's device runs
+  short, the program runs at the speed the host manages for the rest of
+  the frame (no less than 20000), so that its sound goes on.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
@@ -3031,9 +3030,9 @@ key turns it back on.
   sound sooner; if it crackles, the host can't keep up with them. Only
   the rust-dos program has them: the libretro core and the browser leave
   the buffering to the frontend. When the host holds the emulator up
-  long enough to run the device dry, the queue is kept longer from then
-  on, by 10 ms and what it was short of, up to 60 ms more. Without a gap
-  it comes back down within a few minutes.
+  long enough to run the device dry, the queue is kept 10 ms longer from
+  then on, up to 60 ms more, and it comes back down by 10 ms after each
+  minute without a gap.
 * When the host holds the emulator up, the sound breaks up in one of two
   ways. The device runs dry and plays silence until the next sound comes:
   a gap. Or the frame after the stall brings more sound than the queue

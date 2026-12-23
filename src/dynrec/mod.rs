@@ -1163,6 +1163,11 @@ mod engine {
                         };
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: target, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        // A load translates one block after another here: the
+                        // execution loop takes the look that is due (`soundwatch`).
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1258,6 +1263,9 @@ mod engine {
                         if stats.flushes == flushes {
                             self.link(exited, ix, t);
                         }
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         code = t_code;
                         continue;
                     }
@@ -1296,6 +1304,9 @@ mod engine {
                         let t_mode = t_at.code32 as u32 | mode & 2 | (cpu.stack32() as u32) << 2 | env_bits(cpu);
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: t_at.eip, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;

@@ -61,6 +61,7 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
             })
         })
         .collect();
+    let look_wait = cpu.bus.audio_feed.looks.longest_wait();
     json!({
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
@@ -73,6 +74,12 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
         // time, and the emulated time the program lost to it.
         "held_batches": cpu.bus.audio_feed.held.batches,
         "held_ms": cpu.bus.audio_feed.held.time.as_millis() as u64,
+        // The longest a look at the sound inside a frame waited after it
+        // was due (`soundwatch`), and how late the helper thread asked for
+        // one at most.
+        "look_wait_ms": look_wait.time.as_secs_f64() * 1000.0,
+        "look_wait_emulated_ns": look_wait.emulated_ns,
+        "look_late_ms": cpu.bus.audio_feed.looks.helper_late().as_secs_f64() * 1000.0,
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),

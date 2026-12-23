@@ -1938,10 +1938,20 @@ impl Bus {
         self.refresh_irq();
     }
 
-    /// Go on with the batch `start_batch` started, until instruction `end`.
-    pub fn go_on_batch(&mut self, end: u64) {
-        self.clock.set_batch_end(end);
+    /// Go on with the batch that `start_batch` started at `speed`. It ends
+    /// at the emulated time it was to end at, and so does a stop before the
+    /// next timer event that a wait asked for (`Clock::deadline`).
+    pub fn slow_batch(&mut self, speed: u32) {
+        let clock = &self.clock;
+        let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        self.set_cycles_per_ms(speed);
+        let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
+            ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
+        };
+        self.clock.set_batch_end(count(&self.clock, end));
         self.clock.schedule(self.next_event());
+        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
     }
 
     /// Recompute when the next timer event is due, after a device's own

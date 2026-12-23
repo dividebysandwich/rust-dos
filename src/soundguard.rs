@@ -11,12 +11,13 @@
 //! On a real PC the sound card plays on while the processor is busy, and
 //! the program gets less done meanwhile. So while the device's queue is
 //! short, a batch that takes the host longer than it should goes on at the
-//! speed the host just ran it at. The program gets as many instructions of
-//! the host's time as before, and the machine's time goes on. The speed
-//! goes back at the batch's end. The guard is for a load, not for a speed
-//! that is too high for the host: it stands aside once the program lost
-//! `timer::MOST_OWED` that the host had no time to spare for since
-//! (`Pacer::owe`), and `auto` sees the host fall behind.
+//! speed the host just ran it at (`soundwatch` says when to look). The
+//! program gets as many instructions of the host's time as before, and the
+//! machine's time goes on. The speed goes back at the batch's end. The
+//! guard is for a load, not for a speed that is too high for the host: it
+//! stands aside once the program lost `timer::MOST_OWED` that the host had
+//! no time to spare for since (`Pacer::unwatch_sound`), and `auto` sees the
+//! host fall behind.
 
 use crate::bus::Bus;
 use std::time::Duration;
@@ -44,7 +45,16 @@ pub struct Held {
     pub time: Duration,
 }
 
-/// One batch, watched (`Pacer::sound_guard`).
+impl Held {
+    /// The batches go on without a guard: the speed the host ran one at
+    /// says nothing of the next guarded one.
+    pub fn forget(&mut self) {
+        self.next = None;
+    }
+}
+
+/// One batch, watched (`Pacer::watch_sound`).
+#[derive(Debug)]
 pub struct SoundGuard {
     /// The least speed to go down to.
     least: u32,
@@ -73,7 +83,10 @@ impl SoundGuard {
         };
         let next = bus.audio_feed.held.next.take();
         if let Some(next) = next.filter(|_| bus.audio_feed.low) {
-            guard.slow_to(bus, next);
+            let next = next.max(least);
+            if next < bus.clock.cycles_per_ms() {
+                guard.slow_to(bus, next);
+            }
         }
         guard
     }
@@ -92,17 +105,12 @@ impl SoundGuard {
         self.measured
     }
 
-    /// Go down to `speed`, or to the least. Keeps the current speed if that
-    /// is lower.
-    fn slow_to(&mut self, bus: &mut Bus, speed: u32) {
-        let current = bus.clock.cycles_per_ms();
-        let speed = speed.max(self.least);
-        if speed >= current {
-            return;
-        }
+    /// Go down to `speed` for the rest of the batch.
+    pub fn slow_to(&mut self, bus: &mut Bus, speed: u32) {
         self.note_lost(bus);
+        let current = bus.clock.cycles_per_ms();
         bus.audio_feed.held.from.get_or_insert(current);
-        bus.set_cycles_per_ms(speed);
+        bus.slow_batch(speed);
     }
 
     /// Count what the program lost at the speed it ran at until now.
@@ -116,16 +124,14 @@ impl SoundGuard {
         self.changed = run;
     }
 
-    /// The batch handed over its sound so far, `EARLY_AFTER` or more of the
-    /// host's time after the last. If the queue is short, the rest runs no
-    /// faster than the host ran this stretch. The caller works the batch's
-    /// end out again for the new speed.
-    pub fn look(&mut self, bus: &mut Bus, now: Instant) {
-        if let Some(speed) = self.host_speed(bus, now)
-            && bus.audio_feed.low
-        {
-            self.slow_to(bus, (speed * SHARE) as u32);
-        }
+    /// The batch has just handed over its sound until `now`. If the queue
+    /// is short, the rest is to run no faster than the host ran this
+    /// stretch: the speed to go down to, unless the batch runs no faster
+    /// already.
+    pub fn slower(&mut self, bus: &mut Bus, now: Instant) -> Option<u32> {
+        let speed = self.host_speed(bus, now)?;
+        let speed = ((speed * SHARE) as u32).max(self.least);
+        (bus.audio_feed.low && speed < bus.clock.cycles_per_ms()).then_some(speed)
     }
 
     /// The batch is over: the speed goes back, and the emulated time the
@@ -162,6 +168,12 @@ mod tests {
         bus
     }
 
+    fn look(guard: &mut SoundGuard, bus: &mut Bus, now: Instant) {
+        if let Some(speed) = guard.slower(bus, now) {
+            guard.slow_to(bus, speed);
+        }
+    }
+
     /// Run a batch of `ms` of emulated time on a host that runs `host`
     /// instructions a ms, looked at every 10 ms. Gives the host's time.
     fn batch(bus: &mut Bus, now: &mut Instant, ms: u64, host: f64) -> Duration {
@@ -174,7 +186,7 @@ mod tests {
             bus.clock.icount += slice;
             *now += Duration::from_secs_f64(slice as f64 / host / 1000.0);
             if now.duration_since(looked) >= Duration::from_millis(10) {
-                guard.look(bus, *now);
+                look(&mut guard, bus, *now);
                 looked = *now;
             }
         }
@@ -224,7 +236,7 @@ mod tests {
         let start = Instant::now();
         let mut guard = SoundGuard::new(&mut bus, start, LEAST);
         bus.clock.icount += SPEED as u64;
-        guard.look(&mut bus, start + Duration::from_millis(40));
+        look(&mut guard, &mut bus, start + Duration::from_millis(40));
         assert_eq!(bus.clock.cycles_per_ms(), LEAST);
         // The rest of the batch: 16 ms of emulated time in 2 of the host's.
         bus.clock.icount += 16 * LEAST as u64;
@@ -247,7 +259,7 @@ mod tests {
         let start = Instant::now();
         let mut guard = SoundGuard::new(&mut bus, start, LEAST);
         bus.clock.icount += 200_000;
-        guard.look(&mut bus, start + Duration::from_millis(30));
+        look(&mut guard, &mut bus, start + Duration::from_millis(30));
         assert_eq!(bus.clock.cycles_per_ms(), LEAST);
         bus.end_work_boost();
         assert_eq!(bus.clock.cycles_per_ms(), LEAST);

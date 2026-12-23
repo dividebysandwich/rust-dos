@@ -75,10 +75,6 @@ const CHUNK: usize = 1 << GEN_SHIFT;
 const PROOF_LIMIT: u64 = 50_000;
 /// Instructions the CPU may take to come to an armed head.
 const ARM_LIMIT: u64 = 20_000;
-/// The fewest instructions to run between two stops of a batch that no
-/// device asked for: a stop cuts a proof short, and a loop whose proof
-/// never fits between two would run all its passes.
-pub const LEAST_SLICE: u64 = ARM_LIMIT + PROOF_LIMIT;
 /// Visits of the head a proof looks back over for the same registers.
 const VISITS: usize = 64;
 /// Blocks of RAM a loop may write.
