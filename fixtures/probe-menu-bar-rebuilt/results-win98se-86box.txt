@@ -1,0 +1,174 @@
+bar kept
+  select 1 flags 8090 bar
+bar kept, open: menu at 35,41 of 83x74 | 1: 4-35 | 1: 35-84 selected | 1: 84-120
+  select 1 flags 90 bar
+  select 2 flags 90 bar
+  select 201 flags 80 popup
+bar kept, after Right: menu at 84,41 of 83x91 | 1: 4-35 | 1: 35-84 | 1: 84-120 selected
+  select 202 flags 80 popup
+bar kept, after Down: menu at 84,41 of 83x91 | 1: 4-35 | 1: 35-84 | 1: 84-120 selected
+  select 2 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENU, drawn
+  select 0 flags FFFF none
+WM_INITMENU, drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, not drawn
+  select 0 flags FFFF none
+WM_INITMENU, not drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, not drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, not drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, drawn, wider
+  select 0 flags FFFF none
+WM_INITMENU, drawn, wider, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENU, drawn, wider, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENU, drawn, wider, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, drawn
+  select 1 flags 8090 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, not drawn
+  select 1 flags 8090 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, not drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, not drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, not drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, drawn, wider
+  select 1 flags 8090 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, drawn, wider, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, drawn, wider, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, drawn, wider, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, not drawn, wider
+  select 1 flags 8090 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, not drawn, wider, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, not drawn, wider, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, not drawn, wider, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_ENTERMENULOOP, drawn, wider
+  select 0 flags 8090 bar
+WM_ENTERMENULOOP, drawn, wider, open: menu at 4,41 of 83x57 | 1: 4-88 selected | 1: 88-137 | 1: 137-173
+  select 0 flags 90 bar
+  select 1 flags 90 bar
+  select 101 flags 80 popup
+WM_ENTERMENULOOP, drawn, wider, after Right: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 102 flags 80 popup
+WM_ENTERMENULOOP, drawn, wider, after Down: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENU, destroyed first
+  select 0 flags FFFF none
+WM_INITMENU, destroyed first, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENU, destroyed first, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENU, destroyed first, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, destroyed first
+  select 1 flags 8090 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, destroyed first, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, destroyed first, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, destroyed first, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_ENTERMENULOOP, destroyed first
+  select 0 flags 8090 bar
+WM_ENTERMENULOOP, destroyed first, open: menu at 4,41 of 83x57 | 1: 4-88 selected | 1: 88-137 | 1: 137-173
+  select 0 flags 90 bar
+  select 1 flags 90 bar
+  select 101 flags 80 popup
+WM_ENTERMENULOOP, destroyed first, after Right: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 102 flags 80 popup
+WM_ENTERMENULOOP, destroyed first, after Down: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+Alt+S, bar kept
+  select 1 flags 90 bar
+  select 101 flags 80 popup
+bar kept, open: menu at 35,41 of 83x74 | 1: 4-35 | 1: 35-84 selected | 1: 84-120
+  select 1 flags 90 bar
+  select 2 flags 90 bar
+  select 201 flags 80 popup
+bar kept, after Right: menu at 84,41 of 83x91 | 1: 4-35 | 1: 35-84 | 1: 84-120 selected
+  select 202 flags 80 popup
+bar kept, after Down: menu at 84,41 of 83x91 | 1: 4-35 | 1: 35-84 | 1: 84-120 selected
+  select 2 flags 90 bar
+  select 0 flags FFFF none
+Alt+S, WM_INITMENU, drawn
+WM_INITMENU, drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+Alt+S, WM_INITMENU, not drawn
+WM_INITMENU, not drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, not drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENU, not drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+Alt+S, WM_INITMENU, drawn, wider
+WM_INITMENU, drawn, wider, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENU, drawn, wider, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENU, drawn, wider, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+Alt+S, WM_INITMENUPOPUP, drawn
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+Alt+S, WM_INITMENUPOPUP, not drawn
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, not drawn, open: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, not drawn, after Right: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+WM_INITMENUPOPUP, not drawn, after Down: no menu | 1: 4-35 | 1: 35-84 | 1: 84-120
+Alt+S, WM_INITMENUPOPUP, drawn, wider
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, drawn, wider, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, drawn, wider, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, drawn, wider, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+Alt+S, WM_INITMENUPOPUP, not drawn, wider
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, not drawn, wider, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, not drawn, wider, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, not drawn, wider, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+Alt+S, WM_ENTERMENULOOP, drawn, wider
+  select 1 flags 90 bar
+  select 101 flags 80 popup
+WM_ENTERMENULOOP, drawn, wider, open: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 1 flags 90 bar
+  select 2 flags 90 bar
+  select 201 flags 80 popup
+WM_ENTERMENULOOP, drawn, wider, after Right: menu at 137,41 of 83x91 | 1: 4-88 | 1: 88-137 | 1: 137-173 selected
+  select 202 flags 80 popup
+WM_ENTERMENULOOP, drawn, wider, after Down: menu at 137,41 of 83x91 | 1: 4-88 | 1: 88-137 | 1: 137-173 selected
+  select 2 flags 90 bar
+  select 0 flags FFFF none
+Alt+S, WM_INITMENU, destroyed first
+  select 1 flags 90 bar
+  select 101 flags 80 popup
+WM_INITMENU, destroyed first, open: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 1 flags 90 bar
+  select 2 flags 90 bar
+  select 201 flags 80 popup
+WM_INITMENU, destroyed first, after Right: menu at 137,41 of 83x91 | 1: 4-88 | 1: 88-137 | 1: 137-173 selected
+  select 202 flags 80 popup
+WM_INITMENU, destroyed first, after Down: menu at 137,41 of 83x91 | 1: 4-88 | 1: 88-137 | 1: 137-173 selected
+  select 2 flags 90 bar
+  select 0 flags FFFF none
+Alt+S, WM_INITMENUPOPUP, destroyed first
+  select 1 flags 90 bar
+  select 0 flags FFFF none
+WM_INITMENUPOPUP, destroyed first, open: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, destroyed first, after Right: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+WM_INITMENUPOPUP, destroyed first, after Down: no menu | 1: 4-88 | 1: 88-137 | 1: 137-173
+Alt+S, WM_ENTERMENULOOP, destroyed first
+  select 1 flags 90 bar
+  select 101 flags 80 popup
+WM_ENTERMENULOOP, destroyed first, open: menu at 88,41 of 83x74 | 1: 4-88 | 1: 88-137 selected | 1: 137-173
+  select 1 flags 90 bar
+  select 2 flags 90 bar
+  select 201 flags 80 popup
+WM_ENTERMENULOOP, destroyed first, after Right: menu at 137,41 of 83x91 | 1: 4-88 | 1: 88-137 | 1: 137-173 selected
+  select 202 flags 80 popup
+WM_ENTERMENULOOP, destroyed first, after Down: menu at 137,41 of 83x91 | 1: 4-88 | 1: 88-137 | 1: 137-173 selected
+  select 2 flags 90 bar
+  select 0 flags FFFF none
+done

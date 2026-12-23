@@ -81,6 +81,7 @@ mod win32_library_fix_tests;
 mod win32_loaded_file_tests;
 mod win32_local_atom_tests;
 mod win32_locale_tests;
+mod win32_menu_bar_tests;
 mod win32_min_disabled_tests;
 mod win32_msxml_tests;
 mod win32_ole_menu_tests;

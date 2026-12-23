@@ -177,11 +177,17 @@ pub struct Item {
     pub measured: Since<OWNER_DRAWN, (i32, i32)>,
 }
 
+/// In a menu bar's `Menu::flags`: `open_top` opened it. A new menu that
+/// got a destroyed one's handle hasn't it: `begin` tells them apart for a
+/// click, as Windows 98 does. Alt and a letter open the new one there.
+const OPENED: u32 = 0x8000_0000;
+
 /// A menu.
 #[derive(Clone, Debug, Default)]
 pub struct Menu {
     pub pid: u32,
-    /// MF_POPUP for a popup menu, MF_SYSMENU for a system menu.
+    /// MF_POPUP for a popup menu, MF_SYSMENU for a system menu, and
+    /// OPENED.
     pub flags: u32,
     pub items: Vec<Item>,
     /// Its size as it was laid out last.
@@ -2328,14 +2334,24 @@ fn begin(cpu: &mut Cpu, tr: &mut Track) {
         return;
     };
     tr.mode &= !M_START;
-    if open != top {
+    let kept = get_mut(user(cpu), top).is_some_and(|m| {
+        let opened = m.flags & OPENED != 0;
+        m.flags &= !OPENED;
+        opened
+    });
+    let by_key = tr.mode & M_BY_KEY != 0;
+    if open != top || !(kept || by_key) {
         end(cpu, tr);
+        if by_key {
+            // Windows sends no WM_MENUSELECT here.
+            tr.sends.retain(|s| s[1] != WM_MENUSELECT);
+        }
         return;
     }
     if !sys {
         layout_bar_now(cpu, tr.owner);
     }
-    if tr.mode & M_BY_KEY == 0 {
+    if !by_key {
         match hit(cpu, tr, (tr.x, tr.y)) {
             Some((0, Some(i))) => {
                 select(cpu, tr, 0, i, true, false);
@@ -2380,6 +2396,7 @@ fn begin(cpu: &mut Cpu, tr: &mut Track) {
 fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
     if let Some(m) = get_mut(user(cpu), top) {
         clear_focus(m);
+        m.flags |= OPENED;
         m.hwnd = tr.owner;
     }
     tr.levels.push(Level {
