@@ -7,12 +7,13 @@
 //! 64K with them. The Win16 process's is GDI's own data segment, whose
 //! handle is GDI's instance. It is empty until a program asks for it with
 //! LoadModule or SystemHeapInfo, or gets the selector of the instance that
-//! LoadLibrary gave it (`fill_gdi`): Hell Cab's PACOPLAY.DLL draws its films into bitmaps it
-//! finds there, on Windows 98 SE too, whose GDI keeps a bitmap's handle
-//! table entry, object and device BITMAP as Windows 3.1's does
-//! (fixtures/probe-win16-gdi-bitmap), a 32-bit program's too. A Win32
-//! process with [`Shim::Win31GdiHeap`] gets a view of its own from
-//! SystemHeapInfo, which builds it the first time.
+//! LoadLibrary gave it (`fill_gdi`): Hell Cab's PACOPLAY.DLL draws its
+//! films into bitmaps it finds there. Windows 98 SE's GDI keeps a bitmap's
+//! handle table entry, object and device BITMAP as Windows 3.1's does
+//! (fixtures/probe-win16-gdi-bitmap). A 32-bit program's bitmap has the
+//! entry and an object there, and no block, as on Windows 98 SE: its bits
+//! stay GDI32's. A Win32 process with [`Shim::Win31GdiHeap`] gets a view
+//! of its own from SystemHeapInfo, which builds it the first time.
 //!
 //! Each of the view's bitmaps has a handle table entry at the offset
 //! its handle is (the handles are GDI32's, the same in 16-bit code), an
@@ -177,7 +178,7 @@ fn fill_gdi(cpu: &mut Cpu) {
     }
     let bitmaps = cpu.bus.win32.processes[p].gdi_heap.bitmaps.len();
     cpu.bus.log_string(&format!(
-        "[W16] GDI's data segment has the 16-bit programs' bitmaps from now on, {bitmaps} so far"
+        "[W16] GDI's data segment has the bitmaps from now on, {bitmaps} so far"
     ));
 }
 
@@ -333,12 +334,21 @@ fn add(cpu: &mut Cpu, view: &mut GdiHeapView, handle: u32) {
     if view.bitmaps.iter().any(|b| b.handle == handle) {
         return;
     }
+    let win16 = cpu.bus.win32.win16.pid;
+    let object = cpu.bus.win32.gdi.get(handle as u32);
+    let foreign = view.owner == 0 && object.is_some_and(|o| o.pid != win16);
+    let wide = |b: &crate::win32::gdi32::Bitmap| b.stride > 0xFFFF;
+    let bitmap = cpu.bus.win32.gdi.bitmap(handle as u32);
+    let without_block = foreign || bitmap.is_some_and(|b| b.dib.is_some() || wide(b));
     // Its rows as GDI32 has them: in another view, if they live there.
     // Loading them gives the bitmap the size that view's device BITMAP
     // says (`refresh`), so its header is read after, for the size this
     // view's BITMAP gets to match its rows.
     let target = crate::win32::gdi32::surface::Target::Bitmap(handle as u32);
-    let rows = crate::win32::gdi32::surface::Surface::load_all(cpu, target);
+    let rows = match without_block {
+        true => None,
+        false => crate::win32::gdi32::surface::Surface::load_all(cpu, target),
+    };
     let (rows, stride) = rows.map_or((Vec::new(), 0), |r| (r.data, r.stride));
     let bitmap = cpu.bus.win32.gdi.bitmap(handle as u32);
     let Some(bitmap) = bitmap.map(|b| b.clone_header()) else {
@@ -373,9 +383,10 @@ fn add(cpu: &mut Cpu, view: &mut GdiHeapView, handle: u32) {
         return;
     };
     let device = device_bitmap(&bitmap);
-    // A DIB section's bits are the program's own memory: it has no block,
-    // as a bitmap that wasn't drawn into yet has none on Windows 98 SE.
-    if bitmap.dib.is_some() {
+    // As on Windows 98 SE, where a DIB section and any bitmap of a 32-bit
+    // program have an object here without a block. A row of 64 KB doesn't
+    // fit a device BITMAP.
+    if without_block {
         let b = view.bitmaps.last_mut().expect("pushed above");
         b.object = object;
         let b = b.clone();
@@ -770,12 +781,18 @@ pub fn bitmap_added(cpu: &mut Cpu, handle: u32, pid: u32) {
 /// its handle table entry is a free one, as on real WfW 3.11, until
 /// GDI32 gives the handle again.
 pub fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
+    // The Win16 process's memory went with it (`process_ended`).
+    let win16 = cpu.bus.win32.win16.pid;
+    let memory = cpu.bus.win32.processes.iter().any(|p| p.id == win16);
     for p in 0..cpu.bus.win32.processes.len() {
         let view = &mut cpu.bus.win32.processes[p].gdi_heap;
         let Some(i) = view.bitmaps.iter().position(|b| b.handle as u32 == handle) else {
             continue;
         };
         let (b, segment) = (view.bitmaps.remove(i), view.segment);
+        if !memory {
+            continue;
+        }
         if let Some(segment) = global::get(cpu, segment) {
             // A free handle of Windows 3.1's local heap: the next free
             // one (none here), and FFFFh.
@@ -835,7 +852,8 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
 fn hand_over(cpu: &mut Cpu, handle: u32) {
     let next = cpu.bus.win32.processes.iter().position(|p| {
         let bitmaps = &p.gdi_heap.bitmaps;
-        p.gdi_heap.segment != 0 && bitmaps.iter().any(|b| b.handle as u32 == handle)
+        let has = |b: &Viewed| b.handle as u32 == handle && b.block != 0;
+        p.gdi_heap.segment != 0 && bitmaps.iter().any(has)
     });
     let Some(p) = next else {
         return;

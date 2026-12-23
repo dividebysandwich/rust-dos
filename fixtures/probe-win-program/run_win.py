@@ -46,6 +46,11 @@ cases = {
     "8": ("GAME.COM, and GAME.COM in a folder of PATH", ["COM"], "game"),
     "9": ("GAME.BAT, and GAME.EXE in a folder of PATH", ["BAT"], "game"),
     "A": ("only GAME.BAT in a folder of PATH", [], "game"),
+    "G": ("GAME.EXE and GAME.BAT, the batch file by its full name", ["EXE", "BAT"], "game.bat"),
+    "C": ("GAME.COM and GAME.EXE, the second by its full name", ["COM", "EXE"], "game.exe"),
+    "D": ("GAME.EXE in a folder of PATH by its full name", [], "game.exe"),
+    "H": ("GAME.BAT in the folder SUB", [], "sub\\game"),
+    "F": ("GAME.EXE in the folder SUB, and GAME.COM in one of PATH", [], "sub\\game"),
 }
 machine, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 work = here / "work"
@@ -61,7 +66,8 @@ cfg["Hard disks"]["hdd_01_fn"] = image.name
 with open(work / "86box.cfg", "w") as f:
     cfg.write(f)
 shutil.copytree(machine / "nvr", work / "nvr")
-paths = {"5": ";C:\\WP", "8": ";C:\\WP", "9": ";C:\\WE", "A": ";C:\\WB"}
+paths = {"5": ";C:\\WP", "8": ";C:\\WP", "9": ";C:\\WE", "A": ";C:\\WB", "D": ";C:\\WE",
+         "F": ";C:\\WP"}
 batch = ["@echo off", "echo win in a batch file>C:\\WIN.TXT"]
 with fat_image.Volume(str(image), write=True) as v:
     puts = [(here / "WX.EXE", "C:\\WX.EXE")]
@@ -76,6 +82,8 @@ with fat_image.Volume(str(image), write=True) as v:
                   f"cd {folder}", f"echo {what}: win {line}>>C:\\WIN.TXT", f"win {line}"]
         batch += [f"if errorlevel {n} if not errorlevel {n + 1} echo   errorlevel {n}>>C:\\WIN.TXT"
                   for n in range(7)]
+    v.write_file("C:\\WH\\SUB\\GAME.BAT", bat("C:\\WH\\SUB\\GAME.BAT"))
+    v.write_file("C:\\WF\\SUB\\GAME.EXE", exe)
     v.write_file("C:\\WP\\GAME.COM", com("C:\\WP\\GAME.COM"))
     v.write_file("C:\\WE\\GAME.EXE", exe)
     v.write_file("C:\\WB\\GAME.BAT", bat("C:\\WB\\GAME.BAT"))

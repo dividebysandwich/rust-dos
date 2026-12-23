@@ -89,7 +89,7 @@ static void entry(WORD b) {
 }
 /* A DIB section's bits, by its own address and by its device BITMAP's. */
 static void section(int bits) {
-  typedef HBITMAP(FAR PASCAL * MAKE)(HDC, BITMAPINFO FAR *, UINT, void FAR *FAR *, HGLOBAL, DWORD);
+  typedef HBITMAP(FAR PASCAL * MAKE)(HDC, BITMAPINFO FAR *, UINT, void FAR *FAR *, DWORD, DWORD);
   MAKE make = (MAKE)GetProcAddress(GetModuleHandle("GDI"), "CREATEDIBSECTION");
   static struct { BITMAPINFOHEADER h; DWORD colors[256]; } info;
   void FAR *given = 0;
@@ -220,13 +220,20 @@ int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
   load("NOSUCH");
   ways_to_it();
   if (*cmd) {
-    line("== a 32-bit program's bitmap, mono 24 x 3");
-    entry((WORD)strtoul(cmd, NULL, 16));
+    static char *what[] = {"mono 24 x 3", "mono 24 x 3, drawn into", "compatible 24 x 3",
+                           "compatible 24 x 3, drawn into", "a DIB section, 16 x 4, 8 bits"};
+    char *next = cmd;
+    int i;
+    for (i = 0; i < 5; i++) {
+      line("== a 32-bit program's bitmap, %s", (LPSTR)what[i]);
+      entry((WORD)strtoul(next, &next, 16));
+    }
   }
   way("compatible 2 x 2", CreateCompatibleBitmap(screen, 2, 2), 2, 2);
   way("compatible 13 x 5", CreateCompatibleBitmap(screen, 13, 5), 13, 5);
   way("mono 13 x 5", CreateBitmap(13, 5, 1, 1, NULL), 13, 5);
   way("compatible 512 x 384", CreateCompatibleBitmap(screen, 512, 384), 512, 384);
+  way("compatible 640 x 480", CreateCompatibleBitmap(screen, 640, 480), 640, 480);
   way("discardable 8 x 8", CreateDiscardableBitmap(screen, 8, 8), 8, 8);
   section(8);
   section(1);

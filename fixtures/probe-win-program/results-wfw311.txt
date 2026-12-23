@@ -29,4 +29,19 @@ GAME.BAT, and GAME.EXE in a folder of PATH: win game
 only GAME.BAT in a folder of PATH: win game
   DOS started C:\WB\GAME.BAT
   errorlevel 5
+GAME.EXE and GAME.BAT, the batch file by its full name: win game.bat
+  DOS started C:\WG\GAME.BAT
+  errorlevel 5
+GAME.COM and GAME.EXE, the second by its full name: win game.exe
+  Windows started C:\WC\GAME.EXE with ''
+  errorlevel 5
+GAME.EXE in a folder of PATH by its full name: win game.exe
+  Windows started C:\WE\GAME.EXE with ''
+  errorlevel 5
+GAME.BAT in the folder SUB: win sub\game
+  DOS started C:\WH\SUB\GAME.BAT
+  errorlevel 5
+GAME.EXE in the folder SUB, and GAME.COM in one of PATH: win sub\game
+  DOS started C:\WP\GAME.COM
+  errorlevel 5
 done
