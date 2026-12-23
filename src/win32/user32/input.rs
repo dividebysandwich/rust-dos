@@ -4060,7 +4060,8 @@ fn toggle_caret(cpu: &mut Cpu) {
     caret.on = !caret.on;
 }
 
-/// CreateCaret(hwnd, bitmap, width, height).
+/// CreateCaret(hwnd, bitmap, width, height). The caret is where the last
+/// one was, in another window too (fixtures/probe-caret-blink).
 pub fn create_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, bitmap, width, height) = (args[0], args[1], args[2] as i32, args[3] as i32);
     let tid = current_tid(cpu);
@@ -4072,7 +4073,7 @@ pub fn create_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     destroy_caret(cpu, &[]);
-    let blink = user(cpu).caret.blink.clone();
+    let Caret { pos, blink, .. } = user(cpu).caret.clone();
     let (width, height) = if bitmap > 1 {
         gdi32::gdi(cpu)
             .bitmap(bitmap)
@@ -4088,7 +4089,7 @@ pub fn create_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         bitmap,
         width,
         height,
-        pos: (0, 0),
+        pos,
         hidden: 1,
         on: false,
         dark: Since(false),
@@ -4408,7 +4409,7 @@ crate::state_fields!(Activation {
     active,
     focus
 });
-pub const CARET_BLINK_SAVED: u16 = 222;
+pub const CARET_BLINK_SAVED: u16 = 223;
 
 crate::state_fields!(Caret {
     hwnd,
@@ -4609,6 +4610,7 @@ mod tests {
         set_caret_blink_time(&mut cpu, &[300]);
         create_caret(&mut cpu, &[hwnd, 0, 2, 16]);
         assert_eq!(timer(&mut cpu), Some((ID_CARET, 300)));
+        assert_eq!(user(&mut cpu).caret.pos, (5, 0), "the last one's place");
         destroy_caret(&mut cpu, &[]);
         assert_eq!(timer(&mut cpu), None);
     }
