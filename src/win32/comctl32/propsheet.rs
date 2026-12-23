@@ -1129,16 +1129,17 @@ fn run_loop(cpu: &mut Cpu, c: &mut Ctx, id: u32) -> Vec<Op> {
 
 fn got_message(cpu: &mut Cpu, c: &mut Ctx, id: u32) -> Vec<Op> {
     match c.last {
-        // WM_QUIT goes back in the queue for the program's loop. The pages
-        // get PSN_RESET, without PSN_QUERYCANCEL before it, and the sheet
-        // returns 0 (case 7; Wine -1).
+        // The pages that were made get PSN_RESET, without PSN_QUERYCANCEL
+        // before it, then WM_QUIT goes back in the queue for the program's
+        // loop (case 43), and the sheet returns 0 (case 7; Wine -1).
         0 => {
             let code = cpu.bus.guest_read_32(c.scratch + P_MSG + 8);
-            user32::message::post_quit_message(cpu, &[code]);
+            let quit = user(cpu, "PostQuitMessage", &[code]);
             let Some(mut sheet) = get(cpu, id) else {
-                return Vec::new();
+                return vec![quit];
             };
             let mut ops = reset_pages(cpu, &sheet, 0);
+            ops.push(quit);
             sheet.result = 0;
             sheet.ended = true;
             put(cpu, id, sheet);
@@ -2388,10 +2389,13 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_DESTROY => s.ops = clean_up(cpu, hwnd, id),
         // The sheet's close box: PSN_RESET's lParam is 1, and WM_CLOSE
         // isn't sent (case 30). After PSM_CANCELTOCLOSE, it is OK (case
-        // 39). WM_CLOSE itself is DefDlgProc's, which posts IDCANCEL
-        // (cases 4 and 34).
+        // 39). A wizard's always cancels, and the lParam is 0 (cases 45
+        // and 47). WM_CLOSE itself is DefDlgProc's, which posts IDCANCEL
+        // (cases 4, 34 and 46).
         WM_SYSCOMMAND if wp & 0xFFF0 == SC_CLOSE => {
-            s.ops = if *sheet.cancel_to_close {
+            s.ops = if sheet.flags & ANY_WIZARD != 0 {
+                vec![then_op(T_CANCEL, &[id, 0])]
+            } else if *sheet.cancel_to_close {
                 apply(id, 1, IDOK)
             } else {
                 vec![then_op(T_CANCEL, &[id, 1])]

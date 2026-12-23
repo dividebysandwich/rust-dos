@@ -149,7 +149,8 @@ const I_MB_STYLE: usize = 28;
 /// EndDialog was called.
 const DF_END: u16 = 0x0001;
 /// A modal dialog disabled its owner, which it enables again if the
-/// dialog can't be made. EndDialog enables the owner in any case.
+/// dialog can't be made. EndDialog enables the owner in any case, except
+/// for a message box (`owner_was_disabled`).
 const DF_OWNERENABLED: u16 = 0x0002;
 /// EndDialog enabled the windows a task-modal message box disabled.
 const DF_TASK_ENABLED: u16 = 0x0004;
@@ -1346,8 +1347,14 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if root != 0 {
                     t.set(C_OWNER, root);
                 }
-                if root != 0 && style_of_root_enabled(state, root) {
+                let enabled = root != 0 && style_of_root_enabled(state, root);
+                if enabled {
                     t.set(C_FLAGS, DF_OWNERENABLED as u32);
+                }
+                // A message box disables an owner that is disabled already
+                // too, which gives it WM_CANCELMODE
+                // (fixtures/probe-propsheet-close, case 51).
+                if enabled || root != 0 && t.var(C_MODE) & M_MSGBOX != 0 {
                     return call_api(cpu, "EnableWindow", &[root, FALSE], 92);
                 }
             }
@@ -2213,6 +2220,13 @@ const E_LIST: usize = 6;
 
 // EndDialog.
 
+/// Whether `hwnd` is a message box whose owner was disabled before it. The
+/// box leaves that owner disabled, but activates it as it closes
+/// (fixtures/probe-propsheet-close, case 51, on Windows 98 SE).
+fn owner_was_disabled(state: &State, hwnd: u32) -> bool {
+    info(state, hwnd).is_some_and(|i| i.flags & (DF_MSGBOX | DF_OWNERENABLED) == DF_MSGBOX)
+}
+
 fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let hwnd = t.var(V_HWND);
     match t.step {
@@ -2223,7 +2237,12 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         // test_EndDialog and test_dialog_parent check this on Windows.
         400 => {
             let owner = t.var(3);
-            if owner != 0 && owner != DESKTOP && user(cpu).is_window(owner) {
+            let state = user(cpu);
+            if owner != 0
+                && owner != DESKTOP
+                && state.is_window(owner)
+                && !owner_was_disabled(state, hwnd)
+            {
                 return call_api(cpu, "EnableWindow", &[owner, TRUE], 405);
             }
             goto(405)
@@ -2260,7 +2279,15 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             call_api(cpu, "SetWindowPos", &[hwnd, 0, 0, 0, 0, 0, flags], 403)
         }
         403 => {
-            if user(cpu).is_active(hwnd) {
+            let owner = t.var(3);
+            let state = user(cpu);
+            if state.is_active(hwnd) {
+                if owner != DESKTOP
+                    && owner_was_disabled(state, hwnd)
+                    && style(state, owner) & (WS_DISABLED | WS_VISIBLE) == WS_DISABLED | WS_VISIBLE
+                {
+                    return call_api(cpu, "SetActiveWindow", &[owner], 404);
+                }
                 return call_api(cpu, "ActivateOtherWindow", &[hwnd], 404);
             }
             goto(404)

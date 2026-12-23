@@ -229,6 +229,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "PostQuitMessage",
             "PeekMessageA",
             "SetWindowLongA",
+            "MessageBoxA",
         ],
     ),
 ];
@@ -4090,10 +4091,10 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
     assert_eq!(peek(&cpu, at + ACTIVATE_APPS), 0, "WM_ACTIVATEAPP");
 }
 
-/// WM_CLOSE leaves a sheet's closing to the IDCANCEL that DefDlgProc
-/// posts, unless Cancel is disabled, where SC_CLOSE closes it at once.
-/// Finish disables the sheet (fixtures/probe-propsheet-close, cases 32,
-/// 34, 35 and 40, on Windows 98 SE).
+/// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
+/// posts, unless Cancel is disabled, where the close box closes it at
+/// once. Finish disables the sheet (fixtures/probe-propsheet-close, cases
+/// 35, 45, 46 and 48, on Windows 98 SE).
 #[test]
 fn a_property_sheet_takes_the_ways_to_close_it_apart() {
     use Arg::*;
@@ -4147,12 +4148,15 @@ fn a_property_sheet_takes_the_ways_to_close_it_apart() {
 }
 
 /// The close box is OK only after PSM_CANCELTOCLOSE
-/// (fixtures/probe-propsheet-close, cases 39 and 42, on Windows 98 SE).
-/// It cancels a sheet whose Cancel button the program disabled itself: OK
-/// would tell the pages to apply what the player wanted to leave.
+/// (fixtures/probe-propsheet-close, cases 47, 49 and 50, on Windows 98
+/// SE). It cancels a wizard even then, and a sheet whose Cancel button the
+/// program disabled itself: OK would tell the pages to apply what the
+/// player wanted to leave.
 #[test]
 fn a_close_box_is_ok_only_after_psm_canceltoclose() {
     use Arg::*;
+    const PSH_PROPSHEETPAGE: u32 = 0x0008;
+    const PSH_WIZARD: u32 = 0x0020;
     const PSH_MODELESS: u32 = 0x0400;
     const PSM_CANCELTOCLOSE: u32 = 0x046B;
     const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
@@ -4177,6 +4181,20 @@ fn a_close_box_is_ok_only_after_psm_canceltoclose() {
         send(8, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
         send(8, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
         send(8, PSM_GETRESULT, I(0), I(0)),
+        call("DestroyWindow", &[Res(8)]),
+        // The same for a wizard.
+        call(
+            "InterlockedExchange",
+            &[
+                At(PSH_HEADER + 4),
+                I(PSH_PROPSHEETPAGE | PSH_MODELESS | PSH_WIZARD),
+            ],
+        ),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(15, PSM_CANCELTOCLOSE, I(0), I(0)),
+        send(15, WM_SYSCOMMAND, I(SC_CLOSE), I(0)),
+        send(15, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        send(15, PSM_GETRESULT, I(0), I(0)),
     ];
     let d = sheet_data(&calls, PSH_MODELESS);
     let (cpu, at) = run("propsheet_close_box", &d, &calls);
@@ -4186,6 +4204,8 @@ fn a_close_box_is_ok_only_after_psm_canceltoclose() {
     assert_eq!(r[3], 0, "which was enabled");
     assert_eq!((r[5], r[6]), (0, 0), "the close box cancels the sheet");
     assert_eq!((r[11], r[12]), (0, IDOK), "after PSM_CANCELTOCLOSE, OK");
+    assert!(r[15] != 0 && r[15] != u32::MAX, "the wizard is made");
+    assert_eq!((r[18], r[19]), (0, 0), "a wizard is cancelled");
 }
 
 /// WM_CANCELMODE leaves an Alt that is down its menu bar, whichever
@@ -4226,10 +4246,12 @@ fn wm_cancelmode_leaves_alt_its_menu_bar() {
 
 /// Activating a disabled window gives it the focus, which SetFocus
 /// refuses it, and disabling it again takes the focus from it
-/// (fixtures/probe-propsheet-close, S1, S4 and S12, on Windows 98 SE).
+/// (fixtures/probe-propsheet-close, S1, S4, S12 and S22, on Windows 98
+/// SE).
 #[test]
 fn activating_a_disabled_window_gives_it_the_focus() {
     use Arg::*;
+    const SW_SHOWMINNOACTIVE: u32 = 7;
     let calls = [
         call("InitCommonControls", &[]),
         parent(),
@@ -4243,6 +4265,13 @@ fn activating_a_disabled_window_gives_it_the_focus() {
         call("GetFocus", &[]),
         call("EnableWindow", &[Res(1), I(0)]),
         call("GetFocus", &[]),
+        // Minimized, it takes the focus from the other window.
+        call("SetActiveWindow", &[Res(2)]),
+        call("GetFocus", &[]),
+        call("ShowWindow", &[Res(1), I(SW_SHOWMINNOACTIVE)]),
+        call("SetActiveWindow", &[Res(1)]),
+        call("GetActiveWindow", &[]),
+        call("GetFocus", &[]),
     ];
     let mut d = data();
     strings(&mut d);
@@ -4252,6 +4281,46 @@ fn activating_a_disabled_window_gives_it_the_focus() {
     assert_eq!((r[8], r[9]), (r[1], r[1]), "active window and focus");
     assert_ne!(r[10], 0, "it was disabled");
     assert_eq!(r[11], 0, "disabling it again takes the focus");
+    assert_eq!(r[13], r[2], "the other window has the focus");
+    assert_eq!((r[16], r[17]), (r[1], 0), "minimized: active, no focus");
+}
+
+/// A message box leaves its owner disabled if it was so before, and
+/// activates it as it closes (fixtures/probe-propsheet-close, case 51, on
+/// Windows 98 SE). A wizard's Finish disables its sheet first, so a box
+/// that a page shows then would enable the sheet again.
+#[test]
+fn a_message_box_leaves_a_disabled_owner_disabled() {
+    use Arg::*;
+    const MB_OKCANCEL: u32 = 1;
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        parent(),
+        call("SetTimer", &[I(0), I(0), I(100), Press]),
+        call("EnableWindow", &[Res(1), I(0)]),
+        call(
+            "MessageBoxA",
+            &[Res(1), At(S_STATIC), At(S_STATIC), I(MB_OKCANCEL)],
+        ),
+        call("GetActiveWindow", &[]),
+        call("EnableWindow", &[Res(1), I(1)]),
+        call(
+            "MessageBoxA",
+            &[Res(1), At(S_STATIC), At(S_STATIC), I(MB_OKCANCEL)],
+        ),
+        call("EnableWindow", &[Res(1), I(1)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("box_disabled_owner", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[4], 0, "the owner was enabled");
+    assert_eq!(r[5], 1, "OK ends the box");
+    assert_eq!(r[6], r[1], "the owner is active");
+    assert_ne!(r[7], 0, "and still disabled");
+    assert_eq!(r[8], 1, "OK ends the box");
+    assert_eq!(r[9], 0, "an enabled owner is enabled again");
 }
 
 /// A wizard of no pages keeps its dialog template's size, with Cancel

@@ -2737,20 +2737,21 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     && (focus == 0 || hwnd == 0 || state.top_level(focus) != hwnd)
                     && (hwnd != 0 || focus != 0)
                 {
-                    let disabled = state
-                        .window(hwnd)
-                        .is_some_and(|w| w.style & (WS_DISABLED | WS_MINIMIZE) == WS_DISABLED);
-                    if !disabled {
+                    let style = state.window(hwnd).map_or(0, |w| w.style);
+                    if style & WS_DISABLED == 0 {
                         return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 8);
                     }
                     // SetFocus refuses a disabled window, but activating
                     // one gives it the focus on Windows 98 SE, without
-                    // asking the CBT hook (fixtures/probe-propsheet-close,
-                    // S1 and S4).
+                    // asking the CBT hook, and takes it from every window
+                    // if the disabled one is minimized
+                    // (fixtures/probe-propsheet-close, S1, S4, S19 and
+                    // S22).
+                    let new = if style & WS_MINIMIZE != 0 { 0 } else { hwnd };
                     t.set(A_AT, focus);
-                    state.activation_mut(queue).focus = hwnd;
+                    state.activation_mut(queue).focus = new;
                     if state.is_window(focus) {
-                        return activate_send(cpu, focus, WM_KILLFOCUS, hwnd, 0, 9);
+                        return activate_send(cpu, focus, WM_KILLFOCUS, new, 0, 9);
                     }
                     t.step = 9;
                 } else {
