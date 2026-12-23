@@ -2509,6 +2509,9 @@ fn restores_to_max(cpu: &mut Cpu, hwnd: u32, cmd: u32) -> bool {
 /// maximizes.
 const WPF_RESTORETOMAXIMIZED: u32 = 2;
 
+/// WINDOWPLACEMENT's WPF_SETMINPOSITION: ptMinPosition is to be used.
+const WPF_SETMINPOSITION: u32 = 0x1;
+
 /// SetWindowPos's scratch space: the WINDOWPOS, then WM_NCCALCSIZE's
 /// NCCALCSIZE_PARAMS (three rectangles and a pointer to the WINDOWPOS).
 const P_WINPOS: u32 = 0;
