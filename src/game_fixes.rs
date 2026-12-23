@@ -1772,6 +1772,76 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Impossible Creatures' configuration tool, ICConfig.exe: it ends with a
+/// page fault as it opens when local.ini names a renderer that its list
+/// doesn't have. When the renderer is changed in the game's options, the
+/// game writes the name in lower case ("dx8 : hardware tnl"), and the tool
+/// compares it with its own spelling ("Dx8 : Hardware TnL") byte by byte.
+/// The name of a renderer that only another graphics card has fails too.
+/// The tool then takes the entry after the list's last one, which is other
+/// memory, and reads its modes. Windows 98 SE does the same
+/// (`fixtures/probe-icconfig-renderer`).
+///
+/// The fix looks the name up as the tool has read all of local.ini's five
+/// display settings (404B71h). It compares without case, with the C
+/// library's _stricmp, and puts the list's own spelling in the name's
+/// place, so that every later comparison finds it. A name that the list
+/// doesn't have takes the tool's own way for a local.ini without these
+/// settings (404B79h): its default renderer and mode. The new code is past
+/// .text's virtual size (7361h), in the zeros that pad the section to its
+/// size in the file, which the loader maps and nothing uses.
+///
+/// Offsets are RVAs: the program loads at 400000h. ICConfig.exe of 69632
+/// bytes, from GOG's release (1.1 with Patch 3), SHA-256
+/// 93e36e8d129e6c1792a763488e99d4e460cf3d66c21050e4c446a54bb542f9a1.
+const ICCONFIG_RENDERER_NAME: CodePatch = CodePatch {
+    checks: &[
+        // The arguments for the last of the settings, "screengamma".
+        Bytes {
+            at: 0x4B67,
+            bytes: &[0x8D, 0x4C, 0x24, 0x30, 0x51, 0x68, 0xC4, 0x9E, 0x40, 0x00],
+        },
+        // What gives the list of renderers: mov eax,40D7E4h / ret.
+        Bytes {
+            at: 0x6266,
+            bytes: &[0xB8, 0xE4, 0xD7, 0x40, 0x00, 0xC3],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ecx,ebp / call ebx (ConfigFile::GetInt) / test al,al /
+        // jne 404BBAh becomes jmp 408370h.
+        (
+            Bytes {
+                at: 0x4B71,
+                bytes: &[0x8B, 0xCD, 0xFF, 0xD3, 0x84, 0xC0, 0x75, 0x41],
+            },
+            &[0xE9, 0xFA, 0x37, 0x00, 0x00, 0x90, 0x90, 0x90],
+        ),
+        // Padding: the same call, with je 404B79h / call 406266h / ebx =
+        // the first renderer, ebp = the end / at the end, jmp 404B79h /
+        // _stricmp of its name and local.ini's (at [esp+9Ch]) / not equal:
+        // the next one, 80h bytes on / equal: strncpy of its name over
+        // local.ini's, in its 80h bytes / jmp 404BBAh.
+        (
+            Bytes {
+                at: 0x8370,
+                bytes: &[0x00; 87],
+            },
+            &[
+                0x8B, 0xCD, 0xFF, 0xD3, 0x84, 0xC0, 0x0F, 0x84, 0xFD, 0xC7, 0xFF, 0xFF, 0xE8, 0xE5,
+                0xDE, 0xFF, 0xFF, 0x8B, 0x18, 0x8B, 0x68, 0x04, 0x3B, 0xDD, 0x0F, 0x84, 0xEB, 0xC7,
+                0xFF, 0xFF, 0x8D, 0x84, 0x24, 0x9C, 0x00, 0x00, 0x00, 0x50, 0xFF, 0x33, 0xFF, 0x15,
+                0x24, 0x94, 0x40, 0x00, 0x83, 0xC4, 0x08, 0x85, 0xC0, 0x74, 0x05, 0x83, 0xEB, 0x80,
+                0xEB, 0xDC, 0x68, 0x80, 0x00, 0x00, 0x00, 0xFF, 0x33, 0x8D, 0x84, 0x24, 0xA4, 0x00,
+                0x00, 0x00, 0x50, 0xFF, 0x15, 0x20, 0x94, 0x40, 0x00, 0x83, 0xC4, 0x0C, 0xE9, 0xF3,
+                0xC7, 0xFF, 0xFF,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// LEGO Island's film streaming, in LEGO1.DLL. A thread of its own reads
 /// the films from the disc. To take the first read off its list, it locks
 /// the list, looks at the read, unlocks the list and locks it again. When
@@ -1830,6 +1900,55 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
             bytes: &[0xE9, 0xE8, 0x00, 0x00, 0x00],
         },
         &[0xE9, 0xFA, 0x00, 0x00, 0x00],
+    )],
+    data: &[],
+};
+
+/// The handler that closes InventorLabs' light bulb experiment, in
+/// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
+///
+/// ```text
+/// on mClose me
+///   set the movieRate of sprite pQTsprite to 0
+///   set the locV of sprite pQTsprite to -1000
+///   ...
+/// ```
+///
+/// Every button for an investigation, a lab or another part first closes
+/// the experiment in gActiveFunctionObj, if there is one. The phonograph
+/// and its like set the global to "" when they close, but the light bulb
+/// doesn't, and nor does opening the diary from it, which leaves the
+/// experiment open. So a later button closes it in another movie, where
+/// sprite pQTsprite isn't a film, and the handler's first statement stops
+/// with "Script error: Not a digital video sprite". The buttons are off by
+/// then, and none works after Continue.
+///
+/// The patch puts `set gActiveFunctionObj = 0` in place of that statement.
+/// The film needs no stopping: the handler goes on to move it off the
+/// stage and free its sprite. For the 1996 CD: EDISON.DIR of 10751478
+/// bytes, SHA-256
+/// 7f41456aff22e615db1f87208eb722f02a09ddef51aff76e5def124f3a2f2ac7.
+const INVENTOR_LABS_BULB_BUTTONS: CodePatch = CodePatch {
+    checks: &[
+        // set the locV of sprite pQTsprite to -1000, and the same for
+        // pBulbSprite.
+        Bytes {
+            at: 0x2DF67,
+            bytes: &[
+                0x4A, 0xE9, 0x81, 0x03, 0xE8, 0x09, 0x41, 0x0E, 0x5D, 0x06, 0x8A, 0x03, 0x0F, 0x81,
+                0x03, 0xE8, 0x09, 0x41, 0x0E, 0x5D, 0x06,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // pQTsprite / 0 / movieRate (15) / set the sprite's property.
+        Bytes {
+            at: 0x2DF60,
+            bytes: &[0x4A, 0xE9, 0x03, 0x41, 0x0F, 0x5D, 0x06],
+        },
+        // 0 / set gActiveFunctionObj / jump to the next statement.
+        &[0x03, 0x8F, 0x03, 0xFA, 0x93, 0x00, 0x03],
     )],
     data: &[],
 };
@@ -2191,6 +2310,17 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "icconfig-renderer-name",
+        game: "Impossible Creatures 1.1 Patch 3 (GOG), the configuration tool",
+        reason: "after a change of the renderer in the game's options, the tool ends with a \
+                 page fault as it opens",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "ICCONFIG.EXE",
+            size: 69_632,
+            code: &ICCONFIG_RENDERER_NAME,
+        },
+    },
+    Fix {
         name: "carma2-hw-watch-toggle",
         game: "Carmageddon II with SCi's Super Patch V2.0 (3dfx version)",
         reason: "T, which shows an opponent's view, stops the game with a page fault when no \
@@ -2277,6 +2407,17 @@ pub const FIXES: &[Fix] = &[
             program: "START.EXE",
             size: 110_467,
             code: &ISHAR3_DISK_SPEED_DIV_ZERO,
+        },
+    },
+    Fix {
+        name: "inventor-labs-bulb-buttons",
+        game: "InventorLabs",
+        reason: "after the light bulb experiment, leaving an investigation or the diary shows a \
+                 script error and the buttons stop working",
+        kind: Kind::FileAtRead {
+            program: "EDISON.DIR",
+            size: 10_751_478,
+            code: &INVENTOR_LABS_BULB_BUTTONS,
         },
     },
     Fix {

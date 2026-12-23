@@ -88,6 +88,7 @@ static LISTS: &[(&str, &str)] = &[
     ("OLESVR32.DLL", include_str!("ordinals/olesvr32_dll.txt")),
     ("OPENGL32.DLL", include_str!("ordinals/opengl32_dll.txt")),
     ("QUARTZ.DLL", include_str!("ordinals/quartz_dll.txt")),
+    ("RASAPI32.DLL", include_str!("ordinals/rasapi32_dll.txt")),
     ("RICHED20.DLL", include_str!("ordinals/riched20_dll.txt")),
     ("RICHED32.DLL", include_str!("ordinals/riched32_dll.txt")),
     ("RPCRT4.DLL", include_str!("ordinals/rpcrt4_dll.txt")),
