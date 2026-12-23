@@ -42,8 +42,9 @@ attribute, read-only, hidden, system, archive, and with all four.
   183, 2 for 3, 161 and 206, 13 for 5, 28 for 112 and 22 for 87.
 - **CreateDirectoryExW** isn't implemented there (120).
 
-Windows 95 wasn't measured, nor were a machine with a network and
-write-protected floppies. A folder of the host keeps only the read-only
+Windows 95 wasn't measured, nor were a machine with a network,
+write-protected floppies, and a name or a security structure of which
+only a part can be read. A folder of the host keeps only the read-only
 attribute, and on Linux and macOS none.
 
 The test `win32_create_directory_tests` replays the calls of the log, but
