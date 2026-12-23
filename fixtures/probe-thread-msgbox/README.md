@@ -130,7 +130,7 @@ going to that window, and an owned window that SetActiveWindow
 activated did too. An unowned window made visible or shown took the
 foreground, before and after a box.
 
-`owned-rust-dos-main.txt` is from rust-dos 407b0836c, where an owned
+`owned-rust-dos-main.txt` is from rust-dos d9c010841, where an owned
 window came in front only when its owner was the window in front. In
 the other cases of `owned.c` the window in front kept the foreground
 and Enter.
@@ -146,6 +146,10 @@ but for these cases:
   for which there is no evidence yet (#4524);
 - a box with no owner, as the thread's first window, stays behind the
   main window, where Windows 98 SE brings it in front (#4539);
+- in `owned.c`, while a window of the thread that the main thread's
+  window owns is shown without activation, GetActiveWindow and GetFocus
+  in the thread give 0, where Windows 98 SE gives the main thread's
+  active window (#5058);
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows
   98 SE gives 15000 (#4542), and at the start no window is in front,
   where Windows 98 SE has a window of its shell there.

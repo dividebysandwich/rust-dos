@@ -11,8 +11,12 @@ The program copies itself to `C:\PRB\CHILD.EXE` and
 WinExec, and each copy logs its GetCommandLineA in brackets, a tab as
 `\t`. The lines have blanks and tabs before, inside and after them, the
 name with and without quotes, folder and extension, and a folder with a
-blank in its name. The last cases name the program in CreateProcessA's
-first argument, with a command line, an empty one and none.
+blank in its name. More cases name the program in CreateProcessA's
+first argument, with a command line, an empty one and none, by its full
+path and by a relative one. In others a program `C:\PRB\A.EXE` has the
+name that the path `C:\PRB\A B\CHILD.EXE` starts with. The last cases
+open a file with ShellExecuteExA whose type has a command with and
+without a leading blank.
 
 ## What Windows 98 SE does
 
@@ -28,19 +32,28 @@ comes from the command line:
 
 With the program in the first argument, the program gets the command
 line as it is, leading blanks included, and the empty one stays empty.
-With no command line it gets the program's path, in quotes when the path
-has a blank.
+With no command line it gets the program's full path, also for a relative
+name, in quotes when the path has a blank.
+
+A path without quotes ends at its first blank if that much is a
+program: `C:\PRB\A B\CHILD.EXE` starts `C:\PRB\A.EXE`.
 
 WinExec gives the same lines and finds the same programs as
 CreateProcessA.
 
+ShellExecuteExA of a file whose registered command starts with a blank
+starts the program when its name has no quotes, and shows a "Program Not
+Found" dialog when it has, SEE_MASK_FLAG_NO_UI or not. The probe cancels
+the dialog, and the call fails with error 1223.
+
 ## What rust-dos does
 
-`results-rust-dos-main.txt` is from rust-dos 407b0836c. The leading
+`results-rust-dos-main.txt` is from rust-dos d9c010841. The leading
 blanks stayed in the program's line, the quoted names and the path with
 a blank started after them, and a path with a blank had no quotes where
 there was no command line. `results-rust-dos-branch.txt` is from the
-built-in Windows with these rules, and is Windows 98 SE's log.
+built-in Windows with these rules. It is Windows 98 SE's log but for the
+dialog: ShellExecuteExA fails there with error 5 at once (#5059).
 
 ## Running it
 

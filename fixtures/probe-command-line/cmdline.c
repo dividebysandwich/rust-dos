@@ -2,8 +2,13 @@
  * started with, on Windows 98 SE. The program copies itself to
  * C:\PRB\CHILD.EXE and C:\PRB\A B\CHILD.EXE, starts the copies with
  * CreateProcessA and WinExec, and each copy logs its command line in
- * brackets, with tabs as \t. */
+ * brackets, with tabs as \t. The last cases have a program C:\PRB\A.EXE,
+ * whose name is the start of C:\PRB\A B\CHILD.EXE, relative names with no
+ * command line, and ShellExecuteExA of a file whose registered command
+ * starts with a blank. A thread cancels the dialog that Windows shows
+ * for that even with SEE_MASK_FLAG_NO_UI. */
 #include <windows.h>
+#include <shellapi.h>
 
 static const char file[] = "C:\\PRB\\CMDLINE.TXT";
 
@@ -82,6 +87,56 @@ static void exec(const char *command)
     CloseHandle(ended);
 }
 
+/* Cancels and logs a dialog that says a program wasn't found. */
+static DWORD WINAPI cancel(void *unused)
+{
+    int i;
+    for (i = 0; i < 100; ++i) {
+        HWND dialog = FindWindowA(NULL, "Program Not Found");
+        if (dialog) {
+            line("  a dialog: Program Not Found");
+            PostMessageA(dialog, WM_COMMAND, IDCANCEL, 0);
+            return 0;
+        }
+        Sleep(100);
+    }
+    return 0;
+}
+
+/* Open C:\PRB\X.PRX with `command` registered for its type. */
+static void open_with(const char *command)
+{
+    HANDLE ended = CreateEventA(NULL, FALSE, FALSE, "CmdLineProbeEnded");
+    SHELLEXECUTEINFOA info;
+    char buf[64];
+    HANDLE thread;
+    DWORD i;
+    BOOL ok;
+    RegSetValueA(HKEY_CLASSES_ROOT, ".prx", REG_SZ, "PrxProbe", 8);
+    RegSetValueA(HKEY_CLASSES_ROOT, "PrxProbe\\shell\\open\\command", REG_SZ, command,
+        lstrlenA(command));
+    quoted("ShellExecuteExA, command", command);
+    for (i = 0; i < sizeof(info); ++i)
+        ((volatile char *)&info)[i] = 0;
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = "open";
+    info.lpFile = "C:\\PRB\\X.PRX";
+    info.nShow = SW_SHOWNORMAL;
+    thread = CreateThread(NULL, 0, cancel, NULL, 0, &i);
+    SetLastError(1234);
+    ok = ShellExecuteExA(&info);
+    if (!ok) {
+        wsprintfA(buf, "  fails, %d, error %u", (int)info.hInstApp, GetLastError());
+        line(buf);
+    } else if (WaitForSingleObject(ended, 10000)) {
+        line("  nothing started in 10 s");
+    }
+    TerminateThread(thread, 0);
+    CloseHandle(thread);
+    CloseHandle(ended);
+}
+
 void start(void)
 {
     static const char *const lines[] = {
@@ -106,8 +161,12 @@ void start(void)
     int i;
     lstrcpyA(self, "");
     GetModuleFileNameA(NULL, self, sizeof(self));
-    if (lstrcmpiA(self + lstrlenA(self) - 9, "CHILD.EXE") == 0) {
-        quoted("  gives", GetCommandLineA());
+    if (lstrcmpiA(self + lstrlenA(self) - 9, "CHILD.EXE") == 0
+        || lstrcmpiA(self + lstrlenA(self) - 6, "\\A.EXE") == 0) {
+        quoted(self[lstrlenA(self) - 5] == 'A' || self[lstrlenA(self) - 5] == 'a'
+                ? "  gives A.EXE"
+                : "  gives",
+            GetCommandLineA());
         ended = OpenEventA(EVENT_MODIFY_STATE, FALSE, "CmdLineProbeEnded");
         if (ended)
             SetEvent(ended);
@@ -128,6 +187,17 @@ void start(void)
     create("C:\\PRB\\CHILD.EXE", NULL);
     create("C:\\PRB\\A B\\CHILD.EXE", " x -a b");
     create("C:\\PRB\\A B\\CHILD.EXE", NULL);
+    create("CHILD.EXE", NULL);
+    create("A B\\CHILD.EXE", NULL);
+    CopyFileA(self, "C:\\PRB\\A.EXE", FALSE);
+    create(NULL, "C:\\PRB\\A B\\CHILD.EXE -a b");
+    create(NULL, " C:\\PRB\\A B\\CHILD.EXE -a b");
+    exec("C:\\PRB\\A B\\CHILD.EXE -a b");
+    exec(" C:\\PRB\\A B\\CHILD.EXE -a b");
+    CopyFileA(self, "C:\\PRB\\X.PRX", FALSE);
+    open_with("\"C:\\PRB\\CHILD.EXE\" \"%1\"");
+    open_with(" \"C:\\PRB\\CHILD.EXE\" \"%1\"");
+    open_with(" C:\\PRB\\CHILD.EXE %1");
     line("done");
     ExitProcess(0);
 }

@@ -179,4 +179,69 @@ box up fg=cover active=box focus=other
 before fg=cover active=none focus=none
 box up fg=cover active=box focus=other
 after fg=cover active=none focus=none
+-- cover in front, owned by the thread's own window: message box
+before fg=cover active=none focus=none
+box up fg=cover active=box focus=other
+after fg=cover active=none focus=none
+-- peer in front, owned by the thread's own window: message box
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+after fg=peer active=none focus=none
+-- cover in front, owned by main: given the focus
+before fg=cover active=none focus=none
+shown inactive fg=cover active=none focus=none
+own fg=cover active=own focus=own
+cover hidden fg=main active=own focus=own
+main took enter
+after fg=main active=none focus=none
+-- cover in front and disabled, owned by main: given the focus
+before fg=cover active=none focus=none
+shown inactive fg=cover active=none focus=none
+own fg=cover active=own focus=own
+cover hidden fg=main active=own focus=own
+main took enter
+after fg=main active=none focus=none
+-- main in front, owned by cover: given the focus
+before fg=main active=none focus=none
+shown inactive fg=main active=none focus=none
+own fg=main active=own focus=own
+cover hidden fg=main active=own focus=own
+main took enter
+after fg=main active=none focus=none
+-- peer in front, owned by main: given the focus
+before fg=peer active=none focus=none
+shown inactive fg=peer active=none focus=none
+own fg=peer active=own focus=own
+cover hidden fg=peer active=own focus=own
+peer took enter
+after fg=peer active=none focus=none
+-- peer in front, owned by main, which is disabled: given the focus
+before fg=peer active=none focus=none
+shown inactive fg=peer active=none focus=none
+own fg=peer active=own focus=own
+cover hidden fg=peer active=own focus=own
+peer took enter
+after fg=peer active=none focus=none
+-- main in front, owned by peer: given the focus
+before fg=main active=none focus=none
+shown inactive fg=main active=none focus=none
+own fg=main active=own focus=own
+cover hidden fg=main active=own focus=own
+peer took enter
+after fg=main active=none focus=none
+-- main in front, owned by the thread's own window: given the focus
+before fg=main active=none focus=none
+shown inactive fg=main active=none focus=none
+own fg=main active=own focus=own
+cover hidden fg=main active=own focus=own
+peer took enter
+after fg=main active=none focus=none
+-- cover in front, owned by main, after a box: given the focus
+box up fg=cover active=box focus=other
+before fg=cover active=none focus=none
+shown inactive fg=cover active=none focus=none
+own fg=cover active=own focus=own
+cover hidden fg=main active=own focus=own
+main took enter
+after fg=main active=none focus=none
 done
