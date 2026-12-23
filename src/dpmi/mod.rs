@@ -29,7 +29,8 @@
 //! DOS calls a client makes with INT 21h in protected mode reach DOS
 //! through the host's translation of their pointers (dos.rs), as under
 //! Windows, and so do the video BIOS's functions that take a pointer
-//! (video.rs).
+//! (video.rs), and the mouse driver's calls that take one or an event
+//! handler (mouse.rs).
 //!
 //! In a DOS machine of the built-in Windows whose PIF sets its DPMI
 //! memory, the host has virtual memory, as Windows 98's VMM gives such a
@@ -38,6 +39,7 @@
 
 mod dos;
 mod int31;
+mod mouse;
 pub(crate) mod realcall;
 mod video;
 mod vm;
@@ -82,6 +84,8 @@ const RAW_TO_RM: u16 = 0x202C;
 const SAVE_PM: u16 = 0x2030;
 /// The "MS-DOS" extensions' entry point (INT 2Fh AX=168Ah), far-called.
 const MSDOS_API: u16 = 0x2034;
+/// Where a client's mouse event handler returns to (RETF).
+const RET_EVENT: u16 = 0x2038;
 /// Per vector: the host's handler in the real-mode vector table for the
 /// interrupts it takes to protected mode (`hook`).
 const RM_INT: u16 = 0x2400;
@@ -113,6 +117,7 @@ const T_RET_EXCEPTION: u8 = 0x15;
 const T_RAW_TO_RM: u8 = 0x16;
 const T_SAVE_PM: u8 = 0x17;
 const T_MSDOS_API: u8 = 0x18;
+const T_RET_EVENT: u8 = 0x19;
 
 /// The host's GDT: its code at level 0 (the IDT's gates lead there), a
 /// flat data segment for its stack, the TSS, the running client's LDT, its
@@ -336,7 +341,8 @@ impl Client {
 }
 
 /// A real-mode callback (INT 31h AX=0303h): the client's procedure and the
-/// real-mode call structure it gets.
+/// real-mode call structure it gets; or its mouse event handler, which
+/// gets none (mouse.rs).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Callback {
     client: u32,
@@ -368,11 +374,11 @@ pub struct Frame {
 }
 
 /// Frame kinds. In real mode: an interrupt reflected there, a real-mode
-/// call for INT 31h AX=0300h-0302h, and a DOS or video BIOS call
-/// translated (dos.rs, video.rs), and a device's code that runs as a
-/// hardware interrupt's handler would (`call_device_code`). In
-/// protected mode: a handler called for an interrupt in real mode, and a
-/// callback's procedure.
+/// call for INT 31h AX=0300h-0302h, and a DOS, video BIOS or mouse call
+/// translated (dos.rs, video.rs, mouse.rs), and a device's code that runs
+/// as a hardware interrupt's handler would (`call_device_code`). In
+/// protected mode: a handler called for an interrupt in real mode, a
+/// callback's procedure, and a mouse event handler.
 const F_REFLECT: u8 = 0;
 const F_TRANSLATE: u8 = 1;
 const F_HWINT: u8 = 2;
@@ -380,6 +386,8 @@ const F_CALLBACK: u8 = 3;
 const F_DOS: u8 = 4;
 const F_VIDEO: u8 = 5;
 const F_DEVICE: u8 = 6;
+const F_MOUSE: u8 = 7;
+const F_EVENT: u8 = 8;
 
 /// The host's state.
 #[derive(Debug)]
@@ -531,7 +539,7 @@ impl Dpmi {
 pub fn install_rom(bus: &mut Bus) {
     let at = |offset: u16| ROM_BASE as usize + offset as usize;
     if bus.read_8(at(PM_DEFAULT_EXC + 4 * (EXCEPTIONS as u16 - 1)) + 2) == T_DEFAULT_EXC
-        && bus.read_8(at(MSDOS_API) + 2) == T_MSDOS_API
+        && bus.read_8(at(RET_EVENT) + 2) == T_RET_EVENT
     {
         return;
     }
@@ -547,6 +555,7 @@ pub fn install_rom(bus: &mut Bus) {
         (RAW_TO_RM, T_RAW_TO_RM),
         (SAVE_PM, T_SAVE_PM),
         (MSDOS_API, T_MSDOS_API),
+        (RET_EVENT, T_RET_EVENT),
     ] {
         bus.write_rom(at(offset), &trap(kind));
     }
@@ -619,7 +628,7 @@ pub fn accepts(cpu: &Cpu, kind: u8) -> bool {
         T_RAW_TO_PM | T_SAVE_RM => cpu.dos_mode() && active,
         T_IDT => cpu.pm() && cpu.cpl == 0 && active,
         T_DEFAULT_INT | T_DEFAULT_EXC | T_RET_HWINT | T_RET_CALLBACK | T_RET_EXCEPTION | T_RAW_TO_RM
-        | T_SAVE_PM | T_MSDOS_API => cpu.pm() && cpu.cpl == 3 && active,
+        | T_SAVE_PM | T_MSDOS_API | T_RET_EVENT => cpu.pm() && cpu.cpl == 3 && active,
         _ => false,
     }
 }
@@ -668,6 +677,7 @@ pub fn service(cpu: &mut Cpu, kind: u8) {
             }
         }
         T_MSDOS_API => msdos_api(cpu),
+        T_RET_EVENT => mouse::ret_event(cpu),
         _ => {}
     }
 }
@@ -1375,6 +1385,7 @@ fn default_interrupt(cpu: &mut Cpu, vector: u8, mut ctx: Context) {
         }
         (0x21, _) if !is_irq(cpu, 0x21) => dos::int21(cpu, ctx),
         (0x10, _) if !is_irq(cpu, 0x10) => video::int10(cpu, ctx),
+        (0x33, _) if !is_irq(cpu, 0x33) => mouse::int33(cpu, ctx),
         _ => reflect(cpu, vector, ctx),
     }
 }
@@ -1535,7 +1546,7 @@ fn push_real(cpu: &mut Cpu, ss: u16, sp: u32, values: &[u16]) -> u32 {
 
 /// Real-mode code the host called for a client returned (to `RM_RETURN`).
 fn rm_return(cpu: &mut Cpu) {
-    let kinds = [F_REFLECT, F_TRANSLATE, F_DOS, F_VIDEO, F_DEVICE];
+    let kinds = [F_REFLECT, F_TRANSLATE, F_DOS, F_VIDEO, F_DEVICE, F_MOUSE];
     let Some(frame) = take_frame(cpu, &kinds) else {
         return;
     };
@@ -1545,6 +1556,8 @@ fn rm_return(cpu: &mut Cpu) {
         return dos::returned(cpu, frame, &rm);
     } else if frame.kind == F_VIDEO {
         return video::returned(cpu, frame, &rm);
+    } else if frame.kind == F_MOUSE {
+        return mouse::returned(cpu, frame, &rm);
     } else if frame.kind == F_TRANSLATE {
         int31::store_call_structure(cpu, frame.sel, frame.off, &rm);
         ctx.set_cf(false);
@@ -1684,7 +1697,7 @@ fn nested_stack(cpu: &Cpu) -> Option<(u16, u32)> {
     }
     // The client's context that went down to real mode. Raw switches
     // leave no frame, and their client keeps its own stacks.
-    let down = [F_REFLECT, F_TRANSLATE, F_DOS, F_VIDEO, F_DEVICE];
+    let down = [F_REFLECT, F_TRANSLATE, F_DOS, F_VIDEO, F_DEVICE, F_MOUSE];
     let f = dpmi.frames.last().filter(|f| f.client == c.id && down.contains(&f.kind))?;
     let ss = f.ctx.sel(Seg::SS);
     (ss | 3 != c.lpms_sel).then_some((ss, f.ctx.gpr[ESP]))
@@ -1744,6 +1757,9 @@ fn callback(cpu: &mut Cpu, slot: usize) {
         cpu.set_ip(ip);
         return;
     };
+    if mouse::is_handler(&cb) {
+        return mouse::event(cpu, cb);
+    }
     let rm = Context::of(cpu);
     let c = client(cpu);
     let (id, ldt, cb_sel) = (c.id, c.block, c.cb_sel);
@@ -1971,6 +1987,8 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         let client = cpu.bus.dpmi.clients.remove(i);
         let dpmi = &mut cpu.bus.dpmi;
         dpmi.frames.retain(|f| f.client != client.id);
+        mouse::forget_handler(&mut cpu.bus, client.id);
+        let dpmi = &mut cpu.bus.dpmi;
         for slot in dpmi.callbacks.iter_mut() {
             if slot.is_some_and(|cb| cb.client == client.id) {
                 *slot = None;

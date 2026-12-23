@@ -58,7 +58,6 @@ Last it logs what enables and disables a control.
 
 The built-in Windows gives the same places and states. Run it with
 `windows_color_depth=8`, since the program looks for the caret in the
-colours of a 256-colour screen. Two things differ: nothing blinks its
-caret, so each step has one picture, and the arrow buttons and a clicked
-shaft look as #5010 says. Nor are the arrows of a bar of 30 pixels as
-large: 13 pixels in place of 15, so the caret is at 15 there, not 17.
+colours of a 256-colour screen. The arrow buttons and a clicked shaft look
+different, as #5010 says. Nor are the arrows of a bar of 30 pixels as large:
+13 pixels in place of 15, so the caret is at 15 there, not 17.
