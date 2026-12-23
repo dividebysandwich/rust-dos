@@ -177,16 +177,16 @@ pub struct Item {
     pub measured: Since<OWNER_DRAWN, (i32, i32)>,
 }
 
-/// In `Menu::flags` while a menu bar is tracked: a new menu that got a
-/// destroyed one's handle hasn't it, so `reconcile` tells them apart.
-const OPENED: u32 = 0x8000_0000;
+/// In the `Menu::flags` of a window's system menu bar: GetSystemMenu gave
+/// the program the menu, which it may have changed.
+const COPIED: u32 = 0x8000_0000;
 
 /// A menu.
 #[derive(Clone, Debug, Default)]
 pub struct Menu {
     pub pid: u32,
     /// MF_POPUP for a popup menu, MF_SYSMENU for a system menu, and
-    /// OPENED.
+    /// COPIED.
     pub flags: u32,
     pub items: Vec<Item>,
     /// Its size as it was laid out last.
@@ -1385,18 +1385,26 @@ pub fn get_system_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(0);
     };
-    if revert && w.sysmenu != 0 {
+    if revert {
+        // Without a menu of its own, the window has Windows' already, and
+        // tracking of it goes on (fixtures/probe-menu-bar-rebuilt). The
+        // new menu gets other handles than the one that goes.
         let old = w.sysmenu;
-        free(state, old, 0);
-        if let Some(w) = state.window_mut(hwnd) {
-            w.sysmenu = 0;
+        if get(state, old).is_some_and(|m| m.flags & COPIED != 0) {
+            if let Some(w) = state.window_mut(hwnd) {
+                w.sysmenu = 0;
+            }
+            system_bar(cpu, hwnd);
+            free(user(cpu), old, 0);
         }
+        return Some(0);
     }
     let bar = system_bar(cpu, hwnd);
-    let popup = get(user(cpu), bar)
-        .and_then(|m| m.items.first())
-        .map_or(0, |it| it.submenu);
-    Some(if revert { 0 } else { popup })
+    let popup = get_mut(user(cpu), bar).and_then(|m| {
+        m.flags |= COPIED;
+        m.items.first().map(|it| it.submenu)
+    });
+    Some(popup.unwrap_or(0))
 }
 
 /// The system menu of `hwnd`, a menu bar of one popup item, made when
@@ -2177,6 +2185,15 @@ struct Track {
 }
 
 impl Track {
+    /// The flag of a WM_MENUSELECT that the mouse caused.
+    fn by_mouse(&self) -> u32 {
+        if self.mode & M_MOUSE != 0 {
+            MF_MOUSESELECT << 16
+        } else {
+            0
+        }
+    }
+
     const MODE_WORD: usize = 2;
 
     fn encode(&self) -> Vec<u32> {
@@ -2332,11 +2349,17 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn begin(cpu: &mut Cpu, tr: &mut Track) {
     let by_key = tr.mode & M_BY_KEY != 0;
     let Some(top) = tr.levels.first().map(|l| l.menu) else {
-        let mut top = 0;
-        if tr.mode & M_SYS == 0 {
-            top = bar_menu(user(cpu), tr.owner);
-            // F10 goes on to the system menu when the bar was taken away.
-            if top == 0 && by_key && tr.x == 0 {
+        let state = user(cpu);
+        let mut top = bar_menu(state, tr.owner);
+        let minimized = state
+            .window(tr.owner)
+            .is_some_and(|w| w.style & WS_MINIMIZE != 0);
+        // A key goes to the bar that the window got, and F10 to the
+        // system menu when the bar was taken away.
+        if by_key && tr.x != b' ' as i32 && !minimized {
+            if top != 0 {
+                tr.mode &= !M_SYS;
+            } else if tr.x == 0 {
                 tr.mode |= M_SYS;
             }
         }
@@ -2345,6 +2368,9 @@ fn begin(cpu: &mut Cpu, tr: &mut Track) {
         }
         if get(user(cpu), top).is_some() {
             open_top(cpu, tr, top);
+        } else if by_key && tr.x == 0 {
+            // F10 with neither sends nothing more.
+            tr.mode |= M_END;
         } else {
             end(cpu, tr);
         }
@@ -2396,11 +2422,12 @@ fn begin(cpu: &mut Cpu, tr: &mut Track) {
     }
 }
 
-/// The top menu of the menu bar or system menu is open: WM_INITMENU.
+/// The top menu of the menu bar or system menu is open: WM_INITMENU,
+/// which names the window's bar for the system menu too
+/// (fixtures/probe-menu-bar-rebuilt).
 fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
     if let Some(m) = get_mut(user(cpu), top) {
         clear_focus(m);
-        m.flags |= OPENED;
         m.hwnd = tr.owner;
     }
     tr.levels.push(Level {
@@ -2408,7 +2435,11 @@ fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
         state: L_SHOWN,
         ..Level::default()
     });
-    tr.queue(WM_INITMENU, top, 0);
+    let named = match bar_menu(user(cpu), tr.owner) {
+        0 => top,
+        bar => bar,
+    };
+    tr.queue(WM_INITMENU, named, 0);
 }
 
 /// TrackPopupMenu(hmenu, flags, x, y, reserved, hwnd, rect).
@@ -2525,29 +2556,72 @@ fn select(cpu: &mut Cpu, tr: &mut Track, lv: usize, index: u32, send: bool, pare
         redraw_bar_items(cpu, tr.owner, h, &which);
     }
     if send && let Some((wp, lp)) = note {
-        let by = if tr.mode & M_MOUSE != 0 {
-            MF_MOUSESELECT << 16
-        } else {
-            0
-        };
-        tr.queue(WM_MENUSELECT, wp | by, lp);
+        tr.queue(WM_MENUSELECT, wp | tr.by_mouse(), lp);
     }
 }
 
-/// Close the menus open under the open menu `lv` for a key: the owner is
-/// told of the item that opened them.
-fn close_for_key(cpu: &mut Cpu, tr: &mut Track, lv: usize) {
+/// Close the menus above `lv` for a key, or as the pointer goes to
+/// another item of the bar: the owner of a menu bar or system menu gets
+/// WM_MENUSELECT for the item that had opened them
+/// (fixtures/probe-menu-bar-rebuilt).
+fn close_noting(cpu: &mut Cpu, tr: &mut Track, lv: usize) {
     if tr.levels.len() <= lv + 1 {
         return;
     }
     close_above(cpu, tr, lv);
     let h = tr.levels[lv].menu;
-    if let Some(m) = get(user(cpu), h)
+    if tr.mode & M_POPUP == 0
+        && let Some(m) = get(user(cpu), h)
         && let Some(it) = m.items.get(m.focus as usize)
     {
         let wp = make_wp(m.focus, it.kind | it.state | (m.flags & MF_SYSMENU));
-        tr.queue(WM_MENUSELECT, wp, h);
+        tr.queue(WM_MENUSELECT, wp | tr.by_mouse(), h);
     }
+}
+
+/// Left or Right on the menu bar: the item beside the selected one. Past
+/// either end is the system menu, and from there the bar's first or last
+/// item (fixtures/probe-menu-bar-rebuilt).
+fn move_bar(cpu: &mut Cpu, tr: &mut Track, offset: i64) {
+    let state = user(cpu);
+    let sys = tr.mode & M_SYS != 0;
+    let top = tr.levels[0].menu;
+    let Some(m) = get(state, top) else {
+        return;
+    };
+    let mut i = m.focus as i64 + offset;
+    while (m.items.get(i as usize)).is_some_and(|it| it.kind & MF_SEPARATOR != 0) {
+        i += offset;
+    }
+    let style = state.window(tr.owner).map_or(0, |w| w.style);
+    let next = if m.focus == NONE || !sys && (0..m.items.len() as i64).contains(&i) {
+        0
+    } else if !sys {
+        system_bar(cpu, tr.owner)
+    } else if style & WS_MINIMIZE == 0 {
+        bar_menu(state, tr.owner)
+    } else {
+        0
+    };
+    if get(user(cpu), next).is_none_or(|m| m.items.is_empty()) {
+        move_selection(cpu, tr, 0, offset);
+        return;
+    }
+    let mut before = NONE;
+    if let Some(m) = get_mut(user(cpu), top) {
+        before = m.focus;
+        clear_focus(m);
+    }
+    if !sys && before != NONE {
+        redraw_bar_items(cpu, tr.owner, top, &[before]);
+    }
+    if let Some(m) = get_mut(user(cpu), next) {
+        clear_focus(m);
+        m.hwnd = tr.owner;
+    }
+    tr.mode ^= M_SYS;
+    tr.levels[0].menu = next;
+    move_selection(cpu, tr, 0, offset);
 }
 
 /// Select the next item (`offset` 1) or the one before (-1) of the open
@@ -2685,7 +2759,7 @@ fn finish(cpu: &mut Cpu, tr: &mut Track, r: i64) {
 
 /// Tracking ends: the popups go, the menu bar is unselected, and the
 /// owner gets WM_MENUSELECT for no menu and WM_EXITMENULOOP. It gets
-/// neither when a key started this and the owner destroyed the menu in
+/// neither when a key started this and the owner destroyed its bar in
 /// WM_INITMENU (fixtures/probe-menu-bar-rebuilt).
 fn end(cpu: &mut Cpu, tr: &mut Track) {
     if tr.mode & M_END != 0 {
@@ -2694,7 +2768,7 @@ fn end(cpu: &mut Cpu, tr: &mut Track) {
     tr.mode |= M_END;
     tr.key = 0;
     let early = M_START | M_BY_KEY;
-    let silent = tr.mode & early == early && !tr.levels.is_empty();
+    let silent = tr.mode & (early | M_SYS) == early && !tr.levels.is_empty();
     if !tr.levels.is_empty() {
         close_above(cpu, tr, 0);
         let l = tr.levels.pop().unwrap();
@@ -2702,7 +2776,6 @@ fn end(cpu: &mut Cpu, tr: &mut Track) {
         if let Some(m) = get_mut(user(cpu), l.menu) {
             before = m.focus;
             clear_focus(m);
-            m.flags &= !OPENED;
             if l.hwnd != 0 && m.hwnd == l.hwnd {
                 m.hwnd = 0;
             }
@@ -2757,7 +2830,11 @@ fn hit(cpu: &mut Cpu, tr: &Track, (x, y): (i32, i32)) -> Option<(usize, Option<u
 /// Select the item `i` of the open menu `lv`, closing what was open under
 /// it.
 fn switch_to(cpu: &mut Cpu, tr: &mut Track, lv: usize, i: u32) {
-    close_above(cpu, tr, lv);
+    if lv == 0 {
+        close_noting(cpu, tr, lv);
+    } else {
+        close_above(cpu, tr, lv);
+    }
     select(cpu, tr, lv, i, true, false);
 }
 
@@ -2853,9 +2930,9 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
         }
         VK_LEFT => {
             let prev = cur.saturating_sub(1);
-            close_for_key(cpu, tr, prev);
+            close_noting(cpu, tr, prev);
             if prev == 0 && bar {
-                move_selection(cpu, tr, 0, -1);
+                move_bar(cpu, tr, -1);
                 if cur > 0 {
                     show_sub_popup(cpu, tr, 0, true);
                 }
@@ -2866,8 +2943,8 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
                 return None;
             }
             if bar {
-                close_for_key(cpu, tr, 0);
-                move_selection(cpu, tr, 0, 1);
+                close_noting(cpu, tr, 0);
+                move_bar(cpu, tr, 1);
                 if cur > 0 {
                     show_sub_popup(cpu, tr, 0, true);
                 }
@@ -2875,7 +2952,7 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
         }
         VK_ESCAPE => {
             if cur > 0 {
-                close_for_key(cpu, tr, cur - 1);
+                close_noting(cpu, tr, cur - 1);
             } else {
                 end(cpu, tr);
             }
@@ -3041,10 +3118,7 @@ fn reconcile(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Next {
     loop {
         if tr.mode & M_END == 0 {
             let state = user(cpu);
-            let bar = tr.mode & (M_POPUP | M_SYS) == 0;
-            let gone = tr.levels.iter().enumerate().any(|(lv, l)| {
-                get(state, l.menu).is_none_or(|m| bar && lv == 0 && m.flags & OPENED == 0)
-            });
+            let gone = tr.levels.iter().any(|l| get(state, l.menu).is_none());
             if gone || !state.is_window(tr.owner) {
                 end(cpu, tr);
             }
@@ -3066,7 +3140,7 @@ fn reconcile(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Next {
         }
         if tr.key != 0 && tr.mode & M_END == 0 {
             let h = tr.levels[tr.current()].menu;
-            let flags = get(user(cpu), h).map_or(0, |m| m.flags & !OPENED);
+            let flags = get(user(cpu), h).map_or(0, |m| m.flags);
             let wp = make_wp(tr.key, flags);
             return super::window::send(cpu, tr.owner, WM_MENUCHAR, wp, h, S_MENUCHAR);
         }
@@ -3702,7 +3776,7 @@ mod tests {
 
     /// A program that puts back the standard system menu in WM_INITMENU
     /// (GetSystemMenu with TRUE) still gets it opened by a click on the
-    /// system menu button, though it is a new menu with the old handle.
+    /// system menu button, unless it had asked for the menu before.
     #[test]
     fn a_system_menu_put_back_in_wm_initmenu_opens_by_a_click() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -3730,6 +3804,49 @@ mod tests {
         begin(&mut cpu, &mut tr);
         assert_eq!(tr.mode & (M_START | M_END), 0, "tracking goes on");
         assert_eq!(tr.levels.len(), 2, "its popup is to open");
+
+        // The program got the menu, so it is another one that goes back.
+        get_system_menu(&mut cpu, &[hwnd, 0]);
+        get_system_menu(&mut cpu, &[hwnd, TRUE]);
+        assert!(get(user(&mut cpu), bar).is_none(), "tracking ends");
+        assert_ne!(system_bar(&mut cpu, hwnd), bar);
+    }
+
+    /// Without the way through the system menu, Right on the last title
+    /// goes to the first, and Left on the first to the last.
+    #[test]
+    fn right_and_left_past_the_bars_ends_go_to_the_system_menu() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let bar = new_menu(state, 0, 0);
+        get_mut(state, bar).unwrap().items = vec![Item::default(); 2];
+        let w = Window {
+            id: bar,
+            style: WS_CAPTION | WS_SYSMENU,
+            rect: Rect::new(20, 20, 440, 220),
+            ..Window::default()
+        };
+        let hwnd = state.new_window(w).expect("a window");
+        let sys = system_bar(&mut cpu, hwnd);
+        let mut tr = Track {
+            owner: hwnd,
+            result: NONE,
+            levels: vec![Level {
+                menu: bar,
+                state: L_SHOWN,
+                ..Level::default()
+            }],
+            ..Track::default()
+        };
+        let mut at = Vec::new();
+        for offset in [1, 1, 1, 1, -1, -1] {
+            move_bar(&mut cpu, &mut tr, offset);
+            let menu = tr.levels[0].menu;
+            at.push((menu, focus(user(&mut cpu), menu)));
+        }
+        let want = [(bar, 0), (bar, 1), (sys, 0), (bar, 0), (sys, 0), (bar, 1)];
+        assert_eq!(at, want);
     }
 
     /// Tracking from a state older than `OWNER_DRAWN` has scratch space

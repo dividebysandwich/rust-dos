@@ -13,8 +13,15 @@ button), by its letter, and by F10. The program logs WM_MENUSELECT,
 WM_MEASUREITEM and WM_EXITMENULOOP, where the bar's items are and where the
 menu is, then the same after Right and Down.
 
-Build it with `build.sh`. `results-win98se-86box.txt` is its log on Windows
-98 SE (English) on 86Box 6.0, run with `tools/guest_probe.py`:
+`barmore.c` has the cases that `barmenu.c` lacks: titles changed in place, a
+window that gets its first bar, a changed system menu, a new bar after many
+others were made and destroyed, and scripts of keys and pointer moves while
+the menu is open. It logs the messages with the menus that they name.
+
+Build them with `build.sh`. `results-win98se-86box.txt` is `barmenu.c`'s
+log on Windows 98 SE (English) on 86Box 6.0, run with
+`tools/guest_probe.py`, and `results-barmore-win98se-86box.txt` that of
+`barmore.c`, run in the same way:
 
 ```sh
 python tools/guest_probe.py --kind windows --image w98se.img \
@@ -30,27 +37,42 @@ message at the end.
 ## Results
 
 - In WM_ENTERMENULOOP, the bar that the window has afterwards is the one
-  used. A click opens the menu of the item under it in that bar. A letter
-  opens the item that has it, and F10 selects the first.
-- With no bar left then, a click or a letter ends in WM_MENUSELECT with FFFF
-  and WM_EXITMENULOOP. F10 goes on to the system menu.
-- From WM_INITMENU on, that menu is used for as long as it exists, also when
-  the window has another bar or none: its items open at their places in it,
+  used, drawn or not, and also when the window had none before. A click
+  opens the menu of the item under it in that bar, and a letter that of the
+  item that has it, at any place. F10 selects the first. With no item at the
+  click, or with the letter in no title (after WM_MENUCHAR), the window gets
+  WM_MENUSELECT with FFFF and WM_EXITMENULOOP.
+- With no bar left then, a click or a letter ends in the same two messages.
+  F10 goes on to the system menu, and without WS_SYSMENU nothing more comes.
+- From WM_INITMENU on, that menu is used also when the window has another
+  bar or none: its items open at their places in it, for the pointer too,
   and WM_MENUSELECT names it.
 - A bar destroyed in WM_INITMENU ends the tracking. After a click the window
-  gets WM_MENUSELECT with FFFF and WM_EXITMENULOOP, and after a letter or
-  F10 neither.
-- In an earlier run, the case that destroys the bar first and uses a letter
-  opened the new bar's menu. That run logged no handles. In this one the new
-  bar has another handle, and no menu opens.
-- A bar destroyed in WM_INITMENUPOPUP: the item was selected before it, and
-  the menu doesn't show. The window gets WM_MENUSELECT with FFFF and
-  WM_EXITMENULOOP.
-- An owner-drawn item that changes keeps its place. It isn't measured again
-  before the bar is drawn.
-- The system menu opens after it was put back in either message.
-- When Right goes to another menu, or Esc closes one, the window gets
-  WM_MENUSELECT for the item of the bar whose menu closed, then for the next
-  one.
+  gets the two messages, and after a letter or F10 neither. In
+  WM_INITMENUPOPUP it ends with the two messages, and the menu doesn't show.
+- A new bar can take the destroyed one's place: in `barmore.c`, which makes
+  and destroys 600 menus between the two, tracking goes on in the new bar,
+  by a click, a letter and F10. In `barmenu.c` it does for no case of the
+  log here, and did for a letter in an earlier run. The new bar has another
+  handle in all of them. So Windows seems to look only at the memory of the
+  old bar, and what a program gets depends on what is there.
+- Titles that change in place, or are put in or deleted, count at once in
+  both messages: the click opens the item that is under it in the new
+  layout. Changed in WM_INITMENUPOPUP, the menu still opens at the old
+  place.
+- An owner-drawn item that changes while a menu opens isn't measured again,
+  also when the program calls DrawMenuBar then, and keeps its place. The
+  items of a new bar that is drawn are measured.
+- The system menu opens after GetSystemMenu with TRUE in either message,
+  when the window had Windows' own. When the program had asked for the menu
+  and changed it, this destroys that copy: in WM_ENTERMENULOOP the new one
+  opens, and in WM_INITMENU or WM_INITMENUPOPUP the window gets the two
+  messages. WM_INITMENU names the window's bar for the system menu too.
+- When Right or Left goes to another menu, Esc closes one, or the pointer
+  goes to another title, the window gets WM_MENUSELECT for the item of the
+  bar whose menu closed, then for the next one. The flags have
+  MF_MOUSESELECT for the click and the pointer.
+- Left on the first title and Right on the last go to the system menu, and
+  Right from there to the first title. WM_INITMENU doesn't come again.
 
 The built-in Windows makes the menus 81 pixels wide, Windows 98 SE 83.

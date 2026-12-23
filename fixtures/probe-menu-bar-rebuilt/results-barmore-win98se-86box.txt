@@ -1,0 +1,605 @@
+kept, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 35,41 of 83x74 | 4-35 | 35-84 selected | 84-120
+  select 1 flags 90 of the window's bar
+  select 0 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 0
+  select 1 flags 80 of another
+ L: menu at 4,41 of 83x57 | 4-35 selected | 35-84 | 84-120
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ L: menu at 4,22 of 144x117 | 4-35 | 35-84 | 84-120
+  select 0 flags 2090 of another
+  select 0 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 0
+  select 1 flags 80 of another
+ R: menu at 4,41 of 83x57 | 4-35 selected | 35-84 | 84-120
+  select 2 flags 80 of another
+ D: menu at 4,41 of 83x57 | 4-35 selected | 35-84 | 84-120
+  select 0 flags 90 of the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+kept, pointer moved, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 35,41 of 83x74 | 4-35 | 35-84 selected | 84-120
+  select 1 flags 8090 of the window's bar
+  select 2 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 2
+ m: menu at 84,41 of 83x91 | 4-35 | 35-84 | 84-120 selected
+  select 2 flags 8090 of the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ n: menu at 4,41 of 83x57 | 4-35 selected | 35-84 | 84-120
+  select 0 flags 90 of the window's bar
+ E: no menu | 4-35 selected | 35-84 | 84-120
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-35 | 35-84 | 84-120
+kept, system menu, by Alt+Space
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ -: menu at 0,0 of 144x117 | 4-35 | 35-84 | 84-120
+  select 0 flags 2010 of another
+  select 0 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 0
+  select 1 flags 80 of another
+ R: menu at 4,41 of 83x57 | 4-35 selected | 35-84 | 84-120
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ L: menu at 4,22 of 144x117 | 4-35 | 35-84 | 84-120
+  select 0 flags 2090 of another
+ E: no menu | 4-35 | 35-84 | 84-120
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-35 | 35-84 | 84-120
+WM_INITMENU, new bar with the old handle, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  new bar, handle another
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-137 | 137-173
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 selected | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENU, new bar with the old handle, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  new bar, handle another
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ -: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 137,41 of 83x91 | 4-88 | 88-137 | 137-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 | 137-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENU, new bar with the old handle, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  new bar, handle another
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-137 | 137-173
+  WM_INITMENUPOPUP place 0
+  select 1 flags 80 of another
+ D: menu at 4,41 of 83x57 | 4-88 selected | 88-137 | 137-173
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 selected | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENUPOPUP, new bar with the old handle, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+  new bar, handle another
+ -: menu at 88,41 of 83x74 | 4-88 | 88-137 | 137-173
+  select 1 flags 10 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 137,41 of 83x91 | 4-88 | 88-137 | 137-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 | 137-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENUPOPUP, new bar with the old handle, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  new bar, handle another
+  select 101 flags 80 of another
+ -: menu at 88,41 of 83x74 | 4-88 | 88-137 | 137-173
+  select 1 flags 10 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 137,41 of 83x91 | 4-88 | 88-137 | 137-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 | 137-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_ENTERMENULOOP, first title longer, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-137 | 137-173
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 selected | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENU, first title longer, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-137 | 137-173
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 selected | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENUPOPUP, first title longer, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 35,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 137,41 of 83x91 | 4-88 | 88-137 | 137-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 | 137-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_ENTERMENULOOP, title put in front, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 38,41 of 83x57 | 4-38 | 38-69 selected | 69-118 | 118-154
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 101 flags 80 of another
+ R: menu at 69,41 of 83x74 | 4-38 | 38-69 | 69-118 selected | 118-154
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-38 | 38-69 | 69-118 selected | 118-154
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-38 | 38-69 | 69-118 | 118-154
+WM_INITMENU, title put in front, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 38,41 of 83x57 | 4-38 | 38-69 selected | 69-118 | 118-154
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 101 flags 80 of another
+ R: menu at 69,41 of 83x74 | 4-38 | 38-69 | 69-118 selected | 118-154
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-38 | 38-69 | 69-118 selected | 118-154
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-38 | 38-69 | 69-118 | 118-154
+WM_INITMENU, title put in front, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 101 flags 80 of another
+ -: menu at 69,41 of 83x74 | 4-38 | 38-69 | 69-118 selected | 118-154
+  select 2 flags 90 of the window's bar
+  select 3 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 3
+  select 201 flags 80 of another
+ R: menu at 118,41 of 83x91 | 4-38 | 38-69 | 69-118 | 118-154 selected
+  select 3 flags 90 of the window's bar
+ E: no menu | 4-38 | 38-69 | 69-118 | 118-154 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-38 | 38-69 | 69-118 | 118-154
+WM_ENTERMENULOOP, first title deleted, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 53,41 of 83x91 | 4-53 | 53-89 selected
+  select 1 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ R: menu at 0,0 of 144x117 | 4-53 | 53-89
+  select 0 flags 2010 of another
+ E: no menu | 4-53 | 53-89
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-53 | 53-89
+WM_INITMENU, first title deleted, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 53,41 of 83x91 | 4-53 | 53-89 selected
+  select 1 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ R: menu at 0,0 of 144x117 | 4-53 | 53-89
+  select 0 flags 2010 of another
+ E: no menu | 4-53 | 53-89
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-53 | 53-89
+WM_INITMENU, first title deleted, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 0
+  select 101 flags 80 of another
+ -: menu at 4,41 of 83x74 | 4-53 selected | 53-89
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 201 flags 80 of another
+ R: menu at 53,41 of 83x91 | 4-53 | 53-89 selected
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-53 | 53-89 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-53 | 53-89
+WM_ENTERMENULOOP, other order, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 40,41 of 83x74 | 4-40 | 40-124 selected | 124-173
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 124,41 of 83x91 | 4-40 | 40-124 | 124-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-40 | 40-124 | 124-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-40 | 40-124 | 124-173
+WM_ENTERMENULOOP, other order, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ -: menu at 124,41 of 83x91 | 4-40 | 40-124 | 124-173 selected
+  select 2 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ R: menu at 4,22 of 144x117 | 4-40 | 40-124 | 124-173
+  select 0 flags 2090 of another
+ E: no menu | 4-40 | 40-124 | 124-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-40 | 40-124 | 124-173
+WM_ENTERMENULOOP, letter only the new bar has, by Alt+Y
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ -: menu at 66,41 of 83x74 | 4-66 | 66-96 selected | 96-136
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 96,41 of 83x91 | 4-66 | 66-96 | 96-136 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-66 | 66-96 | 96-136 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-66 | 66-96 | 96-136
+WM_ENTERMENULOOP, letter only the old bar had, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  WM_MENUCHAR s
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu | 4-66 | 66-96 | 96-136
+ R: no menu | 4-66 | 66-96 | 96-136
+ E: no menu | 4-66 | 66-96 | 96-136
+ E: no menu | 4-66 | 66-96 | 96-136
+WM_ENTERMENULOOP, window without a bar gets one, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ -: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 137,41 of 83x91 | 4-88 | 88-137 | 137-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 | 137-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_ENTERMENULOOP, window without a bar gets one, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-137 | 137-173
+  WM_INITMENUPOPUP place 0
+  select 1 flags 80 of another
+ D: menu at 4,41 of 83x57 | 4-88 selected | 88-137 | 137-173
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 selected | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENU, old bar kept, pointer moved, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 35,41 of 83x74 | 4-88 | 88-137 | 137-173
+  select 1 flags 8090 of the old bar
+  select 2 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 2
+ m: menu at 84,41 of 83x91 | 4-88 | 88-137 | 137-173
+  select 2 flags 8090 of the old bar
+  select 0 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 0
+ n: menu at 4,41 of 83x57 | 4-88 | 88-137 | 137-173
+  select 0 flags 8090 of the old bar
+  select 2 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 2
+ m: menu at 84,41 of 83x91 | 4-88 | 88-137 | 137-173
+  select 2 flags 90 of the old bar
+ E: no menu | 4-88 | 88-137 | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_INITMENUPOPUP, old bar kept, pointer moved, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 35,41 of 83x74 | 4-88 | 88-137 | 137-173
+  select 1 flags 8090 of the old bar
+  select 2 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 2
+ m: menu at 84,41 of 83x91 | 4-88 | 88-137 | 137-173
+  select 2 flags 8090 of the old bar
+  select 0 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 0
+ n: menu at 4,41 of 83x57 | 4-88 | 88-137 | 137-173
+  select 0 flags 8090 of the old bar
+  select 2 flags 8090 of the old bar
+  WM_INITMENUPOPUP place 2
+ m: menu at 84,41 of 83x91 | 4-88 | 88-137 | 137-173
+  select 2 flags 90 of the old bar
+ E: no menu | 4-88 | 88-137 | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_ENTERMENULOOP, no title at the click, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu | 4-35
+ R: no menu | 4-35
+ E: no menu | 4-35
+ E: no menu | 4-35
+WM_ENTERMENULOOP, not drawn, wider, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-137 | 137-173
+  select 0 flags 90 of the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 selected | 137-173
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_ENTERMENULOOP, not drawn, wider, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ -: menu at 88,41 of 83x74 | 4-88 | 88-137 selected | 137-173
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 137,41 of 83x91 | 4-88 | 88-137 | 137-173 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-137 | 137-173 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-137 | 137-173
+WM_ENTERMENULOOP, new bar drawn by the window, by a click
+  WM_ENTERMENULOOP
+  WM_MEASUREITEM 0
+  WM_MEASUREITEM 1
+  WM_MEASUREITEM 2
+  WM_INITMENU the window's bar
+  select 0 flags 8190 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-76 selected | 76-148 | 148-220
+  select 0 flags 190 of the window's bar
+  select 1 flags 190 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 101 flags 80 of another
+ R: menu at 76,41 of 83x74 | 4-76 | 76-148 selected | 148-220
+  select 1 flags 190 of the window's bar
+ E: no menu | 4-76 | 76-148 selected | 148-220
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-76 | 76-148 | 148-220
+WM_ENTERMENULOOP, changed system menu put back, by Alt+Space
+  WM_ENTERMENULOOP
+  system menu put back, had 8 items
+  WM_INITMENU the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2084 of the system menu
+ -: menu at 0,0 of 144x117 | 4-35 | 35-84 | 84-120
+  select 61456 flags 2080 of the system menu
+ D: menu at 0,0 of 144x117 | 4-35 | 35-84 | 84-120
+  select 0 flags 2010 of another
+ E: no menu | 4-35 | 35-84 | 84-120
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-35 | 35-84 | 84-120
+WM_INITMENU, changed system menu put back, by Alt+Space
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  system menu put back, had 8 items
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu | 4-35 | 35-84 | 84-120
+ D: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+WM_INITMENU, changed system menu put back, by a click, by its button
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  system menu put back, had 8 items
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu | 4-35 | 35-84 | 84-120
+ D: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+WM_INITMENUPOPUP, changed system menu put back, by Alt+Space
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  system menu put back, had 8 items
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu | 4-35 | 35-84 | 84-120
+ D: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+WM_INITMENU, own item changed and drawn, by a click
+  WM_MEASUREITEM 0
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  first item changed, drawn
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+ -: menu at 76,41 of 83x74 | 4-76 | 76-125 selected | 125-161
+  select 1 flags 90 of the window's bar
+  select 2 flags 90 of the window's bar
+  WM_INITMENUPOPUP place 2
+  select 201 flags 80 of another
+ R: menu at 125,41 of 83x91 | 4-76 | 76-125 | 125-161 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-76 | 76-125 | 125-161 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-76 | 76-125 | 125-161
+WM_INITMENU, bar destroyed, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu
+ R: no menu
+ E: no menu
+ E: no menu
+WM_INITMENU, bar destroyed, by Alt+S
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+ -: no menu
+ R: no menu
+ E: no menu
+ E: no menu
+WM_INITMENUPOPUP, bar destroyed, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 1 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 1
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ -: no menu
+ R: no menu
+ E: no menu
+ E: no menu
+WM_ENTERMENULOOP, bar and WS_SYSMENU taken away, by F10
+  WM_ENTERMENULOOP
+ -: no menu | 4-35 | 35-84 | 84-120
+ D: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+ E: no menu | 4-35 | 35-84 | 84-120
+done
