@@ -63,6 +63,7 @@ pub(crate) mod loader;
 mod lz32;
 pub(crate) mod mapping;
 pub(crate) mod memory;
+pub mod memory_hint;
 mod mpr;
 mod msacm32;
 mod msimg32;
@@ -2595,6 +2596,7 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // The running thread's time up to now is its own, before its process
     // may go and the next thread or the idle loop takes over.
     thread::charge(cpu);
+    memory_hint::ended(cpu, index, code);
     if !remove_process(cpu, index, code) {
         return;
     }

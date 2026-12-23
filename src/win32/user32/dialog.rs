@@ -159,6 +159,8 @@ const DF_DIRECT: u16 = 0x0010;
 /// The end of the loop is the dialog's end: MFC leaves its modal loop
 /// without EndDialog, which the loop then calls itself.
 const DF_ENDS_WITH_LOOP: u16 = 0x0020;
+/// A message box about too little memory (`memory_hint`).
+const DF_MEMORY: u16 = 0x0040;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -242,6 +244,14 @@ fn make_info(state: &mut State, hwnd: u32) -> Option<Info> {
     };
     set_info(state, hwnd, &i);
     Some(i)
+}
+
+/// Whether a message box about too little memory is open.
+pub fn memory_box_open(state: &State) -> bool {
+    let about = |hwnd| info(state, hwnd).is_some_and(|i| i.flags & DF_MEMORY != 0);
+    state
+        .window(DESKTOP)
+        .is_some_and(|desktop| desktop.children.iter().any(|&hwnd| about(hwnd)))
 }
 
 fn update_info(state: &mut State, hwnd: u32, f: impl FnOnce(&mut Info)) {
@@ -1025,6 +1035,8 @@ const M_TASKMODAL: u32 = 4;
 const M_ENABLED: u32 = 8;
 /// The program's own EndDialog ended the box (`DF_DIRECT`).
 const M_DIRECT: u32 = 16;
+/// The box is about too little memory (`DF_MEMORY`).
+const M_MEMORY: u32 = 32;
 /// DefDlgProcA's step after a message box's button called EndDialog.
 const BUTTON_END: u16 = 302;
 
@@ -1406,6 +1418,9 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let mut flags = t.var(C_FLAGS) as u16;
             if msgbox {
                 flags |= DF_MSGBOX;
+            }
+            if t.var(C_MODE) & M_MEMORY != 0 {
+                flags |= DF_MEMORY;
             }
             let mb_style = t.var(C_MB) as u16;
             let state = user(cpu);
@@ -3264,6 +3279,10 @@ fn message_box_with(
             .collect();
     }
     let mut mode = M_MODAL | M_MSGBOX;
+    let error = matches!(style & MB_ICONMASK, MB_ICONHAND | MB_ICONEXCLAMATION);
+    if crate::win32::memory_hint::about_memory(cpu, &text, error) {
+        mode |= M_MEMORY;
+    }
     let mut restore = 0;
     if !disabled.is_empty() {
         mode |= M_TASKMODAL;

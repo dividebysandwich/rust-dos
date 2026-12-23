@@ -4153,7 +4153,9 @@ last. Go through these in order:
    screen resolution of 800x600 or 1024x768, set `windows_resolution` to
    that size: the desktop starts at 800x600 unless the configuration file
    has a `windows_resolution` line, as one an earlier settings window saved.
-4. **It says there isn't enough memory:** raise `memsize`.
+4. **It says there isn't enough memory, or virtual memory:** raise
+   `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
+   pick while a game's message box says so in English.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).
