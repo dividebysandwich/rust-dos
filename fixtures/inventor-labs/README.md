@@ -44,19 +44,32 @@ python fixtures/run.py fixtures/inventor-labs/bulb-buttons.plan.json \
 
 The plan starts the game on built-in Windows 98 SE (Voodoo3, Pentium II,
 64 MB, 800x600 at 16 bits, 100000 cycles), clicks through its opening
-and enters Edison's lab at 40 s. It opens the light bulb experiment, then
+and enters Edison's lab. It opens the light bulb experiment, then
 Investigations, Circuits, Investigations, Resistance, Investigations,
 Edison's lab and the experiment again. From there it opens the diary, which
 leaves the experiment open, then Investigations, Circuits and
-Investigations, each with the buttons at the bottom.
+Investigations, each with the buttons at the bottom. Each click waits for
+the picture of the screen it is for.
 
-With the fix each picture is the screen it is named for. Without it (a copy
-of the setup with `game_fixes=none`), the picture at 83 s
-(`investigations-2`) is Director's "Script error: Not a digital video
-sprite", and the plan's next click ends the game. The last pictures are the
-DOS prompt, though the run still reports `complete`. A build from before
-the fix refuses the setup's `game_fixes` line, so run it from a copy
-without that line.
+With the fix every wait is met and each picture is the screen it is named
+for. Without it (a copy of the setup with `game_fixes=none`), the wait
+`investigations-2` isn't met: Director's "Script error: Not a digital video
+sprite" is there instead, and the run ends as `incomplete`. A build from
+before the fix refuses the setup's `game_fixes` line, so run it from a copy
+without that line. Main 9ffda7a30 ended so on 23 December 2026.
+
+Picture hashes from `python fixtures/compare.py --table`, on 0b1d66696:
+
+| Stop | Picture |
+|---|---|
+| title (25000 ms) | `a40d16cf89ae766a2c10501872fb4e8e` |
+| gallery | `849f4a111855c6d6a6e823a0d7f85c5e` |
+| lab, lab-2 | `21ae7fa7d7fc088ab9b2cec744c76753` |
+| bulb, bulb-2 | `d9ce511b4ce363f71bac0cc66ac5bb22` |
+| investigations, investigations-2, investigations-3, investigations-4, investigations-5 | `311ad4a9bd4a79f1de0f5db776054b61` |
+| circuits, circuits-2 | `e40eed27290f44d08b3337a32636b636` |
+| resistance | `37294ee999e2c0e9766c01a95d3d7ebf` |
+| diary | `10cd0d546781eb9be3ac650d9aeace23` |
 
 ## The same on Windows 98 SE
 
