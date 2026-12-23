@@ -183,8 +183,9 @@ They are Windows 98 SE's logs but for these cases:
   active window (#5058);
 - in `gone.c`, where the window in front in the end is Windows 98 SE's
   in all 86 cases, the second thread doesn't see the main thread's active
-  window (#5058), and for a moment after a window of its own is destroyed
-  or hidden no window is in front;
+  window (#5058), and for a moment no window is in front after a window of
+  its own is destroyed or hidden, or after its box or dialog ends whose
+  owner the main thread made;
 - in `gone.c`, an owner that was disabled before a message box or a dialog
   from DialogBox is enabled when it ends, where Windows 98 SE leaves it
   disabled, as on main (#5084);
