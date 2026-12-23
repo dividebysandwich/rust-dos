@@ -48,6 +48,10 @@ RdOleE\protocol\StdFileEditing\server = "olesvr16.exe" (0)
 OleRegisterServer(RdOleE, S, use 0) = 0, handle written
   Release S
   revoked = 0
+RdOleH\protocol\StdFileEditing\server = "c:\nowhere\nofile.exe" (0)
+OleRegisterServer(RdOleH, S, use 0) = 0, handle written
+  Release S
+  revoked = 0
 RdOleF\protocol\StdExecute\server = "olesvr16.exe" (0)
 OleRegisterServer(RdOleF, S, use 0) = 20, handle left alone
 RdOleG\protocol\StdFileEditing\verb\0 = "Edit" (0)
@@ -59,6 +63,8 @@ the two handles are different
 OleBlockServer = 0
 OleBlockServer again = 47
 OleUnblockServer(server) = 0, flag 7 to 0
+OleUnblockServer(server) = 0, flag 7 to 0
+OleBlockServer after it = 0
 OleUnblockServer(server) = 0, flag 7 to 0
 OleRegisterServerDoc(server, one.doc, D) = 0, handle written
 OleRegisterServerDoc(server, two.doc, E) = 0, handle written
@@ -94,7 +100,7 @@ OleRevokeServer, with two.doc and third.doc, Release gives 19:
   = 0
 OleSavedServerDoc of two.doc = 18
 OleSavedServerDoc of third.doc = 18
-OleRevokeServer of the second server:
+OleRevokeServer of a server without documents:
   Release T
   = 0
 done
