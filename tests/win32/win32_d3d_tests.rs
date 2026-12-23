@@ -2657,7 +2657,7 @@ fn check_alphaop_off(name: &str, api: Api, toadforce: bool) {
 /// leaves the diffuse alpha, and so does an operation on the diffuse alpha
 /// and the texture's, in this order. A stage 0 that is off leaves what
 /// stage 1 makes of the textures' alphas, and the diffuse alpha comes in
-/// only as its second argument. The texture is white with alpha 0x88, on
+/// only where stage 1 names it. The texture is white with alpha 0x88, on
 /// both stages, and the quad's alpha 0xC0.
 #[test]
 fn alphaops_off_with_two_textures_voodoo3() {

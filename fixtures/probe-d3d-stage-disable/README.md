@@ -50,9 +50,11 @@ says otherwise:
 - With COLOROP DISABLE on stage 0, a stage 1 that is on isn't drawn
   either.
 - With two textures, ALPHAOP DISABLE on stage 1 gives the diffuse alpha,
-  whatever stage 0's is. So does a stage 1 that selects the diffuse
-  alpha, and one that modulates by it gives the product of its texture's
-  alpha and the diffuse one.
+  whatever stage 0's is. So does a stage 1 that selects the diffuse alpha.
+  One that modulates by it gives the product of the diffuse alpha and its
+  other argument's: its texture's, or stage 0's for CURRENT. Only the
+  diffuse alpha first and the texture's second gives the diffuse alone
+  (below).
 - With two textures and stage 1's ALPHAOP on, the HAL's alpha is what
   stage 1 makes of the two textures' alphas else, also with ALPHAOP DISABLE
   on stage 0, and has no diffuse alpha in it. The drivers draw the same
@@ -96,9 +98,10 @@ more are so on both builds. The branch draws none worse than main. The other
   the blend of the two colours, C1E0.
 
 The RGB device draws the same on both builds, and 116 of its 221
-combinations are off: it draws the texture factor, and of two textures
-the first stage only (#5074). Its blended blue is one step higher than
-on Windows 98 SE.
+combinations are off: it draws the texture factor, of two textures the first
+stage only, and SUBTRACT, ADDSIGNED and BLENDCURRENTALPHA with ALPHAOP
+DISABLE differently (#5074). Its blended blue is one step higher than on
+Windows 98 SE.
 
 The Voodoo Graphics, Voodoo2 and Banshee share the code and have no log
 from Windows (#5075).

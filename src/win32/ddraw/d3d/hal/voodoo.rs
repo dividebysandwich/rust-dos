@@ -751,15 +751,16 @@ fn modulates_diffuse(d: &Device) -> Option<u32> {
 ///
 /// A stage 0 that is off leaves the diffuse alpha. With two textures so
 /// does a stage 1 whose ALPHAOP is DISABLE or selects the diffuse alpha, or
-/// whose arguments are the diffuse alpha and the texture's, in this order,
-/// whatever stage 0 does. A stage 1 that modulates by the diffuse alpha
-/// (`modulated`) takes no other from stage 0. An ALPHAOP of DISABLE on
-/// stage 0 alone leaves the texture units' alpha, without the diffuse one.
-/// 3dfx's drivers for the Voodoo3 have it so
-/// (fixtures/probe-d3d-stage-disable, "two stages"). A stage 0 whose alpha
-/// has the texture factor wasn't probed with two textures, and keeps its
-/// operation. OpenGL's units come here too, with a stage 0 that brings in
-/// the color's alpha by SELECTARG2 or MODULATE.
+/// is SELECTARG2 or MODULATE of the diffuse alpha and the texture's, in
+/// this order, whatever stage 0 does. A stage 1 that modulates by the
+/// diffuse alpha (`modulated`) takes no other from stage 0. An ALPHAOP of
+/// DISABLE on stage 0 alone leaves the texture units' alpha, without the
+/// diffuse one. 3dfx's drivers for the Voodoo3 have it so
+/// (fixtures/probe-d3d-stage-disable, "two stages", whose stage 0 has
+/// CURRENT for its second argument; #5072 lists what it doesn't cover). A
+/// stage 0 whose alpha arguments have the texture factor keeps its
+/// operation, but for the DISABLE. OpenGL's units come here too, with a
+/// stage 0 that brings in the color's alpha by SELECTARG2 or MODULATE.
 fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool, modulated: bool) -> (u32, u32, u32) {
     let (a1, a2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
     let op = d.stage(0, TSS_ALPHAOP);
