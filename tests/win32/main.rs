@@ -50,6 +50,7 @@ mod win32_button_extra_tests;
 mod win32_child_zorder_paint_tests;
 mod win32_co_file_time_tests;
 mod win32_co_lock_object_external_tests;
+mod win32_combo_dropdown_tests;
 mod win32_comctl32_tests;
 mod win32_com_server_tests;
 mod win32_comm_tests;
