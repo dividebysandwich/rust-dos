@@ -383,14 +383,15 @@ fn setup_of(
 
 /// Whether a lit draw through an interface of Direct3D `version` with
 /// D3DRENDERSTATE_SPECULARENABLE `enable` and a material of `power`
-/// has highlights. Direct3D 6 and 7 give a material whose power is 0.001
-/// or less none, in draws and in ProcessVertices
+/// has highlights. IDirect3DDevice3 and Direct3D 7 give a material whose
+/// power is 0.001 or less none, in draws and in ProcessVertices
 /// (fixtures/probe-d3d7-process-vertices), where Direct3D 8 raises to the
-/// power as it is, and a power of 0 gives the whole highlight. Once
-/// Direct3D 7 has lit with a higher power it goes on with that one for
-/// such a material, which isn't done here.
+/// power as it is, and a power of 0 gives the whole highlight. The
+/// interfaces before IDirect3DDevice3 weren't probed and are taken as
+/// Direct3D 8. Once Direct3D 7 has lit with a higher power it goes on with
+/// that one for such a material, which isn't done here.
 fn highlights(version: u32, enable: u32, power: f32) -> bool {
-    enable != 0 && (version >= 8 || power > 0.001)
+    enable != 0 && (!matches!(version, 3 | 7) || power > 0.001)
 }
 
 /// D3DRENDERSTATE_VERTEXBLEND.
@@ -1548,17 +1549,19 @@ mod tests {
         assert_eq!(wrap(6, &[(RS_WRAP0, 3), (RS_WRAP0, 0)]), [0; 8]);
     }
 
-    /// Direct3D 7 has no highlight for a power of 0.001 or less;
-    /// Direct3D 8 and the versions before 7 have it.
+    /// IDirect3DDevice3 and Direct3D 7 have no highlight for a power of
+    /// 0.001 or less; the interfaces before them and Direct3D 8 have it.
     #[test]
-    fn direct3d_7_drops_the_highlight_of_a_power_up_to_a_thousandth() {
+    fn a_power_up_to_a_thousandth_has_no_highlight_in_direct3d_6_and_7() {
         assert!(highlights(7, 1, 0.0011));
         assert!(!highlights(7, 1, 0.001));
         assert!(!highlights(7, 1, 0.0));
         assert!(!highlights(7, 1, -2.0));
-        assert!(highlights(8, 1, 0.0));
-        assert!(!highlights(3, 1, 0.0));
-        assert!(highlights(3, 1, 0.5));
+        assert!(!highlights(3, 1, 0.001));
+        assert!(highlights(3, 1, 0.0011));
+        for version in [1, 2, 8] {
+            assert!(highlights(version, 1, 0.0));
+        }
         assert!(!highlights(8, 0, 10.0));
     }
 

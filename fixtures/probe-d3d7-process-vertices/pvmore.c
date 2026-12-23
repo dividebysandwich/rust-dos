@@ -43,6 +43,7 @@ static IDirectDraw7 *dd;
 static const float place[COUNT][3] = {{1, 2, 5}, {-3, 1, 15}, {0.5f, -2, 25}, {1, 1, -8}, {40, 0, 12}};
 static FILE *out;
 static float away = -1; /* the normals' z */
+static DWORD gloss = 0x40102030; /* the sources' specular color */
 
 static DWORD bits(float f)
 {
@@ -92,7 +93,7 @@ static void fill(float *p, DWORD fvf)
         if (fvf & D3DFVF_DIFFUSE)
             *(DWORD *)p++ = 0x80406020;
         if (fvf & D3DFVF_SPECULAR)
-            *(DWORD *)p++ = 0x40102030;
+            *(DWORD *)p++ = gloss;
         if (fvf & D3DFVF_TEXCOUNT_MASK) {
             *p++ = 0.25f;
             *p++ = 0.75f;
@@ -271,12 +272,21 @@ static void ambient(DWORD color)
 }
 
 /* The blue of a pixel, 5:6:5, of a triangle drawn with the same light and
-   material, at the first vertex's depth. */
+   material, at the first vertex's depth, on a target filled with FFFF. */
 static void draw(SURFACE *screen)
 {
     static float v[3][6] = {{-40, 40, 5, 0, 0, -1}, {40, 40, 5, 0, 0, -1}, {0, -80, 5, 0, 0, -1}};
     DDSURFACEDESC2 d;
+    DDBLTFX fill;
     HRESULT hr;
+    memset(&fill, 0, sizeof fill);
+    fill.dwSize = sizeof fill;
+    fill.dwFillColor = 0xFFFF;
+#ifdef D3D6
+    IDirectDrawSurface4_Blt(screen, 0, 0, 0, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
+#else
+    IDirectDrawSurface7_Blt(screen, 0, 0, 0, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
+#endif
     rs(D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
     rs(D3DRENDERSTATE_ZENABLE, 0);
     DEV(BeginScene)(dev);
@@ -295,12 +305,66 @@ static void draw(SURFACE *screen)
 #endif
 }
 
-static void device(REFCLSID id, const char *name, SURFACE *screen)
+/* A lit row from 112 and one from 1D2. */
+static void lit(const char *what)
+{
+    run(0x112, 0x401, 0, what);
+    run(0x1D2, 0x401, 0, what);
+}
+
+/* Vertex fog with a camera 3 further back in the world, view and projection
+   matrix, and with projections whose w isn't the depth; and which colors
+   leave a lit vertex without a highlight. */
+static void cameras(const float *unit, const float *nearer, const float *view)
+{
+    static const float moved[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.01f, 1, 0, 0, 2.02f, 3};
+    static const float wide[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.01f, 2, 0, 0, -1.01f, 0};
+    static const float flat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.02f, 0, 0, 0, 0, 1};
+    static const char *const names[] = {"none", "world", "view", "projection", "w twice the depth", "w 1"};
+    char what[80];
+    int i, k;
+    for (i = 1; i < 4; ++i)
+        for (k = 0; k < 6; ++k) {
+            fog(i, 0);
+            DEV(SetTransform)(dev, D3DTRANSFORMSTATE_WORLD, (D3DMATRIX *)(k == 1 ? nearer : unit));
+            DEV(SetTransform)(dev, D3DTRANSFORMSTATE_VIEW, (D3DMATRIX *)(k == 2 ? nearer : unit));
+            DEV(SetTransform)(dev, D3DTRANSFORMSTATE_PROJECTION,
+                              (D3DMATRIX *)(k == 3 ? moved : k == 4 ? wide : k == 5 ? flat : view));
+            sprintf(what, "camera: %s, fog mode %d", names[k], i);
+            run(0x142, 1, 0, what);
+        }
+    fog(0, 0);
+    DEV(SetTransform)(dev, D3DTRANSFORMSTATE_PROJECTION, (D3DMATRIX *)view);
+    for (i = 0; i < 4; ++i)
+        for (k = 0; k < 2; ++k) {
+            surface(i & 2 ? 0 : 1, 0, 0, (float)k);
+            away = i & 1 ? 1 : -1;
+            gloss = i == 3 ? 0x40000000 : 0x40102030;
+            sprintf(what, "material specular %d, power %d, normal %.0f, own %06lX", k, i & 2 ? 0 : 1, away,
+                    gloss & 0xFFFFFF);
+            lit(what);
+            run(0x142, 0x401, 0, what);
+        }
+    away = -1;
+    gloss = 0x40000000;
+    surface(1, 0, 0, 1);
+    lit("own 000000, material specular 1");
+    gloss = 0x40102030;
+    light(0, 0, 0);
+    surface(1, 0, 0, 0);
+    lit("light off, material specular 0");
+    surface(1, 0, 0, 1);
+    lit("light off, material specular 1");
+    light(0, 0, 1);
+}
+
+/* On the device `id`, everything, or only the powers and `cameras`. */
+static void device(REFCLSID id, const char *name, SURFACE *screen, int all)
 {
     static const DWORD formats[] = {0x112, 0x152, 0x142, 0x1C2, 0x104, 0x144, 0x1C4};
     static const DWORD ops[] = {0, 1, 4, 5, 0x400, 0x401};
     /* A power of 0 first of all, after 1 and after 8. */
-    static const float powers[] = {0, 1, 0, 0.0005f, 0.5f, 8, 0, 0.0005f, -1, 0.0015f};
+    static const float powers[] = {0, 0.001f, 0.0011f, 1, 0, 0.0005f, 0.5f, 8, 0, 0.0005f, -1, 0.0015f};
     static const float unit[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     static const float nearer[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 1};
     static const float view[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.01f, 1, 0, 0, -1.01f, 0};
@@ -349,7 +413,7 @@ static void device(REFCLSID id, const char *name, SURFACE *screen)
     rs(D3DRENDERSTATE_SPECULARENABLE, 1);
     fog(0, 0);
     light(1.732f, 0, 1);
-    for (i = 0; i < 10; ++i) {
+    for (i = 0; i < 12; ++i) {
         surface(powers[i], 0, 0, 1);
         sprintf(what, "light 60 degrees off, power %.4f", powers[i]);
         run(0x112, 0x401, 0, what);
@@ -357,6 +421,11 @@ static void device(REFCLSID id, const char *name, SURFACE *screen)
     }
     surface(1, 0, 0, 1);
     light(0, 0, 1);
+    cameras(unit, nearer, view);
+    if (!all) {
+        DEV(Release)(dev);
+        return;
+    }
 
     for (i = 0; i < 7; ++i)
         for (k = 0; k < 6; ++k) {
@@ -459,7 +528,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show_cmd)
     hr = DD(CreateSurface)(dd, &d, &s, 0);
     fprintf(out, "target %08lX\n", hr);
     if (!hr)
-        device(&IID_IDirect3DHALDevice, "HAL", s);
+        device(&IID_IDirect3DHALDevice, "HAL", s, 1);
+    d.ddsCaps.dwCaps = DDSCAPS_3DDEVICE | DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    hr = DD(CreateSurface)(dd, &d, &s, 0);
+    fprintf(out, "target in system memory %08lX\n", hr);
+    if (!hr)
+        device(&IID_IDirect3DRGBDevice, "RGB", s, 0);
     fprintf(out, "done\n");
     fclose(out);
     return 0;

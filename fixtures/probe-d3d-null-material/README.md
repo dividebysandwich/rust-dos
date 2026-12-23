@@ -95,12 +95,13 @@ its first with a normal, through `IDirect3DDevice`, which left the
 surface blue.
 
 `results-rust-dos.txt` matches the RGB device on every line but the
-LIGHTING one above and the ProcessVertices ones: rust-dos writes 00000000 as the specular colour
-at the state 0 and FF000000 with a material, leaves the destination's
-colours as they were with D3DPV_DONOTCOPYDATA, and writes FFFFFFFF for
-a source without a colour. Earthworm Jim 3D doesn't call
-ProcessVertices; #4575 has these. rust-dos lists no MMX or
-reference device.
+LIGHTING one above and the ProcessVertices ones: when it was made,
+rust-dos wrote 00000000 as the specular colour at the state 0 and
+FF000000 with a material, left the destination's colours as they were
+with D3DPV_DONOTCOPYDATA, and wrote FFFFFFFF for a source without a
+colour. It writes Windows's colours since
+(`fixtures/probe-d3d6-process-vertices`). Earthworm Jim 3D doesn't call
+ProcessVertices. rust-dos lists no MMX or reference device.
 
 rust-dos before the change lit these vertices with an empty material,
 which made them black (0000), and `IDirect3DDevice3` ignored

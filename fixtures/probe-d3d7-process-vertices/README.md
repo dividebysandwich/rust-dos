@@ -30,16 +30,19 @@ What `results-win98se-86box.txt` shows:
 `pvmore.c` logs all eight words of five vertices: three in view and off the
 axis, one 8 behind the eye and one far to the right at a depth of 12. It
 sets each fog mode (1 is `EXP`, 2 `EXP2`, 3 linear), range fog and a view 3
-further back, a light 60 degrees off, material powers, ambient and emissive
-light, `SPECULARMATERIALSOURCE`, texture transforms and
-`ProcessVerticesStrided`, and reads the clip status after each call. What
+further back, a light 60 degrees off, material powers, a camera in the
+world, view and projection matrix, ambient and emissive light,
+`SPECULARMATERIALSOURCE`, texture transforms and `ProcessVerticesStrided`,
+and reads the clip status after each call. What
 `results-more-win98se-86box.txt` shows:
 
 - The vertices are transformed without `D3DVOP_TRANSFORM` too (operations 0,
   4 and 400).
 - The fog goes by the vertex's depth in camera space, and with range fog by
-  its distance. The depth is taken as it is, so behind the eye linear fog
-  gives FF. There `EXP`'s factor passes 1, and its lowest byte is kept.
+  its distance. A camera in the projection matrix doesn't count, and nor
+  does the projection's w (`camera`). The depth is taken as it is, so behind
+  the eye linear fog gives FF. There `EXP`'s factor passes 1, and its lowest
+  byte is kept.
 - A material whose power is 0.001 or less gives no highlight on a new
   device, and after one with a higher power that power's highlight. A
   triangle drawn with the material goes by the same power (`drawn`).
@@ -58,8 +61,10 @@ for a low power whatever came before, and writes the screen position of a
 vertex out of view. Windows also refuses (88760800) to make three
 coordinates for a buffer with room for two, where rust-dos writes two.
 
-The run made a HAL device and then an RGB device, whose 898 lines were the
-same as the HAL's. The file keeps the HAL's.
+The run of `pv7.c` made a HAL device and then an RGB device, whose 898 lines
+were the same as the HAL's. The file keeps the HAL's. `pvmore.c` does
+everything on a HAL device, and the powers, cameras and specular colors
+again on an RGB device in system memory, with the same results.
 
 ## Building and running
 

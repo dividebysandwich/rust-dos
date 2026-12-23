@@ -2046,7 +2046,9 @@ impl Rasterizer for Raster<'_> {
         let [a, b, c] = v.map(|v| self.vertex(&v));
         api::draw_triangle(self.cpu, &a, &b, &c);
         if matches!(self.card.specular, Specular::Pass { .. })
-            && v.iter().any(|v| v.specular & 0xFF_FFFF != 0)
+            // 010101 is what Direct3D 6's ProcessVertices writes for no
+            // color. A pass for it would change nothing one can see.
+            && v.iter().any(|v| !matches!(v.specular & 0xFF_FFFF, 0 | 0x01_0101))
         {
             let lit = |mut p: Vertex, s: &ScreenVertex| {
                 let [sb, sg, sr, _] = s.specular.to_le_bytes().map(f32::from);

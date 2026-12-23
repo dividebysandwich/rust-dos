@@ -30,14 +30,20 @@ What `results-win98se-86box.txt` shows:
 differs from Direct3D 7's in these:
 
 - Every fog mode gives linear fog. Table fog on too changes nothing.
-- The specular color of a lit vertex is 010101 where no light gives it a
-  highlight, and 0 where the material has no specular color. The light's own
-  alpha doesn't matter.
+- The specular color of a lit vertex is 010101 where no light reaches it or
+  its power is too low, whatever the material's color. Where a light does,
+  it is 0 if the specular color it is lit with is black: the vertex's own,
+  or the material's from a source without one. The light's own alpha doesn't
+  matter.
 - A material whose power is 0.001 or less gives no highlight, whatever came
-  before.
+  before, and nor does one in a triangle drawn with it (`drawn`).
+- The texture coordinates are written with `D3DPV_DONOTCOPYDATA` too.
 - The texture coordinates are those of the source, whatever the stages'
   `TEXCOORDINDEX` and `TEXTURETRANSFORMFLAGS` say.
 - State 137, Direct3D 7's `LIGHTING`, doesn't matter.
+
+rust-dos writes 0 for a black specular color also where no light reaches the
+vertex.
 
 The run of `pv6.c` made a HAL device and then an RGB device, whose 448 lines were the
 same as the HAL's. The file keeps the HAL's.

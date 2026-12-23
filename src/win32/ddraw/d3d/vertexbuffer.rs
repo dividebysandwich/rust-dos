@@ -278,7 +278,9 @@ fn process(
                 cpu.bus.guest_write_32(base + at, c);
             }
         }
-        if copy {
+        // Direct3D 6 writes the coordinates with D3DPV_DONOTCOPYDATA too
+        // (fixtures/probe-d3d6-process-vertices).
+        if copy || version < 7 {
             for t in 0..dl.textures {
                 let (at, dims) = dl.tex[t];
                 let words = p.tex[t].map(f32::to_bits);
@@ -370,9 +372,10 @@ fn specular_source(l: &pipeline::Lighting, v: &Vertex) -> u32 {
 /// The same as `colors7` for Direct3D 6, which writes both whatever
 /// D3DPV_DONOTCOPYDATA says. Where it has no color it writes FFFFFFFE and
 /// 00010101, the second for a lit vertex that no light gives a highlight
-/// too, though not if its material just has no specular color. A lit vertex
-/// without vertex fog has an alpha of 0
-/// (fixtures/probe-d3d6-process-vertices).
+/// too, though not if the specular color it is lit with is black. A lit
+/// vertex without vertex fog has an alpha of 0
+/// (fixtures/probe-d3d6-process-vertices). Windows writes 00010101 for a
+/// black one too where no light reaches the vertex.
 fn colors6(
     setup: &pipeline::Setup,
     p: &Processed,
@@ -380,7 +383,7 @@ fn colors6(
     shines: bool,
 ) -> (Option<u32>, Option<u32>) {
     const NO_SPECULAR: u32 = 0x0001_0101;
-    let black = |l: &pipeline::Lighting| l.material.specular[..3] == [0.0; 3];
+    let black = |l: &pipeline::Lighting| specular_source(l, v) & 0x00FF_FFFF == 0;
     let made = pipeline::color(p.specular);
     let (diffuse, specular) = match &setup.lighting {
         Some(l) if shines && (made & 0x00FF_FFFF != 0 || black(l)) => {
@@ -500,14 +503,15 @@ mod tests {
         let (p, v) = vertex(None, None, [0x4080_8000, 0xFF00_00FF]);
         let colors = colors6(&lit(), &p, &v, true);
         assert_eq!(colors, (Some(0x4080_8000), Some(0x0000_00FF)));
-        // No light reaches the vertex, and a material without a specular
-        // color ("normal turned away" and "no specular color").
+        // No light reaches the vertex ("normal turned away"), and one lit
+        // with a black specular color ("no specular color").
         let (p, v) = vertex(None, None, [0x4000_0000, 0xFF00_0000]);
         let mut setup = lit();
         let colors = colors6(&setup, &p, &v, true);
         assert_eq!(colors, (Some(0x4000_0000), Some(0x0001_0101)));
         setup.lighting.as_mut().unwrap().material.specular = [0.0; 4];
+        let (p, v) = vertex(None, None, [0x4080_8000, 0xFF00_0000]);
         let colors = colors6(&setup, &p, &v, true);
-        assert_eq!(colors, (Some(0x4000_0000), Some(0)));
+        assert_eq!(colors, (Some(0x4080_8000), Some(0)));
     }
 }
