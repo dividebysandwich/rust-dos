@@ -249,6 +249,14 @@ pub fn font_files(bus: &mut Bus) -> Vec<(String, Bytes)> {
         .collect()
 }
 
+impl Outline {
+    /// Whether it is a font of Liberation's, which stand in for Arial,
+    /// Times New Roman and Courier New.
+    pub fn is_liberation(&self) -> bool {
+        self.liberation.is_some()
+    }
+}
+
 /// The font file that GetFontData gives for the font drawn from `o`: the
 /// one it was read from, or for Liberation the one without its hinting
 /// that C:\WINDOWS\FONTS shows (`font_files`).

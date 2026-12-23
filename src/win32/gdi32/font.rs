@@ -192,10 +192,14 @@ impl System {
         match FACES[fi].charset {
             Sets::System => vec![self.charset],
             Sets::Oem => vec![OEM_CHARSET],
+            // Not an East Asian system's (the Japanese Windows 98 SE lists
+            // Arial in ANSI_CHARSET first and never in SHIFTJIS_CHARSET,
+            // fixtures/probe-rasterizer-caps), though the font mapper
+            // gives such a font those characters (`has`).
             Sets::Wgl4 => {
-                let mut v = vec![self.charset];
-                v.extend(WGL4.iter().filter(|&&c| c != self.charset));
-                v
+                let own = WGL4.iter().filter(|&&c| c == self.charset);
+                let others = WGL4.iter().filter(|&&c| c != self.charset);
+                own.chain(others).copied().collect()
             }
         }
     }
@@ -1843,28 +1847,25 @@ impl KernFont {
     }
 
     /// The table with the tag `tag` (GetFontData's) of the font's file,
-    /// or the whole file for 0. None if it has no such table.
+    /// or the whole file for 0, and how long GetFontData says it is. None
+    /// if it has no such table.
     ///
     /// Of a collection, 0 gives what the file has from the font's table
-    /// directory on, as long as the whole file and with zeros past its
-    /// end, and `ttcf` the file from its start (MSGOTHIC.TTC on the
+    /// directory on, said to be as long as the whole file, and `ttcf` the file from its start (MSGOTHIC.TTC on the
     /// Japanese Windows 98 SE, fixtures/probe-rasterizer-caps).
-    fn table(&self, tag: u32) -> Option<Cow<'_, [u8]>> {
+    fn table(&self, tag: u32) -> Option<(&[u8], usize)> {
         let (data, index): (&[u8], u32) = match self {
             KernFont::Outline(o) => (outlines::file(o), o.ttf.index),
             KernFont::File(t) => (&t.data, t.index),
         };
         let start = ttf::collection_font(data, index);
-        match (tag.to_le_bytes(), start) {
-            ([0, 0, 0, 0], None) => Some(Cow::Borrowed(data)),
-            ([0, 0, 0, 0], Some(start)) => {
-                let mut b = data.get(start..)?.to_vec();
-                b.resize(data.len(), 0);
-                Some(Cow::Owned(b))
-            }
-            ([b't', b't', b'c', b'f'], Some(_)) => Some(Cow::Borrowed(data)),
-            (tag, _) => ttf::table(data, index, tag).map(Cow::Borrowed),
-        }
+        let table = match (tag.to_le_bytes(), start) {
+            ([0, 0, 0, 0], None) => data,
+            ([0, 0, 0, 0], Some(start)) => return Some((data.get(start..)?, data.len())),
+            ([b't', b't', b'c', b'f'], Some(_)) => data,
+            (tag, _) => ttf::table(data, index, tag)?,
+        };
+        Some((table, table.len()))
     }
 }
 
@@ -3307,6 +3308,23 @@ fn char_widths(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     Some(TRUE)
 }
 
+/// The A, B and C widths of the characters `first` to `last` in the DC
+/// `hdc`, in logical units: A and C can be less than 0. None for a raster
+/// font, or without a character. For 16-bit programs too.
+pub fn abc_widths(cpu: &mut Cpu, hdc: u32, first: u32, last: u32) -> Option<Vec<[i32; 3]>> {
+    let (dc, f) = font_of(cpu, hdc)?;
+    if !f.truetype_face || last < first {
+        return None;
+    }
+    let logical = |w: i32| w.signum() * to_logical_width(&dc, w.abs());
+    let widths = |ch: u32| {
+        let byte = u8::try_from(ch & 0xFFFF).unwrap_or(0x7F);
+        let (a, b, c) = f.abc(byte);
+        [logical(a), logical(b), logical(c)]
+    };
+    Some((first..=last).map(widths).collect())
+}
+
 /// GetCharABCWidthsA(hdc, first, last, abc): for a TrueType font (an
 /// added file's, Arial, Times New Roman or Courier New), each byte's ABC
 /// in logical units, from its glyph as TextOut draws it (`Realized::abc`).
@@ -3328,26 +3346,17 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, first, last, at] = args else {
         unreachable!()
     };
-    let Some((dc, f)) = font_of(cpu, hdc) else {
+    if at == 0 || last.wrapping_sub(first) >= 0x1_0000 {
+        let truetype = font_of(cpu, hdc).is_some_and(|(_, f)| f.truetype_face);
+        if truetype && last >= first {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+        }
+        return Some(FALSE);
+    }
+    let Some(widths) = abc_widths(cpu, hdc, first, last) else {
         return Some(FALSE);
     };
-    if !f.truetype_face || last < first {
-        return Some(FALSE);
-    }
-    if at == 0 || last - first >= 0x1_0000 {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(FALSE);
-    }
-    // A width in logical units, keeping its sign: A and C can be less
-    // than 0.
-    let logical = |w: i32| w.signum() * to_logical_width(&dc, w.abs());
-    let words: Vec<u32> = (first..=last)
-        .flat_map(|ch| {
-            let byte = u8::try_from(ch & 0xFFFF).unwrap_or(0x7F);
-            let (a, b, c) = f.abc(byte);
-            [logical(a) as u32, logical(b) as u32, logical(c) as u32]
-        })
-        .collect();
+    let words: Vec<u32> = widths.into_iter().flatten().map(|w| w as u32).collect();
     if !cpu.bus.guest_probe(at, 4 * words.len(), true) {
         return None;
     }
@@ -3406,10 +3415,9 @@ pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, count, at] = args else {
         unreachable!()
     };
-    let Some((dc, f)) = font_of(cpu, hdc) else {
+    let Some(mut pairs) = font_of(cpu, hdc).map(|(dc, f)| kerning_pairs(&dc, &f)) else {
         return Some(0);
     };
-    let mut pairs = kerning_pairs(&dc, &f);
     if pairs.is_empty() || (at == 0 && count != 0) {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
@@ -3417,13 +3425,7 @@ pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if at == 0 {
         return Some(pairs.len() as u32);
     }
-    // The first `count` pairs in the table's order, sorted by the first
-    // byte, then the second, as Windows 98 SE gives them: a buffer that
-    // holds them all gets them all sorted, and a buffer of 3 gets Arial's
-    // first three, those of the no-break space, where its sorted pairs
-    // start with "11".
-    pairs.truncate(count as usize);
-    pairs.sort_by_key(|&(l, r, _)| (l, r));
+    first_pairs(&mut pairs, count as usize);
     if !cpu.bus.guest_probe(at, 8 * pairs.len(), true) {
         return None;
     }
@@ -3433,6 +3435,25 @@ pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .collect();
     write_words(cpu, at, &words);
     Some(pairs.len() as u32)
+}
+
+/// Leaves the first `count` pairs in the table's order, sorted by the first
+/// byte, then the second, as Windows 98 SE gives them: a buffer that holds
+/// them all gets them all sorted, and a buffer of 3 gets Arial's first
+/// three, those of the no-break space, where its sorted pairs start with
+/// "11".
+fn first_pairs(pairs: &mut Vec<ttf::KernPair>, count: usize) {
+    pairs.truncate(count);
+    pairs.sort_by_key(|&(l, r, _)| (l, r));
+}
+
+/// GetKerningPairs for 16-bit programs: how many pairs the font of the DC
+/// `hdc` has, and the first `count` of them.
+pub fn kerning_pairs16(cpu: &mut Cpu, hdc: u32, count: usize) -> (usize, Vec<ttf::KernPair>) {
+    let mut pairs = font_of(cpu, hdc).map_or(Vec::new(), |(dc, f)| kerning_pairs(&dc, &f));
+    let all = pairs.len();
+    first_pairs(&mut pairs, count);
+    (all, pairs)
 }
 
 /// GetTextFaceA(hdc, count, name): with a buffer the characters it
@@ -3694,24 +3715,31 @@ pub fn get_font_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let font = font_of(cpu, hdc).and_then(|(_, f)| f.kern.map(|(k, _)| k));
-    let data = font
-        .as_ref()
-        .and_then(|k| k.table(table))
-        .unwrap_or_default();
-    let data = data.get(offset as usize..).unwrap_or_default();
-    if data.is_empty() {
+    let table = font.as_ref().and_then(|k| k.table(table));
+    let (data, len) = table.unwrap_or_default();
+    let offset = offset as usize;
+    if offset >= len {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(GDI_ERROR);
     }
+    let left = len - offset;
     if buffer == 0 || size == 0 {
-        return Some(data.len() as u32);
+        return Some(left as u32);
     }
-    let data = &data[..data.len().min(size as usize)];
-    if !cpu.bus.guest_probe(buffer, data.len(), true) {
+    let n = left.min(size as usize);
+    if !cpu.bus.guest_probe(buffer, n, true) {
         return None;
     }
-    cpu.bus.guest_write_bytes(buffer, data);
-    Some(data.len() as u32)
+    let there = data.get(offset..).unwrap_or_default();
+    let there = &there[..there.len().min(n)];
+    cpu.bus.guest_write_bytes(buffer, there);
+    // What a collection's length counts past its end reads as 0.
+    let zeros = n - there.len();
+    if zeros > 0 {
+        let at = buffer.wrapping_add(there.len() as u32);
+        cpu.bus.guest_fill(at, zeros, 0);
+    }
+    Some(n as u32)
 }
 
 /// GetGlyphOutlineA's formats: the black box and the cell's advance, the
@@ -3748,19 +3776,10 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, ch, format, metrics, size, buffer, mat2] = args else {
         unreachable!()
     };
-    let Some((_, f)) = font_of(cpu, hdc) else {
+    let glyph = glyph_outline(cpu, hdc, ch, format);
+    let Some((box_and_cell, bits)) = glyph.filter(|_| metrics != 0 && mat2 != 0) else {
         return Some(GDI_ERROR);
     };
-    let levels = match format {
-        GGO_METRICS | GGO_BITMAP => 0,
-        GGO_GRAY2_BITMAP => 4,
-        GGO_GRAY4_BITMAP => 16,
-        GGO_GRAY8_BITMAP => 64,
-        _ => return Some(GDI_ERROR),
-    };
-    if !f.truetype_face || metrics == 0 || mat2 == 0 {
-        return Some(GDI_ERROR);
-    }
     let mut m = [0u8; 16];
     cpu.bus.guest_read_bytes(mat2, &mut m);
     if cpu.bus.guest_faulted() {
@@ -3769,28 +3788,15 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if m != IDENTITY_MAT2 {
         return Some(GDI_ERROR);
     }
-    let g = f.glyph_bitmap(ch, false);
-    let (width, height) = if g.width == 0 {
-        (1, 1)
-    } else {
-        (g.width, g.height)
-    };
-    let origin = if g.width == 0 { (0, 0) } else { g.origin };
-    let gm = [
-        width,
-        height,
-        origin.0 as u32,
-        origin.1 as u32,
-        g.advance as u16 as u32,
-    ];
     if !cpu.bus.guest_probe(metrics, 20, true) {
         return None;
     }
+    let [width, height, x, y, advance] = box_and_cell;
+    let gm = [width, height, x, y, advance as u16 as i32].map(|v| v as u32);
     write_words(cpu, metrics, &gm);
     if format == GGO_METRICS {
         return Some(1);
     }
-    let bits = glyph_rows(&g, levels);
     if buffer == 0 || size == 0 {
         return Some(bits.len() as u32);
     }
@@ -3802,6 +3808,31 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     cpu.bus.guest_write_bytes(buffer, &bits);
     Some(bits.len() as u32)
+}
+
+/// The black box, origin and advance of GLYPHMETRICS, and the bitmap, of
+/// the character `ch` in GetGlyphOutline's `format`. None for a raster
+/// font, or a format that isn't a bitmap's or the metrics alone.
+pub fn glyph_outline(cpu: &mut Cpu, hdc: u32, ch: u32, format: u32) -> Option<([i32; 5], Vec<u8>)> {
+    let levels = match format {
+        GGO_METRICS | GGO_BITMAP => 0,
+        GGO_GRAY2_BITMAP => 4,
+        GGO_GRAY4_BITMAP => 16,
+        GGO_GRAY8_BITMAP => 64,
+        _ => return None,
+    };
+    let (_, f) = font_of(cpu, hdc)?;
+    if !f.truetype_face {
+        return None;
+    }
+    let g = f.glyph_bitmap(ch, false);
+    let (width, height, origin) = if g.width == 0 {
+        (1, 1, (0, 0))
+    } else {
+        (g.width as i32, g.height as i32, g.origin)
+    };
+    let box_and_cell = [width, height, origin.0, origin.1, g.advance];
+    Some((box_and_cell, glyph_rows(&g, levels)))
 }
 
 /// The glyph `g`'s black box as GetGlyphOutline's bitmap formats have it
@@ -3880,23 +3911,35 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     let ppem = f.height - f.internal_leading;
     let table = |tag: &[u8; 4]| {
         let font = f.kern.as_ref().map(|(k, _)| k);
-        font.and_then(|k| k.table(u32::from_le_bytes(*tag)))
-            .unwrap_or_default()
+        let table = font.and_then(|k| k.table(u32::from_le_bytes(*tag)));
+        table.unwrap_or_default().0
     };
     let [os2, hhea, head, post] = [b"OS/2", b"hhea", b"head", b"post"].map(table);
     let int = |t: &[u8], at: usize| {
         t.get(at..at + 2)
             .map_or(0, |b| i16::from_be_bytes([b[0], b[1]]) as i32)
     };
+    // The em of the file the tables are from.
+    let file_em = match int(head, 18) {
+        em if em > 0 => em,
+        _ => f.em.max(1),
+    };
     // Design units in pixels, rounded, a half away from zero.
     let scaled = |v: i32, ppem: i32| {
-        let em = f.em.max(1) as i64;
+        let em = file_em as i64;
         let twice = 2 * v as i64 * ppem as i64;
         ((twice + v.signum() as i64 * em) / (2 * em)) as i32
     };
     let x_ppem = f.kern.as_ref().map_or(ppem, |&(_, x)| x);
     let across = |t: &[u8], at| lw(scaled(int(t, at), x_ppem));
     let up = |t: &[u8], at| lh(scaled(int(t, at), ppem));
+    // Liberation's post tables give the underline's lower edge where the
+    // fonts they stand for give the upper one: with its thickness taken off,
+    // each of the twelve has the other's figure.
+    let raised = match &f.kern {
+        Some((KernFont::Outline(o), _)) if o.is_liberation() => int(post, 10),
+        _ => 0,
+    };
     let bold = f.weight >= 600;
     let style = match (bold, f.italic) {
         (false, false) => "Regular",
@@ -3927,9 +3970,8 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
         int(os2, 8), // otmfsType
         int(hhea, 18),
         int(hhea, 20),
-        // Tenths of a degree, of post's 16.16 degrees.
-        int(post, 4) * 10,
-        f.em,
+        italic_angle(post),
+        file_em,
         up(os2, 68),
         up(os2, 70),
         up(os2, 72),
@@ -3955,7 +3997,7 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
         up(os2, 26),
         up(os2, 28),
         up(post, 10),
-        up(post, 8),
+        lh(scaled(int(post, 8) - raised, ppem)),
         0,
         0,
         0,
@@ -3979,6 +4021,15 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     let size = b.len() as u32;
     b[..4].copy_from_slice(&size.to_le_bytes());
     b
+}
+
+/// otmItalicAngle: tenths of a degree, of the 16.16 degrees of the `post`
+/// table.
+fn italic_angle(post: &[u8]) -> i32 {
+    let angle = post.get(4..8).map_or(0, |b| {
+        i32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i64
+    });
+    (angle * 10 / 0x1_0000) as i32
 }
 
 /// The 16-bit OUTLINETEXTMETRIC of the font of the DC `hdc`, with its
@@ -4493,8 +4544,7 @@ fn added_truetype_items(
 /// and NEWTEXTMETRICEXA.
 const ENUM_SCRATCH: u32 = 188 + 96;
 
-/// The pixels to the em that an enumeration lists Windows' own TrueType
-/// fonts at.
+/// The pixels to the em that an enumeration lists TrueType fonts at.
 const ENUM_PPEM: i32 = 32;
 
 /// Start enumerating the faces `faces` with their character sets, each
@@ -4649,11 +4699,10 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
         else {
             return Next::Done(1);
         };
-        // The font at its default size, as Windows lists a TrueType font;
-        // lfHeight is the cell's height there.
+        // lfHeight is the cell's height.
         let mut b = logfont(0, 0, t.weight, item as u8, t.pitch_family, &t.face);
         b[20] = t.italic as u8;
-        let Some(f) = realize_added_truetype(files, &Log::of(&b), &sys, 0, 0) else {
+        let Some(f) = realize_added_truetype(files, &Log::of(&b), &sys, -ENUM_PPEM, 0) else {
             return Next::Done(1);
         };
         b[0..4].copy_from_slice(&f.height.to_le_bytes());
@@ -4740,7 +4789,7 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     ntm.resize(TEXTMETRICA_SIZE, 0);
     // A list has 1Eh as the first character of these fonts, and
     // GetTextMetrics 1Fh (fixtures/probe-rasterizer-caps).
-    if style_of.is_some() {
+    if is_truetype {
         ntm[44] = 0x1E;
     }
     // ntmFlags (NTM_ITALIC, NTM_BOLD, else NTM_REGULAR), ntmSizeEM,

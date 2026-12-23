@@ -1,4 +1,4 @@
-/* GetRasterizerCaps and GetFontData. The same source builds as a Windows
+/* GetRasterizerCaps, GetFontData and what goes with them. The same source builds as a Windows
    3.x and as a Win32 program. README.md says how. */
 #include <windows.h>
 #include <stdarg.h>
@@ -130,6 +130,61 @@ static void outline(HDC dc)
     say("    20 bytes: %u error %ld bytes from 14 %s", n, ERR, (LPSTR)h);
 }
 
+/* GetCharABCWidths, GetGlyphOutline and GetKerningPairs. */
+static void glyphs(HDC dc)
+{
+    static ABC abc[8];
+    static KERNINGPAIR k[4];
+    static unsigned char bits[256];
+    static const struct {
+        const char *what;
+        UINT format, ch;
+        int size;
+    } gets[] = {{"metrics", GGO_METRICS, 'A', 0}, {"bitmap", GGO_BITMAP, 'A', 0},
+                {"bitmap", GGO_BITMAP, 'A', 256}, {"bitmap", GGO_BITMAP, 'A', 8},
+                {"bitmap", GGO_BITMAP, ' ', 0}, {"native", GGO_NATIVE, 'A', 0}};
+    char h[60];
+    GLYPHMETRICS g;
+    MAT2 one;
+    BOOL ok;
+    DWORD n;
+    long e;
+    int i, c;
+    memset(abc, 0xCC, sizeof abc);
+    CLEAR;
+    ok = GetCharABCWidths(dc, 'A', 'C', abc);
+    say("    ABC widths of A to C: %d error %ld", ok, ERR);
+    for (i = 0; ok && i < 3; i++)
+        say("      %d %d %d", abc[i].abcA, abc[i].abcB, abc[i].abcC);
+    ok = GetCharABCWidths(dc, 'C', 'A', abc);
+    say("    of C to A: %d", ok);
+    memset(&one, 0, sizeof one);
+    one.eM11.value = one.eM22.value = 1;
+    for (i = 0; i < 6; i++) {
+        memset(&g, 0xCC, sizeof g);
+        memset(bits, 0xCC, sizeof bits);
+        CLEAR;
+        n = GetGlyphOutline(dc, gets[i].ch, gets[i].format, &g, gets[i].size,
+                            gets[i].size ? (void FAR *)bits : NULL, &one);
+        e = ERR;
+        hex(h, bits, 12);
+        say("    glyph %s of %02X size %d: %ld error %ld", (LPSTR)gets[i].what, gets[i].ch,
+            gets[i].size, n, e);
+        say("      box %u %u origin %d %d cell %d %d bytes %s", (UINT)g.gmBlackBoxX,
+            (UINT)g.gmBlackBoxY, (int)g.gmptGlyphOrigin.x, (int)g.gmptGlyphOrigin.y, g.gmCellIncX,
+            g.gmCellIncY, (LPSTR)h);
+    }
+    CLEAR;
+    c = (int)GetKerningPairs(dc, 0, NULL);
+    say("    kerning pairs: %d error %ld", c, ERR);
+    memset(k, 0xCC, sizeof k);
+    CLEAR;
+    c = (int)GetKerningPairs(dc, 3, k);
+    say("    3 of them: %d error %ld", c, ERR);
+    for (i = 0; i < 4; i++)
+        say("      %02X %02X %d", k[i].wFirst, k[i].wSecond, k[i].iKernAmount);
+}
+
 #ifdef __WATCOMC__
 #define MORE (LPSTR)1
 #else
@@ -246,6 +301,7 @@ static void font(const char *face, int charset, int weight, int italic)
     TRY(data(dc, "ttcf", tag("ttcf"), 0, 0, 0));
     TRY(data(dc, "ttcf", tag("ttcf"), 0, 1, 12));
     TRY(outline(dc));
+    TRY(glyphs(dc));
     SelectObject(dc, old);
     DeleteObject(f);
     DeleteDC(dc);
@@ -280,6 +336,7 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE prev, LPSTR cmd, int show)
     TRY(font("Arial", 0, 700, 1));
     TRY(font("Courier New", 0, 400, 0));
     TRY(font("Times New Roman", 0, 400, 0));
+    TRY(font("Times New Roman", 0, 400, 1));
     TRY(font("Symbol", 2, 400, 0));
     TRY(font("MS Sans Serif", 0, 400, 0));
     TRY(font("System", 0, 400, 0));
