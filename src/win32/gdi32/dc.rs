@@ -1253,7 +1253,9 @@ pub fn get_graphics_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// on a palette device, the system palette's color the DC draws it with.
 /// A plain RGB gives its nearest static color with SYSPAL_NOSTATIC too,
 /// where the entry it draws with has a color of the program's
-/// (fixtures/probe-mono-mask-palette).
+/// (fixtures/probe-mono-mask-palette). In a DIB section with a color
+/// table it is the table's nearest color
+/// (fixtures/probe-dib-explicit-palette).
 pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(super::CLR_INVALID);
@@ -1279,11 +1281,18 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let color = resolve_color(cpu, &dc, args[1]);
     if dc.kind == MEMORY
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap)
-        && b.bpp == 1
-        && b.dib.is_none()
     {
-        let sum = (color & 0xFF) + ((color >> 8) & 0xFF) + ((color >> 16) & 0xFF);
-        return Some(if sum >= 384 { 0xFFFFFF } else { 0 });
+        if b.bpp == 1 && b.dib.is_none() {
+            let sum = (color & 0xFF) + ((color >> 8) & 0xFF) + ((color >> 16) & 0xFF);
+            return Some(if sum >= 384 { 0xFFFFFF } else { 0 });
+        }
+        if let Some(dib) = &b.dib
+            && b.bpp <= 8
+            && !dib.colors.is_empty()
+        {
+            let index = super::surface::nearest(&dib.colors, color);
+            return Some(dib.colors[index as usize]);
+        }
     }
     // At 16 bits a pixel, the color GetPixel gives of the pixel that a
     // SetPixel of this one makes (fixtures/probe-dib-to-16bit,

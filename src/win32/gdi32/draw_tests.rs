@@ -517,6 +517,18 @@ fn an_explicit_entry_draws_its_number_in_a_dib_section() {
     assert_eq!(table, [0x80, 0]);
 }
 
+/// GetNearestColor in a DIB section with a color table is the table's
+/// nearest color, as on Windows 98 SE.
+#[test]
+fn the_nearest_color_in_a_dib_section_is_one_of_its_table() {
+    let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
+    let mem = dib_dc(&mut cpu, BITS, &[0x80, 0xF0_FBFF], false, |_, _| 0);
+    for (color, nearest) in [(0, 0x80), (0xFF_FFFF, 0xF0_FBFF), (0x01_0000, 0x80)] {
+        let given = dc::get_nearest_color(&mut cpu, &[mem, color]);
+        assert_eq!(given, Some(nearest), "{color:06X}");
+    }
+}
+
 /// Blits of every kind a fast path could take or has to leave to the
 /// one that works a pixel at a time: tiles, the whole screen, ones cut
 /// by the screen's and the DIB's edges, through a clip region of several

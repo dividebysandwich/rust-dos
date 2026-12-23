@@ -35,6 +35,7 @@ and run with `tools/guest_probe.py --kind windows`, with
   table, as an RGB color does.
 - An index past the palette's end is the palette's first entry: 2, 3 and
   255 store what 0 does with every palette of two entries.
+- `GetNearestColor` gives the nearest color of the section's table.
 - The section's table gets its colors as it is made. A palette selected
   later doesn't change them. A `PC_EXPLICIT` entry in it is the system
   palette's color (`identity ... explicit 1,0 before: table 2 800000
@@ -42,6 +43,13 @@ and run with `tools/guest_probe.py --kind windows`, with
 
 ## What rust-dos does differently
 
-`GetNearestColor` of an explicit entry's `PALETTEINDEX` is the entry's own
-bytes. Windows 98 SE gives `694D` in all of them, which isn't a color of
-the palette or the table.
+`results-rust-dos.txt` differs in two things.
+
+- `GetNearestColor` of an explicit entry's `PALETTEINDEX`, or of a
+  `DIBINDEX`, takes the bytes of the entry or of the index as a color.
+  Windows 98 SE gives `694D`, which is in neither the palette nor the
+  table.
+- A solid brush of a dark color (`PALETTEINDEX(1)`, `(2)` and `(3)` of the
+  default palette) stores 1 at the pixel read in the 1-bit section of black
+  and white, where the pixel and the text of that color are 0. That fits a
+  dithered brush. rust-dos stores 0.
