@@ -368,7 +368,7 @@ impl DebugHub {
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));
-        self.overrides.forget_frames();
+        self.forget_frames();
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);

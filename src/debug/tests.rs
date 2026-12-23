@@ -2631,6 +2631,51 @@ fn a_resume_is_forgotten_when_its_program_ends() {
     }
 }
 
+/// A load that keeps the breakpoints, through the debug server or from the
+/// window, doesn't keep where the machine before it resumed.
+#[test]
+fn a_resume_is_forgotten_when_a_state_is_loaded() {
+    use crate::exec::ExecHook;
+    for elsewhere in [false, true] {
+        let (mut cpu, mut hub, cs) = irq_program(&format!("resume-load-{elsewhere}"));
+        for addr in ["0103", "0110"] {
+            let addr = format!("{cs}:{addr}");
+            let set = Cmd::AddBreakpoint { addr, once: false };
+            ask(&mut cpu, &mut hub, set, 0).unwrap();
+        }
+        let go = || Cmd::Resume {
+            until: None,
+            until_ms: None,
+        };
+        stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+        let sp = cpu.sp();
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+        assert_eq!((cpu.ip(), hub.resumed.len()), (0x110, 1));
+        if elsewhere {
+            hub.state_loaded_elsewhere(&cpu, "rewind");
+        } else {
+            let load = Cmd::LoadState {
+                path: "a.state".into(),
+                strict_match: false,
+                check_files: false,
+                folders: Vec::new(),
+                overlays: Vec::new(),
+            };
+            let _sent = send(&mut cpu, &mut hub, load);
+            let taken = hub.next_state_request().unwrap();
+            hub.state_done(&cpu, taken, Ok(json!({"loaded": true})));
+        }
+        // The loaded machine comes to the instruction with that stack.
+        hub.resume(&cpu);
+        hub.begin_batch(&cpu);
+        cpu.set_ip(0x103);
+        cpu.set_sp(sp);
+        let phys = ((cpu.cs() as usize) << 4) + 0x103;
+        assert!(hub.before_exec(&cpu, phys, cpu.bus.ram()), "{elsewhere}");
+    }
+}
+
 fn forgotten_after(name: &str, end: fn(&mut Cpu)) {
     use crate::exec::ExecHook;
     let (mut cpu, mut hub, cs) = irq_program(name);
