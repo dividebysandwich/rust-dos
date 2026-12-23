@@ -78,4 +78,7 @@ keep only that one. `NUL` has a `_stat` on Windows, with a size of 201.
 A drive that rust-dos's `SUBST` makes counts as a disk of its own here, so
 `MoveFileA` copies an open file from it and refuses a folder.
 `DefineDosDeviceA` isn't there, so `WMOVE.EXE` stops at it on the built-in
-Windows. Without that line, all but its lines for S: can be compared.
+Windows. Without that line, all but its lines for S: can be compared. In
+those the attributes differ too, as a drive here gives a plain file 20h or
+0 where Windows gives 80h, and `FindFirstFileA` of an empty name leaves 3
+where Windows leaves 161.
