@@ -1,0 +1,114 @@
+GetVersion C0000A04
+== RICHEDIT
+  EM_GETTEXTRANGE 0-0 0 []
+  EM_GETTEXTRANGE 0-499 0 []
+  EM_GETTEXTRANGE 0--1 0 [zzzzzzzzzzzzzzzzzzzzzzz]
+  EM_GETTEXTRANGE 3-9 0 []
+  EM_GETTEXTRANGE 3-9 0 []
+  EM_GETTEXTRANGE 5-9 0 []
+  EM_GETTEXTRANGE 3-3 0 []
+  EM_GETTEXTRANGE 0-499 3 [abc]
+empty: SCF_SELECTION 1
+empty: SCF_ALL 2
+empty: 0 2
+empty: SCF_SELECTION size 1
+empty: SCF_ALL size 2
+empty: 0 size 2
+empty: EM_SETSEL 0
+three: EM_STREAMIN 9 error 0 length 9 lines 1
+EM_SETSEL 2
+selection 0-5: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 200 offset 0 color 00000001 charset 0 pitch 22 [Arial]
+selection 5-0: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 200 offset 0 color 00000001 charset 0 pitch 22 [Arial]
+selection 3-9: EM_GETCHARFORMAT(1) 1800003E mask 1800003E effects 00000000 height 400 offset 0 color 00000002 charset 0 pitch 00 [Courier New]
+selection 0-9: EM_GETCHARFORMAT(1) 1800003E mask 1800003E effects 00000000 height 200 offset 0 color 00000001 charset 0 pitch 22 [Arial]
+selection 2-4: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 200 offset 0 color 00000001 charset 0 pitch 22 [Arial]
+selection 0--1: EM_GETCHARFORMAT(1) 1800003E mask 1800003E effects 00000000 height 200 offset 0 color 00000001 charset 0 pitch 22 [Arial]
+selection 0-3: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 200 offset 0 color 00000001 charset 0 pitch 22 [Arial]
+WM_SETTEXT: a9S40000001.0 b9S40000001.0 c9S40000001.0
+WM_SETFONT after WM_SETTEXT: a9C40000000.0 b9C40000000.0 c9C40000000.0
+WM_SETFONT after WM_SETTEXT: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 40000000 height 195 offset 0 color 00000000 charset 0 pitch 01 [Courier]
+put in at the end: a9C40000000.0 b9C40000000.0 c9C40000000.0 X9C40000000.0 Y9C40000000.0
+WM_SETTEXT again: n9C40000000.0 e9C40000000.0 w9C40000000.0
+SCF_ALL: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 40000001 height 195 offset 0 color 00000000 charset 0 pitch 22 [System]
+SCF_ALL, then WM_SETTEXT: n20S1.6 e20S1.6 w20S1.6
+all selected: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 40000001 height 195 offset 0 color 00000000 charset 0 pitch 22 [System]
+all selected, then EM_REPLACESEL: X20S1.7 Y20S1.7
+all selected, then WM_SETTEXT: n20S1.7 e20S1.7 w20S1.7
+no table, new control: EM_STREAMIN 6 error 0 length 6 lines 1
+no table, new control: a12S40000000.0 b12S40000000.0 c20S40000001.0 d20S40000001.0 e12S40000000.0 f12S40000000.0
+new text: x9C0.5 y9C0.5 z9C0.5
+no table: EM_STREAMIN 6 error 0 length 6 lines 1
+no table, after a first character of color 6 at 14 points: a12S40000000.0 b12S40000000.0 c20S40000001.0 d20S40000001.0 e12C40000000.0 f12C40000000.0
+up and down: EM_STREAMIN 21 error 0 length 21 lines 7
+up and down: places 0:0,0 1:7,0 2:17,0 3:0,16 4:7,16 5:17,16 6:0,32 7:7,32 8:17,32 9:0,48 10:7,48 11:17,48 12:0,64 13:7,64 14:17,64 15:0,80 16:3,80 17:10,80 18:17,80 19:27,80 20:0,96
+sizes: EM_STREAMIN 6 error 0 length 6 lines 2
+sizes: places 0:0,0 1:7,0 2:29,0 3:36,0 4:46,0 5:0,45
+Unicode: EM_STREAMOUT 11 0 error 0 calls 0 bytes 0:
+ANSI: EM_STREAMOUT 1 6 error 0 calls 1 bytes 6: 61 62 63 0D 0A 64
+one line: SCF_SELECTION color 2
+one line, color: a9S40000001.0 b9S1.5 c9S1.5 d9S40000001.0 e9S40000001.0 f9S40000001.0
+one line: SCF_SELECTION size 2
+one line, size: a9S40000001.0 b20S1.5 c20S1.5 d9S40000001.0 e9S40000001.0 f9S40000001.0
+one line: SCF_ALL size 8
+one line, all: a16S40000001.0 b16S1.5 c16S1.5 d16S40000001.0 e16S40000001.0 f16S40000001.0
+one line: 0 size 1
+one line, new: a14S40000001.0 b16S1.5 c16S1.5 d16S40000001.0 e16S40000001.0 f16S40000001.0
+one line: EM_STREAMIN 9 error 0 length 9 lines 1
+one line, streamed: a10A0.1 b10A0.1 c10A0.1 d20C0.2 e20C0.2 f20C0.2 g10A40000001.0 h10A40000001.0 i10A40000001.0
+== RichEdit20A
+  EM_GETTEXTRANGE 0-0 0 [zzzzzzzzzzzzzzzzzzzzzzz]
+  EM_GETTEXTRANGE 0-499 0 []
+  EM_GETTEXTRANGE 0--1 0 [zzzzzzzzzzzzzzzzzzzzzzz]
+  EM_GETTEXTRANGE 3-9 0 []
+  EM_GETTEXTRANGE 3-9 0 []
+  EM_GETTEXTRANGE 5-9 0 []
+  EM_GETTEXTRANGE 3-3 0 [zzzzzzzzzzzzzzzzzzzzzzz]
+  EM_GETTEXTRANGE 0-499 3 [abc]
+empty: SCF_SELECTION 1
+empty: SCF_ALL 0
+empty: 0 1
+empty: SCF_SELECTION size 1
+empty: SCF_ALL size 0
+empty: 0 size 1
+empty: EM_SETSEL 0
+three: EM_STREAMIN 9 error 0 length 9 lines 1
+EM_SETSEL 0
+selection 0-5: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 400 offset 0 color 00000002 charset 1 pitch 00 [Courier New]
+selection 5-0: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 200 offset 0 color 00000001 charset 1 pitch 00 [Arial]
+selection 3-9: EM_GETCHARFORMAT(1) 1800003E mask 1800003E effects 40000001 height 200 offset 0 color 00000000 charset 1 pitch 00 [Arial]
+selection 0-9: EM_GETCHARFORMAT(1) 1800003E mask 1800003E effects 40000001 height 200 offset 0 color 00000000 charset 1 pitch 00 [Arial]
+selection 2-4: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 400 offset 0 color 00000002 charset 1 pitch 00 [Courier New]
+selection 0--1: EM_GETCHARFORMAT(1) 1800003E mask 1800003E effects 40000001 height 200 offset 0 color 00000000 charset 1 pitch 00 [Arial]
+selection 0-3: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 200 offset 0 color 00000001 charset 1 pitch 00 [Arial]
+WM_SETTEXT: a12S40000001.0 b12S40000001.0 c12S40000001.0
+WM_SETFONT after WM_SETTEXT: a9C40000000.0 b9C40000000.0 c9C40000000.0
+WM_SETFONT after WM_SETTEXT: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 40000000 height 180 offset 0 color 00000000 charset 0 pitch 01 [Courier]
+put in at the end: a9C40000000.0 b9C40000000.0 c9C40000000.0 X9C40000000.0 Y9C40000000.0
+WM_SETTEXT again: n9C40000000.0 e9C40000000.0 w9C40000000.0
+SCF_ALL: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 00000001 height 400 offset 0 color 00000006 charset 0 pitch 22 [System]
+SCF_ALL, then WM_SETTEXT: n20S1.6 e20S1.6 w20S1.6
+all selected: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 00000001 height 400 offset 0 color 00000006 charset 0 pitch 22 [System]
+all selected, then EM_REPLACESEL: X20S1.7 Y20S1.7
+all selected, then WM_SETTEXT: n20S1.6 e20S1.6 w20S1.6
+no table, new control: EM_STREAMIN 6 error 0 length 6 lines 1
+no table, new control: a12S40000001.0 b12S40000001.0 c20S40000001.0 d20S40000001.0 e12S40000000.0 f12S40000000.0
+new text: x9C0.5 y9C0.5 z9C0.5
+no table: EM_STREAMIN 6 error 0 length 6 lines 1
+no table, after a first character of color 6 at 14 points: a14C0.6 b14C0.6 c20C1.6 d20C1.6 e12C40000000.0 f12C40000000.0
+up and down: EM_STREAMIN 15 error 0 length 21 lines 7
+up and down: places 0:-99,-99(1,0) 1:-99,-99(8,0) 2:-99,-99(1,16) 3:-99,-99(8,16) 4:-99,-99(1,45) 5:-99,-99(8,45) 6:-99,-99(1,61) 7:-99,-99(8,61) 8:-99,-99(1,90) 9:-99,-99(8,90) 10:-99,-99(1,106) 11:-99,-99(4,106) 12:-99,-99(11,106) 13:-99,-99(18,106) 14:-99,-99(1,135) 15:-99,-99(4,135) 16:-99,-99(4,135) 17:-99,-99(4,135) 18:-99,-99(4,135) 19:-99,-99(4,135) 20:-99,-99(4,135)
+sizes: EM_STREAMIN 5 error 0 length 6 lines 2
+sizes: places 0:-99,-99(1,0) 1:-99,-99(8,0) 2:-99,-99(30,0) 3:-99,-99(37,0) 4:-99,-99(1,45) 5:-99,-99(8,45)
+Unicode: EM_STREAMOUT 11 12 error 0 calls 1 bytes 12: 61 00 62 00 63 00 0D 00 0A 00 64 00
+ANSI: EM_STREAMOUT 1 12 error 0 calls 1 bytes 12: 61 00 62 00 63 00 0D 00 0A 00 64 00
+one line: SCF_SELECTION color 1
+one line, color: a12S40000001.0 b12S1.5 c12S1.5 d12S40000001.0 e12S40000001.0 f12S40000001.0
+one line: SCF_SELECTION size 1
+one line, size: a12S40000001.0 b20S1.5 c20S1.5 d12S40000001.0 e12S40000001.0 f12S40000001.0
+one line: SCF_ALL size 0
+one line, all: a16S40000001.0 b16S1.5 c16S1.5 d16S40000001.0 e16S40000001.0 f16S40000001.0
+one line: 0 size 1
+one line, new: a16S40000001.0 b16S1.5 c16S1.5 d16S40000001.0 e16S40000001.0 f16S40000001.0
+one line: EM_STREAMIN 9 error 0 length 9 lines 1
+one line, streamed: a10A0.1 b10A0.1 c10A0.1 d20C0.2 e20C0.2 f20C0.2 g10A40000001.0 h10A40000001.0 i10A40000001.0
+done
