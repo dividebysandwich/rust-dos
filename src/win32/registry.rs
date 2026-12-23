@@ -144,8 +144,8 @@ const SEED: &str = r#"REGEDIT4
 "PrefetchTail"=dword:00000080
 
 ; The video codecs built in (vfw/codec.rs), as Windows 98 SE lists its own
-; (fixtures/probe-media-resources). Ancient Evil's setup looks for
-; vidc.IV50 here, and F1 Racing Simulation's for vidc.IV32.
+; (fixtures/probe-media-resources). The other versions have them too, as
+; they have the codecs: Ancient Evil's setup looks for vidc.IV50 here.
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources]
 @=""
 
@@ -170,9 +170,9 @@ const SEED: &str = r#"REGEDIT4
 "Driver"="msvidc32.dll"
 
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV50]
-"Description"="Indeo video 5.04"
+"Description"="Indeo® video 5.04"
 "Driver"="ir50_32.dll"
-"FriendlyName"="Indeo video 5.04"
+"FriendlyName"="Indeo® video 5.04"
 
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
@@ -2371,17 +2371,23 @@ mod tests {
     /// lists no IV41 driver.
     #[test]
     fn the_seed_lists_the_builtin_video_codecs() {
-        let registry = Registry::seeded(None, Win98Se);
         let icm = "System\\CurrentControlSet\\control\\MediaResources\\icm";
-        for (fourcc, driver) in crate::win32::vfw::codec::INSTALLED {
-            let name = String::from_utf8_lossy(*fourcc).to_ascii_uppercase();
-            let key = registry.find(LOCAL_MACHINE, &format!("{icm}\\vidc.{name}"));
-            if name == "IV41" {
-                assert!(key.is_none());
-                continue;
+        for windows in [Win95, Win98Se] {
+            let registry = Registry::seeded(None, windows);
+            for (fourcc, driver) in crate::win32::vfw::codec::INSTALLED {
+                let name = String::from_utf8_lossy(*fourcc).to_ascii_uppercase();
+                let key = registry.find(LOCAL_MACHINE, &format!("{icm}\\vidc.{name}"));
+                if name == "IV41" {
+                    assert!(key.is_none());
+                    continue;
+                }
+                let text = |value| registry.value(key.unwrap(), value).unwrap().text();
+                assert_eq!(text("Driver"), *driver, "{name}");
+                assert_ne!(text("Description"), "", "{name}");
+                if name == "IV50" {
+                    assert_eq!(text("Description"), "Indeo® video 5.04");
+                }
             }
-            let driver_value = registry.value(key.unwrap(), "Driver").unwrap();
-            assert_eq!(driver_value.text(), *driver, "{name}");
         }
     }
 

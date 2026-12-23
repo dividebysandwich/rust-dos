@@ -849,10 +849,12 @@ picture before stays. Indeo 5's frames that depend on earlier ones have
 not been compared with a reference. Cinepak's pictures match FFmpeg's
 exactly, every tenth frame of Wages of War's two Cinepak movies.
 ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
+Windows 98 SE's SYSTEM.INI names, and Indeo 4 too, which 98 SE has only
+as a DirectShow filter: a program that asks whether it is there before
+it plays a movie, as Age of Empires does, finds it. The registry lists
+those that 98 SE's lists (`MediaResources\icm`), for setups that look
+there. ICOpen opens them to decompress, and ICClose closes the handle; a
+mode that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
 before it starts, to see that it is there.
 
 ## Sound and input

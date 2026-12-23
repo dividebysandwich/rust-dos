@@ -31,12 +31,15 @@ const INDEO3_MAX: (u32, u32) = (640, 480);
 const CINEPAK_MAX: u32 = 4096;
 
 /// The decompressors installed: those of Windows 98 SE's SYSTEM.INI
-/// [drivers32] (`VIDC.<FourCC>=<driver>`, from its INFs, and IV41's and
-/// IV50's from the registration of IR41_32.AX and IR50_32.DLL) that this
-/// module decodes, with the FourCC in lower case as programs write it
-/// and the driver's file. Windows 98 SE also lists MRLE and IYUV, which
-/// no decoder here takes, so a program that finds a codec in this list
-/// can play it. `Codec::new` and `supported` take each of them.
+/// [drivers32] (`VIDC.<FourCC>=<driver>`) that this module decodes, with
+/// the FourCC in lower case as programs write it and the driver's file.
+/// Windows 98 SE also lists VDOM, MRLE, M261 and M263
+/// (fixtures/probe-media-resources), which no decoder here takes, so a
+/// program that finds a codec in this list can play it. IV41 isn't in
+/// Windows 98 SE's list, which has Indeo 4 only as a DirectShow filter,
+/// IR41_32.AX. It is here as if a game's setup had installed it: Age of
+/// Empires asks for it before it plays a movie. `Codec::new` and
+/// `supported` take each of them.
 pub const INSTALLED: &[(&[u8; 4], &str)] = &[
     (b"cvid", "iccvid.dll"),
     (b"iv31", "ir32_32.dll"),
