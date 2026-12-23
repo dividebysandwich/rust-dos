@@ -118,6 +118,24 @@ fn scale(v: i32, ppem: i32, upem: i32) -> i32 {
     (v * ppem + upem / 2).div_euclid(upem)
 }
 
+/// Where the table directory of the font `index` of the collection `data`
+/// starts. None if the file isn't a collection.
+pub fn collection_font(data: &[u8], index: u32) -> Option<usize> {
+    if !data.starts_with(b"ttcf") {
+        return None;
+    }
+    let at = 12 + 4 * index as usize;
+    let start = data.get(at..at + 4)?;
+    Some(u32::from_be_bytes(start.try_into().ok()?) as usize)
+}
+
+/// The bytes of the table `tag` of the font `index` in the file `data`.
+pub fn table(data: &[u8], index: u32, tag: [u8; 4]) -> Option<&[u8]> {
+    let font = FontRef::from_index(data, index).ok()?;
+    let table = font.table_data(Tag::new(&tag))?;
+    Some(table.as_bytes())
+}
+
 impl Ttf {
     /// The fonts of a TrueType file or collection: none if the bytes are
     /// neither.

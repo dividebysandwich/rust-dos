@@ -1,0 +1,1373 @@
+32-bit, GetVersion C0000A04, code page 932
+ANSI code page 932, system language 0411, user language 0411
+GetRasterizerCaps
+  size 0: 0 error 4242 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+  size 1: 1 error 4242 bytes 06 CC CC CC CC CC CC CC CC CC CC CC 
+  size 2: 1 error 4242 bytes 06 00 CC CC CC CC CC CC CC CC CC CC 
+  size 4: 1 error 4242 bytes 06 00 03 00 CC CC CC CC CC CC CC CC 
+  size 5: 1 error 4242 bytes 06 00 03 00 11 CC CC CC CC CC CC CC 
+  size 6: 1 error 4242 bytes 06 00 03 00 11 04 CC CC CC CC CC CC 
+  size 8: 1 error 4242 bytes 06 00 03 00 11 04 18 8C CC CC CC CC 
+  size 24: 1 error 4242 bytes 06 00 03 00 11 04 18 8C 28 00 9F 01 
+EnumFonts, no name
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 @System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 @FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 @Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 MS Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 12 
+    type 1 MS Sans Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Courier h 13 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Small Fonts h 3 w 1 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 0 Modern h 32 w 17 weight 400 italic.. 00 00 00 FF 03 02 01 32 
+    type 4 ‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 ‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 @‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 Marlett h 32 w 31 weight 500 italic.. 00 00 00 02 03 02 01 02 
+    type 4 ‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 ‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 @‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 @‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Wingdings h 36 w 28 weight 400 italic.. 00 00 00 02 03 02 01 02 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 00 03 02 01 42 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Webdings h 32 w 31 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+EnumFontFamilies, no name
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 @System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 @FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 @Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 MS Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 12 
+    type 1 MS Sans Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Courier h 13 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Small Fonts h 3 w 1 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 0 Modern h 32 w 17 weight 400 italic.. 00 00 00 FF 03 02 01 32 
+    type 4 ‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 ‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 @‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 Marlett h 32 w 31 weight 500 italic.. 00 00 00 02 03 02 01 02 
+    type 4 ‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 ‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 @‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 @‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Wingdings h 36 w 28 weight 400 italic.. 00 00 00 02 03 02 01 02 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 00 03 02 01 42 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Webdings h 32 w 31 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+EnumFonts Arial
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 00 03 02 01 22 
+  1
+EnumFontFamilies Arial
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+      full "Arial" style "Regular"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 14 max 86 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000040 em 2048 cell 2288 ave 904
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 00 03 02 01 22 
+      full "Arial Bold" style "Bold"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 15 max 85 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000020 em 2048 cell 2288 ave 980
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 00 03 02 01 22 
+      full "Arial Bold Italic" style "Bold Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 15 max 55 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000021 em 2048 cell 2288 ave 980
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 00 03 02 01 22 
+      full "Arial Italic" style "Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 14 max 51 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000001 em 2048 cell 2288 ave 904
+  1
+EnumFonts Times New Roman
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 14 weight 700 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 700 italic.. FF 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. FF 00 00 00 03 02 01 12 
+  1
+EnumFontFamilies Times New Roman
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+      full "Times New Roman" style "Regular"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 13 max 83 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000040 em 2048 cell 2268 ave 821
+    type 4 Times New Roman h 36 w 14 weight 700 italic.. 00 00 00 00 03 02 01 12 
+      full "Times New Roman Bold" style "Bold"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 14 max 83 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000020 em 2048 cell 2268 ave 874
+    type 4 Times New Roman h 36 w 13 weight 700 italic.. FF 00 00 00 03 02 01 12 
+      full "Times New Roman Bold Italic" style "Bold Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 13 max 56 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000021 em 2048 cell 2268 ave 844
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. FF 00 00 00 03 02 01 12 
+      full "Times New Roman Italic" style "Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 13 max 52 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000001 em 2048 cell 2268 ave 823
+  1
+EnumFonts Courier New
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 700 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 700 italic.. FF 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. FF 00 00 00 03 02 01 31 
+  1
+EnumFontFamilies Courier New
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+      full "Courier New" style "Regular"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 21 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000040 em 2048 cell 2320 ave 1229
+    type 4 Courier New h 37 w 19 weight 700 italic.. 00 00 00 00 03 02 01 31 
+      full "Courier New Bold" style "Bold"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 24 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000020 em 2048 cell 2320 ave 1229
+    type 4 Courier New h 37 w 19 weight 700 italic.. FF 00 00 00 03 02 01 31 
+      full "Courier New Bold Italic" style "Bold Italic"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 30 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000021 em 2048 cell 2320 ave 1229
+    type 4 Courier New h 37 w 19 weight 400 italic.. FF 00 00 00 03 02 01 31 
+      full "Courier New Italic" style "Italic"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 28 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000001 em 2048 cell 2320 ave 1229
+  1
+EnumFonts Symbol
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 16 w 6 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 19 w 8 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 21 w 9 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 27 w 12 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 35 w 15 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+EnumFontFamilies Symbol
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "" style "LÁûw"
+      tm h 13 asc 11 desc 2 int 2 ext 0 ave 5 max 12 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 16 w 6 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "" style "LÁûw"
+      tm h 16 asc 13 desc 3 int 3 ext 0 ave 6 max 15 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 19 w 8 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "" style "LÁûw"
+      tm h 19 asc 15 desc 4 int 3 ext 0 ave 8 max 17 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 21 w 9 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "" style "LÁûw"
+      tm h 21 asc 16 desc 5 int 3 ext 0 ave 9 max 19 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 27 w 12 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "" style "LÁûw"
+      tm h 27 asc 21 desc 6 int 3 ext 0 ave 12 max 25 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 35 w 15 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "" style "LÁûw"
+      tm h 35 asc 27 desc 8 int 3 ext 0 ave 15 max 33 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+      full "Symbol" style "Regular"
+      tm h 39 asc 32 desc 7 int 7 ext 0 ave 19 max 36 weight 400 over 0
+      aspect 96 96 chars 1F FF 20 21 family 17 charset 2 flags 00000040 em 2048 cell 2509 ave 1229
+  1
+EnumFonts System
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
+  1
+EnumFontFamilies System
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+      full "" style "LÁûw"
+      tm h 18 asc 16 desc 2 int 0 ext 2 ave 8 max 16 weight 400 over 0
+      aspect 96 96 chars 20 FF 80 20 family 01 charset 128 flags 00000000 em 0 cell 0 ave 0
+    type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
+      full "" style "LÁûw"
+      tm h 16 asc 13 desc 3 int 3 ext 0 ave 7 max 14 weight 700 over 0
+      aspect 96 96 chars 20 FF 80 20 family 21 charset 0 flags 00000000 em 0 cell 0 ave 0
+  1
+EnumFontFamiliesEx Arial charset 0
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 00 03 02 01 22 
+  1
+EnumFontFamiliesEx no name charset 0
+    type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
+    type 1 FixedSys h 15 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 MS Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 12 
+    type 1 MS Sans Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Courier h 13 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Small Fonts h 3 w 1 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 00 03 02 01 42 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 00 03 02 01 22 
+  1
+EnumFontFamiliesEx Arial charset 1
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 B1 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 B2 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 B1 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 B2 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 B1 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 A1 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 A2 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 BA 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 EE 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 CC 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 B1 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 A1 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 A2 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 BA 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 EE 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 CC 03 02 01 22 
+  1
+EnumFontFamiliesEx no name charset 1
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 @System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
+    type 1 FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 @FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 FixedSys h 15 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 @Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 Terminal h 12 w 8 weight 400 italic.. 00 00 00 FF 01 02 01 31 
+    type 1 MS Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 12 
+    type 1 MS Sans Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Courier h 13 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Small Fonts h 3 w 1 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Small Fonts h 3 w 2 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 @Small Fonts h 3 w 2 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 0 Modern h 32 w 17 weight 400 italic.. 00 00 00 FF 03 02 01 32 
+    type 4 ‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 ‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 @‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 Marlett h 32 w 31 weight 500 italic.. 00 00 00 02 03 02 01 02 
+    type 4 ‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 ‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 @‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 @‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 B1 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 B2 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 B1 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 B2 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 A1 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 A2 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 BA 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 EE 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 CC 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 A1 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 A2 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 EE 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 CC 03 02 01 31 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 B1 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 B2 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 DE 03 02 01 22 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 B1 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 B2 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 A1 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 A2 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 BA 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 EE 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 CC 03 02 01 12 
+    type 4 Wingdings h 36 w 28 weight 400 italic.. 00 00 00 02 03 02 01 02 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 00 03 02 01 42 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 A1 03 02 01 42 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 A2 03 02 01 42 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 BA 03 02 01 42 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 EE 03 02 01 42 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 CC 03 02 01 42 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 A1 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 A2 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 BA 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 EE 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 CC 03 02 01 22 
+    type 4 Webdings h 32 w 31 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+GetFontData
+  Arial charset 0 weight 400 italic 0: face Arial family 27 charset 0
+    whole file: 273020
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 17 01 00 
+    file offset 0 buffer size 0: 273020 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 273020 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 273020 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 273016 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 17 01 00 00 04 00 70 
+    file offset 273016 buffer size 4: 4 error 4242 bytes 04 69 00 00 CC CC CC CC 
+    file offset 273016 buffer size 8: 4 error 4242 bytes 04 69 00 00 CC CC CC CC 
+    file offset 273020 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 273020 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 273024 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 273024 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 11231 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 5472 error 4242 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 280 error 4242
+    all: 1 error 4242
+      000 18 01 00 00 1B 00 00 00 15 00 00 00 06 00 00 00 
+      010 03 00 00 00 01 00 00 00 0B 00 00 00 41 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 00 00 00 27 00 BF 10 0E 00 02 0B 06 
+      040 04 02 02 02 02 02 04 B6 40 00 00 00 00 00 00 00 
+      050 01 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 
+      060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
+      070 06 00 00 00 F0 FF FF FF 19 00 00 00 31 00 00 00 
+      080 F8 FF FF FF 16 00 00 00 FB FF FF FF 01 00 00 00 
+      090 09 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0A0 03 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0B0 0B 00 00 00 01 00 00 00 06 00 00 00 02 00 00 00 
+      0C0 FD FF FF FF D4 00 00 00 DA 00 00 00 E0 00 00 00 
+      0D0 E8 00 00 00 41 72 69 61 6C 00 41 72 69 61 6C 00 
+      0E0 52 65 67 75 6C 61 72 00 4D 6F 6E 6F 74 79 70 65 
+      0F0 3A 41 72 69 61 6C 20 52 65 67 75 6C 61 72 3A 56 
+      100 65 72 73 69 6F 6E 20 32 2E 37 36 20 28 4D 69 63 
+      110 72 6F 73 6F 66 74 29 00 00 00 FC B5 70 81 13 01 
+    a byte short: 1 error 4242 bytes 18 01 00 00 1B 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+  Arial charset 0 weight 700 italic 1: face Arial family 27 charset 0
+    whole file: 221756
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 14 01 00 
+    file offset 0 buffer size 0: 221756 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 221756 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 221756 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 221752 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 14 01 00 00 04 00 40 
+    file offset 221752 buffer size 4: 4 error 4242 bytes D4 04 41 00 CC CC CC CC 
+    file offset 221752 buffer size 8: 4 error 4242 bytes D4 04 41 00 CC CC CC CC 
+    file offset 221756 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 221756 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 221760 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 221760 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 00 00 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 13018 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 4938 error 4242 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 300 error 4242
+    all: 1 error 4242
+      000 2C 01 00 00 1C 00 00 00 16 00 00 00 06 00 00 00 
+      010 04 00 00 00 01 00 00 00 0B 00 00 00 29 00 00 00 
+      020 BC 02 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 FF 00 00 27 00 BF 10 0E 00 02 0B 07 
+      040 04 02 02 02 09 02 04 B6 21 00 00 00 00 00 00 00 
+      050 21 00 00 00 07 00 00 00 88 FF FF FF 00 08 00 00 
+      060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
+      070 06 00 00 00 F3 FF FF FF 19 00 00 00 1C 00 00 00 
+      080 F7 FF FF FF 16 00 00 00 FB FF FF FF 01 00 00 00 
+      090 09 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0A0 03 00 00 00 11 00 00 00 10 00 00 00 01 00 00 00 
+      0B0 0B 00 00 00 01 00 00 00 06 00 00 00 03 00 00 00 
+      0C0 FD FF FF FF D4 00 00 00 DA 00 00 00 EC 00 00 00 
+      0D0 F8 00 00 00 41 72 69 61 6C 00 41 72 69 61 6C 20 
+      0E0 42 6F 6C 64 20 49 74 61 6C 69 63 00 42 6F 6C 64 
+      0F0 20 49 74 61 6C 69 63 00 4D 6F 6E 6F 74 79 70 65 
+      100 3A 41 72 69 61 6C 20 42 6F 6C 64 20 49 74 61 6C 
+      110 69 63 3A 76 65 72 73 69 6F 6E 20 32 2E 37 36 20 
+      120 28 4D 69 63 72 6F 73 6F 66 74 29 00 00 00 70 56 
+    a byte short: 1 error 4242 bytes 2C 01 00 00 1C 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 04 00 00 00 CC CC 
+  Courier New charset 0 weight 400 italic 0: face Courier New family 36 charset 0
+    whole file: 297660
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 16 01 00 
+    file offset 0 buffer size 0: 297660 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 297660 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 297660 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 297656 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 16 01 00 00 04 00 60 
+    file offset 297656 buffer size 4: 4 error 4242 bytes 0D FA F4 00 CC CC CC CC 
+    file offset 297656 buffer size 8: 4 error 4242 bytes 0D FA F4 00 CC CC CC CC 
+    file offset 297660 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 297660 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 297664 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 297664 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 9301 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 290 error 4242
+    all: 1 error 4242
+      000 22 01 00 00 1B 00 00 00 14 00 00 00 07 00 00 00 
+      010 03 00 00 00 00 00 00 00 0E 00 00 00 10 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 00 00 00 36 00 BF 10 0E 00 02 07 03 
+      040 09 02 02 05 02 04 04 B6 40 00 00 00 01 00 00 00 
+      050 01 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 
+      060 0F 00 00 00 FB FF FF FF 00 00 00 00 0C 00 00 00 
+      070 06 00 00 00 FF FF FF FF 19 00 00 00 0F 00 00 00 
+      080 F0 FF FF FF 14 00 00 00 F9 FF FF FF 00 00 00 00 
+      090 09 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0A0 03 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0B0 0A 00 00 00 01 00 00 00 06 00 00 00 01 00 00 00 
+      0C0 FA FF FF FF D4 00 00 00 E0 00 00 00 EC 00 00 00 
+      0D0 F4 00 00 00 43 6F 75 72 69 65 72 20 4E 65 77 00 
+      0E0 43 6F 75 72 69 65 72 20 4E 65 77 00 52 65 67 75 
+      0F0 6C 61 72 00 4D 6F 6E 6F 74 79 70 65 3A 43 6F 75 
+      100 72 69 65 72 20 4E 65 77 3A 76 65 72 73 69 6F 6E 
+      110 20 32 2E 37 36 20 28 4D 69 63 72 6F 73 6F 66 74 
+      120 29 00 30 18 71 81 08 00 00 00 5E 02 00 00 70 56 
+    a byte short: 1 error 4242 bytes 22 01 00 00 1B 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+  Times New Roman charset 0 weight 400 italic 0: face Times New Roman family 17 charset 0
+    whole file: 322824
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 17 01 00 
+    file offset 0 buffer size 0: 322824 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 322824 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 322824 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 322820 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 17 01 00 00 04 00 70 
+    file offset 322820 buffer size 4: 4 error 4242 bytes 04 69 00 00 CC CC CC CC 
+    file offset 322820 buffer size 8: 4 error 4242 bytes 04 69 00 00 CC CC CC CC 
+    file offset 322824 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 322824 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 322828 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 322828 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 11995 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 5220 error 4242 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 310 error 4242
+    all: 1 error 4242
+      000 36 01 00 00 1B 00 00 00 15 00 00 00 06 00 00 00 
+      010 03 00 00 00 01 00 00 00 0A 00 00 00 3E 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 00 00 00 17 00 BF 10 0E 00 02 02 06 
+      040 03 05 04 05 02 03 04 B7 40 00 00 00 00 00 00 00 
+      050 01 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 
+      060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
+      070 06 00 00 00 F2 FF FF FF 18 00 00 00 31 00 00 00 
+      080 F9 FF FF FF 15 00 00 00 FB FF FF FF 01 00 00 00 
+      090 09 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0A0 03 00 00 00 11 00 00 00 10 00 00 00 00 00 00 00 
+      0B0 0B 00 00 00 01 00 00 00 06 00 00 00 01 00 00 00 
+      0C0 FD FF FF FF D4 00 00 00 E4 00 00 00 F4 00 00 00 
+      0D0 FC 00 00 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 
+      0E0 6D 61 6E 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 
+      0F0 6D 61 6E 00 52 65 67 75 6C 61 72 00 4D 6F 6E 6F 
+      100 74 79 70 65 3A 54 69 6D 65 73 20 4E 65 77 20 52 
+      110 6F 6D 61 6E 20 52 65 67 75 6C 61 72 3A 56 65 72 
+      120 73 69 6F 6E 20 32 2E 37 36 20 28 4D 69 63 72 6F 
+      130 73 6F 66 74 29 00 E3 F5 F7 BF 50 FD 77 00 11 04 
+    a byte short: 1 error 4242 bytes 36 01 00 00 1B 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+  Symbol charset 2 weight 400 italic 0: face Symbol family 11 charset 2
+    whole file: -1
+    file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 buffer size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 0 error 87
+    all: 0 error 87
+  MS Sans Serif charset 0 weight 400 italic 0: face MS Sans Serif family 21 charset 0
+    whole file: -1
+    file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 buffer size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 0 error 87
+    all: 0 error 87
+  System charset 0 weight 400 italic 0: face System family 21 charset 0
+    whole file: -1
+    file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 buffer size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 0 error 87
+    all: 0 error 87
+  MS Gothic charset 128 weight 400 italic 0: face ‚l‚r ‚oƒSƒVƒbƒN family 37 charset 128
+    whole file: 8272028
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 16 01 00 
+    file offset 0 buffer size 0: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 8272024 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 16 01 00 00 04 00 60 
+    file offset 8272024 buffer size 4: 4 error 4242 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272024 buffer size 8: 4 error 4242 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272028 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272028 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 00 03 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 1419 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: 12 error 4242 bytes 74 74 63 66 00 01 00 00 
+    outline metrics: null buffer 302 error 4242
+    all: 1 error 4242
+      000 2E 01 00 00 18 00 00 00 15 00 00 00 03 00 00 00 
+      010 00 00 00 00 00 00 00 00 0A 00 00 00 1B 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 00 00 00 37 80 BF 10 0E 00 02 0B 06 
+      040 00 07 02 05 08 02 04 07 40 00 00 00 00 00 00 00 
+      050 01 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 
+      060 15 00 00 00 FD FF FF FF 00 00 00 00 0C 00 00 00 
+      070 06 00 00 00 FD FF FF FF 15 00 00 00 18 00 00 00 
+      080 FD FF FF FF 15 00 00 00 FD FF FF FF 00 00 00 00 
+      090 19 00 00 00 0C 00 00 00 0C 00 00 00 00 00 00 00 
+      0A0 09 00 00 00 0C 00 00 00 0C 00 00 00 00 00 00 00 
+      0B0 15 00 00 00 01 00 00 00 06 00 00 00 02 00 00 00 
+      0C0 FE FF FF FF D4 00 00 00 E4 00 00 00 F4 00 00 00 
+      0D0 F9 00 00 00 82 6C 82 72 20 82 6F 83 53 83 56 83 
+      0E0 62 83 4E 00 82 6C 82 72 20 82 6F 83 53 83 56 83 
+      0F0 62 83 4E 00 95 57 8F 80 00 4D 69 63 72 6F 73 6F 
+      100 66 74 3A 82 6C 82 72 20 82 6F 83 53 83 56 83 62 
+      110 83 4E 3A 31 39 39 37 00 00 00 B4 1B 71 81 13 01 
+      120 00 40 B4 1B 71 81 08 00 00 00 A2 02 00 00 70 56 
+    a byte short: 1 error 4242 bytes 2E 01 00 00 18 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 00 00 00 00 CC CC 
+  MS UI Gothic charset 128 weight 400 italic 0: face MS UI Gothic family 37 charset 128
+    whole file: 8272028
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 16 01 00 
+    file offset 0 buffer size 0: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 8272024 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 16 01 00 00 04 00 60 
+    file offset 8272024 buffer size 4: 4 error 4242 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272024 buffer size 8: 4 error 4242 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272028 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272028 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 00 03 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 1480 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: 12 error 4242 bytes 74 74 63 66 00 01 00 00 
+    outline metrics: null buffer 326 error 4242
+    all: 1 error 4242
+      000 46 01 00 00 18 00 00 00 15 00 00 00 03 00 00 00 
+      010 00 00 00 00 00 00 00 00 0A 00 00 00 1B 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 00 00 00 37 80 BF 10 0E 00 02 0B 06 
+      040 00 07 02 05 08 02 04 07 40 00 00 00 00 00 00 00 
+      050 01 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 
+      060 15 00 00 00 FD FF FF FF 00 00 00 00 0C 00 00 00 
+      070 06 00 00 00 FD FF FF FF 15 00 00 00 18 00 00 00 
+      080 FD FF FF FF 15 00 00 00 FD FF FF FF 00 00 00 00 
+      090 19 00 00 00 0C 00 00 00 0C 00 00 00 00 00 00 00 
+      0A0 09 00 00 00 0C 00 00 00 0C 00 00 00 00 00 00 00 
+      0B0 15 00 00 00 01 00 00 00 06 00 00 00 02 00 00 00 
+      0C0 FE FF FF FF D4 00 00 00 E1 00 00 00 EE 00 00 00 
+      0D0 F3 00 00 00 4D 53 20 55 49 20 47 6F 74 68 69 63 
+      0E0 00 4D 53 20 55 49 20 47 6F 74 68 69 63 00 95 57 
+      0F0 8F 80 00 4D 69 63 72 6F 73 6F 66 74 3A 4D 53 20 
+      100 55 49 20 47 6F 74 68 69 63 3A 31 39 39 37 00 DB 
+      110 F7 BF D8 81 70 81 08 00 00 00 B4 1B 71 81 13 01 
+      120 00 40 B4 1B 71 81 08 00 00 00 E3 02 00 00 70 56 
+      130 4C C1 78 FB 77 00 E3 F5 F7 BF 50 FD 77 00 11 04 
+      140 00 00 11 04 00 00 43 3A 5C 50 52 42 5C 52 41 53 
+    a byte short: 1 error 4242 bytes 46 01 00 00 18 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 00 00 00 00 CC CC 
+  ‚l‚r ƒSƒVƒbƒN charset 128 weight 400 italic 0: face ‚l‚r ƒSƒVƒbƒN family 36 charset 128
+    whole file: 8272028
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 15 01 00 
+    file offset 0 buffer size 0: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 8272024 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 15 01 00 00 04 00 50 
+    file offset 8272024 buffer size 4: 4 error 4242 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272024 buffer size 8: 4 error 4242 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272028 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272028 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 00 03 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 1394 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: 8272028 error 4242 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: 12 error 4242 bytes 74 74 63 66 00 01 00 00 
+    outline metrics: null buffer 296 error 4242
+    all: 1 error 4242
+      000 28 01 00 00 18 00 00 00 15 00 00 00 03 00 00 00 
+      010 00 00 00 00 00 00 00 00 0C 00 00 00 18 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 00 00 00 36 80 BF 10 0E 00 02 0B 06 
+      040 09 07 02 05 08 02 04 07 40 00 00 00 00 00 00 00 
+      050 01 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 
+      060 15 00 00 00 FD FF FF FF 00 00 00 00 0C 00 00 00 
+      070 06 00 00 00 00 00 00 00 15 00 00 00 18 00 00 00 
+      080 FD FF FF FF 15 00 00 00 FD FF FF FF 00 00 00 00 
+      090 19 00 00 00 0C 00 00 00 0C 00 00 00 00 00 00 00 
+      0A0 09 00 00 00 0C 00 00 00 0C 00 00 00 00 00 00 00 
+      0B0 15 00 00 00 01 00 00 00 06 00 00 00 02 00 00 00 
+      0C0 FE FF FF FF D4 00 00 00 E2 00 00 00 F0 00 00 00 
+      0D0 F5 00 00 00 82 6C 82 72 20 83 53 83 56 83 62 83 
+      0E0 4E 00 82 6C 82 72 20 83 53 83 56 83 62 83 4E 00 
+      0F0 95 57 8F 80 00 4D 69 63 72 6F 73 6F 66 74 3A 82 
+      100 6C 82 72 20 83 53 83 56 83 62 83 4E 3A 31 39 39 
+      110 37 00 D8 81 70 81 08 00 00 00 B4 1B 71 81 13 01 
+      120 00 40 B4 1B 71 81 08 00 00 00 73 02 00 00 70 56 
+    a byte short: 1 error 4242 bytes 28 01 00 00 18 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 00 00 00 00 CC CC 
+    no DC offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    stock font offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+16-bit, GetVersion 070A5F03, code page 932
+GetRasterizerCaps
+  size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+  size 1: 1 error 0 bytes 06 CC CC CC CC CC CC CC CC CC CC CC 
+  size 2: 1 error 0 bytes 06 00 CC CC CC CC CC CC CC CC CC CC 
+  size 4: 1 error 0 bytes 06 00 03 00 CC CC CC CC CC CC CC CC 
+  size 5: 1 error 0 bytes 06 00 03 00 11 CC CC CC CC CC CC CC 
+  size 6: 1 error 0 bytes 06 00 03 00 11 04 CC CC CC CC CC CC 
+  size 8: 1 error 0 bytes 06 00 03 00 11 04 08 33 CC CC CC CC 
+  size 24: 1 error 0 bytes 06 00 03 00 11 04 08 33 FE 00 8F 2B 
+EnumFonts, no name
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 @System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 @FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 @Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 MS Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 12 
+    type 1 MS Sans Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Courier h 13 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Small Fonts h 3 w 1 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 0 Modern h 32 w 17 weight 400 italic.. 00 00 00 FF 03 02 01 32 
+    type 4 ‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 ‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 @‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 Marlett h 32 w 31 weight 500 italic.. 00 00 00 02 03 02 01 02 
+    type 4 ‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 ‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 @‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 @‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Wingdings h 36 w 28 weight 400 italic.. 00 00 00 02 03 02 01 02 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 00 03 02 01 42 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Webdings h 32 w 31 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+EnumFontFamilies, no name
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 @System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 @FixedSys h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 01 
+    type 1 Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 @Terminal h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 31 
+    type 1 MS Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 12 
+    type 1 MS Sans Serif h 13 w 5 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 1 Courier h 13 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Small Fonts h 3 w 1 weight 400 italic.. 00 00 00 00 01 02 01 22 
+    type 0 Modern h 32 w 17 weight 400 italic.. 00 00 00 FF 03 02 01 32 
+    type 4 ‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 ‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @‚l‚r ƒSƒVƒbƒN h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 31 
+    type 4 @‚l‚r ‚oƒSƒVƒbƒN h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 @MS UI Gothic h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 32 
+    type 4 Marlett h 32 w 31 weight 500 italic.. 00 00 00 02 03 02 01 02 
+    type 4 ‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 ‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 @‚l‚r –¾’© h 33 w 16 weight 400 italic.. 00 00 00 80 03 02 01 11 
+    type 4 @‚l‚r ‚o–¾’© h 33 w 13 weight 400 italic.. 00 00 00 80 03 02 01 12 
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Lucida Console h 32 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Tahoma h 39 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Wingdings h 36 w 28 weight 400 italic.. 00 00 00 02 03 02 01 02 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+    type 4 Arial Black h 45 w 18 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Comic Sans MS h 44 w 15 weight 400 italic.. 00 00 00 00 03 02 01 42 
+    type 4 Impact h 39 w 13 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Verdana h 39 w 16 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Webdings h 32 w 31 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+EnumFonts Arial
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 00 03 02 01 22 
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 00 03 02 01 22 
+  1
+EnumFontFamilies Arial
+    type 4 Arial h 36 w 14 weight 400 italic.. 00 00 00 00 03 02 01 22 
+      full "Arial" style "Regular"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 14 max 86 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000040 em 2048 cell 2288 ave 904
+    type 4 Arial h 36 w 15 weight 700 italic.. 00 00 00 00 03 02 01 22 
+      full "Arial Bold" style "Bold"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 15 max 85 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000020 em 2048 cell 2288 ave 980
+    type 4 Arial h 36 w 15 weight 700 italic.. FF 00 00 00 03 02 01 22 
+      full "Arial Bold Italic" style "Bold Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 15 max 55 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000021 em 2048 cell 2288 ave 980
+    type 4 Arial h 36 w 14 weight 400 italic.. FF 00 00 00 03 02 01 22 
+      full "Arial Italic" style "Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 14 max 51 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 27 charset 0 flags 00000001 em 2048 cell 2288 ave 904
+  1
+EnumFonts Times New Roman
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 14 weight 700 italic.. 00 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 700 italic.. FF 00 00 00 03 02 01 12 
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. FF 00 00 00 03 02 01 12 
+  1
+EnumFontFamilies Times New Roman
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. 00 00 00 00 03 02 01 12 
+      full "Times New Roman" style "Regular"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 13 max 83 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000040 em 2048 cell 2268 ave 821
+    type 4 Times New Roman h 36 w 14 weight 700 italic.. 00 00 00 00 03 02 01 12 
+      full "Times New Roman Bold" style "Bold"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 14 max 83 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000020 em 2048 cell 2268 ave 874
+    type 4 Times New Roman h 36 w 13 weight 700 italic.. FF 00 00 00 03 02 01 12 
+      full "Times New Roman Bold Italic" style "Bold Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 13 max 56 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000021 em 2048 cell 2268 ave 844
+    type 4 Times New Roman h 36 w 13 weight 400 italic.. FF 00 00 00 03 02 01 12 
+      full "Times New Roman Italic" style "Italic"
+      tm h 36 asc 29 desc 7 int 4 ext 1 ave 13 max 52 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 17 charset 0 flags 00000001 em 2048 cell 2268 ave 823
+  1
+EnumFonts Courier New
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 700 italic.. 00 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 700 italic.. FF 00 00 00 03 02 01 31 
+    type 4 Courier New h 37 w 19 weight 400 italic.. FF 00 00 00 03 02 01 31 
+  1
+EnumFontFamilies Courier New
+    type 4 Courier New h 37 w 19 weight 400 italic.. 00 00 00 00 03 02 01 31 
+      full "Courier New" style "Regular"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 21 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000040 em 2048 cell 2320 ave 1229
+    type 4 Courier New h 37 w 19 weight 700 italic.. 00 00 00 00 03 02 01 31 
+      full "Courier New Bold" style "Bold"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 24 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000020 em 2048 cell 2320 ave 1229
+    type 4 Courier New h 37 w 19 weight 700 italic.. FF 00 00 00 03 02 01 31 
+      full "Courier New Bold Italic" style "Bold Italic"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 30 weight 700 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000021 em 2048 cell 2320 ave 1229
+    type 4 Courier New h 37 w 19 weight 400 italic.. FF 00 00 00 03 02 01 31 
+      full "Courier New Italic" style "Italic"
+      tm h 37 asc 27 desc 10 int 5 ext 0 ave 19 max 28 weight 400 over 0
+      aspect 96 96 chars 1E FF 1F 20 family 36 charset 0 flags 00000001 em 2048 cell 2320 ave 1229
+  1
+EnumFonts Symbol
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 16 w 6 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 19 w 8 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 21 w 9 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 27 w 12 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 1 Symbol h 35 w 15 weight 400 italic.. 00 00 00 02 01 02 01 12 
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+  1
+EnumFontFamilies Symbol
+    type 1 Symbol h 13 w 5 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 13 asc 11 desc 2 int 2 ext 0 ave 5 max 12 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 16 w 6 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 16 asc 13 desc 3 int 3 ext 0 ave 6 max 15 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 19 w 8 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 19 asc 15 desc 4 int 3 ext 0 ave 8 max 17 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 21 w 9 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 21 asc 16 desc 5 int 3 ext 0 ave 9 max 19 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 27 w 12 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 27 asc 21 desc 6 int 3 ext 0 ave 12 max 25 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 1 Symbol h 35 w 15 weight 400 italic.. 00 00 00 02 01 02 01 12 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 35 asc 27 desc 8 int 3 ext 0 ave 15 max 33 weight 400 over 0
+      aspect 96 96 chars 20 FE 80 20 family 11 charset 2 flags 00000000 em 0 cell 0 ave 0
+    type 4 Symbol h 39 w 19 weight 400 italic.. 00 00 00 02 03 02 01 12 
+      full "Symbol" style "Regular"
+      tm h 39 asc 32 desc 7 int 7 ext 0 ave 19 max 36 weight 400 over 0
+      aspect 96 96 chars 1F FF 20 21 family 17 charset 2 flags 00000040 em 2048 cell 2509 ave 1229
+  1
+EnumFonts System
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+    type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
+  1
+EnumFontFamilies System
+    type 1 System h 18 w 8 weight 400 italic.. 00 00 00 80 01 02 01 02 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 18 asc 16 desc 2 int 0 ext 2 ave 8 max 16 weight 400 over 0
+      aspect 96 96 chars 20 FF 80 20 family 01 charset 128 flags 00000000 em 0 cell 0 ave 0
+    type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
+      full "‡+”‰Gß2ß2" style ""
+      tm h 16 asc 13 desc 3 int 3 ext 0 ave 7 max 14 weight 700 over 0
+      aspect 96 96 chars 20 FF 80 20 family 21 charset 0 flags 00000000 em 0 cell 0 ave 0
+  1
+GetFontData
+  Arial charset 0 weight 400 italic 0: face Arial family 27 charset 0
+    whole file: 273020
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 17 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 273020 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 273020 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 273016 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 17 01 00 00 04 00 70 
+    file offset 273016 buffer size 4: 4 error 0 bytes 04 69 00 00 CC CC CC CC 
+    file offset 273016 buffer size 8: 4 error 0 bytes 04 69 00 00 CC CC CC CC 
+    file offset 273020 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 273020 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 273024 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 273024 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 11231 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 5472 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 182 error 0
+    all: 1 error 0
+      000 B6 00 1B 00 15 00 06 00 03 00 01 00 0B 00 41 00 
+      010 90 01 00 00 00 1F FF 1F 20 27 00 00 00 60 00 60 
+      020 00 FF 02 0B 06 04 02 02 02 02 02 04 40 00 00 00 
+      030 01 00 00 00 00 00 00 08 11 00 FB FF 04 00 0C 00 
+      040 06 00 F0 FF 19 00 31 00 F8 FF 16 00 FB FF 01 00 
+      050 09 00 11 00 10 00 00 00 03 00 11 00 10 00 00 00 
+      060 0B 00 01 00 06 00 FD FF 02 00 72 00 78 00 7E 00 
+      070 86 00 41 72 69 61 6C 00 41 72 69 61 6C 00 52 65 
+      080 67 75 6C 61 72 00 4D 6F 6E 6F 74 79 70 65 3A 41 
+      090 72 69 61 6C 20 52 65 67 75 6C 61 72 3A 56 65 72 
+      0A0 73 69 6F 6E 20 32 2E 37 36 20 28 4D 69 63 72 6F 
+      0B0 73 6F 66 74 29 00 CC CC CC CC CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes B6 00 1B 00 15 00 06 00 
+    20 bytes: 1 error 0 bytes from 14 41 00 90 01 00 00 CC CC 
+  Arial charset 0 weight 700 italic 1: face Arial family 27 charset 0
+    whole file: 221756
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 14 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 221756 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 221756 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 221752 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 14 01 00 00 04 00 40 
+    file offset 221752 buffer size 4: 4 error 0 bytes D4 04 41 00 CC CC CC CC 
+    file offset 221752 buffer size 8: 4 error 0 bytes D4 04 41 00 CC CC CC CC 
+    file offset 221756 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 221756 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 221760 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 221760 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 00 00 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 13018 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 4938 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 202 error 0
+    all: 1 error 0
+      000 CA 00 1C 00 16 00 06 00 04 00 01 00 0B 00 29 00 
+      010 BC 02 FF 00 00 1F FF 1F 20 27 00 00 00 60 00 60 
+      020 00 FF 02 0B 07 04 02 02 02 09 02 04 21 00 00 00 
+      030 21 00 07 00 88 FF 00 08 11 00 FB FF 04 00 0C 00 
+      040 06 00 F3 FF 19 00 1C 00 F7 FF 16 00 FB FF 01 00 
+      050 09 00 11 00 10 00 00 00 03 00 11 00 10 00 01 00 
+      060 0B 00 01 00 06 00 FD FF 03 00 72 00 78 00 8A 00 
+      070 96 00 41 72 69 61 6C 00 41 72 69 61 6C 20 42 6F 
+      080 6C 64 20 49 74 61 6C 69 63 00 42 6F 6C 64 20 49 
+      090 74 61 6C 69 63 00 4D 6F 6E 6F 74 79 70 65 3A 41 
+      0A0 72 69 61 6C 20 42 6F 6C 64 20 49 74 61 6C 69 63 
+      0B0 3A 76 65 72 73 69 6F 6E 20 32 2E 37 36 20 28 4D 
+      0C0 69 63 72 6F 73 6F 66 74 29 00 CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes CA 00 1C 00 16 00 06 00 
+    20 bytes: 1 error 0 bytes from 14 29 00 BC 02 FF 00 CC CC 
+  Courier New charset 0 weight 400 italic 0: face Courier New family 36 charset 0
+    whole file: 297660
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 16 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 297660 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 297660 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 297656 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 16 01 00 00 04 00 60 
+    file offset 297656 buffer size 4: 4 error 0 bytes 0D FA F4 00 CC CC CC CC 
+    file offset 297656 buffer size 8: 4 error 0 bytes 0D FA F4 00 CC CC CC CC 
+    file offset 297660 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 297660 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 297664 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 297664 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 9301 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 192 error 0
+    all: 1 error 0
+      000 C0 00 1B 00 14 00 07 00 03 00 00 00 0E 00 10 00 
+      010 90 01 00 00 00 1F FF 1F 20 36 00 00 00 60 00 60 
+      020 00 FF 02 07 03 09 02 02 05 02 04 04 40 00 01 00 
+      030 01 00 00 00 00 00 00 08 0F 00 FB FF 00 00 0C 00 
+      040 06 00 FF FF 19 00 0F 00 F0 FF 14 00 F9 FF 00 00 
+      050 09 00 11 00 10 00 00 00 03 00 11 00 10 00 00 00 
+      060 0A 00 01 00 06 00 FA FF 01 00 72 00 7E 00 8A 00 
+      070 92 00 43 6F 75 72 69 65 72 20 4E 65 77 00 43 6F 
+      080 75 72 69 65 72 20 4E 65 77 00 52 65 67 75 6C 61 
+      090 72 00 4D 6F 6E 6F 74 79 70 65 3A 43 6F 75 72 69 
+      0A0 65 72 20 4E 65 77 3A 76 65 72 73 69 6F 6E 20 32 
+      0B0 2E 37 36 20 28 4D 69 63 72 6F 73 6F 66 74 29 00 
+    a byte short: 1 error 0 bytes C0 00 1B 00 14 00 07 00 
+    20 bytes: 1 error 0 bytes from 14 10 00 90 01 00 00 CC CC 
+  Times New Roman charset 0 weight 400 italic 0: face Times New Roman family 17 charset 0
+    whole file: 322824
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 17 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 322824 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 322824 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 322820 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 17 01 00 00 04 00 70 
+    file offset 322820 buffer size 4: 4 error 0 bytes 04 69 00 00 CC CC CC CC 
+    file offset 322820 buffer size 8: 4 error 0 bytes 04 69 00 00 CC CC CC CC 
+    file offset 322824 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 322824 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 322828 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 322828 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 11995 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 5220 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 212 error 0
+    all: 1 error 0
+      000 D4 00 1B 00 15 00 06 00 03 00 01 00 0A 00 3E 00 
+      010 90 01 00 00 00 1F FF 1F 20 17 00 00 00 60 00 60 
+      020 00 FF 02 02 06 03 05 04 05 02 03 04 40 00 00 00 
+      030 01 00 00 00 00 00 00 08 11 00 FB FF 04 00 0C 00 
+      040 06 00 F2 FF 18 00 31 00 F9 FF 15 00 FB FF 01 00 
+      050 09 00 11 00 10 00 00 00 03 00 11 00 10 00 00 00 
+      060 0B 00 01 00 06 00 FD FF 01 00 72 00 82 00 92 00 
+      070 9A 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 6D 61 
+      080 6E 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 6D 61 
+      090 6E 00 52 65 67 75 6C 61 72 00 4D 6F 6E 6F 74 79 
+      0A0 70 65 3A 54 69 6D 65 73 20 4E 65 77 20 52 6F 6D 
+      0B0 61 6E 20 52 65 67 75 6C 61 72 3A 56 65 72 73 69 
+      0C0 6F 6E 20 32 2E 37 36 20 28 4D 69 63 72 6F 73 6F 
+      0D0 66 74 29 00 CC CC CC CC CC CC CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes D4 00 1B 00 15 00 06 00 
+    20 bytes: 1 error 0 bytes from 14 3E 00 90 01 00 00 CC CC 
+  Symbol charset 2 weight 400 italic 0: face Symbol family 11 charset 2
+    whole file: -1
+    file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 buffer size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 0 error 0
+    all: 0 error 0
+  MS Sans Serif charset 0 weight 400 italic 0: face MS Sans Serif family 21 charset 0
+    whole file: -1
+    file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 buffer size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 0 error 0
+    all: 0 error 0
+  System charset 0 weight 400 italic 0: face System family 21 charset 0
+    whole file: -1
+    file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 buffer size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 12 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 0 error 0
+    all: 0 error 0
+  MS Gothic charset 128 weight 400 italic 0: face ‚l‚r ‚oƒSƒVƒbƒN family 37 charset 128
+    whole file: 8272028
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 16 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 8272024 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 16 01 00 00 04 00 60 
+    file offset 8272024 buffer size 4: 4 error 0 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272024 buffer size 8: 4 error 0 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272028 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272028 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 00 03 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 1419 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: 12 error 0 bytes 74 74 63 66 00 01 00 00 
+    outline metrics: null buffer 204 error 0
+    all: 1 error 0
+      000 CC 00 18 00 15 00 03 00 00 00 00 00 0A 00 1B 00 
+      010 90 01 00 00 00 1F FF 1F 20 37 80 00 00 60 00 60 
+      020 00 00 02 0B 06 00 07 02 05 08 02 04 40 00 00 00 
+      030 01 00 00 00 00 00 00 01 15 00 FD FF 00 00 0C 00 
+      040 06 00 FD FF 15 00 18 00 FD FF 15 00 FD FF 00 00 
+      050 19 00 0C 00 0C 00 00 00 09 00 0C 00 0C 00 00 00 
+      060 15 00 01 00 06 00 FE FF 02 00 72 00 82 00 92 00 
+      070 97 00 82 6C 82 72 20 82 6F 83 53 83 56 83 62 83 
+      080 4E 00 82 6C 82 72 20 82 6F 83 53 83 56 83 62 83 
+      090 4E 00 95 57 8F 80 00 4D 69 63 72 6F 73 6F 66 74 
+      0A0 3A 82 6C 82 72 20 82 6F 83 53 83 56 83 62 83 4E 
+      0B0 3A 31 39 39 37 00 CC CC CC CC CC CC CC CC CC CC 
+      0C0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes CC 00 18 00 15 00 03 00 
+    20 bytes: 1 error 0 bytes from 14 1B 00 90 01 00 00 CC CC 
+  MS UI Gothic charset 128 weight 400 italic 0: face MS UI Gothic family 37 charset 128
+    whole file: 8272028
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 16 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 8272024 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 16 01 00 00 04 00 60 
+    file offset 8272024 buffer size 4: 4 error 0 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272024 buffer size 8: 4 error 0 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272028 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272028 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 00 03 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 1480 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: 12 error 0 bytes 74 74 63 66 00 01 00 00 
+    outline metrics: null buffer 228 error 0
+    all: 1 error 0
+      000 E4 00 18 00 15 00 03 00 00 00 00 00 0A 00 1B 00 
+      010 90 01 00 00 00 1F FF 1F 20 37 80 00 00 60 00 60 
+      020 00 00 02 0B 06 00 07 02 05 08 02 04 40 00 00 00 
+      030 01 00 00 00 00 00 00 01 15 00 FD FF 00 00 0C 00 
+      040 06 00 FD FF 15 00 18 00 FD FF 15 00 FD FF 00 00 
+      050 19 00 0C 00 0C 00 00 00 09 00 0C 00 0C 00 00 00 
+      060 15 00 01 00 06 00 FE FF 02 00 72 00 7F 00 8C 00 
+      070 91 00 4D 53 20 55 49 20 47 6F 74 68 69 63 00 4D 
+      080 53 20 55 49 20 47 6F 74 68 69 63 00 95 57 8F 80 
+      090 00 4D 69 63 72 6F 73 6F 66 74 3A 4D 53 20 55 49 
+      0A0 20 47 6F 74 68 69 63 3A 31 39 39 37 00 CC CC CC 
+      0B0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+      0C0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+      0D0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+      0E0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes E4 00 18 00 15 00 03 00 
+    20 bytes: 1 error 0 bytes from 14 1B 00 90 01 00 00 CC CC 
+  ‚l‚r ƒSƒVƒbƒN charset 128 weight 400 italic 0: face ‚l‚r ƒSƒVƒbƒN family 36 charset 128
+    whole file: 8272028
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 15 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 8272024 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 15 01 00 00 04 00 50 
+    file offset 8272024 buffer size 4: 4 error 0 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272024 buffer size 8: 4 error 0 bytes 00 00 00 00 CC CC CC CC 
+    file offset 8272028 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272028 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 8272032 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 00 03 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 1394 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: 8272028 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: 12 error 0 bytes 74 74 63 66 00 01 00 00 
+    outline metrics: null buffer 198 error 0
+    all: 1 error 0
+      000 C6 00 18 00 15 00 03 00 00 00 00 00 0C 00 18 00 
+      010 90 01 00 00 00 1F FF 1F 20 36 80 00 00 60 00 60 
+      020 00 00 02 0B 06 09 07 02 05 08 02 04 40 00 00 00 
+      030 01 00 00 00 00 00 00 01 15 00 FD FF 00 00 0C 00 
+      040 06 00 00 00 15 00 18 00 FD FF 15 00 FD FF 00 00 
+      050 19 00 0C 00 0C 00 00 00 09 00 0C 00 0C 00 00 00 
+      060 15 00 01 00 06 00 FE FF 02 00 72 00 80 00 8E 00 
+      070 93 00 82 6C 82 72 20 83 53 83 56 83 62 83 4E 00 
+      080 82 6C 82 72 20 83 53 83 56 83 62 83 4E 00 95 57 
+      090 8F 80 00 4D 69 63 72 6F 73 6F 66 74 3A 82 6C 82 
+      0A0 72 20 83 53 83 56 83 62 83 4E 3A 31 39 39 37 00 
+      0B0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+      0C0 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes C6 00 18 00 15 00 03 00 
+    20 bytes: 1 error 0 bytes from 14 18 00 90 01 00 00 CC CC 
+done

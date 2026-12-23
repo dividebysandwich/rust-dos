@@ -268,6 +268,13 @@ pub fn size(style: usize, device_height: i32, device_width: i32) -> Size {
     }
 }
 
+/// The font `style`'s em, cell height and average width in its design
+/// units, as an enumeration's NEWTEXTMETRIC has them.
+pub fn design_sizes(style: usize) -> (i32, i32, i32) {
+    let f = &data().fonts[style];
+    (f.units_per_em, f.win_ascent + f.win_descent, f.average)
+}
+
 /// The font `style` at `ppem` pixels to the em upward and `x_ppem`
 /// across, as far as drawing it and `advance` need: its height and
 /// ascent as `size` gives them.

@@ -124,6 +124,10 @@ const TRUETYPE_FONTTYPE: u32 = 4;
 const TMPF_VECTOR: u8 = 0x02;
 const TMPF_TRUETYPE: u8 = 0x04;
 
+/// GetRasterizerCaps' wFlags.
+const TT_AVAILABLE: u8 = 1;
+const TT_ENABLED: u8 = 2;
+
 /// The character sets a face has.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sets {
@@ -1793,12 +1797,10 @@ pub struct Realized {
     /// The glyphs are leaned right as they are drawn: an italic font made
     /// from an upright one.
     lean: bool,
-    /// Drawn from a TrueType file's outlines: TEXTMETRIC's
-    /// tmPitchAndFamily has TMPF_VECTOR and TMPF_TRUETYPE.
-    truetype: bool,
-    /// A TrueType font on Windows 98, which GetCharABCWidthsA gives the
-    /// spacing of: an added file's, or Arial, Times New Roman or Courier
-    /// New, whose TEXTMETRIC doesn't say TrueType (`truetype`) here.
+    /// A TrueType font on Windows 98: an added file's, or Arial, Times
+    /// New Roman or Courier New. TEXTMETRIC's tmPitchAndFamily has
+    /// TMPF_VECTOR and TMPF_TRUETYPE, and GetCharABCWidthsA gives its
+    /// spacing.
     truetype_face: bool,
     /// The em of a TrueType face's font in its design units, 0 for a
     /// raster font: OUTLINETEXTMETRIC's otmEMSquare.
@@ -1817,12 +1819,13 @@ pub struct Realized {
     /// TEXTMETRIC's first, last, default and break characters.
     chars: [u8; 4],
     glyphs: Rc<Glyphs>,
-    /// The TrueType file whose `kern` table GetKerningPairsA reads, and
-    /// the size across it is scaled to; None for a raster font.
+    /// The TrueType file that GetFontData gives and whose `kern` table
+    /// GetKerningPairsA reads, and the size across its pairs are scaled
+    /// to; None for a raster font.
     kern: Option<(KernFont, i32)>,
 }
 
-/// The file a TrueType font's kerning pairs come from: the outlines of
+/// The file of a TrueType font: the outlines of
 /// Arial, Times New Roman or Courier New (`outlines::of`), or a file a
 /// program added.
 #[derive(Clone)]
@@ -1836,6 +1839,31 @@ impl KernFont {
         match self {
             KernFont::Outline(o) => &o.ttf,
             KernFont::File(t) => t,
+        }
+    }
+
+    /// The table with the tag `tag` (GetFontData's) of the font's file,
+    /// or the whole file for 0. None if it has no such table.
+    ///
+    /// Of a collection, 0 gives what the file has from the font's table
+    /// directory on, as long as the whole file and with zeros past its
+    /// end, and `ttcf` the file from its start (MSGOTHIC.TTC on the
+    /// Japanese Windows 98 SE, fixtures/probe-rasterizer-caps).
+    fn table(&self, tag: u32) -> Option<Cow<'_, [u8]>> {
+        let (data, index): (&[u8], u32) = match self {
+            KernFont::Outline(o) => (outlines::file(o), o.ttf.index),
+            KernFont::File(t) => (&t.data, t.index),
+        };
+        let start = ttf::collection_font(data, index);
+        match (tag.to_le_bytes(), start) {
+            ([0, 0, 0, 0], None) => Some(Cow::Borrowed(data)),
+            ([0, 0, 0, 0], Some(start)) => {
+                let mut b = data.get(start..)?.to_vec();
+                b.resize(data.len(), 0);
+                Some(Cow::Owned(b))
+            }
+            ([b't', b't', b'c', b'f'], Some(_)) => Some(Cow::Borrowed(data)),
+            (tag, _) => ttf::table(data, index, tag).map(Cow::Borrowed),
         }
     }
 }
@@ -1994,7 +2022,6 @@ fn realize_with(
         weight,
         italic: log.italic,
         lean: log.italic,
-        truetype: false,
         truetype_face: false,
         em: 0,
         underline: log.underline,
@@ -2088,7 +2115,6 @@ fn realize_truetype(
         italic: log.italic,
         // The italic fonts' outlines lean already; the ROM glyphs don't.
         lean: log.italic && !glyphs.outlined,
-        truetype: false,
         truetype_face: true,
         em: truetype::units_per_em(size.style),
         underline: log.underline,
@@ -2189,7 +2215,6 @@ fn realize_file(
         weight: if made_bold { 700 } else { f.weight },
         italic: log.italic,
         lean: log.italic,
-        truetype: false,
         truetype_face: false,
         em: 0,
         underline: log.underline || f.underline,
@@ -2345,7 +2370,6 @@ fn realize_added_truetype(
         weight: if made_bold { 700 } else { t.weight },
         italic: log.italic || t.italic,
         lean: log.italic && !t.italic,
-        truetype: true,
         truetype_face: true,
         em: t.units_per_em(),
         underline: log.underline,
@@ -2779,7 +2803,7 @@ fn text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     }
     // TMPF_FIXED_PITCH says the pitch is variable.
     let mut pitch = (f.pitch_family & FF_FAMILY) | (f.pitch_family & 3 == VARIABLE_PITCH) as u8;
-    if f.truetype {
+    if f.truetype_face {
         pitch |= TMPF_VECTOR | TMPF_TRUETYPE;
     }
     let [first, last, default, break_char] = f.chars;
@@ -3654,13 +3678,40 @@ fn glyph_bitmap(f: &Realized, b: u8) -> GlyphBitmap {
     }
 }
 
-/// GetFontData: the font file's tables. It fails for every font. An
-/// added TrueType file's font and Arial, Times New Roman and Courier New
-/// drawn from outlines keep their file's bytes (`Ttf::data`), but a
-/// realized font (`Realized`) doesn't point to them, and the ROM glyphs
-/// they fall back to have no file.
-pub fn get_font_data(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
-    Some(GDI_ERROR)
+/// GetFontData(hdc, table, offset, buffer, size), for 16-bit programs
+/// too: the bytes from `offset` on of the font file's table `table` (its
+/// tag, the first letter in the low byte), or of the whole file for 0.
+/// It returns how many it copied, at most what the table has left, and
+/// without a buffer or with a `size` of 0 how many there are. As on
+/// Windows 98 SE, GDI_ERROR and ERROR_INVALID_PARAMETER answer for a
+/// raster font, a table the font lacks and an offset at or past the end
+/// (fixtures/probe-rasterizer-caps).
+///
+/// Arial, Times New Roman and Courier New drawn from Liberation have the
+/// file that C:\WINDOWS\FONTS shows, without hinting (`unhinted`).
+pub fn get_font_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, table, offset, buffer, size] = args else {
+        unreachable!()
+    };
+    let font = font_of(cpu, hdc).and_then(|(_, f)| f.kern.map(|(k, _)| k));
+    let data = font
+        .as_ref()
+        .and_then(|k| k.table(table))
+        .unwrap_or_default();
+    let data = data.get(offset as usize..).unwrap_or_default();
+    if data.is_empty() {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(GDI_ERROR);
+    }
+    if buffer == 0 || size == 0 {
+        return Some(data.len() as u32);
+    }
+    let data = &data[..data.len().min(size as usize)];
+    if !cpu.bus.guest_probe(buffer, data.len(), true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(buffer, data);
+    Some(data.len() as u32)
 }
 
 /// GetGlyphOutlineA's formats: the black box and the cell's advance, the
@@ -3788,10 +3839,11 @@ const OUTLINETEXTMETRICA_SIZE: usize = 212;
 /// file's, or Arial, Times New Roman or Courier New) the
 /// OUTLINETEXTMETRICA and its four names after it (`outline_text_metric`).
 /// Without a buffer it returns the size they take. With one it copies as
-/// much as `size` holds and returns how much that was, as Wine does: a
-/// program that asks for the structure alone (Outpost 2) gets it with
-/// the names' offsets past its end. A raster font has none, and the
-/// call returns 0, as on Windows 98.
+/// much as `size` holds and returns TRUE: a program that asks for the
+/// structure alone (Outpost 2) gets it with the names' offsets past its
+/// end. A raster font has none, and the call returns 0 with
+/// ERROR_INVALID_PARAMETER. All as on Windows 98 SE
+/// (fixtures/probe-rasterizer-caps).
 pub fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, size, at] = args else {
         unreachable!()
@@ -3800,6 +3852,7 @@ pub fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     if !f.truetype_face {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let otm = outline_text_metric(&dc, &f);
@@ -3811,25 +3864,39 @@ pub fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     cpu.bus.guest_write_bytes(at, &otm[..n]);
-    Some(n as u32)
+    Some(TRUE)
 }
 
 /// The OUTLINETEXTMETRICA of the TrueType font `f` in the DC `dc`,
 /// followed by the family's, the face's, the style's and the full name.
-/// Its TEXTMETRIC is GetTextMetricsA's and the em the font's own. The
-/// cap and x heights and the font box are measured from the glyphs as
-/// they are drawn ('H', 'x' and all of them), and the ascent, descent
-/// and line gap come from the TEXTMETRIC. Windows takes the rest from
-/// the font file's OS/2 and post tables, which a realized font doesn't
-/// reach (`get_font_data`): they get the proportions of Arial's
-/// (subscripts and superscripts at 70 %, the strikeout 26 % and the
-/// underscore 10 % of the em, both 5 % thick), and its PANOSE is that of
-/// Arial, Times New Roman or Courier New by the face's family.
+/// Its TEXTMETRIC is GetTextMetricsA's. The rest comes from the font
+/// file's OS/2, hhea, head and post tables, scaled to the font's size,
+/// 0 where the file lacks the table. The cap and x heights are the half
+/// and the quarter of the em, as Windows 98 SE gives them for every font
+/// probed (fixtures/probe-rasterizer-caps).
 fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     let lw = |w: i32| w.signum() * to_logical_width(dc, w.abs());
     let lh = |h: i32| h.signum() * to_logical_height(dc, h.abs());
     let ppem = f.height - f.internal_leading;
-    let of_em = |percent: i32| (ppem * percent + 50) / 100;
+    let table = |tag: &[u8; 4]| {
+        let font = f.kern.as_ref().map(|(k, _)| k);
+        font.and_then(|k| k.table(u32::from_le_bytes(*tag)))
+            .unwrap_or_default()
+    };
+    let [os2, hhea, head, post] = [b"OS/2", b"hhea", b"head", b"post"].map(table);
+    let int = |t: &[u8], at: usize| {
+        t.get(at..at + 2)
+            .map_or(0, |b| i16::from_be_bytes([b[0], b[1]]) as i32)
+    };
+    // Design units in pixels, rounded, a half away from zero.
+    let scaled = |v: i32, ppem: i32| {
+        let em = f.em.max(1) as i64;
+        let twice = 2 * v as i64 * ppem as i64;
+        ((twice + v.signum() as i64 * em) / (2 * em)) as i32
+    };
+    let x_ppem = f.kern.as_ref().map_or(ppem, |&(_, x)| x);
+    let across = |t: &[u8], at| lw(scaled(int(t, at), x_ppem));
+    let up = |t: &[u8], at| lh(scaled(int(t, at), ppem));
     let bold = f.weight >= 600;
     let style = match (bold, f.italic) {
         (false, false) => "Regular",
@@ -3842,72 +3909,53 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     } else {
         format!("{} {}", f.face, style)
     };
-    // The glyphs' extent: the top of 'H' and 'x', and the box around all.
-    let top = |b: u8| {
-        let g = glyph_bitmap(f, b);
-        if g.width == 0 { 0 } else { g.origin.1 }
-    };
-    let (mut left, mut right, mut up, mut down) = (0, 0, 0, 0);
-    for b in 0x20..=0xFFu8 {
-        let g = glyph_bitmap(f, b);
-        if g.width != 0 {
-            left = left.min(g.origin.0);
-            right = right.max(g.origin.0 + g.width as i32);
-            up = up.max(g.origin.1);
-            down = down.min(g.origin.1 - g.height as i32);
-        }
-    }
     let mut b = Vec::with_capacity(OUTLINETEXTMETRICA_SIZE + 64);
     b.extend_from_slice(&[0; 4]);
     b.extend(text_metric(dc, f));
     b.resize(4 + TEXTMETRICA_SIZE, 0);
     // otmFiller, then the PANOSE.
-    let panose: [u8; 10] = match f.pitch_family & FF_FAMILY {
-        FF_ROMAN => [2, 2, 6, 3, 5, 4, 5, 2, 3, 4],
-        FF_MODERN => [2, 7, 3, 9, 2, 2, 5, 2, 4, 4],
-        _ => [2, 11, 6, 4, 2, 2, 2, 2, 2, 4],
-    };
     b.push(0);
-    b.extend_from_slice(&panose);
+    b.extend_from_slice(os2.get(32..42).unwrap_or(&[0; 10]));
     b.resize(72, 0);
     let selection = f.italic as u32
         | (f.underline as u32) << 1
         | (f.strike as u32) << 4
         | (bold as u32) << 5
         | ((!bold && !f.italic) as u32) << 6;
-    let (rise, run, angle) = if f.italic { (100, 21, -120) } else { (1, 0, 0) };
     let words: [i32; 35] = [
         selection as i32,
-        0, // otmfsType
-        rise,
-        run,
-        angle,
+        int(os2, 8), // otmfsType
+        int(hhea, 18),
+        int(hhea, 20),
+        // Tenths of a degree, of post's 16.16 degrees.
+        int(post, 4) * 10,
         f.em,
-        lh(ppem - f.descent),
-        -lh(f.descent),
-        lh(f.external_leading),
-        lh(top(b'H')),
-        lh(top(b'x')),
-        lw(left),
-        lh(up),
-        lw(right),
-        lh(down),
-        lh(f.ascent),
-        -lh(f.descent),
-        lh(f.external_leading),
-        9, // otmusMinimumPPEM
-        lw(of_em(70)),
-        lh(of_em(70)),
-        0,
-        lh(of_em(14)),
-        lw(of_em(70)),
-        lh(of_em(70)),
-        0,
-        lh(of_em(48)),
-        lh(of_em(5).max(1)),
-        lh(of_em(26)),
-        lh(of_em(5).max(1)),
-        -lh(of_em(10)),
+        up(os2, 68),
+        up(os2, 70),
+        up(os2, 72),
+        lh(ppem / 2),
+        lh(ppem / 4),
+        // otmrcFontBox: left, top, right, bottom.
+        across(head, 36),
+        up(head, 42),
+        across(head, 40),
+        up(head, 38),
+        up(hhea, 4),
+        up(hhea, 6),
+        up(hhea, 8),
+        int(head, 46), // otmusMinimumPPEM
+        across(os2, 10),
+        up(os2, 12),
+        across(os2, 14),
+        up(os2, 16),
+        across(os2, 18),
+        up(os2, 20),
+        across(os2, 22),
+        up(os2, 24),
+        up(os2, 26),
+        up(os2, 28),
+        up(post, 10),
+        up(post, 8),
         0,
         0,
         0,
@@ -3933,11 +3981,71 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     b
 }
 
-/// GetRasterizerCaps(status, size): no TrueType.
-pub fn get_rasterizer_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if args[0] != 0 && args[1] >= 6 {
-        cpu.bus.guest_write_bytes(args[0], &[6, 0, 0, 0, 0, 0]);
+/// The 16-bit OUTLINETEXTMETRIC of the font of the DC `hdc`, with its
+/// names: GDI32's in words, the TEXTMETRIC in the 16-bit one's order and
+/// the underscore's position before its size
+/// (fixtures/probe-rasterizer-caps). None for a raster font.
+pub fn outline_text_metric16(cpu: &mut Cpu, hdc: u32) -> Option<Vec<u8>> {
+    let (dc, f) = font_of(cpu, hdc)?;
+    if !f.truetype_face {
+        return None;
     }
+    let wide = outline_text_metric(&dc, &f);
+    let word = |at: usize| [wide[at], wide[at + 1]];
+    let mut b = vec![0; 2];
+    for i in 0..8 {
+        b.extend(word(4 + 4 * i));
+    }
+    // Italic, underlined, struck out, the characters, the pitch and
+    // family, and the character set.
+    b.extend_from_slice(&wide[52..55]);
+    b.extend_from_slice(&wide[48..52]);
+    b.extend_from_slice(&wide[55..57]);
+    for i in 8..11 {
+        b.extend(word(4 + 4 * i));
+    }
+    b.extend_from_slice(&wide[60..71]);
+    for i in (0..29).chain([30, 29]) {
+        b.extend(word(72 + 4 * i));
+    }
+    let names = &wide[OUTLINETEXTMETRICA_SIZE..];
+    let moved = OUTLINETEXTMETRICA_SIZE as u32 - 114;
+    for i in 0..4 {
+        let at = OUTLINETEXTMETRICA_SIZE - 16 + 4 * i;
+        let offset = u16::from_le_bytes(word(at)) - moved as u16;
+        b.extend(offset.to_le_bytes());
+    }
+    debug_assert_eq!(b.len(), 114);
+    b.extend_from_slice(names);
+    let size = b.len() as u16;
+    b[..2].copy_from_slice(&size.to_le_bytes());
+    Some(b)
+}
+
+/// GetRasterizerCaps(status, size), for 16-bit programs too: a TrueType
+/// rasterizer that is there and on (TT_AVAILABLE | TT_ENABLED), and the
+/// system's language. Arial, Times New Roman and Courier New are drawn
+/// from outlines on every machine, from Liberation's where the real
+/// fonts are missing (`outlines`), so that holds whatever fonts the host
+/// has. As on Windows 98 SE, a `size` below the structure's gets that
+/// much of it, one of 0 gives FALSE, and a null `status` faults
+/// (fixtures/probe-rasterizer-caps). The Tower (1994) doesn't start on a
+/// Windows without TrueType.
+pub fn get_rasterizer_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[status, size] = args else {
+        unreachable!()
+    };
+    // The 16-bit function's size is an int.
+    if size == 0 {
+        return Some(FALSE);
+    }
+    let [low, high, ..] = nls::current(cpu).lang_id().to_le_bytes();
+    let caps = [6, 0, TT_AVAILABLE | TT_ENABLED, 0, low, high];
+    let n = (size as usize).min(caps.len());
+    if !cpu.bus.guest_probe(status, n, true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(status, &caps[..n]);
     Some(TRUE)
 }
 
@@ -4385,6 +4493,10 @@ fn added_truetype_items(
 /// and NEWTEXTMETRICEXA.
 const ENUM_SCRATCH: u32 = 188 + 96;
 
+/// The pixels to the em that an enumeration lists Windows' own TrueType
+/// fonts at.
+const ENUM_PPEM: i32 = 32;
+
 /// Start enumerating the faces `faces` with their character sets, each
 /// item a face index and a character set (face | charset << 8).
 fn start_enum(cpu: &mut Cpu, items: Vec<u32>, proc: u32, param: u32) -> Option<u32> {
@@ -4423,9 +4535,21 @@ fn faces_named(family: Option<&str>) -> Vec<usize> {
         .collect()
 }
 
-/// An enumeration's item: the face `fi` in the character set `charset`.
-fn enum_item(fi: usize, charset: u8) -> u32 {
-    fi as u32 | (charset as u32) << 8
+/// An enumeration's item: the face `fi` in the style `style` (1 bold, 2
+/// italic, 3 both) and the character set `charset`.
+fn enum_item(fi: usize, style: usize, charset: u8) -> u32 {
+    fi as u32 | (style as u32) << 4 | (charset as u32) << 8
+}
+
+/// The styles an enumeration lists the face `fi` in, in Windows 98's
+/// order: each font of a TrueType face when the program names the face,
+/// else its regular one. The raster faces have one.
+fn enum_styles(fi: usize, named: bool) -> &'static [usize] {
+    if named && FACES[fi].truetype.is_some() {
+        &[0, 1, 3, 2]
+    } else {
+        &[0]
+    }
 }
 
 /// EnumFontFamiliesA(hdc, family, proc, param), and EnumFontsA.
@@ -4446,7 +4570,11 @@ pub fn enum_font_families(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut items: Vec<u32> = faces_named(family.as_deref())
         .into_iter()
         .filter(|&i| !added_face_has(files, FACES[i].name, None))
-        .map(|i| enum_item(i, sys.sets(i)[0]))
+        .flat_map(|i| {
+            enum_styles(i, family.is_some())
+                .iter()
+                .map(move |&s| enum_item(i, s, sys.sets(i)[0]))
+        })
         .collect();
     items.extend(added_items(cpu, family.as_deref(), DEFAULT_CHARSET));
     items.extend(added_truetype_items(
@@ -4481,13 +4609,15 @@ pub fn enum_font_families_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut items: Vec<u32> = faces_named(family)
         .into_iter()
         .flat_map(|i| {
-            sys.sets(i)
-                .into_iter()
-                .filter(move |&c| !added_face_has(files, FACES[i].name, Some(c)))
-                .map(move |c| (i, c))
+            enum_styles(i, family.is_some())
+                .iter()
+                .flat_map(move |&s| sys.sets(i).into_iter().map(move |c| (i, s, c)))
         })
-        .filter(|&(_, c)| log.charset == DEFAULT_CHARSET || c == log.charset)
-        .map(|(i, c)| enum_item(i, c))
+        .filter(|&(i, _, c)| {
+            (log.charset == DEFAULT_CHARSET || c == log.charset)
+                && !added_face_has(files, FACES[i].name, Some(c))
+        })
+        .map(|(i, s, c)| enum_item(i, s, c))
         .collect();
     items.extend(added_items(cpu, family, log.charset));
     items.extend(added_truetype_items(
@@ -4509,6 +4639,8 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     t.set(CB_AT, at as u32 + 1);
     let sys = System::of(cpu);
     let mut truetype = None;
+    // The style of a built-in TrueType face's font.
+    let mut style_of = None;
     let (mut log_bytes, f) = if item & ADDED_TRUETYPE != 0 {
         let files = &gdi(cpu).font_files;
         let Some(t) = added_fonts_truetype(files)
@@ -4542,36 +4674,46 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
         b[27] = f.pitch_family;
         (b, f)
     } else {
-        let face = &FACES[(item & 0xFF) as usize % FACES.len()];
+        let face = &FACES[(item & 0xF) as usize % FACES.len()];
         let charset = (item >> 8) as u8;
-        let b = logfont(
-            face.cell,
-            0,
-            face.weight,
-            charset,
-            face.pitch_family,
-            face.name,
-        );
-        let f = realize_with(&Log::of(&b), &sys, face.cell, 0, &mut |style| {
+        let (bold, italic) = (item & 0x10 != 0, item & 0x20 != 0);
+        // A TrueType font is listed 32 pixels to the em.
+        let height = if let Some(family) = face.truetype {
+            style_of = Some(truetype::style(family, bold, italic));
+            -ENUM_PPEM
+        } else {
+            face.cell
+        };
+        let weight = if bold { 700 } else { face.weight };
+        let mut b = logfont(height, 0, weight, charset, face.pitch_family, face.name);
+        b[20] = italic as u8;
+        let f = realize_with(&Log::of(&b), &sys, height, 0, &mut |style| {
             outlines::of(cpu, style)
         });
+        b[0..4].copy_from_slice(&f.height.to_le_bytes());
         (b, f)
     };
     let charset = f.charset;
     // OUT_STRING_PRECIS, CLIP_STROKE_PRECIS and PROOF_QUALITY for a
     // raster font; OUT_STROKE_PRECIS, CLIP_STROKE_PRECIS and
     // DRAFT_QUALITY for a TrueType one.
-    let precision = if truetype.is_some() {
-        [3, 2, 1]
-    } else {
-        [1, 2, 2]
-    };
+    let is_truetype = truetype.is_some() || style_of.is_some();
+    let precision = if is_truetype { [3, 2, 1] } else { [1, 2, 2] };
     log_bytes[24..27].copy_from_slice(&precision);
     log_bytes[4..8].copy_from_slice(&f.average_width().to_le_bytes());
     let mut elf = log_bytes;
     // A TrueType font's full name and style are its name table's.
+    let style = match (f.italic, f.weight >= 600) {
+        (false, false) => "Regular",
+        (false, true) => "Bold",
+        (true, false) => "Italic",
+        (true, true) => "Bold Italic",
+    };
     let mut full = match &truetype {
         Some(t) => t.full_name.as_bytes().to_vec(),
+        None if style_of.is_some() && style != "Regular" => {
+            format!("{} {style}", f.face).into_bytes()
+        }
         None => f.face.as_bytes().to_vec(),
     };
     full.resize(64, 0);
@@ -4579,8 +4721,7 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     elf.extend_from_slice(&full);
     let mut style = match &truetype {
         Some(t) => t.style.as_bytes().to_vec(),
-        None if f.weight >= 600 => b"Bold".to_vec(),
-        None => b"Regular".to_vec(),
+        None => style.as_bytes().to_vec(),
     };
     style.resize(32, 0);
     style[31] = 0;
@@ -4597,6 +4738,11 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     // NEWTEXTMETRICA starts with a TEXTMETRICA, padding included, so
     // ntmFlags is at 56.
     ntm.resize(TEXTMETRICA_SIZE, 0);
+    // A list has 1Eh as the first character of these fonts, and
+    // GetTextMetrics 1Fh (fixtures/probe-rasterizer-caps).
+    if style_of.is_some() {
+        ntm[44] = 0x1E;
+    }
     // ntmFlags (NTM_ITALIC, NTM_BOLD, else NTM_REGULAR), ntmSizeEM,
     // ntmCellHeight, ntmAvgWidth, then the FONTSIGNATURE. A TrueType
     // font's sizes are in its design units.
@@ -4604,9 +4750,10 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
         (false, false) => 0x40,
         (italic, bold) => italic as u32 | (bold as u32) << 5,
     };
-    let (em, cell, average) = match &truetype {
-        Some(t) => t.design_sizes(),
-        None => (f.height - f.internal_leading, f.height, f.average_width()),
+    let (em, cell, average) = match (&truetype, style_of) {
+        (Some(t), _) => t.design_sizes(),
+        (None, Some(style)) => truetype::design_sizes(style),
+        (None, None) => (f.height - f.internal_leading, f.height, f.average_width()),
     };
     for v in [flags, em as u32, cell as u32, average as u32] {
         ntm.extend_from_slice(&v.to_le_bytes());
@@ -4619,7 +4766,7 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     ntm.resize(72 + 16, 0);
     ntm.extend_from_slice(&csb.to_le_bytes());
     ntm.resize(96, 0);
-    let font_type = if truetype.is_some() {
+    let font_type = if is_truetype {
         TRUETYPE_FONTTYPE
     } else {
         RASTER_FONTTYPE
@@ -4802,10 +4949,106 @@ mod tests {
         assert_eq!(name(200), "Arial Bold Italic");
         assert_eq!(name(204), "Bold Italic");
         assert_eq!(name(208), "Arial Bold Italic");
-        // The cap height is above the x height, and the font box holds both.
+        // At 13 pixels to the em: half and a quarter of it, and the font
+        // box around the baseline.
         let int = |at: usize| word(at) as i32;
-        assert!(int(108) > int(112) && int(112) > 0);
-        assert!(int(120) >= int(108) && int(128) < 0);
+        let ppem = f.height - f.internal_leading;
+        assert_eq!((int(108), int(112)), (ppem / 2, ppem / 4));
+        assert!(int(120) > int(108) && int(128) < 0);
+    }
+
+    /// Arial 24 pixels to the em: what Windows 98 SE gives for its own
+    /// Arial (fixtures/probe-rasterizer-caps), in 32 and in 16 bits, but
+    /// the font box and the names, which are the font file's own.
+    /// Liberation Sans has Arial's figures for the rest.
+    #[test]
+    fn arials_outline_text_metrics_are_windows_98s() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let hdc = crate::win32::gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let log = logfont(-24, 0, 400, 0, 0, "Arial");
+        select_font(&mut cpu, hdc, &log);
+        let (dc, f) = font_of(&mut cpu, hdc).unwrap();
+        let wide = outline_text_metric(&dc, &f);
+        let ints: Vec<i32> = wide[72..196]
+            .chunks(4)
+            .map(|c| i32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        assert_eq!(ints[..11], [64, 0, 1, 0, 0, 2048, 17, -5, 4, 12, 6]);
+        assert_eq!(ints[15..18], [22, -5, 1]);
+        assert_eq!(ints[19..], [17, 16, 0, 3, 17, 16, 0, 11, 1, 6, 2, -3]);
+        assert_eq!(wide[61..71], [2, 11, 6, 4, 2, 2, 2, 2, 2, 4]);
+        let b = outline_text_metric16(&mut cpu, hdc).unwrap();
+        let word = |at: usize| i16::from_le_bytes([b[at], b[at + 1]]);
+        assert_eq!(word(0) as usize, b.len());
+        assert_eq!([2, 4, 6, 8, 10, 12].map(word), [27, 21, 6, 3, 1, 11]);
+        assert_eq!(word(16), 400);
+        assert_eq!(b[18..27], [0, 0, 0, 0x1F, 0xFF, 0x1F, 0x20, 0x27, 0]);
+        assert_eq!([0x1B, 0x1D, 0x1F].map(word), [0, 96, 96]);
+        assert_eq!(b[0x22..0x2C], [2, 11, 6, 4, 2, 2, 2, 2, 2, 4]);
+        assert_eq!(
+            [0x2C, 0x36, 0x38, 0x3E, 0x40].map(word),
+            [64, 2048, 17, 12, 6]
+        );
+        assert_eq!(
+            [0x62, 0x64, 0x66, 0x68, 0x6A].map(word),
+            [1, 6, -3, 2, 0x72]
+        );
+        assert_eq!(b[0x72..0x78], *b"Arial\0");
+    }
+
+    /// GetFontData gives the file's bytes and its tables', what is left
+    /// of them from an offset on, and fails as Windows 98 SE does
+    /// (fixtures/probe-rasterizer-caps).
+    #[test]
+    fn get_font_data_gives_the_files_tables() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let hdc = crate::win32::gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        select_font(&mut cpu, hdc, &logfont(-24, 0, 400, 0, 0, "Arial"));
+        let head = u32::from_le_bytes(*b"head");
+        let size = |cpu: &mut Cpu, table, offset| get_font_data(cpu, &[hdc, table, offset, 0, 0]);
+        let file = size(&mut cpu, 0, 0).unwrap();
+        assert!(file > 100_000 && file != GDI_ERROR);
+        assert_eq!(size(&mut cpu, 0, file - 4), Some(4));
+        assert_eq!(size(&mut cpu, 0, file), Some(GDI_ERROR));
+        assert_eq!(size(&mut cpu, head, 0), Some(54));
+        assert_eq!(size(&mut cpu, u32::from_le_bytes(*b"zzzz"), 0), Some(GDI_ERROR));
+        let at = 0x5000;
+        cpu.bus.guest_write_32(at + 4, 0xCCCC_CCCC);
+        assert_eq!(get_font_data(&mut cpu, &[hdc, head, 12, at, 4]), Some(4));
+        assert_eq!(cpu.bus.guest_read_32(at), 0xF53C_0F5F);
+        assert_eq!(cpu.bus.guest_read_32(at + 4), 0xCCCC_CCCC);
+        assert_eq!(get_font_data(&mut cpu, &[hdc, head, 50, at, 16]), Some(4));
+        select_font(&mut cpu, hdc, &logfont(-13, 0, 400, 0, 0, "MS Sans Serif"));
+        assert_eq!(size(&mut cpu, 0, 0), Some(GDI_ERROR));
+    }
+
+    /// GetRasterizerCaps says that TrueType is there and on, and the
+    /// system's language, in as much as the size takes
+    /// (fixtures/probe-rasterizer-caps). The Tower doesn't start without.
+    #[test]
+    fn the_rasterizer_draws_truetype() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let at = 0x5000;
+        let mut caps = |size: u32| {
+            cpu.bus.guest_write_bytes(at, &[0xCC; 8]);
+            let r = get_rasterizer_caps(&mut cpu, &[at, size]);
+            let mut b = [0; 8];
+            cpu.bus.guest_read_bytes(at, &mut b);
+            (r, b)
+        };
+        let c = 0xCC;
+        assert_eq!(caps(0), (Some(FALSE), [c; 8]));
+        assert_eq!(caps(4), (Some(TRUE), [6, 0, 3, 0, c, c, c, c]));
+        assert_eq!(caps(6), (Some(TRUE), [6, 0, 3, 0, 9, 4, c, c]));
+        assert_eq!(caps(24), (Some(TRUE), [6, 0, 3, 0, 9, 4, c, c]));
+    }
+
+    /// Select a font of the LOGFONTA `log` in the DC `hdc`.
+    fn select_font(cpu: &mut Cpu, hdc: u32, log: &[u8]) {
+        let at = 0x5100;
+        cpu.bus.guest_write_bytes(at, log);
+        let font = create_font_indirect(cpu, &[at]).unwrap();
+        crate::win32::gdi32::dc::select_object(cpu, &[hdc, font]).unwrap();
     }
 
     /// Arial is drawn from Liberation Sans's outlines (#1337): a "t" has
