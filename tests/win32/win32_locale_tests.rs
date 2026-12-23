@@ -37,7 +37,16 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetLastError",
         ],
     ),
-    ("USER32.DLL", &["CharUpperBuffA"]),
+    (
+        "USER32.DLL",
+        &[
+            "CharUpperBuffA",
+            "CreateWindowExA",
+            "GetSystemMetrics",
+            "WINNLSEnableIME",
+            "WINNLSGetEnableStatus",
+        ],
+    ),
     (
         "GDI32.DLL",
         &[
@@ -1193,4 +1202,56 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
     assert_eq!(&us[34..37], &[1, 0, 0]);
     assert_ne!(us[37], 0);
     assert_eq!(&us[38..42], &[0, 0, 0, 0]);
+}
+
+/// WINNLSEnableIME and WINNLSGetEnableStatus under `locale`: the statuses
+/// and what the calls gave, before and after the thread has a window, and
+/// the last error at the end. Brandish 4 turns the input method off with
+/// them.
+fn input_method(test: &str, locale: Win32Locale) -> Vec<u32> {
+    use Arg::*;
+    let mut data = vec![0u8; DATA_SIZE];
+    put(&mut data, 0x600, b"STATIC\0");
+    let window = [
+        I(0),
+        At(0x600),
+        At(0x600),
+        I(0x10CF_0000), // WS_OVERLAPPEDWINDOW | WS_VISIBLE
+        I(0),
+        I(0),
+        I(100),
+        I(100),
+        I(0),
+        I(0),
+        I(0),
+        I(0),
+    ];
+    let calls = [
+        call("SetLastError", &[I(77)]),
+        call("WINNLSGetEnableStatus", &[I(0)]),
+        call("WINNLSEnableIME", &[I(0), I(1)]),
+        call("CreateWindowExA", &window),
+        call("SetLastError", &[I(77)]),
+        call("WINNLSGetEnableStatus", &[Res(3)]),
+        call("WINNLSEnableIME", &[Res(3), I(0)]),
+        call("WINNLSGetEnableStatus", &[I(0)]),
+        call("WINNLSEnableIME", &[I(0), I(0)]),
+        call("WINNLSEnableIME", &[I(0), I(5)]),
+        call("WINNLSGetEnableStatus", &[I(0)]),
+        call("GetLastError", &[]),
+        call("GetSystemMetrics", &[I(42)]), // SM_DBCSENABLED
+    ];
+    let (cpu, at) = run(test, locale, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    [&r[1..3], &r[5..]].concat()
+}
+
+/// The results are the ones fixtures/probe-winnls shows on the Japanese
+/// and the English Windows 98 SE.
+#[test]
+fn the_input_methods_flag_is_a_double_byte_windows_own() {
+    let japanese = input_method("ime_ja", Win32Locale::JaJp);
+    assert_eq!(japanese, [0, 0, 1, 1, 0, 0, 0, 1, 77, 1]);
+    let english = input_method("ime_en", Win32Locale::EnUs);
+    assert_eq!(english, [0, 0, 0, 0, 0, 0, 0, 0, 120, 0]);
 }
