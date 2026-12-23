@@ -44,8 +44,7 @@ says otherwise:
   stage 1 makes of the two textures' alphas, also with ALPHAOP DISABLE
   on stage 0, and has no diffuse alpha in it. The drivers draw the same
   for SELECTARG2 and MODULATE on stage 0, which ValidateDevice refuses
-  (D3DERR_UNSUPPORTEDALPHAOPERATION). rust-dos multiplies the diffuse
-  alpha in for those two, as on main.
+  (D3DERR_UNSUPPORTEDALPHAOPERATION).
 - The texture factor: the newer driver draws it, and validates it. The
   older one and the RGB device draw the diffuse colour and alpha in its
   place. rust-dos draws it.
@@ -53,13 +52,24 @@ says otherwise:
   COLOROP is SELECTARG2 and ALPHAOP is SELECTARG1 or MODULATE of the
   missing texture.
 
-`results-rust-dos-main.txt` is from rust-dos 407b0836c with a Voodoo3,
+## What rust-dos does
+
+`results-rust-dos-main.txt` is from rust-dos d9c010841 with a Voodoo3,
 and `results-rust-dos-branch.txt` from the build with the rules above,
 both in software (`--deterministic`). On main's HAL, COLOROP DISABLE
 with an ALPHAOP that names the texture draws black (0000), the texture's
 red times the diffuse green, and ALPHAOP DISABLE blends by the texture's
-alpha too. The RGB device's blended blue is one step higher on rust-dos,
-on main and on the branch.
+alpha too. On the branch every pixel on the HAL is within one step of
+rounding a channel of one of the two drivers', but for these, which are
+as on main and which both drivers' ValidateDevice refuses (#5072):
+
+- two textures with stage 0's ALPHAOP SELECTARG2 or MODULATE and stage
+  1's on: rust-dos multiplies the diffuse alpha in;
+- COLOROP MODULATE on both stages: rust-dos multiplies the diffuse
+  colour in.
+
+The RGB device's blended blue is one step higher on rust-dos, on main
+and on the branch.
 
 ## Running it
 
