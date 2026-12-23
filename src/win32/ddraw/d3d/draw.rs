@@ -252,16 +252,17 @@ fn lights(
 /// interface of `version`, with RANGEFOGENABLE as `range` says.
 ///
 /// On Windows 98 SE with DirectX 6.1 and 7.0
-/// (fixtures/probe-d3d-vertex-fog), execute buffers fog by w, and so does
-/// all that a HAL device made through IDirect3D2 draws. Neither looks at
-/// RANGEFOGENABLE. A HAL device made through IDirect3D3 fogs by z after
-/// the world and view matrices, its IDirect3DDevice2 too, and so do
-/// IDirect3DDevice2 of the software devices and IDirect3DDevice7. The
-/// reference rasterizer has D3DPRASTERCAPS_WFOG and does as the others, so
-/// it isn't the capability that decides. Direct3D 8 and OpenGL, which
-/// come here as version 8, weren't in the probe.
+/// (fixtures/probe-d3d-vertex-fog), a device made through IDirect3D or
+/// IDirect3D2 fogs by w what its execute buffers draw, and a HAL one what
+/// IDirect3DDevice2 draws too. Neither looks at RANGEFOGENABLE. The rest
+/// goes by z after the world and view matrices: IDirect3DDevice2 of the
+/// software devices, and all interfaces of a device made through IDirect3D3
+/// or IDirect3D7. TEXTUREPERSPECTIVE and whether the vertices are clipped
+/// change nothing. The probe's HAL is a Voodoo3's, and every other card's
+/// does the same here. Direct3D 8 and OpenGL, which come here as version 8,
+/// weren't in the probe, and nor was a Ramp device's fog.
 fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
-    if version == 1 || version == 2 && d.version <= 2 && d.model == 0 {
+    if d.version <= 2 && (version == 1 || version == 2 && d.model == 0) {
         FogBy::W
     } else if range {
         FogBy::Range
@@ -381,8 +382,8 @@ fn setup_of(
         && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
         .then(|| fog_by(d, version, s(48) != 0))
         // Before Direct3D 7, a device that fogs by z fogs nothing until
-        // the program sets the world matrix (the same probe).
-        .filter(|&by| d.version >= 7 || by == FogBy::W || *d.world_set)
+        // the program sets the world or view matrix (the same probe).
+        .filter(|&by| d.version >= 7 || by == FogBy::W || *d.view_set)
         .map(|by| Fog {
             // Before Direct3D 7 the exponential modes fog as the linear
             // one does, from the start to the end (`fog_by`'s probe).
@@ -1593,13 +1594,7 @@ mod tests {
             fog_by(&d, version, range)
         };
         let (hal, rgb) = (0, 2);
-        for (made, model, version) in [
-            (1, hal, 1),
-            (2, hal, 2),
-            (2, hal, 1),
-            (3, hal, 1),
-            (2, rgb, 1),
-        ] {
+        for (made, model, version) in [(1, hal, 1), (2, hal, 2), (2, hal, 1), (2, rgb, 1)] {
             for range in [false, true] {
                 assert_eq!(
                     by(made, model, version, range),
@@ -1610,6 +1605,8 @@ mod tests {
         }
         for (made, model, version) in [
             (2, rgb, 2),
+            (3, hal, 1),
+            (3, rgb, 1),
             (3, hal, 2),
             (3, hal, 3),
             (3, rgb, 3),
@@ -1622,21 +1619,21 @@ mod tests {
         assert_eq!(by(8, hal, 8, false), FogBy::Depth);
     }
 
-    /// A new Direct3D 6 device has no vertex fog until its world matrix is
-    /// set, and then one that starts and ends at 0, whatever the render
-    /// states of table fog's range say. Direct3D 5's HAL, which fogs by w,
-    /// doesn't wait, and nor does Direct3D 7, whose range is in the render
-    /// states (fixtures/probe-d3d-vertex-fog).
+    /// A new Direct3D 6 device has no vertex fog until its world or view
+    /// matrix is set, and then one that starts and ends at 0, whatever the
+    /// render states of table fog's range say. Direct3D 5's HAL, which fogs
+    /// by w, doesn't wait, and nor does Direct3D 7, whose range is in the
+    /// render states (fixtures/probe-d3d-vertex-fog).
     #[test]
-    fn vertex_fog_waits_for_the_world_matrix_and_has_its_own_range() {
+    fn vertex_fog_waits_for_a_matrix_and_has_its_own_range() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
-        let mut fog = |version: u32, world: bool| {
+        let mut fog = |version: u32, set: bool| {
             let mut d = Device::new(version, 0, 0, 0, 2);
             d.set_state(RS_FOGENABLE, 1);
             d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_EXP);
             d.set_state(RS_FOGSTART, 100f32.to_bits());
-            *d.world_set = world;
+            *d.view_set = set;
             let setup = setup_of(&mut cpu, &d, Pass::Draw, version, &layout, 0, 0);
             setup.fog.map(|f| (f.start, f.end))
         };

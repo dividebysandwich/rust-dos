@@ -137,7 +137,7 @@ const WIN32_VERSION: u16 = 223;
 /// PSM_CANCELTOCLOSE through 220
 /// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Versions through 222
 /// have one fog range for a Direct3D device's light and render states, and
-/// don't say whether its world matrix was set (`d3d::device::LIGHT_FOG_SAVED`).
+/// don't say whether its view was set (`d3d::device::LIGHT_FOG_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1641,7 +1641,7 @@ mod tests {
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
         (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
-        (223, 0xC460_C4F3_A745_10FE), // Direct3D's vertex fog range and whether a world is set
+        (223, 0xC460_C4F3_A745_10FE), // Direct3D's vertex fog range and whether its view was set
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

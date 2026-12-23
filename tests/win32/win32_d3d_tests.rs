@@ -4732,6 +4732,8 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
         ("vfog5_exp", Api::D3D5, EXP, 0.0, false, [255, 162, 85]),
         ("vfog6_exp", Api::D3D6, EXP, 0.0, false, [255, 162, 85]),
         ("vfog7_exp", Api::D3D7, EXP, 0.0, false, [171, 110, 77]),
+        // Factors above 1, of which the lowest byte is left.
+        ("vfog7_exp_back", Api::D3D7, EXP, 0.0, true, [124, 79, 79]),
     ];
     for (test, api, mode, at, back, want) in cases {
         let (start, end) = if mode == EXP {

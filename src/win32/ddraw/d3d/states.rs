@@ -92,8 +92,8 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
                 if at == 3 && c.b == 0 && *d.fog_column != Some(column) {
                     *d.fog_column = Some(column);
                 }
-                if at == 1 && !*d.world_set {
-                    *d.world_set = true;
+                if matches!(at, 1 | 2) && !*d.view_set {
+                    *d.view_set = true;
                 }
                 if d.transforms
                     .get(at)

@@ -133,8 +133,8 @@ impl std::ops::DerefMut for Device {
 pub const PROJECTION_SET_SAVED: u16 = 199;
 
 /// The W32 save-state version from which a device has a fog range of its
-/// light states' own (`Drawn::light_fog`) and knows whether its world
-/// matrix was set (`Drawn::world_set`).
+/// light states' own (`LIGHT_FOG`) and knows whether its world or view
+/// matrix was set (`Drawn::view_set`).
 pub const LIGHT_FOG_SAVED: u16 = 223;
 
 /// What a device's draws are made from: its states, textures,
@@ -185,10 +185,10 @@ pub struct Drawn {
     /// (`Drawn::fog_by_w`). MultiplyTransform doesn't change it, and nor
     /// does a matrix that an execute buffer makes the projection.
     pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
-    /// Whether the program has set the world matrix. Before Direct3D 7 a
-    /// device that fogs vertices by z fogs none until then
+    /// Whether the program has set the world or the view matrix. Before
+    /// Direct3D 7 a device that fogs vertices by z fogs none until then
     /// (`fixtures/probe-d3d-vertex-fog`).
-    pub world_set: Since<LIGHT_FOG_SAVED, bool>,
+    pub view_set: Since<LIGHT_FOG_SAVED, bool>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
     pub bound: [u32; 3],
@@ -314,7 +314,7 @@ impl crate::savestate::State for Device {
         d.tnl.save(w);
         d.model.save(w);
         d.fog_column.save(w);
-        d.world_set.save(w);
+        d.view_set.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -360,7 +360,7 @@ impl crate::savestate::State for Device {
         d.tnl.load(r)?;
         d.model.load(r)?;
         d.fog_column.load(r)?;
-        d.world_set.load(r)?;
+        d.view_set.load(r)?;
         // A state from before has no record of SetTransform. Take the
         // column of a projection other than the identity, unless an
         // execute buffer may have set it: IDirect3DDevice has no
@@ -379,9 +379,9 @@ impl crate::savestate::State for Device {
             }
         }
         // A state from before has the light states' fog range in the
-        // render states, and doesn't say whether the world was set.
+        // render states, and doesn't say whether a matrix was set.
         if r.version().is_some_and(|v| v < LIGHT_FOG_SAVED) {
-            *d.world_set = true;
+            *d.view_set = true;
             for s in LIGHT_FOG {
                 d.light_states[s as usize] = d.render[light_fog_render(s) as usize];
             }
