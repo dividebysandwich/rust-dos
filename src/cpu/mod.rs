@@ -1883,8 +1883,9 @@ impl Cpu {
         // explicitly close a running process have no parent context to do so.
         self.current_psp = 0;
         // DOS keeps the verify and Ctrl+Break flags as the last program or
-        // command set them (AH=2Eh, AX=3301h), unless a system booted from
-        // a disk had the memory.
+        // command set them (AH=2Eh, AX=3301h), also where its data is
+        // written afresh below, unless a system booted from a disk had the
+        // memory.
         let verify_flag = crate::dos_data::address(crate::dos_data::VERIFY_FLAG);
         let break_flag = crate::dos_data::address(crate::dos_data::BREAK_FLAG);
         let (verify, ctrl_break) = if self.bus.boot.is_some() {
@@ -1928,19 +1929,17 @@ impl Cpu {
         // We use 0x100 because .COM files (and our shell) expect to run there.
         let start_addr = SHELL_SEGMENT as usize * 16 + 0x100;
 
-        // Clear RAM
-        // 0x0000-0x03FF is the IVT.
-        // 0x0400-0x04FF is the BIOS Data Area (BDA).
-        // If we zero those, the system dies. The first MCB and resident TSRs
-        // sit above.
-        self.bus
-            .fill_ram(0x0500..crate::mcb::first_mcb(&self.bus) as usize * 16, 0);
-
-        // The clearing above covers the shell's code, IRET and all;
-        // the copy that follows puts the byte back, as it did before.
-        // The vectors come back with the shell's traps below
-        // (`install_bios_traps`), which restores a finished program's
-        // INT 01h/03h/04h to this IRET but keeps a resident handler's.
+        // What a program that ended leaves below the first MCB stays there,
+        // as MS-DOS clears none of it (fixtures/probe-dos-load-memory):
+        // DOS's data, which resident programs may have changed, and what
+        // programs leave each other at 0500h. DOS starts over in memory
+        // that a booted system had, and also after a program that was
+        // stopped, which may have left it in any state.
+        let afresh = booted || aborted;
+        if afresh {
+            let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
+            self.bus.fill_ram(0x0500..first_mcb, 0);
+        }
 
         // No program is running: every paragraph above the resident TSRs is
         // available for allocation, and upper memory but for the TSRs loaded
@@ -2107,10 +2106,15 @@ impl Cpu {
 
         self.bus.disk.close_all_files();
         crate::dos_files::write_table(&mut self.bus);
-        crate::dos_data::write(&mut self.bus);
-        crate::dos_data::write_driver_code(&mut self.bus);
-        self.bus.write_8(verify_flag, verify);
-        self.bus.write_8(break_flag, ctrl_break);
+        if afresh {
+            crate::dos_data::write(&mut self.bus);
+            crate::dos_data::write_driver_code(&mut self.bus);
+            self.bus.write_8(verify_flag, verify);
+            self.bus.write_8(break_flag, ctrl_break);
+        }
+        // Until the next DOS call writes the SDA, nothing in it counts as a
+        // program's.
+        self.bus.sda_written = None;
 
         // With expanded memory, DOS runs in virtual-8086 mode under the
         // built-in monitor, as under EMM386.
@@ -2300,18 +2304,6 @@ impl Cpu {
             self.load_com(bytes, placement)
         };
         if loaded {
-            // A program started from the shell as an .EXE first has
-            // the DOS band cleared (0500h to the first MCB), which
-            // holds the IRET that INT 01h, 03h and 04h point at
-            // (`shell::dos_iret`), and nothing wrote it again: every
-            // such program ran with those vectors aimed at zeros,
-            // and James Bond: The Stealth Affair wedges on an INT 3
-            // into the cleared byte. Stamp it, so a program starts
-            // with the byte in place. On a booted system the region
-            // is the guest's DOS's, not ours.
-            if self.bus.boot.is_none() {
-                crate::shell::stamp_dos_iret(&mut self.bus);
-            }
             // A program starts with its DTA at PSP:0080h, over its command
             // tail.
             self.bus.dta_segment = self.current_psp;
@@ -2729,17 +2721,15 @@ impl Cpu {
         let reloc_table_offset = u16::from_le_bytes([bytes[24], bytes[25]]) as usize;
         let reloc_count = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
 
-        // Clear Conventional Memory (Only if starting fresh from the shell, probably shouldn't blindly wipe if nested)
-        // Stop at 0xA0000 to preserve VGA VRAM, BIOS ROM signature, font tables, and
-        // Static Functionality Table set up in Bus::new(). Resident TSRs survive.
+        // Clear the memory above the resident programs for a program from
+        // the shell. The memory below the first MCB is DOS's own, and
+        // MS-DOS clears none of it as a program starts
+        // (fixtures/probe-dos-load-memory): it holds the IRET that INT 01h,
+        // 03h and 04h point at (`shell::dos_iret`). James Bond: The Stealth
+        // Affair runs an INT 3, and hung where that byte was cleared.
         if placement == Placement::Shell {
-            let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
-            self.bus.fill_ram(0x500..first_mcb, 0);
             let end = crate::mcb::low_end(&self.bus) as usize * 16;
             self.bus.fill_ram(self.resident_end as usize * 16..end, 0);
-            crate::dos_files::write_table(&mut self.bus);
-            crate::dos_data::write(&mut self.bus);
-            crate::dos_data::write_driver_code(&mut self.bus);
             // COMMAND.COM's transient part stays at the end of the memory
             // in MS-DOS, which clears none of it: its stand-in goes back,
             // and only what the loader writes below, such as the image,
