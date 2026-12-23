@@ -360,6 +360,13 @@ fn run_prompts(
     let ended = ended == prompts;
     let log = lines.lock().unwrap().join("\n");
     assert!(ended, "the program didn't end:\n{log}");
+    // A program stopped by a fault, or at a function the built-in Windows
+    // doesn't have, gives 0xFF, which a test can expect of one that ran to
+    // its end. Only the log tells them apart. DOS logs an "ended: " too,
+    // for each process that ends.
+    let says_stopped = |line: &str| line.starts_with("[W") && line.contains(" ended: ");
+    let stopped = cpu.errorlevel == 0xFF && log.lines().any(says_stopped);
+    assert!(!stopped, "the program was stopped:\n{log}");
     (cpu.errorlevel, log)
 }
 

@@ -3025,9 +3025,138 @@ fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
     );
 }
 
+/// The colours of the 16 by 16 icon that Windows 95 and 98 SE make of the
+/// icon `ic` with only a 32 by 32 image, for the caption of a window that
+/// has no small one. Each pixel is the average of a 2 by 2 block of the
+/// image's own colours. On a 256-colour desktop it is also rounded down to
+/// multiples of 51 and matched to the static colours. 98 SE draws two
+/// things differently: the first row averages the block's second row alone,
+/// and with 256 colours the rows are one pixel too far to the right, with
+/// the next row's last pixel in the first column (fixtures/probe-class-icon).
+fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surface::Surface> {
+    use gdi32::surface::{Surface, Target, default_masks, nearest};
+
+    let is_98 = crate::win32::version::is_98(cpu);
+    let depth = gdi32::dc::device_depth(cpu);
+    // The bits that each channel of a pixel of the desktop lacks to 8.
+    let lacks: [u32; 3] = if depth == 16 { [3, 2, 3] } else { [0; 3] };
+    // An icon that no resource has (CreateIcon) is left with its bitmap,
+    // where the bits that a channel lacks repeat its highest ones.
+    let (big, repeated) = match super::resource::original_colors(cpu, ic) {
+        Some(original) => (original, [0; 3]),
+        None => (Surface::load_all(cpu, Target::Bitmap(ic.color))?, lacks),
+    };
+    // CreateIconIndirect takes a colour bitmap of another size than the mask.
+    if big.width < 32 || big.height < 32 {
+        return None;
+    }
+    let average = |x: i32, y: i32| -> [u32; 3] {
+        let rows = if y == 0 && is_98 { [1, 1] } else { [2 * y, 2 * y + 1] };
+        let mut sum = [0; 3];
+        for row in rows {
+            for column in [2 * x, 2 * x + 1] {
+                let c = big.color_of(big.get(column, row));
+                for (i, sum) in sum.iter_mut().enumerate() {
+                    *sum += (c >> (8 * i) & 0xFF) >> repeated[i] << repeated[i];
+                }
+            }
+        }
+        sum.map(|s| s / 4)
+    };
+    let shift = i32::from(depth == 8 && is_98);
+    // With 256 colours the copy keeps the static colours' own indices: the
+    // blit would match a deeper copy to the 16 VGA colours alone.
+    let table = gdi32::static_colors();
+    let mut small = if depth == 8 {
+        Surface::memory(16, 16, 8, table.to_vec(), default_masks(8))
+    } else {
+        Surface::memory(16, 16, 32, Vec::new(), default_masks(32))
+    };
+    for y in 0..16 {
+        for x in 0..16 {
+            let c = match (x - shift, y) {
+                (-1, 15) => [0; 3],
+                (-1, y) => average(15, y + 1),
+                (x, y) => average(x, y),
+            };
+            let value = if depth == 8 {
+                let rgb = c.map(|v| v / 51 * 51);
+                nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16)
+            } else {
+                // A 5 or 6-bit channel rounds up, except next to 0.
+                let round = |v: u32, lacks: u32| match (v >> lacks, lacks) {
+                    (0, _) | (_, 0) => v >> lacks << lacks,
+                    (level, _) => ((level + 1) << lacks).min(0xFF),
+                };
+                let [r, g, b] = [0, 1, 2].map(|i| round(c[i], lacks[i]));
+                small.value_of(r | g << 8 | b << 16)
+            };
+            small.put(x, y, value);
+        }
+    }
+    Some(small)
+}
+
+/// Draw the 32 by 32 icon `ic` at 16 by 16 as the caption of a window
+/// without a small icon shows it (`small_copy`). The mask, and the image
+/// of a two-colour icon, take the AND of each block's four bits. False,
+/// with nothing drawn, for a DC whose mapping scales or that plays or
+/// records a metafile, and for an icon that `small_copy` can't take.
+fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource::Icon) -> bool {
+    use gdi32::dc;
+
+    let to = gdi32::gdi(cpu).dc(hdc).and_then(|d| {
+        let plain = matches!(d.kind, dc::DISPLAY | dc::WINDOW | dc::MEMORY)
+            && d.attrs.map_mode == dc::MM_TEXT
+            && d.attrs.playback.is_none()
+            && d.attrs.window_ext == d.attrs.viewport_ext;
+        plain.then(|| d.to_device(at.0, at.1))
+    });
+    let Some((x, y)) = to else {
+        return false;
+    };
+    let copy = match ic.color {
+        0 => None,
+        _ => match small_copy(cpu, ic) {
+            Some(copy) => Some(copy),
+            None => return false,
+        },
+    };
+    let Some(mem) = dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
+        return false;
+    };
+    let mode = dc::set_stretch_blt_mode(cpu, &[hdc, dc::BLACKONWHITE]);
+    let old = dc::select_object(cpu, &[mem, ic.mask]).unwrap_or(0);
+    let blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
+        let (x, y) = (at.0 as u32, at.1 as u32);
+        draw::stretch_blt(cpu, &[hdc, x, y, 16, 16, mem, 0, sy, 32, 32, rop]);
+    };
+    blt(cpu, 0, SRCAND);
+    if let Some(surface) = copy {
+        let source = draw::Source {
+            surface,
+            bk_color: 0,
+            origin: (0, 0),
+            drawn: None,
+        };
+        let from = Some((source, (0, 0, 16, 16)));
+        let to = (x, y, x.wrapping_add(16), y.wrapping_add(16));
+        draw::blit_from(cpu, hdc, to, from, SRCINVERT);
+    } else {
+        blt(cpu, 32, SRCINVERT);
+    }
+    if old != 0 {
+        dc::select_object(cpu, &[mem, old]);
+    }
+    if let Some(mode) = mode.filter(|&m| m != 0) {
+        dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
+    }
+    dc::delete_dc(cpu, &[mem]);
+    true
+}
+
 /// A step passed to DrawIconEx, or the first step for an explicit small
-/// caption icon. Other USER draws (including a class fallback that
-/// needs its own small copy) take the ordinary path with no step.
+/// caption icon. Other USER draws take the ordinary path with no step.
 fn draw_icon_step(
     cpu: &mut Cpu,
     hdc: u32,
@@ -3194,8 +3323,20 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
         if icon != 0 {
             let size = sysparams::metric(49);
             let y = r.top + (r.height() - size) / 2;
-            let step = state.window(hwnd).filter(|w| w.icons[1] != 0).map(|_| 0);
-            draw_icon_step(cpu, hdc, (left, y), icon, step, (size, size), DI_NORMAL);
+            let given = state.window(hwnd).is_some_and(|w| w.icons[1] != 0);
+            let class_gives = super::class::of(state, hwnd).is_some_and(|c| c.icon_small == icon);
+            let copied = super::resource::icon(cpu, icon)
+                .filter(|ic| !ic.cursor && (ic.width, ic.height, size) == (32, 32, 16))
+                .filter(|_| !given && !class_gives);
+            let own = copied
+                .as_ref()
+                .and_then(|ic| super::resource::small_of(cpu, ic));
+            if let Some(small) = own {
+                draw_icon_at(cpu, hdc, (left, y), small, (size, size), DI_NORMAL);
+            } else if !copied.is_some_and(|ic| draw_small_copy(cpu, hdc, (left, y), &ic)) {
+                let step = given.then_some(0);
+                draw_icon_step(cpu, hdc, (left, y), icon, step, (size, size), DI_NORMAL);
+            }
             left += size + 2;
         }
     }
