@@ -36,7 +36,8 @@ in this reference guest. The output ends with a NUL after the pathname.
 For CX=086Eh, the tested drive numbers and input flags do not change
 the result. The probe leaves ESI, EDI and the high words of EAX, EBX
 and ECX at zero on input. It does not show how Windows handles
-nonzero values there. The built-in Windows reports twice the machine's
-memory in the same units, which its page file may outgrow, as Windows'
-own does. The filename describes the guest page file; the emulator
-keeps its pages in memory.
+nonzero values there. The size is the one `WIN386.SWP` has at the
+moment: `fixtures/probe-win32-memory-status` has it equal to the file's
+length as that grows from 1C00h pages with the committed memory, and the
+built-in Windows gives the size that follows from its own. The filename
+describes the guest page file; the emulator keeps its pages in memory.

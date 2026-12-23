@@ -171,11 +171,11 @@ pub struct Pool {
 
 /// The most the page file holds. Windows 98 SE lets its swap file grow
 /// as far as the free space of its disk allows, whatever RAM the machine
-/// has: with 16 MB as with 64, and 1.7 GB free on the disk, it reports a
-/// page file of 1.8 GB and commits nearly all of it
+/// has: 1.8 GB with 1.7 GB free, and 1.03 GB with 1 GB free
 /// (fixtures/probe-win32-memory-status). The pages written to this one
-/// are in the emulator's own memory and in save states, so it stops at
-/// what a machine with a disk of 1 GB free would have.
+/// are in the emulator's own memory and in save states and take no space
+/// on C:, so it has about what Windows has with 1 GB free, whatever C:
+/// has.
 const PAGE_FILE_BYTES: u32 = 1 << 30;
 
 /// The page file: where the committed pages of programs' own memory that

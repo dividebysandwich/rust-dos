@@ -29,12 +29,17 @@ It was built with Open Watcom C 2.0 beta (December 2026):
   `tools/guest_probe.py`, started from WIN.INI's `run=` line by the
   script, with 64 MB (`results-win98se-86box-64mb.txt`) and with 128 MB
   (`results-win98se-86box-128mb.txt`). The run with 64 MB was made
-  before the probe had its GlobalAlloc and GlobalReAlloc lines.
+  before the probe had its GlobalAlloc and GlobalReAlloc lines. The runs
+  with 16 and 32 MB (`results-win98se-86box-16mb.txt`, `-32mb.txt`) and
+  the one beside a program that holds 512 MB (`-64mb-512mb-held.txt`,
+  started by `hog.c`) were made for #1065.
 - **rust-dos**, pull request #3778 (which this change is stacked on),
   through the same script on its built-in Windows 98 SE with 64 MB:
   `results-rust-dos-pr3778.txt`.
-- **rust-dos** with this change, the same way:
-  `results-rust-dos-branch.txt`.
+- **rust-dos** with the change this probe was first made for, the same
+  way: `results-rust-dos-branch.txt`.
+- **rust-dos** with the page file of 1 GB (#1065), with 16, 32, 64 and
+  128 MB: `results-rust-dos-1gb-<MB>mb.txt`.
 
 ## What it found
 
@@ -61,30 +66,29 @@ lowers FreePages, MaxPagesLockable and TotalUnlockedPages by 3 pages
 only, since Windows hands out the pages as they are touched; the other
 figures stay.
 
-rust-dos before this change gave a FreePages, FreeLinearSpace and
-SwapFilePages of 0, a TotalLinearSpace of 4096 and a GetFreeSpace of
-16 MB, whatever the memory. With this change it takes the figures from
-its own memory in the same way: the free RAM pages, the page file (as
-large as twice the RAM), the RAM and page file together as the
-available space, GetFreeSpace as the smaller of that and the RAM, and
-GlobalCompact as the available space up to 0xFF0000. GlobalCompact,
-DPMI 0604h and the last three dwords of DPMI 0500h match Windows 98,
-and GetFreeSpace is TotalPages in bytes on both. The others differ,
-with 64 MB:
+With 16 MB the pattern is the same: SwapFilePages is TotalPages (3959),
+MaxPagesAvailable twice that, and TotalLinearSpace 461256 more than
+TotalPages. GlobalCompact(0) is 16216064 there, what GetFreeSpace gives,
+as that is less than 0xFF0000. Another program that holds 512 MB of
+committed memory changes none of these on a machine with 64 MB.
+
+The built-in Windows computes the figures the same way from its own
+memory. With 64 MB:
 
 | Figure | Windows 98 SE | rust-dos | Why |
 |---|---|---|---|
-| SwapFilePages | 16247 | 32768 | the page file is twice the RAM |
-| MaxPagesAvailable, FreeLinearSpace | 32494 | 48488 | the free RAM and the page file's room |
-| LargestFreeBlock | 133095424 | 198606848 | the same in bytes |
-| TotalLinearSpace | 477519 | 49152 | the page file and the RAM |
-| DPMI 0500h's ninth dword | 461272 | 32768 | the page file's size |
-| FreePages, MaxPagesLockable | 10760, 12807 | 15750, 15750 | all of the pool's free memory; Windows keeps some for itself |
-| TotalUnlockedPages | 12855 | 15754 | the free pages and the pageable ones |
-| TotalPages | 16247 | 16384 | all of the RAM |
+| TotalPages, SwapFilePages | 16247 | 16384 | all of the RAM |
+| MaxPagesAvailable, FreeLinearSpace | 32494 | 32768 | twice that |
+| LargestFreeBlock | 133095424 | 134217728 | the same in bytes |
+| DPMI 0500h's ninth dword | 461272 | 262144 | the page file's full size, which is 1 GB here |
+| TotalLinearSpace | 477519 | 278528 | that and TotalPages |
+| FreePages, MaxPagesLockable | 10760, 12807 | 15749, 15749 | Windows uses more memory itself |
+| TotalUnlockedPages | 12855 | 15753 | the free pages and the pageable ones |
+| GetFreeSpace(0) | 66547712 | 67108864 | TotalPages in bytes |
 
-Windows gives as available twice its RAM, where rust-dos gives about
-three times as much, as its page file is larger.
+GlobalCompact(0), DPMI 0604h and the last three dwords of DPMI 0500h are
+equal. Once less can be committed than twice the RAM, the built-in Windows
+gives that as available. No probe has Windows that short of memory.
 
 GlobalAlloc on Windows 98 SE gives a block of 0xFF0000 bytes, what
 GlobalCompact(0) reports, and of any size down to 0xFEFFE0, with a
@@ -95,11 +99,3 @@ GlobalCompact reported failed. With this change GlobalAlloc gives up to
 0xFF0000, and GlobalReAlloc fails for the three as before. One figure
 still differs: a block of 0xFEFFE0 has that GlobalSize here, where
 Windows rounds it up to 0xFF0000 (#3787).
-
-Since #1065 the page file is 1 GB whatever the RAM is, and rust-dos
-reports to Win16 programs what Windows 98 SE does here: a SwapFilePages
-as large as TotalPages, and both together as MaxPagesAvailable,
-FreeLinearSpace and LargestFreeBlock. DPMI 0500h's ninth dword is the
-page file's full size, which TotalLinearSpace adds to TotalPages, as on
-Windows. It is 262144 pages here and 461272 there, where the disk had
-more than 1 GB free.
