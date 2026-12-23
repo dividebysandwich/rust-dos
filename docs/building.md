@@ -97,12 +97,21 @@ That leaves out:
   (`sevenz`). Each can be added to `--features` where its crates are
   packaged.
 
-Debian builds packages without the network, from its own packages of
-the crates. `python3 tools/debian_crates.py` lists the ones it lacks or
-has in another version. Rust-DOS takes a range of versions of the crates
-that it uses itself where it builds with the older ones too, so it
-doesn't need the newest. `vendor/oxideav-indeo` is a changed copy that no
-package can replace yet ([vendor/README.md](../vendor/README.md)).
+Debian builds packages without the network, and from its own packages of
+the crates where it has them. `python3 tools/debian_crates.py`, run on
+Linux, lists the ones it lacks or has in another version. The source
+package can carry those itself, in a tarball of its own beside
+Rust-DOS's, as Debian's
+[lightning-matrix](https://sources.debian.org/src/lightning-matrix/)
+does. They don't belong in this repository. To keep them few, Rust-DOS
+takes a range of versions of some crates, with the older ones that
+Debian has. `vendor/oxideav-indeo` is a changed copy that no package can
+replace yet ([vendor/README.md](../vendor/README.md)).
+
+Cargo resolves the dependencies of every system, so a build from
+Debian's crates alone also asks for the Windows ones, which nothing on
+Linux compiles. The package's patches can take them out of the
+manifests.
 
 ## The browser version
 
