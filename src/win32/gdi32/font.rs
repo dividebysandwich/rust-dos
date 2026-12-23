@@ -5048,6 +5048,7 @@ mod tests {
     #[test]
     fn get_font_data_gives_the_files_tables() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.processes.push(Default::default());
         let hdc = crate::win32::gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
         select_font(&mut cpu, hdc, &logfont(-24, 0, 400, 0, 0, "Arial"));
         let head = u32::from_le_bytes(*b"head");
