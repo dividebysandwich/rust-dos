@@ -2656,17 +2656,24 @@ fn check_alphaop_off(name: &str, api: Api, toadforce: bool) {
 /// 3dfx's drivers for the Voodoo3 draw them
 /// (fixtures/probe-d3d-stage-disable, "two stages"): stage 1's off
 /// leaves the diffuse alpha, and stage 0's off leaves what stage 1
-/// makes of the textures' alphas, without the diffuse one. The texture
+/// makes of the textures' alphas, without the diffuse one. A stage 1 whose
+/// second argument is the diffuse alpha takes that one. The texture
 /// is white with alpha 0x88, on both stages, and the quad's alpha 0x40.
 #[test]
 fn alphaops_off_with_two_textures_voodoo3() {
-    for (first, second, alpha) in [
-        (TOP_DISABLE, TOP_DISABLE, 0x40),
-        (TOP_SELECTARG1, TOP_DISABLE, 0x40),
-        (TOP_DISABLE, TOP_SELECTARG1, 0x88),
-        (TOP_DISABLE, TOP_SELECTARG2, 0x88),
-        (TOP_DISABLE, TOP_MODULATE, 0x48),
-        (TOP_SELECTARG1, TOP_MODULATE, 0x48),
+    const DIFFUSE: u32 = 0;
+    const CURRENT: u32 = 1;
+    for (first, second, argument, alpha) in [
+        (TOP_DISABLE, TOP_DISABLE, CURRENT, 0x40),
+        (TOP_SELECTARG1, TOP_DISABLE, CURRENT, 0x40),
+        (TOP_DISABLE, TOP_SELECTARG1, CURRENT, 0x88),
+        (TOP_DISABLE, TOP_SELECTARG2, CURRENT, 0x88),
+        (TOP_DISABLE, TOP_MODULATE, CURRENT, 0x48),
+        (TOP_SELECTARG1, TOP_MODULATE, CURRENT, 0x48),
+        (TOP_DISABLE, TOP_SELECTARG2, DIFFUSE, 0x40),
+        (TOP_SELECTARG1, TOP_SELECTARG2, DIFFUSE, 0x40),
+        (TOP_DISABLE, TOP_MODULATE, DIFFUSE, 0x22),
+        (TOP_SELECTARG1, TOP_MODULATE, DIFFUSE, 0x22),
     ] {
         let stage_1 = |s, v| Step::Call(DEV7_SET_TEXTURE_STAGE_STATE, vec![1, s, v], vec![]);
         let scene = Scene {
@@ -2686,6 +2693,7 @@ fn alphaops_off_with_two_textures_voodoo3() {
                 Step::Stage(TSS_ALPHAOP, first),
                 stage_1(TSS_COLOROP, TOP_MODULATE),
                 stage_1(TSS_ALPHAOP, second),
+                stage_1(TSS_ALPHAARG2, argument),
                 Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x40FF_0000)),
             ],
         };

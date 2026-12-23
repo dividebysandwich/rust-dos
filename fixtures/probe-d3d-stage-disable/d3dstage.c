@@ -127,11 +127,12 @@ static HRESULT texture(int hal, WORD texel, IDirect3DTexture2 **out)
     sd.ddpfPixelFormat.dwRBitMask = 0xF00;
     sd.ddpfPixelFormat.dwGBitMask = 0xF0;
     sd.ddpfPixelFormat.dwBBitMask = 0xF;
-    if (hal == 2) {
-        /* Its color key is the texel itself, so every texel is keyed. */
+    if (hal >= 2) {
+        /* Its color key is the texel itself, so every texel is keyed, or
+           another one, so none is. */
         sd.dwFlags |= DDSD_CKSRCBLT;
-        sd.ddckCKSrcBlt.dwColorSpaceLowValue = texel;
-        sd.ddckCKSrcBlt.dwColorSpaceHighValue = texel;
+        sd.ddckCKSrcBlt.dwColorSpaceLowValue = hal == 2 ? texel : 0x000F;
+        sd.ddckCKSrcBlt.dwColorSpaceHighValue = hal == 2 ? texel : 0x000F;
     }
     hr = IDirectDraw_QueryInterface(dd, &IID_IDirectDraw4, (void **)&dd4);
     if (!hr)
@@ -230,6 +231,99 @@ static void keyed(IDirect3DTexture2 *tex)
     put("  every texel keyed: COLOROP SELECTARG1 %04X, DISABLE %04X, %08lX %08lX\r\n", on, off, h1, h2);
 }
 
+/* One line: the pixel without and with blending, and ValidateDevice. */
+static void drawn(const char *what, const char *a, const char *b)
+{
+    HRESULT v, h1, h2;
+    DWORD passes = 0;
+    WORD plain, blended;
+    v = IDirect3DDevice3_ValidateDevice(d3, &passes);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 0);
+    plain = quad(&h1);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 1);
+    blended = quad(&h2);
+    put("    %s %s %s: %04X, blended %04X, valid %08lX, %lu passes, %08lX %08lX\r\n", what, a, b,
+        plain, blended, v, passes, h1, h2);
+}
+
+/* The other operations beside a DISABLE, stage 1 on after a stage 0 that
+   is off, and stage 1 with the diffuse alpha as its ALPHAARG2. */
+static void others(IDirect3DTexture2 *tex, IDirect3DTexture2 *second)
+{
+    static const DWORD ops[4] = { D3DTOP_DISABLE, D3DTOP_SELECTARG1, D3DTOP_SELECTARG2, D3DTOP_MODULATE };
+    static const char *const names[4] = { "DISABLE", "SELECTARG1", "SELECTARG2", "MODULATE" };
+    static const DWORD more[8] = { D3DTOP_MODULATE2X, D3DTOP_MODULATE4X, D3DTOP_ADD, D3DTOP_ADDSIGNED,
+        D3DTOP_SUBTRACT, D3DTOP_BLENDDIFFUSEALPHA, D3DTOP_BLENDTEXTUREALPHA, D3DTOP_BLENDCURRENTALPHA };
+    static const char *const called[8] = { "MODULATE2X", "MODULATE4X", "ADD", "ADDSIGNED", "SUBTRACT",
+        "BLENDDIFFUSEALPHA", "BLENDTEXTUREALPHA", "BLENDCURRENTALPHA" };
+    int a, b;
+    put("  other operations\r\n");
+    for (a = 0; a < 8; a++) {
+        stage(0, tex, D3DTOP_DISABLE, more[a]);
+        drawn("COLOROP DISABLE, ALPHAOP", called[a], "");
+    }
+    for (a = 0; a < 8; a++) {
+        stage(0, tex, more[a], D3DTOP_DISABLE);
+        drawn("COLOROP", called[a], "ALPHAOP DISABLE");
+    }
+    put("  two stages, COLOROP DISABLE then MODULATE\r\n");
+    for (a = 0; a < 4; a++)
+        for (b = 0; b < 4; b++) {
+            stage(0, tex, D3DTOP_DISABLE, ops[a]);
+            stage(1, second, D3DTOP_MODULATE, ops[b]);
+            drawn("ALPHAOP", names[a], names[b]);
+        }
+    put("  two stages, COLOROP SELECTARG1 then MODULATE, the second ALPHAARG2 DIFFUSE\r\n");
+    for (a = 0; a < 4; a++)
+        for (b = 0; b < 4; b++) {
+            stage(0, tex, D3DTOP_SELECTARG1, ops[a]);
+            stage(1, second, D3DTOP_MODULATE, ops[b]);
+            IDirect3DDevice3_SetTextureStageState(d3, 1, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+            drawn("ALPHAOP", names[a], names[b]);
+        }
+    stage(1, 0, D3DTOP_DISABLE, D3DTOP_DISABLE);
+}
+
+/* An alpha test that lets the diffuse alpha (C0) through and neither the
+   textures' (88 and 44) nor their product with it. A quad that it cuts
+   out leaves the blue. */
+static void tested(IDirect3DTexture2 *tex, IDirect3DTexture2 *second)
+{
+    put("  alpha test, GREATEREQUAL A0\r\n");
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHAREF, 0xA0);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHATESTENABLE, 1);
+    stage(0, tex, D3DTOP_SELECTARG1, D3DTOP_SELECTARG1);
+    drawn("COLOROP SELECTARG1, ALPHAOP", "SELECTARG1", "");
+    stage(0, tex, D3DTOP_SELECTARG1, D3DTOP_DISABLE);
+    drawn("COLOROP SELECTARG1, ALPHAOP", "DISABLE", "");
+    stage(0, tex, D3DTOP_DISABLE, D3DTOP_SELECTARG1);
+    drawn("COLOROP DISABLE, ALPHAOP", "SELECTARG1", "");
+    stage(0, tex, D3DTOP_SELECTARG1, D3DTOP_SELECTARG1);
+    stage(1, second, D3DTOP_MODULATE, D3DTOP_DISABLE);
+    drawn("two stages, ALPHAOP", "SELECTARG1", "DISABLE");
+    stage(0, tex, D3DTOP_SELECTARG1, D3DTOP_DISABLE);
+    stage(1, second, D3DTOP_MODULATE, D3DTOP_SELECTARG2);
+    drawn("two stages, ALPHAOP", "DISABLE", "SELECTARG2");
+    stage(1, 0, D3DTOP_DISABLE, D3DTOP_DISABLE);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHATESTENABLE, 0);
+}
+
+/* A texture with a colour key, with each ALPHAOP. */
+static void keys(IDirect3DTexture2 *tex, const char *what)
+{
+    static const DWORD ops[4] = { D3DTOP_DISABLE, D3DTOP_SELECTARG1, D3DTOP_SELECTARG2, D3DTOP_MODULATE };
+    static const char *const names[4] = { "DISABLE", "SELECTARG1", "SELECTARG2", "MODULATE" };
+    int a;
+    put("  %s, COLOROP SELECTARG1\r\n", what);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_COLORKEYENABLE, 1);
+    for (a = 0; a < 4; a++) {
+        stage(0, tex, D3DTOP_SELECTARG1, ops[a]);
+        drawn("ALPHAOP", names[a], "");
+    }
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_COLORKEYENABLE, 0);
+}
+
 /* What the device says of the texture factor. */
 static void factor(void)
 {
@@ -316,14 +410,21 @@ static void one(const GUID *id, const char *name, int hal)
     draws(0);
     factor();
     two(tex, second, D3DTOP_SELECTARG1, "SELECTARG1");
+    others(tex, second);
+    tested(tex, second);
     /* The first texture is red, so its product with the green is black:
        a white one shows the alpha in the blended blue. */
     IDirect3DTexture2_Release(tex);
     if (!texture(hal, 0x8FFF, &tex))
         two(tex, second, D3DTOP_MODULATE, "MODULATE");
     hr = texture(hal ? 2 : 0, 0x8F00, &key);
-    if (hal && !hr)
+    if (hal && !hr) {
         keyed(key);
+        keys(key, "every texel keyed");
+        IDirect3DTexture2_Release(key);
+        if (!texture(3, 0x8F00, &key))
+            keys(key, "no texel keyed");
+    }
 }
 
 static GUID ids[8];

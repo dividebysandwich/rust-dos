@@ -44,11 +44,11 @@ use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_
 use super::super::super::{Format, current_pid, display, state, voodoo};
 use super::super::device::{
     Device, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SPECULARENABLE, RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND,
-    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA,
-    TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
-    TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER,
-    TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
+    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_DIFFUSE, TA_TEXTURE, TA_TFACTOR, TOP_ADD,
+    TOP_BLENDCURRENTALPHA, TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE,
+    TOP_SELECTARG1, TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1,
+    TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER,
+    TSS_MINFILTER, TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
@@ -537,7 +537,14 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         if loaded[1] {
             api::tex_combine(cpu, 1, local(), 0, local(), 0, false, false);
             let (f, factor) = tmu_function(d.stage(1, TSS_COLOROP), d, 1, false);
-            let (af, afactor) = tmu_function(d.stage(1, TSS_ALPHAOP), d, 1, true);
+            // A product with the diffuse alpha is the frame buffer unit's
+            // (`stage_alpha`), of what the units give for the other one.
+            let alpha_op = match modulates_diffuse(d) {
+                Some(1) => TOP_SELECTARG2,
+                Some(_) => TOP_SELECTARG1,
+                None => d.stage(1, TSS_ALPHAOP),
+            };
+            let (af, afactor) = tmu_function(alpha_op, d, 1, true);
             api::tex_combine(cpu, 0, f, factor, af, afactor, false, false);
         } else {
             api::tex_combine(cpu, 0, local(), 0, local(), 0, false, false);
@@ -718,23 +725,47 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
     }
 }
 
+/// Which of stage 1's alpha arguments, 1 or 2, is the diffuse alpha that
+/// it modulates the other one by.
+fn modulates_diffuse(d: &Device) -> Option<u32> {
+    let diffuse = |state| d.stage(1, state) & 0xF == TA_DIFFUSE;
+    if d.stage(1, TSS_ALPHAOP) != TOP_MODULATE {
+        return None;
+    }
+    match (diffuse(TSS_ALPHAARG1), diffuse(TSS_ALPHAARG2)) {
+        (true, false) => Some(1),
+        (false, true) => Some(2),
+        _ => None,
+    }
+}
+
 /// The alpha operation the frame buffer unit does, with its arguments:
 /// stage 0's, on the texture units' result as the texture. `both`: the
 /// two units have a texture each. `diffuse_alpha` makes stage 0's alpha
 /// the diffuse one.
 ///
-/// A stage 0 that is off leaves the diffuse alpha. With two textures an
-/// ALPHAOP of DISABLE on stage 1 does so too, whatever stage 0 does, and
-/// one on stage 0 alone leaves the texture units' alpha, without the
-/// diffuse one, as 3dfx's drivers for the Voodoo3 have it
-/// (fixtures/probe-d3d-stage-disable, "two stages").
+/// A stage 0 that is off leaves the diffuse alpha. With two textures a
+/// stage 1 whose ALPHAOP is DISABLE or selects the diffuse alpha does so
+/// too, whatever stage 0 does, and one that modulates by the diffuse alpha
+/// takes no other from stage 0. An ALPHAOP of DISABLE on stage 0 alone
+/// leaves the texture units' alpha, without the diffuse one. 3dfx's
+/// drivers for the Voodoo3 have it so (fixtures/probe-d3d-stage-disable,
+/// "two stages").
 fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool) -> (u32, u32, u32) {
     let (a1, a2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
     let op = d.stage(0, TSS_ALPHAOP);
-    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && d.stage(1, TSS_ALPHAOP) == TOP_DISABLE {
+    let selected = match d.stage(1, TSS_ALPHAOP) {
+        TOP_DISABLE => TA_DIFFUSE,
+        TOP_SELECTARG1 => d.stage(1, TSS_ALPHAARG1) & 0xF,
+        TOP_SELECTARG2 => d.stage(1, TSS_ALPHAARG2) & 0xF,
+        _ => TA_TEXTURE,
+    };
+    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && selected == TA_DIFFUSE {
         (TOP_DISABLE, a1, a2)
     } else if diffuse_alpha {
         (TOP_SELECTARG2, a1, a2)
+    } else if both && modulates_diffuse(d).is_some() {
+        (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE)
     } else if both && op == TOP_DISABLE {
         (TOP_SELECTARG1, TA_TEXTURE, a2)
     } else {
