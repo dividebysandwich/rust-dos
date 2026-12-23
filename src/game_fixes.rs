@@ -1772,6 +1772,76 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Impossible Creatures' configuration tool, ICConfig.exe: it ends with a
+/// page fault as it opens when local.ini names a renderer that its list
+/// doesn't have. When the renderer is changed in the game's options, the
+/// game writes the name in lower case ("dx8 : hardware tnl"), and the tool
+/// compares it with its own spelling ("Dx8 : Hardware TnL") byte by byte.
+/// The name of a renderer that only another graphics card has fails too.
+/// The tool then takes the entry after the list's last one, which is other
+/// memory, and reads its modes. Windows 98 SE does the same
+/// (`fixtures/probe-icconfig-renderer`).
+///
+/// The fix looks the name up as the tool has read all of local.ini's five
+/// display settings (404B71h). It compares without case, with the C
+/// library's _stricmp, and puts the list's own spelling in the name's
+/// place, so that every later comparison finds it. A name that the list
+/// doesn't have takes the tool's own way for a local.ini without these
+/// settings (404B79h): its default renderer and mode. The new code is past
+/// .text's virtual size (7361h), in the zeros that pad the section to its
+/// size in the file, which the loader maps and nothing uses.
+///
+/// Offsets are RVAs: the program loads at 400000h. ICConfig.exe of 69632
+/// bytes, from GOG's release (1.1 with Patch 3), SHA-256
+/// 93e36e8d129e6c1792a763488e99d4e460cf3d66c21050e4c446a54bb542f9a1.
+const ICCONFIG_RENDERER_NAME: CodePatch = CodePatch {
+    checks: &[
+        // The arguments for the last of the settings, "screengamma".
+        Bytes {
+            at: 0x4B67,
+            bytes: &[0x8D, 0x4C, 0x24, 0x30, 0x51, 0x68, 0xC4, 0x9E, 0x40, 0x00],
+        },
+        // What gives the list of renderers: mov eax,40D7E4h / ret.
+        Bytes {
+            at: 0x6266,
+            bytes: &[0xB8, 0xE4, 0xD7, 0x40, 0x00, 0xC3],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ecx,ebp / call ebx (ConfigFile::GetInt) / test al,al /
+        // jne 404BBAh becomes jmp 408370h.
+        (
+            Bytes {
+                at: 0x4B71,
+                bytes: &[0x8B, 0xCD, 0xFF, 0xD3, 0x84, 0xC0, 0x75, 0x41],
+            },
+            &[0xE9, 0xFA, 0x37, 0x00, 0x00, 0x90, 0x90, 0x90],
+        ),
+        // Padding: the same call, with je 404B79h / call 406266h / ebx =
+        // the first renderer, ebp = the end / at the end, jmp 404B79h /
+        // _stricmp of its name and local.ini's (at [esp+9Ch]) / not equal:
+        // the next one, 80h bytes on / equal: strncpy of its name over
+        // local.ini's, in its 80h bytes / jmp 404BBAh.
+        (
+            Bytes {
+                at: 0x8370,
+                bytes: &[0x00; 87],
+            },
+            &[
+                0x8B, 0xCD, 0xFF, 0xD3, 0x84, 0xC0, 0x0F, 0x84, 0xFD, 0xC7, 0xFF, 0xFF, 0xE8, 0xE5,
+                0xDE, 0xFF, 0xFF, 0x8B, 0x18, 0x8B, 0x68, 0x04, 0x3B, 0xDD, 0x0F, 0x84, 0xEB, 0xC7,
+                0xFF, 0xFF, 0x8D, 0x84, 0x24, 0x9C, 0x00, 0x00, 0x00, 0x50, 0xFF, 0x33, 0xFF, 0x15,
+                0x24, 0x94, 0x40, 0x00, 0x83, 0xC4, 0x08, 0x85, 0xC0, 0x74, 0x05, 0x83, 0xEB, 0x80,
+                0xEB, 0xDC, 0x68, 0x80, 0x00, 0x00, 0x00, 0xFF, 0x33, 0x8D, 0x84, 0x24, 0xA4, 0x00,
+                0x00, 0x00, 0x50, 0xFF, 0x15, 0x20, 0x94, 0x40, 0x00, 0x83, 0xC4, 0x0C, 0xE9, 0xF3,
+                0xC7, 0xFF, 0xFF,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// LEGO Island's film streaming, in LEGO1.DLL. A thread of its own reads
 /// the films from the disc. To take the first read off its list, it locks
 /// the list, looks at the read, unlocks the list and locks it again. When
@@ -2188,6 +2258,17 @@ pub const FIXES: &[Fix] = &[
             program: "FURFIGHTERS.EXE",
             size: 1_810_432,
             code: &FUR_FIGHTERS_LEVEL_EFFECTS,
+        },
+    },
+    Fix {
+        name: "icconfig-renderer-name",
+        game: "Impossible Creatures 1.1 Patch 3 (GOG), the configuration tool",
+        reason: "after a change of the renderer in the game's options, the tool ends with a \
+                 page fault as it opens",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "ICCONFIG.EXE",
+            size: 69_632,
+            code: &ICCONFIG_RENDERER_NAME,
         },
     },
     Fix {
