@@ -133,4 +133,7 @@ empty field=0 last=4242
 692 subclass=1
 alive=0 field=0 last=0
 empty field=0 last=4242
+602 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
 done
