@@ -224,6 +224,33 @@ static void more(HWND w) {
   DeleteObject(pal);
   ReleaseDC(w, dc);
 }
+/* A palette of 16 entries whose first is a color of its own, for indices
+   past its end. */
+static void small(HWND w) {
+  HPALETTE pal;
+  HDC dc = GetDC(w);
+  int i, n;
+  lp.count = 16;
+  for (i = 0; i < 16; i++) { set(i, 40 + 9 * i, 200 - 7 * i, 77); lp.e[i].peFlags = PC_NOCOLLAPSE; }
+  pal = CreatePalette((LOGPALETTE *)&lp);
+  SelectPalette(dc, pal, FALSE);
+  n = RealizePalette(dc);
+  line("== a palette of 16 entries: realized %d", n);
+  SelectPalette(src, pal, FALSE);
+  RealizePalette(src);
+  test("index 0", PALETTEINDEX(0));
+  test("index 3", PALETTEINDEX(3));
+  test("index 15", PALETTEINDEX(15));
+  test("index 16", PALETTEINDEX(16));
+  test("index 19", PALETTEINDEX(19));
+  test("index 200", PALETTEINDEX(200));
+  window(dc, "index 3", PALETTEINDEX(3));
+  window(dc, "index 19", PALETTEINDEX(19));
+  SelectPalette(src, GetStockObject(DEFAULT_PALETTE), FALSE);
+  SelectPalette(dc, GetStockObject(DEFAULT_PALETTE), FALSE);
+  DeleteObject(pal);
+  ReleaseDC(w, dc);
+}
 static void palette(HWND w, char *what, int flags) {
   HPALETTE pal;
   HDC dc = GetDC(w);
@@ -292,6 +319,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   palette(w, "identity palette, no flags", 0);
   palette(w, "identity palette, PC_RESERVED", PC_RESERVED);
   more(w);
+  small(w);
   line("done");
   _lclose(file);
   return 0;

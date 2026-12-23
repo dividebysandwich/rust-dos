@@ -75,9 +75,9 @@ fn get_system_debug_state_ordinal_returns_zero_when_idle() {
 
 /// SetSysColors takes 16-bit indices, and ignores one past the last color.
 /// A palette's color becomes the default palette's (Windows for Workgroups
-/// 3.11 keeps the COLORREF). Iron Helix gives the 20 system colors values of its own this way, so
-/// that its dialogs can be read in its palette. The colors are Windows 98
-/// SE's (fixtures/probe-win16-sys-colors).
+/// 3.11 keeps the COLORREF). Iron Helix gives the 20 system colors values
+/// of its own this way, so that its dialogs can be read in its palette. The
+/// colors are Windows 98 SE's (fixtures/probe-win16-sys-colors).
 #[test]
 fn set_sys_colors_changes_the_colors_it_names() {
     let mut code = Code::new();

@@ -390,8 +390,7 @@ impl DeviceMap {
     /// index, not a color to look for. That is main's behaviour, which
     /// no probe or document here shows for 98 SE (#4792). An index past
     /// the palette's end draws its first entry
-    /// (fixtures/probe-mono-mask-palette, "index 30" with the default
-    /// palette).
+    /// (fixtures/probe-mono-mask-palette, "a palette of 16 entries").
     pub fn index_drawn(&self, i: usize) -> u32 {
         match self.map.len() {
             0 => 0,
@@ -1602,7 +1601,8 @@ mod tests {
     /// where the palette has a color twice too: Hell Cab makes its
     /// pictures' masks with PALETTEINDEX(255), a white its palette has at
     /// two entries. The values are Windows 98 SE's and 3.11's
-    /// (fixtures/probe-mono-mask-palette).
+    /// (fixtures/probe-mono-mask-palette), but for PALETTEINDEX(255) here,
+    /// whose entry RealizePalette shares with 20 there (#5106).
     #[test]
     fn a_mask_blit_matches_the_entry_the_background_color_draws_with() {
         use crate::win32::gdi32::{bitmap, draw};
@@ -1663,6 +1663,18 @@ mod tests {
         ] {
             assert_eq!(matches(cpu, bk), [value], "background {bk:08X}");
         }
+        // An index past the end of a short palette is its first entry.
+        let short = Palette {
+            entries: (0..16).map(|i| entry_of(a_color(200 + i))).collect(),
+            mapping: (10..26).collect(),
+            ..Palette::default()
+        };
+        let short = add(cpu, Kind::Palette { palette: short });
+        select(cpu, src, short);
+        for (index, value) in [(0, 10), (3, 13), (15, 25), (16, 10), (19, 10), (200, 10)] {
+            assert_eq!(matches(cpu, 0x0100_0000 | index), [value], "index {index}");
+        }
+        select(cpu, src, hpal);
         // WHITENESS, BLACKNESS and their ROP2s store the last and the
         // first entry, which the masks for white and black match.
         for (rop, bk) in [(0x00FF_0062, 0xFF_FFFF), (0x42, 0)] {

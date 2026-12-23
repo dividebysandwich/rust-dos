@@ -19,9 +19,9 @@ source DC, in neither DC or in the target DC only.
 After "== more" the program draws with the PC_NOCOLLAPSE palette again: it
 writes what WHITENESS, BLACKNESS, R2_WHITE and R2_BLACK store, takes a
 window as the source (with pixels from SetPixel, a brush of the same color
-and a gray one), puts another palette in front, and last sets
-SYSPAL_NOSTATIC with a palette that has colors of its own at the ends and
-magenta at 60.
+and a gray one), puts another palette in front, and sets SYSPAL_NOSTATIC
+with a palette that has colors of its own at the ends and magenta at 60.
+Last it takes a palette of 16 entries, none of them a static color.
 
 `build.sh` builds both programs with OpenWatcom. `monobk.exe` writes
 `C:\MONOBK.TXT`, which ends with `done`:
@@ -41,9 +41,13 @@ What they show, the same on both:
   ("rgb own": 6, the nearest static color).
 - The color goes through the palette of the source DC. The target DC's
   doesn't matter.
-- PALETTEINDEX past the palette's end is its first entry ("index 30" and
-  "index 255" with the default palette, which has 20 entries). Only 8-bit
-  bitmaps of GDI's were measured, not DIB sections or deeper desktops.
+- PALETTEINDEX(n) is the system palette's entry that RealizePalette gave
+  the palette's entry n, which can be another one than n (below).
+- PALETTEINDEX past the palette's end is its first entry: 16, 19 and 200
+  store 10 with the palette of 16 entries, as 0 does. Only 8-bit bitmaps
+  of GDI's and a window were measured. In DIB sections, on deeper desktops
+  and in DIB_PAL_COLORS tables the built-in Windows wraps the index around
+  the palette's end.
 - WHITENESS and R2_WHITE store 255, BLACKNESS and R2_BLACK 0, though the
   palette has a white at 20 and a black at 30. So the mask of a picture
   cleared with WHITENESS has its background.
@@ -51,12 +55,14 @@ What they show, the same on both:
   color has with SYSPAL_STATIC, whatever color is there: magenta matches
   253, and PALETTERGB(255, 0, 255) the palette's own 60.
 - From a window too, SetPixel stores the entry that the background color
-  matches, with its palette in front and in the background. On Windows 98
-  SE a brush of a PALETTEINDEX in the background draws the nearest color
-  shown, which the background color then doesn't match. (Windows for
-  Workgroups gave this palette no entries there, so all are 0.)
-- A DIBINDEX background (10FFxxxxh) is taken for an RGB. SetPixel takes it
-  for one too, where the built-in Windows stores the index.
+  matches, with the palette in front and after another one was realized.
+  Whether this holds for a palette in the background that lacks entries is
+  open: on Windows 98 SE the second realization gave it all 256 again, and
+  on Windows for Workgroups, where it gave 237, most pixels read 0.
+- A DIBINDEX background (10FFxxxxh) is taken for an RGB, 252 on Windows 98
+  SE and 0 on Windows for Workgroups, and SetPixel stores the same. The
+  built-in Windows takes the background for one too, but its SetPixel
+  stores the index (#5106).
 
 `ilmask.c`, a Win32 program, adds a bitmap to an image list with
 ImageList_AddMasked and the same palette, and writes what is left of the
@@ -64,11 +70,14 @@ bitmap's background (`ilmask-win98se.txt`, Windows 98 SE in 86Box; it
 writes `C:\ILMASK.TXT`). Only a key whose static entry the pixels have
 takes the background away. With CLR_DEFAULT, whose key is the color of the
 first pixel, pixels of 40, 41, 100 and 20 stay, and 249, the static red,
-goes. The built-in Windows writes the same lines.
+goes. The built-in Windows writes the same lines. The lines' "the mask"
+is 00 00 in every case, also where the background went, so it says nothing
+about the mask itself.
 
 The unit test `a_mask_blit_matches_the_entry_the_background_color_draws_with`
-in `src/win32/gdi32/palette.rs` checks these values. It leaves out
-"index 255" of the PC_NOCOLLAPSE palette. Windows maps that entry, the
-second white, to 20, and the built-in Windows to 255. Which entries
-share one when a palette repeats a color is a matter of RealizePalette,
-which this probe only touches.
+in `src/win32/gdi32/palette.rs` checks these values where RealizePalette
+gives both the same entries. With colors that a palette has twice it
+doesn't: Windows maps "index 255" of the PC_NOCOLLAPSE palette, the second
+white, to 20, and the built-in Windows to 255. Without flags Windows maps
+20, 40, 41 and 255 to 20, 40, 40 and 20, and the built-in Windows to 255,
+38, 39 and 255 (#5106). SetPixel and the mask still agree in each.

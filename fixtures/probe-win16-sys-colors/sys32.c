@@ -1,6 +1,7 @@
 /* What a 32-bit program sees when a 16-bit one (sysset.c) changes the
    system's colors and ends, and what the 32-bit SetSysColors does. Writes
-   C:\SYS32.TXT. */
+   C:\SYS32.TXT, to which the 16-bit sysget.c adds what it reads after
+   this program has ended. */
 #include <windows.h>
 #include <stdio.h>
 static int changes, other;
@@ -68,6 +69,13 @@ int WINAPI WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show_) {
   set("face PALETTEINDEX(3), text PALETTERGB(1,2,3)", 2, COLOR_BTNFACE, PALETTEINDEX(3), COLOR_BTNTEXT, PALETTERGB(1, 2, 3));
   set("face PALETTEINDEX(200), text PALETTERGB(250,10,10)", 2, COLOR_BTNFACE, PALETTEINDEX(200), COLOR_BTNTEXT, PALETTERGB(250, 10, 10));
   set("none", 0, 0, 0, 0, 0);
-  line("done");
+  line("colors 24 to 28: %06lx %06lx %06lx %06lx %06lx", GetSysColor(24), GetSysColor(25), GetSysColor(26),
+       GetSysColor(27), GetSysColor(28));
+  set("25 and 27", 2, 25, RGB(1, 2, 3), 27, RGB(4, 5, 6));
+  line("colors 24 to 28: %06lx %06lx %06lx %06lx %06lx", GetSysColor(24), GetSysColor(25), GetSysColor(26),
+       GetSysColor(27), GetSysColor(28));
+  set("face 7,8,9 and window 70,80,90", 2, COLOR_BTNFACE, RGB(7, 8, 9), COLOR_WINDOW, RGB(70, 80, 90));
+  /* It reads the colors once this program has ended. */
+  WinExec("C:\\SYSGET.EXE", SW_SHOWNORMAL);
   return 0;
 }

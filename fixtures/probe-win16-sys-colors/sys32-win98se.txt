@@ -14,4 +14,11 @@ face PALETTEINDEX(200), text PALETTERGB(250,10,10): returns 1, last error 4660, 
   later: face 000000 brush 000000, window 008000 brush 008000, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
 none: returns 1, last error 4660, at once: face 000000 brush 000000, window 008000 brush 008000, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
   later: face 000000 brush 000000, window 008000 brush 008000, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+colors 24 to 28: e1ffff c0c0c0 ff0000 808000 c0c0c0
+25 and 27: returns 1, last error 4660, at once: face 000000 brush 000000, window 008000 brush 008000, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 000000 brush 000000, window 008000 brush 008000, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+colors 24 to 28: e1ffff 000000 ff0000 000000 c0c0c0
+face 7,8,9 and window 70,80,90: returns 1, last error 4660, at once: face 090807 brush 090807, window 808080 brush 808080, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 090807 brush 090807, window 808080 brush 808080, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+a 16-bit program after it: face 090807, window 808080, brushes 090807 and 808080
 done

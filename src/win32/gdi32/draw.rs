@@ -3949,6 +3949,8 @@ pub fn bk_value(
     }
     match through {
         Some((set, palette)) => {
+            // Only PALETTEINDEX and PALETTERGB need the palette's entries.
+            let palette = if matches!(set >> 24, 1 | 2) { palette } else { 0 };
             device_value(&super::palette::DeviceMap::new(cpu, palette), set)
         }
         None => src.value_of(color),
