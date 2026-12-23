@@ -4094,6 +4094,26 @@ fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
     assert_eq!(code, 3, "bits: main still in front, the unowned window active");
 }
 
+/// Win32's GlobalCompact and LocalCompact give 0 however much is free, as
+/// on Windows 98 SE (fixtures/probe-win32-memory-status).
+#[test]
+fn global_and_local_compact_give_0() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GlobalCompact", "LocalCompact"])];
+    let image = program(BASE, false, imports, &[0; 4], |a, l| {
+        a.xor(ebx, ebx)?;
+        for (function, minimum) in [(0, 0), (0, -1), (1, 0)] {
+            a.push(minimum)?;
+            a.call(l.import(function))?;
+            a.or(ebx, eax)?;
+        }
+        a.xor(eax, eax)?;
+        a.test(ebx, ebx)?;
+        a.sete(al)?;
+        a.ret()
+    });
+    assert_eq!(run("compact_gives_0", image).0, 1);
+}
+
 /// The hint that more memory may help shows for as long as a message box
 /// about too little memory is open, and not for one about anything else.
 /// A timer's callback ends each box after 200 ms.
@@ -12322,8 +12342,8 @@ fn a_full_heap_raises_an_exception_with_heap_generate_exceptions() {
 /// memory succeeds, another one after it too, and the program can touch
 /// every page of both, more than the machine has, and read back what it
 /// wrote, pages it never wrote being zeros. GlobalMemoryStatus's page
-/// file has less room after, and a commit past the memory and the page
-/// file together fails. A bit each in the exit code.
+/// file has less left after, and a commit as large as the memory and the
+/// page file together fails. A bit each in the exit code.
 #[test]
 fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
     const GMEM_ZEROINIT: i32 = 0x40;
@@ -12415,11 +12435,10 @@ fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
             a.jae(more)?;
             a.or(ebx, 8)?;
             a.set_label(&mut more)?;
-            // The memory and the page file's room together, and a page
-            // more, can't be committed; a megabyte can.
-            a.mov(eax, dword_ptr(l.at(0x2C)))?;
-            a.add(eax, dword_ptr(l.at(0x34)))?;
-            a.add(eax, 0x1000)?;
+            // As much as the memory and the page file together can't be
+            // committed; a megabyte can.
+            a.mov(eax, dword_ptr(l.at(0x28)))?;
+            a.add(eax, dword_ptr(l.at(0x30)))?;
             a.push(PAGE_READWRITE)?;
             a.push(MEM_COMMIT_RESERVE)?;
             a.push(eax)?;

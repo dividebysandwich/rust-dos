@@ -15,7 +15,7 @@
 //! has no page left, one of those pages that wasn't touched lately goes
 //! out to the page file (`page_out`), and comes back on its next touch.
 //! So a program can commit as much as the pool and the page file hold
-//! together, and touch it all, which is what GlobalMemoryStatus reports.
+//! together, and touch it all.
 //! The pages of a module's image go out and come back the same way
 //! (`map_pageable`). The system's own pages (stacks, page tables)
 //! stay in the pool; those of views of files leave it as
@@ -425,18 +425,31 @@ impl Pool {
         (self.len - self.available()) / PAGE + self.page_file.used
     }
 
+    /// The memory load that GlobalMemoryStatus gives with `ram` bytes: the
+    /// pages in use as a share of twice the RAM. The probe on Windows 98
+    /// SE shows how fast the load rises with committed memory, that it
+    /// stops at 100 and that touching the memory hardly changes it
+    /// (fixtures/probe-win32-memory-status). Windows starts higher.
+    pub fn memory_load(&self, ram: u32) -> u32 {
+        let used = self.in_use() as u64 * PAGE as u64;
+        (used * 50 / ram.max(1) as u64).min(100) as u32
+    }
+
     /// What GlobalMemoryStatus gives as left of the page file, in pages.
-    /// Windows 98 SE charges a page to it as it is committed, and touching
-    /// the page, which gives it physical memory, changes nothing
-    /// (fixtures/probe-win32-memory-status).
+    /// On Windows 98 SE it falls as memory is committed with VirtualAlloc
+    /// and stays about the same as that is touched, which gives it
+    /// physical memory (fixtures/probe-win32-memory-status). It falls more
+    /// slowly there when little is left. The system's own pages count too
+    /// here, and those of views of files.
     pub fn page_file_left(&self) -> u32 {
         self.page_file.size.saturating_sub(self.in_use())
     }
 
     /// The size the page file has now, in pages, as Find Swap File gives
-    /// it. Windows 98 SE's starts at 28 MB whatever the RAM is, and grows
-    /// in steps of 4 MB to hold what is committed. It doesn't shrink when
-    /// that is freed, as this does.
+    /// it. Windows 98 SE's grows in steps of 4 MB to hold what is
+    /// committed, and keeps its size when that is freed, where this one
+    /// gets smaller. It started at 28 MB in the probe's runs, and at 24 MB
+    /// in an earlier one; the choice here is 28 MB.
     pub fn page_file_now(&self) -> u32 {
         const STEP: u32 = 0x40_0000 / PAGE;
         let least = 7 * STEP;
@@ -1869,6 +1882,10 @@ mod tests {
     fn the_page_file_is_charged_as_memory_is_committed() {
         let (mut cpu, mut memory) = machine(16, 32);
         let left = |cpu: &Cpu| cpu.bus.win32.pool.as_ref().unwrap().page_file_left();
+        // The first commit there takes a page table too.
+        memory
+            .commit_paged(&mut cpu.bus, page(8), PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
         let before = left(&cpu);
         memory
             .commit_paged(&mut cpu.bus, page(0), 8 * PAGE, PAGE_READWRITE)
@@ -1885,6 +1902,18 @@ mod tests {
         assert_eq!(pool.page_file_now(), 0x1C00);
         pool.page_file.used = 0x2000;
         assert_eq!(pool.page_file_now(), 0x2400);
+
+        // 64 MB more in use are 50 points of the load with 64 MB of RAM,
+        // and 25 with 128 MB.
+        pool.page_file.used = 0;
+        for (ram, points) in [(64 << 20, 50), (128 << 20, 25)] {
+            pool.page_file.used = 0;
+            let before = pool.memory_load(ram);
+            pool.page_file.used = 0x4000;
+            assert_eq!(pool.memory_load(ram), before + points);
+        }
+        pool.page_file.used = 0x10000;
+        assert_eq!(pool.memory_load(64 << 20), 100);
     }
 
     /// Before it lends its memory to a DOS program, the pool moves the

@@ -701,7 +701,7 @@ impl MemoryInfo {
 /// past that and GlobalMemoryStatus says so. Here it is that too, or
 /// what a program can commit (`Pool::commit_room`) once that is less.
 /// The linear space is the memory's pages and all those the swap file may
-/// grow to (461272 there, whatever the RAM is), which DPMI 0500h gives
+/// grow to (about 461260 there with 16 to 128 MB), which DPMI 0500h gives
 /// as the swap file's. The lockable and unlocked pages are about as many
 /// as the free ones. The probe's README lists each figure that differs.
 pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
@@ -2573,6 +2573,14 @@ mod tests {
         assert_eq!(info.dpmi_fields()[8], file);
         assert_eq!(free_space(&cpu), info.total_pages * page);
         assert_eq!(global_compact(&mut cpu, &[0]), Some(global::MAX_ALLOC));
+
+        // With less RAM than GlobalAlloc's limit, GlobalCompact gives what
+        // GetFreeSpace does.
+        let mut small = Cpu::with_memory(std::path::PathBuf::from("."), 8);
+        small.bus.win32.pool = crate::win32::memory::Pool::take(&mut small.bus, 0x10_0000);
+        assert!(small.bus.win32.pool.is_some());
+        assert_eq!(free_space(&small), 8 << 20);
+        assert_eq!(global_compact(&mut small, &[0]), Some(8 << 20));
     }
 
     /// DirectedYield hands its turn to the task it names, before another

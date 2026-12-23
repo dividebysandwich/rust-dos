@@ -958,9 +958,8 @@ fn main() -> Result<ExitCode, String> {
         };
         let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
         osd.set_hint(lacks.map(hint_text));
-        if ui.is_open() {
-            osd.clear_remark();
-        } else if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
+        osd.hold_remark(ui.is_open());
+        if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
             osd.remark(hint_text(hint));
         }
         profile::set_host(Zone::Events);

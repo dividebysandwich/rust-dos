@@ -70,7 +70,9 @@ With 16 MB the pattern is the same: SwapFilePages is TotalPages (3959),
 MaxPagesAvailable twice that, and TotalLinearSpace 461256 more than
 TotalPages. GlobalCompact(0) is 16216064 there, what GetFreeSpace gives,
 as that is less than 0xFF0000. Another program that holds 512 MB of
-committed memory changes none of these on a machine with 64 MB.
+committed memory (512 in `hog.c`'s `C:\PRB\ARG.TXT`) leaves TotalPages,
+SwapFilePages, MaxPagesAvailable, GetFreeSpace and GlobalCompact as they
+were on a machine with 64 MB.
 
 The built-in Windows computes the figures the same way from its own
 memory. With 64 MB:
@@ -87,7 +89,8 @@ memory. With 64 MB:
 | GetFreeSpace(0) | 66547712 | 67108864 | TotalPages in bytes |
 
 GlobalCompact(0), DPMI 0604h and the last three dwords of DPMI 0500h are
-equal. Once less can be committed than twice the RAM, the built-in Windows
+equal. With 16 MB, GlobalCompact(0) is 0xFF0000 here, as all 16 MB of the
+RAM count. Once less can be committed than twice the RAM, the built-in Windows
 gives that as available. No probe has Windows that short of memory.
 
 GlobalAlloc on Windows 98 SE gives a block of 0xFF0000 bytes, what

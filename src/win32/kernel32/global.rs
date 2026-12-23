@@ -415,10 +415,8 @@ pub(super) fn local_shrink(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// GlobalMemoryStatus(status): the machine's memory, what the processes
 /// have left of it, the page file and what is left of that
-/// (`Pool::page_file_left`), and the private arena's address space. The
-/// load is what is in use as a share of twice the memory, as on Windows
-/// 98 SE (fixtures/probe-win32-memory-status): committing memory raises
-/// it, up to 100, and touching that memory doesn't.
+/// (`Pool::page_file_left`), the private arena's address space, and the
+/// load (`Pool::memory_load`).
 pub(super) fn global_memory_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const MEMORYSTATUS: u32 = 32;
     let at = args[0];
@@ -431,9 +429,7 @@ pub(super) fn global_memory_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             p.page_file_left() * crate::win32::memory::PAGE,
         )
     });
-    let paged = pool.map_or(0, |p| p.page_file.used * crate::win32::memory::PAGE);
-    let used = total.saturating_sub(available) as u64 + paged as u64;
-    let load = (used * 50 / total.max(1) as u64).min(100) as u32;
+    let load = pool.map_or(0, |p| p.memory_load(total));
     let (virtual_total, virtual_free) = crate::win32::with_process(cpu, |p, _| {
         let total = crate::win32::memory::SHARED - crate::win32::memory::PRIVATE;
         let used: u32 = p

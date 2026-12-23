@@ -32,13 +32,13 @@ Windows 98 SE (English) in 86Box 6.0, on the standard machine of
 
 - `results-win98se-86box-<MB>mb.txt`: `memstat.c` with 16, 32, 64 and
   128 MB (`--set Machine.mem_size=16384` and so on).
-- `grow-win98se-86box-<MB>mb.txt`: `grow.c` with 16, 64 and 128 MB, and
-  the same with about 1 GB and 300 MB left free (`-1gb-free`,
-  `-300mb-free`).
+- `grow-win98se-86box-<MB>mb.txt`: `grow.c` with 16, 64 and 128 MB.
+  `-64mb-1gb-free` had 1024 in `ARG.TXT`, to leave about 1 GB free, with
+  64 MB of RAM, and `-16mb-300mb-free` had 300, with 16 MB of RAM.
 - `results-rust-dos-main-<MB>mb.txt`: `memstat.c` on main at 407b0836c.
 - `results-rust-dos-branch-<MB>mb.txt` and
   `grow-rust-dos-branch-<MB>mb.txt`: both on the built-in Windows with
-  this change.
+  this change, at 43db0578a.
 
       rust-dos-lock shared --name pagefile-86box-16MB -- \
           python tools/guest_probe.py --kind windows --image w98se.img \
@@ -61,13 +61,16 @@ With 1.7 GB free on the disk:
   size together, whatever the RAM is. With about 1 GB left free it is
   1078016 KB and a program commits 1075 MB. With 300 MB left free it is
   336640 KB, and 316 MB with 16 MB of RAM.
-- **What is left of it** falls as memory is committed. Touching that
-  memory lowers the free physical memory and leaves it nearly as it was.
+- **What is left of it** falls as memory is committed, more slowly when
+  little is left. Touching that memory lowers the free physical memory
+  and leaves it nearly as it was.
 - **The memory load** rises with committed memory, by its share of twice
-  the RAM, up to 100, and not with touching it.
-- **The file** starts at 28 MB with 16, 64 and 128 MB of RAM, and grows
-  in multiples of 4 MB to hold what is committed. Find Swap File gives
-  its length. It keeps its size when the memory is freed.
+  the RAM, up to 100. Touching the memory changes it by 5 points at most.
+- **The file** starts at 28 MB in these runs, and grows in steps of 4 MB
+  to hold what is committed, until the disk is full. Find Swap File gives
+  its length. It has the same size right after the memory is freed. An
+  earlier probe found 24 MB at the start
+  (`tests/win32/data/win98-vwin32-swap-file.md`).
 - **Win32's GlobalCompact and LocalCompact** give 0 every time.
 
 ## What the built-in Windows does
@@ -81,6 +84,12 @@ It follows all of these, with these differences:
 - It uses less memory itself: the load starts at 1 with 64 MB, where
   Windows' starts at 24.
 - The size that Find Swap File gives falls when memory is freed.
+- What is left of the page file reaches 0 once 1 GB is in use, while a
+  program can still commit about as much as the RAM. Windows showed some
+  left whenever more could be committed.
+- Every page in use counts against the page file, the system's own and
+  those of views of files too. The probe only commits with VirtualAlloc,
+  so what Windows does for the others is unknown.
 - With everything committed, less physical memory is left, since main and
   this change give a commit past the page file its physical pages at once.
 - It reports all of the RAM, 16384 KB of 16 MB, where Windows reports

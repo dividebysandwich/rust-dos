@@ -350,7 +350,7 @@ fn vwin32_gives_the_drive_map_windows_98_gives() {
 
 #[test]
 fn vwin32_finds_the_windows_swap_file() {
-    // The file starts with 1C00h pages of 4 KB: 28 MB, whatever the RAM is.
+    // The file starts with 1C00h pages of 4 KB, 28 MB.
     let exe = program(&data(), |a, l| {
         open_vwin32(a, l, 1)?;
         let path = b"C:\\WINDOWS\\WIN386.SWP\0";
