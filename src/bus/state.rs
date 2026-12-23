@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 226;
+const WIN32_VERSION: u16 = 227;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -142,12 +142,15 @@ const WIN32_VERSION: u16 = 226;
 /// modules that run, and the imports that wait for them, are missing
 /// through 224 (`win16::module::LOADERS_SAVED`). The 16-bit OLESVR's
 /// servers are missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
+/// Versions through 226 have one fog range for a Direct3D device's light
+/// and render states, and don't say whether its view was set
+/// (`d3d::device::LIGHT_FOG_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 87] = [
+const WIN32_LOADS: [u16; 88] = [
     136,
     137,
     138,
@@ -234,6 +237,7 @@ const WIN32_LOADS: [u16; 87] = [
     223,
     224,
     225,
+    226,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1654,6 +1658,7 @@ mod tests {
         (224, 0xA7B6_F11B_225A_E90E), // the caret's blinking
         (225, 0x9B1F_DADB_BB91_A03A), // a self-loading module's waiting imports
         (226, 0xC74B_0C04_59C7_1F4F), // the 16-bit OLESVR's servers
+        (227, 0xC74B_0C04_59C7_1F4F), // Direct3D's vertex fog range and whether its view was set
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

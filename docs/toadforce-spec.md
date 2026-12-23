@@ -85,8 +85,9 @@ ones that differ from what Direct3D was measured or documented to do:
 - `SET_LIGHT` takes any finite numbers. Direct3D 7 refuses some, and its
   device does before the card sees them.
 - Vertex fog's distance is the size of the camera-space z, as on Direct3D 8.
-  Direct3D 7 takes z as it is. Its device's draws go through the same card,
-  and no known game has fogged vertices behind the eye.
+  Direct3D 7 takes z as it is. Its device's draws go through the same card.
+  Fur Fighters' water has fogged vertices behind the eye: with z as it is,
+  one picture in 21 of its first level differs, by up to 12 of 255.
 - Exponential fog with density times distance below 0 gives a factor of 1.
   Direct3D lets the factor pass 1 and keeps its lowest byte, which no
   program can want.
