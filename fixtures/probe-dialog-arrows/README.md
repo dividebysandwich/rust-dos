@@ -9,6 +9,12 @@ controls get, the focus and the checks. It does so in a window of its own
 class and in a real dialog, with radio buttons, push buttons, check boxes
 and an edit control, and with the controls in a group box.
 
+`radio.c` shows when a radio button sends its parent BN_CLICKED. It gives
+the button the focus with SetFocus, a mouse press and BM_CLICK, checked and
+not, and sends it WM_SETFOCUS and the space bar. It logs each WM_COMMAND
+and BM_GETSTATE, for both kinds of radio button, a check box and a push
+button.
+
 ## Results
 
 `results-win98se-86box.txt` is from Windows 98 SE in 86Box, on the
@@ -20,6 +26,12 @@ standard machine of `docs/guest-probes.md`.
   control then gets EM_SETSEL. After the focus the default button follows,
   as for Tab.
 - An automatic radio button that isn't checked gets BM_CLICK at the end.
+- A radio button of either kind that isn't checked sends BN_CLICKED when it
+  gets WM_SETFOCUS (`radio-win98se-86box.txt`), also when it is hidden or
+  has the focus already. A mouse press and BM_CLICK give the focus without
+  that and send one BN_CLICKED at the end, and check boxes and push buttons
+  send none for the focus. So a program with BS_RADIOBUTTONs, which gets no
+  BM_CLICK, learns of the arrow key's choice from the focus.
 - With the controls in a group box without WS_EX_CONTROLPARENT the next
   control is the box, and the focus stays. In one with that style the
   focus moves.
@@ -27,6 +39,26 @@ standard machine of `docs/guest-probes.md`.
   goes to the window. Down goes to the first control.
 - In "dialog, BS_AUTORADIOBUTTON" some keys find no focus, as another
   window came to the front during the run.
+
+## What rust-dos does
+
+`results-rust-dos.txt` and `radio-rust-dos.txt` are from the build with the
+fix for #5065. The last line of each case of `arrows.c`, what
+IsDialogMessage returns and where the focus and the checks are, is as on
+Windows 98 SE for every arrow key. (One case, right on a push button, has
+no counterpart: on Windows 98 SE no control had the focus there.) Still different:
+
+- Tab with the controls in a group box without WS_EX_CONTROLPARENT goes to
+  the next control. On Windows 98 SE it goes to the box.
+- After the focus has moved, rust-dos sends some WM_GETDLGCODEs more, with
+  0, and in part of the cases no DM_GETDEFID, while it moves the default
+  button.
+- BM_GETSTATE, asked while BM_CLICK or a mouse press tells the parent
+  something, has more bits on Windows 98 SE (108 for 8, 78 for 8). What the
+  buttons send, and when, is the same.
+
+On main none of this happens in a window that isn't a dialog: an arrow key
+sends it WM_NEXTDLGCTL.
 
 ## Running it
 
