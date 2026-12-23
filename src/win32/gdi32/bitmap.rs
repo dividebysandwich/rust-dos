@@ -2090,6 +2090,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let source = Source {
         surface,
         bk_color: 0xFFFFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn,
     };
@@ -2372,6 +2373,7 @@ fn stretch(
             Source {
                 surface: src,
                 bk_color: 0xFFFFFF,
+                bk_through: None,
                 origin: (0, 0),
                 drawn,
             },

@@ -3083,6 +3083,7 @@ fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
     let source = draw::Source {
         surface,
         bk_color: 0,
+        bk_through: None,
         origin: (-1, 0),
         drawn: None,
     };
@@ -3207,6 +3208,7 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
         let source = draw::Source {
             surface,
             bk_color: 0,
+            bk_through: None,
             origin: (0, 0),
             drawn: None,
         };
