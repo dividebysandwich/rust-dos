@@ -242,15 +242,15 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   DOS prompt), `cs_ip`, the video mode and `video.adapter` (the display
   adapter `machine` gives programs), `paused`, `input_queue`, and
   `cycles_per_ms`, the current CPU speed. `memory` has the RAM's size (`mb`)
-  and whether it is the default for the CPU and the display adapter
-  (`derived`: true while `memsize` isn't set; after a save state is loaded,
-  while the state's size is the default for its CPU and adapter). `cpu` has
-  the processor's `model` and whether it is the default for the display
-  adapter (`derived`: true while `cpu` isn't set; after a save state is
-  loaded, while the state's model is the default for its adapter). `paused`
-  (with `stop` and `stop_seq`) says whether the debugger has stopped the
-  machine, at a breakpoint or otherwise. `cpu_state` is the processor's own
-  state: `Running`, or `Halted` after HLT until an interrupt. It stays
+  and whether it is the default for the CPU, the display adapter and
+  `builtin_windows` (`derived`: true while `memsize` isn't set; after a save
+  state is loaded, while the state's size is the default for its hardware).
+  `cpu` has the processor's `model` and whether it is the default for the
+  display adapter (`derived`: true while `cpu` isn't set; after a save state
+  is loaded, while the state's model is the default for its adapter).
+  `paused` (with `stop` and `stop_seq`) says whether the debugger has stopped
+  the machine, at a breakpoint or otherwise. `cpu_state` is the processor's
+  own state: `Running`, or `Halted` after HLT until an interrupt. It stays
   `Running` while the machine is paused, so wait for a stop with `paused` or
   the journal's `paused` entry, not with `cpu_state`. `video.name` names the
   picture on the monitor, `video.width`/`height` give its size, and
@@ -2542,7 +2542,8 @@ it:
   mutex's `owner` and `count`, a thread's `exit_code`...), `name` and
   `refs` (handles of it and the system's holds). `std` lists the handles
   of standard input, output and error.
-- `page_file`, in pages: its `size` (twice the machine's memory), the
+- `page_file`, in pages: its `size` (262144, which is 1 GB; in a state
+  saved before it had that size, twice the machine's memory), the
   committed pages it holds (`used`), the physical pages of programs' own
   memory and modules' images that may go out to it (`pageable`), and
   since start the pages of zeros given a physical page (`zero_ins`, most

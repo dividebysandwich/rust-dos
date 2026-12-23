@@ -47,7 +47,8 @@ pub trait Device {
 }
 
 /// RAM of a machine made without a size (`Bus::new`), and of one whose
-/// configuration doesn't set `memsize` with a CPU up to a Pentium
+/// configuration doesn't set `memsize` with a CPU up to a Pentium, no
+/// ToadForce and the built-in Windows not on from the start
 /// (`config::default_memsize` has the rule).
 pub const DEFAULT_MEMORY_MB: usize = 16;
 

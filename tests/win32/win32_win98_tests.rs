@@ -103,6 +103,30 @@ fn run_with(
     program: Vec<u8>,
     more: &[(&str, Vec<u8>)],
 ) -> (u8, String) {
+    let cpu = run_to_any_end(version, test, program, more);
+    crate::assert_ended_by_itself(&cpu);
+    (cpu.errorlevel, printed(&cpu))
+}
+
+/// Run `program`, which has to be stopped: what it printed.
+fn run_stopped(version: WindowsVersion, test: &str, program: Vec<u8>) -> String {
+    let cpu = run_to_any_end(version, test, program, &[]);
+    let text = printed(&cpu);
+    assert!(
+        crate::stopped_for(&cpu).is_some(),
+        "the program ended with {:02X}: {text}",
+        cpu.errorlevel
+    );
+    text
+}
+
+/// The machine once T.EXE ended, however it did.
+fn run_to_any_end(
+    version: WindowsVersion,
+    test: &str,
+    program: Vec<u8>,
+    more: &[(&str, Vec<u8>)],
+) -> Box<Cpu> {
     let name = format!("{}_{}", test, version.name());
     let mut files = vec![("T.EXE", program)];
     files.extend(more.iter().cloned());
@@ -120,9 +144,8 @@ fn run_with(
             break;
         }
     }
-    let text = printed(&cpu);
-    assert!(ended, "the program didn't end: {:?}", text);
-    (cpu.errorlevel, text)
+    assert!(ended, "the program didn't end: {:?}", printed(&cpu));
+    cpu
 }
 
 /// What the program printed, to standard output and error.
@@ -290,8 +313,7 @@ fn video_for_windows_version_is_the_measured_one_on_windows_98_se() {
 fn video_for_windows_version_ends_the_program_where_it_is_not_known() {
     for version in [Win95, Win98] {
         let program = vfw_version_is(VFW_VERSION);
-        let (code, text) = run(version, "vfw_version_unknown", program);
-        assert_eq!(code, 0xFF, "{text}");
+        let text = run_stopped(version, "vfw_version_unknown", program);
         assert!(text.contains("function VideoForWindowsVersion "), "{text}");
     }
 }
@@ -304,7 +326,7 @@ fn the_message_for_video_for_windows_version_names_the_setting_that_has_it() {
                    windows_version=98se has it.";
     for version in [Win95, Win98] {
         let program = vfw_version_is(VFW_VERSION);
-        let (_, text) = run(version, "vfw_version_setting", program);
+        let text = run_stopped(version, "vfw_version_setting", program);
         assert!(text.contains(message), "{text}");
     }
 }
@@ -1019,6 +1041,7 @@ fn run_machine(base: &std::path::Path, exe: &str) -> Box<Cpu> {
     for _ in 0..1000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(&cpu);
             return cpu;
         }
     }
@@ -3511,6 +3534,113 @@ fn get_security_descriptor_control_resolves_but_leaves_outputs_alone() {
     });
     let (code, text) = run(Win98Se, "descriptor_control", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// The functions ADVAPI32 has as its shared stub on Windows 98 SE do what
+/// they do there with 16 zeros on the stack: what they return, how much
+/// they take off the stack and the last error, as
+/// fixtures/probe-advapi32-stubs logged them. My Amazing Human Body's Java
+/// installer gave up at GetKernelObjectSecurity, the first one missing
+/// (#4269).
+#[test]
+fn advapi32_has_windows_98s_stubs() {
+    let log = include_str!("../../fixtures/probe-advapi32-stubs/results-win98se.txt");
+    let stubs: Vec<(&str, [u32; 2])> = log
+        .lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(": ret ")?;
+            let words: Vec<&str> = rest.split(' ').collect();
+            assert_eq!(words[3..], ["err", "120"], "{line}");
+            Some((name, [words[0], words[2]].map(|w| w.parse().unwrap())))
+        })
+        .collect();
+    assert_eq!(stubs.len(), 240);
+    let names: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    // The DLL's name, then for each stub 48 bytes: its name, and what it
+    // returns and pops.
+    const STRIDE: usize = 48;
+    let mut data = b"ADVAPI32.DLL".to_vec();
+    data.resize(16, 0);
+    for (i, (name, results)) in stubs.iter().enumerate() {
+        data.extend_from_slice(name.as_bytes());
+        data.resize(16 + STRIDE * i + STRIDE - 8, 0);
+        data.extend(results.iter().flat_map(|r| r.to_le_bytes()));
+    }
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let mut next = a.create_label();
+        let mut zero = a.create_label();
+        let mut fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, eax)?;
+        // ebx is the number of the stub, from 1, and the exit code of a
+        // failure.
+        a.xor(ebx, ebx)?;
+        a.mov(esi, l.at(16) as u32)?;
+        a.set_label(&mut next)?;
+        a.inc(ebx)?;
+        a.push(esi)?;
+        a.push(ebp)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(eax)?;
+        a.push(1234)?;
+        a.call(l.import(2))?;
+        a.pop(eax)?;
+        a.mov(edi, esp)?;
+        a.mov(ecx, 16)?;
+        a.set_label(&mut zero)?;
+        a.push(0)?;
+        a.loop_(zero)?;
+        a.call(eax)?;
+        a.lea(ecx, dword_ptr(esp + 64))?;
+        a.sub(ecx, edi)?;
+        a.mov(esp, edi)?;
+        a.cmp(eax, dword_ptr(esi + STRIDE - 8))?;
+        a.jne(fail)?;
+        a.cmp(ecx, dword_ptr(esi + STRIDE - 4))?;
+        a.jne(fail)?;
+        a.call(l.import(3))?;
+        a.cmp(eax, 120)?;
+        a.jne(fail)?;
+        a.add(esi, STRIDE as i32)?;
+        a.cmp(ebx, stubs.len() as i32)?;
+        a.jne(next)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "advapi32_stubs", exe);
+    let name = stubs.get((code as usize).wrapping_sub(1)).map(|s| s.0);
+    assert_eq!(code, 0, "{name:?} differs: {text}");
+}
+
+/// Windows 95 OSR2.5's ADVAPI32 exports 65 of those stubs not at all.
+#[test]
+fn windows_95_lacks_some_of_advapi32s_stubs() {
+    use rust_dos::win32::version::exports;
+    let names = |list: &'static str| -> Vec<&'static str> {
+        let words = list.lines().map(|l| l.split(' ').collect::<Vec<_>>());
+        words.filter(|w| w.len() == 3).map(|w| w[0]).collect()
+    };
+    let on_95 = names(include_str!(
+        "../../fixtures/probe-advapi32-stubs/results-win95-osr25-static.txt"
+    ));
+    let on_98 = names(include_str!(
+        "../../fixtures/probe-advapi32-stubs/results-win98se-static.txt"
+    ));
+    for name in on_98 {
+        assert!(exports(Win98Se, "ADVAPI32.DLL", name), "{name}");
+        assert_eq!(exports(Win95, "ADVAPI32.DLL", name), on_95.contains(&name), "{name}");
+    }
 }
 
 /// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
