@@ -1,9 +1,9 @@
 # Impossible Creatures' configuration tool and the saved renderer
 
 Whether ICConfig.exe ends with a page fault on a real Windows 98 too
-once the renderer has been changed in the game's options (#5066). It does, so the fault is
-the program's own, and `icconfig-renderer-name` in `src/game_fixes.rs`
-patches the program as it loads.
+once the renderer has been changed in the game's options (#5066). It
+does, so the fault is the program's own, and `icconfig-renderer-name` in
+`src/game_fixes.rs` patches the program as it loads.
 
 `icdbg.c` runs ICConfig.exe as its debugger, four times, each with
 another `local.ini`:
