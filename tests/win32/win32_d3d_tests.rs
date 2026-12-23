@@ -4681,8 +4681,9 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
 /// IDirect3DDevice2, whose HAL device fogs by the projected w, so the
 /// nearest quad stays white there (#5040). IDirect3DDevice3 and
 /// IDirect3DDevice7 fog by z after the world and view matrices, and leave
-/// a z below 0 without fog. Before Direct3D 7 an exponential fog is a
-/// linear one. The colours are those of Windows 98 SE on a Voodoo3
+/// a z below 0 without fog. Before a world or view matrix is set
+/// (`unset`), IDirect3DDevice3 takes 0 for z. Before Direct3D 7 an
+/// exponential fog is a linear one. The colours are those of Windows 98 SE on a Voodoo3
 /// (`fixtures/probe-d3d-vertex-fog/`). A ToadForce, which no probe
 /// covers, has them too, but for a z below 0 where fog goes by z.
 #[test]
@@ -4734,10 +4735,15 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
         ("vfog7_exp", Api::D3D7, EXP, 0.0, false, [171, 110, 77]),
         // Factors above 1, of which the lowest byte is left.
         ("vfog7_exp_back", Api::D3D7, EXP, 0.0, true, [124, 79, 79]),
+        // No world or view matrix, and fog from -100 to 100.
+        ("vfog6_unset", Api::D3D6, LINEAR, 50.0, false, [128; 3]),
     ];
     for (test, api, mode, at, back, want) in cases {
+        let unset = test == "vfog6_unset";
         let (start, end) = if mode == EXP {
             (100.0f32, 400.0f32)
+        } else if unset {
+            (-100.0, 100.0)
         } else {
             (175.0, 245.0)
         };
@@ -4762,10 +4768,13 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
             Step::State(RS_CULLMODE, 1),
             Step::State(RS_FOGENABLE, 1),
             Step::State(RS_FOGCOLOR, 0),
-            Step::Call(transform, vec![TS_WORLD], bits(&identity)),
-            Step::Call(transform, vec![TS_VIEW], bits(&identity)),
             Step::Call(transform, vec![3], bits(&projection(at, back))),
         ];
+        if !unset {
+            for matrix in [TS_WORLD, TS_VIEW] {
+                steps.push(Step::Call(transform, vec![matrix], bits(&identity)));
+            }
+        }
         if api.seven() {
             steps.push(Step::State(RS_LIGHTING, 0));
         }

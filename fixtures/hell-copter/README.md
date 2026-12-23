@@ -42,9 +42,10 @@ draws with Direct3D at 640x480.
 ## Results
 
 Two runs of one build were identical. Main is 407b0836c, where the level
-is black. The branch is the fix for #5040. Every input goes after a wait
-for the picture it needs, and the level's stops count from the first time
-it sets its projection matrix.
+is black. The branch is the fix for #5040 on a later main, which starts the
+program one instruction sooner. Every input goes after a wait for the
+picture it needs, and the level's stops count from the first time it sets
+its projection matrix.
 
 Main, `voodoo3`:
 
@@ -98,46 +99,46 @@ The branch, `voodoo3`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000010 | 46068174 | none | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
-| video+500 | 7930000010 | 692571368 | `d5cf49ce7f27a9ae35012181e1098105` | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
-| films+4000 | 12110000010 | 719578923 | none | `53c367cd582f0cee8f116f4336a2d60b` | 24485 |
-| menu+500 | 14004000010 | 903912418 | `b8db12ff2d481a0727ccd5f0f07d36c7` | `703c9ee5117f59fe45eff4de18c3ec56` | 8448 |
-| pilots+500 | 15444000010 | 951460061 | `bed4350eb1defe8928a2b5328f5f8157` | `83aeccbc4304d29b339f3170284c816e` | 30208 |
-| briefing+500 | 21712000010 | 1045775131 | `307ea35b661595d678439464197aeb82` | `53ee542286aa4c12a2b81416e4793f0d` | 32768 |
-| level+3000 | 29240000003 | 1890676427 | `a221cab7e406e5190d235d1fe662665d` | `1050ddcc8a912255c24f3e949cfd4ffb` | 32768 |
-| level+5000 | 31240000003 | 2186861863 | `2932b33247c05cb10027dff1f7f8057a` | `cde26f58595ba5713ccbe779ecf22f17` | 6656 |
-| level+8000 | 34240000003 | 2631061975 | `e131bc66efcdd2c6951050ce490c8100` | `73053293b296235a4a878d0698c2b352` | 13056 |
-| level+11000 | 37240000803 | 3075326939 | `f1bb62df738d1ccc65e7c273ba23e732` | `55008fd566f7931e12c0b45dd19fbdc1` | 15616 |
+| 1000 | 1000000010 | 46068173 | none | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
+| video+500 | 7930000010 | 692571367 | `d5cf49ce7f27a9ae35012181e1098105` | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
+| films+4000 | 12110000010 | 719578922 | none | `53c367cd582f0cee8f116f4336a2d60b` | 24485 |
+| menu+500 | 14004000010 | 903912417 | `b8db12ff2d481a0727ccd5f0f07d36c7` | `703c9ee5117f59fe45eff4de18c3ec56` | 8448 |
+| pilots+500 | 15444000010 | 951460060 | `bed4350eb1defe8928a2b5328f5f8157` | `83aeccbc4304d29b339f3170284c816e` | 30208 |
+| briefing+500 | 21712000010 | 1045775130 | `307ea35b661595d678439464197aeb82` | `53ee542286aa4c12a2b81416e4793f0d` | 32768 |
+| level+3000 | 29240000003 | 1890676426 | `a221cab7e406e5190d235d1fe662665d` | `1050ddcc8a912255c24f3e949cfd4ffb` | 32768 |
+| level+5000 | 31240000003 | 2186861862 | `2932b33247c05cb10027dff1f7f8057a` | `cde26f58595ba5713ccbe779ecf22f17` | 6656 |
+| level+8000 | 34240000003 | 2631061974 | `e131bc66efcdd2c6951050ce490c8100` | `73053293b296235a4a878d0698c2b352` | 13056 |
+| level+11000 | 37240000803 | 3075326938 | `f1bb62df738d1ccc65e7c273ba23e732` | `55008fd566f7931e12c0b45dd19fbdc1` | 15616 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| video | wait_frame | 7430000010 | 692570215 | 6420 |
-| films | wait_mode | 8110000003 | 717281051 | 0 |
-| menu | wait_frame | 13504895456 | 901480621 | 1214 |
-| pilots | wait_frame | 14944488036 | 949777819 | 284 |
-| briefing | wait_frame | 21212502396 | 1035728317 | 502 |
-| level | wait_address | 26240000003 | 1446278380 | 3869 |
+| video | wait_frame | 7430000010 | 692570214 | 6420 |
+| films | wait_mode | 8110000003 | 717281050 | 0 |
+| menu | wait_frame | 13504895456 | 901480620 | 1214 |
+| pilots | wait_frame | 14944488036 | 949777818 | 284 |
+| briefing | wait_frame | 21212502396 | 1035728316 | 502 |
+| level | wait_address | 26240000003 | 1446278379 | 3869 |
 
 The branch, `toadforce`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000010 | 46068174 | none | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
-| video+500 | 8230000010 | 692588952 | `d5cf49ce7f27a9ae35012181e1098105` | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
-| films+4000 | 12410000010 | 719596507 | none | `53c367cd582f0cee8f116f4336a2d60b` | 24485 |
-| menu+500 | 14359000010 | 903918384 | `b8db12ff2d481a0727ccd5f0f07d36c7` | `5577d644a73de9c68e54558e3582243b` | 8960 |
-| pilots+500 | 15846000010 | 951457455 | `bed4350eb1defe8928a2b5328f5f8157` | `5f68b657504bf1ae623f2c4b87cce2cf` | 32256 |
-| briefing+500 | 22313595363 | 1045768303 | `307ea35b661595d678439464197aeb82` | `a8b6af1a5deb6de73f8da9fafd979590` | 32768 |
-| level+3000 | 30110000003 | 1891825478 | `cf641d512a585beeec44e80cdf00c641` | `ac2ee56333bed2c9a5dce39bd3d56aa4` | 32768 |
-| level+5000 | 32110000003 | 2188998727 | `6be50e10a35b8343b3e46db63a3c33dc` | `5459d1fd20996d782801673cc4829382` | 6400 |
-| level+8000 | 35110000003 | 2634671063 | `3634425f004a15080eced86b762e7913` | `f5c49a2e805e5ecae1a80870ab3f5677` | 13568 |
-| level+11000 | 38110000003 | 3080411784 | `22b92d8a2e0d197b41ababe19a9d5dfd` | `0d651295b2dc30d22f90eb925d7fd3f1` | 16128 |
+| 1000 | 1000000010 | 46068173 | none | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
+| video+500 | 8230000010 | 692588951 | `d5cf49ce7f27a9ae35012181e1098105` | `5a36a53980e5db3850c53d3eac31dd92` | 0 |
+| films+4000 | 12410000010 | 719596506 | none | `53c367cd582f0cee8f116f4336a2d60b` | 24485 |
+| menu+500 | 14359000010 | 903918383 | `b8db12ff2d481a0727ccd5f0f07d36c7` | `5577d644a73de9c68e54558e3582243b` | 8960 |
+| pilots+500 | 15846000010 | 951457454 | `bed4350eb1defe8928a2b5328f5f8157` | `5f68b657504bf1ae623f2c4b87cce2cf` | 32256 |
+| briefing+500 | 22313595363 | 1045768302 | `307ea35b661595d678439464197aeb82` | `a8b6af1a5deb6de73f8da9fafd979590` | 32768 |
+| level+3000 | 30110000003 | 1891825477 | `cf641d512a585beeec44e80cdf00c641` | `ac2ee56333bed2c9a5dce39bd3d56aa4` | 32768 |
+| level+5000 | 32110000003 | 2188998726 | `6be50e10a35b8343b3e46db63a3c33dc` | `5459d1fd20996d782801673cc4829382` | 6400 |
+| level+8000 | 35110000003 | 2634671062 | `3634425f004a15080eced86b762e7913` | `f5c49a2e805e5ecae1a80870ab3f5677` | 13568 |
+| level+11000 | 38110000003 | 3080411783 | `22b92d8a2e0d197b41ababe19a9d5dfd` | `0d651295b2dc30d22f90eb925d7fd3f1` | 16128 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| video | wait_frame | 7730000010 | 692587799 | 6720 |
-| films | wait_mode | 8410000003 | 717305260 | 0 |
-| menu | wait_frame | 13859416090 | 901498261 | 1269 |
-| pilots | wait_frame | 15346758096 | 949783396 | 336 |
-| briefing | wait_frame | 21810000003 | 1035416854 | 699 |
-| level | wait_address | 27110000003 | 1445933018 | 4139 |
+| video | wait_frame | 7730000010 | 692587798 | 6720 |
+| films | wait_mode | 8410000003 | 717305259 | 0 |
+| menu | wait_frame | 13859416090 | 901498260 | 1269 |
+| pilots | wait_frame | 15346758096 | 949783395 | 336 |
+| briefing | wait_frame | 21810000003 | 1035416853 | 699 |
+| level | wait_address | 27110000003 | 1445933017 | 4139 |

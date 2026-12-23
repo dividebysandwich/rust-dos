@@ -136,7 +136,8 @@ but for these, which are the same with and without vertex fog's rule
 - On the slope past the eye, the HAL's middle is lighter (39E7) than the RGB
   and MMX devices' (0841), and rust-dos has 0861 on both. The reference
   rasterizer has a third colour. Execute buffers run with
-  D3DEXECUTE_UNCLIPPED don't show the slope, and rust-dos draws it.
+  D3DEXECUTE_UNCLIPPED, and DrawPrimitive with D3DDP_DONOTCLIP, don't show
+  the slope, and rust-dos draws it.
 - A device made through `IDirect3D2` starts with TEXTUREPERSPECTIVE 0, and in
   rust-dos with 1. It has no `IDirect3DDevice3`, and rust-dos gives one.
 - `ProcessVertices` writes the fog's factor as the specular alpha, by z with

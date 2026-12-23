@@ -30,8 +30,9 @@
 //! blended and tweened vertices, clip status and extents the program
 //! reads back, a depth range outside 0 to 1, lights and values the
 //! card's commands lack, vertex fog by a w that isn't so many times z
-//! (Direct3D 5's, with the camera in the projection matrix), and screen
-//! vertices, which need no transform. Execute buffers and
+//! (Direct3D 5's, with the camera in the projection matrix), vertex fog
+//! of a Direct3D 6 device before its first world or view matrix, and
+//! screen vertices, which need no transform. Execute buffers and
 //! ProcessVertices are the pipeline's too. For those the pipeline has
 //! transformed, lit, clipped and culled the vertices, so the card gets
 //! screen vertices with the sets of texture coordinates the pipeline
@@ -2366,9 +2367,10 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
     // The card can't fog by the w of a device of Direct3D 3 or 5 where it
     // isn't so many times z, nor by the 0 that a Direct3D 6 device takes
     // for z before its first matrix (`FogBy::Zero`). The draws of such a
-    // device that have no fog stay with the pipeline too: the OpenGL renderer gives a surface the
-    // same depths twice only where both draws go the same way (#1132),
-    // and a decal or a second pass is often drawn without fog.
+    // device that have no fog stay with the pipeline too: the OpenGL
+    // renderer gives a surface the same depths twice only where both draws
+    // go the same way (#1132), and a decal or a second pass is often drawn
+    // without fog.
     let own_fog = match d.version {
         0..=2 => pipeline::w_of_depth(&setup.projection).is_none(),
         3..=6 => !*d.view_set,

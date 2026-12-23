@@ -1053,6 +1053,8 @@ static void last(void)
     switch (second) {
     case NO_MATRIX:
         ranges("no world or view set", 0);
+        state(D3DRENDERSTATE_RANGEFOGENABLE, 1);
+        alphas("no world or view set, RANGEFOGENABLE", 0, -100, 100);
         break;
     case VIEW_ALONE:
         placed |= set(D3DTRANSFORMSTATE_VIEW, &t);
@@ -1090,6 +1092,9 @@ static void last(void)
         state(D3DRENDERSTATE_FOGTABLESTART, bits(175));
         state(D3DRENDERSTATE_FOGTABLEEND, bits(245));
         draw("table fog, render states 175 to 245", 0, ALONG_Z, 0);
+        state(D3DRENDERSTATE_FOGTABLESTART, bits(0));
+        state(D3DRENDERSTATE_FOGTABLEEND, bits(1));
+        draw("table fog, render states 0 to 1 again", 0, ALONG_Z, 0);
         break;
     case CLIPPED:
         placed |= set(D3DTRANSFORMSTATE_WORLD, &t);
