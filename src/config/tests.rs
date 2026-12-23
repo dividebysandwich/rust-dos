@@ -1774,6 +1774,7 @@ fn changed_settings() -> Settings {
             enabled: true,
             board: crate::voodoo::Board::Standard,
             texture_sampling: crate::voodoo::TextureSampling::Unfiltered,
+            glide_file: crate::voodoo::overlay::GlideFile::Card,
             scale: 3,
             scale_shader: false,
             msaa: 4,

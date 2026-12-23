@@ -199,6 +199,8 @@ impl Core {
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
+        // No window to ask in (`glide_box`).
+        cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
             let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };

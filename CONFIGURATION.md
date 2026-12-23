@@ -807,6 +807,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
 | `voodoo_dither` | `true`, `false` | OpenGL: whether it dithers to 16 bits a pixel as the card does where the game dithers. `false` gives a smoother picture, without the card's pattern of dots |
 | `voodoo_readback` | `gpu`, `exact` | OpenGL: what a game reads back from the card's memory. `gpu` gives OpenGL's picture; `exact` gives the card's own pixels, which the software rasterizer then draws as well |
+| `voodoo_glide_file` | `ask`, `card`, `game` | What a DOS game gets whose own `GLIDE2X.OVL` is for the other 3dfx card ([Glide's DOS overlay](#3dfx-voodoo2)) |
 | `voodoo_scale_shader` | `true`, `false` | OpenGL: whether the CRT looks keep one scanline per line of the card's resolution. `false` gives a line per pixel of the bigger picture, finer lines; it matters only above 1x and with a CRT look |
 | `voodoo_texture_sampling` | `default`, `unfiltered` | `default` keeps the game's texture filtering; `unfiltered` takes the nearest texel. DOSBox Staging's `voodoo_bilinear_filtering=false` imports as `unfiltered`, and `true` as `default` |
 | `voodoo_gamma` | `off`, `0.1` to `2` | The gamma Glide gives the card's picture ([3dfx gamma](#3dfx-gamma)) |
@@ -1171,6 +1172,17 @@ did on a real PC. With the Voodoo2 in, the settings window's Emulator
 page downloads the overlay of 3dfx's last Voodoo2 driver (3.02.02,
 "DOS Glide for Voodoo2" in its readme) from the Internet Archive, after
 asking, and Z: has it while the card is a Voodoo2.
+
+A `GLIDE2X.OVL` in the game's own folder comes before the one on Z:. When a
+game opens one that is for the other card, which rust-dos knows for 3dfx's
+last drivers, the game waits and a box offers the file for the card in
+the machine instead, downloading it first if need be, or to go on with the
+game's. The game's files don't change. For a game started from its profile
+the choice is kept there as `voodoo_glide_file`: `card` or `game`, with
+`ask` for the question. If the game goes on with its own file and ends with
+an error, a hint says so until the next key. With `--hidden`,
+`--deterministic` or recorded input there is only a line in the log, and
+the libretro core shows a message.
 
 **Windows 98 SE** needs 3dfx's Voodoo2 driver, which neither Windows 98 nor
 rust-dos comes with: the Windows 98 CD has drivers for the Voodoo Graphics
