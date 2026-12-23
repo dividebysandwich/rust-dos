@@ -977,12 +977,13 @@ fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
 fn a_system_memory_surface_without_a_use_has_rows_of_a_multiple_of_4_bytes() {
     check_system_memory_pitches(0, 4);
     check_system_memory_pitches(DDSCAPS_3DDEVICE, 4);
+    check_system_memory_pitches(DDSCAPS_OWNDC, 4);
 }
 
 /// Make system memory surfaces with the caps `kind` added, and check
 /// that Lock gives rows of the width rounded up to `align` bytes.
 fn check_system_memory_pitches(kind: u32, align: u32) {
-    for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (13, 24)] {
+    for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (3, 24)] {
         let mut d = data();
         let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
         let caps = kind | DDSCAPS_SYSTEMMEMORY;
@@ -3867,6 +3868,7 @@ const S_RESTORE: u32 = 27;
 const DDSD_MIPMAPCOUNT: u32 = 0x2_0000;
 const DDSCAPS_TEXTURE: u32 = 0x1000;
 const DDSCAPS_3DDEVICE: u32 = 0x2000;
+const DDSCAPS_OWNDC: u32 = 0x4_0000;
 const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 const MIPMAP_TOP: u32 = PALETTE;

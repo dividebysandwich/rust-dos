@@ -928,8 +928,8 @@ const CHOSEN_PITCH_ALIGN: u32 = 8;
 /// What the rows of a system memory surface are rounded up to when its
 /// caps don't say what it is: `UNNAMED_CAPS` are all it has
 /// (`fixtures/probe-ddraw-text-surface`). Midtown Madness makes one with
-/// DDSCAPS_SYSTEMMEMORY alone for each of its race's texts, of an even
-/// width at 16 bits, and reads its rows as if they had no padding.
+/// DDSCAPS_SYSTEMMEMORY alone for each of its race's texts at 16 bits, and
+/// reads its rows as if they had no padding.
 const UNNAMED_PITCH_ALIGN: u32 = 4;
 
 /// The caps that the probe found with `UNNAMED_PITCH_ALIGN`. Other caps
@@ -1018,6 +1018,16 @@ fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
     (width * bits).div_ceil(8).next_multiple_of(align)
 }
 
+/// What the rows of a surface with the caps `caps` that is in system memory
+/// are rounded up to. The probe has 8, 16 and 32 bits.
+fn system_align(caps: u32) -> u32 {
+    if caps & DDSCAPS_SYSTEMMEMORY != 0 && caps & !UNNAMED_CAPS == 0 {
+        UNNAMED_PITCH_ALIGN
+    } else {
+        CHOSEN_PITCH_ALIGN
+    }
+}
+
 /// What DirectDraw rounds the rows of a surface with `caps` up to when it
 /// chooses the pitch: `THREEDFX_TEXTURE_PITCH_ALIGN` for a texture headed
 /// for the 3dfx device's (`card`) texture memory or a Banshee's or
@@ -1032,10 +1042,8 @@ fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
         caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
     if video_texture && (card || screen::is_card(cpu)) {
         THREEDFX_TEXTURE_PITCH_ALIGN
-    } else if caps[0] & DDSCAPS_SYSTEMMEMORY != 0 && caps[0] & !UNNAMED_CAPS == 0 {
-        UNNAMED_PITCH_ALIGN
     } else {
-        CHOSEN_PITCH_ALIGN
+        system_align(caps[0])
     }
 }
 
@@ -3290,8 +3298,10 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if desc.flags & DDSD_PITCH != 0 {
         desc.pitch
     } else {
-        // The program's memory, in system memory.
-        pitch_of(width, format.bits, CHOSEN_PITCH_ALIGN)
+        // The program's memory, in system memory: the rows that
+        // CreateSurface gives such a surface. What Windows takes here
+        // hasn't been probed.
+        pitch_of(width, format.bits, system_align(s.caps[0]))
     };
     // The program's memory has to hold the pixels: blits copy them whole.
     let size = if dxt.is_some() {
