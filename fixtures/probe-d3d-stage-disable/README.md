@@ -77,23 +77,22 @@ says otherwise:
 software (`--deterministic`). On main's HAL, COLOROP DISABLE with an
 ALPHAOP that names the texture draws black (0000), the texture's red times
 the diffuse green, and ALPHAOP DISABLE blends by the texture's alpha too.
-Of the 157 combinations on the HAL, 53 that main draws off are on the
+Of the 229 combinations on the HAL, 107 that main draws off are on the
 branch within one step of rounding a channel of what one of the two drivers
-draws, and so are 76 more on both builds. The other 28 are off on both:
+draws, and so are 101 more on both builds. The branch draws none worse than
+main. The other 21 are off on both, all in the colour, with the drivers'
+alpha on the branch:
 
-- 26 that both drivers' ValidateDevice refuses (#5072): the 16 with
+- 19 that both drivers' ValidateDevice refuses (#5072): the 16 with
   COLOROP MODULATE on both stages, where rust-dos multiplies the diffuse
-  colour in; 7 with two textures and stage 0's ALPHAOP SELECTARG2 or
-  MODULATE, where it takes the diffuse alpha in; and COLOROP MODULATE2X,
-  MODULATE4X and ADDSIGNED with ALPHAOP DISABLE, which the drivers draw
-  as if the stage were off. In nine of the 26 (six of the 16 and the last
-  three) the branch's alpha is the drivers' and main's isn't.
+  colour in, and COLOROP MODULATE2X, MODULATE4X and ADDSIGNED with ALPHAOP
+  DISABLE, which the drivers draw as if the stage were off.
 - COLOROP BLENDDIFFUSEALPHA and BLENDCURRENTALPHA with ALPHAOP DISABLE:
   with blending the branch draws the drivers' pixel (9167) and main
   doesn't (48D2). Without blending the drivers draw 07C0, and rust-dos
   the blend of the two colours, C1E0.
 
-The RGB device draws the same on both builds, and 51 of its 149
+The RGB device draws the same on both builds, and 116 of its 221
 combinations are off: it draws the texture factor, and of two textures
 the first stage only (#5074). Its blended blue is one step higher than
 on Windows 98 SE.
