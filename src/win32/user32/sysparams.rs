@@ -205,6 +205,8 @@ pub fn screen_metric(cpu: &Cpu, index: u32) -> i32 {
         60 => h + 12,
         61 => w + 8,
         62 => h + 8,
+        // SM_DBCSENABLED (fixtures/probe-winnls).
+        42 => crate::win32::nls::ansi(cpu).dbcs().is_some() as i32,
         _ => metric(index),
     }
 }

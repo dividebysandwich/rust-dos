@@ -20,6 +20,7 @@ pub mod dispdib;
 pub mod dlgdir;
 pub(crate) mod group;
 pub mod hook;
+pub mod ime;
 pub mod input;
 mod marshal;
 pub mod menu;
@@ -189,6 +190,8 @@ pub struct State {
     /// played, 0 for none: the hook is asked for the next one once that
     /// thread took it (`message::journal_due`).
     pub journal_to: crate::savestate::Since<{ message::JOURNAL_SAVED }, u32>,
+    /// The threads that turned the input method off (ime.rs).
+    pub ime_disabled: crate::savestate::Since<{ ime::IME_SAVED }, Vec<u32>>,
 }
 
 impl State {
@@ -1567,6 +1570,10 @@ static APIS: &[Api] = &[
     stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
     // Dialogs: a message box's DWL_DLGPROC procedure (dialog.rs).
     stdcall("MessageBoxDlgProc", 0, 4, dialog::message_box_proc),
+    // The input method of East Asian Windows (ime.rs).
+    stdcall("WINNLSEnableIME", 630, 2, ime::enable_ime),
+    stdcall("WINNLSGetEnableStatus", 631, 1, ime::get_enable_status),
+    stdcall("WINNLSGetIMEHotkey", 632, 1, ime::get_ime_hotkey),
 ];
 
 crate::state_fields!(State {
@@ -1596,7 +1603,8 @@ crate::state_fields!(State {
     cascade,
     hook_modules,
     journal_wait,
-    journal_to
+    journal_to,
+    ime_disabled
 } skip {
     help,
     palette_exit,
