@@ -346,4 +346,326 @@ SetFormat without a film
     CreateSample 00000000, rect 48 24, 8 bits
     with a sample, SetFormat of a size alone 80040401
   stream Release 0
+a film
+  Initialize 00000000
+  AddMediaStream video 00000000
+  OpenFile 00000000
+  GetMediaStream 00000000
+  GetFormat 00000000, 32x24x32 flags 00000007, wanted 32x24x32 flags 00000006, 00000000
+  GetTimePerFrame 00000000, low 000f4240
+  audio stream 80040403
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 32 24
+  surface 00000000, 32x24x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00000000, at once
+  Update(1) running 00040001, at once
+  CompletionStatus(0) 00040001
+  Update(0) running, again 80040406, at once
+  GetTime 00000000, other
+  GetDuration 00000000, low 004c4b40
+  Seek(0) 00000000
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  surface Release 0
+  stream Release 0
+held, nothing opened, a sample
+  CreateSample 00000000
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  Update(0) running 00040003, at once
+  after Update: set
+  1.5 s later: set, again set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  OpenFile 80040216
+  opened: set
+  SetState(run) 00000000
+  running: set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  Update(0) running 00040003, at once
+  after Update: set
+  1.5 s later: set, again set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+held, nothing opened, no sample
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+held, nothing opened, audio alone
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: set, again set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  SetState(run) 00000000
+  running: set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: set, again set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+held, no streams
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+held, a file that isn't there, then a film
+  OpenFile 80040216
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  OpenFile 00000000
+  opened: not set
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+held, a film
+  OpenFile 00000000
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+held, a film and a sample
+  OpenFile 00000000
+  CreateSample 00000000
+  new: 00000000, not set
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  Update(0) running 00000000, at once
+  after Update: not set
+  1.5 s later: not set, again not set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: not set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  SetState(run) 00000000
+  running: not set
+  running: GetEndOfStreamEventHandle 80040406, handle left alone
+  Update(0) running 00000000, at once
+  after Update: set
+  1.5 s later: set, again set
+  state 1
+  still running: GetEndOfStreamEventHandle 80040406, handle left alone
+  SetState(stop) 00000000
+  stopped: set
+  stopped: GetEndOfStreamEventHandle 00000000, a handle
+  stream Release 0
+a sample before the film
+  CreateSample 00000000
+  before: rect 100 100, surface 100x100x8
+  OpenFile 80040217
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  the early sample: rect 100 100, surface 100x100x8
+  CreateSample 00000000
+  a new sample: rect 100 100, surface 100x100x8
+  SetState(run) 00000000
+  Update(0) running, the early sample 00040003, at once
+  Update(0) running 00040003, at once
+  stream Release 0
+the film's size before it
+  SetFormat 00000000
+  OpenFile 00000000
+  GetFormat 00000000, 32x24x32 flags 00000007, wanted 32x24x32 flags 00000006, 00000000
+  GetTimePerFrame 00000000, low 000f4240
+  audio stream 80040403
+  CreateSample 00000000
+  a new sample: rect 32 24, surface 32x24x8
+  SetState(run) 00000000
+  Update(0) running 00000000, at once
+  stream Release 0
+another size before the film
+  SetFormat 00000000
+  OpenFile 80040217
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000
+  a new sample: rect 48 40, surface 48x40x8
+  SetState(run) 00000000
+  Update(0) running 00040003, at once
+  stream Release 0
+a pixel format before the film
+  SetFormat 00000000
+  OpenFile 00000000
+  GetFormat 00000000, 32x24x32 flags 00001007, wanted 32x24x32 flags 00000006, 00000000
+  GetTimePerFrame 00000000, low 000f4240
+  audio stream 80040403
+  CreateSample 00000000
+  a new sample: rect 32 24, surface 32x24x32
+  SetState(run) 00000000
+  Update(0) running 00000000, at once
+  stream Release 0
+a pixel format and another size before the film
+  SetFormat 00000000
+  OpenFile 80040217
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000
+  a new sample: rect 48 40, surface 48x40x32
+  SetState(run) 00000000
+  Update(0) running 00040003, at once
+  stream Release 0
+SetFormat with a sample, nothing opened
+  GetDuration, new 00000001, low 00000000
+  Seek(0), new 80004001
+  AllocateSample 00000000
+  SetFormat, a width alone and height 0 00000000
+  SetFormat, a width alone 00000000
+  a sample: rect 100 100, surface 100x100x8
+  CompletionStatus, new 00000000
+  Update(0) stopped 8004040a, at once
+  CompletionStatus after it 00000000
+  with a sample, SetFormat, a pixel format 80040401
+  a size 80040401
+  both 80040401
+  both again 80040401
+  what GetFormat gave 00000000
+  Update(0) running 00040003, at once
+  Update(0) stopped 8004040a, at once
+  CompletionStatus after it 00040003
+  GetDuration, stopped 00000001, low 00000000
+  Seek(0), stopped 80004001
+  stream Release 0
+SetFormat with a sample, a file of sound
+  OpenFile 00000000
+  GetDuration, new 00000000, low 002624be
+  Seek(0), new 00000000
+  AllocateSample 00000000
+  SetFormat, a width alone and height 0 00000000
+  SetFormat, a width alone 00000000
+  a sample: rect 100 100, surface 100x100x8
+  CompletionStatus, new 00000000
+  Update(0) stopped 8004040a, at once
+  CompletionStatus after it 00000000
+  with a sample, SetFormat, a pixel format 80040401
+  a size 80040401
+  both 80040401
+  both again 80040401
+  what GetFormat gave 00000000
+  Update(0) running 00040003, at once
+  Update(0) stopped 8004040a, at once
+  CompletionStatus after it 00040003
+  GetDuration, stopped 00000000, low 002624be
+  Seek(0), stopped 00000000
+  stream Release 0
+SetFormat with a sample, a film
+  OpenFile 00000000
+  GetDuration, new 00000000, low 004c4b40
+  Seek(0), new 00000000
+  AllocateSample 00000000
+  SetFormat, a width alone and height 0 88760250
+  SetFormat, a width alone 00000000
+  a sample: rect 100 100, surface 100x100x8
+  CompletionStatus, new 00000000
+  Update(0) stopped 8004040a, at once
+  CompletionStatus after it 00000000
+  with a sample, SetFormat, a pixel format 80040401
+  a size 80040401
+  both 80040401
+  both again 80040401
+  what GetFormat gave 00000000
+  Update(0) running 00040003, at once
+  Update(0) stopped 8004040a, at once
+  CompletionStatus after it 00040003
+  GetDuration, stopped 00000001, low 00000000
+  Seek(0), stopped 80004001
+  stream Release 0
+OpenFile of C:\ 80070005
+OpenFile of a dot 80070005
+OpenFile of a wildcard 80040216
+OpenFile of a name on no server 80070035
+OpenFile of an empty file 80040217
+OpenFile of a film cut short 80040217
+OpenFile of a film of an unknown codec 80040217
+OpenFile of a film held open 80070020
 done

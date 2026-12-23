@@ -772,7 +772,8 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         ("", 0x8007_00A1),
     ];
     let mut data = data();
-    for (k, (name, _)) in names.iter().enumerate() {
+    let film = [("FILM.AVI", S_OK)];
+    for (k, (name, _)) in names.iter().chain(&film).enumerate() {
         for (i, c) in name.encode_utf16().enumerate() {
             let at = NAMES as usize + 0x20 * k + 2 * i;
             data[at..at + 2].copy_from_slice(&c.to_le_bytes());
@@ -853,10 +854,24 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
             method(a, l, fail, step + 5, (SURFACE, RELEASE), &[], 1)?;
             method(a, l, fail, step + 6, (SAMPLE, RELEASE), &[], 0)?;
         }
+
+        // A film opens only at the size SetFormat gave, and isn't at its
+        // end yet.
+        let film = [Ptr(NAMES + 0x60), Imm(0)];
+        method(a, l, fail, 60, open, &film, VFW_E_CANNOT_CONNECT)?;
+        for at in [8, 12] {
+            a.mov(dword_ptr(l.at(FORMAT + at)), 32)?;
+        }
+        let args = [Ptr(FORMAT), Imm(0)];
+        let set_format = (DDSTREAM, DDSTREAM_SET_FORMAT);
+        method(a, l, fail, 61, set_format, &args, S_OK)?;
+        method(a, l, fail, 62, open, &film, S_OK)?;
+        call(a, l, fail, 63, WAIT, &[Val(HANDLE), Imm(0)], 0x102)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let text = b"This isn't a film.".to_vec();
-    let mut cpu = machine("stream_no_film", exe, &[("TEXT.AVI", text)]);
+    let files = [("TEXT.AVI", text), ("FILM.AVI", clip())];
+    let mut cpu = machine("stream_no_film", exe, &files);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
