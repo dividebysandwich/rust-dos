@@ -414,10 +414,11 @@ fn get_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// - Level 2 takes a PRINTER_INFO_2. Its DEVMODEA, when it has one,
 ///   becomes the printer's, which GetPrinterA, EnumPrintersA and
 ///   DocumentPropertiesA give from then on, and which a DC made without
-///   one has. It takes the comment and the location too. The printer keeps
-///   its name, port and driver, and stays the default one, as on Windows
-///   98 SE.
-/// - Level 5 takes a PRINTER_INFO_5, which has nothing that changes here.
+///   one has. It takes the comment and the location too. The printer stays
+///   the default one, as on Windows 98 SE. What else the structure has
+///   isn't looked at here: the printer has one name, port and driver, and
+///   no jobs that a priority or a time would hold back.
+/// - Level 5 takes a PRINTER_INFO_5 and changes nothing here.
 ///
 /// TRUE sets the last error to 0. No window gets a message.
 fn set_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -449,26 +450,36 @@ fn set_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if !cpu.bus.guest_probe(info, 84, false) {
                 return fail(cpu, ERROR_NOACCESS);
             }
+            // All is read before anything is set: a pointer that faults
+            // leaves the printer as it was.
+            let texts = [(20, COMMENT), (24, LOCATION)].map(|(at, name)| {
+                let text = match cpu.bus.guest_read_32(info + at) {
+                    0 => String::new(),
+                    at => crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(at, 0x1_0000)),
+                };
+                (name, text)
+            });
+            if cpu.bus.guest_faulted() {
+                return Some(0);
+            }
             let devmode = cpu.bus.guest_read_32(info + 28);
             if devmode != 0 {
                 if !cpu.bus.guest_probe(devmode, 40, false) {
                     return fail(cpu, ERROR_NOACCESS);
                 }
                 // dmSize and dmDriverExtra.
-                let size = cpu.bus.guest_read_16(devmode + 36) as usize
-                    + cpu.bus.guest_read_16(devmode + 38) as usize;
+                let public = cpu.bus.guest_read_16(devmode + 36) as usize;
+                let size = public + cpu.bus.guest_read_16(devmode + 38) as usize;
                 if !cpu.bus.guest_probe(devmode, size, false) {
                     return fail(cpu, ERROR_NOACCESS);
                 }
                 let mut bytes = vec![0; size];
                 cpu.bus.guest_read_bytes(devmode, &mut bytes);
-                set(cpu, print::DEFAULT_DEVMODE, REG_BINARY, bytes);
+                if public >= print::DEVMODE_LEAST {
+                    set(cpu, print::DEFAULT_DEVMODE, REG_BINARY, bytes);
+                }
             }
-            for (at, name) in [(20, COMMENT), (24, LOCATION)] {
-                let text = match cpu.bus.guest_read_32(info + at) {
-                    0 => String::new(),
-                    at => crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(at, 0x1_0000)),
-                };
+            for (name, text) in texts {
                 registry::set_string_now(cpu, HKEY_LOCAL_MACHINE, &key, name, &text);
             }
         }
@@ -571,8 +582,9 @@ fn device_capabilities_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let string = |s: &str| [s.as_bytes(), &[0]].concat();
     let two = |a: u32, b: u32| [a.to_le_bytes(), b.to_le_bytes()].concat();
     // The answer, and the list's one entry.
-    let (answer, entry) = match capability {
-        DC_FIELDS => (word(40) | word(42) << 16, Vec::new()),
+    // `capability` is a WORD.
+    let (answer, entry) = match capability & 0xFFFF {
+        DC_FIELDS => (print::driver_fields(cpu), Vec::new()),
         DC_PAPERS => (1, devmode[46..48].to_vec()),
         DC_PAPERSIZE => (1, two(width, height)),
         DC_MINEXTENT | DC_MAXEXTENT => (height << 16 | width, Vec::new()),
@@ -684,6 +696,7 @@ mod tests {
         assert_eq!(ask(name, paper, out + 8), 1);
         assert_eq!(ask(name, size, out + 12), 1);
         assert_eq!(ask(name, 10, 0), 0x400, "DC_VERSION");
+        assert_eq!(ask(name, 0xABCD_000A, 0), 0x400, "a WORD");
         assert_eq!(ask(name, 17, 0), 90, "DC_ORIENTATION");
         for unknown in [0, 14, 21, 30] {
             assert_eq!(ask(name, unknown, 0), FAILED, "{unknown}");
@@ -736,6 +749,28 @@ mod tests {
         assert_eq!(document_properties_a(&mut cpu, &args), Some(IDOK));
         assert_eq!(cpu.bus.guest_read_16(out + ORIENTATION), 2);
         assert_eq!(cpu.bus.guest_read_16(out + QUALITY) as i16, -2);
+
+        // A DEVMODEA that says nothing of the orientation leaves it, and so
+        // does one too short to be one. The printer still can't print
+        // copies, and says so (DC_FIELDS).
+        let fields = print::driver_fields(&cpu);
+        cpu.bus.guest_write_32(mode + 40, 0x100);
+        let both = DM_OUT_BUFFER | DM_IN_BUFFER;
+        let args = [0, PRINTER_HANDLE, 0, out, mode, both];
+        assert_eq!(document_properties_a(&mut cpu, &args), Some(IDOK));
+        assert_eq!(cpu.bus.guest_read_16(out + ORIENTATION), 2);
+        assert!(print::landscape(&mut cpu, mode));
+        cpu.bus.guest_write_32(mode + 40, 0x101);
+        assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
+        let name = 0x7000;
+        cpu.bus
+            .guest_write_bytes(name, format!("{DEVICE}\0").as_bytes());
+        let ask = [name, 0, 1, 0, 0];
+        assert_eq!(device_capabilities_a(&mut cpu, &ask), Some(fields));
+        assert_eq!(devmode(&mut cpu, None)[41] & 1, 0, "DM_COPIES");
+        cpu.bus.guest_write_16(mode + 36, 0);
+        assert_eq!(set_printer_a(&mut cpu, &set), Some(1));
+        assert_eq!(page(&mut cpu), (h, w), "still landscape");
 
         // A PRINTER_INFO_2 without a DEVMODEA leaves the printer's.
         cpu.bus.guest_write_32(changed + 28, 0);

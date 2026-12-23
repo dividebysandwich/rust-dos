@@ -342,7 +342,7 @@ fn start(cpu: &mut Cpu, pd: u32, pd16: u32) -> Option<u32> {
 fn program_landscape(cpu: &mut Cpu, pd: u32) -> Option<bool> {
     let handle = cpu.bus.guest_read_32(pd + P_DEVMODE);
     if handle == 0 {
-        return Some(print::default_landscape(cpu));
+        return Some(print::landscape(cpu, 0));
     }
     let at = kernel32(cpu, "GlobalLock", &[handle])?;
     let landscape = print::landscape(cpu, at);

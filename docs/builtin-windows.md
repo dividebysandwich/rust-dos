@@ -110,10 +110,11 @@ built-in Windows lacks:
   installs its INF files through SETUPAPI.DLL, as the runtime patch
   `DXM6PTCH.EXE` does, finds the built-in one under `98` and `98se`
   and copies its files. It registers them, but for `datime.dll`, which
-  needs a newer URLMON.DLL than the one an earlier DirectX Media setup
-  leaves (#4556). Where a file would be missing or a copy fails,
-  Windows' SETUPAPI asks what to do; the built-in one skips the file and
-  says so in the log.
+  needs a function (`FindMimeFromData`) of a newer URLMON.DLL than the one
+  an earlier DirectX Media setup leaves, and that the built-in one lacks
+  (#4556). Where a file would be missing or a copy fails, Windows'
+  SETUPAPI asks what to do; the built-in one skips the file and says so in
+  the log.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.

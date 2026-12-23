@@ -102,9 +102,12 @@ const DM_SPECVERSION: u16 = 0x0400;
 const DM_PAPERSIZE: u32 = 0x0002;
 const DM_PAPERLENGTH: u32 = 0x0004;
 const DM_PAPERWIDTH: u32 = 0x0008;
+const DM_COPIES: u32 = 0x0100;
 const DM_PRINTQUALITY: u32 = 0x0400;
 const DM_COLOR: u32 = 0x0800;
+const DM_DUPLEX: u32 = 0x1000;
 const DM_YRESOLUTION: u32 = 0x2000;
+const DM_COLLATE: u32 = 0x8000;
 const DMCOLOR_COLOR: u16 = 2;
 const DMPAPER_USER: u16 = 256;
 
@@ -126,12 +129,17 @@ pub fn is_printer_dc(cpu: &Cpu, hdc: u32) -> bool {
     cpu.bus.win32.gdi.dc(hdc).is_some_and(|d| d.kind == PRINTER)
 }
 
-/// Whether the DEVMODE at `devmode` (0 for none) asks for landscape.
+/// Whether the DEVMODE at `devmode` (0 for none) asks for landscape. The
+/// printer's own decides where it doesn't say.
 pub fn landscape(cpu: &mut Cpu, devmode: u32) -> bool {
-    devmode != 0
+    let says = devmode != 0
         && cpu.bus.guest_probe(devmode, 46, false)
-        && cpu.bus.guest_read_32(devmode + DM_FIELDS) & DM_ORIENTATION != 0
-        && cpu.bus.guest_read_16(devmode + DM_ORIENTATION_AT) == DMORIENT_LANDSCAPE
+        && cpu.bus.guest_read_32(devmode + DM_FIELDS) & DM_ORIENTATION != 0;
+    if says {
+        cpu.bus.guest_read_16(devmode + DM_ORIENTATION_AT) == DMORIENT_LANDSCAPE
+    } else {
+        default_landscape(cpu)
+    }
 }
 
 /// The printer as `[printer]` has it now, its paper turned if
@@ -170,6 +178,10 @@ pub fn registry_key() -> String {
 /// The printer's DEVMODEA there, as Windows 98 names it.
 pub const DEFAULT_DEVMODE: &str = "Default DevMode";
 
+/// The least dmSize of a DEVMODEA that SetPrinter takes: up to its
+/// dmYResolution.
+pub const DEVMODE_LEAST: usize = 66;
+
 /// The dots an inch the printer's pages have now.
 pub fn dpi(cpu: &Cpu) -> u32 {
     printing(cpu, false, true).dpi
@@ -178,8 +190,9 @@ pub fn dpi(cpu: &Cpu) -> u32 {
 /// The printer's DEVMODEA, as PrintDlg, GetPrinter and EnumPrinters give
 /// it, turned to landscape or portrait if `landscape` says which. It is
 /// the one SetPrinter set last, if any, but on the paper and at the
-/// resolution that `[printer]` has now. A quality of the program's, such
-/// as DMRES_LOW, stays in it and changes nothing.
+/// resolution that `[printer]` has now, and without the copies and the
+/// duplex that the printer can't do. A quality of the program's, such as
+/// DMRES_LOW, stays in it and changes nothing.
 pub fn devmode(cpu: &mut Cpu, landscape: Option<bool>) -> Vec<u8> {
     let mut m = settings_devmode(cpu);
     let kept = registry::value_data(
@@ -195,12 +208,17 @@ pub fn devmode(cpu: &mut Cpu, landscape: Option<bool>) -> Vec<u8> {
         const QUALITY: std::ops::Range<usize> = 58..60;
         const Y_RESOLUTION: std::ops::Range<usize> = 64..66;
         let now = m.clone();
-        let len = kept.len().min(m.len());
-        if len >= Y_RESOLUTION.end {
+        // What follows dmSize is the driver's own.
+        let size = kept
+            .get(36..38)
+            .map_or(0, |s| u16::from_le_bytes([s[0], s[1]]));
+        let len = kept.len().min(m.len()).min(size.into());
+        if len >= DEVMODE_LEAST {
             m[FIRST..len].copy_from_slice(&kept[FIRST..len]);
             let fields = |m: &[u8]| u32::from_le_bytes(m[FIRST..FIRST + 4].try_into().unwrap());
             let paper = DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH;
-            let fields = fields(&m) & !paper | fields(&now) & paper;
+            let lacks = DM_COPIES | DM_DUPLEX | DM_COLLATE;
+            let fields = fields(&m) & !(paper | lacks) | fields(&now) & paper;
             m[FIRST..FIRST + 4].copy_from_slice(&fields.to_le_bytes());
             m[PAPER].copy_from_slice(&now[PAPER]);
             // The DMRES_ values are negative, dots an inch positive.
@@ -224,11 +242,18 @@ pub fn devmode(cpu: &mut Cpu, landscape: Option<bool>) -> Vec<u8> {
 }
 
 /// Whether the printer's own DEVMODEA asks for landscape.
-pub fn default_landscape(cpu: &mut Cpu) -> bool {
+fn default_landscape(cpu: &mut Cpu) -> bool {
     let m = devmode(cpu, None);
     let at = DM_ORIENTATION_AT as usize;
     m[DM_FIELDS as usize] & DM_ORIENTATION as u8 != 0
         && m[at..at + 2] == DMORIENT_LANDSCAPE.to_le_bytes()
+}
+
+/// The dmFields of what the printer can do (DC_FIELDS), whatever SetPrinter
+/// set.
+pub fn driver_fields(cpu: &Cpu) -> u32 {
+    let at = DM_FIELDS as usize;
+    u32::from_le_bytes(settings_devmode(cpu)[at..at + 4].try_into().unwrap())
 }
 
 /// The DEVMODEA of the printer as `[printer]` has it, portrait.
@@ -278,10 +303,7 @@ pub fn create(cpu: &mut Cpu, info: bool, devmode: u32) -> u32 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return 0;
     }
-    let landscape = match devmode {
-        0 => default_landscape(cpu),
-        at => landscape(cpu, at),
-    };
+    let landscape = landscape(cpu, devmode);
     let p = printing(cpu, landscape, info);
     let hdc = dc::new_dc(cpu, PRINTER);
     if hdc == 0 {

@@ -61,5 +61,9 @@ What the built-in one does differently:
 - Its printer prints on the paper and at the resolution that
   `[printer]` names, so a DEVMODE's paper and dots an inch aren't kept,
   while a quality such as DMRES_LOW is kept and changes nothing.
-- Its DEVMODE has no part of the driver's own.
+- Its DEVMODE has no part of the driver's own, and never the copies, the
+  duplex or the collation that a program sets: the printer prints one copy.
+- `SetPrinterA` looks at the DEVMODE, the comment and the location alone.
+  The other members of PRINTER_INFO_2 and 5, such as the priority, the
+  attributes and the share name, stay as they were.
 - It holds no jobs, so the pages of a paused printer still go out.

@@ -6919,6 +6919,7 @@ fn a_program_that_never_calls_urlmon_starts() {
             &["CreateURLMoniker", "DllRegisterServer", "DllCanUnloadNow"],
         ),
         ("KERNEL32.DLL", &["GetFileAttributesA"]),
+        ("VERSION.DLL", &["GetFileVersionInfoSizeA"]),
     ];
     let exe = program(imports, b"C:\\WINDOWS\\SYSTEM\\URLMON.DLL\0", |a, l| {
         a.call(l.import(1))?;
@@ -6929,6 +6930,10 @@ fn a_program_that_never_calls_urlmon_starts() {
         a.call(l.import(3))?;
         // 0xFFFFFFFF, INVALID_FILE_ATTRIBUTES, makes this 0.
         a.inc(eax)?;
+        a.or(ebx, eax)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(4))?;
         a.or(eax, ebx)?;
         a.add(eax, 42)?;
         a.ret()
