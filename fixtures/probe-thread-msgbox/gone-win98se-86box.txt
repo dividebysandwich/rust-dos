@@ -222,4 +222,280 @@ after fg=theirs active=main focus=main
 before fg=theirs active=none focus=none
 box up fg=theirs active=box focus=other
 after fg=theirs active=main focus=main
+-- main thread, mid hidden, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid hidden, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid hidden, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid disabled, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is disabled
+-- main thread, mid disabled, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is disabled
+-- main thread, mid disabled, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid in order, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid in order, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid in order, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid and deep hidden, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid and deep hidden, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- main thread, mid and deep hidden, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid hidden, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid hidden, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid hidden, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid disabled, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is disabled
+-- second thread, mid disabled, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is disabled
+-- second thread, mid disabled, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid in order, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid in order, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid in order, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid and deep hidden, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid and deep hidden, a modal dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid and deep hidden, a modeless dialog ends
+before fg=peer active=peer focus=peer
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid of the main one, mid hidden, a box ends
+before fg=peer active=none focus=none
+box up fg=box active=box focus=other
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid hidden, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=main active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid hidden, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+mid is enabled
+-- second thread, mid of the main one, mid hidden, a modal dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid hidden, a modeless dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid disabled, a box ends
+before fg=peer active=none focus=none
+box up fg=box active=box focus=other
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is disabled
+-- second thread, mid of the main one, mid disabled, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=main active=none focus=none
+mid is disabled
+-- second thread, mid of the main one, mid disabled, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+mid is disabled
+-- second thread, mid of the main one, mid disabled, a modal dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is disabled
+-- second thread, mid of the main one, mid disabled, a modeless dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid in order, a box ends
+before fg=peer active=none focus=none
+box up fg=box active=box focus=other
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid in order, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid in order, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+mid is enabled
+-- second thread, mid of the main one, mid in order, a modal dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid in order, a modeless dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid and deep hidden, a box ends
+before fg=peer active=none focus=none
+box up fg=box active=box focus=other
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid and deep hidden, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid and deep hidden, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+mid is enabled
+-- second thread, mid of the main one, mid and deep hidden, a modal dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
+-- second thread, mid of the main one, mid and deep hidden, a modeless dialog ends
+before fg=peer active=none focus=none
+dialog up fg=box active=box focus=box
+ended fg=mid active=mid focus=mid
+gone fg=mid active=none focus=none
+later fg=mid active=none focus=none
+mid is enabled
 done

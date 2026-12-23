@@ -212,6 +212,7 @@ void start(void)
     create(NULL, "");
     create(NULL, "  ");
     exec("  ");
+    exec("");
     create(NULL, "CHILD\"x\" -a b");
     create(NULL, " CHILD\"x\" -a b");
     batch();

@@ -51,7 +51,7 @@ name ends at the next one there too: `C:\PRB\A.EXE` starts for
 ` C:\PRB\A B\CHILD.EXE %1`.
 
 A line that is empty or blanks only fails with error 161 from
-CreateProcessA, and WinExec returns 0 for blanks. A batch file starts
+CreateProcessA, and WinExec returns 0 for either. A batch file starts
 with the same arguments with and without a leading blank. `CHILD"x" -a b`
 starts CHILD with the line `"CHILD"x"" -a b`, and nothing with a blank in
 front.

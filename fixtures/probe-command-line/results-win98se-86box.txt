@@ -108,6 +108,8 @@ CreateProcessA [  ]
   fails, error 161
 WinExec [  ]
   fails, 0
+WinExec []
+  fails, 0
 CreateProcessA [CHILD"x" -a b]
   gives ["CHILD"x"" -a b]
 CreateProcessA [ CHILD"x" -a b]

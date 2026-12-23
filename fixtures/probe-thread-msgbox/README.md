@@ -86,9 +86,12 @@ states `main` is minimized or disabled too. `peer`, which nobody owns, is
 in front before, and so just below the window that goes. That is a
 message box closed by EndDialog, or a popup destroyed or hidden, in the
 main thread and in a second one that makes `mid` and the popup itself.
-`mid` stays until the log is written. In the last cases a second thread's
+`mid` stays until the log is written. In three cases a second thread's
 window (`theirs`) is in front while the main thread shows or activates a
-popup that `main` owns, or opens a box.
+popup that `main` owns, or opens a box. The last cases end dialogs with
+EndDialog too, one from DialogBox and one from CreateDialog, and have the
+second thread use a `mid` that the main thread made. They also log
+whether `mid` is enabled.
 
 ## What Windows 98 SE does
 
@@ -109,13 +112,15 @@ standard machine of `docs/guest-probes.md`.
   SetFocus brings an owned window in front too, in every case.
 - **When an owned window goes, its own owner comes in front if it is
   visible and enabled**, minimized or not (`gone.c`). If it isn't:
-  - a message box makes it active and brings it in front all the same,
-    hidden or not, and enables it;
+  - a message box, and a dialog that EndDialog ends, from DialogBox or
+    CreateDialog, makes it active and brings it in front all the same,
+    hidden, disabled or not;
   - a destroyed window brings its owner's owner in front, if that is
     visible and enabled, minimized or not, and no owner further up;
   - a hidden window looks at no further owner.
 
-  Else the topmost window left comes in front. It is so in both threads.
+  Else the topmost window left comes in front. It is so in both threads,
+  and for a second thread's window or box whose owner the main thread made.
   In `owned.c` the thread destroys the hidden `mine` after its box, so
   `main` is in front in the end.
 - **An owned window of the main thread stays behind a second thread's
@@ -156,9 +161,10 @@ foreground, before and after a box.
 came in front only when its owner was the window in front. In the other
 cases of `owned.c` the window in front kept the foreground and Enter.
 `gone-rust-dos-main.txt` is from 407b0836c, with the same rule. The window
-in front in the end is another one than Windows 98 SE's in 17 of the 42
-cases: in 10, the topmost window came in front because the owner couldn't,
-and in the second thread's 7 boxes, the box never came in front.
+in front in the end is another one than Windows 98 SE's in 41 of the 86
+cases in which a window goes: in 26, the topmost window came in front
+because the owner couldn't, and in 15, the second thread's message box
+never came in front.
 
 `results-rust-dos-branch.txt`, `created-rust-dos-branch.txt`,
 `first-rust-dos-branch.txt`, `owned-rust-dos-branch.txt` and
@@ -176,9 +182,12 @@ They are Windows 98 SE's logs but for these cases:
   in the thread give 0, where Windows 98 SE gives the main thread's
   active window (#5058);
 - in `gone.c`, where the window in front in the end is Windows 98 SE's
-  in all 42 cases, the second thread doesn't see the main thread's active
+  in all 86 cases, the second thread doesn't see the main thread's active
   window (#5058), and for a moment after a window of its own is destroyed
   or hidden no window is in front;
+- in `gone.c`, an owner that was disabled before a message box or a dialog
+  from DialogBox is enabled when it ends, where Windows 98 SE leaves it
+  disabled, as on main (#5084);
 - in `gone.c`, a popup that `main` owns comes in front of the second
   thread's window when it is made with WS_VISIBLE, as on main (#5058);
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows

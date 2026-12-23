@@ -7,13 +7,18 @@
  * written. Each case runs in the main thread, and in a second thread that
  * makes `mid` and `own` itself. The last cases have the main thread bring
  * its own owned window forward while a second thread's window is in
- * front. */
+ * front. After them come dialogs ended by EndDialog, from DialogBox and
+ * CreateDialog, and a second thread's windows and boxes whose `mid` the
+ * main thread made; these also log whether `mid` is enabled at the end. */
 #include <windows.h>
 
 static const char file[] = "C:\\PRB\\GONE.TXT";
 static WNDCLASSA wc;
 static HWND main_window, peer, mid, deep, own, theirs;
 static int state, end;
+/* Whether the main thread makes `mid` for the second one, and whether the
+ * log says if it is enabled. */
+static int mid_of_main, tell_enabled;
 
 enum { HIDDEN, DISABLED, MINIMIZED, IN_ORDER, TWO_HIDDEN, HIDDEN_MAIN_MINIMIZED, HIDDEN_MAIN_DISABLED, STATES };
 
@@ -79,16 +84,44 @@ static void CALLBACK close_box(HWND w, UINT msg, UINT_PTR id, DWORD time)
     EndDialog(GetActiveWindow(), IDOK);
 }
 
+static INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_INITDIALOG)
+        SetTimer(w, 1, 400, NULL);
+    if (msg == WM_TIMER) {
+        KillTimer(w, 1);
+        record("dialog up");
+        EndDialog(w, IDOK);
+    }
+    return FALSE;
+}
+
+/* A dialog without controls, owned by `owner`, until its timer ends it. */
+static void show_dialog(HWND owner, int modal)
+{
+    static struct { DLGTEMPLATE t; WORD menu, cls, title; } tpl;
+    HWND w;
+    tpl.t.style = WS_POPUP | WS_CAPTION | (modal ? 0 : WS_VISIBLE);
+    tpl.t.cx = tpl.t.cy = 80;
+    if (modal) {
+        DialogBoxIndirectParamA(wc.hInstance, &tpl.t, owner, dialog, 0);
+        return;
+    }
+    w = CreateDialogIndirectParamA(wc.hInstance, &tpl.t, owner, dialog, 0);
+    rest();
+    rest();
+    record("ended");
+    DestroyWindow(w);
+}
+
 static HWND window(HWND owner, DWORD style, const char *title)
 {
     return CreateWindowExA(0, wc.lpszClassName, title, style, 100, 100, 200, 100, owner, NULL,
         wc.hInstance, NULL);
 }
 
-static DWORD WINAPI run(void *unused)
+static void make_mid(void)
 {
-    HWND owner;
-    own = NULL;
     deep = state == TWO_HIDDEN ? window(main_window, WS_POPUP, "deep") : NULL;
     mid = window(deep ? deep : main_window, WS_POPUP | WS_CAPTION | WS_MINIMIZEBOX, "mid");
     if (state == DISABLED || state == MINIMIZED || state == IN_ORDER)
@@ -97,11 +130,29 @@ static DWORD WINAPI run(void *unused)
         ShowWindow(mid, SW_SHOWMINNOACTIVE);
     if (state == DISABLED)
         EnableWindow(mid, FALSE);
+}
+
+static void destroy_mid(void)
+{
+    DestroyWindow(mid);
+    if (deep)
+        DestroyWindow(deep);
+    mid = deep = NULL;
+}
+
+static DWORD WINAPI run(void *unused)
+{
+    HWND owner;
+    own = NULL;
+    if (!mid_of_main)
+        make_mid();
     owner = mid;
     record("before");
     if (end == 0) {
         SetTimer(NULL, 0, 400, close_box);
         MessageBoxA(owner, "probe", "probe", MB_OK);
+    } else if (end > 2) {
+        show_dialog(owner, end == 3);
     } else {
         own = window(owner, WS_POPUP | WS_VISIBLE, "own");
         SetActiveWindow(own);
@@ -115,13 +166,13 @@ static DWORD WINAPI run(void *unused)
     record("gone");
     rest();
     record("later");
+    if (tell_enabled)
+        line(IsWindowEnabled(mid) ? "mid is enabled" : "mid is disabled");
     if (own && end == 2)
         DestroyWindow(own);
     own = NULL;
-    DestroyWindow(mid);
-    if (deep)
-        DestroyWindow(deep);
-    mid = deep = NULL;
+    if (!mid_of_main)
+        destroy_mid();
     return 0;
 }
 
@@ -178,7 +229,9 @@ void start(void)
     static const char *const states[] = {"mid hidden", "mid disabled", "mid minimized",
         "mid in order", "mid and deep hidden", "mid hidden, main minimized",
         "mid hidden, main disabled"};
-    static const char *const ends[] = {"a box ends", "destroyed", "hidden"};
+    static const char *const ends[] = {"a box ends", "destroyed", "hidden", "a modal dialog ends",
+        "a modeless dialog ends"};
+    static const int some[] = {HIDDEN, DISABLED, IN_ORDER, TWO_HIDDEN};
     static const char *const hows[] = {"made visible", "activated", "message box"};
     HANDLE thread;
     DWORD id;
@@ -245,6 +298,32 @@ void start(void)
         record("after");
         end = 9;
         wait(thread);
+    }
+    tell_enabled = 1;
+    for (second = 0; second < 3; ++second) {
+        mid_of_main = second == 2;
+        for (i = 0; i < 4; ++i)
+            for (end = 0; end < 5; ++end) {
+                /* The boxes and windows of the first two rounds are above. */
+                if (second < 2 && (end == 1 || end == 2))
+                    continue;
+                state = some[i];
+                wsprintfA(buf, "-- %s thread%s, %s, %s", second ? "second" : "main",
+                    mid_of_main ? ", mid of the main one" : "", states[state], ends[end]);
+                line(buf);
+                bring();
+                if (mid_of_main)
+                    make_mid();
+                if (second) {
+                    thread = CreateThread(NULL, 0, run, NULL, 0, &id);
+                    wait(thread);
+                } else {
+                    run(NULL);
+                }
+                if (mid_of_main)
+                    destroy_mid();
+                rest();
+            }
     }
     line("done");
     ExitProcess(0);

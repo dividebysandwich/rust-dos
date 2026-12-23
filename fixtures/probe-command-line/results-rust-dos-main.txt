@@ -107,6 +107,8 @@ CreateProcessA [  ]
   fails, error 2
 WinExec [  ]
   fails, 2
+WinExec []
+  fails, 2
 CreateProcessA [CHILD"x" -a b]
   fails, error 2
 CreateProcessA [ CHILD"x" -a b]
