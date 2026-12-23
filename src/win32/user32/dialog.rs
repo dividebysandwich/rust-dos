@@ -401,6 +401,25 @@ fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
 /// How far a walk of the tree goes before it gives up on a loop.
 const MAX_WALK: usize = 0x4000;
 
+/// The control that an arrow key goes on from with the focus on `ctrl`:
+/// the child of the dialog or of a WS_EX_CONTROLPARENT window that holds
+/// it. In a group box without that style this is the box, and the focus
+/// stays (`fixtures/probe-dialog-arrows`).
+fn navigated_from(state: &State, dlg: u32, ctrl: u32) -> u32 {
+    if !state.is_descendant(dlg, ctrl) {
+        return ctrl;
+    }
+    let mut from = ctrl;
+    for _ in 0..MAX_WALK {
+        let parent = parent_of(state, from);
+        if parent == dlg || parent == 0 || ex_style(state, parent) & WS_EX_CONTROLPARENT != 0 {
+            break;
+        }
+        from = parent;
+    }
+    from
+}
+
 /// GetNextDlgGroupItem.
 pub(super) fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
@@ -2328,7 +2347,8 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     let prev = wp == VK_LEFT || wp == VK_UP;
                     let state = user(cpu);
-                    let next = next_group_item(state, dlg, state.focus_of(dlg), prev);
+                    let from = navigated_from(state, dlg, state.focus_of(dlg));
+                    let next = next_group_item(state, dlg, from, prev);
                     if next == 0 {
                         return goto(590);
                     }
