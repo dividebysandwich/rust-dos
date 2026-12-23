@@ -1079,6 +1079,7 @@ pub fn access(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let attributes = match found {
         Ok(attributes) => attributes,
         Err(code) => {
+            crate::win32::set_last_error(cpu, code);
             set_dos_error(cpu, code);
             return Some(EOF);
         }
