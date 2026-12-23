@@ -1071,19 +1071,15 @@ fn trim_folder_slash(path: String) -> String {
     }
 }
 
-/// _mkdir(path).
+/// _mkdir(path): calls CreateDirectoryA and maps its error as `rmdir`
+/// does (`fixtures/probe-create-directory-ex`).
 pub fn mkdir(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    // _mkdir is CreateDirectoryA's, which takes a name that ends in a
-    // slash, where DOS's MKDIR refuses it (`create_directory`).
-    let path = trim_folder_slash(dos_path(&cstr(cpu, args[0])?));
-    if cpu.bus.disk.exists(&path) {
-        set_errno(cpu, EEXIST);
-        set_doserrno(cpu, 183);
-        return Some(EOF);
+    if crate::win32::kernel32::files::create_directory_at(cpu, args[0])? {
+        return Some(0);
     }
-    let disk = &mut cpu.bus.disk;
-    let result = disk.long_name_call(|disk| disk.create_directory(&path));
-    dos_result(cpu, result)
+    let code = crate::win32::last_error(cpu);
+    set_dos_error(cpu, code);
+    Some(EOF)
 }
 
 /// _rmdir(path): calls RemoveDirectoryA and maps its Win32 error through
