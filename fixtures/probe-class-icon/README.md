@@ -22,18 +22,18 @@ bits. `results-win95.txt` is from Windows 95 OSR 2.5 with the Voodoo3 at
   rounded down. On Windows 98 SE the first row is the average of the
   block's lower row alone.
   - At 24 and 32 bits that is the pixel.
-  - At 16 bits a channel's level is the average's, plus 1 unless the
-    level is 0, up to the highest.
+  - At 16 bits a channel's level is the average's. `GetPixel`, whose
+    colours the logs have, gives it plus 1 unless it is 0, up to the
+    highest (`fixtures/probe-dib-to-16bit`).
   - At 8 bits each channel is rounded down to a multiple of 51, and the
     pixel is the nearest of the 20 static colours. On Windows 98 SE the
     picture is also one pixel too far to the right: the first column has
     the last pixels of the rows below, and is black in the last row. The
     mask isn't moved.
-- **A colour on a transparent pixel** is XORed into the caption's bar at 8,
-  24 and 32 bits: one that lay under the mask (icon 8), and at 8 bits on
-  Windows 98 SE one that moved there with the picture (icon 6). At 8 bits
-  the pixels' values are XORed. At 16 bits the result of icon 8 is another
-  one, which rust-dos doesn't follow (#5025).
+- **A colour on a transparent pixel** is XORed into the caption's bar: one
+  that lay under the mask (icon 8), and at 8 bits on Windows 98 SE one
+  that moved there with the picture (icon 6). At 8 and 16 bits the
+  pixels' values are XORed.
 - **The mask**, and a two-colour icon's image (icon 4), are the AND of the
   block's four bits.
 - A Win16 program gives the same as a Win32 one, and WM_SETICON (icons 1,

@@ -136,14 +136,18 @@ const WIN32_VERSION: u16 = 226;
 /// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
 /// PSM_CANCELTOCLOSE through 220
 /// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Versions through 222
-/// have no metafile DCs (`gdi32::record`). The 16-bit OLESVR's servers are
-/// missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
+/// have no metafile DCs (`gdi32::record`). Whether the caret blinked away
+/// and SetCaretBlinkTime's time are missing through 223
+/// (`user32::input::CARET_BLINK_SAVED`). The loaders of self-loading Win16
+/// modules that run, and the imports that wait for them, are missing
+/// through 224 (`win16::module::LOADERS_SAVED`). The 16-bit OLESVR's
+/// servers are missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 85] = [
+const WIN32_LOADS: [u16; 87] = [
     136,
     137,
     138,
@@ -228,6 +232,8 @@ const WIN32_LOADS: [u16; 85] = [
     221,
     222,
     223,
+    224,
+    225,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1643,7 +1649,9 @@ mod tests {
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
         (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
         (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
-        (226, 0xB3A8_2174_4B1D_99DF), // the 16-bit OLESVR's servers
+        (224, 0xA7B6_F11B_225A_E90E), // the caret's blinking
+        (225, 0x9B1F_DADB_BB91_A03A), // a self-loading module's waiting imports
+        (226, 0xC74B_0C04_59C7_1F4F), // the 16-bit OLESVR's servers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
