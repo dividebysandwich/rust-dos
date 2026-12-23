@@ -103,9 +103,10 @@ pub const SIZE_SAVED: u16 = 223;
 const NO_FILM_SIZE: (u32, u32) = (100, 100);
 
 /// What opening a folder gives: CreateFileA's error, and OpenFile's
-/// result.
+/// result. ERROR_BAD_PATHNAME, which an empty name gives there.
 const ERROR_ACCESS_DENIED: u32 = 5;
 const E_ACCESSDENIED: u32 = 0x8007_0005;
+const E_BAD_PATHNAME: u32 = 0x8007_00A1;
 
 /// A multimedia stream's state, in its `Kind::Multi`.
 #[derive(Clone, Debug, Default)]
@@ -622,8 +623,16 @@ fn run(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     }
     crate::win32::winmm::callback::ensure_thread(cpu).ok_or(E_OUTOFMEMORY)?;
     let now = cpu.bus.clock.now_micros();
+    // Without a film the end is there at once.
+    let mut no_film = 0;
     if let Some(m) = multi(cpu, id) {
         m.started = Some(now);
+        if m.file.is_empty() {
+            no_film = m.end_event.1;
+        }
+    }
+    if no_film != 0 {
+        super::set_event(cpu, no_film);
     }
     start_sound(cpu, id);
     reschedule(cpu);
@@ -842,9 +851,13 @@ pub fn seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(seek_to(cpu, id, t).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IMultiMediaStream::GetEndOfStreamEventHandle(this, out).
+/// IMultiMediaStream::GetEndOfStreamEventHandle(this, out): MS_E_BUSY
+/// while the stream runs (`fixtures/probe-amstream-no-film`).
 pub fn get_end_of_stream_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
+    if multi(cpu, id).is_some_and(|m| m.started.is_some()) {
+        return Some(MS_E_BUSY);
+    }
     let handle = multi(cpu, id).map_or(0, |m| m.end_event.0);
     Some(put32(cpu, args[1], handle).map_or_else(|e| e, |_| S_OK))
 }
@@ -1001,6 +1014,9 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MS_E_SOURCEALREADYDEFINED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
+    if path.is_empty() {
+        return Some(E_BAD_PATHNAME);
+    }
     let bytes = match media::try_open_file(cpu, &path) {
         Ok(bytes) => bytes,
         Err(ERROR_ACCESS_DENIED) => return Some(E_ACCESSDENIED),
@@ -1174,13 +1190,14 @@ pub fn dd_get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IDirectDrawMediaStream::SetFormat(this, desc, palette): the pixel
 /// format of the samples it makes. The size, if the description has
-/// one, must be that of an open film's pictures. Without a film, it is
-/// the size of the surfaces made for samples, with a pixel format beside
-/// it (`fixtures/probe-amstream-ddraw`, A4) or not, which no probe shows.
+/// one, must be that of an open film's pictures. Without a film it is the
+/// size of the surfaces made for samples, and a size without a pixel
+/// format brings back the display's (`fixtures/probe-amstream-no-film`).
 pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
     let (w, h, format) = hr!(picture::read_desc(cpu, args[1]));
-    if let Some((pw, ph)) = picture_size(cpu, id)
+    let film = picture_size(cpu, id);
+    if let Some((pw, ph)) = film
         && ((w != 0 && w != pw) || (h != 0 && h != ph))
     {
         return Some(MS_E_INCOMPATIBLE);
@@ -1196,11 +1213,16 @@ pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             v.format = Some(f);
         }
     }
-    if w != 0
+    if film.is_none()
+        && w != 0
         && h != 0
         && let Some(v) = video(cpu, id)
     {
+        if v.samples > 0 {
+            return Some(MS_E_SAMPLEALLOC);
+        }
         *v.size = (w, h);
+        v.format = format;
     }
     Some(S_OK)
 }

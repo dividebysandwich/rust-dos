@@ -143,6 +143,138 @@ static void one(const char *name, const WCHAR *file, IDirectDraw *dd, DWORD audi
     put("  stream Release %lu", mms->Release());
 }
 
+static const char *event_of(IAMMultiMediaStream *mms, HRESULT *hr) {
+    HANDLE end = NULL;
+    *hr = mms->GetEndOfStreamEventHandle(&end);
+    return !end ? "no handle" : WaitForSingleObject(end, 0) == WAIT_OBJECT_0 ? "set" : "not set";
+}
+
+// The end event of a stream that is stopped, runs and is stopped again,
+// with `file` open or NULL. `video`: 0 adds only an audio stream.
+static void events(const char *name, const WCHAR *file, IDirectDraw *dd, DWORD video) {
+    IAMMultiMediaStream *mms = NULL;
+    IMediaStream *ms = NULL;
+    IDirectDrawMediaStream *dms = NULL;
+    IDirectDrawStreamSample *sample = NULL;
+    IDirectDrawSurface *surface = NULL;
+    RECT rect = {-1, -1, -1, -1};
+    const char *end;
+    HRESULT hr;
+    put("%s", name);
+    CoCreateInstance(CLSID_AMMultiMediaStream, NULL, CLSCTX_INPROC_SERVER,
+                     __uuidof(IAMMultiMediaStream), (void **)&mms);
+    if (!mms) return;
+    mms->Initialize(STREAMTYPE_READ, 0, NULL);
+    if (video) mms->AddMediaStream(dd, &MSPID_PrimaryVideo, 0, NULL);
+    put("  AddMediaStream audio %08lx",
+        mms->AddMediaStream(NULL, &MSPID_PrimaryAudio, AMMSF_ADDDEFAULTRENDERER, NULL));
+    if (file) put("  OpenFile %08lx", mms->OpenFile(file, 0));
+    end = event_of(mms, &hr);
+    put("  end event %08lx, %s", hr, end);
+    put("  SetState(run) %08lx", mms->SetState(STREAMSTATE_RUN));
+    end = event_of(mms, &hr);
+    put("  end event, running %08lx, %s", hr, end);
+    if (video) {
+        mms->GetMediaStream(MSPID_PrimaryVideo, &ms);
+        ms->QueryInterface(__uuidof(IDirectDrawMediaStream), (void **)&dms);
+        hr = dms->CreateSample(NULL, NULL, 0, &sample);
+        put("  CreateSample %08lx", hr);
+        if (sample) {
+            sample->GetSurface(&surface, &rect);
+            put("  rect %ld %ld %ld %ld", rect.left, rect.top, rect.right, rect.bottom);
+            update(sample, "running", 0);
+            end = event_of(mms, &hr);
+            put("  end event, after Update %08lx, %s", hr, end);
+            surface->Release();
+            sample->Release();
+        }
+        dms->Release();
+        ms->Release();
+    }
+    put("  SetState(stop) %08lx", mms->SetState(STREAMSTATE_STOP));
+    end = event_of(mms, &hr);
+    put("  end event, stopped again %08lx, %s", hr, end);
+    put("  stream Release %lu", mms->Release());
+}
+
+static void sized(IDirectDrawMediaStream *dms, const char *what, DWORD flags, DWORD w, DWORD h) {
+    IDirectDrawStreamSample *sample = NULL;
+    IDirectDrawSurface *surface = NULL;
+    DDSURFACEDESC desc;
+    RECT rect = {-1, -1, -1, -1};
+    HRESULT hr;
+    memset(&desc, 0, sizeof desc);
+    desc.dwSize = sizeof desc;
+    desc.dwFlags = flags;
+    desc.dwWidth = w;
+    desc.dwHeight = h;
+    desc.ddpfPixelFormat.dwSize = sizeof desc.ddpfPixelFormat;
+    desc.ddpfPixelFormat.dwFlags = DDPF_RGB;
+    desc.ddpfPixelFormat.dwRGBBitCount = 32;
+    desc.ddpfPixelFormat.dwRBitMask = 0xFF0000;
+    desc.ddpfPixelFormat.dwGBitMask = 0xFF00;
+    desc.ddpfPixelFormat.dwBBitMask = 0xFF;
+    put("  SetFormat %s %08lx", what, dms->SetFormat(&desc, NULL));
+    hr = dms->CreateSample(NULL, NULL, 0, &sample);
+    if (sample) {
+        sample->GetSurface(&surface, &rect);
+        memset(&desc, 0, sizeof desc);
+        desc.dwSize = sizeof desc;
+        surface->GetSurfaceDesc(&desc);
+        put("    CreateSample %08lx, rect %ld %ld, %lu bits", hr, rect.right, rect.bottom,
+            desc.ddpfPixelFormat.dwRGBBitCount);
+        memset(&desc, 0, sizeof desc);
+        desc.dwSize = sizeof desc;
+        desc.dwFlags = DDSD_WIDTH | DDSD_HEIGHT;
+        desc.dwWidth = desc.dwHeight = 16;
+        put("    with a sample, SetFormat of a size alone %08lx", dms->SetFormat(&desc, NULL));
+        surface->Release();
+        sample->Release();
+    } else
+        put("    CreateSample %08lx", hr);
+}
+
+// Which size SetFormat gives samples.
+static void sizes(IDirectDraw *dd) {
+    IAMMultiMediaStream *mms = NULL;
+    IMediaStream *ms = NULL;
+    IDirectDrawMediaStream *dms = NULL;
+    IStreamSample *any = NULL;
+    HRESULT hr;
+    put("SetFormat without a film");
+    CoCreateInstance(CLSID_AMMultiMediaStream, NULL, CLSCTX_INPROC_SERVER,
+                     __uuidof(IAMMultiMediaStream), (void **)&mms);
+    if (!mms) return;
+    mms->Initialize(STREAMTYPE_READ, 0, NULL);
+    mms->AddMediaStream(dd, &MSPID_PrimaryVideo, 0, NULL);
+    mms->GetMediaStream(MSPID_PrimaryVideo, &ms);
+    ms->QueryInterface(__uuidof(IDirectDrawMediaStream), (void **)&dms);
+    hr = ms->AllocateSample(0, &any);
+    put("  AllocateSample %08lx, sample %s", hr, any ? "made" : "null");
+    if (any) any->Release();
+    sized(dms, "of a size alone", DDSD_WIDTH | DDSD_HEIGHT, 48, 24);
+    sized(dms, "of a pixel format alone", DDSD_PIXELFORMAT, 0, 0);
+    sized(dms, "of both", DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT, 40, 20);
+    sized(dms, "of a pixel format alone", DDSD_PIXELFORMAT, 0, 0);
+    sized(dms, "of a size alone", DDSD_WIDTH | DDSD_HEIGHT, 48, 24);
+    dms->Release();
+    ms->Release();
+    put("  stream Release %lu", mms->Release());
+}
+
+// A quarter of a second of silence.
+static void write_wav(void) {
+    static BYTE wav[44 + 2756];
+    DWORD n, i;
+    static const DWORD head[11] = {0x46464952, 36 + 2756, 0x45564157, 0x20746D66, 16, 0x00010001,
+                                   11025, 11025, 0x00080001, 0x61746164, 2756};
+    HANDLE f = CreateFileA("C:\\PRB\\TONE.WAV", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    for (i = 0; i < 11; i++) ((DWORD *)wav)[i] = head[i];
+    for (i = 44; i < sizeof wav; i++) wav[i] = 0x80;
+    WriteFile(f, wav, sizeof wav, &n, NULL);
+    CloseHandle(f);
+}
+
 extern "C" void start(void) {
     IDirectDraw *dd = NULL;
     HANDLE text;
@@ -165,6 +297,16 @@ extern "C" void start(void) {
     one("a file that isn't a film", L"C:\\PRB\\TEXT.AVI", dd, 1, 0);
     one("a surface of the program's", L"C:\\PRB\\NONE.AVI", dd, 1, 1);
     one("nothing opened", NULL, dd, 1, 0);
+    one("an empty name", L"", dd, 1, 0);
+    one("a folder's name with a backslash", L"C:\\PRB\\", dd, 1, 0);
+    one("a file in a folder that isn't there", L"C:\\NONE\\NONE.AVI", dd, 1, 0);
+    write_wav();
+    one("a file of sound", L"C:\\PRB\\TONE.WAV", dd, 1, 0);
+    events("events, nothing opened", NULL, dd, 1);
+    events("events, a file that isn't there", L"C:\\PRB\\NONE.AVI", dd, 1);
+    events("events, a file of sound", L"C:\\PRB\\TONE.WAV", dd, 0);
+    events("events, a file of sound, with a video stream", L"C:\\PRB\\TONE.WAV", dd, 1);
+    sizes(dd);
     put("done");
     ExitProcess(0);
 }

@@ -757,16 +757,19 @@ fn a_multimedia_stream_gives_each_picture_at_its_time() {
 fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
     const MMS_GET_DURATION: i32 = 36;
     const MMS_SEEK: i32 = 40;
+    const MMS_GET_END_OF_STREAM_EVENT: i32 = 44;
+    const MS_E_BUSY: u32 = 0x8004_0406;
+    const MS_E_SAMPLEALLOC: u32 = 0x8004_0401;
     const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
     const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
     const E_ACCESSDENIED: u32 = 0x8007_0005;
     const NAMES: u32 = 0x300;
-    // A folder and a file that isn't a film. The probe has no empty name,
-    // which must not count as the current folder.
+    // A folder, a file that isn't a film, and ERROR_BAD_PATHNAME for an
+    // empty name.
     let names = [
         (".", E_ACCESSDENIED),
         ("TEXT.AVI", VFW_E_CANNOT_CONNECT),
-        ("", VFW_E_NOT_FOUND),
+        ("", 0x8007_00A1),
     ];
     let mut data = data();
     for (k, (name, _)) in names.iter().enumerate() {
@@ -810,7 +813,14 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         let update = (SAMPLE, SAMPLE_UPDATE);
         let args = [Imm(0), Imm(0), Imm(0), Imm(0)];
         method(a, l, fail, 12, update, &args, MS_E_NOTRUNNING)?;
+        // The end-of-stream event, which only a stopped stream gives and
+        // running without a film sets.
+        let end_event = (MMS, MMS_GET_END_OF_STREAM_EVENT);
+        method(a, l, fail, 50, end_event, &[Ptr(HANDLE)], S_OK)?;
+        call(a, l, fail, 51, WAIT, &[Val(HANDLE), Imm(0)], 0x102)?;
         method(a, l, fail, 13, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 52, end_event, &[Ptr(VALUE)], MS_E_BUSY)?;
+        call(a, l, fail, 53, WAIT, &[Val(HANDLE), Imm(0)], 0)?;
         method(a, l, fail, 14, update, &args, MS_S_ENDOFSTREAM)?;
         method(a, l, fail, 15, update, &args, MS_S_ENDOFSTREAM)?;
         a.mov(dword_ptr(l.at(VALUE)), 5)?;
@@ -824,8 +834,7 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         method(a, l, fail, 20, (SURFACE, RELEASE), &[], 1)?;
         method(a, l, fail, 21, (SAMPLE, RELEASE), &[], 0)?;
 
-        // DDSD_HEIGHT and DDSD_WIDTH, beside the pixel format and alone,
-        // which the probes don't try.
+        // DDSD_HEIGHT and DDSD_WIDTH, beside the pixel format and alone.
         let sizes: [(u32, u32, u32, u32); 2] = [(22, 0x1006, 48, 24), (30, 6, 40, 20)];
         for (step, flags, width, height) in sizes {
             a.mov(dword_ptr(l.at(FORMAT + 4)), flags)?;
@@ -840,6 +849,7 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
             expect(a, fail, step + 3, width)?;
             a.mov(eax, dword_ptr(l.at(RECT + 12)))?;
             expect(a, fail, step + 4, height)?;
+            method(a, l, fail, step + 7, set_format, &args, MS_E_SAMPLEALLOC)?;
             method(a, l, fail, step + 5, (SURFACE, RELEASE), &[], 1)?;
             method(a, l, fail, step + 6, (SAMPLE, RELEASE), &[], 0)?;
         }
