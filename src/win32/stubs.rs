@@ -1009,6 +1009,7 @@ mod tests {
         "MFC42.DLL",
         "STREAMCI.DLL",
         "RASAPI32.DLL",
+        "URLMON.DLL",
     ];
 
     #[test]
