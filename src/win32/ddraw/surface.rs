@@ -934,8 +934,8 @@ const CHOSEN_PITCH_ALIGN: u32 = 8;
 const UNNAMED_PITCH_ALIGN: u32 = 4;
 
 /// The caps that the probe found with `UNNAMED_PITCH_ALIGN`: 3DDEVICE and
-/// OWNDC, alone or both, and BACKBUFFER. Other caps without OFFSCREENPLAIN,
-/// TEXTURE or ZBUFFER haven't been probed.
+/// OWNDC, alone or both, and BACKBUFFER, alone or with one of them. Other
+/// caps without OFFSCREENPLAIN, TEXTURE or ZBUFFER haven't been probed.
 const UNNAMED_CAPS: u32 =
     DDSCAPS_SYSTEMMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_OWNDC | DDSCAPS_BACKBUFFER;
 
@@ -3296,23 +3296,25 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A compressed surface's pitch is the size of its blocks, which
     // DDSD_PITCH doesn't set.
     let dxt = dxt_format(&format);
-    // On Windows 98 SE a width needs a pitch and a pitch a width
-    // (`fixtures/probe-ddraw-text-surface`, without compressed surfaces).
+    // On Windows 98 SE a width needs a pitch and a pitch a width, and the
+    // pitch is a multiple of 4. A surface whose description has no pitch
+    // keeps its own, another format or height given or not. The probe
+    // (`fixtures/probe-ddraw-text-surface`, DDGIVE.EXE) has no compressed
+    // surfaces.
     let given = |flag| desc.flags & flag != 0;
-    if dxt.is_none() && given(DDSD_WIDTH) != given(DDSD_PITCH) {
+    let aligned = !given(DDSD_PITCH) || desc.pitch.is_multiple_of(PITCH_ALIGN);
+    if dxt.is_none() && (given(DDSD_WIDTH) != given(DDSD_PITCH) || !aligned) {
         return Some(DDERR_INVALIDPARAMS);
     }
     let pitch = if let Some(dxt) = dxt {
         dxt.size(width, height) as u32
     } else if desc.flags & DDSD_PITCH != 0 {
         desc.pitch
-    } else if format.bits == s.format.bits {
-        // Memory alone: the surface's rows stay as they are.
-        s.pitch
     } else {
-        pitch_of(width, format.bits, system_align(s.caps[0]))
+        s.pitch
     };
     // The program's memory has to hold the pixels: blits copy them whole.
+    // Windows takes a pitch shorter than the row, whose rows overlap.
     let size = if dxt.is_some() {
         pitch as u64
     } else {

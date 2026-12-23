@@ -6987,28 +6987,34 @@ fn mipmap_user_memory_program() -> (Vec<u8>, u32) {
     })
 }
 
-/// SetSurfaceDesc of a system memory surface takes the program's memory
-/// alone, and leaves the rows as CreateSurface made them. It takes a
-/// width and a pitch only together, as on Windows 98 SE
-/// (fixtures/probe-ddraw-text-surface).
+/// SetSurfaceDesc of a system memory surface takes a width and a pitch
+/// only together, and only a pitch that is a multiple of 4. With neither
+/// the rows stay as CreateSurface or an earlier call made them. All as on
+/// Windows 98 SE (fixtures/probe-ddraw-text-surface).
 #[test]
 fn set_surface_desc_takes_a_width_and_a_pitch_only_together() {
     let cases = [
-        (DDSD_LPSURFACE, 0, 12),
-        (DDSD_LPSURFACE | DDSD_PITCH, DDERR_INVALIDPARAMS, 12),
-        (DDSD_LPSURFACE | DDSD_WIDTH | DDSD_HEIGHT, DDERR_INVALIDPARAMS, 12),
-        (DDSD_LPSURFACE | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH, 0, 16),
+        (0, 16, 0, 12),
+        (DDSD_WIDTH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_HEIGHT, 16, 0, 12),
+        (DDSD_PITCH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_WIDTH | DDSD_HEIGHT, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_HEIGHT | DDSD_PITCH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_WIDTH | DDSD_PITCH, 16, 0, 16),
+        (DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH, 16, 0, 16),
+        (DDSD_WIDTH | DDSD_PITCH, 18, DDERR_INVALIDPARAMS, 12),
     ];
-    for (flags, result, pitch) in cases {
+    for (flags, given, result, pitch) in cases {
+        let what = format!("flags {flags:X}, pitch {given}");
         let mut d = data();
         let made = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
         // 3 pixels of 32 bits take 12 bytes a row.
         desc(&mut d, DESC, made, DDSCAPS_SYSTEMMEMORY, 3, 2, 0);
         put32(&mut d, SET_WIDER, 124);
-        put32(&mut d, SET_WIDER + 0x04, flags);
+        put32(&mut d, SET_WIDER + 0x04, DDSD_LPSURFACE | flags);
         put32(&mut d, SET_WIDER + 0x08, 2);
         put32(&mut d, SET_WIDER + 0x0C, 3);
-        put32(&mut d, SET_WIDER + 0x10, 16);
+        put32(&mut d, SET_WIDER + 0x10, given);
         put32(&mut d, LOCKED, 124);
         put(&mut d, KEY, &IID_IDIRECTDRAWSURFACE4);
         let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
@@ -7027,16 +7033,25 @@ fn set_surface_desc_takes_a_width_and_a_pitch_only_together() {
             let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
             c.com(a, l, QUERIED, S_LOCK, &lock)?;
             c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            // The memory alone, after the first description.
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x04)), DDSD_LPSURFACE as i32)?;
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            a.mov(dword_ptr(l.at(DESC)), 124)?;
+            let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
             finish(a, l)
         });
-        let mut cpu = machine(&format!("set_surface_desc_{flags:x}"), program);
+        let mut cpu = machine(&format!("set_surface_desc_{flags:x}_{given}"), program);
         run_until_done(&mut cpu, data);
-        let r = results(&mut cpu, data, 9);
-        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0], "flags {flags:X}");
-        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "flags {flags:X}");
+        let r = results(&mut cpu, data, 12);
+        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0, 0, 0, 0], "{what}");
+        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "{what}");
         // Its pixels are the program's where the call succeeded.
         let at = peek(&cpu, data + LOCKED + 0x24);
-        assert_eq!(at == data + PIXELS, result == 0, "flags {flags:X}");
+        assert_eq!(at == data + PIXELS, result == 0, "{what}");
+        assert_eq!(peek(&cpu, data + DESC + 0x10), pitch, "{what}, then memory");
+        assert_eq!(peek(&cpu, data + DESC + 0x24), data + PIXELS, "{what}");
     }
 }
 

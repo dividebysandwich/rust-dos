@@ -20,10 +20,15 @@ last two interfaces it also asks for a pixel format of 8, 16, 24 and 32
 bits, and gives the surface memory with SetSurfaceDesc, described in five
 ways. A failure is logged as its code.
 
+`ddgive.c` goes further into SetSurfaceDesc, in a mode of 16 bits: 20
+descriptions, some of them one after another, and surfaces that
+CreateSurface gave memory and a pitch. It also makes surfaces with
+BACKBUFFER, 3DDEVICE and OWNDC in pairs.
+
 ## Results
 
-All five logs are from Windows 98 SE in 86Box. The first lines of each have
-the versions of the system's files:
+The logs of `ddtext.c` are from Windows 98 SE in 86Box. The first lines of
+each have the versions of the system's files:
 
 | Log | Card | DDRAW.DLL | Driver |
 |---|---|---|---|
@@ -38,26 +43,36 @@ earlier installs left: only the DLL's tells 6.1 from 7. IDirectDraw7 is in
 DirectX 7 and later. The ViRGE has no mode of 32 bits, and 3dfx's newer
 driver none of 24.
 
+`ddgive.c` ran on the first and the last of these machines
+(`setdesc-win98se-*.txt`), with the same results but for the screen's format
+and IDirectDraw7.
+
 The logs agree in every mode, through every interface and in a window or
 not:
 
 | Caps | Rows are rounded up to |
 |---|---|
 | SYSTEMMEMORY, alone or with 3DDEVICE, OWNDC or both | 4 bytes |
-| SYSTEMMEMORY with BACKBUFFER, which only IDirectDraw takes | 4 bytes |
+| SYSTEMMEMORY with BACKBUFFER, alone or with 3DDEVICE or OWNDC, which only IDirectDraw takes | 4 bytes |
 | SYSTEMMEMORY with OFFSCREENPLAIN, TEXTURE, or ZBUFFER of 16 or 32 bits | 8 bytes |
 | VIDEOMEMORY, or no caps, on the ViRGE | 8 bytes |
 | VIDEOMEMORY, or no caps, on the Voodoo3 | 16 bytes |
 
-- GetSurfaceDesc gives the caps back as they were asked for, so a surface
-  with SYSTEMMEMORY alone doesn't become an offscreen plain one.
+- GetSurfaceDesc gives a system memory surface's caps back as they were
+  asked for, so one with SYSTEMMEMORY alone doesn't become an offscreen
+  plain one.
 - Surfaces with rows of 4 take no pixel format but the screen's, and fail
   with 88760091h for another. The probe's 16-bit format is 5-6-5, which the
   ViRGE refuses in its 16-bit mode and the Voodoo3 takes. Offscreen plain
   surfaces and textures take all four formats, with rows of 8.
-- SetSurfaceDesc takes the memory alone, or with the surface's own format,
-  and the rows stay as they were. It takes a width and a pitch together,
-  and fails with DDERR_INVALIDPARAMS for one without the other.
+- SetSurfaceDesc needs the memory. It takes a width and a pitch only
+  together, and fails with DDERR_INVALIDPARAMS for one without the other. A
+  height can come with them or alone. The pitch has to be a multiple of 4,
+  but can be shorter than a row.
+- Without a pitch the surface keeps the one it has, from CreateSurface or
+  an earlier SetSurfaceDesc, also with a format of other bits.
+- SetSurfaceDesc's format follows the rule above: one that isn't the
+  screen's fails with 88760091h for a surface with rows of 4.
 
 ## What rust-dos does
 
@@ -74,12 +89,19 @@ up to 8 on this card too (#4145). The other 30 are:
 - in a mode of 32 bits, a format that isn't the screen's for a surface with
   rows of 4, which rust-dos takes (#4479).
 
-The pixels of the small surfaces don't start 4 bytes after a multiple of 8
-in rust-dos, which these counts leave out.
+These counts leave out where the pixels of the small surfaces start, which
+isn't 4 bytes after a multiple of 8 in rust-dos, and GetDC. Windows fails it
+with 88760249h for a surface of 8 bits in a mode of 16 or 32, and rust-dos
+doesn't.
+
+`setdesc-rust-dos-branch.txt` is the branch's log of `ddgive.c`. 32 of the
+288 lines that it shares with the Voodoo3's differ: rust-dos fails for a
+pitch shorter than a row, with DDERR_INVALIDPARAMS, and takes other formats
+for surfaces with rows of 4 (#4479).
 
 ## Running it
 
-`build.cmd` builds it with Visual Studio 2019's compiler in an x86
+`build.cmd` builds both with Visual Studio 2019's compiler in an x86
 developer command prompt, without the C runtime. From the repository's
 root, with the images that `docs/real-behaviour.md` describes:
 
@@ -90,6 +112,8 @@ root, with the images that `docs/real-behaviour.md` describes:
 
 Add `--set Video.gfxcard=voodoo3_3k_pci` for an image with 3dfx's driver.
 `python fold.py OUT` folds the log's equal rows and neighbouring widths, as
-in the logs here: `9-16:16` says that each width from 9 to 16 gave a pitch
-of 16. For rust-dos, replace `--image` with `--no-86box --rust-dos PROGRAM
---rust-dos-set machine=svga_voodoo3`, and `--out` with `--rust-dos-out`.
+in the logs of `ddtext.c` here: `9-16:16` says that each width from 9 to 16
+gave a pitch of 16. For rust-dos, replace `--image` with `--no-86box
+--rust-dos PROGRAM --rust-dos-set machine=svga_voodoo3`, and `--out` with
+`--rust-dos-out`. `DDGIVE.EXE` runs in the same way and writes
+`C:\PRB\DDGIVE.TXT`.
