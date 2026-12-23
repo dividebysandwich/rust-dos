@@ -169,7 +169,7 @@ impl Edit {
 
     /// Set each line's place, its height and its base line, from the
     /// fonts of its characters.
-    pub fn place_lines(&self, lines: &mut [Line]) {
+    pub(super) fn place_lines(&self, lines: &mut [Line]) {
         let plain = !self.ml() || self.formats.runs.is_empty();
         let mut top = 0;
         for l in lines {
@@ -490,7 +490,7 @@ pub fn set_runs(cpu: &mut Cpu, hwnd: u32, start: u32, runs: &[u32]) {
     let start = (start as usize).min(len);
     let mut end = start;
     let mut new = Vec::new();
-    for r in runs.chunks_exact(4) {
+    for r in runs.as_chunks::<4>().0 {
         let n = (r[0] as usize).min(len - end);
         end += n;
         let run = Run {
