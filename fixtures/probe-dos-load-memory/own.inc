@@ -1,9 +1,9 @@
 ; OWN.COM and OWNX.EXE: after FILL.COM, what a program finds in its PSP
 ; and in the memory behind its image that it hasn't written. Appends to
-; C:\PRB\OWN.TXT: the ranges of the PSP's bytes that hold FILL's 5Ah and
-; those that hold 00h, how much of the 64 KB from the PSP on, behind the
-; image, holds 5Ah, 00h or something else, and the word at SS:SP. It says
-; nothing about the other bytes of the PSP.
+; C:\PRB\OWN.TXT: the ranges of the PSP's bytes that hold FILL's A5h, its
+; 5Ah and 00h, how much of the 64 KB from the PSP on, behind the image,
+; holds A5h, 00h or something else, and the word at SS:SP. It says nothing
+; about the other bytes of the PSP.
 
 start:  mov     bp, sp
         mov     bp, [bp]        ; the word at SS:SP
@@ -34,7 +34,7 @@ start:  mov     bp, sp
         mov     [behind], ax
         mov     es, [psp]
 .count: mov     al, [es:si]
-        cmp     al, 5Ah
+        cmp     al, 0A5h
         jne     .zero
         inc     word [filled]
         jmp     .next
@@ -59,6 +59,9 @@ start:  mov     bp, sp
         je      .who
         mov     si, t_prompt
 .who:   call    text
+        mov     si, t_free
+        mov     ah, 0A5h
+        call    ranges
         mov     si, t_five
         mov     ah, 5Ah
         call    ranges
@@ -69,7 +72,7 @@ start:  mov     bp, sp
         call    text
         mov     ax, [behind]
         call    hex4
-        mov     si, t_5a
+        mov     si, t_a5
         call    text
         mov     ax, [filled]
         call    hex4
@@ -170,10 +173,11 @@ hex2:   push    ax
 name_log db     'C:\PRB\OWN.TXT', 0
 t_child  db     ', a child', 0
 t_prompt db     ', from the prompt', 0
+t_free   db     13, 10, '  PSP bytes A5h: ', 0
 t_five   db     13, 10, '  PSP bytes 5Ah: ', 0
 t_null   db     13, 10, '  PSP bytes 00h: ', 0
 t_from   db     13, 10, '  behind the image, from PSP:', 0
-t_5a     db     ' to PSP:FDFF: 5Ah ', 0
+t_a5     db     ' to PSP:FDFF: A5h ', 0
 t_00     db     ', 00h ', 0
 t_other  db     ', other ', 0
 t_stack  db     ' bytes', 13, 10, '  word at SS:SP: ', 0

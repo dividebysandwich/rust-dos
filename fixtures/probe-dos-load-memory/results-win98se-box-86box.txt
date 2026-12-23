@@ -154,4 +154,13 @@ run D, EXE
   mark at 0600h: kept
   mark in free memory: kept
   INT 3, 1 and 4 came back
+run E, EXE
+  paragraphs changed: 7, now zero: 0, of 441
+  where: 00D6-00D6 00D9-00D9 00DD-00DD 00FB-00FB 0120-0120 0128-0128 01C2-01C2
+  INT 1 0D7C:01AC, an IRET
+  INT 3 0D7C:01AC, an IRET
+  INT 4 0D7C:01AC, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
 done

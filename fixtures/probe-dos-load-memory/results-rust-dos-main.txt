@@ -154,6 +154,15 @@ run D, EXE
   mark at 0600h: zeros
   mark in free memory: zeros
   INT 3, 1 and 4 not run
+run E, EXE
+  paragraphs changed: 4, now zero: 4, of 1369
+  where: 0060-0060 0192-0193 01BE-01BE
+  INT 1 0070:0149, no IRET, 00h
+  INT 3 0070:0149, no IRET, 00h
+  INT 4 0070:0149, no IRET, 00h
+  mark at 0600h: zeros
+  mark in free memory: zeros
+  INT 3, 1 and 4 not run
 the prompt
   paragraphs changed: 23, now zero: 14, of 1369
   where: 0060-0060 0080-0084 015F-015F 0192-0193 01BE-01BE 0351-0351 0355-0355 0358-0358 0529-0532

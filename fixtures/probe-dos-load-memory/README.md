@@ -12,8 +12,8 @@ before, and each run looks at the marks that the one before left at 0600h
 and at 8000:0000, runs the three interrupts and leaves new marks. Its
 comment gives the letters that `P.BAT` passes. The log counts the
 paragraphs that changed, and says where, but not what they hold. BIG.EXE
-asks for more memory than there is, and BAD.EXE's header is longer than
-its file.
+asks for more memory than there is, BAD.EXE's header is longer than its
+file, and DIV.COM divides by zero.
 
 ## Results
 
@@ -23,10 +23,11 @@ its file.
 | Windows 98 SE, DOS mode | nothing | kept | an IRET in segment 0070h |
 | Windows 98 SE, DOS box | nothing | kept | an IRET in segment 0070h |
 
-That holds for .COM and .EXE programs, for children and for programs that
-don't start. In DOS mode the prompt after the batch file was compared as
-well. What does change, 3 to 69 paragraphs from one run to the next, is
-what DOS itself writes as it opens files and starts programs.
+That holds for .COM and .EXE programs, for children, for programs that don't
+start and after a divide overflow. In DOS mode the prompt after the batch
+file was compared as well. What does change, 3 to 69 paragraphs from one run
+to the next, is what DOS itself writes as it opens files and starts
+programs.
 
 After run 8, which leaves the three vectors on a handler of its own and
 ends, all three systems leave them there, in memory that is free again.
@@ -34,15 +35,21 @@ ends, all three systems leave them there, in memory that is free again.
 ## A program's own memory
 
 `O.BAT` runs OWN.COM and OWNX.EXE (`own.inc`) after FILL.COM has filled the
-free memory with 5Ah, and its own PSP from 7Ch on, from the prompt and as
-FILL's children. MS-DOS 6.22 and Windows 98 SE do the same:
+free memory with A5h, from the prompt and as FILL's children. For a child,
+FILL marks what DOS could copy from it with 5Ah (`fill.asm`). MS-DOS 6.22
+and Windows 98 SE do the same:
 
 - Behind the program's image all is as FILL left it, for a .COM too. The
   word at SS:SP of a .COM is 0.
-- DOS writes the PSP up to 7Bh, with zeros at 3Ch to 3Fh, 42h to 4Fh and
-  53h to 5Bh among others. It leaves 7Ch to 7Fh as they were.
-- From the prompt, what is behind the command tail stays as it was. A child
-  gets all 128 bytes that its parent's pointer leads to: FILL's code here.
+- DOS writes the PSP up to 7Bh. It has no use for 3Ch to 3Fh, 42h to 4Fh
+  and 53h to 5Bh: a child gets them from its parent's PSP, and a program
+  from the prompt has zeros there.
+- It leaves 7Ch to 7Fh as they were, and doesn't take what is behind the
+  parent's second FCB for them.
+- A child gets all 128 bytes that its parent's pointer leads to as its
+  command tail, with no CR added. From the prompt, the bytes behind the tail
+  hold A5h. The log can't tell whether DOS left them or COMMAND.COM passed
+  them on from memory that FILL had filled.
 
 ## What rust-dos does
 
@@ -56,7 +63,11 @@ at a byte 00h and both marks gone, and the prompt cleared 0600h too.
 
 A program's own memory is as on the two systems, too
 (`results-own-rust-dos.txt`): the memory behind the image, the PSP's bytes
-from 7Ch on, the word at a .COM's SS:SP and a child's command tail.
+from 7Ch on, those a child has from its parent, the word at a .COM's SS:SP
+and a child's command tail. From the prompt, 7Ch to 7Fh and what is behind
+the tail hold 5Ah instead of A5h: the PSP is where FILL's was, and rust-dos
+leaves there what FILL wrote as it ended. On the real systems the 5Ah is
+gone, for a reason the log doesn't show.
 
 rust-dos differs from the three systems in this:
 
@@ -73,11 +84,14 @@ rust-dos differs from the three systems in this:
 - After a program that didn't end itself (closed by the player, a frontend
   or the debugger, or ended by a crash, a divide overflow included), and
   after a system booted from a disk, DOS's memory starts over, since such a
-  program may have left it in any state. That is rust-dos's own choice.
+  program may have left it in any state. It also does when a program that
+  wants to stay resident leaves no memory above it, and isn't kept. That is
+  rust-dos's own choice.
 
 ## Files
 
-- `results-msdos622-86box.txt`: MS-DOS 6.22 in 86Box, a 486.
+- `results-msdos622-86box.txt`: MS-DOS 6.22 in 86Box, on the standard
+  machine of `docs/guest-probes.md`, as the other two.
 - `results-win98se-dos-86box.txt`: Windows 98 SE in 86Box, started to its
   DOS prompt with `BootGUI=0` in MSDOS.SYS.
 - `results-win98se-box-86box.txt`: the same system's DOS box (`BOX.BAT`).
@@ -97,6 +111,7 @@ P=fixtures/probe-dos-load-memory
 python tools/guest_probe.py --kind dos --image <system>.img \
   --put $P/PRB.COM=C:\\PRB\\PRB.COM --put $P/PRBX.EXE=C:\\PRB\\PRBX.EXE \
   --put $P/BIG.EXE=C:\\PRB\\BIG.EXE --put $P/BAD.EXE=C:\\PRB\\BAD.EXE \
+  --put $P/DIV.COM=C:\\PRB\\DIV.COM \
   --put $P/P.BAT=C:\\PRB\\P.BAT --run 'CALL C:\PRB\P.BAT' \
   --log C:\\PRB\\PRB.TXT --done done --out results.txt
 ```
