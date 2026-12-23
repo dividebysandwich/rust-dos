@@ -528,11 +528,13 @@ fn blits_to_the_palette_screen_leave_the_same_pixels() {
     assert_eq!(hash, 0x60fc_f3de_d638_d5e9, "{hash:#018x}");
 }
 
-/// The Voodoo3's own desktop is 16 bits a pixel.
+/// The Voodoo3's own desktop is 16 bits a pixel. SRCINVERT and NOTSRCCOPY
+/// work on those pixels, after the source's color is one of them
+/// (fixtures/probe-dib-to-16bit, `screen16`).
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x08ec_12ce_246b_2e4c, "{hash:#018x}");
+    assert_eq!(hash, 0x440a_8638_a3c5_b519, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
