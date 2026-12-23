@@ -1269,11 +1269,12 @@ struct Create {
 /// dialog.
 fn create(cpu: &mut Cpu, c: Create) -> Option<u32> {
     header(cpu, c.template)?;
+    let owner = super::window::owner_of(cpu, c.owner);
     let mut vars = vec![0; C_I + 1];
     vars[0] = K_CREATE;
     vars[C_INST] = c.inst;
     vars[C_TEMPLATE] = c.template;
-    vars[C_OWNER] = c.owner;
+    vars[C_OWNER] = owner;
     vars[C_PROC] = c.proc;
     vars[C_PARAM] = c.param;
     vars[C_MODE] = c.mode;
@@ -3395,6 +3396,7 @@ fn message_box_with(
     icon_name: u32,
 ) -> Option<u32> {
     super::init(cpu);
+    let owner = super::window::owner_of(cpu, owner);
     if cpu.bus.logs() {
         // A message can have any length and line breaks.
         let shown = |text: &[u8]| {
