@@ -457,6 +457,7 @@ fn section_values(
 ) -> (Vec<u8>, [u32; 2]) {
     let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
     let cpu = &mut cpu;
+    crate::win32::memory::init_test_pool(&mut cpu.bus);
     let hpal = logical_palette(cpu, entries);
     let mem = dc::create_compatible_dc(cpu, &[0]).unwrap();
     if before {
@@ -472,9 +473,7 @@ fn section_values(
     }
     let args = [mem, SCRATCH, 1, 0, 0, 0];
     let section = bitmap::create_dib_section(cpu, &args).unwrap();
-    // This machine has no heap for the section's bits.
-    let dib = gdi(cpu).bitmap_mut(section).unwrap().dib.as_mut();
-    dib.unwrap().bits = BITS;
+    assert_ne!(section, 0);
     dc::select_object(cpu, &[mem, section]);
     if !before {
         palette::select_palette(cpu, &[mem, hpal, 0]);
