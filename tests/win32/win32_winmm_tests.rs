@@ -813,23 +813,25 @@ fn callbacks_program(function: Function, critical: bool) -> Vec<u8> {
 /// WOM_DONE came after waveOutReset, and DX-Ball crashed when MOM_DONE
 /// came after midiStreamClose. A slow function is waited for by the resets
 /// and the closes (bits 1, 2, 4, 6 and 7), and with a time-critical caller
-/// by waveOutOpen and midiOutOpen too (bits 0 and 3).
+/// by waveOutOpen and midiOutOpen too (bits 0 and 3), but not by
+/// midiStreamStop (bit 5).
 #[test]
 fn calls_return_after_the_function_got_their_messages() {
     let functions = [
-        (Function::Counts, false, 0xFF),
-        (Function::Spins, false, 0xD6),
-        (Function::Sleeps, false, 0xD6),
-        (Function::Spins, true, 0xDF),
-        (Function::Sleeps, true, 0xDF),
+        // The bits that count, and what they are.
+        (Function::Counts, false, 0xFF, 0xFF),
+        (Function::Spins, false, 0xD6, 0xD6),
+        (Function::Sleeps, false, 0xD6, 0xD6),
+        (Function::Spins, true, 0xFF, 0xDF),
+        (Function::Sleeps, true, 0xFF, 0xDF),
     ];
     for core in CORES {
-        for (function, critical, bits) in functions {
+        for (function, critical, count, bits) in functions {
             let files = [("T.EXE", callbacks_program(function, critical))];
             let mut cpu = machine("callbacks", core, &files, |_| {});
             run_to_exit(&mut cpu, 20_000, |_| {});
             let log = printed(&cpu);
-            let got = cpu.errorlevel & bits;
+            let got = cpu.errorlevel & count;
             assert_eq!(got, bits, "{core:?} {function:?} {critical}: {log:?}");
         }
     }
