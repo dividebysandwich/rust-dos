@@ -597,14 +597,13 @@ const CHARGED: f64 = 0.5;
 /// Chosen: more than the 6 % that a host loses whose frames take
 /// `timer::MAX_BUSY_SHARE` of its time, as it goes on at
 /// `soundguard::SHARE` of what it runs. It keeps up with the speed, and
-/// its measurements are right to that much.
+/// its measurements are right to that much. One that the host fell behind
+/// in besides (`KEPT_UP`) counts: its lag says what a slowed batch hides.
+/// And two in a row never decide nothing: a game that stalls the host
+/// again and again has them all along, and would keep whatever speed it
+/// has. A load has up to four in a row (GLQuake), and mostly none or one
+/// (Grom, MechCommander).
 const SLOWED: f64 = 0.1;
-/// The emulated time without a measurement that slowed batches may bring
-/// about. A program that stalls the host again and again loses more than
-/// `SLOWED` in every one, and would keep whatever speed it has. So one is
-/// taken after this all the same, as far off as it is. Chosen: longer
-/// than a load's slowed batches last (Grom's, 2 to 4 s).
-const MOST_SLOWED_NS: u64 = 5_000_000_000;
 /// Bytes a second written to video memory and moved on drives above which
 /// a program without frames is at work; a real-mode program's on drives
 /// only. Wolf moves 52 KB a second while it loads.
@@ -2082,9 +2081,9 @@ pub struct AutoSpeed {
     /// Where the measurements that didn't settle began, which the one that
     /// settles counts its windows from (`windows`).
     unsettled_from: Option<u64>,
-    /// The emulated time from which slowed batches left out every
-    /// measurement (`SLOWED`).
-    slowed_from: Option<u64>,
+    /// The last measurement decided nothing for its slowed batches
+    /// (`SLOWED`).
+    left_out: bool,
     step: Step,
     /// What steps down keep to. A heavier scene while holding (`DROPPED`)
     /// and a new search clear it. Only measurements the host kept up in set
@@ -2337,7 +2336,7 @@ impl AutoSpeed {
             settle_until: 0,
             unsettled: None,
             unsettled_from: None,
-            slowed_from: None,
+            left_out: false,
             step: Step::Start,
             held: None,
             backoffs: 0,
@@ -2587,6 +2586,7 @@ impl AutoSpeed {
         self.mark = None;
         self.settle_until = 0;
         self.unsettled = None;
+        self.left_out = false;
         self.restart_search();
         self.working = None;
         self.flat_out = false;
@@ -2954,12 +2954,10 @@ impl AutoSpeed {
         // Slowed batches ran much of it (`SLOWED`): the next measurement
         // starts here, and a step up stays watched until one is in.
         let slowed = now.slowed_ns.saturating_sub(mark.slowed_ns);
-        let since = self.slowed_from.unwrap_or(mark.ns);
-        if !behind
-            && slowed as f64 > ns as f64 * SLOWED
-            && now.ns.saturating_sub(since) < MOST_SLOWED_NS
-        {
-            self.slowed_from = Some(since);
+        let kept_up = ns as f64 >= (ns + dropped) as f64 * KEPT_UP;
+        let slowed_much = slowed as f64 > ns as f64 * SLOWED;
+        self.left_out = slowed_much && kept_up && !self.left_out;
+        if self.left_out {
             if trace() {
                 eprintln!(
                     "[auto] no measurement: {:.1}ms of {:.1}ms lost in slowed batches",
@@ -2972,7 +2970,6 @@ impl AutoSpeed {
             self.frames.start();
             return cut;
         }
-        self.slowed_from = None;
         self.mark = Some(now);
         // Frames counted from here are the next measurement's, unless this
         // one isn't settled: then both go together.
@@ -6541,6 +6538,47 @@ mod tests {
         bus.activity.swapped(1);
         let next = auto.update(bus, true, 35_000, WINDOW_NS);
         assert!(next.is_some_and(|s| s < 400_000), "{next:?}");
+    }
+
+    /// Of measurements with batches slowed down for their sound, every
+    /// second one counts, and any that the host fell behind in.
+    #[test]
+    fn slowed_batches_leave_out_no_two_measurements_in_a_row() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(100_000);
+        let mut auto = AutoSpeed::new(3000, None);
+        let mut lost = 0;
+        assert_eq!(auto.update(bus, true, 100_000, lost), None);
+        // Half a second with 30 frames, `slowed` ms of it lost in slowed
+        // batches and `behind` ms dropped for lag.
+        let mut counts = |auto: &mut AutoSpeed, slowed, behind: u64| {
+            // Held, so that no measurement changes the speed.
+            auto.step = Step::Hold {
+                fps: 60.0,
+                left: HOLD_WINDOWS,
+                more: true,
+                recent: 60.0,
+                seen: 0,
+                dipped: 0,
+            };
+            auto.windows = 0;
+            bus.clock.icount += 100_000 * 501;
+            bus.activity.swapped(30);
+            bus.audio_feed.held.time += std::time::Duration::from_millis(slowed);
+            lost += behind * 1_000_000;
+            auto.update(bus, true, 100_000, lost);
+            // What a measurement that counts sets.
+            auto.windows > 0
+        };
+        let slowed: Vec<bool> = (0..4).map(|_| counts(&mut auto, 100, 0)).collect();
+        assert_eq!(slowed, [false, true, false, true]);
+        assert!(counts(&mut auto, 100, 60), "the host fell behind");
+        // A program that starts, or a state that loads, starts over.
+        assert!(!counts(&mut auto, 100, 0));
+        assert!(auto.left_out);
+        auto.start_over();
+        assert!(!auto.left_out);
     }
 
     #[test]

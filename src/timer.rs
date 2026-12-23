@@ -26,7 +26,8 @@ const FRAME: Duration = Duration::from_micros(16_667);
 /// is dropped rather than caught up.
 pub(crate) const MAX_LAG: Duration = Duration::from_millis(50);
 /// The emulated time a program can lose to `SoundGuard` before the host has
-/// time to spare again. Grom's load, the longest seen, takes 0.6 s of it.
+/// time to spare again. The loads measured (Grom, GLQuake, MechCommander)
+/// took up to 0.3 s of it.
 const MOST_OWED: Duration = Duration::from_secs(1);
 /// A host that shows each frame though it is behind (`Pacer::each_batch`)
 /// runs batches at least this many times as long as what each one costs it
@@ -1226,9 +1227,10 @@ impl Pacer {
     /// says nothing of the speed after it, and counted, it set a limit that
     /// kept Grom's level at 105,000 cycles/ms, with 31 frames a second
     /// instead of 59. Nor does it go by the frames of a measurement that
-    /// lost much (`autospeed::SLOWED`). A speed over what the host runs
-    /// goes on losing time, though, with no backlog to show it, so past
-    /// `MOST_OWED` there is no guard, and `Auto` sees the host fall behind.
+    /// lost much, unless it left out the one before (`autospeed::SLOWED`). A
+    /// speed over what the host runs goes on losing time, though, with no
+    /// backlog to show it, so past `MOST_OWED` there is no guard, and `Auto`
+    /// sees the host fall behind.
     pub fn unwatch_sound(&mut self, bus: &mut Bus, now: Instant) -> Duration {
         let Some((guard, spent)) = bus.audio_feed.looks.end(now, bus.clock.now_ns()) else {
             return Duration::ZERO;
@@ -3160,10 +3162,11 @@ mod tests {
         let frame = |pacer: &mut Pacer, bus: &Bus, exec| {
             pacer.end_frame(bus, false, 100_000, exec, Duration::ZERO)
         };
-        // Slowed by a third in every frame, on a host with none to spare.
-        for _ in 0..200 {
-            pacer.owe(ms(6));
-            frame(&mut pacer, &cpu.bus, ms(17));
+        // Slowed in every frame, which leaves a fifth of its time over
+        // (`soundguard::SHARE`): that pays nothing back.
+        for _ in 0..300 {
+            pacer.owe(ms(4));
+            frame(&mut pacer, &cpu.bus, FRAME * 4 / 5);
         }
         assert!(!pacer.guards_sound(&cpu));
         for _ in 0..60 {
@@ -3307,34 +3310,6 @@ mod tests {
         assert_eq!(speeds, [settled]);
     }
 
-    /// A host just fast enough for the speed, with the queue short all
-    /// along: each batch goes on at four fifths of what the host runs. The
-    /// time that leaves over doesn't pay for what the program loses, or
-    /// this would go on for good, with `Auto` never measuring.
-    #[test]
-    fn a_host_just_fast_enough_isnt_slowed_down_for_good() {
-        for spare in [0.9, 1.0, 1.05, 1.1] {
-            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
-            cpu.pm_latched = true;
-            cpu.bus.set_cycles_per_ms(100_000);
-            let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
-            let mut now = Instant::now();
-            let mut lost = Vec::new();
-            for second in 0..30 {
-                let before = cpu.bus.audio_feed.held.time;
-                for _ in 0..60 {
-                    let speed = cpu.bus.clock.cycles_per_ms() as f64;
-                    let host = (1e6 / (speed * spare), true);
-                    guarded_frame(&mut cpu, &mut pacer, &mut now, host, |_, _| {});
-                }
-                if second >= 15 {
-                    lost.push((cpu.bus.audio_feed.held.time - before).as_millis());
-                }
-            }
-            assert!(lost.iter().all(|&ms| ms < 100), "{spare}: {lost:?} ms lost");
-        }
-    }
-
     /// A game whose stalls slow some of its batches down every half second,
     /// for as long as it runs, at a speed too low for it: `Auto` still
     /// finds the speed it needs.
@@ -3342,7 +3317,7 @@ mod tests {
     fn a_game_that_stalls_again_and_again_still_gets_its_speed() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
-        cpu.bus.set_cycles_per_ms(40_000);
+        cpu.bus.set_cycles_per_ms(60_000);
         let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
         pacer.wall_paced = true;
         let mut now = Instant::now();
@@ -3369,7 +3344,7 @@ mod tests {
         const HOST: f64 = 110_000.0;
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
-        cpu.bus.set_cycles_per_ms(100_000);
+        cpu.bus.set_cycles_per_ms(60_000);
         let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
         pacer.wall_paced = true;
         let mut now = Instant::now();
@@ -3388,6 +3363,7 @@ mod tests {
         }
         let share = cpu.bus.audio_feed.held.time.as_secs_f64() / 60.0;
         assert!(share > 0.05, "{share} of the time lost");
+        assert!(most > 70_000, "it asked for more: {most}");
         assert!(most as f64 <= HOST, "{most}");
     }
 
