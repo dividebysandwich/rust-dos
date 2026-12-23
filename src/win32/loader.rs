@@ -1081,14 +1081,14 @@ pub(super) fn load_module(
     // A built-in DLL, by its name alone or in the system directory. Under
     // Windows 98 SE one that isn't in the process is mapped as data from
     // its file (`builtin_as_data`).
-    // A supplied IPHLPAPI can have other exports. For a bare name,
+    // A supplied IPHLPAPI or URLMON can have other exports. For a bare name,
     // let the normal lookup below reuse a copy loaded by full path,
     // even from outside the search path.
     let builtin = builtin_for(l.bus, &file).filter(|_| {
         if file == super::mfc42::DLL.name {
             return use_mfc42_fallback(l, name, has_path, datafile);
         }
-        if file != super::iphlpapi::DLL.name {
+        if !supplied_wins(&file) {
             return true;
         }
         if !has_path && l.process.module(&file).is_some() {
@@ -1704,7 +1704,7 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         if stem == "mfc42" && replaced("msvcrt") && guest_file(bus, "MSVCRT.DLL").is_some() {
             return None;
         }
-        let fallback = file == super::iphlpapi::DLL.name || stem == "mfc42";
+        let fallback = supplied_wins(file) || stem == "mfc42";
         if (fallback || replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
             return None;
         }
@@ -1719,6 +1719,14 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
     found
         .filter(|&i| !super::glide::is_glide(stubs::DLLS[i].name) || bus.voodoo.is_some())
         .filter(|&i| !from_windows_98(stubs::DLLS[i].name) || version.is_98())
+}
+
+/// Whether a copy of the built-in DLL `file` on the drives or in the
+/// `windows_dll_folder` folder is loaded in its place, since the built-in
+/// one has only a few of the functions: IPHLPAPI.DLL, and URLMON.DLL,
+/// which setups of Internet Explorer and DirectX Media bring.
+pub(super) fn supplied_wins(file: &str) -> bool {
+    [super::iphlpapi::DLL.name, super::urlmon::DLL.name].contains(&file)
 }
 
 /// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
@@ -1740,6 +1748,7 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// SE's system directory; that Windows 95 lacks it wasn't probed
 /// (#4854). So is STREAMCI.DLL, Windows 98's streaming class installer
 /// (streamci.rs); whether Windows 95 has it wasn't probed either.
+/// URLMON.DLL comes with Internet Explorer, as WININET.DLL does.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1754,6 +1763,7 @@ fn from_windows_98(file: &str) -> bool {
         super::iphlpapi::DLL.name,
         "MSVCIRT.DLL",
         super::streamci::DLL.name,
+        super::urlmon::DLL.name,
     ]
     .contains(&file)
 }

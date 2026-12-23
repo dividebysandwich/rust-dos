@@ -6905,3 +6905,34 @@ fn fibers_resume_on_their_own_stack_and_share_the_threads_last_error() {
     let (code, text) = run(Win98Se, "fibers", image);
     assert_eq!(code, 0, "{text}");
 }
+
+/// A program that imports URLMON.DLL for functions it never calls starts,
+/// as Deer Hunter 2's configuration program does for MFC's monikers, and
+/// the server functions answer S_OK (fixtures/probe-urlmon-server). No
+/// file of the built-in DLL is in the system directory, so that a setup
+/// still copies its own there.
+#[test]
+fn a_program_that_never_calls_urlmon_starts() {
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "URLMON.DLL",
+            &["CreateURLMoniker", "DllRegisterServer", "DllCanUnloadNow"],
+        ),
+        ("KERNEL32.DLL", &["GetFileAttributesA"]),
+    ];
+    let exe = program(imports, b"C:\\WINDOWS\\SYSTEM\\URLMON.DLL\0", |a, l| {
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        a.call(l.import(2))?;
+        a.or(ebx, eax)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(3))?;
+        // 0xFFFFFFFF, INVALID_FILE_ATTRIBUTES, makes this 0.
+        a.inc(eax)?;
+        a.or(eax, ebx)?;
+        a.add(eax, 42)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "urlmon_uncalled", exe);
+    assert_eq!(code, 42, "{text}");
+}

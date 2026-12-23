@@ -37397,11 +37397,20 @@ fn get_adapters_info_sizes_then_fills_the_disconnected_adapter() {
 }
 
 /// A caller that used a supplied DLL on main must still reach exports
-/// that the built-in IPHLPAPI does not have.
+/// that the built-in IPHLPAPI and URLMON do not have.
 #[test]
 fn iphlpapi_defers_to_the_programs_dll_and_the_configured_dll_folder() {
+    defers_to_supplied("IPHLPAPI.DLL");
+}
+
+#[test]
+fn urlmon_defers_to_the_programs_dll_and_the_configured_dll_folder() {
+    defers_to_supplied("URLMON.DLL");
+}
+
+fn defers_to_supplied(dll: &str) {
     let imports: &[(&str, &[&str])] = &[
-        ("IPHLPAPI.DLL", &["Seven"]),
+        (dll, &["Seven"]),
         ("KERNEL32.DLL", &["ExitProcess"]),
     ];
     let exe = program(BASE, false, imports, &[0; 4], |a, l| {
@@ -37410,10 +37419,10 @@ fn iphlpapi_defers_to_the_programs_dll_and_the_configured_dll_folder() {
         a.call(l.import(1))
     });
     for folder in ["", "WINDOWS/SYSTEM", "WINDOWS", "DLLS"] {
-        let dir = scratch("iphlpapi_copy", &[("T.EXE", exe.clone())]);
+        let dir = scratch(&format!("{dll}_copy"), &[("T.EXE", exe.clone())]);
         let dlls = dir.join(folder);
         fs::create_dir_all(&dlls).unwrap();
-        fs::write(dlls.join("IPHLPAPI.DLL"), seven_dll()).unwrap();
+        fs::write(dlls.join(dll), seven_dll()).unwrap();
         let mut cpu = Cpu::new(dir);
         cpu.bus.win32.enabled = true;
         cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
@@ -37423,8 +37432,8 @@ fn iphlpapi_defers_to_the_programs_dll_and_the_configured_dll_folder() {
         cpu.host_console = Some(HostConsole::default());
         cpu.load_shell();
         assert!(cpu.load_executable("T.EXE", None));
-        assert!(run_to_exit(&mut cpu, 200), "{folder}: {}", printed(&cpu));
-        assert_eq!(cpu.errorlevel, 7, "{folder}: {}", printed(&cpu));
+        assert!(run_to_exit(&mut cpu, 200), "{dll} {folder}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 7, "{dll} {folder}: {}", printed(&cpu));
     }
 }
 

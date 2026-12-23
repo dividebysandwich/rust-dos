@@ -90,12 +90,16 @@ const INI_FILES: [(&str, &str); 2] = [
     ),
 ];
 
-/// The built-in DLLs there are, by their places in `DLLS`.
+/// The built-in DLLs there are, by their places in `DLLS`. Not URLMON.DLL:
+/// the built-in one lacks most functions, and a setup that found Windows
+/// 98 SE's version of the file here would leave its own copy out, which
+/// the loader takes before the built-in one (`loader::supplied_wins`).
 fn present(bus: &Bus) -> Vec<usize> {
     if !bus.win32.shown() {
         return Vec::new();
     }
     (0..DLLS.len())
+        .filter(|&i| DLLS[i].name != super::urlmon::DLL.name)
         .filter(|&i| loader::builtin_for(bus, DLLS[i].name) == Some(i))
         .collect()
 }

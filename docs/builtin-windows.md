@@ -110,9 +110,10 @@ built-in Windows lacks:
   installs its INF files through SETUPAPI.DLL, as the runtime patch
   `DXM6PTCH.EXE` does, finds the built-in one under `98` and `98se`
   and copies its files. It registers them, but for `datime.dll`, which
-  needs a URLMON.DLL the built-in Windows doesn't have (#4556). Where
-  a file would be missing or a copy fails, Windows' SETUPAPI asks what
-  to do; the built-in one skips the file and says so in the log.
+  needs a newer URLMON.DLL than the one an earlier DirectX Media setup
+  leaves (#4556). Where a file would be missing or a copy fails,
+  Windows' SETUPAPI asks what to do; the built-in one skips the file and
+  says so in the log.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
@@ -124,9 +125,11 @@ built-in Windows lacks:
   plays through DirectShow or Video for Windows don't need it.
 - **Internet Explorer 4 or 5:** skip it. Under `windows_version=98` and
   `98se` the built-in Windows has its own `WININET.DLL`, which tells
-  programs there is no connection to the Internet. Under `95` there is
-  none, and a game that loads it while it runs, as Myth III does, goes
-  on without it (#1491).
+  programs there is no connection to the Internet, and a `URLMON.DLL`
+  for programs that import it without using it, as Deer Hunter 2's
+  configuration program does. A `URLMON.DLL` that a setup copied is used
+  in its place. Under `95` there is neither, and a game that loads
+  WININET while it runs, as Myth III does, goes on without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and
