@@ -393,6 +393,7 @@ fn run(cpu: &mut Cpu) -> u8 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             assert!(!cpu.bus.win32.active());
+            crate::assert_ended_by_itself(cpu);
             return cpu.errorlevel;
         }
     }

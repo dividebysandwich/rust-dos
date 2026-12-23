@@ -113,6 +113,7 @@ fn run(cpu: &mut Cpu, batches: usize) -> (u8, Vec<i16>) {
         cpu.bus.audio_catch_up();
         left.extend(cpu.bus.audio_out.drain(..).step_by(2));
         if stop == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return (cpu.errorlevel, left);
         }
     }
