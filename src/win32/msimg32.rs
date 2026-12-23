@@ -409,7 +409,9 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // A color table's colors are cut off as pixels are, not as
         // BitBlt puts them (fixtures/probe-dib-to-16bit, `TransparentBlt
         // of 8 bits`).
-        copy!(v, sx, c.surface.value_of_deep(src.surface.color_of(v)));
+        let value = |v| c.surface.value_of_deep(src.surface.color_of(v));
+        let table: Vec<u32> = (0..1 << src.surface.bpp).map(value).collect();
+        copy!(v, sx, table[v as usize]);
     } else {
         copy!(v, sx, xlat.get(&src.surface, v, &c.surface));
     }

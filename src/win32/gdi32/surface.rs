@@ -771,11 +771,18 @@ impl Surface {
 
     fn to_16(&self, masks: [u32; 3], value: impl Fn(&Surface, u32) -> u32) -> Surface {
         let mut to = Surface::memory(self.width, self.height, 16, Vec::new(), masks);
+        // A film's every frame comes here: each channel by a table, as
+        // it goes into the pixel by itself.
+        let channels: [[u32; 256]; 3] =
+            std::array::from_fn(|c| std::array::from_fn(|v| value(&to, (v as u32) << (8 * c))));
+        let mut row = vec![0; self.width as usize];
         for y in 0..self.height {
-            for x in 0..self.width {
-                let v = value(&to, self.color_of(self.get(x, y)));
-                to.put(x, y, v);
+            self.get_row(0, y, &mut row);
+            for v in &mut row {
+                let [r, g, b, _] = self.color_of(*v).to_le_bytes();
+                *v = channels[0][r as usize] | channels[1][g as usize] | channels[2][b as usize];
             }
+            to.put_row(0, y, &row);
         }
         to
     }
