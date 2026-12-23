@@ -990,14 +990,14 @@ fn raster_width(r: &Raster, page: CodePage, b: u8, x_scale: i32) -> i32 {
 }
 
 /// The width in the raster size `r` of a character code page 1252 lacks:
-/// that of the ASCII character whose glyph it is drawn with, or whose
-/// 8x16 glyph is the same (Cyrillic and Greek letters that look like Latin
+/// that of the ASCII character whose glyph it is drawn with, or whose 8x16
+/// glyph is the same (Cyrillic and Greek letters that look like Latin
 /// ones), or else the most common width of the ASCII letters with as many
 /// lit columns, or the size's average. In MS Sans Serif's 8-point size, a
-/// letter `sans8` draws (one with an accent, or with a stroke) is as wide
-/// as its glyph, and in System's 16-pixel size a character `system16`
-/// draws with a glyph of its own (`system16_lacks`) moves on as far as
-/// that font's does.
+/// letter `sans8` draws (Cyrillic, Greek, or one with an accent or a
+/// stroke) is as wide as its glyph, and in System's 16-pixel size a
+/// character `system16` draws with a glyph of its own (`system16_lacks`)
+/// moves on as far as that font's does.
 fn derived_width(r: &Raster, c: u16) -> i32 {
     if is_sans8(r)
         && let Some(w) = sans8::width(c)

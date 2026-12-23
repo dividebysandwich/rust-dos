@@ -699,12 +699,13 @@ All output goes through the emulated video hardware (`screen.rs`):
   squeezed ROM glyph to stay legible, and has glyphs drawn for it with
   one-pixel strokes (`gdi32/sans8.rs`): the printable ASCII characters, code
   page 1252's other letters and its Spanish and French punctuation, the
-  Central European and Baltic letters with a stroke, and the Latin letters
-  with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. Its sizes over 8 points are drawn from the
-  outlines of the bundled Liberation Sans, one bit a pixel, with columns
-  beside the stems dropped or doubled where Windows' width differs
-  (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.
+  Central European and Baltic letters with a stroke, the Cyrillic and Greek
+  letters, and the letters with accents built from them. A letter that code
+  page 1252 lacks is as wide as its glyph there. Its sizes over 8 points are
+  drawn from the outlines of the bundled Liberation Sans, one bit a pixel,
+  with columns beside the stems dropped or doubled where Windows' width
+  differs (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation
+  Serif.
   MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have glyphs
   drawn for them (`gdi32/small.rs`); which size a height gets and the widths
   are Windows' (`fixtures/probe-raster-widths`). The System font's 16-pixel
