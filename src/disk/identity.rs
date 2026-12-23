@@ -114,15 +114,19 @@ impl DiskController {
     pub(super) fn host_files_moved(from: &Path, to: &Path) -> impl Fn(&FileId) -> Option<FileId> {
         let (from, to) = (from.to_path_buf(), to.to_path_buf());
         move |id| match id {
-            FileId::Host(path) => {
-                let below = path.strip_prefix(&from).ok()?;
-                Some(FileId::Host(if below.as_os_str().is_empty() {
-                    to.clone()
-                } else {
-                    to.join(below)
-                }))
-            }
+            FileId::Host(path) => moved_path(path, &from, &to).map(FileId::Host),
             _ => None,
         }
     }
+}
+
+/// Where a rename of the host file or folder `from` to `to` puts `path`:
+/// None for a path that isn't `from` or in it.
+pub(super) fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let below = path.strip_prefix(from).ok()?;
+    Some(if below.as_os_str().is_empty() {
+        to.to_path_buf()
+    } else {
+        to.join(below)
+    })
 }

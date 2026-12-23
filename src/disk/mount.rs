@@ -153,7 +153,14 @@ impl DiskController {
         let unwritable = overlaid.as_ref().is_some_and(|o| o.upper.is_none());
 
         self.close_drive_files(drive);
-        self.host_dirs.mounted(&root);
+        // Another drive on the same folder (SUBST D: C:\, a game's folder
+        // that is its CD too) goes on with the free space it has.
+        let shared = (0..DRIVE_SLOTS)
+            .filter(|&d| d != drive)
+            .any(|d| self.drive(d).and_then(Drive::host_root) == Some(root.as_path()));
+        if !shared {
+            self.host_dirs.mounted(&root);
+        }
         self.drives[drive as usize] = Some(Drive {
             kind,
             storage: Storage::Host(root),

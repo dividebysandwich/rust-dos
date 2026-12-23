@@ -148,6 +148,16 @@ pub(super) struct Change {
     stale: bool,
 }
 
+/// What the drive on a `Large` folder has in use before the guest changes
+/// anything (`HostDirCache::large_tree`).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LargeUse {
+    pub(super) bytes: u64,
+    /// The clusters by which the drive's free space drops before it goes
+    /// back up (`hard_disk_free`, `windows_hard_disk_free`).
+    pub(super) step: u64,
+}
+
 /// What takes room on a drive: a folder, or a file of a length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Size {
@@ -223,6 +233,9 @@ impl DirCount {
         };
         let now = files.get(name).copied().unwrap_or(0);
         self.clusters = self.clusters - was.unwrap_or(0) + now;
+        // Kept in step, or whether the folder is `Large` when it is mounted
+        // again would depend on when the host's clock had it counted.
+        self.seen = files.len() as u64;
         true
     }
 }
@@ -364,12 +377,22 @@ impl HostDirCache {
     }
 
     /// Host folders changed outside the guest's file calls (a state was
-    /// loaded, a shared disk copied back): nothing kept is used again.
+    /// loaded, a shared disk copied back): nothing kept is used again. The
+    /// files the guest changed on `Large` drives are looked at again, so a
+    /// state loaded in the middle of an installation leaves the free space
+    /// to what is on the host, as on a drive that is counted. Those it
+    /// deleted aren't (`removed`).
     pub(super) fn forget(&self) {
         self.changed();
         self.searches.borrow_mut().clear();
         self.usage.borrow_mut().clear();
         self.closed.clear();
+        for tree in self.trees.borrow_mut().values_mut() {
+            let Tree::Large(changes) = tree else { continue };
+            for change in changes.values_mut() {
+                change.stale |= change.is.is_some();
+            }
+        }
     }
 
     /// The guest created, wrote, resized, deleted or renamed the host file
@@ -436,55 +459,87 @@ impl HostDirCache {
         }
     }
 
+    /// The guest deleted the host file or folder `path`: it takes nothing
+    /// now (after `touched`). The host isn't asked, since one that folds
+    /// case would answer with a file made since by the same name in another
+    /// case, which is counted by its own: SAVE.DAT from a DOS program that
+    /// deleted "save.dat" first.
+    pub(super) fn removed(&self, path: &Path) {
+        for tree in self.trees.borrow_mut().values_mut() {
+            if let Tree::Large(changes) = tree
+                && let Some(change) = changes.get_mut(path)
+            {
+                (change.is, change.stale) = (None, false);
+            }
+        }
+    }
+
     /// The guest renamed the host file or folder `source` to `target`:
-    /// what it changed in the folder `source` is in `target` now.
+    /// what it changed there, and in that folder, goes by the new names,
+    /// and nothing by the old ones, which a host may still answer to (a
+    /// name in another case). Where a file that went had the new name
+    /// before, the old name keeps what it took itself.
     fn moved_changes(&self, source: &Path, target: &Path) {
         if source == target {
             return;
         }
-        for tree in self.trees.borrow_mut().values_mut() {
+        for (root, tree) in self.trees.borrow_mut().iter_mut() {
             let Tree::Large(changes) = tree else { continue };
-            let inside: Vec<PathBuf> = changes
-                .iter()
-                .filter(|(p, c)| {
-                    (c.is.is_some() || c.stale)
-                        && p.as_path() != source
-                        && p.starts_with(source)
-                })
-                .map(|(p, _)| p.clone())
+            // Another drive's folder may hold this one, and move things out
+            // of it and into it.
+            let inside = |path: &Path| path != root && path.starts_with(root);
+            let moved: Vec<PathBuf> = changes
+                .keys()
+                .filter(|p| p.starts_with(source))
+                .cloned()
                 .collect();
-            for old in inside {
-                let (Ok(rest), Some(change)) = (old.strip_prefix(source), changes.get_mut(&old))
-                else {
+            for old in moved {
+                let Some(change) = changes.remove(&old) else {
                     continue;
                 };
-                let new = target.join(rest);
-                let is = change.is.take();
-                let stale = std::mem::take(&mut change.stale);
-                let there = changes.entry(new).or_default();
-                (there.is, there.stale) = (is, stale);
+                let mut was = change.was;
+                if let Some(new) = moved_path(&old, source, target).filter(|new| inside(new)) {
+                    let there = changes.entry(new).or_default();
+                    (there.is, there.stale) = (change.is, change.stale);
+                    if there.was.is_none() {
+                        there.was = was.take();
+                    }
+                }
+                if was.is_some() {
+                    let left = Change {
+                        was,
+                        ..Change::default()
+                    };
+                    changes.insert(old, left);
+                }
+            }
+            if inside(target) {
+                changes.entry(target.to_path_buf()).or_default().stale = true;
             }
         }
     }
 
     /// The clusters of `cluster_bytes` in use on the drive on `root`, if
-    /// its folder is `Large`: `base` bytes, with what the guest changed
-    /// since that was found. Nothing but the files it changed since the
-    /// last call is looked at, and the files in `writing`, which were open
-    /// before that and grow without another `before_change`. At least one,
-    /// so that deleting files never makes the drive an empty one.
+    /// its folder is `Large`: `base`, with what the guest changed since
+    /// that was found. Nothing but the files it changed since the last call
+    /// is looked at, and the files in `writing`, which were open before
+    /// that and grow without another `before_change`. At least one, so that
+    /// deleting files never makes the drive an empty one. Once the guest
+    /// deleted more than `base`, the free space goes on from the other end
+    /// of its step, as a counted drive's does, so that it still drops with
+    /// what is written next.
     pub(super) fn large_tree(
         &self,
         root: &Path,
         cluster_bytes: u64,
-        base: u64,
+        base: LargeUse,
         writing: &[&Path],
     ) -> Option<u64> {
         let mut trees = self.trees.borrow_mut();
         let Tree::Large(changes) = trees.get_mut(root)? else {
             return None;
         };
-        let mut used = base.div_ceil(cluster_bytes) as i64;
+        let mut used = base.bytes.div_ceil(cluster_bytes) as i64;
         let mut stats = 0;
         for &path in writing {
             if path.starts_with(root) && !changes.contains_key(path) {
@@ -513,21 +568,25 @@ impl HostDirCache {
         let mut work = self.usage_work.get();
         work.stats += stats;
         self.usage_work.set(work);
+        if used < 0 {
+            used = used.rem_euclid(base.step as i64);
+        }
         Some(used.max(1) as u64)
     }
 
     /// How many folders and files the drive on `root` counts before it is
-    /// `Large`. One that was counted in full may grow, so that its free
-    /// space doesn't jump while the guest installs something.
+    /// `Large`. The first count decides: a drive that was counted in full
+    /// is counted for as long as it is mounted, so that its free space
+    /// doesn't jump while the guest installs something.
     pub(super) fn count_limit(&self, root: &Path) -> (u64, u64) {
-        let more = match self.trees.borrow().get(root) {
-            Some(Tree::Counted) => 4,
-            _ => 1,
-        };
-        (more * COUNTED_FOLDERS, more * COUNTED_FILES)
+        match self.trees.borrow().get(root) {
+            Some(Tree::Counted) => (u64::MAX, u64::MAX),
+            _ => (COUNTED_FOLDERS, COUNTED_FILES),
+        }
     }
 
-    /// A drive was mounted on `root`: it is counted.
+    /// A drive was mounted on `root`, which no other drive is on: it is
+    /// counted.
     pub(super) fn mounted(&self, root: &Path) {
         self.trees.borrow_mut().remove(root);
     }
@@ -545,27 +604,15 @@ impl HostDirCache {
         self.trees.borrow_mut().insert(root.to_path_buf(), tree);
     }
 
-    /// A state was loaded, whose drives have other files than the guest
-    /// left: what it changed on `Large` drives counts no more. They stay
-    /// `Large`, so that loading states over and over doesn't count them
-    /// again each time.
-    pub(super) fn forget_changes(&self) {
-        for tree in self.trees.borrow_mut().values_mut() {
-            if let Tree::Large(changes) = tree {
-                changes.clear();
-            }
-        }
-    }
-
     /// The guest renamed the host file or folder `source` to `target`,
     /// whose DOS names are `from` and `to` (`touched` for both). In one
     /// folder, DOS renames the entry in its slot: a search of the folder
     /// that found it doesn't find it again under its new name, and one
     /// that hasn't finds it there.
     pub(super) fn renamed(&self, source: &Path, target: &Path, from: &str, to: &str) {
-        self.moved_changes(source, target);
         self.touched(source);
         self.touched(target);
+        self.moved_changes(source, target);
         let dir = source.parent();
         if dir.is_none() || dir != target.parent() {
             return;

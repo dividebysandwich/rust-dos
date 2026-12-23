@@ -1216,12 +1216,16 @@ fn a_drive_with_too_many_files_is_not_counted() {
     for (name, folders, files) in [
         ("large_folders", COUNTED_FOLDERS * 3, 0),
         ("large_files", 10, COUNTED_FILES),
+        ("large_flat", 1, COUNTED_FILES * 3),
     ] {
         let (_, disk) = drive_of(name, folders, files);
         // 64 MB in use.
         assert_eq!(free_on_c(&disk), (0xF_0000 - 0x4000, 65_518 - 0x1000));
         let work = disk.free_space_work();
         assert!(work.0 <= COUNTED_FOLDERS + 1, "{name}: {work:?}");
+        // One folder of many files isn't statted to its end, on a host
+        // whose listing has no sizes (not Windows).
+        assert!(work.1 <= COUNTED_FILES + 1, "{name}: {work:?}");
         disk.host_dirs.expire();
         assert_eq!(free_on_c(&disk), (0xF_0000 - 0x4000, 65_518 - 0x1000));
         assert_eq!(disk.free_space_work(), work, "{name}");
@@ -1279,18 +1283,149 @@ fn free_space_moves_on_a_drive_too_large_to_count() {
     assert_eq!(free_on_c(&disk), (empty, dos));
 }
 
-/// A drive that was counted goes on being counted as a program installs a
-/// little more than is counted at first, so that its free space doesn't
-/// jump in the middle.
+/// Once a program deleted more than the 64 MB that a drive too large to
+/// count has in use, what is written next still makes the free space drop.
+#[test]
+fn free_space_drops_after_large_deletes_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_deletes", COUNTED_FOLDERS * 3, 0);
+    let old = fs::File::create(base.join("c/OLD.DAT")).unwrap();
+    old.set_len(80 << 20).unwrap();
+    drop(old);
+    free_on_c(&disk);
+    disk.delete_file("C:\\OLD.DAT").unwrap();
+    let (windows, dos) = free_on_c(&disk);
+    let file = disk.create_file("C:\\NEW.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x4000]).unwrap();
+    assert_eq!(free_on_c(&disk), (windows - 4, dos - 1));
+    assert!(disk.close_file(file));
+}
+
+/// A DOS program that deletes "save.dat" and makes it again makes
+/// SAVE.DAT, and a host that folds case then has a file by both names. A
+/// file may also be renamed to its own name in another case, or to its
+/// alias. On a drive too large to count, each file counts once.
+#[test]
+fn a_name_in_another_case_counts_once_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_names", COUNTED_FOLDERS * 3, 0);
+    fs::write(base.join("c/save.dat"), [0u8; 4096]).unwrap();
+    let before = free_on_c(&disk).0;
+
+    // DOS makes it as SAVE.DAT.
+    disk.delete_file("C:\\SAVE.DAT").unwrap();
+    let file = disk.create_file("C:\\SAVE.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x3000]).unwrap();
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before - 2);
+
+    disk.long_name_call(|d| d.rename_file("C:\\SAVE.DAT", "C:\\Save.dat"))
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 2);
+
+    let long = "C:\\Third file.txt";
+    let file = disk.long_name_call(|d| d.create_file(long, PSP)).unwrap();
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    disk.long_name_call(|d| d.rename_file(long, "C:\\THIRDF~1.TXT"))
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+
+    // The host is asked about each of them again.
+    disk.host_dirs.forget();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    disk.delete_file("C:\\SAVE.DAT").unwrap();
+    disk.delete_file("C:\\THIRDF~1.TXT").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 1);
+}
+
+/// A file renamed while a program has it open for writing goes on counting
+/// as it grows, on a drive too large to count.
+#[test]
+fn a_file_renamed_while_open_grows_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (_, mut disk) = drive_of("large_open_rename", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\SETUP.TMP", PSP).unwrap();
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    disk.rename_file("C:\\SETUP.TMP", "C:\\SETUP.DAT").unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 1);
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before - 3);
+}
+
+/// A second drive on a folder too large to count, as SUBST D: C:\ makes or
+/// a mount of a game's folder as its CD, leaves the free space of the
+/// first as it is.
+#[test]
+fn a_second_drive_on_a_folder_too_large_to_count_leaves_the_first() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_twice", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\NEW.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert!(disk.close_file(file));
+    disk.mount(3, &base.join("c"), cdrom(), false).unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 2);
+}
+
+/// Loading a state leaves the host's files as they are, so what a program
+/// wrote on a drive too large to count is still in use after it, as on a
+/// drive that is counted.
+#[test]
+fn a_state_load_keeps_what_was_written_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (_, mut disk) = drive_of("large_state", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\TEST.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf))
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    // The file is open where the state had it, at 8 KB.
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 4);
+    assert!(disk.close_file(file));
+}
+
+/// Files the guest makes on a drive that was counted never make it too
+/// large to count, however many. Mounted again, the folder is judged by
+/// all of them, and not only once its count is taken again, which goes by
+/// the host's clock: two deterministic runs would differ.
+#[test]
+fn new_files_count_when_the_folder_is_mounted_again() {
+    use super::host_dir::COUNTED_FILES;
+    let (base, mut disk) = drive_of("grows_files", 1, COUNTED_FILES);
+    let before = free_on_c(&disk).0;
+    for n in 0..COUNTED_FILES * 5 {
+        let file = disk.create_file(&format!("C:\\D0\\N{n}"), PSP).unwrap();
+        assert!(disk.close_file(file));
+    }
+    assert_eq!(free_on_c(&disk).0, before);
+    disk.mount(2, &base.join("c"), MountOptions::default(), false)
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, 0xF_0000 - 0x4000);
+}
+
+/// A drive that was counted goes on being counted as a program installs
+/// many times more than is counted at first, so that its free space
+/// doesn't jump in the middle.
 #[test]
 fn a_counted_drive_may_grow_past_the_limit() {
     use super::host_dir::COUNTED_FOLDERS;
     let (_, mut disk) = drive_of("grows", COUNTED_FOLDERS - 1, 0);
     let before = free_on_c(&disk).0;
-    for d in 0..5 {
+    let more = 5 * COUNTED_FOLDERS;
+    for d in 0..more {
         disk.create_directory(&format!("C:\\NEW{d}")).unwrap();
     }
-    assert_eq!(free_on_c(&disk).0, before - 5);
+    assert_eq!(free_on_c(&disk).0, before - more as u32);
 }
 
 /// The built-in Windows counts a CD in clusters of 16 sectors, as many

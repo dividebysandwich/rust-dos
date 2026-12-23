@@ -567,6 +567,9 @@ impl DiskController {
         let removed = hostfs::remove_file(&path);
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
+        if removed.is_ok() {
+            self.host_dirs.removed(&path);
+        }
         self.host_aliases.touched(&path);
         removed.map_err(|_| 0x05)
     }
@@ -712,7 +715,6 @@ impl DiskController {
             return Err(0x05);
         }
         self.host_dirs.before_change(&source, || Size::at(&source));
-        self.host_dirs.before_change(&target, || Size::at(&target));
         let renamed = if host_short {
             hostfs::rename(&source, &aside).and_then(|()| {
                 hostfs::rename(&aside, &target).inspect_err(|_| {
@@ -731,6 +733,15 @@ impl DiskController {
             // there under the new name now.
             if let (FileId::Host(old), FileId::Host(new)) = (source_id, self.file_id(to)) {
                 self.moved_files(Self::host_files_moved(&old, &new));
+            }
+            // So are the paths by which writes through them are counted
+            // and listed.
+            for open in self.open_files.values_mut() {
+                if let OpenData::Host(_, Some(path)) = &mut open.data
+                    && let Some(new) = moved_path(path, &source, &target)
+                {
+                    *path = new;
+                }
             }
             // A folder's entries keep their aliases wherever it goes.
             self.host_aliases.moved(&source, &target);

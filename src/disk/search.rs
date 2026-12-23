@@ -90,11 +90,12 @@ impl DiskController {
         let (spc, bps, total) = (spc as u32, bps as u32, total as u32);
         // Clusters of `spc` sectors the folder's files take, up to `cap`. A
         // disc in a folder too large to count is a full one.
-        let large = if d.kind == DriveKind::CdRom {
-            LARGE_DISC
-        } else {
-            LARGE_HARD_DISK
+        let (bytes, step) = match d.kind {
+            DriveKind::CdRom => (LARGE_DISC, LARGE_DISC / bps as u64),
+            _ if windows => (LARGE_HARD_DISK, WINDOWS_FREE_DROP),
+            _ => (LARGE_HARD_DISK, HARD_DISK_FREE_DROP),
         };
+        let large = LargeUse { bytes, step };
         let used = |spc: u32, cap: u64| {
             let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap, large);
             d.host_root().map_or(0, count)
@@ -142,10 +143,10 @@ impl DiskController {
     /// (`HostDirCache::usage`). Stops counting once `cap` is reached so that
     /// mounting a huge directory as a floppy stays cheap. Without a cap, a
     /// tree of more folders or files than `COUNTED_FOLDERS` and
-    /// `COUNTED_FILES` isn't counted again: `large` bytes of it are in use,
-    /// and what the guest changes from then on (`HostDirCache::large_tree`).
+    /// `COUNTED_FILES` isn't counted again: `large` of it is in use, and
+    /// what the guest changes from then on (`HostDirCache::large_tree`).
     /// Symlinks are not followed.
-    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64, large: u64) -> u64 {
+    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64, large: LargeUse) -> u64 {
         // A file whose handle is kept after the guest closed it
         // (`ClosedFiles`) is still open for writing on the host.
         let kept = self.host_dirs.closed.paths();
@@ -166,13 +167,18 @@ impl DiskController {
         if limited && let Some(used) = large_tree() {
             return used;
         }
-        let (most_dirs, most_files) = self.host_dirs.count_limit(root);
+        let (most_dirs, most_files) = if limited {
+            self.host_dirs.count_limit(root)
+        } else {
+            (u64::MAX, u64::MAX)
+        };
         let (mut seen_dirs, mut seen_files) = (0, 0);
         let mut used = 0u64;
         let mut pending = vec![root.to_path_buf()];
         while let Some(dir) = pending.pop() {
+            let left = (most_dirs - seen_dirs, most_files - seen_files);
             let (clusters, dirs, files) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
-                Self::dir_usage(&dir, cluster_bytes, cap, &writing)
+                Self::dir_usage(&dir, cluster_bytes, cap, left, &writing)
             });
             seen_dirs += dirs.len() as u64;
             seen_files += files;
@@ -199,8 +205,16 @@ impl DiskController {
     /// guest's, or one kept after the guest closed it), are statted: NTFS
     /// may leave what a handle still open wrote out of the size its
     /// listing gives, and the count would then depend on when it was
-    /// taken.
-    fn dir_usage(dir: &Path, cluster_bytes: u64, cap: u64, writing: &[&Path]) -> DirCount {
+    /// taken. It stops at one folder or file more than `left`, the
+    /// numbers of them still counted on the drive: where each file takes
+    /// a stat, one folder of a million files would hold the machine.
+    fn dir_usage(
+        dir: &Path,
+        cluster_bytes: u64,
+        cap: u64,
+        left: (u64, u64),
+        writing: &[&Path],
+    ) -> DirCount {
         let mut clusters = 0u64;
         let mut dirs = Vec::new();
         let mut files = HashMap::new();
@@ -226,7 +240,8 @@ impl DiskController {
                 seen += 1;
                 files.insert(entry.name, taken);
             }
-            if clusters + dirs.len() as u64 >= cap {
+            let folders = dirs.len() as u64;
+            if clusters + folders >= cap || folders > left.0 || seen > left.1 {
                 complete = false;
                 break;
             }
@@ -512,6 +527,7 @@ impl DiskController {
         self.host_dirs.changed();
         self.host_dirs.touched(&host_path);
         if removed.is_ok() {
+            self.host_dirs.removed(&host_path);
             self.host_aliases.removed(&host_path);
             self.host_aliases.touched(&host_path);
         }
