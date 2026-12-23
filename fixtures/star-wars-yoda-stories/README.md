@@ -89,6 +89,21 @@ identical: the same pictures, answers, audio peaks, instruction counts
 and the wait met at the same time. On main at aca3a546e, before #3951's
 fix, "loaded" shows "File not found" in front of the Open dialog.
 
+The hash of the wait "arrival" is that of the whole desktop, so a change
+to how captions or text are drawn changes it. If the wait isn't met, look
+at the picture first. Until 00fad3c33 the picture was
+`f898a947c9c5f228ee56318180ca08fd`. Three changes on main made the one
+below, with the game, its map and its waits the same:
+
+- #4509: the caption's icon, shrunk from 32 to 16 pixels, kept the other
+  row and column of each two. #5015 replaced this.
+- #5002 and #5005: the ends of the round shapes, as Windows 98 SE draws
+  them (`fixtures/probe-polygon-fill`), and "Lightsaber", now sans serif.
+  Its letters come from Liberation Sans, so they resemble Windows' and
+  aren't the same pixels.
+- #5015: the caption's icon averages each 2 by 2 pixels, as Windows 98 SE
+  does (`fixtures/probe-class-icon`).
+
 The wait "arrival", the same in both scenes:
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
