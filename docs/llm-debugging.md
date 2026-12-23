@@ -2384,8 +2384,11 @@ memory before they were shown. Start the emulator with
 printed to stderr, with `longest_frame`, the longest host frame during the
 measurement (`none` in a frontend that doesn't time its frames), and each
 frame of a step up's watch (`[auto] watch from`): how far behind the wall
-clock it left the host, the late frames in a row, whether the pacer dropped
-a backlog, and the frames on time in a row.
+clock it left the host, the late frames in a row that count against the
+step, whether the pacer dropped a backlog, and the frames on time in a row.
+A late frame doesn't count where those before the step were as late, or
+where it is so late that it counts as a backlog dropped instead
+(`TRY_BEHIND_NS` in `src/autospeed.rs`).
 
 `/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
 in the first two after power-on, after a state was loaded or rewound to,

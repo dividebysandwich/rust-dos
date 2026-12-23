@@ -477,10 +477,20 @@ const FRESH: u32 = 2;
 /// more than `MAX_LAG` behind, a frame after it is late by the step only
 /// if it is further behind than the furthest of them by more than
 /// `NO_LATER`. That holds until a frame is on time or has its backlog
-/// dropped, and backlogs dropped always count. One late frame says
-/// nothing: Omikron's opening had one of 48 ms between frames on time just
-/// before a step from 26,000 to 40,000, whose frames took 41, 43 and 79
-/// ms.
+/// dropped, and backlogs dropped since the step always count. One late
+/// frame says nothing: Omikron's opening had one of 48 ms between frames
+/// on time just before a step from 26,000 to 40,000, whose frames took 41,
+/// 43 and 79 ms.
+///
+/// The frame such late frames began with can be long enough to start a
+/// stall. One that lasts turns out lag at the late frame after
+/// `STALL_FRAMES` of them, and all of them and what they dropped then
+/// count at once (`Backlog::frame`). In a step that began in between, only
+/// that last frame counts, and no backlog: the first ones and what they
+/// dropped were before the step. The step's own frames before the last
+/// aren't told apart from those, so a step too far ends up to two frames
+/// later there. GLQuake had a frame of 292 ms and then some of 26 to 36,
+/// the ninth late one two frames before the first of a step.
 ///
 /// A frame more than `MAX_LAG` behind is one backlog dropped, which alone
 /// doesn't end a step. Once the step has run `TRY_RAN` frames in a row on
@@ -490,8 +500,10 @@ const FRESH: u32 = 2;
 /// and 85 ms or 25, 69 and 31, with frames on time after it. A step past
 /// what the host keeps up with drops the next backlog soon after.
 const TRY_BEHIND_NS: u64 = 25_000_000;
-/// See `TRY_BEHIND_NS`. Chosen: over the few ms such frames differ by, and
-/// under `FINE_STEP`, which a step too far makes them longer by at least.
+/// See `TRY_BEHIND_NS`. Chosen: over the few ms such frames differ by. A
+/// step too far makes the first frame longer by up to the step, less where
+/// part of its cost doesn't follow the speed, and each one after it longer
+/// than the last, until they are over this or the pacer drops the backlog.
 const NO_LATER: f64 = 1.1;
 /// See `TRY_BEHIND_NS`. As many as end a step where they are late.
 const TRY_RAN: u32 = TRY_BEHIND_FRAMES;
@@ -2171,9 +2183,10 @@ pub struct AutoSpeed {
     /// The frames on time in a row since it began, up to `STALL_RUN`, which
     /// show the host keeps up with it (`TRY_BEHIND_NS`). `try_late_ns` is
     /// how far behind the frames right before it were at most, if all were
-    /// late, until one is on time or drops its backlog (`NO_LATER`), and
-    /// `recent_ns` how far behind the last frames were, the latest first. `try_ran` is whether
-    /// the step ran `TRY_RAN` frames in a row on time.
+    /// late, until one is on time or has its backlog dropped (`NO_LATER`),
+    /// and `recent_ns` how far behind the last frames were, the latest
+    /// first. `try_ran` is whether the step ran `TRY_RAN` frames in a row on
+    /// time.
     trying: Option<u32>,
     try_behind: u32,
     try_drops: u32,
@@ -3240,7 +3253,12 @@ impl AutoSpeed {
     pub fn falling_behind(&mut self, bus: &Bus, lag: Lag) -> Option<u32> {
         self.frames.frame(lag);
         let fresh = std::mem::take(&mut self.try_fresh);
-        let dropped = lag.lost_ns > self.try_lost_ns && !fresh;
+        // A stall from before the step that turns out lag now: a stall's
+        // first frame is over `MAX_LAG`, and while `try_late_ns` is set no
+        // frame of the step was (see `TRY_BEHIND_NS`).
+        let older = lag.late > 1 && self.try_late_ns > 0;
+        let lost = lag.lost_ns > self.try_lost_ns && !older;
+        let dropped = lost && !fresh;
         self.try_lost_ns = lag.lost_ns;
         // Once the step has run `STALL_RUN` frames on time, a burst of late
         // frames that ends within `STALL_FRAMES` doesn't end it (see
@@ -3248,7 +3266,10 @@ impl AutoSpeed {
         let kept = self.try_on_time >= STALL_RUN;
         self.recent_ns.rotate_right(1);
         self.recent_ns[0] = lag.behind_ns;
-        if !as_late(&lag.behind_ns) {
+        // The pacer also drops the backlog of a frame just under `MAX_LAG`,
+        // or under it but for its time blocked in the host's file reads
+        // (`Pacer::lose`): this frame started from none.
+        if lost || !as_late(&lag.behind_ns) {
             self.try_late_ns = 0;
         }
         self.try_behind = match lag.late {
@@ -3257,6 +3278,7 @@ impl AutoSpeed {
             _ if lag.behind_ns as f64 <= self.try_late_ns as f64 * NO_LATER => 0,
             // Its backlog dropped counts, at the next frame.
             1 if lag.behind_ns > MAX_LAG_NS && self.try_ran => self.try_behind,
+            _ if older => self.try_behind + 1,
             late => self.try_behind + late,
         };
         let from = self.trying?;
@@ -7221,6 +7243,74 @@ mod tests {
             run(&[33, 33, 33], &[33, 60, 15, 60, 15]),
             [false, false, false, false, true]
         );
+    }
+
+    #[test]
+    fn a_backlog_dropped_leaves_late_frames_to_the_step() {
+        // Each frame is 33 ms behind, before the step and after it. The
+        // pacer drops one's backlog all the same, as the frame was also
+        // blocked in a file read: those after it start from none, and are
+        // late by the step.
+        const MS: u64 = 1_000_000;
+        let ends_at = |dropped_at: usize| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            let mut auto = AutoSpeed::new(3000, None);
+            for _ in 0..TRY_BEHIND_FRAMES {
+                assert_eq!(auto.falling_behind(bus, unsorted(33 * MS, 0)), None);
+            }
+            bus.set_cycles_per_ms(225_000);
+            auto.watch_step(112_500);
+            (0..10).position(|i| {
+                let lost = if i >= dropped_at { 16 * MS } else { 0 };
+                auto.falling_behind(bus, unsorted(33 * MS, lost)).is_some()
+            })
+        };
+        assert_eq!(ends_at(10), None);
+        assert_eq!(ends_at(4), Some(6));
+        // The backlog of the last frame before the step.
+        assert_eq!(ends_at(0), Some(2));
+    }
+
+    #[test]
+    fn a_stall_from_before_a_step_counts_only_its_last_frame() {
+        // GLQuake's second map after frames on time: the frame of 72 ms may
+        // start a stall, which turns out lag at its ninth late frame, the
+        // step's fifth. The first four and the backlog of 72 ms were before
+        // the step. Gives the frame `after` it that ended the step.
+        const MS: u64 = 1_000_000;
+        let run = |after: &[u64]| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            bus.set_cycles_per_ms(112_500);
+            let mut auto = AutoSpeed::new(3000, None);
+            let mut sorted = Backlog::default();
+            let (mut lost, mut last) = (0, 0);
+            let mut lag = |behind: u64, speed: u32| {
+                if last > MAX_LAG_NS {
+                    lost += last;
+                }
+                last = behind * MS;
+                sorted.frame(last, lost, speed)
+            };
+            let on_time = [9; STALL_RUN as usize];
+            for behind in on_time.into_iter().chain([72, 34, 33, 32]) {
+                assert_eq!(auto.falling_behind(bus, lag(behind, 112_500)), None);
+            }
+            bus.set_cycles_per_ms(225_000);
+            auto.watch_step(112_500);
+            after.iter().position(|&behind| {
+                let lag = lag(behind, 225_000);
+                auto.falling_behind(bus, lag).is_some()
+            })
+        };
+        // One frame later than before the step, and the others as late.
+        assert_eq!(run(&[32, 34, 33, 31, 38, 32, 32]), None);
+        // One backlog of the step's own.
+        assert_eq!(run(&[32, 34, 33, 31, 34, 14, 60, 15]), None);
+        assert_eq!(run(&[32, 34, 33, 31, 34, 14, 60, 15, 60, 15]), Some(9));
+        // Frames that the step made longer still end it.
+        assert_eq!(run(&[45, 46, 47, 48, 49, 49, 49]), Some(6));
     }
 
     #[test]
