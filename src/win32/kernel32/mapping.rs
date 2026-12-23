@@ -376,6 +376,7 @@ pub(super) fn create_file_mapping_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
                 for phys in pages {
                     memory::free_page(&mut cpu.bus, phys);
                 }
+                crate::win32::with_process(cpu, |p, bus| p.memory.ran_short(bus));
                 set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
                 return Some(0);
             };
@@ -682,6 +683,7 @@ pub(super) fn commit(cpu: &mut Cpu, first: u32, end: u32, protect: u32) -> Resul
                 cpu.bus.win32.sections[index].as_mut().expect("found").pages[i] = 0;
                 memory::free_page(&mut cpu.bus, phys);
             }
+            crate::win32::with_process(cpu, |p, bus| p.memory.ran_short(bus));
             return Err(ERROR_NOT_ENOUGH_MEMORY);
         };
         cpu.bus.win32.sections[index].as_mut().expect("found").pages[i] = phys;

@@ -7,6 +7,7 @@ use super::path::ERROR_FILE_NOT_FOUND;
 use super::text::{ansi_to_wide, read_string, read_wide_string, wide_to_ansi};
 use super::{ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
+use crate::file_trouble::{self, Asked};
 
 /// The Windows directory, where WIN.INI is.
 pub(super) const WINDOWS_DIRECTORY: &str = "C:\\WINDOWS";
@@ -724,11 +725,11 @@ fn store(
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
     let data = unparse(&sections);
-    match cpu
+    let written = cpu
         .bus
         .disk
-        .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
-    {
+        .long_name_call(|disk| disk.write_whole_file(&path, &data, None));
+    match file_trouble::note_dos(cpu, Asked::Create, &path, written) {
         Ok(()) => Some(TRUE),
         Err(code) => {
             set_error(cpu, code as u32);

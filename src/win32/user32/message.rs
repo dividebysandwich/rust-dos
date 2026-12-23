@@ -2952,6 +2952,14 @@ pub fn notify_all(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> Option<u32> {
     broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM, windows)
 }
 
+/// WM_SYSCOLORCHANGE to every top-level window, at the end of
+/// SetSysColors, which returns TRUE: the calling thread's windows get it
+/// before the call returns (fixtures/probe-win16-sys-colors).
+pub fn sys_colors_changed(cpu: &mut Cpu) -> Option<u32> {
+    let windows = user(cpu).top_levels();
+    broadcast(cpu, WM_SYSCOLORCHANGE, 0, 0, BROADCAST_NOTIFY, windows)
+}
+
 /// The variables of a broadcast: the message, its parameters, how the
 /// windows get it (`BROADCAST_SEND` and the others), the next window's
 /// place, SendMessageTimeoutA's timeout with `BROADCAST_TIMEOUT`, then

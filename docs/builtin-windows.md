@@ -425,10 +425,13 @@ scales the dialog and its controls with the selected font.
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. Its larger sizes are drawn from the
-outlines of Liberation Sans. The other raster fonts are the VGA's ROM glyphs,
-scaled, with each character of the dialog fonts as wide as in Windows 98's.
-Text still looks different, so some lines wrap or are cut where Windows 98's
-aren't, and characters the built-in fonts lack show as `?`.
+outlines of Liberation Sans, and MS Serif's of Liberation Serif. Small Fonts
+and MS Serif up to 8 points have glyphs drawn for the letters, digits and
+common signs; their other signs, such as ©, and the other raster fonts are
+the VGA's ROM glyphs, scaled. Each character of the dialog fonts, MS Serif
+and Small Fonts is as wide as in Windows 98's. Text still looks different,
+so some lines wrap or are cut where Windows 98's aren't, and characters the
+built-in fonts lack show as `?`.
 Raster fonts a program adds from its own .FON or .FNT files with
 `AddFontResource` are drawn with their own glyphs; its TrueType fonts get a
 built-in face.
@@ -536,6 +539,10 @@ none of its connections can start, so such a game finds no connection
 for network play and plays alone. TAPI32 is there as on a machine with
 no modem installed: lineInitialize fails with LINEERR_NODEVICE, so a
 game that imports it starts, and its modem play says no modem is there.
+RASAPI32 is there as with Dial-Up Networking installed and nothing set up
+in it: no connection is open, the phone book is empty and there is no
+device to dial with. A game that asks whether an Internet connection is
+open, such as Dominant Species, starts and finds none.
 NETAPI32's Netbios answers as on a machine with no network installed:
 every command ends with NRC_OPENERR, so a game that links a NetBIOS
 transport, such as Enemy Nations, starts. IMM32 is there as Windows 95

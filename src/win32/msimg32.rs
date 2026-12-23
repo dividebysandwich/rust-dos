@@ -80,6 +80,8 @@ struct Source {
     surface: Surface,
     rect: (i32, i32, i32, i32),
     bk_color: u32,
+    /// As `draw::Source::bk_through`.
+    bk_through: Option<(u32, u32)>,
 }
 
 /// Load the source rectangle (`x0`, `y0`)-(`x1`, `y1`) of the source DC
@@ -101,10 +103,14 @@ fn load_source(
     }
     let surface = Surface::load(cpu, place.target, y0, y1)?;
     let bk_color = dc::resolve_color(cpu, sdc, sdc.attrs.bk_color);
+    let bk_through = surface
+        .device
+        .then_some((sdc.attrs.bk_color, sdc.attrs.palette));
     Some(Source {
         surface,
         rect: (x0, y0, x1, y1),
         bk_color,
+        bk_through,
     })
 }
 
@@ -355,7 +361,8 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(map) if ddc.kind != dc::MEMORY => Some(map.on_screen(cpu)),
         map => map,
     };
-    let mut xlat = Translate::kept(cpu, &src.surface, &c.surface, map, src.bk_color, text, bk);
+    let src_bk = draw::bk_value(cpu, &src.surface, &c.surface, src.bk_color, src.bk_through);
+    let mut xlat = Translate::kept(cpu, &src.surface, &c.surface, map, src_bk, text, bk);
     let (ox, oy) = c.origin;
     let (sx0, sy0, sx1, sy1) = src.rect;
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);

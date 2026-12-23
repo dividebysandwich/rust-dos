@@ -12,6 +12,7 @@ use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
 use crate::win32::gdi32::Rect;
 use crate::win32::user32::DESKTOP;
+use crate::win32::user32::message::{HWND_BROADCAST, WM_SYSCOLORCHANGE};
 use crate::win32::user32::text::{ansi_case, ansi_case_text};
 
 pub static MODULE: Def = Def {
@@ -276,7 +277,7 @@ static APIS: &[Api16] = &[
     rust("TranslateAccelerator", 178, "wwp", translate_accelerator),
     rust("GetSystemMetrics", 179, "s", get_system_metrics),
     win32("GetSysColor", 180, "w", U, "GetSysColor", b'w'),
-    rust("SetSysColors", 181, "wpp", zero),
+    rust("SetSysColors", 181, "wpp", set_sys_colors),
     win32("GetCaretPos", 183, "P", U, "GetCaretPos", b'b'),
     rust("GrayString", 185, "wwSlsssss", gray_string),
     win32("SwapMouseButton", 186, "w", U, "SwapMouseButton", b'b'),
@@ -603,6 +604,22 @@ fn timer_resolution(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn wnet_error(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     // WN_NOT_SUPPORTED.
     Some(1)
+}
+
+/// SetSysColors(count, indices, colors): 16-bit indices and COLORREFs.
+fn set_sys_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let count = args[0] as u16 as u32;
+    let indices: Vec<u32> = (0..count)
+        .map(|i| super::read_16(cpu, args[1] + 2 * i) as u32)
+        .collect();
+    let colors: Vec<u32> = (0..count)
+        .map(|i| super::read_32(cpu, args[2] + 4 * i))
+        .collect();
+    crate::win32::user32::sysparams::change_sys_colors(cpu, &indices, &colors);
+    let message = [HWND_BROADCAST, WM_SYSCOLORCHANGE, 0, 0];
+    let result = vec![b'b' as u32];
+    thunk::call32(cpu, api(cpu, "SendNotifyMessageA"), &message, thunk::POST_AUTO, result);
+    None
 }
 
 fn free_system_resources(_: &mut Cpu, _: &[u32]) -> Option<u32> {

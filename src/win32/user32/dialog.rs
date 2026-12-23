@@ -159,6 +159,11 @@ const DF_DIRECT: u16 = 0x0010;
 /// The end of the loop is the dialog's end: MFC leaves its modal loop
 /// without EndDialog, which the loop then calls itself.
 const DF_ENDS_WITH_LOOP: u16 = 0x0020;
+/// A message box about too little memory (`memory_hint`).
+const DF_MEMORY: u16 = 0x0040;
+/// A message box just after the program couldn't write a file
+/// (`file_trouble`), with the hint or without.
+const DF_FILE: u16 = 0x0080;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -242,6 +247,25 @@ fn make_info(state: &mut State, hwnd: u32) -> Option<Info> {
     };
     set_info(state, hwnd, &i);
     Some(i)
+}
+
+/// Whether a message box about too little memory is open.
+pub fn memory_box_open(state: &State) -> bool {
+    box_open(state, DF_MEMORY)
+}
+
+/// Whether a message box is open that came just after the program couldn't
+/// write a file.
+pub fn file_box_open(state: &State) -> bool {
+    box_open(state, DF_FILE)
+}
+
+/// Whether a message box with `flag` is open.
+fn box_open(state: &State, flag: u16) -> bool {
+    let about = |hwnd| info(state, hwnd).is_some_and(|i| i.flags & flag != 0);
+    state
+        .window(DESKTOP)
+        .is_some_and(|desktop| desktop.children.iter().any(|&hwnd| about(hwnd)))
 }
 
 fn update_info(state: &mut State, hwnd: u32, f: impl FnOnce(&mut Info)) {
@@ -1025,6 +1049,10 @@ const M_TASKMODAL: u32 = 4;
 const M_ENABLED: u32 = 8;
 /// The program's own EndDialog ended the box (`DF_DIRECT`).
 const M_DIRECT: u32 = 16;
+/// The box is about too little memory (`DF_MEMORY`).
+const M_MEMORY: u32 = 32;
+/// The box follows trouble with a file (`DF_FILE`).
+const M_FILE: u32 = 64;
 /// DefDlgProcA's step after a message box's button called EndDialog.
 const BUTTON_END: u16 = 302;
 
@@ -1406,6 +1434,12 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let mut flags = t.var(C_FLAGS) as u16;
             if msgbox {
                 flags |= DF_MSGBOX;
+            }
+            if t.var(C_MODE) & M_MEMORY != 0 {
+                flags |= DF_MEMORY;
+            }
+            if t.var(C_MODE) & M_FILE != 0 {
+                flags |= DF_FILE;
             }
             let mb_style = t.var(C_MB) as u16;
             let state = user(cpu);
@@ -1958,7 +1992,16 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 WM_GETFONT => Next::Done(i.font),
                 WM_CLOSE => {
+                    // With its Cancel button disabled, a dialog doesn't
+                    // close on Windows 98 SE
+                    // (fixtures/probe-propsheet-close, S11).
                     let cancel = dlg_item(state, hwnd, IDCANCEL);
+                    if state
+                        .window(cancel)
+                        .is_some_and(|w| w.style & WS_DISABLED != 0)
+                    {
+                        return Next::Done(0);
+                    }
                     super::message::post_message(cpu, &[hwnd, WM_COMMAND, IDCANCEL, cancel]);
                     Next::Done(0)
                 }
@@ -2256,7 +2299,8 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         403 => {
             if user(cpu).is_active(hwnd) {
-                return call_api(cpu, "ActivateOtherWindow", &[hwnd], 404);
+                let args = [hwnd, super::input::DIALOG_ENDED];
+                return call_api(cpu, "ActivateOtherWindow", &args, 404);
             }
             goto(404)
         }
@@ -2675,6 +2719,9 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(mut i) = info(state, hwnd) else {
         return Some(FALSE);
     };
+    if i.flags & DF_FILE != 0 {
+        crate::file_trouble::box_ended(cpu);
+    }
     // A task-modal message box's windows, which it disabled: enabled
     // before it hides, as an owner is, when its own button ends it.
     // Windows for Workgroups 3.11 enables them so for a click on OK;
@@ -3226,6 +3273,15 @@ fn message_box_with(
     icon_name: u32,
 ) -> Option<u32> {
     super::init(cpu);
+    if cpu.bus.logs() {
+        // A message can have any length and line breaks.
+        let shown = |text: &[u8]| {
+            let text: String = crate::dosstr::from_bytes(text).chars().take(500).collect();
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let line = format!("[W32] Message box \"{}\": {}", shown(&caption), shown(&text));
+        cpu.bus.log_limited(&line, || line.clone());
+    }
     let system_icon = match style & MB_ICONMASK {
         MB_ICONHAND => 32513,
         MB_ICONQUESTION => 32514,
@@ -3264,6 +3320,13 @@ fn message_box_with(
             .collect();
     }
     let mut mode = M_MODAL | M_MSGBOX;
+    let error = matches!(style & MB_ICONMASK, MB_ICONHAND | MB_ICONEXCLAMATION);
+    if crate::win32::memory_hint::about_memory(cpu, &text, error) {
+        mode |= M_MEMORY;
+    }
+    if crate::file_trouble::boxed(cpu, error) {
+        mode |= M_FILE;
+    }
     let mut restore = 0;
     if !disabled.is_empty() {
         mode |= M_TASKMODAL;

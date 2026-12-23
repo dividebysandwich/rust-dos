@@ -1,0 +1,356 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_voodoo3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "activity.presents"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 25000,
+      "shot": "title",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 240
+        },
+        {
+          "type": "wait",
+          "ms": 4000
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 240
+        },
+        {
+          "type": "wait_frame",
+          "hash": "fad1db5e4c851a4930b4bdc7",
+          "label": "gallery",
+          "timeout_ms": 40000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "gallery",
+        "ms": 500,
+        "limit_ms": 80000
+      },
+      "shot": "gallery",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 392,
+          "y": 521
+        },
+        {
+          "type": "wait_frame",
+          "hash": "70ec4ff4c791667aa12d13a2",
+          "label": "lab",
+          "timeout_ms": 66000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "lab",
+        "ms": 500,
+        "limit_ms": 146000
+      },
+      "shot": "lab",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 165,
+          "y": 326
+        },
+        {
+          "type": "wait_frame",
+          "hash": "5865e1d0b072ef865ad89a7b",
+          "label": "bulb",
+          "timeout_ms": 18000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "bulb",
+        "ms": 500,
+        "limit_ms": 164000
+      },
+      "shot": "bulb",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        },
+        {
+          "type": "wait_frame",
+          "hash": "87217e3f3947f4c7bfef75f2",
+          "label": "investigations",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "investigations",
+        "ms": 500,
+        "limit_ms": 179000
+      },
+      "shot": "investigations",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 616,
+          "y": 205
+        },
+        {
+          "type": "wait_frame",
+          "hash": "768f2e6cd571521472101f15",
+          "label": "circuits",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "circuits",
+        "ms": 500,
+        "limit_ms": 194000
+      },
+      "shot": "circuits",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        },
+        {
+          "type": "wait_frame",
+          "hash": "87217e3f3947f4c7bfef75f2",
+          "label": "investigations-2",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "investigations-2",
+        "ms": 500,
+        "limit_ms": 209000
+      },
+      "shot": "investigations-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 170
+        },
+        {
+          "type": "wait_frame",
+          "hash": "6a02b05247696f9e113706f5",
+          "label": "resistance",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "resistance",
+        "ms": 500,
+        "limit_ms": 224000
+      },
+      "shot": "resistance",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        },
+        {
+          "type": "wait_frame",
+          "hash": "87217e3f3947f4c7bfef75f2",
+          "label": "investigations-3",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "investigations-3",
+        "ms": 500,
+        "limit_ms": 239000
+      },
+      "shot": "investigations-3",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 392,
+          "y": 521
+        },
+        {
+          "type": "wait_frame",
+          "hash": "70ec4ff4c791667aa12d13a2",
+          "label": "lab-2",
+          "timeout_ms": 66000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "lab-2",
+        "ms": 500,
+        "limit_ms": 305000
+      },
+      "shot": "lab-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 165,
+          "y": 326
+        },
+        {
+          "type": "wait_frame",
+          "hash": "5865e1d0b072ef865ad89a7b",
+          "label": "bulb-2",
+          "timeout_ms": 18000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "bulb-2",
+        "ms": 500,
+        "limit_ms": 323000
+      },
+      "shot": "bulb-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 635,
+          "y": 521
+        },
+        {
+          "type": "wait_frame",
+          "hash": "e2f4539cadeeeb7fb08e245a",
+          "label": "diary",
+          "timeout_ms": 18000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "diary",
+        "ms": 500,
+        "limit_ms": 341000
+      },
+      "shot": "diary",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        },
+        {
+          "type": "wait_frame",
+          "hash": "87217e3f3947f4c7bfef75f2",
+          "label": "investigations-4",
+          "timeout_ms": 18000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "investigations-4",
+        "ms": 500,
+        "limit_ms": 359000
+      },
+      "shot": "investigations-4",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 616,
+          "y": 205
+        },
+        {
+          "type": "wait_frame",
+          "hash": "768f2e6cd571521472101f15",
+          "label": "circuits-2",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "circuits-2",
+        "ms": 500,
+        "limit_ms": 374000
+      },
+      "shot": "circuits-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        },
+        {
+          "type": "wait_frame",
+          "hash": "87217e3f3947f4c7bfef75f2",
+          "label": "investigations-5",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "investigations-5",
+        "ms": 500,
+        "limit_ms": 389000
+      },
+      "shot": "investigations-5"
+    }
+  ]
+}

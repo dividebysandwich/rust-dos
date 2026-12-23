@@ -1,26 +1,34 @@
-//! MS Sans Serif's sizes over 8 points (`font::RASTERS`), drawn from the
-//! outlines of the Liberation Sans that ships with the emulator.
+//! The sizes over 8 points of MS Sans Serif and MS Serif
+//! (`font::RASTERS`), drawn from the outlines of the Liberation Sans and
+//! the Liberation Serif that ship with the emulator.
 //!
-//! Windows' SSERIFE.FON has bitmaps for them, which rust-dos can't ship.
-//! Liberation Sans has the proportions they have, those of Helvetica, and
-//! its instructions give stems of whole pixels, so filled one bit a pixel
-//! its letters read as Windows' do. Each keeps the width that Windows
-//! gives its character, less a column between characters. Where the outline
-//! is wider or narrower, columns beside the stems go or are doubled, and
-//! the stems of a size are all as wide.
+//! Windows' SSERIFE.FON and SERIFE.FON have bitmaps for them, which
+//! rust-dos can't ship. The Liberation fonts have the proportions they
+//! have, those of Helvetica and Times, and their instructions give stems of
+//! whole pixels, so filled one bit a pixel their letters read as Windows'
+//! do. Each keeps the width that Windows gives its character, less a column
+//! between characters. Where the outline is wider or narrower, columns
+//! beside the stems go or are doubled, and the stems of a size are all as
+//! wide.
 
 use super::ttf::{Drawn, Metrics, SizeKey, Ttf};
 
-/// The pixels to the em of the size `height` pixels high, its points at 96
-/// dots an inch, and the columns of a stem. None for 8 points, whose glyphs
-/// `sans8` has.
-fn size_of(height: i32) -> Option<(i32, i32)> {
-    Some(match height {
-        16 => (13, 1),
-        20 => (16, 1),
-        24 => (19, 2),
-        29 => (24, 2),
-        37 => (32, 3),
+/// The pixels to the em of MS Sans Serif's size `height` pixels high, or
+/// of MS Serif's, and the columns of a stem: its points at 96 dots an inch,
+/// or a pixel more where a serif letter's thin parts need it. None for 8
+/// points and less, whose glyphs `sans8` and `small` have.
+fn size_of(serif: bool, height: i32) -> Option<(i32, i32)> {
+    Some(match (serif, height) {
+        (false, 16) => (13, 1),
+        (false, 20) => (16, 1),
+        (false, 24) => (19, 2),
+        (false, 29) => (24, 2),
+        (false, 37) => (32, 3),
+        (true, 16) => (14, 1),
+        (true, 19) => (16, 1),
+        (true, 21) => (19, 1),
+        (true, 27) => (24, 2),
+        (true, 35) => (32, 3),
         _ => return None,
     })
 }
@@ -32,28 +40,41 @@ fn size_of(height: i32) -> Option<(i32, i32)> {
 /// size that isn't drawn from outlines.
 pub fn glyphs(
     outlines: &Ttf,
+    serif: bool,
     height: i32,
     ascent: i32,
     chars: &[(u16, i32)],
 ) -> Vec<Option<Vec<u64>>> {
-    let Some((ppem, stem)) = size_of(height) else {
+    let Some((ppem, stem)) = size_of(serif, height) else {
         return vec![None; chars.len()];
     };
-    let size = Metrics {
-        key: SizeKey {
-            ppem,
-            x_ppem: ppem,
-            bold: false,
-        },
-        height,
-        ascent,
-        internal: height - ppem,
-        external: 0,
-        average: 0,
-        max: 0,
-    };
     let known = |c: u16| Some(u32::from(c)).filter(|&c| outlines.has_char(c));
-    let drawn = outlines.draw_chars(&size, chars.iter().map(|&(c, _)| known(c)).collect());
+    let draw = |ppem: i32, chars: &[(u16, i32)]| {
+        let size = Metrics {
+            key: SizeKey {
+                ppem,
+                x_ppem: ppem,
+                bold: false,
+            },
+            height,
+            ascent,
+            internal: height - ppem,
+            external: 0,
+            average: 0,
+            max: 0,
+        };
+        outlines.draw_chars(&size, chars.iter().map(|&(c, _)| known(c)).collect())
+    };
+    let mut drawn = draw(ppem, chars);
+    if serif && ppem == 14 {
+        // Half of each of these lies between two columns at 14 pixels, and
+        // the plus sign came out as a minus sign.
+        for (i, &c) in chars.iter().enumerate() {
+            if matches!(c.0, 0x2B | 0x5E | 0xB1) {
+                drawn[i] = draw(ppem - 1, &[c]).remove(0);
+            }
+        }
+    }
     chars
         .iter()
         .zip(drawn)

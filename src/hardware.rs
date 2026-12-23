@@ -221,6 +221,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     // Glide's DOS overlay, once downloaded.
     crate::voodoo::overlay::provide(&mut cpu.bus);
     cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
+    cpu.bus.glide.file = new.voodoo.glide_file;
     cpu.bus.set_powervr_filter(new.powervr_filter);
     cpu.bus.set_toadforce_gamma(new.toadforce_gamma);
     cpu.bus.ide_hard_disks = new.ide_hard_disks;
@@ -274,6 +275,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
     cpu.bus.configure_voodoo(settings.voodoo_board());
     cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+    cpu.bus.glide.file = settings.voodoo.glide_file;
     cpu.bus.set_fps_cap(settings.fps_cap);
     cpu.set_env_rules(settings.environment());
     crate::voodoo::overlay::provide(&mut cpu.bus);
@@ -439,6 +441,7 @@ impl Hardware {
             cpu.bus.configure_voodoo(voodoo);
         }
         cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+        cpu.bus.glide.file = settings.voodoo.glide_file;
         cpu.bus.set_fps_cap(settings.fps_cap);
         // A ToadForce made again above starts without the screen's gamma.
         cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);

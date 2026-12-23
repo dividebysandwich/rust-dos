@@ -999,6 +999,162 @@ fn notes_its_command_line() -> Vec<u8> {
     })
 }
 
+/// WinExec drops the blanks before a program's name, so the program
+/// doesn't get them from GetCommandLineA, and then finds no name in
+/// quotes and none with a blank in its path, which it finds without
+/// blanks in front (fixtures/probe-command-line, on Windows 98 SE). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// a space first, and the package then missed its options.
+#[test]
+fn blanks_before_a_programs_name_are_dropped() {
+    const LINES: [&[u8]; 6] = [
+        b"  R.EXE  -a b \0",
+        b"\tR.EXE\t-c\0",
+        b" \"C:\\R.EXE\" -d\0",
+        b" C:\\A B\\R.EXE -e\0",
+        b"C:\\A B\\R.EXE -f\0",
+        b"\"C:\\R.EXE\" -g\0",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["WinExec", "Sleep"])];
+    let mut data = Vec::new();
+    for line in LINES {
+        data.extend_from_slice(line);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    // The exit code has a bit for each line whose program started.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for i in 0..LINES.len() as u32 {
+            let mut failed = a.create_label();
+            a.push(1)?;
+            a.push(l.at(i * 0x20) as i32)?;
+            a.call(l.import(0))?;
+            a.cmp(eax, 31)?;
+            a.jbe(failed)?;
+            a.or(ebx, 1 << i)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("A B/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("blanks_before_name", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 0b11_0011, "the lines whose program started");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let lines: Vec<&str> = ran.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "R.EXE  -a b ",
+            "R.EXE\t-c",
+            "\"C:\\A B\\R.EXE\" -f",
+            "\"C:\\R.EXE\" -g"
+        ]
+    );
+}
+
+/// A command line of blanks only is a bad path name to CreateProcessA,
+/// and WinExec returns 0 for it (fixtures/probe-command-line, on Windows
+/// 98 SE).
+#[test]
+fn a_command_line_of_blanks_starts_nothing() {
+    const INFO: u32 = 0x10;
+    const PROCESS: u32 = 0x60;
+    let names = &["CreateProcessA", "GetLastError", "WinExec"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0; 0x80];
+    data[..2].copy_from_slice(b"  ");
+    data[INFO as usize] = 68;
+    let caller = program(imports, &data, |a, l| {
+        a.push(l.at(PROCESS) as i32)?;
+        a.push(l.at(INFO) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        a.shl(eax, 8)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    let base = boot_scratch("blank_command_line", &[("T.EXE", caller)]);
+    assert_eq!(run_in(&base, "T.EXE"), 161, "WinExec's result and the error");
+}
+
+/// A program that CreateProcessA starts by its name alone gets its full
+/// path from GetCommandLineA, in quotes when it has a blank
+/// (fixtures/probe-command-line, on Windows 98 SE).
+#[test]
+fn a_program_started_without_a_command_line_gets_its_path() {
+    const NAMES: [&[u8]; 4] = [
+        b"C:\\R.EXE\0",
+        b"C:\\A B\\R.EXE\0",
+        b"R.EXE\0",
+        b"A B\\R.EXE\0",
+    ];
+    const INFO: u32 = 0x80;
+    const PROCESS: u32 = 0xD0;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["CreateProcessA", "Sleep"])];
+    let mut data = Vec::new();
+    for name in NAMES {
+        data.extend_from_slice(name);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    data.resize(0xE0, 0);
+    data[INFO as usize] = 68;
+    // The exit code has a bit for each program that started.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for i in 0..NAMES.len() as u32 {
+            let mut failed = a.create_label();
+            a.push(l.at(PROCESS) as i32)?;
+            a.push(l.at(INFO) as i32)?;
+            for _ in 0..7 {
+                a.push(0)?;
+            }
+            a.push(l.at(i * 0x20) as i32)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.je(failed)?;
+            a.or(ebx, 1 << i)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("A B/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("no_command_line", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 0b1111, "the programs that started");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    assert_eq!(
+        ran.lines().collect::<Vec<_>>(),
+        [
+            "C:\\R.EXE",
+            "\"C:\\A B\\R.EXE\"",
+            "C:\\R.EXE",
+            "\"C:\\A B\\R.EXE\""
+        ]
+    );
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.
@@ -3534,6 +3690,113 @@ fn get_security_descriptor_control_resolves_but_leaves_outputs_alone() {
     });
     let (code, text) = run(Win98Se, "descriptor_control", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// The functions ADVAPI32 has as its shared stub on Windows 98 SE do what
+/// they do there with 16 zeros on the stack: what they return, how much
+/// they take off the stack and the last error, as
+/// fixtures/probe-advapi32-stubs logged them. My Amazing Human Body's Java
+/// installer gave up at GetKernelObjectSecurity, the first one missing
+/// (#4269).
+#[test]
+fn advapi32_has_windows_98s_stubs() {
+    let log = include_str!("../../fixtures/probe-advapi32-stubs/results-win98se.txt");
+    let stubs: Vec<(&str, [u32; 2])> = log
+        .lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(": ret ")?;
+            let words: Vec<&str> = rest.split(' ').collect();
+            assert_eq!(words[3..], ["err", "120"], "{line}");
+            Some((name, [words[0], words[2]].map(|w| w.parse().unwrap())))
+        })
+        .collect();
+    assert_eq!(stubs.len(), 240);
+    let names: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    // The DLL's name, then for each stub 48 bytes: its name, and what it
+    // returns and pops.
+    const STRIDE: usize = 48;
+    let mut data = b"ADVAPI32.DLL".to_vec();
+    data.resize(16, 0);
+    for (i, (name, results)) in stubs.iter().enumerate() {
+        data.extend_from_slice(name.as_bytes());
+        data.resize(16 + STRIDE * i + STRIDE - 8, 0);
+        data.extend(results.iter().flat_map(|r| r.to_le_bytes()));
+    }
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let mut next = a.create_label();
+        let mut zero = a.create_label();
+        let mut fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, eax)?;
+        // ebx is the number of the stub, from 1, and the exit code of a
+        // failure.
+        a.xor(ebx, ebx)?;
+        a.mov(esi, l.at(16) as u32)?;
+        a.set_label(&mut next)?;
+        a.inc(ebx)?;
+        a.push(esi)?;
+        a.push(ebp)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(eax)?;
+        a.push(1234)?;
+        a.call(l.import(2))?;
+        a.pop(eax)?;
+        a.mov(edi, esp)?;
+        a.mov(ecx, 16)?;
+        a.set_label(&mut zero)?;
+        a.push(0)?;
+        a.loop_(zero)?;
+        a.call(eax)?;
+        a.lea(ecx, dword_ptr(esp + 64))?;
+        a.sub(ecx, edi)?;
+        a.mov(esp, edi)?;
+        a.cmp(eax, dword_ptr(esi + STRIDE - 8))?;
+        a.jne(fail)?;
+        a.cmp(ecx, dword_ptr(esi + STRIDE - 4))?;
+        a.jne(fail)?;
+        a.call(l.import(3))?;
+        a.cmp(eax, 120)?;
+        a.jne(fail)?;
+        a.add(esi, STRIDE as i32)?;
+        a.cmp(ebx, stubs.len() as i32)?;
+        a.jne(next)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "advapi32_stubs", exe);
+    let name = stubs.get((code as usize).wrapping_sub(1)).map(|s| s.0);
+    assert_eq!(code, 0, "{name:?} differs: {text}");
+}
+
+/// Windows 95 OSR2.5's ADVAPI32 exports 65 of those stubs not at all.
+#[test]
+fn windows_95_lacks_some_of_advapi32s_stubs() {
+    use rust_dos::win32::version::exports;
+    let names = |list: &'static str| -> Vec<&'static str> {
+        let words = list.lines().map(|l| l.split(' ').collect::<Vec<_>>());
+        words.filter(|w| w.len() == 3).map(|w| w[0]).collect()
+    };
+    let on_95 = names(include_str!(
+        "../../fixtures/probe-advapi32-stubs/results-win95-osr25-static.txt"
+    ));
+    let on_98 = names(include_str!(
+        "../../fixtures/probe-advapi32-stubs/results-win98se-static.txt"
+    ));
+    for name in on_98 {
+        assert!(exports(Win98Se, "ADVAPI32.DLL", name), "{name}");
+        assert_eq!(exports(Win95, "ADVAPI32.DLL", name), on_95.contains(&name), "{name}");
+    }
 }
 
 /// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and

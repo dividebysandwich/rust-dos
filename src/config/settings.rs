@@ -87,8 +87,8 @@ pub struct Settings {
     /// not exact (`Cpu::fpu_fast`).
     pub fpu_fast: bool,
     /// RAM in MB as `memsize` sets it, or None while it isn't set: the
-    /// machine then has what `default_memsize` gives its CPU and display
-    /// adapter. `memory_mb` is the size either way.
+    /// machine then has what `default_memsize` gives its CPU, its display
+    /// adapter and `win32`. `memory_mb` is the size either way.
     pub memsize: Option<usize>,
     /// Expanded memory (EMS).
     pub ems: bool,
@@ -406,6 +406,7 @@ impl Settings {
                 gpu_reads: config
                     .voodoo_readback_gpu
                     .unwrap_or(default.voodoo.gpu_reads),
+                glide_file: config.voodoo_glide_file.unwrap_or(default.voodoo.glide_file),
             },
             powervr: config.powervr.unwrap_or(default.powervr),
             powervr_filter: config.powervr_filter.unwrap_or(default.powervr_filter),
@@ -550,14 +551,23 @@ impl Settings {
     }
 }
 
+/// The least RAM in MB a machine for Windows games has by default: what
+/// most Windows 98 games asked for. Midtown Madness doesn't start with
+/// 16 MB, and has touched 31 MB by its menu.
+const WINDOWS_MEMORY_MB: usize = 64;
+
 /// The RAM in MB of a machine whose `memsize` isn't set, from its CPU and
 /// its display adapter: what a machine of the CPU's years came with. Up to
 /// a Pentium that is `DEFAULT_MEMORY_MB` (16), which runs DOS programs,
 /// some of which fail with more. A Pentium MMX, K6-2 or Pentium Pro has
 /// 32, a Pentium II 64 and a Pentium III 128. A ToadForce, whose games
 /// (2000 to 2002) recommend 128 MB, brings any CPU to 128, or to the most
-/// the CPU takes (`CpuModel::max_memsize`: 64 with a 386).
-pub fn default_memsize(cpu: CpuModel, machine: Adapter) -> usize {
+/// the CPU takes (`CpuModel::max_memsize`: 64 with a 386). A machine that
+/// starts with the built-in Windows on (`builtin_windows=true`, or a
+/// profile's `windows=builtin`) has `WINDOWS_MEMORY_MB` at least. With
+/// `auto` it starts as a DOS machine, and its RAM can't change when a
+/// Windows program is run.
+pub fn default_memsize(cpu: CpuModel, machine: Adapter, win32: Win32Mode) -> usize {
     let by_cpu = match cpu {
         CpuModel::I386 | CpuModel::I486 | CpuModel::Pentium => crate::bus::DEFAULT_MEMORY_MB,
         CpuModel::PentiumMmx | CpuModel::K6_2 | CpuModel::PentiumPro => 32,
@@ -565,16 +575,17 @@ pub fn default_memsize(cpu: CpuModel, machine: Adapter) -> usize {
         CpuModel::PentiumIII => 128,
     };
     let by_card = if machine.is_toadforce() { 128 } else { 0 };
-    by_cpu.max(by_card).min(cpu.max_memsize())
+    let by_system = if win32 == Win32Mode::On { WINDOWS_MEMORY_MB } else { 0 };
+    by_cpu.max(by_card).max(by_system).min(cpu.max_memsize())
 }
 
 impl Settings {
     /// The machine's RAM in MB: `memsize` where it is set, else
-    /// `default_memsize` of the CPU and the display adapter; no more than
-    /// the CPU takes.
+    /// `default_memsize` of the CPU, the display adapter and `win32`; no
+    /// more than the CPU takes.
     pub fn memory_mb(&self) -> usize {
         self.memsize
-            .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine))
+            .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine, self.win32))
             .min(self.cpu_model().max_memsize())
     }
 
@@ -585,6 +596,11 @@ impl Settings {
             Some(_) => "memsize".to_string(),
             None if self.machine.is_toadforce() => {
                 format!("the default for a {} with a ToadForce", cpu)
+            }
+            None if default_memsize(self.cpu_model(), self.machine, Win32Mode::Auto)
+                < self.memory_mb() =>
+            {
+                format!("the default for a {} with the built-in Windows on", cpu)
             }
             None => format!("the default for a {}", cpu),
         };
@@ -653,6 +669,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             "voodoo_readback",
             Some(if settings.voodoo.gpu_reads { "gpu" } else { "exact" }.to_string()),
         ),
+        (Emulator, "voodoo_glide_file", Some(settings.voodoo.glide_file.name().to_string())),
         (Emulator, "voodoo_msaa", Some(match settings.voodoo.msaa {
             1 => "off".to_string(),
             n => n.to_string(),

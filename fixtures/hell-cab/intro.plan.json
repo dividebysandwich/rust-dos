@@ -1,0 +1,133 @@
+{
+ "cycles": 60000,
+ "start_time": "1993-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "color256": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "setup",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 335,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "start",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 325,
+     "y": 432
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 210,
+     "y": 415
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "intro-4"
+  },
+  {
+   "ms": 56000,
+   "shot": "intro-8"
+  },
+  {
+   "ms": 60000,
+   "shot": "intro-12"
+  },
+  {
+   "ms": 64000,
+   "shot": "intro-16"
+  },
+  {
+   "ms": 68000,
+   "shot": "intro-20"
+  },
+  {
+   "ms": 72000,
+   "shot": "intro-24"
+  },
+  {
+   "ms": 76000,
+   "shot": "intro-28"
+  },
+  {
+   "ms": 80000,
+   "shot": "intro-32"
+  },
+  {
+   "ms": 84000,
+   "shot": "intro-36"
+  },
+  {
+   "ms": 88000,
+   "shot": "intro-40"
+  },
+  {
+   "ms": 92000,
+   "shot": "intro-44"
+  },
+  {
+   "ms": 96000,
+   "shot": "intro-48"
+  },
+  {
+   "ms": 100000,
+   "shot": "intro-52"
+  },
+  {
+   "ms": 104000,
+   "shot": "intro-56"
+  },
+  {
+   "ms": 108000,
+   "shot": "intro-60"
+  }
+ ],
+ "click_settle_ms": 100
+}

@@ -1,0 +1,37 @@
+Windows 4.10.2222 A , 640x480
+WinExec 10758
+started
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+a click in the opening
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+a click in the opening
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+a click in the opening
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+a click in the opening
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+a click in the opening
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+Edison's lab
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+the light bulb
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+the gears
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+Circuits
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+the gears again
+    ASISubWndClass "Director Player 4.0"
+    ASIMainWndClass "INVENT"
+    tty "Finished - CHECK"
+done

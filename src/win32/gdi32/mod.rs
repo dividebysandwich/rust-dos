@@ -39,6 +39,7 @@ pub mod region;
 pub mod rgn;
 mod sans;
 mod sans8;
+mod small;
 mod system16;
 mod truetype;
 mod ttf;
@@ -761,6 +762,19 @@ pub fn static_colors() -> &'static [u32; 20] {
     &STATIC_COLORS
 }
 
+/// The color that `color` stands for in the default palette, as Windows 98
+/// SE keeps a system color: PALETTEINDEX's entry (the first for an index
+/// past its end) and PALETTERGB's nearest one
+/// (fixtures/probe-win16-sys-colors).
+pub fn in_default_palette(color: u32) -> u32 {
+    let colors = static_colors();
+    match color >> 24 {
+        1 => *colors.get(color as u16 as usize).unwrap_or(&colors[0]),
+        2 => colors[surface::nearest(colors, color & 0xFF_FFFF) as usize],
+        _ => color & 0xFF_FFFF,
+    }
+}
+
 /// A small TrueType font file of the family `family`, for the tests of
 /// the functions that take one (`ttf::sample` says what it has).
 #[doc(hidden)]
@@ -799,8 +813,10 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
     if let Some(i) = slot(handle)
         && let Some(o) = gdi(cpu).objects.get_mut(i)
         && o.as_ref().is_some_and(|o| !o.stock)
+        && let Some(object) = o.take()
+        && matches!(object.kind, Kind::Bitmap { .. })
     {
-        *o = None;
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
     }
 }
 
@@ -935,14 +951,21 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     for hdc in printing {
         print::abort_doc(cpu, hdc);
     }
-    for o in gdi(cpu).objects.iter_mut() {
+    let mut bitmaps = Vec::new();
+    for (i, o) in gdi(cpu).objects.iter_mut().enumerate() {
         let goes = o.as_ref().is_some_and(|o| {
             let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
             o.pid == pid && !o.stock && !cache
         });
         if goes {
+            if matches!(o, Some(Object { kind: Kind::Bitmap { .. }, .. })) {
+                bitmaps.push(handle(i));
+            }
             *o = None;
         }
+    }
+    for bitmap in bitmaps {
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
     }
 }
 
