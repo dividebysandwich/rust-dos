@@ -31,9 +31,13 @@ rust-dos-lock shared --name probe-win16-olesvr -- \
 - The second `OleBlockServer` of a server gives OLE_ERROR_SERVER_BLOCKED
   (47). `OleUnblockServer` writes 0, since no request waits.
 - Every function gives OLE_ERROR_HANDLE (18) for the handle 0.
+- A revoked document's handle gives 18 too. The handle of a revoked
+  server isn't in the log: the 32-bit library faults on one
+  (`tests/win32/data/win98-olesvr`), and rust-dos gives 18.
 - `OleRevokeServerDoc` calls the document's Release, then the server's.
-  `OleRevokeServer` calls each document's Release, then the server's. A
-  Release that fails changes neither result.
+  `OleRevokeServer` calls the documents' Release in the order they were
+  registered, then the server's. A Release that fails changes neither
+  result.
 
 ## rust-dos
 

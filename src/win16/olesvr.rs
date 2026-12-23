@@ -4,10 +4,14 @@
 //! starts, and QuickTime 2.1.2's 16-bit QTOLE.DLL imports from it
 //! (#2506).
 //!
-//! The servers and documents are OLESVR32's (win32/olesvr32.rs), kept in
-//! the Win16 process, and as there no client can reach them yet. The
-//! results are the ones fixtures/probe-win16-olesvr shows on Windows 98
-//! SE. They are OLESVR32's, but for the registry entry a class needs.
+//! The servers and documents are kept as OLESVR32's are
+//! (win32/olesvr32.rs), and as there no client can reach them yet, so a
+//! program that brings its own OLESVR.DLL gets that one
+//! (`module::find_or_load`). The results are the ones
+//! fixtures/probe-win16-olesvr shows on Windows 98 SE. They are
+//! OLESVR32's, but for the registry entry a class needs. A revoked
+//! server's handle, which wasn't tried there, gives OLE_ERROR_HANDLE, as
+//! OLESVR32's does here.
 //!
 //! Windows' library also exports its window procedures and helpers
 //! (ordinals 21 to 32), which programs don't import.
@@ -20,6 +24,9 @@ use crate::win32::olesvr32::{
     OLE_ERROR_ADDRESS, OLE_ERROR_CLASS, OLE_ERROR_HANDLE, OLE_OK, RELEASE, Servers,
 };
 use crate::win32::registry;
+
+/// The W32 section's version that saves the servers.
+pub const OLESVR16_SAVED: u16 = 226;
 
 pub static MODULE: Def = Def {
     name: "OLESVR",
@@ -46,14 +53,12 @@ pub static MODULE: Def = Def {
 const SERVER_KEY: &str = "protocol\\StdFileEditing\\server";
 
 fn servers(cpu: &mut Cpu) -> &mut Servers {
-    &mut crate::win32::process(cpu).olesvr
+    &mut cpu.bus.win32.win16.olesvr
 }
 
-/// The library is unloaded: its servers go with it, without a call, as
-/// the programs that registered them have ended.
+/// The library is unloaded: its servers go with it, without a call.
 pub(super) fn unload(cpu: &mut Cpu) {
-    let pid = cpu.bus.win32.win16.pid;
-    super::with_win16(cpu, pid, |p, _| *p.olesvr = Servers::default());
+    *servers(cpu) = Servers::default();
 }
 
 /// WEP(type): the DLL's exit procedure, which has nothing to do: TRUE.

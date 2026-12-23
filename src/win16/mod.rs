@@ -153,6 +153,12 @@ pub struct State {
     pub comm: Vec<comm::Port>,
     /// What the 16-bit OLE modules keep (ole2.rs).
     pub ole: crate::savestate::Since<{ ole2::OLE16 }, ole2::Ole16>,
+    /// The 16-bit OLESVR's servers and documents, whose objects are 16:16
+    /// pointers (olesvr.rs).
+    pub olesvr: crate::savestate::Since<
+        { olesvr::OLESVR16_SAVED },
+        crate::win32::olesvr32::Servers,
+    >,
     /// The Universal Thunks and their selectors (universal.rs).
     pub universal: crate::savestate::Since<{ universal::UT_SAVED }, universal::Universal>,
     /// SETUPX's open INF files, LDIDs and copy queue (setupx.rs).
@@ -808,6 +814,7 @@ crate::state_fields!(State {
     exit_code,
     comm,
     ole,
+    olesvr,
     universal,
     setupx,
     notifications,

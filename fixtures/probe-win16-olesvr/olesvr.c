@@ -24,7 +24,8 @@ typedef struct {
 static OLESERVERVTBL server_table;
 static OLESERVERDOCVTBL document_table;
 static SERVER server = {&server_table, 'S'}, second = {&server_table, 'T'};
-static DOCUMENT one = {&document_table, 'D'}, two = {&document_table, 'E'};
+static DOCUMENT one = {&document_table, 'D'}, two = {&document_table, 'E'},
+                third = {&document_table, 'F'};
 static OLESTATUS release_gives = OLE_OK;
 
 static void say(const char *format, ...)
@@ -116,7 +117,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         "OleRevokeObject", "OleQueryServerVersion"};
     HMODULE module = GetModuleHandle("OLESVR");
     LHSERVER h, h2;
-    LHSERVERDOC d, d2;
+    LHSERVERDOC d, d2, d3;
     DWORD FAR *p;
     DWORD other, released;
     WORD i, n;
@@ -168,6 +169,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
     d = doc(h, "one.doc", &one);
     d2 = doc(h, "two.doc", &two);
+    d3 = doc(h, "third.doc", &third);
     say("OleRenameServerDoc = %d", OleRenameServerDoc(d, "three.doc"));
     say("OleRevertServerDoc = %d", OleRevertServerDoc(d));
     say("OleSavedServerDoc = %d", OleSavedServerDoc(d));
@@ -184,9 +186,17 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
     say("OleRevokeServerDoc(one.doc):");
     say("  = %d", OleRevokeServerDoc(d));
+    say("the same handle again:");
+    say("  = %d", OleRevokeServerDoc(d));
+    say("OleSavedServerDoc of it = %d", OleSavedServerDoc(d));
     release_gives = OLE_ERROR_GENERIC;
-    say("OleRevokeServer, with two.doc, Release gives 19:");
+    d = doc(h, "four.doc", &one);
+    say("OleRevokeServerDoc(four.doc), Release gives 19:");
+    say("  = %d", OleRevokeServerDoc(d));
+    say("OleRevokeServer, with two.doc and third.doc, Release gives 19:");
     say("  = %d", OleRevokeServer(h));
+    say("OleSavedServerDoc of two.doc = %d", OleSavedServerDoc(d2));
+    say("OleSavedServerDoc of third.doc = %d", OleSavedServerDoc(d3));
     release_gives = OLE_OK;
     say("OleRevokeServer of the second server:");
     say("  = %d", OleRevokeServer(h2));

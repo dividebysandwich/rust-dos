@@ -62,6 +62,7 @@ OleUnblockServer(server) = 0, flag 7 to 0
 OleUnblockServer(server) = 0, flag 7 to 0
 OleRegisterServerDoc(server, one.doc, D) = 0, handle written
 OleRegisterServerDoc(server, two.doc, E) = 0, handle written
+OleRegisterServerDoc(server, third.doc, F) = 0, handle written
 OleRenameServerDoc = 0
 OleRevertServerDoc = 0
 OleSavedServerDoc = 0
@@ -78,10 +79,21 @@ OleRevokeServerDoc(one.doc):
   Release D
   Release S
   = 0
-OleRevokeServer, with two.doc, Release gives 19:
-  Release E
+the same handle again:
+  = 18
+OleSavedServerDoc of it = 18
+OleRegisterServerDoc(server, four.doc, D) = 0, handle written
+OleRevokeServerDoc(four.doc), Release gives 19:
+  Release D
   Release S
   = 0
+OleRevokeServer, with two.doc and third.doc, Release gives 19:
+  Release E
+  Release F
+  Release S
+  = 0
+OleSavedServerDoc of two.doc = 18
+OleSavedServerDoc of third.doc = 18
 OleRevokeServer of the second server:
   Release T
   = 0

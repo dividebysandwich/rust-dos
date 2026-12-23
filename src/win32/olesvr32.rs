@@ -100,8 +100,7 @@ pub struct Document {
 }
 
 /// A process's servers and documents, and the last handle it gave. The
-/// Win16 process's are those of the 16-bit OLESVR (win16/olesvr.rs),
-/// whose objects are 16:16 pointers.
+/// 16-bit OLESVR keeps a list of its own (win16/olesvr.rs).
 #[derive(Clone, Debug, Default)]
 pub struct Servers {
     servers: Vec<Server>,
