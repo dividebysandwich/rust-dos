@@ -124,8 +124,13 @@ pub const FRAME_FORMAT_SAVED: u16 = 196;
 pub const READY_SAVED: u16 = 222;
 
 /// How long after a stopped graph pauses or runs its renderers have the
-/// first of what they show or play, in emulated microseconds.
-const GETS_READY: u64 = 50_000;
+/// first of what they show or play, in emulated microseconds. On Windows
+/// 98 SE it took between 1 and 10 ms (fixtures/probe-dshow-run).
+const GETS_READY: u64 = 5_000;
+
+/// How long GetState calls a run, or a stop when ready, intermediate: more
+/// than 40 ms and less than 500 there.
+const SETTLES: u64 = 50_000;
 
 /// A filter graph's state, in its `Kind::Graph`.
 #[derive(Clone, Debug, Default)]
@@ -199,9 +204,10 @@ pub struct Graph {
     /// filter of the program's answered that it isn't ready (filter.rs
     /// `then`).
     pub ready_at: Since<READY_SAVED, u64>,
-    /// GetState with a timeout was called since: another Run or Pause
-    /// then answers as if they were ready.
-    pub cued: Since<READY_SAVED, bool>,
+    /// When GetState no longer calls a run intermediate, which is later.
+    pub settles_at: Since<READY_SAVED, u64>,
+    /// Whether the graph has paused or run.
+    pub started: Since<READY_SAVED, bool>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -508,25 +514,36 @@ fn graph_player(cpu: &mut Cpu, id: u32) -> Result<Option<usize>, u32> {
 /// answers. From a stop it is S_FALSE, as the renderers wait for what they
 /// show and play first, and so is another move before they have it, which
 /// doesn't make them start again. Once they do, a paused graph runs and a
-/// running one pauses with S_OK (Windows 98 SE, fixtures/probe-dshow-run).
-/// Flying Heroes plays its films only when Run answers S_FALSE.
+/// running one pauses with S_OK, and GetState then has nothing to wait for
+/// (Windows 98 SE, fixtures/probe-dshow-run). Flying Heroes plays its films
+/// only when Run answers S_FALSE.
+///
+/// A film without sound that starts again answers S_FALSE too, but is
+/// ready at once there. With sound that varied, and here it gets ready as
+/// at the first start.
 ///
 /// A graph that renders through the program's filters alone waits only for
 /// those that answered S_FALSE as they paused or ran: S_OK means that all
 /// filters completed the move (the DirectShow reference's
 /// IMediaControl::Pause and Run, "Return value").
 fn moved(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
-    let stopped = graph(cpu, id).is_some_and(|g| g.state == STATE_STOPPED);
-    if stopped && own_renderer(cpu, id) {
+    let (stopped, started) = graph(cpu, id).map_or((false, false), |g| {
+        let started = std::mem::replace(&mut *g.started, true);
+        (g.state == STATE_STOPPED, started)
+    });
+    let own = stopped && own_renderer(cpu, id);
+    if own {
         gets_ready(cpu, id);
     }
     set_state(cpu, id, state);
-    let cued = !stopped && graph(cpu, id).is_some_and(|g| *g.cued);
-    if !cued && ready_later(cpu, id).is_some() {
-        S_FALSE
-    } else {
-        S_OK
+    if ready_later(cpu, id).is_none() {
+        settled(cpu, id);
+        return S_OK;
     }
+    if own && started && !sound_renders(cpu, id) {
+        settled(cpu, id);
+    }
+    S_FALSE
 }
 
 /// Whether the graph `id` has a renderer that isn't the program's: the
@@ -538,10 +555,18 @@ fn own_renderer(cpu: &mut Cpu, id: u32) -> bool {
 
 /// The renderers of the graph `id` start to get ready.
 pub(super) fn gets_ready(cpu: &mut Cpu, id: u32) {
-    let at = cpu.bus.clock.now_micros() + GETS_READY;
+    let now = cpu.bus.clock.now_micros();
     if let Some(g) = graph(cpu, id) {
-        *g.ready_at = at;
-        *g.cued = false;
+        *g.ready_at = now + GETS_READY;
+        *g.settles_at = now + SETTLES;
+    }
+}
+
+/// The move of the graph `id` to its state is over.
+fn settled(cpu: &mut Cpu, id: u32) {
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = 0;
+        *g.settles_at = 0;
     }
 }
 
@@ -727,7 +752,7 @@ pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let starts = was == STATE_STOPPED && own_renderer(cpu, id);
     let waits = starts || ready_later(cpu, id).is_some();
     let hr = stop(cpu, args)?;
-    if hr != S_OK || !waits || mci::graph_device(cpu, id).is_none() {
+    if hr != S_OK || !waits {
         return Some(hr);
     }
     gets_ready(cpu, id);
@@ -741,36 +766,37 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
             g.complete_taken = false;
         }
         if state == STATE_STOPPED {
-            *g.ready_at = 0;
+            settled(cpu, id);
         }
     }
 }
 
 /// IMediaControl::GetState(this, timeout, out): the state the graph is in
-/// or moves to, with VFW_S_STATE_INTERMEDIATE while its renderers aren't
-/// ready. With a timeout, the thread waits for those of a pause, and a
-/// timeout of 1 ms is enough on Windows 98 SE (fixtures/probe-dshow-run),
-/// so the wait lasts until they are ready whatever the timeout. A run or a
-/// stop when ready is answered at once there, whatever the timeout.
+/// or moves to, with VFW_S_STATE_INTERMEDIATE until it is there. A pause is
+/// over once the renderers are ready. A run and a stop when ready are
+/// called intermediate for longer, and with a timeout too (Windows 98 SE,
+/// fixtures/probe-dshow-run). With one, the thread waits for the renderers.
+/// A timeout of 1 ms was enough for that there, so the wait, which is
+/// `GETS_READY` at the most, lasts until they are ready.
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, timeout, out] = args else {
         return Some(E_INVALIDARG);
     };
     let id = hr!(graph_of(cpu, this));
-    let state = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    let now = cpu.bus.clock.now_micros();
+    let (state, settles) = graph(cpu, id).map_or((STATE_STOPPED, 0), |g| (g.state, *g.settles_at));
     hr!(put32(cpu, out, state));
-    let Some(ready) = ready_later(cpu, id) else {
-        return Some(S_OK);
+    let ready = ready_later(cpu, id);
+    let answer = match state {
+        STATE_PAUSED if ready.is_some() && timeout == 0 => VFW_S_STATE_INTERMEDIATE,
+        STATE_PAUSED => S_OK,
+        _ if settles > now => VFW_S_STATE_INTERMEDIATE,
+        _ => S_OK,
     };
-    if timeout != 0
-        && let Some(g) = graph(cpu, id)
-    {
-        *g.cued = true;
+    if timeout == 0 || ready.is_none() {
+        return Some(answer);
     }
-    if timeout == 0 || state != STATE_PAUSED {
-        return Some(VFW_S_STATE_INTERMEDIATE);
-    }
-    answer_at(cpu, Some(ready), S_OK)
+    answer_at(cpu, ready, answer)
 }
 
 /// The running thread waits until `deadline`, or for good without one, and
@@ -812,9 +838,7 @@ fn queue(cpu: &mut Cpu, id: u32, code: u32, p1: u32, p2: u32) {
 /// program's filter, the device is the sound's renderer, one of two.
 pub fn play_ended(cpu: &mut Cpu, id: u32) {
     // What played to its end was ready.
-    if let Some(g) = graph(cpu, id) {
-        *g.ready_at = 0;
-    }
+    settled(cpu, id);
     if filter::linked(cpu, id) {
         if sound_renders(cpu, id) {
             complete(cpu, id, S_OK, 0);
@@ -937,6 +961,9 @@ fn take_event(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
         if empty {
             super::reset_event(cpu, event);
         }
+        if c == EC_COMPLETE {
+            settled(cpu, id);
+        }
         write3(cpu, [code, p1, p2], [c, a, b]);
         return Some(S_OK);
     }
@@ -1031,6 +1058,10 @@ fn waited(cpu: &mut Cpu, id: u32, done: Option<u32>) -> Option<u32> {
 pub fn wait_for_completion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(graph_of(cpu, args[0]));
     let done = wait_completion(cpu, id, args);
+    if done == Some(S_OK) {
+        // A run from the end completes before its renderers are ready.
+        settled(cpu, id);
+    }
     waited(cpu, id, done)
 }
 
@@ -2669,7 +2700,8 @@ crate::state_fields!(Graph {
     shown,
     frame_format,
     ready_at,
-    cued
+    settles_at,
+    started
 });
 
 crate::state_fields!(FullScreen {

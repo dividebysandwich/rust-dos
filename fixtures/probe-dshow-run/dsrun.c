@@ -251,7 +251,7 @@ static void pump(DWORD ms)
 /* Each step: R run, P pause, S stop, W stop when ready, 0 the state now,
    2 the state after up to 2 seconds, 1 after up to a millisecond, i when
    it is over, however long that takes, p half a second of messages, s
-   half a second of sleep, e the position set to the end, c waits for the
+   half a second of sleep, m, n and u 1, 10 and 40 ms of it, e the position set to the end, c waits for the
    end, E runs to 5 events. A state with a wait has the milliseconds that
    the call took. */
 static void steps(const char *name, const char *file, const char *what)
@@ -279,6 +279,11 @@ static void steps(const char *name, const char *file, const char *what)
         case 'W': fprintf(out, ", stop when ready %08lX", c->v->StopWhenReady(c)); break;
         case 'p': pump(500); fprintf(out, ", 0.5 s"); break;
         case 's': Sleep(500); fprintf(out, ", slept"); break;
+        case 'm': case 'n': case 'u':
+            p1 = GetTickCount();
+            Sleep(*what == 'm' ? 1 : *what == 'n' ? 10 : 40);
+            fprintf(out, ", slept %ld ms", GetTickCount() - p1);
+            break;
         case 'e': {
             Position *p;
             double d = 0;
@@ -335,7 +340,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
         "0RS0", "0PS02", "0W0", "0R2pW0", "0R2c0R0", "0R2c0P0R0", "0RE", "0R2cS0R0", "0PpR", "0Pp0R",
         "RR0", "PP0", "PW0", "RW0", "WW0", "P1", "R1", "P2W0", "P0PP0PP0PP2", "Pi0", "Ri0",
         "Rs0P0", "Ps0R0", "R2P0", "R20P0", "R1R0", "W20", "W1", "Wp0", "WR0", "RsR0", "eR0E", "eR0pP0",
-        "0P2R2S0R0", "0P2R2S0R0", "0R2cS0R0", "0R2cS0R0"};
+        "0P2R2S0R0", "0P2R2S0R0", "0R2cS0R0", "0R2cS0R0",
+        "R0R0", "R0P0", "RmR0", "RnR0", "RuR0", "RmP0", "RnP0", "RuP0", "PmP0", "PnP0", "PuP0", "PmR0", "PnR0",
+        "Rm0", "Rn0", "Ru0", "Pm0", "Pn0", "Pu0", "R2W0", "RnW0", "eRc0R0", "eRcE0", "P2S0R0R0", "R2S0RnR0"};
     static const char *files[][2] = {{"film", "C:\\FILM.AVI"}, {"film with sound", "C:\\SOUNDFLM.AVI"},
                                      {"sound", "C:\\TONE.WAV"}, {"no file", 0}};
     DWORD f;

@@ -1637,7 +1637,7 @@ mod tests {
         (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
-        (222, 0x2524_7983_2D90_880E), // when a filter graph gets ready
+        (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
