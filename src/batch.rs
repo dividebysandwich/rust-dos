@@ -111,6 +111,8 @@ pub struct Batch {
     pub dispatching: bool,
     /// The files of the pipes that have ended, to delete.
     expired: Vec<String>,
+    /// The name of the batch file that ended with the line handed out last.
+    ended: Option<String>,
     /// The mark of the last line handed out from lines queued with
     /// `append_marked`.
     pub reached: Option<u64>,
@@ -166,6 +168,7 @@ impl Default for Batch {
             echo_before: true,
             dispatching: false,
             expired: Vec::new(),
+            ended: None,
             reached: None,
             crlf: CrLf::default(),
         }
@@ -266,18 +269,13 @@ impl Batch {
         }
     }
 
-    /// Whether the batch file `path` runs, as its base name tells. As a
-    /// batch file's last line runs, its frame is gone and any could be.
-    pub fn may_be_running(&self, path: &str) -> bool {
-        let base = |path: &str| {
-            let file = path.trim_matches('"').rsplit(['\\', '/', ':']).next().unwrap_or("");
-            file.split('.').next().unwrap_or("").to_ascii_uppercase()
-        };
-        let runs = |frame: &Frame| {
-            frame.kind == FrameKind::File
-                && frame.params.first().is_some_and(|name| base(name) == base(path))
-        };
-        (self.dispatching && self.frames.is_empty()) || self.frames.iter().any(runs)
+    /// The batch files that run, by the names they were called by, with the
+    /// one whose last line runs now, which has no frame any more.
+    pub fn running_files(&self) -> impl Iterator<Item = &str> {
+        let last = self.ended.as_deref().filter(|_| self.dispatching);
+        let files = self.frames.iter().filter(|f| f.kind == FrameKind::File);
+        let names = files.filter_map(|f| f.params.first().map(String::as_str));
+        last.into_iter().chain(names)
     }
 
     /// Run these lines next, before the rest of what is queued.
@@ -311,6 +309,7 @@ impl Batch {
     /// running nothing.
     pub fn next_line(&mut self, env: &[(String, String)]) -> Option<BatchLine> {
         let mut breaks = 0;
+        self.ended = None;
         loop {
             let depth = self.frames.len();
             let frame = self.frames.last_mut()?;
@@ -480,8 +479,10 @@ impl Batch {
         if let Some(echo) = frame.echo_before {
             self.echo = echo;
         }
-        if frame.kind == FrameKind::Pipe {
-            self.expired.extend(frame.params);
+        match frame.kind {
+            FrameKind::Pipe => self.expired.extend(frame.params),
+            FrameKind::File => self.ended = frame.params.into_iter().next(),
+            _ => {}
         }
     }
 
@@ -662,7 +663,7 @@ impl State for Frame {
 }
 // `dispatching` is only set while a line runs, never between; a state
 // loaded leaves the files of the pipes that ended before it.
-crate::state_fields!(Batch { frames, echo, echo_before } skip { dispatching, expired, reached, crlf });
+crate::state_fields!(Batch { frames, echo, echo_before } skip { dispatching, expired, ended, reached, crlf });
 
 impl Default for Frame {
     fn default() -> Self {

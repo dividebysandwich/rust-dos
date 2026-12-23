@@ -308,6 +308,8 @@ fn new_ddb_in(
 /// `height` white pixels of 32 bits, 0 if it is too big.
 pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
+    // No program gets a page's handle, and the printer reads `bits`.
+    gdi_heap::bitmap_freed(cpu, page);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
         b.fresh.clear();

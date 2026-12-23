@@ -3,9 +3,8 @@
 //! on Windows 3.1, and BitBlt draws from the device BITMAP it changed, as
 //! Lunicus's LUNIFX.DLL does. GDI's drawing into that bitmap goes where
 //! the BITMAP's bmBits points, as Windows 3.1's display driver put it. A
-//! program without the shim finds no GDI heap through TOOLHELP, and the
-//! log says once which shim it may need. It finds it in GDI's data segment,
-//! which LoadModule and LoadLibrary give. The programs are made byte by byte
+//! program without the shim finds the same in GDI's data segment, which
+//! SystemHeapInfo, LoadModule and LoadLibrary give. The programs are made byte by byte
 //! (tests/common/win16) and end with the number of the first check that
 //! failed, 0 when all held. They call InitTask first, as a program's C
 //! startup code does, and run on real Windows for Workgroups 3.11 too,
@@ -499,8 +498,6 @@ fn bits_calls_point_bmbits_back() -> Code {
     code
 }
 
-/// The log's hint for a program without the shim.
-const HINT: &str = "asked TOOLHELP for GDI's heap";
 
 /// LoadModule("GDI", a parameter block), whose result goes to `at` and
 /// must be a handle: ends with `fail` for an error.
@@ -685,7 +682,6 @@ fn a_program_with_the_shim_reads_and_changes_gdis_heap() {
         },
     );
     assert_eq!(code, 0, "{log}");
-    assert!(!log.contains(HINT), "{log}");
 }
 
 /// GDI's drawing into a bitmap whose device BITMAP the program changed
@@ -722,14 +718,15 @@ fn bits_calls_on_a_changed_device_bitmap_use_its_own_bits() {
     assert_eq!(code, 0, "{log}");
 }
 
-/// Without the shim there is no GDI heap, as on Windows 98's GDI32, and
-/// the log has a hint naming the program and the shim, once.
+/// SystemHeapInfo gives GDI's data segment, where the program finds and
+/// changes its bitmap, without the shim too, as on Windows 98 SE
+/// (fixtures/probe-win16-gdi-bitmap).
 #[test]
-fn a_program_without_the_shim_gets_no_gdi_heap_and_a_hint() {
-    let (code, log) = run("gdi_heap_none", program(&reads_gdis_heap(), CODE));
-    assert_eq!(code, 0x20, "{log}");
-    assert_eq!(log.matches(HINT).count(), 1, "{log}");
-    let line = log.lines().find(|l| l.contains(HINT)).unwrap_or_default();
-    assert!(line.contains("T.EXE asked"), "{line}");
-    assert!(line.contains("windows_shims=win31"), "{line}");
+fn a_program_without_the_shim_finds_the_same_gdi_heap() {
+    let (code, log) = run_with(
+        "gdi_heap_none",
+        program(&reads_gdis_heap(), CODE),
+        |cpu, _| cpu.bus.win32.depth = DesktopDepth::Palette,
+    );
+    assert_eq!(code, 0, "{log}");
 }

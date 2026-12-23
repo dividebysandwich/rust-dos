@@ -10,6 +10,7 @@ use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
 use crate::win32::shims::Shim;
+use crate::win32::shims::win31::gdi_heap;
 use rust_dos_ne as ne;
 
 pub static MODULE: Def = Def {
@@ -596,14 +597,13 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. A non-discardable resource is
 /// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if crate::win32::shims::win31::gdi_heap::is_gdi_segment(cpu, args[0] as u16) {
-        crate::win32::shims::win31::gdi_heap::fill_gdi(cpu);
-    }
+    gdi_heap::reached(cpu, args[0] as u16);
     let sel = resource::lock_global(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
 
 fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let sel = global::lock(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
@@ -618,6 +618,7 @@ fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GlobalHandle: the handle in AX, the selector in DX.
 fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     let h = global::handle_of(cpu, args[0] as u16);
     Some(if h == 0 {
         0
@@ -637,6 +638,7 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
+    gdi_heap::reached(cpu, sel);
     global::lock(cpu, global::handle_of(cpu, sel));
     Some(sel as u32)
 }
@@ -770,6 +772,7 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    gdi_heap::reached(cpu, args[0] as u16);
     global::lock(cpu, args[0] as u16);
     Some(global::handle_to_sel(args[0] as u16) as u32)
 }

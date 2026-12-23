@@ -210,7 +210,11 @@ fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
     type Files<'a> = &'a [(&'a str, &'a [u8])];
     // The files, whether P in the PATH has a GAME.COM, the batch file to
     // start and what shows up on the screen.
-    let cases: [(Files, bool, &str, &[&str]); 7] = [
+    let edit: &[u8] = b"@win edit.exe\r\n@echo after\r\n";
+    let folder: &[u8] = b"@win sub\\game\r\n@echo after\r\n";
+    let cases: [(Files, bool, &str, &[&str]); 9] = [
+        (&[("GO.BAT", edit), ("EDIT.EXE", &four)], false, "GO.BAT", &["after"]),
+        (&[("GAME.BAT", folder)], false, "GAME.BAT", &["inside", "after"]),
         (&[("GAME.BAT", calls), ("GAME.EXE", &four)], false, "GAME.BAT", &["four", "after"]),
         (&[("GAME.BAT", calls), ("GAME.EXE", &four)], true, "GAME.BAT", &["after"]),
         (&[("GO.BAT", calls), ("GAME.EXE", &four), ("GAME.BAT", bat)], false, "GO.BAT", &[
@@ -224,6 +228,8 @@ fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
     for (i, (files, in_path, start, expected)) in cases.into_iter().enumerate() {
         let dir = scratch(&format!("win_game_{i}"), files);
         std::fs::create_dir_all(dir.join("P")).unwrap();
+        std::fs::create_dir_all(dir.join("SUB")).unwrap();
+        std::fs::write(dir.join("SUB").join("GAME.BAT"), bat).unwrap();
         if in_path {
             std::fs::write(dir.join("P").join("GAME.COM"), &three).unwrap();
         }
@@ -1405,4 +1411,17 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     cpu.pending_command = Some("T".into());
     run_batch_files(&mut cpu);
     assert_eq!(cpu.errorlevel, 5);
+}
+
+/// With `almanac_auto`, `win game` at the prompt asks the almanac about
+/// the game before it starts, as `game` does.
+#[test]
+fn win_asks_the_almanac_about_the_program_first() {
+    let dir = scratch("win_almanac", &[("GAME.EXE", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    cpu.bus.win32.enabled = true;
+    cpu.almanac.auto = true;
+    rust_dos::exec::run_command_line(&mut cpu, "win game");
+    let asked = rust_dos::almanac::waiting(&cpu).map(str::to_ascii_uppercase);
+    assert!(asked.is_some_and(|p| p.ends_with("GAME.EXE")), "{}", screen(&cpu));
 }

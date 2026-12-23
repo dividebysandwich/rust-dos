@@ -20,4 +20,13 @@ GAME.BAT by its full name: win game.bat
 GAME.BAT alone: win game
   DOS started C:\W7\GAME.BAT
   errorlevel 5
+GAME.COM, and GAME.COM in a folder of PATH: win game
+  DOS started C:\W8\GAME.COM
+  errorlevel 5
+GAME.BAT, and GAME.EXE in a folder of PATH: win game
+  Windows started C:\WE\GAME.EXE with ''
+  errorlevel 5
+only GAME.BAT in a folder of PATH: win game
+  DOS started C:\WB\GAME.BAT
+  errorlevel 5
 done

@@ -11,25 +11,32 @@ LoadModule KERNEL: handle 015f, locked 015f:0000, module there, usage grew by 1
 LoadModule MMSYSTEM: handle 1eee, locked 1eef:0000, module there, usage grew by 2
   its limit is 0287f
 LoadModule NOSUCH: error 0002, locked 0000:0000, module not there, usage grew by 0
+SystemHeapInfo: hGDISegment 05bf, locked 05bf, hUserSegment 16d7, locked 16d7
+GDI's instance 05be: GlobalHandle 05bf:05bf, GlobalWire 0000, GlobalHandleToSel 05bf
+== a 32-bit program's bitmap, mono 24 x 3
+table +00: 7a de 10 00
+object +00: 00 00 4b 4f 61 04 00 00 00 00 00 00 ae 27 06 23
+object +10: 00 00 00 00 00 00 00 00 00 00 00 00
+no header
 == compatible 2 x 2
 GetObject: type 21072 2 x 2, 2 bytes a line, 1 planes 8 bits, bits NULL
 -- not selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 3d 04 00 00 00 00 8e 27 ef 27 8e 27
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 63 04 00 00 00 00 c6 22 ef 22 c6 22
 object +10: 00 00 00 00 00 00 00 00 00 00 56 20
 header: handle even, size 96, flags 0000
 header locked: selector yes, offset 0000
 header +00: 50 52 02 00 02 00 02 00 01 08 00 00 00 00 08 00
-header +10: 00 00 00 00 56 20 40 00 00 00 8e 27 03 00 00 04
+header +10: 00 00 00 00 56 20 40 00 00 00 c6 22 03 00 00 04
 bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
 -- selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 3d 04 00 00 00 00 8e 27 ef 27 8e 27
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 63 04 00 00 00 00 c6 22 ef 22 c6 22
 object +10: 01 00 02 0c 00 00 00 00 00 00 56 20
 header: handle even, size 96, flags 0000
 header locked: selector yes, offset 0000
-header +00: 50 52 02 00 02 00 02 00 01 08 40 00 8e 27 08 00
-header +10: 00 00 00 00 56 20 40 00 00 00 8e 27 03 00 00 04
+header +00: 50 52 02 00 02 00 02 00 01 08 40 00 c6 22 08 00
+header +10: 00 00 00 00 56 20 40 00 00 00 c6 22 03 00 00 04
 bits: selector isn't the header's, offset 0040, limit 0005f, rights f300
 bits, white +00: ff ff
 bits, black +00: 00 00
@@ -37,25 +44,31 @@ bits, one white pixel at 1,0 +00: 00 ff
 bits, and one at 0,1 +00: 00 00
 after bits[0] = FF and the second line cleared: pixels ffffff ffffff ffffff
 GetBitmapBits: 4, ff ff ff 00 cc cc cc cc cc cc cc cc cc cc cc cc
+-- deselected
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 63 04 00 00 00 00 c6 22 ef 22 c6 22
+object +10: 00 00 02 0c 00 00 00 00 00 00 56 20
+header +00: 50 52 02 00 02 00 02 00 01 08 40 00 c6 22 08 00
+header +10: 00 00 00 00 56 20 40 00 00 00 c6 22 03 00 00 04
 == compatible 13 x 5
 GetObject: type 21072 13 x 5, 14 bytes a line, 1 planes 8 bits, bits NULL
 -- not selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 40 04 00 00 00 00 8e 27 ef 27 8e 27
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 66 04 00 00 00 00 c6 22 ef 22 c6 22
 object +10: 00 00 00 00 00 00 00 00 00 00 56 20
 header: handle even, size 160, flags 0000
 header locked: selector yes, offset 0000
 header +00: 50 52 0d 00 05 00 0e 00 01 08 00 00 00 00 10 00
-header +10: 00 00 00 00 56 20 40 00 00 00 8e 27 03 00 00 04
+header +10: 00 00 00 00 56 20 40 00 00 00 c6 22 03 00 00 04
 bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
 -- selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 40 04 00 00 00 00 8e 27 ef 27 8e 27
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 66 04 00 00 00 00 c6 22 ef 22 c6 22
 object +10: 01 00 02 0c 00 00 00 00 00 00 56 20
 header: handle even, size 160, flags 0000
 header locked: selector yes, offset 0000
-header +00: 50 52 0d 00 05 00 0e 00 01 08 40 00 8e 27 10 00
-header +10: 00 00 00 00 56 20 40 00 00 00 8e 27 03 00 00 04
+header +00: 50 52 0d 00 05 00 0e 00 01 08 40 00 c6 22 10 00
+header +10: 00 00 00 00 56 20 40 00 00 00 c6 22 03 00 00 04
 bits: selector isn't the header's, offset 0040, limit 0009f, rights f300
 bits, white +00: ff ff 00 00 00 00 00 00 ff 00 00 00 00 00
 bits, black +00: ff ff 00 00 00 00 00 00 ff 00 00 00 00 00
@@ -63,11 +76,17 @@ bits, one white pixel at 1,0 +00: ff ff 00 00 00 00 00 00 ff 00 00 00 00 00
 bits, and one at 0,1 +00: 00 00 00 00 00 00 00 00
 after bits[0] = FF and the second line cleared: pixels 0 ffffff ffffff
 GetBitmapBits: 16, 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 ff 00
+-- deselected
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 66 04 00 00 00 00 c6 22 ef 22 c6 22
+object +10: 00 00 02 0c 00 00 00 00 00 00 56 20
+header +00: 50 52 0d 00 05 00 0e 00 01 08 40 00 c6 22 10 00
+header +10: 00 00 00 00 56 20 90 0a 05 00 77 20 0b 00 00 04
 == mono 13 x 5
 GetObject: type 0 13 x 5, 2 bytes a line, 1 planes 1 bits, bits NULL
 -- not selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 43 04 00 00 00 00 8e 27 ef 27 8e 27
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 69 04 00 00 00 00 c6 22 ef 22 c6 22
 object +10: 00 00 00 00 00 00 00 00 00 00 00 00
 header: handle even, size 64, flags 0000
 header locked: selector yes, offset 0000
@@ -75,12 +94,12 @@ header +00: 00 00 0d 00 05 00 02 00 01 01 00 00 00 00 0a 00
 header +10: 00 00 00 00 00 00 00 00 00 80 00 00 00 00 00 00
 bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
 -- selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 43 04 00 00 00 00 8e 27 ef 27 8e 27
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 69 04 00 00 00 00 c6 22 ef 22 c6 22
 object +10: 01 00 02 0c 00 00 00 00 00 00 00 00
 header: handle even, size 64, flags 0000
 header locked: selector yes, offset 0000
-header +00: 00 00 0d 00 05 00 02 00 01 01 20 00 8f 27 0a 00
+header +00: 00 00 0d 00 05 00 02 00 01 01 20 00 c7 22 0a 00
 header +10: 00 00 00 00 56 20 00 00 00 80 00 00 00 00 00 00
 bits: selector is the header's, offset 0020, limit 0003f, rights f300
 bits, white +00: ff f8
@@ -89,11 +108,17 @@ bits, one white pixel at 1,0 +00: 40 00
 bits, and one at 0,1 +00: 80 00
 after bits[0] = FF and the second line cleared: pixels ffffff ffffff 0
 GetBitmapBits: 10, ff 00 00 00 00 03 00 03 00 03 cc cc cc cc cc cc
+-- deselected
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 69 04 00 00 00 00 c6 22 ef 22 c6 22
+object +10: 00 00 02 0c 00 00 00 00 00 00 00 00
+header +00: 00 00 0d 00 05 00 02 00 01 01 20 00 c7 22 0a 00
+header +10: 00 00 00 00 56 20 00 00 00 80 00 00 00 00 00 00
 == compatible 512 x 384
 GetObject: type 21072 512 x 384, 512 bytes a line, 1 planes 8 bits, bits NULL
 -- not selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 46 04 00 00 00 00 d6 0c ef 27 d6 0c
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 6c 04 00 00 00 00 d6 0c ef 22 d6 0c
 object +10: 00 00 00 00 00 00 00 00 00 00 56 20
 header: handle even, size 196672, flags 0000
 header locked: selector yes, offset 0000
@@ -101,18 +126,18 @@ header +00: 50 52 00 02 80 01 00 02 01 08 00 00 00 00 00 02
 header +10: 00 00 00 00 56 20 40 00 00 00 d6 0c 03 00 00 04
 bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
 -- selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 46 04 00 00 00 00 d6 0c ef 27 d6 0c
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 6c 04 00 00 00 00 d6 0c ef 22 d6 0c
 object +10: 01 00 02 0c 00 00 00 00 00 00 56 20
 header: handle even, size 196672, flags 0000
 header locked: selector yes, offset 0000
 header +00: 50 52 00 02 80 01 00 02 01 08 40 00 d6 0c 00 02
 header +10: 00 00 00 00 56 20 40 00 00 00 d6 0c 03 00 00 04
 bits: selector isn't the header's, offset 0040, limit 3003f, rights f300
-bits, white +00: 62 f3 04 00 97 26 50 43 49 5c 56 45 4e 5f 31 30
-bits, black +00: 62 f3 04 00 97 26 50 43 49 5c 56 45 4e 5f 31 30
-bits, one white pixel at 1,0 +00: 62 f3 04 00 97 26 50 43 49 5c 56 45 4e 5f 31 30
-bits, and one at 0,1 +00: 00 00 00 00 04 00 e6 f3
+bits, white +00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+bits, black +00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+bits, one white pixel at 1,0 +00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+bits, and one at 0,1 +00: 00 00 00 00 00 00 00 00
 after bits[0] = FF and the second line cleared: pixels 0 ffffff ffffff
 GetBitmapBits: 16, 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 the last line is white at 0: ffffff
@@ -121,12 +146,18 @@ tile 1 limit 2003f
 tile 2 limit 1003f
 tile 3 limit 0003f
 tile 4 can't be read
-the last line is 0 bytes after height x width bytes
+the search ends at 240
+-- deselected
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 6c 04 00 00 00 00 d6 0c ef 22 d6 0c
+object +10: 00 00 02 0c 00 00 00 00 00 00 56 20
+header +00: 50 52 00 02 80 01 00 02 01 08 40 00 d6 0c 00 02
+header +10: 00 00 00 00 56 20 90 0a 05 00 77 20 0b 00 00 04
 == discardable 8 x 8
 GetObject: type 21072 8 x 8, 8 bytes a line, 1 planes 8 bits, bits NULL
 -- not selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 49 04 00 00 00 00 ee 0c ef 27 ee 0c
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 6f 04 00 00 00 00 ee 0c ef 22 ee 0c
 object +10: 00 00 00 00 00 00 00 00 00 00 56 20
 header: handle even, size 128, flags 0100
 header locked: selector yes, offset 0000
@@ -134,8 +165,8 @@ header +00: 50 52 08 00 08 00 08 00 01 08 00 00 00 00 08 00
 header +10: 00 00 00 00 56 20 40 00 00 00 ee 0c 03 00 00 04
 bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
 -- selected
-table +00: 7a de 10 00
-object +00: 00 00 4b 4f 49 04 00 00 00 00 ee 0c ef 27 ee 0c
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 6f 04 00 00 00 00 ee 0c ef 22 ee 0c
 object +10: 01 00 02 0c 00 00 00 00 00 00 56 20
 header: handle even, size 128, flags 0101
 header locked: selector yes, offset 0000
@@ -148,4 +179,14 @@ bits, one white pixel at 1,0 +00: 00 ff 00 00 00 00 00 00
 bits, and one at 0,1 +00: ff 00 00 00 00 00 00 00
 after bits[0] = FF and the second line cleared: pixels ffffff ffffff 0
 GetBitmapBits: 16, ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+-- deselected
+table +00: 32 db 10 00
+object +00: 00 00 4b 4f 6f 04 00 00 00 00 ee 0c ef 22 ee 0c
+object +10: 00 00 02 0c 00 00 00 00 00 00 56 20
+header +00: 50 52 08 00 08 00 08 00 01 08 40 00 ee 0c 08 00
+header +10: 00 00 00 00 56 20 40 00 00 00 ee 0c 03 00 00 04
+== a DIB section, 16 x 4, 8 bits
+its handle 0, its bits NULL
+== a DIB section, 16 x 4, 1 bits
+its handle 0, its bits NULL
 done

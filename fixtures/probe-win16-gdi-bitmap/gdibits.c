@@ -2,6 +2,8 @@
    GDI's data segment, and what is on that way. Writes C:\GDIBITS.TXT. */
 #include <windows.h>
 #include <stdarg.h>
+#include <stdlib.h>
+#include <toolhelp.h>
 
 static HFILE file;
 static HDC screen, dc;
@@ -55,6 +57,68 @@ static void load(char *name) {
        (LPSTR)(m ? "there" : "not there"), m ? GetModuleUsage(m) - uses : 0);
   if (at) line("  its limit is %05lx", limit(HIWORD(at)));
   if (at && !gdi) gdi = HIWORD(at);
+}
+/* What gives GDI's segment, or its selector, besides LoadModule. */
+static void ways_to_it(void) {
+  SYSHEAPINFO heaps;
+  HINSTANCE h = LoadLibrary("GDI");
+  DWORD both;
+  heaps.dwSize = sizeof heaps;
+  if (!SystemHeapInfo(&heaps)) line("SystemHeapInfo fails");
+  else line("SystemHeapInfo: hGDISegment %04x, locked %04x, hUserSegment %04x, locked %04x", heaps.hGDISegment,
+            HIWORD((DWORD)GlobalLock(heaps.hGDISegment)), heaps.hUserSegment,
+            HIWORD((DWORD)GlobalLock(heaps.hUserSegment)));
+  both = GlobalHandle((WORD)h);
+  line("GDI's instance %04x: GlobalHandle %04x:%04x, GlobalWire %04x, GlobalHandleToSel %04x", h, HIWORD(both),
+       LOWORD(both), HIWORD((DWORD)GlobalWire((HGLOBAL)h)), GlobalHandleToSel((HGLOBAL)h));
+}
+/* The entry, the object and the device BITMAP of a bitmap. */
+static void entry(WORD b) {
+  WORD di, h;
+  BYTE far *head;
+  if (!gdi || b > limit(gdi)) { line("the handle is outside the segment"); return; }
+  di = *(WORD far *)MAKELP(gdi, b);
+  dump("table", gdi, b, 4);
+  dump("object", gdi, di, 28);
+  if ((DWORD)di + 11 > limit(gdi)) return;
+  h = *(WORD far *)MAKELP(gdi, di + 10);
+  head = h ? (BYTE far *)GlobalLock((HGLOBAL)h) : 0;
+  if (!head) { line("no header"); return; }
+  dump("header", SELECTOROF(head), OFFSETOF(head), 32);
+  GlobalUnlock((HGLOBAL)h);
+}
+/* A DIB section's bits, by its own address and by its device BITMAP's. */
+static void section(int bits) {
+  typedef HBITMAP(FAR PASCAL * MAKE)(HDC, BITMAPINFO FAR *, UINT, void FAR *FAR *, HGLOBAL, DWORD);
+  MAKE make = (MAKE)GetProcAddress(GetModuleHandle("GDI"), "CREATEDIBSECTION");
+  static struct { BITMAPINFOHEADER h; DWORD colors[256]; } info;
+  void FAR *given = 0;
+  BYTE far *p;
+  HBITMAP b, old;
+  WORD di, h;
+  BYTE far *head, far *q;
+  line("== a DIB section, 16 x 4, %d bits", bits);
+  if (!make) { line("no CreateDIBSection"); return; }
+  info.h.biSize = sizeof info.h; info.h.biWidth = 16; info.h.biHeight = 4; info.h.biPlanes = 1;
+  info.h.biBitCount = bits; info.colors[1] = 0xFFFFFFL; info.colors[255] = 0xFFFFFFL;
+  b = make(dc, (BITMAPINFO FAR *)&info, DIB_RGB_COLORS, &given, 0, 0);
+  p = given;
+  line("its handle %s, its bits %s", (LPSTR)(b ? "given" : "0"), (LPSTR)(p ? "given" : "NULL"));
+  if (!b) return;
+  entry((WORD)b);
+  old = SelectObject(dc, b);
+  line("-- selected");
+  entry((WORD)b);
+  if (p) p[0] = 0x5A;
+  di = *(WORD far *)MAKELP(gdi, (WORD)b);
+  h = *(WORD far *)MAKELP(gdi, di + 10);
+  head = h ? (BYTE far *)GlobalLock((HGLOBAL)h) : 0;
+  q = head ? *(BYTE far *far *)(head + 10) : 0;
+  if (p && q && limit(SELECTOROF(q)))
+    line("5A in the section's first byte: bmBits' first is %02x, its selector %s the section's, offsets %04x and %04x",
+         q[0], (LPSTR)(SELECTOROF(q) == SELECTOROF(p) ? "is" : "isn't"), OFFSETOF(q), OFFSETOF(p));
+  SelectObject(dc, old);
+  DeleteObject(b);
 }
 static void way(char *what, HBITMAP b, int width, int height) {
   BITMAP info;
@@ -134,6 +198,8 @@ static void way(char *what, HBITMAP b, int width, int height) {
     GlobalUnlock((HGLOBAL)h);
   }
   SelectObject(dc, old);
+  line("-- deselected");
+  entry((WORD)b);
   DeleteObject(b);
 }
 int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
@@ -152,11 +218,18 @@ int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
   load("KERNEL");
   load("MMSYSTEM");
   load("NOSUCH");
+  ways_to_it();
+  if (*cmd) {
+    line("== a 32-bit program's bitmap, mono 24 x 3");
+    entry((WORD)strtoul(cmd, NULL, 16));
+  }
   way("compatible 2 x 2", CreateCompatibleBitmap(screen, 2, 2), 2, 2);
   way("compatible 13 x 5", CreateCompatibleBitmap(screen, 13, 5), 13, 5);
   way("mono 13 x 5", CreateBitmap(13, 5, 1, 1, NULL), 13, 5);
   way("compatible 512 x 384", CreateCompatibleBitmap(screen, 512, 384), 512, 384);
   way("discardable 8 x 8", CreateDiscardableBitmap(screen, 8, 8), 8, 8);
+  section(8);
+  section(1);
   DeleteDC(dc);
   ReleaseDC(NULL, screen);
   line("done");
