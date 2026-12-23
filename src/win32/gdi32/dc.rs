@@ -1342,6 +1342,10 @@ pub fn resolve_color(cpu: &mut Cpu, dc: &Dc, color: u32) -> u32 {
     match color >> 24 {
         1 => {
             let entry = palette_entry(cpu, dc, color).unwrap_or([0; 4]);
+            if entry[3] & super::palette::PC_EXPLICIT != 0 {
+                let n = u16::from_le_bytes([entry[0], entry[1]]);
+                return super::palette::explicit_color(n as u32);
+            }
             entry[0] as u32 | (entry[1] as u32) << 8 | (entry[2] as u32) << 16
         }
         _ => color & 0xFFFFFF,

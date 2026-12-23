@@ -18,20 +18,31 @@ Windows 98 SE, and `results-win98se-ja-86box.txt` from the Japanese one.
 
 ## What they show
 
-- On the English system each call gives 0, with the last error 120
+- On the English system each call gives 0. WINNLSEnableIME and
+  WINNLSGetEnableStatus set the last error to 120
   (ERROR_CALL_NOT_IMPLEMENTED), and SM_DBCSENABLED is 0.
-- On the Japanese one SM_DBCSENABLED is 1, and no call changes the last
-  error (77 before each). Without a window every call gives 0.
-- Once the thread has a window, the flag is on. WINNLSEnableIME gives
-  whether it was on, any value but 0 turns it on, and
-  WINNLSGetEnableStatus reads it.
-- A handle of 0, one that is no window's (1234h) and the window's own
-  name the same flag. For the desktop the status is 0.
-- WINNLSGetIMEHotkey gives 0 on both.
+- On the Japanese one SM_DBCSENABLED is 1, and neither of the two changes
+  the last error (77 before each). Without a window they give 0.
+- Once the thread has a window, its flag is on. WINNLSEnableIME gives
+  whether it was on, and any value but 0 turns it on.
+  WINNLSGetEnableStatus reads the flag of the window's thread.
+- For the desktop the status is 0.
+- WINNLSGetIMEHotkey gives 0 on both. Its last error isn't in the logs.
+
+`ime2.c`, built the same way, runs orders of calls in threads of their
+own (`results-focus-win98se-ja-86box.txt`; its comment has the letters).
+
+- For a handle of 0, or one that is no window's, the status is 0 until
+  the thread has taken its messages (`v 0=0 0=0`, `v p 0=1`), and stays 0
+  with a hidden window (`h p 0=0`). That fits the window with the focus,
+  which a new window gets with its first messages.
+- A window of another thread has that thread's flag (`f=1`), and
+  WINNLSEnableIME changes the caller's flag whatever window it names
+  (`v F=1 0=0 f=1 w=0`).
 - The Japanese system's Desktop and Start menu folders have names in
   half-width katakana, `C:\WINDOWS\<BD><C0><B0><C4> <D2><C6><AD><B0>` for
   the Start menu. The built-in Windows has the English ones for every
   locale (#5133).
 
-Several threads, and a window of another thread, weren't tried: the
-built-in Windows keeps a flag for each thread.
+The built-in Windows gives a new visible window the focus as it makes it,
+so there the status for 0 is 1 without the messages.

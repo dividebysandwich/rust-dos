@@ -7,6 +7,7 @@
 //! What they give follows fixtures/probe-winnls on the Japanese and the
 //! English Windows 98 SE.
 
+use super::input::get_focus;
 use super::{DESKTOP, State, current_tid, not_implemented, user};
 use crate::cpu::Cpu;
 use crate::win32::nls;
@@ -14,17 +15,16 @@ use crate::win32::nls;
 /// The W32 section's version that saves `State::ime_disabled`.
 pub const IME_SAVED: u16 = 227;
 
-/// Whether the flag is on for the running thread and the window `hwnd`:
-/// it is until the thread turns it off, and never for a thread without a
-/// window or for the desktop. Any other handle, NULL or one that is no
-/// window's, stands for the thread's.
-fn enabled(state: &State, tid: u32, hwnd: u32) -> bool {
+/// Whether the flag of the thread `tid` is on: it is until the thread
+/// turns it off, and never for a thread without a window.
+fn enabled(state: &State, tid: u32) -> bool {
     let has_window = state.windows.iter().flatten().any(|w| w.tid == tid);
-    has_window && hwnd != DESKTOP && !state.ime_disabled.contains(&tid)
+    has_window && !state.ime_disabled.contains(&tid)
 }
 
-/// WINNLSEnableIME(hwnd, enable): turns the flag on or off, and gives
-/// whether it was on. A Windows whose code page has no two-byte
+/// WINNLSEnableIME(hwnd, enable): turns the running thread's flag on or
+/// off, whatever window it names but the desktop, and gives whether it
+/// was on. A Windows whose code page has no two-byte
 /// characters fails.
 pub fn enable_ime(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if nls::ansi(cpu).dbcs().is_none() {
@@ -32,7 +32,7 @@ pub fn enable_ime(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let tid = current_tid(cpu);
     let state = user(cpu);
-    let was = enabled(state, tid, args[0]);
+    let was = args[0] != DESKTOP && enabled(state, tid);
     if was && args[1] == 0 {
         state.ime_disabled.push(tid);
     } else if args[1] != 0 && args[0] != DESKTOP {
@@ -41,13 +41,18 @@ pub fn enable_ime(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(was as u32)
 }
 
-/// WINNLSGetEnableStatus(hwnd): whether the flag is on.
+/// WINNLSGetEnableStatus(hwnd): whether the flag of the window's thread
+/// is on. NULL and a handle that is no window's stand for the window
+/// with the running thread's focus, and give 0 while it has none.
 pub fn get_enable_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if nls::ansi(cpu).dbcs().is_none() {
         return not_implemented(cpu, args);
     }
-    let tid = current_tid(cpu);
-    Some(enabled(user(cpu), tid, args[0]) as u32)
+    let named = user(cpu).is_window(args[0]);
+    let hwnd = if named { args[0] } else { get_focus(cpu, &[])? };
+    let state = user(cpu);
+    let tid = state.window(hwnd).map(|w| w.tid);
+    Some(tid.is_some_and(|tid| hwnd != DESKTOP && enabled(state, tid)) as u32)
 }
 
 /// WINNLSGetIMEHotkey(hwnd): the key that shows the input method, 0 as

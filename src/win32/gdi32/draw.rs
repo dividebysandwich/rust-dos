@@ -2390,10 +2390,7 @@ pub fn blit(
             let Some(surface) = Surface::load_area(cpu, place.target, area) else {
                 return false;
             };
-            let bk_color = dc::resolve_color(cpu, &sdc, sdc.attrs.bk_color);
-            let bk_through = surface
-                .device
-                .then_some((sdc.attrs.bk_color, sdc.attrs.palette));
+            let (bk_color, bk_through) = source_background(cpu, &sdc, &surface);
             Some((
                 Source {
                     surface,
@@ -3951,6 +3948,7 @@ pub fn bk_value(
         return 0;
     }
     match through {
+        Some((set, _)) if set >> 16 == 0x10FF && !src.device => set & 0xFFFF,
         Some((set, palette)) => {
             // Only PALETTEINDEX and PALETTERGB need the palette's entries.
             let palette = if matches!(set >> 24, 1 | 2) { palette } else { 0 };
@@ -3958,6 +3956,29 @@ pub fn bk_value(
         }
         None => src.value_of(color),
     }
+}
+
+/// The `bk_color` and `bk_through` of a blit from `surface` through
+/// `sdc`. With a color table, a DIBINDEX or an explicit entry's
+/// PALETTEINDEX is the value that drawing it stores
+/// (fixtures/probe-dib-explicit-palette), given as a DIBINDEX.
+pub fn source_background(
+    cpu: &mut Cpu,
+    sdc: &Dc,
+    surface: &Surface,
+) -> (u32, Option<(u32, u32)>) {
+    let set = sdc.attrs.bk_color;
+    let through = if surface.device {
+        Some((set, sdc.attrs.palette))
+    } else if surface.bpp <= 8
+        && !surface.mono
+        && (set >> 16 == 0x10FF || dc::explicit_index(cpu, sdc, set).is_some())
+    {
+        Some((0x10FF_0000 | value_for(cpu, sdc, surface, set), 0))
+    } else {
+        None
+    };
+    (dc::resolve_color(cpu, sdc, set), through)
 }
 
 /// A source pixel's value `v` as the destination's: a monochrome

@@ -162,18 +162,20 @@ pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo
                 let indices: Vec<u16> = (0..n)
                     .map(|i| cpu.bus.guest_read_16(colors_at + 2 * i))
                     .collect();
-                // A PC_EXPLICIT entry is the system palette's color.
-                let system = super::palette::system_colors(cpu);
+                // A PC_EXPLICIT entry is the system palette's color, on a
+                // palette device (fixtures/probe-dib-explicit-palette).
+                let system = super::palette::palette_device(cpu)
+                    .then(|| super::palette::system_colors(cpu));
                 let colors = indices
                     .iter()
                     .map(|&index| {
-                        // An index past the palette's end wraps around it.
-                        let e = match palette.len() {
-                            0 => [0; 4],
-                            n => palette[index as usize % n],
-                        };
+                        // An index past the palette's end is black.
+                        let e = palette.get(index as usize).copied().unwrap_or([0; 4]);
                         if e[3] & super::palette::PC_EXPLICIT != 0 {
-                            return system.get(e[0] as usize).copied().unwrap_or(0);
+                            return match &system {
+                                Some(system) => system[e[0] as usize],
+                                None => super::palette::explicit_color(e[0] as u32),
+                            };
                         }
                         e[0] as u32 | (e[1] as u32) << 8 | (e[2] as u32) << 16
                     })

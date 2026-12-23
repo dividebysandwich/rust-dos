@@ -41,6 +41,22 @@ and run with `tools/guest_probe.py --kind windows`, with
   palette's color (`identity ... explicit 1,0 before: table 2 800000
   000000`, as RGBQUADs).
 
+`dibblt.c`, built the same way, is about the rest that such an entry
+reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
+
+- On a section of 16, 24 or 32 bits at either depth, and in a window at
+  16 bits, `PALETTEINDEX` of an explicit entry that names n is the VGA
+  color n mod 16. In a window at 8 bits it is the system palette's entry.
+- In a section's table made at 16 bits, too, an explicit entry is that VGA
+  color, and the system palette's at 8 bits. An index past the palette's
+  end is black (`blit, colors table`, from 100 on).
+- In a blit from a section of 8 bits to a monochrome bitmap, the
+  background color matches the value that drawing it stores, `DIBINDEX`
+  included (`to mono`).
+- A section's colors go to an 8-bit screen by the colors of the window's
+  palette, where an explicit entry that names n counts as RGB(n, 0, 0)
+  (`blit, explicit table, explicit window`: 3FFF5F becomes 3F).
+
 ## What rust-dos does differently
 
 `results-rust-dos.txt` differs in two things.
@@ -53,3 +69,13 @@ and run with `tools/guest_probe.py --kind windows`, with
   default palette) stores 1 at the pixel read in the 1-bit section of black
   and white, where the pixel and the text of that color are 0. That fits a
   dithered brush. rust-dos stores 0.
+
+`results-blits-rust-dos.txt` differs in these:
+
+- The screen holds 5:6:5 pixels, and 86Box's card 5:5:5.
+- With a palette selected in an 8-bit window, Windows 98 SE looks for a
+  section's color only among that palette's colors. rust-dos also takes
+  the 20 static colors.
+- A color on a monochrome bitmap: Windows 98 SE makes green white at 16
+  bits, and dithers some colors at 8 bits. rust-dos goes by the sum of the
+  three channels.
