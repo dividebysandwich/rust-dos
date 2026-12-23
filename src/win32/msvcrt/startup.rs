@@ -136,46 +136,109 @@ pub fn getenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(find_variable(cpu, &name)?.map_or(0, |(at, _)| at))
 }
 
-/// _wgetenv(name): the value in `_wenviron`'s string, or NULL. The wide
-/// copies are made in `_environ`'s order.
-pub fn wgetenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let name = wstr(cpu, args[0])?;
-    make_wide(cpu)?;
+/// Whether `s` ("NAME=value"), a string of `_wenviron`, is the variable
+/// `name`'s, in any case.
+fn is_wide_variable(s: &[u16], name: &[u16]) -> bool {
+    let same = |(a, b): (&u16, &u16)| match (u8::try_from(*a), u8::try_from(*b)) {
+        (Ok(a), Ok(b)) => a.eq_ignore_ascii_case(&b),
+        _ => a == b,
+    };
+    s.get(name.len()) == Some(&u16::from(b'=')) && s.iter().zip(name).all(same)
+}
+
+/// The strings of `_wenviron`, with their addresses.
+fn wide_environment(cpu: &mut Cpu) -> Option<Vec<(u32, Vec<u16>)>> {
     let environ = read32(cpu, var_at(V_WENVIRON))?;
+    let mut out = Vec::new();
     for i in 0.. {
         let at = read32(cpu, environ + 4 * i)?;
         if at == 0 {
             break;
         }
-        let s = wstr(cpu, at)?;
-        let same = |(a, b): (&u16, &u16)| match (u8::try_from(*a), u8::try_from(*b)) {
-            (Ok(a), Ok(b)) => a.eq_ignore_ascii_case(&b),
-            _ => a == b,
-        };
-        if s.get(name.len()) == Some(&u16::from(b'=')) && s.iter().zip(&name).all(same) {
-            return Some(at + 2 * (name.len() as u32 + 1));
-        }
+        out.push((at, wstr(cpu, at)?));
     }
-    Some(0)
+    Some(out)
 }
 
-/// _wputenv(L"NAME=value"): _putenv of the text in the system's code page.
+/// _wgetenv(name): the value in `_wenviron`'s string, or NULL, also when
+/// there is no memory for `_wenviron`.
+pub fn wgetenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = wstr(cpu, args[0])?;
+    if make_wide(cpu).is_none() {
+        return Some(0);
+    }
+    let found = wide_environment(cpu)?
+        .into_iter()
+        .find(|(_, s)| is_wide_variable(s, &name));
+    Some(found.map_or(0, |(at, _)| at + 2 * (name.len() as u32 + 1)))
+}
+
+/// _wputenv(L"NAME=value"): the text as it is in `_wenviron`, which the
+/// first call makes, and in the system's code page in `_environ`. The two
+/// differ in a character that the code page lacks ("_environ, _wenviron"
+/// in Microsoft's C runtime reference). The process's own environment
+/// stays as it was: SetEnvironmentVariableW is a stub on Windows 98 SE
+/// (WMOVE.EXE of fixtures/probe-msvcrt-wide-files).
 pub fn wputenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let text = wstr(cpu, args[0])?;
-    let text = crate::win32::nls::ansi(cpu).encode(&text);
-    set_variable(cpu, &text)
+    let wide = wstr(cpu, args[0])?;
+    if make_wide(cpu).is_none() {
+        return Some(EOF);
+    }
+    let text = crate::win32::nls::ansi(cpu).encode(&wide);
+    let answer = set_variable(cpu, &text, &wide)?;
+    if answer == 0 {
+        crate::win32::set_last_error(cpu, super::io::ERROR_CALL_NOT_IMPLEMENTED);
+    }
+    Some(answer)
 }
 
-/// _putenv("NAME=value").
+/// _putenv("NAME=value"): in the process's environment too, as
+/// SetEnvironmentVariableA changes it.
 pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = cstr(cpu, args[0])?;
-    set_variable(cpu, &text)
+    let wide = crate::win32::nls::ansi(cpu).decode(&text);
+    let answer = set_variable(cpu, &text, &wide)?;
+    if answer == 0
+        && let Some(eq) = text.iter().position(|&b| b == b'=')
+    {
+        let name = crate::dosstr::from_bytes(&text[..eq]);
+        let value = crate::dosstr::from_bytes(&text[eq + 1..]);
+        let environment = &mut super::super::process(cpu).environment;
+        let prefix = format!("{}=", name.to_ascii_uppercase());
+        environment.retain(|s| !s.to_ascii_uppercase().starts_with(&prefix));
+        if !value.is_empty() {
+            environment.push(format!("{}={}", name, value));
+        }
+    }
+    Some(answer)
+}
+
+/// A new array for `_wenviron` with the variable of `text` ("NAME=value")
+/// set, or with no value removed. The other strings stay where they are.
+/// None when there is no memory for it.
+fn wide_environment_with(cpu: &mut Cpu, text: &[u16]) -> Option<u32> {
+    let eq = text.iter().position(|&c| c == u16::from(b'='))?;
+    let mut strings: Vec<u32> = wide_environment(cpu)?
+        .into_iter()
+        .filter(|(_, s)| !is_wide_variable(s, &text[..eq]))
+        .map(|(at, _)| at)
+        .collect();
+    if eq + 1 < text.len() {
+        let copy = heap_alloc(cpu, 2 * text.len() as u32 + 2)?;
+        put_wstr(cpu, copy, text)?;
+        strings.push(copy);
+    }
+    strings.push(0);
+    let array = heap_alloc(cpu, 4 * strings.len() as u32)?;
+    let words: Vec<u8> = strings.iter().flat_map(|w| w.to_le_bytes()).collect();
+    put(cpu, array, &words)?;
+    Some(array)
 }
 
 /// Set the variable of `text` ("NAME=value"), or with no value remove it,
-/// in `_environ`, in `_wenviron` once that is made, and in the process's
-/// environment. 0, or -1.
-fn set_variable(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
+/// in `_environ`, and in `_wenviron` once that is made, as `wide` has it.
+/// 0, or -1.
+fn set_variable(cpu: &mut Cpu, text: &[u8], wide: &[u16]) -> Option<u32> {
     let Some(eq) = text.iter().position(|&b| b == b'=') else {
         return Some(EOF);
     };
@@ -207,22 +270,13 @@ fn set_variable(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
     strings.push(0);
     let words: Vec<u8> = strings.iter().flat_map(|w| w.to_le_bytes()).collect();
     put(cpu, array, &words)?;
-    write32(cpu, var_at(V_ENVIRON), array)?;
     if read32(cpu, var_at(V_WARGV))? != 0 {
-        let Some(wide) = wide_array(cpu, array) else {
+        let Some(wide) = wide_environment_with(cpu, wide) else {
             return Some(EOF);
         };
         write32(cpu, var_at(V_WENVIRON), wide)?;
     }
-    // The process's own, as SetEnvironmentVariable changes it.
-    let name = crate::dosstr::from_bytes(name);
-    let value = crate::dosstr::from_bytes(value);
-    let environment = &mut super::super::process(cpu).environment;
-    let prefix = format!("{}=", name.to_ascii_uppercase());
-    environment.retain(|s| !s.to_ascii_uppercase().starts_with(&prefix));
-    if !value.is_empty() {
-        environment.push(format!("{}={}", name, value));
-    }
+    write32(cpu, var_at(V_ENVIRON), array)?;
     Some(0)
 }
 

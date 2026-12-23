@@ -1172,11 +1172,21 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if drive_of(from_full) == drive_of(to_full) {
         disk.long_name_call(|disk| disk.rename_file(from_full, to_full))
             .map_err(|e| e as u32)
+    } else if !disk.is_mounted(drive_of(to_full)) {
+        // For a file and for a folder (Windows 98 SE, WMOVE.EXE of
+        // fixtures/probe-msvcrt-wide-files).
+        Err(ERROR_ACCESS_DENIED)
     } else if disk.is_directory(from) {
         Err(ERROR_NOT_SAME_DEVICE)
     } else {
-        copy(cpu, from_full, to_full)
-            .and_then(|()| cpu.bus.disk.delete_file(from_full).map_err(|e| e as u32))
+        copy(cpu, from_full, to_full)?;
+        // A source that can't be deleted, such as a CD's, stays, and the
+        // move succeeds with the delete's error left as the last one
+        // (Windows 98 SE, the same probe).
+        if let Err(e) = cpu.bus.disk.delete_file(from_full) {
+            set_error(cpu, e as u32);
+        }
+        Ok(())
     }
 }
 

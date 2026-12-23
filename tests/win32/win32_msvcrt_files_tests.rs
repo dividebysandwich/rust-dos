@@ -20,6 +20,8 @@ enum Arg {
     /// The call's own buffer of 64 bytes, filled with CCh.
     Buffer,
     Value(u32),
+    /// What the call before this one returned.
+    Previous,
 }
 use Arg::*;
 
@@ -43,6 +45,15 @@ impl Left {
         assert_eq!(self.result, self.at);
         let end = self.buffer.iter().position(|&b| b == 0).unwrap();
         String::from_utf8(self.buffer[..end].to_vec()).unwrap()
+    }
+
+    /// The wide text in the buffer, which the call must have returned.
+    fn wide_text(&self) -> String {
+        assert_eq!(self.result, self.at);
+        let (units, _) = self.buffer.as_chunks::<2>();
+        let units: Vec<u16> = units.iter().map(|c| u16::from_le_bytes(*c)).collect();
+        let end = units.iter().position(|&c| c == 0).unwrap();
+        String::from_utf16(&units[..end]).unwrap()
     }
 }
 
@@ -126,7 +137,7 @@ fn program(calls: &[(&str, Vec<Arg>)]) -> Result<Vec<u8>, IcedError> {
             match arg {
                 Ansi(s) => data.extend(s.bytes().chain([0])),
                 Wide(s) => data.extend(s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes)),
-                Buffer | Value(_) => {}
+                Buffer | Value(_) | Previous => {}
             }
         }
     }
@@ -148,21 +159,18 @@ fn program(calls: &[(&str, Vec<Arg>)]) -> Result<Vec<u8>, IcedError> {
     let mut a = CodeAssembler::new(32)?;
     for (i, (name, args)) in calls.iter().enumerate() {
         let record = data + (RECORD * i) as u32;
-        let args: Vec<u32> = args
-            .iter()
-            .zip(&mut texts)
-            .map(|(arg, text)| match arg {
-                Ansi(_) | Wide(_) => data + text,
-                Buffer => record + 16,
-                Value(value) => *value,
-            })
-            .collect();
+        let args: Vec<(&Arg, u32)> = args.iter().zip(&mut texts).collect();
         a.call(crt_at("_errno"))?;
         a.mov(dword_ptr(eax), 0)?;
         a.push(0)?;
         a.call(kernel_at("SetLastError"))?;
-        for arg in args.iter().rev() {
-            a.push(*arg as i32)?;
+        for (arg, text) in args.iter().rev() {
+            match arg {
+                Ansi(_) | Wide(_) => a.push((data + text) as i32)?,
+                Buffer => a.push((record + 16) as i32)?,
+                Value(value) => a.push(*value as i32)?,
+                Previous => a.push(dword_ptr(record - RECORD as u32))?,
+            }
         }
         a.call(crt_at(name))?;
         a.add(esp, 4 * args.len() as i32)?;
@@ -209,10 +217,13 @@ const EEXIST: u32 = 17;
 const EINVAL: u32 = 22;
 const ERANGE: u32 = 34;
 const NOT_IMPLEMENTED: u32 = 120;
+const BAD_PATHNAME: u32 = 161;
 
 /// The fields of _stat's 36 bytes and _stati64's 48, and what lies between
 /// them, which stays as it was. A read-only file has no write bits, open
-/// or not. A name that ends with a slash isn't found, but for a root.
+/// or not. A name that ends with a slash isn't found, but for a root,
+/// however that is spelled. A name that isn't found leaves the last error
+/// of FindFirstFileA, unless it isn't asked, as for "C:".
 #[test]
 fn the_stat_calls_fill_the_fields_of_their_structures() {
     let left = run(
@@ -228,9 +239,15 @@ fn the_stat_calls_fill_the_fields_of_their_structures() {
             ("_open", vec![Ansi("RO.TXT"), BINARY]),
             ("_fstat", vec![FIRST_FD, Buffer]),
             ("_fstati64", vec![FIRST_FD, Buffer]),
+            ("_stat", vec![Ansi("C:\\\\"), Buffer]),
+            ("_stati64", vec![Ansi("SUB\\..\\"), Buffer]),
+            ("_stati64", vec![Ansi("NONE"), Buffer]),
+            ("_stati64", vec![Ansi("NODIR\\X"), Buffer]),
+            ("_stati64", vec![Ansi(""), Buffer]),
+            ("_stati64", vec![Ansi("*.TXT"), Buffer]),
         ],
     );
-    for i in [0, 1, 2, 3, 7, 8] {
+    for i in [0, 1, 2, 3, 7, 8, 9, 10] {
         assert_eq!((left[i].result, left[i].errno), (0, 0), "call {i}");
     }
     const KEPT: u32 = 0xCCCC_CCCC;
@@ -247,9 +264,12 @@ fn the_stat_calls_fill_the_fields_of_their_structures() {
     assert_eq!((long.word(28), long.word(44)), (0, KEPT));
     assert_eq!(long.buffer[32..44], short.buffer[24..36]);
     assert_eq!(left[2].word(4), 0x8124_0000);
-    assert_eq!(left[3].word(4), 0x41FF_0000);
-    for i in [4, 5] {
-        assert_eq!((left[i].result, left[i].errno), (FAILED, ENOENT));
+    for i in [3, 9, 10] {
+        assert_eq!(left[i].word(4), 0x41FF_0000, "call {i}");
+    }
+    for (i, last) in [(4, 3), (5, 0), (11, 2), (12, 3), (13, 161), (14, 0)] {
+        let failed = (left[i].result, left[i].errno, left[i].last);
+        assert_eq!(failed, (FAILED, ENOENT, last), "call {i}");
     }
     assert_eq!(left[6].result, 3);
     assert_eq!((left[7].word(4), left[7].word(20)), (0x8124_0000, 9));
@@ -257,7 +277,8 @@ fn the_stat_calls_fill_the_fields_of_their_structures() {
 }
 
 /// The wide calls that name a file fail whatever they are given, with the
-/// error of KERNEL32's stubs as each maps it.
+/// error of KERNEL32's stubs as each maps it. _wstat refuses "C:" and
+/// wildcards, and _wgetdcwd a drive's number past 26, before they ask one.
 #[test]
 fn the_wide_file_calls_fail_as_on_windows_98() {
     let left = run(
@@ -273,11 +294,13 @@ fn the_wide_file_calls_fail_as_on_windows_98() {
             ("_wfullpath", vec![Buffer, Wide(""), Value(32)]),
             ("_wgetdcwd", vec![Value(3), Buffer, Value(32)]),
             ("_wgetdcwd", vec![Value(27), Buffer, Value(32)]),
+            ("_wstat", vec![Wide("C:"), Buffer]),
+            ("_wstati64", vec![Wide("*.TXT"), Buffer]),
         ],
     );
     let results: Vec<_> = left.iter().map(|l| (l.result, l.errno, l.last)).collect();
     assert_eq!(
-        results[..8],
+        results,
         [
             (FAILED, ENOENT, NOT_IMPLEMENTED),
             (FAILED, ENOENT, NOT_IMPLEMENTED),
@@ -287,15 +310,16 @@ fn the_wide_file_calls_fail_as_on_windows_98() {
             (0, ERANGE, NOT_IMPLEMENTED),
             (0, 0, NOT_IMPLEMENTED),
             (0, 0, NOT_IMPLEMENTED),
+            (0, EACCES, BAD_PATHNAME),
+            (FAILED, ENOENT, 0),
+            (FAILED, ENOENT, 0),
         ]
     );
-    assert_eq!((left[8].result, left[8].errno), (0, EACCES));
 }
 
 /// rename and _access give MoveFileA's and GetFileAttributesA's errors.
 #[test]
 fn rename_and_access_give_the_errors_of_the_calls_they_make() {
-    const BAD_PATHNAME: u32 = 161;
     let left = run(
         "rename",
         FILES,
@@ -307,9 +331,13 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
             ("_access", vec![Ansi(""), Value(0)]),
             ("rename", vec![Ansi("SUB\\"), Ansi("SUB2\\")]),
             ("rename", vec![Ansi("A.TXT"), Ansi("a.txt")]),
+            ("rename", vec![Ansi("A.TXT"), Ansi("Q:\\A")]),
+            ("rename", vec![Ansi("SUB2"), Ansi("Q:\\SUB")]),
         ],
     );
     let results: Vec<_> = left.iter().map(|l| (l.result, l.errno, l.last)).collect();
+    // A drive that isn't there, for a file and a folder.
+    assert_eq!(results[7..], [(FAILED, EACCES, 5); 2]);
     assert_eq!(
         results[..5],
         [
@@ -324,7 +352,9 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
 }
 
 /// _wgetenv has what _putenv and _wputenv set, before and after the wide
-/// environment is made, and finds a name in any case.
+/// environment is made, and finds a name in any case. A character that the
+/// code page lacks is lost in getenv's text alone, and stays in _wgetenv's
+/// when another variable is set.
 #[test]
 fn the_wide_environment_follows_the_ansi_one() {
     let left = run(
@@ -333,25 +363,31 @@ fn the_wide_environment_follows_the_ansi_one() {
         &[
             ("_putenv", vec![Ansi("GAME=first")]),
             ("_wgetenv", vec![Wide("game")]),
+            ("wcscpy", vec![Buffer, Previous]),
             ("_putenv", vec![Ansi("GAME=second")]),
             ("_wgetenv", vec![Wide("GAME")]),
-            ("_wputenv", vec![Wide("GAME=third")]),
+            ("wcscpy", vec![Buffer, Previous]),
+            ("_wputenv", vec![Wide("GAME=third \u{416}")]),
             ("getenv", vec![Ansi("GAME")]),
+            ("strcpy", vec![Buffer, Previous]),
+            ("_putenv", vec![Ansi("OTHER=1")]),
+            ("_wgetenv", vec![Wide("GAME")]),
+            ("wcscpy", vec![Buffer, Previous]),
             ("_wgetenv", vec![Wide("GAM")]),
             ("_wgetenv", vec![Wide("")]),
             ("_wputenv", vec![Wide("GAME=")]),
             ("_wgetenv", vec![Wide("GAME")]),
         ],
     );
-    let found: Vec<bool> = left.iter().map(|l| l.result != 0).collect();
-    assert_eq!(
-        found,
-        [
-            false, true, false, true, false, true, false, false, false, false
-        ]
-    );
-    // Each _putenv made a new string.
-    assert_ne!(left[1].result, left[3].result);
+    assert_eq!(left[2].wide_text(), "first");
+    assert_eq!(left[5].wide_text(), "second");
+    assert_eq!(left[6].last, NOT_IMPLEMENTED);
+    assert_eq!(left[8].text(), "third ?");
+    assert_eq!(left[11].wide_text(), "third \u{416}");
+    // The calls that set a variable, and those that find none.
+    for i in [0, 3, 6, 9, 12, 13, 14, 15] {
+        assert_eq!(left[i].result, 0, "call {i}");
+    }
 }
 
 /// _fullpath and _getdcwd, whose drive must be there.
@@ -370,5 +406,6 @@ fn the_ansi_path_calls_give_whole_paths() {
     assert_eq!(left[0].text(), "C:\\sub\\z");
     assert_eq!((left[1].result, left[1].errno), (0, ERANGE));
     assert_eq!(left[2].text(), "C:\\");
-    assert_eq!((left[3].result, left[3].errno), (0, EACCES));
+    let failed = (left[3].result, left[3].errno, left[3].last);
+    assert_eq!(failed, (0, EACCES, BAD_PATHNAME));
 }

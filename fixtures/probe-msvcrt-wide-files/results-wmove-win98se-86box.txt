@@ -1,0 +1,31 @@
+drive A:\ type 2
+drive C:\ type 3
+drive D:\ type 5
+DefineDosDevice: -1 last 2
+S: type 3
+plain, MoveFileA S:\PLAIN.TXT to C:\MOVED.TXT: 1 last 0 errno 0; attributes: source FFFFFFFF, target 80
+plain, rename S:\PLAIN.TXT to C:\MOVED.TXT: 0 last 0 errno 0; attributes: source FFFFFFFF, target 80
+read-only, MoveFileA S:\READ.TXT to C:\MOVED.TXT: 1 last 0 errno 0; attributes: source FFFFFFFF, target 1
+read-only, rename S:\READ.TXT to C:\MOVED.TXT: 0 last 0 errno 0; attributes: source FFFFFFFF, target 1
+open, MoveFileA S:\OPEN.TXT to C:\MOVED.TXT: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+open, rename S:\OPEN.TXT to C:\MOVED.TXT: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+directory, MoveFileA S:\SUB to C:\MOVEDSUB: 1 last 0 errno 0; attributes: source FFFFFFFF, target 10
+directory, rename S:\SUB to C:\MOVEDSUB: -1 last 183 errno 17; attributes: source 80, target 10
+directory, no drive, MoveFileA C:\WMOVEDIR\SUB to Q:\SUB: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+directory, no drive, rename C:\WMOVEDIR\SUB to Q:\SUB: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+file, no drive, MoveFileA C:\WMOVEDIR\A.TXT to Q:\A.TXT: 0 last 5 errno 0; attributes: source 80, target FFFFFFFF
+file, no drive, rename C:\WMOVEDIR\A.TXT to Q:\A.TXT: -1 last 5 errno 13; attributes: source 80, target FFFFFFFF
+disc, MoveFileA D:\DISC.TXT to C:\MOVED.TXT: 1 last 5 errno 0; attributes: source 1, target 1
+disc, rename D:\DISC.TXT to C:\MOVED.TXT: 0 last 5 errno 0; attributes: source 1, target 1
+before: GetEnvironmentVariableA none, getenv none, _wgetenv none
+_putenv: GetEnvironmentVariableA narrow, getenv narrow, _wgetenv 006E 0061 0072 0072 006F 0077
+_wputenv 0 errno 0 last 120
+_wputenv: GetEnvironmentVariableA narrow, getenv wide, _wgetenv 0077 0069 0064 0065
+_wputenv 0 errno 0 last 120
+_wputenv of U+0416, x: GetEnvironmentVariableA narrow, getenv ?x, _wgetenv 0416 0078
+_wputenv 0 errno 0 last 120
+_wputenv of nothing: GetEnvironmentVariableA narrow, getenv none, _wgetenv none
+_putenv after it: GetEnvironmentVariableA again, getenv again, _wgetenv 0061 0067 0061 0069 006E
+_wputenv 0 errno 0 last 120
+_wputenv of a new one: GetEnvironmentVariableA none, getenv new, _wgetenv 006E 0065 0077
+done

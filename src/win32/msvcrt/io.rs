@@ -45,7 +45,9 @@ const S_IEXEC: u32 = 0x0040;
 const EOF: u32 = u32::MAX;
 
 /// Win32's errors.
-const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PATH_NOT_FOUND: u32 = 3;
+pub(super) const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_BAD_PATHNAME: u32 = 161;
 
 /// Whether `handle` of `process` is a device (the console, NUL), for the
@@ -823,12 +825,10 @@ pub fn pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(EOF)
 }
 
-/// The entry of the file or directory `path`, as FindFirstFileA finds
-/// it, by its long name or its 8.3 one; a drive's root is a directory.
-fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
-    if path.contains(['*', '?']) {
-        return None;
-    }
+/// The entry of the file or directory `path`, which has no wildcards, as
+/// FindFirstFileA finds it, by its long name or its 8.3 one, or
+/// FindFirstFileA's error; a drive's root is a directory.
+fn find_entry(cpu: &mut Cpu, path: &str) -> Result<DosDirEntry, u32> {
     let trimmed = path.trim_end_matches('\\');
     let directory = DosDirEntry {
         filename: String::new(),
@@ -840,11 +840,12 @@ fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
         attr: 0x10,
     };
     if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.ends_with(':')) {
-        return Some(directory);
+        return Ok(directory);
     }
-    let found = search(cpu, trimmed)
-        .into_iter()
-        .next()
+    let found = kernel32::files::find_spec(cpu, trimmed);
+    cpu.bus.log_listing_notes();
+    let found = found
+        .and_then(|entries| entries.into_iter().next().ok_or(ERROR_FILE_NOT_FOUND))
         .map(|e| DosDirEntry {
             size: e.size,
             is_dir: e.attributes & 0x10 != 0,
@@ -855,7 +856,7 @@ fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
             filename: e.name,
         });
     if cpu.bus.disk.is_directory(trimmed) {
-        return Some(found.filter(|e| e.is_dir).unwrap_or(directory));
+        return Ok(found.ok().filter(|e| e.is_dir).unwrap_or(directory));
     }
     found
 }
@@ -928,21 +929,37 @@ fn entry_stat(entry: &DosDirEntry, drive: u32, name: &str) -> Stat {
     }
 }
 
-/// _stat(path, buffer): 0, or -1 with errno ENOENT. Only a root may end
-/// with a slash, and a drive alone ("C:") names nothing.
+/// _stat(path, buffer): 0, or -1 with errno ENOENT and the last error
+/// that FindFirstFileA left. Only a root may end with a slash, and a drive
+/// alone ("C:") names nothing.
 fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
-    let root = matches!(path.as_bytes(), [b'\\'] | [_, b':', b'\\']);
-    let entry = if !root && (path.is_empty() || path.ends_with(['\\', ':'])) {
-        None
+    // A root has other spellings ("C:\\", "SUB\..\"): its full path tells.
+    let full = kernel32::full_path(cpu, &path);
+    let root = path.contains(['.', '\\']) && full.len() == 3 && full.ends_with(":\\");
+    let found = if path.contains(['*', '?']) || matches!(path.as_bytes(), [_, b':']) {
+        // Refused before FindFirstFileA is asked: the last error stays.
+        Err(None)
+    } else if path.is_empty() {
+        Err(Some(ERROR_BAD_PATHNAME))
+    } else if root {
+        find_entry(cpu, &full).map_err(Some)
+    } else if path.ends_with('\\') {
+        Err(Some(ERROR_PATH_NOT_FOUND))
     } else {
-        find_entry(cpu, &path)
+        find_entry(cpu, &path).map_err(Some)
     };
-    let Some(entry) = entry else {
-        set_errno(cpu, ENOENT);
-        set_doserrno(cpu, 2);
-        return Some(EOF);
+    let entry = match found {
+        Ok(entry) => entry,
+        Err(last) => {
+            if let Some(code) = last {
+                crate::win32::set_last_error(cpu, code);
+            }
+            set_errno(cpu, ENOENT);
+            set_doserrno(cpu, 2);
+            return Some(EOF);
+        }
     };
     let drive = drive_of(cpu, &path);
     write_stat(cpu, args[1], &entry_stat(&entry, drive, &path), wide)?;
@@ -967,9 +984,17 @@ fn wide_stub(cpu: &mut Cpu) {
 }
 
 /// _wstat(path, buffer) and _wstati64(path, buffer): -1 with errno ENOENT
-/// for every path, as FindFirstFileW fails.
-pub fn wstat(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    wide_stub(cpu);
+/// for every path, as FindFirstFileW fails. A name with wildcards and a
+/// drive alone ("C:") are refused before it is asked, so they leave the
+/// last error as it was.
+pub fn wstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = wstr(cpu, args[0])?;
+    let is = |c: u16, b: u8| c == u16::from(b);
+    let wildcards = name.iter().any(|&c| is(c, b'*') || is(c, b'?'));
+    let drive_alone = name.len() == 2 && is(name[1], b':');
+    if !wildcards && !drive_alone {
+        wide_stub(cpu);
+    }
     set_errno(cpu, ENOENT);
     set_doserrno(cpu, 2);
     Some(EOF)
@@ -1233,12 +1258,16 @@ pub fn getcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The current directory of `drive`, 1 for A: and 0 for the current drive.
-/// None, errno EACCES, for a drive that isn't there.
+/// None, errno EACCES, for a drive that isn't there, and the last error
+/// ERROR_BAD_PATHNAME too for a number that is no drive's.
 fn drive_directory(cpu: &mut Cpu, drive: u32) -> Option<String> {
     let dir = match drive {
         0 => current_directory(cpu, cpu.bus.disk.get_current_drive()),
         1..=26 => current_directory(cpu, (drive - 1) as u8),
-        _ => None,
+        _ => {
+            crate::win32::set_last_error(cpu, ERROR_BAD_PATHNAME);
+            None
+        }
     };
     if dir.is_none() {
         set_errno(cpu, EACCES);
