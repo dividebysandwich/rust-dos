@@ -1588,6 +1588,7 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
     // is drawn whole at twice the size, which the codec does itself, and
     // DrawDib stretches that 8-bit picture to other sizes.
     let deep = matches!(&m.video, MediaKind::Avi(v) if v.colors().is_empty());
+    let table = matches!(&m.video, MediaKind::Avi(v) if !v.colors().is_empty());
     let cinepak = match &m.video {
         MediaKind::Avi(v) if v.cinepak() => {
             Some(v.cinepak_palette(crate::win32::gdi32::static_colors()))
@@ -1617,6 +1618,13 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
     } else if deep && shown {
         surface = crate::win32::gdi32::dither::to_halftone(&surface, src, pw, ph);
         src = (0, 0, pw, ph);
+    } else if table
+        && let (16, masks) = crate::win32::gdi32::dc::pixel_format(cpu, &dc)
+    {
+        // DrawDib draws an 8-bit movie as SetDIBitsToDevice draws its
+        // color table, where 24-bit pixels are only cut off
+        // (fixtures/probe-dib-to-16bit, `MCI's frame of 8 bits`).
+        surface = surface.as_table_colors(masks);
     }
     let source = Source {
         surface,

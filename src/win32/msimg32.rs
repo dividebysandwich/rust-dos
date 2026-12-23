@@ -398,6 +398,11 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if xlat.is_rare() {
         copy!(v, sx, xlat.get_rare(&src.surface, v, sx, &c.surface));
+    } else if src.surface.bpp <= 8 && !src.surface.mono && c.surface.bpp == 16 {
+        // A color table's colors are cut off as pixels are, not as
+        // BitBlt puts them (fixtures/probe-dib-to-16bit, `TransparentBlt
+        // of 8 bits`).
+        copy!(v, sx, c.surface.value_of_deep(src.surface.color_of(v)));
     } else {
         copy!(v, sx, xlat.get(&src.surface, v, &c.surface));
     }
@@ -430,9 +435,10 @@ struct Vertex {
 const BAYER: [[i64; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 /// The pixel value of the 16-bit color `c` (red, green, blue, alpha) on
-/// `s` at surface pixel (`x`, `y`): 32-bit pixels take its top 8 bits
-/// and alpha too, 16-bit ones are dithered, palette ones take the
-/// nearest color, which `nearest` keeps.
+/// `s` at the DC's pixel (`x`, `y`): 32-bit pixels take its top 8 bits
+/// and alpha too, 16-bit ones are dithered, from the DC's origin also in
+/// a window (fixtures/probe-dib-to-16bit, `window at 41,42`), palette
+/// ones take the nearest color, which `nearest` keeps.
 fn gradient_value(
     s: &Surface,
     c: [i64; 4],
@@ -577,7 +583,7 @@ fn rectangle(cpu: &mut Cpu, hdc: u32, v: [Vertex; 2], vertical: bool) {
                 } as i64;
                 let color: [i64; 4] =
                     std::array::from_fn(|i| (a.c[i] * (len - pos) + b.c[i] * pos) / len);
-                let value = gradient_value(&c.surface, color, px, py, &mut nearest);
+                let value = gradient_value(&c.surface, color, px - ox, py - oy, &mut nearest);
                 c.surface.put(px, py, value);
             }
         }
@@ -649,7 +655,7 @@ fn triangle(cpu: &mut Cpu, hdc: u32, mut v: [Vertex; 3]) -> bool {
             let color: [i64; 4] = std::array::from_fn(|i| {
                 (v[0].c[i] * l1 + v[1].c[i] * l2 + v[2].c[i] * (det - l1 - l2)) / det
             });
-            let value = gradient_value(&c.surface, color, px, py, &mut nearest);
+            let value = gradient_value(&c.surface, color, px - ox, py - oy, &mut nearest);
             c.surface.put(px, py, value);
         }
         c.drew(Rect::new(from + ox, y + oy, to + ox, y + oy + 1));

@@ -1280,16 +1280,22 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // At 16 bits a pixel, the color GetPixel gives of the pixel that a
     // SetPixel of this one makes (fixtures/probe-dib-to-16bit,
     // `GetNearestColor`).
-    let (bpp, masks) = match dc.kind {
-        MEMORY => surface::format(cpu, dc.attrs.bitmap).unwrap_or_default(),
-        PRINTER => (0, [0; 3]),
-        _ => (device_depth(cpu), surface::ddb_masks(cpu, 16)),
-    };
+    let (bpp, masks) = pixel_format(cpu, &dc);
     if bpp == 16 {
         let s = Surface::memory(1, 1, 16, Vec::new(), masks);
         return Some(s.color_ref_of(s.value_of(color)));
     }
     Some(color & 0xFFFFFF)
+}
+
+/// The bits a pixel of what the DC draws on, and at 16 of them the masks
+/// of its colors. A printer has 0 bits here.
+pub fn pixel_format(cpu: &mut Cpu, dc: &Dc) -> (u32, [u32; 3]) {
+    match dc.kind {
+        MEMORY => surface::format(cpu, dc.attrs.bitmap).unwrap_or_default(),
+        PRINTER => (0, [0; 3]),
+        _ => (device_depth(cpu), surface::ddb_masks(cpu, 16)),
+    }
 }
 
 /// The RGB color a COLORREF means in the DC: PALETTEINDEX takes the

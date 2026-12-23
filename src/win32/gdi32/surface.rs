@@ -757,6 +757,19 @@ impl Surface {
             | channel(self.masks[2], (color >> 16) & 0xFF)
     }
 
+    /// A 24-bit picture as a 16-bit one of the channels `masks`, each
+    /// pixel put as a color table's color is (`value_of`).
+    pub fn as_table_colors(&self, masks: [u32; 3]) -> Surface {
+        let mut to = Surface::memory(self.width, self.height, 16, Vec::new(), masks);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let value = to.value_of(self.color_of(self.get(x, y)));
+                to.put(x, y, value);
+            }
+        }
+        to
+    }
+
     /// The value of the pixel `v` of `src`, by its color.
     pub fn value_from(&self, src: &Surface, v: u32) -> u32 {
         if src.bpp <= 8 {

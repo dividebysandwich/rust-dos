@@ -245,3 +245,46 @@ fn bitmap_bits_stop_within_a_row() {
     }
     assert_eq!(bitmap::get_bitmap_bits(&mut cpu, &[made, 13, 0]), Some(0));
 }
+
+/// TransparentBlt cuts an 8-bit source's colors off into 16 bits, where
+/// BitBlt puts them half a step darker, and leaves out the color it is
+/// given.
+#[test]
+fn transparent_blt_cuts_a_color_table_off() {
+    let (mut cpu, screen) = machine();
+    let n = COLORS.len() as u32;
+    let (hdc, ddb) = sheet(&mut cpu, screen, n, 1);
+    header(&mut cpu, n, 8);
+    for (i, c) in COLORS.iter().enumerate() {
+        cpu.bus.guest_write_32(INFO + 40 + 4 * i as u32, c.0);
+    }
+    let made = bitmap::create_dib_section(&mut cpu, &[screen, INFO, 0, OUT, 0, 0]).unwrap();
+    let mem = cpu.bus.guest_read_32(OUT);
+    let from = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    dc::select_object(&mut cpu, &[from, made]);
+    for i in 0..n {
+        cpu.bus.guest_write_8(mem + i, i as u8);
+    }
+    cpu.bus.guest_write_bytes(BITS, &[0; 2 * COLORS.len()]);
+    bitmap::set_bitmap_bits(&mut cpu, &[ddb, 2 * n, BITS]);
+    let args = [hdc, 0, 0, n, 1, from, 0, 0, n, 1, 0xFF_FFFF];
+    crate::win32::msimg32::transparent_blt(&mut cpu, &args);
+    let mut want: Vec<u16> = COLORS.iter().map(|c| c.2).collect();
+    want[COLORS.len() - 1] = 0;
+    assert_eq!(pixels(&mut cpu, ddb, n), want);
+}
+
+/// A movie's frame of a color table, which is decoded to 24 bits, goes
+/// into 16 bits as the table's colors do.
+#[test]
+fn a_frame_of_a_color_table_takes_its_rule() {
+    let n = COLORS.len() as i32;
+    let mut frame = Surface::memory(n, 1, 24, Vec::new(), default_masks(24));
+    for (i, c) in COLORS.iter().enumerate() {
+        frame.put(i as i32, 0, c.0);
+    }
+    let drawn = frame.as_table_colors([0xF800, 0x07E0, 0x001F]);
+    for (i, c) in COLORS.iter().enumerate() {
+        assert_eq!(drawn.get(i as i32, 0), c.1 as u32, "{:06X}", c.0);
+    }
+}
