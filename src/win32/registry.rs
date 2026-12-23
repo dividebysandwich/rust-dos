@@ -143,6 +143,37 @@ const SEED: &str = r#"REGEDIT4
 "Prefetch"=dword:000000e4
 "PrefetchTail"=dword:00000080
 
+; The video codecs built in (vfw/codec.rs), as Windows 98 SE lists its own
+; (fixtures/probe-media-resources). The other versions have them too, as
+; they have the codecs: Ancient Evil's setup looks for vidc.IV50 here.
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources]
+@=""
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm]
+@="Image Compression"
+"Installer"="C:\\WINDOWS\\SYSTEM\\mmsys.cpl"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.CVID]
+"Description"="Cinepak (TM)"
+"Driver"="iccvid.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV31]
+"Description"="Indeo (TM) R3.1"
+"Driver"="ir32_32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV32]
+"Description"="Indeo (TM) R3.2"
+"Driver"="ir32_32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.MSVC]
+"Description"="Video 1"
+"Driver"="msvidc32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV50]
+"Description"="Indeo® video 5.04"
+"Driver"="ir50_32.dll"
+"FriendlyName"="Indeo® video 5.04"
+
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
 
@@ -2334,6 +2365,32 @@ mod tests {
         }
     }
 
+    /// The codecs built in that Windows 98 SE has are where its registry
+    /// lists them. Ancient Evil's setup says that the Indeo 5 drivers
+    /// aren't installed when it can't open vidc.IV50's key. 98 SE
+    /// lists no IV41 driver.
+    #[test]
+    fn the_seed_lists_the_builtin_video_codecs() {
+        let icm = "System\\CurrentControlSet\\control\\MediaResources\\icm";
+        for windows in [Win95, Win98Se] {
+            let registry = Registry::seeded(None, windows);
+            for (fourcc, driver) in crate::win32::vfw::codec::INSTALLED {
+                let name = String::from_utf8_lossy(*fourcc).to_ascii_uppercase();
+                let key = registry.find(LOCAL_MACHINE, &format!("{icm}\\vidc.{name}"));
+                if name == "IV41" {
+                    assert!(key.is_none());
+                    continue;
+                }
+                let text = |value| registry.value(key.unwrap(), value).unwrap().text();
+                assert_eq!(text("Driver"), *driver, "{name}");
+                assert_ne!(text("Description"), "", "{name}");
+                if name == "IV50" {
+                    assert_eq!(text("Description"), "Indeo® video 5.04");
+                }
+            }
+        }
+    }
+
     /// Every installed Windows has a product id. Moto Racer's setup keeps
     /// a checksum of it, and the game says it is "incorrectly installed"
     /// when the checksum of the id it reads (or of "12345", without one)
@@ -2818,7 +2875,8 @@ mod tests {
         // A folder of that name can't be replaced with a file.
         let block = || std::fs::create_dir_all(&file).unwrap();
         let unblock = || std::fs::remove_dir(&file).unwrap();
-        let saved = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
+        let saved = |text: &str| read().contains(text);
         block();
         let mut cpu = Cpu::new(dir.clone());
         set_scene(&mut cpu, "1");
@@ -2892,7 +2950,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("REGISTRY.REG");
-        let saved = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
+        let saved = |text: &str| read().contains(text);
         let mut cpu = Cpu::new(dir.clone());
         set_scene(&mut cpu, "1");
         save(&mut cpu);

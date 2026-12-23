@@ -1235,7 +1235,7 @@ fn check_boot_done(base: &std::path::Path, last: Option<&str>) {
         assert!(lines.pop().unwrap().ends_with(last), "{:?}", ran);
     }
     assert_eq!(lines, ["C:\\R.EXE services", "C:\\R.EXE lm", "R.EXE cu"]);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     for name in ["first", "missing", "user", "service"] {
         assert!(!registry.contains(&format!("\"{}\"", name)), "{}", registry);
     }
@@ -1310,7 +1310,7 @@ fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     ];
     let base = boot_scratch("streamci_boot", &files);
     assert_eq!(run_in(&base, "T.EXE"), 0);
-    let saved = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     let class = "{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}";
     let parent = format!(
         "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\DeviceClasses\\\
@@ -1420,7 +1420,7 @@ fn the_program_dos_started_keeps_its_directory_after_the_commands() {
     ];
     let base = boot_scratch("boot_directory", &files);
     assert_eq!(run_in(&base, "D.EXE"), 0);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"cd\""), "the command ran: {}", registry);
     // CD.EXE's directory was its own: D.EXE starts in DOS's, the root.
     assert_eq!(fs::read_to_string(base.join("DIR.TXT")).unwrap(), "C:\\");
@@ -1578,7 +1578,7 @@ fn a_restart_runs_what_the_session_left_for_it() {
     assert!(base.join("WINDOWS").join("WININIT.BAK").exists());
     let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
     assert_eq!(ran, "C:\\R.EXE later\r\n");
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"later\""), "{}", registry);
 }
 
