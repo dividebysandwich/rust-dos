@@ -276,16 +276,9 @@ impl FrameCap {
     /// faster than the cap.
     fn leaves_to_retrace(&self) -> bool {
         match (self.retrace, self.frame_ns()) {
-            (Some(refresh), Some(_)) => !self.holds_at_retrace(refresh),
+            (Some(refresh), Some(frame)) => self.cap == Cap::Auto || frame <= refresh,
             _ => false,
         }
-    }
-
-    /// Whether the cap holds back presents that wait for the retrace of a
-    /// display with the frame time `refresh_ns`: a number below the
-    /// display's rate does, `auto` never.
-    pub fn holds_at_retrace(&self, refresh_ns: u64) -> bool {
-        self.cap != Cap::Auto && self.frame_ns().is_some_and(|frame| frame > refresh_ns)
     }
 
     /// A frame showed at `at`. Its turn was a frame time after the last

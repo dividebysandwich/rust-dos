@@ -17,7 +17,7 @@ int _fltused;
 
 static HANDLE out;
 static IDirectDraw7 *dd;
-static IDirectDrawSurface7 *front, *back, *plain, *texture, *memory;
+static IDirectDrawSurface7 *front, *back, *last, *target, *plain, *texture, *memory;
 static IDirect3D7 *d3d;
 static IDirect3DDevice7 *dev;
 static HWND wnd;
@@ -82,7 +82,7 @@ static DWORD now(void)
 
 static HRESULT flip(DWORD flags)
 {
-    return IDirectDrawSurface7_Flip(front, NULL, flags);
+    return IDirectDrawSurface7_Flip(front, target, flags);
 }
 
 static HRESULT lock_of(IDirectDrawSurface7 *on, DWORD flags)
@@ -155,7 +155,7 @@ static HRESULT scene(void)
 enum { NOTHING, CAN_FLIP, FLIP_DONE, LOCK_NOW, LOCK_WAIT, LOCK_PLAIN, BLT_NOW, BLT_WAIT,
        BLT_PLAIN, FAST_NOW, FAST_WAIT, FAST_PLAIN, GET_DC,
        FRONT_NOW, FRONT_LOCK, OTHER_NOW, OTHER_LOCK, OTHER_DC,
-       TEXTURE_NOW, TEXTURE_LOCK, MEMORY_NOW, MEMORY_LOCK, MEMORY_DC, CLEAR, SCENE, OPS };
+       TEXTURE_NOW, TEXTURE_LOCK, MEMORY_NOW, MEMORY_LOCK, MEMORY_DC, CLEAR, SCENE, OPS, LAST_NOW };
 static const char *const op_name[] = {
     "nothing", "GetFlipStatus(CANFLIP)", "GetFlipStatus(ISFLIPDONE)", "Lock(DONOTWAIT)",
     "Lock(WAIT)", "Lock(0)", "Blt(DONOTWAIT)", "Blt(WAIT)", "Blt(0)",
@@ -163,7 +163,8 @@ static const char *const op_name[] = {
     "Lock(DONOTWAIT) of the front", "Lock(0) of the front", "Lock(DONOTWAIT) outside the chain",
     "Lock(0) outside the chain", "GetDC outside the chain",
     "Lock(DONOTWAIT) of a texture", "Lock(0) of a texture", "Lock(DONOTWAIT) in system memory",
-    "Lock(0) in system memory", "GetDC in system memory", "Clear", "scene" };
+    "Lock(0) in system memory", "GetDC in system memory", "Clear", "scene", "",
+    "Lock(DONOTWAIT) of the last back buffer" };
 
 static HRESULT op(int which)
 {
@@ -193,6 +194,7 @@ static HRESULT op(int which)
     case CLEAR:
         return dev ? IDirect3DDevice7_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0) : 1;
     case SCENE: return scene();
+    case LAST_NOW: return lock_of(last, DDLOCK_DONOTWAIT);
     }
     return 0;
 }
@@ -504,6 +506,28 @@ static void drop_chain(void)
     IDirectDrawSurface7_Release(front);
 }
 
+/* With two back buffers, which of them a pending flip holds: one that
+ * names no buffer, then one that names the last. */
+static void held(void)
+{
+    DDSCAPS2 caps;
+    HRESULT r;
+    zero(&caps, sizeof caps);
+    caps.dwCaps = DDSCAPS_FLIP;
+    r = IDirectDrawSurface7_GetAttachedSurface(back, &caps, &last);
+    say("GetAttachedSurface of the last back buffer = %08lX", r);
+    if (r)
+        return;
+    pair(LAST_NOW, DDFLIP_DONOTWAIT);
+    say("  flips that name the last back buffer");
+    target = last;
+    pair(LOCK_NOW, DDFLIP_DONOTWAIT);
+    pair(LAST_NOW, DDFLIP_DONOTWAIT);
+    pair(FRONT_NOW, DDFLIP_DONOTWAIT);
+    target = NULL;
+    IDirectDrawSurface7_Release(last);
+}
+
 /* What the queue does, for a chain of two or three buffers. */
 static void queue(void)
 {
@@ -638,6 +662,7 @@ static void run(void)
         for (i = LOCK_NOW; i < CLEAR; i++)
             pair(i, DDFLIP_DONOTWAIT);
         queue();
+        held();
         drop_chain();
     }
     if (!make_chain(1))

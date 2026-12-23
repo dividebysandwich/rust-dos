@@ -26,7 +26,8 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
 5. 0 to 8 flips, then a `Lock` that waits: how much is still to show.
 6. Two flips, then `Lock` and `GetDC` of the front buffer and of the
    surfaces beside the chain.
-7. Most of it again with two back buffers.
+7. Most of it again with two back buffers. Then `Lock` of the last one
+   after a flip, and of each buffer after a flip that names the last.
 
 A fault ends the log with its address. `flippend rgb` takes the software
 Direct3D device.
@@ -64,31 +65,31 @@ the standard machine of `tools/guest_probe.py`:
 - **`Lock` waits for the whole queue:** 6 ms on average after one flip, 19
   after two, 34 after three and 40 after four or more.
 - **With two back buffers** the ViRGE's driver doesn't hold the first, which
-  isn't on the screen. The probe doesn't lock the last one, which has the
-  picture still shown: that the driver holds it is taken from the chain with
-  one back buffer. The Voodoo3's does as with one.
+  isn't on the screen. The logs here are from before `held` was added to
+  the probe, which locks the last one too: that the driver holds that one is
+  taken from the chain with one back buffer. The Voodoo3's does as with one.
 - **In Grom's order** the ViRGE refused 45, 46 and 48 of the loading
   screen's 48 flips after 0, 1 and 7 frames, and the Voodoo3 none.
 
 The same probe on rust-dos's built-in Windows 98 SE, with
 `--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
-the flip queue, and `results-CARD-rust-dos.txt` with it. The Voodoo3
-(`svga_voodoo3`) and the ToadForce (`svga_toadforce`) queue flips there. No
-GeForce was probed: the ToadForce does as the Voodoo3, the nearest card that
-was. What the built-in Windows still does otherwise:
+the change that came with it, and `results-CARD-rust-dos.txt` after. The
+Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`) refuse no flip
+there. No GeForce was probed: the ToadForce waits as the Voodoo3 does, but
+`Lock` and `GetDC` only for the buffer on the screen and the front one. What
+the built-in Windows still does otherwise:
 
+- On the Voodoo3 the second flip already waits for the first, and `Lock`
+  for one flip at most: it shows a flip's picture at once, and would never
+  show the first of two flips in one frame.
 - With the S3 (`svga_s3`), blits, 3D drawing and flips with
   `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
-- With the S3 and two or more back buffers, none is held.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait after seven with
-  `DDFLIP_NOVSYNC` (32 ms, in Grom's order after 7 frames). Here it doesn't.
-
-Taking each measured line as refused, waiting (1 ms or more on average) or
-at once, 347 of the 377 lines of the Voodoo3's log are the same on rust-dos's
-Voodoo3 with the queue, and as many on its ToadForce. The other 30 all have
-flips with `DDFLIP_NOVSYNC` before or in them.
+  `DDFLIP_NOVSYNC` (32 ms, in Grom's order after 7 frames), and flips with
+  `DDFLIP_NOVSYNC` that each have a scene before them wait about 6 ms from
+  the eighth on. Here neither does.
 
 ## Running
 

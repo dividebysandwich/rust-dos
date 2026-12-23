@@ -53,6 +53,7 @@ const VDD: u32 = u32::MAX - 2;
 /// A task took the VGA through the Win16 DISPDIB entry points.
 const DISPDIB16: u32 = u32::MAX - 3;
 pub const VDD_SAVED: u16 = 154;
+const LEAVING_SAVED: u16 = 231;
 const DISPDIB16_SAVED: u16 = 160;
 
 #[derive(Clone, Debug, Default)]
@@ -72,6 +73,9 @@ pub struct Display {
     /// When the last flip of the primary surface shows, by the clock's
     /// nanoseconds.
     pub flip_at: u64,
+    /// The buffer that flip takes off the screen: its offset in video
+    /// memory.
+    leaving: crate::savestate::Since<{ LEAVING_SAVED }, u32>,
     /// The polls of that flip, or of the 3D-only card's pending swap,
     /// that found it still to show: calls of Flip, GetFlipStatus or Lock.
     pub flip_polls: Polls,
@@ -137,47 +141,43 @@ pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
     (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
 }
 
-/// How many flips a card that queues them (`queues_flips`) has still to
-/// show at most.
-const FLIP_QUEUE: u64 = 3;
+/// The primary surface flipped at the retrace: that shows at `at`, and
+/// takes the buffer at `offset` of video memory off the screen.
+pub fn flipped(cpu: &mut Cpu, offset: u32, at: u64) {
+    let display = &mut state(cpu).display;
+    display.flip_at = at;
+    *display.leaving = offset;
+    display.flip_polls = Default::default();
+}
 
-/// Whether the display card's driver takes a flip at the retrace while
-/// others are still to show, and shows them one after another, instead of
-/// refusing it or waiting. The Voodoo3's does: three flips in a row return
-/// at once, the fourth waits until the first has shown, whatever its
-/// flags, and GetFlipStatus finds every one done. The ViRGE's refuses the
-/// second flip (`fixtures/probe-flip-pending`). The Banshee, the Voodoo3's
-/// forerunner with a driver of the same family, counts as one, and so does
-/// the ToadForce: it stands for GeForce-class cards, which weren't probed,
-/// and the Voodoo3 is the nearest card that was.
-pub fn queues_flips(cpu: &Cpu) -> bool {
+/// Whether the last flip, still to show, takes the buffer at `offset` of
+/// video memory off the screen.
+pub fn leaves(cpu: &mut Cpu, offset: u32) -> bool {
+    *state(cpu).display.leaving == offset
+}
+
+/// Whether the display card's driver never refuses a flip at the retrace
+/// while others are still to show, whatever its flags, and finds them done
+/// in GetFlipStatus. The Voodoo3's queues them: three in a row return at
+/// once, and the fourth waits until the first has shown. The ViRGE's
+/// refuses the second (`fixtures/probe-flip-pending`). Here the queue
+/// holds one, and the second waits: the display goes over to a flip's
+/// buffer at once, so of two flips in a frame it would never show the
+/// first. The Banshee, the Voodoo3's forerunner with a driver of the same
+/// family, counts as one, and so does the ToadForce: it stands for
+/// GeForce-class cards, which weren't probed, and the Voodoo3 is the
+/// nearest card that was.
+pub fn flips_always_wait(cpu: &Cpu) -> bool {
     screen::is_card(cpu) || screen::is_toadforce(cpu)
 }
 
-/// While the queue of a card that queues flips is full, when it has room
-/// again: as the oldest flip shows, by the clock's nanoseconds. The flips
-/// in it show at one frame each, the last at `flip_at`.
-///
-/// Under a frame rate cap below the display's rate it holds one flip. The
-/// cap holds the thread that flips until the frame's turn, which would
-/// empty a longer queue, and the flips after it would fill it again at
-/// once: pictures the screen never shows, then none for some frames.
-pub fn flip_queue_full(cpu: &mut Cpu) -> Option<u64> {
-    let last = flip_pending(cpu)?;
-    let (timing, _) = timing(cpu);
-    let frame = timing.frame_ns();
-    let capped = cpu.bus.frame_cap.get().holds_at_retrace(frame);
-    let room = if capped { 1 } else { FLIP_QUEUE };
-    let oldest = last.saturating_sub((room - 1) * frame);
-    (oldest.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(oldest)
-}
-
-/// When a flip at the retrace made now shows: from the next frame, or the
-/// frame after the last one still to show.
-pub fn next_flip(cpu: &mut Cpu) -> u64 {
-    let last = flip_pending(cpu).unwrap_or(0);
-    let (timing, now) = timing(cpu);
-    timing.next_display(now.max(last))
+/// Whether Lock and GetDC of any surface in video memory wait for the
+/// flips still to show, and not only those of the flip chain's buffers.
+/// 3dfx's driver for the Voodoo3 does so (`fixtures/probe-flip-pending`),
+/// and the ViRGE's doesn't. No GeForce was probed: that the ToadForce
+/// doesn't is a judgement.
+pub fn flips_hold_video_memory(cpu: &Cpu) -> bool {
+    screen::is_card(cpu)
 }
 
 /// The running thread polled for the pending flip of the primary
@@ -808,6 +808,7 @@ crate::state_fields!(Display {
     blocks,
     views,
     flip_at,
+    leaving,
     flip_polls,
     vdd_tid,
     dispdib_depth

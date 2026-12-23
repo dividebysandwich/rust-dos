@@ -952,13 +952,13 @@ fn in_frames(cpu: &mut Cpu, times: &[u64]) -> Vec<u64> {
     times[1..].iter().map(since).collect()
 }
 
-/// The Voodoo3's driver takes three flips ahead (`fixtures/
-/// probe-flip-pending`): the fourth waits until the first has shown, the
-/// fifth until the second, whatever the flags, and none is refused.
+/// The Voodoo3's driver refuses no flip, whatever its flags, and
 /// GetFlipStatus says they are done, while Lock of the back buffer is
-/// refused, or waits until the last has shown.
+/// refused, or waits until the last has shown (`fixtures/
+/// probe-flip-pending`). It takes three flips ahead. Here each waits until
+/// the one before it has shown, so that the screen shows every picture.
 #[test]
-fn a_card_that_queues_flips_takes_three_ahead() {
+fn a_card_that_flips_always_wait_refuses_none() {
     for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
         let (program, data) = flip_queue_program();
         let mut cpu = machine_with_card("flip_queue", program, card);
@@ -968,27 +968,7 @@ fn a_card_that_queues_flips_takes_three_ahead() {
         let refused = DDERR_WASSTILLDRAWING;
         assert_eq!(got, [0, 0, 0, 0, 0, 0, refused, 0], "{card:?}");
         let frames = in_frames(&mut cpu, &times);
-        assert_eq!(frames, [0, 0, 0, 1, 2, 2, 2, 5], "{card:?}");
-    }
-}
-
-/// Under a frame rate cap below the display's rate, a card that queues
-/// flips takes one a frame at most, and still refuses none. Three at once
-/// would leave two pictures that the screen never shows, and then none
-/// until the cap's next turn.
-#[test]
-fn a_cap_below_the_displays_rate_spaces_queued_flips() {
-    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
-        let (program, data) = flip_queue_program();
-        let mut cpu = machine_with_card("flip_queue_capped", program, card);
-        cpu.bus.set_fps_cap(Some(45));
-        let mut times = Vec::new();
-        run_flip_queue(&mut cpu, data, 1 + QUEUED, &mut times);
-        let got = results(&mut cpu, data, 7 + QUEUED as u32)[7..].to_vec();
-        assert_eq!(got, [0; QUEUED], "{card:?}");
-        let frames = in_frames(&mut cpu, &times);
-        let apart = frames.windows(2).all(|pair| pair[1] > pair[0]);
-        assert!(apart, "{card:?}: flips in frames {frames:?}");
+        assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 5], "{card:?}");
     }
 }
 
@@ -1061,15 +1041,15 @@ fn beside_the_chain_program() -> (Vec<u8>, u32) {
 /// in video memory beside the chain as well: Lock of a plain one is
 /// refused, and of a texture waits, without DDLOCK_WAIT too. The ViRGE's
 /// holds only the buffer still on the screen. GetDC of the back buffer
-/// waits on both (`fixtures/probe-flip-pending`).
+/// waits on both (`fixtures/probe-flip-pending`). The ToadForce holds the
+/// chain's buffers alone.
 #[test]
 fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
     let refused = DDERR_WASSTILLDRAWING;
-    let queued = ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2]);
     let cards = [
         (FlipCard::S3, ([0, 0, 0, 0, refused, 0], [0, 0, 0, 0, 0, 1])),
-        (FlipCard::Voodoo3, queued),
-        (FlipCard::ToadForce, queued),
+        (FlipCard::Voodoo3, ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2])),
+        (FlipCard::ToadForce, ([0; 6], [0, 0, 0, 0, 1, 2])),
     ];
     for (card, (answers, frames)) in cards {
         let (program, data) = beside_the_chain_program();
@@ -1098,10 +1078,17 @@ fn chain_and_texture_data() -> Vec<u8> {
     d
 }
 
+/// What the second thread of `call_beside_flips_program` calls.
+#[derive(Clone, Copy, Debug)]
+enum Beside {
+    Lock,
+    GetDc,
+}
+
 /// Three flips, then a second thread that locks a texture in video memory
-/// and counts in WORKER once it has it, while the first goes on flipping
-/// without end and counts those flips in FRAMES.
-fn lock_beside_flips_program() -> (Vec<u8>, u32) {
+/// or takes its DC, and counts in WORKER once it has, while the first goes
+/// on flipping without end and counts those flips in FRAMES.
+fn call_beside_flips_program(call: Beside) -> (Vec<u8>, u32) {
     const CREATE_THREAD: usize = 3;
     let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
     let imports = [USER32, DDRAW, kernel32];
@@ -1116,7 +1103,10 @@ fn lock_beside_flips_program() -> (Vec<u8>, u32) {
         }
         start_worker_after(a, l, CREATE_THREAD, |a| {
             let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
-            c.com(a, l, TEXTURE, S_LOCK, &lock)
+            match call {
+                Beside::Lock => c.com(a, l, TEXTURE, S_LOCK, &lock),
+                Beside::GetDc => c.com(a, l, TEXTURE, S_GET_DC, &[Arg::At(SURFACE_DC)]),
+            }
         })?;
         let mut again = a.create_label();
         a.set_label(&mut again)?;
@@ -1126,13 +1116,20 @@ fn lock_beside_flips_program() -> (Vec<u8>, u32) {
     })
 }
 
-/// Lock waits for the flips that are still to show when it is called, and
-/// not for those another thread makes meanwhile: one that flips without
-/// end always has some to show, and Lock would never return.
+/// Lock and GetDC wait for the flips that are still to show when they are
+/// called, and not for those another thread makes meanwhile: one that
+/// flips without end always has one to show, and they would never return.
 #[test]
-fn lock_returns_while_another_thread_goes_on_flipping() {
-    let (program, data) = lock_beside_flips_program();
-    let mut cpu = machine_with_card("lock_beside_flips", program, FlipCard::Voodoo3);
+fn calls_return_while_another_thread_goes_on_flipping() {
+    for call in [Beside::Lock, Beside::GetDc] {
+        returns_beside_flips(call);
+    }
+}
+
+fn returns_beside_flips(call: Beside) {
+    let (program, data) = call_beside_flips_program(call);
+    let test = format!("{call:?}_beside_flips");
+    let mut cpu = machine_with_card(&test, program, FlipCard::Voodoo3);
     for _ in 0..400_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 200);
         run_batch(&mut cpu, &mut NoHook, false);
@@ -1140,15 +1137,84 @@ fn lock_returns_while_another_thread_goes_on_flipping() {
             continue;
         }
         let flips = peek(&cpu, data + FRAMES);
-        assert!(flips <= 10, "Lock waits after {flips} more flips");
+        assert!(flips <= 10, "{call:?} waits after {flips} more flips");
         if peek(&cpu, data + WORKER) > 0 {
-            // The texture, the three flips and Lock.
+            // The texture, the three flips and the second thread's call.
             let got = results(&mut cpu, data, 10);
             assert_eq!(got[5..], [0; 5]);
             return;
         }
     }
-    panic!("Lock didn't return");
+    panic!("{call:?} didn't return");
+}
+
+/// The slots of the chain's two back buffers, as GetAttachedSurface gives
+/// them, in `chain_of_two_program`.
+const BACKS: [u32; 2] = [BACK, OFFSCREEN];
+
+/// From a frame's start, a flip in a chain with two back buffers, to the
+/// second one if `named`, then Lock with a flag of 0 of the first back
+/// buffer, of the second and of the front buffer. POLLS is 2 once it has
+/// flipped, a few thousand instructions before the first Lock.
+fn chain_of_two_program(named: bool) -> (Vec<u8>, u32) {
+    let mut d = flip_chain_data();
+    put32(&mut d, DESC + 0x14, 2);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, NEXT_CAPS, DDSCAPS_FLIP);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let after = [(FRONT, CAPS, BACKS[0]), (BACKS[0], NEXT_CAPS, BACKS[1])];
+        for (of, caps, to) in after {
+            let get = [Arg::At(caps), Arg::At(to)];
+            c.com(a, l, of, S_GET_ATTACHED_SURFACE, &get)?;
+        }
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        let target = if named { Arg::Val(BACKS[1]) } else { Arg::I(0) };
+        c.com(a, l, FRONT, S_FLIP, &[target, Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(POLLS)), 2)?;
+        a.mov(ecx, 2_000)?;
+        let mut pause = a.create_label();
+        a.set_label(&mut pause)?;
+        a.dec(ecx)?;
+        a.jnz(pause)?;
+        for slot in [BACKS[0], BACKS[1], FRONT] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, slot, S_LOCK, &lock)?;
+        }
+        finish(a, l)
+    })
+}
+
+/// With two back buffers, only the one that took the picture still on the
+/// screen is held: the last after a plain flip, and the target of a flip
+/// that names one. The ToadForce holds the front buffer as well, which has
+/// the picture still to show; the ViRGE's driver doesn't
+/// (`fixtures/probe-flip-pending`, for one back buffer). A machine loaded
+/// from a state saved after the flip holds the same.
+#[test]
+fn a_flip_holds_the_buffer_it_takes_off_the_screen() {
+    use rust_dos::savestate::machine as snapshot;
+    let refused = DDERR_WASSTILLDRAWING;
+    for (card, front) in [(FlipCard::S3, 0), (FlipCard::ToadForce, refused)] {
+        for named in [false, true] {
+            let (program, data) = chain_of_two_program(named);
+            let mut cpu = machine_with_card("chain_of_two", program.clone(), card);
+            run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+            assert_eq!(peek(&cpu, data + RESULTS + 4 * 10), 0, "no Lock has failed yet");
+            let state = snapshot::save(&cpu);
+            let mut loaded = machine_with_card("chain_of_two_loaded", program, card);
+            snapshot::load(&mut loaded, &state).unwrap();
+            for cpu in [&mut cpu, &mut loaded] {
+                run_until_done(cpu, data);
+                let got = results(cpu, data, 12);
+                assert_eq!(got[5..9], [0; 4], "{card:?}, named {named}");
+                assert_eq!(got[9..], [0, refused, front], "{card:?}, named {named}");
+            }
+        }
+    }
 }
 
 /// The flips still to show go with the mode they were made in: Lock of a
@@ -1182,7 +1248,7 @@ fn a_mode_change_ends_the_flips_still_to_show() {
     }
 }
 
-/// A state saved with three flips queued goes on as the machine did: each
+/// A state saved with a flip still to show goes on as the machine did: each
 /// later call returns with the same result at the same emulated time.
 #[test]
 fn queued_flips_survive_a_save_state() {
