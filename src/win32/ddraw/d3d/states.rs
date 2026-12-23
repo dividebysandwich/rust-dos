@@ -11,8 +11,8 @@
 
 use super::super::{DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, V_TEXTURE2};
 use super::device::{
-    self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX, RS_FOGDENSITY,
-    RS_FOGEND, RS_FOGSTART, RS_FOGVERTEXMODE, RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU,
+    self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX,
+    RS_FOGVERTEXMODE, RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU,
     RS_TEXTUREADDRESSV, RS_TEXTUREHANDLE, RS_TEXTUREMAG, RS_TEXTUREMAPBLEND, RS_TEXTUREMIN, STAGES,
     TA_DIFFUSE, TA_TEXTURE, TOP_ADD, TOP_BLENDTEXTUREALPHA, TOP_MODULATE, TOP_SELECTARG1,
     TOP_SELECTARG2, TSS_ADDRESS, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
@@ -92,6 +92,9 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
                 let column = [m[3], m[7], m[11], m[15]].map(f32::from_bits);
                 if at == 3 && c.b == 0 && *d.fog_column != Some(column) {
                     *d.fog_column = Some(column);
+                }
+                if at == 1 && !*d.world_set {
+                    *d.world_set = true;
                 }
                 if d.transforms
                     .get(at)
@@ -359,14 +362,12 @@ pub fn set_render_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The render state a light state is from Direct3D 6 on, if it is one.
+/// The render state that keeps a light state, if one does. Vertex fog's
+/// range has places of its own (`device::LIGHT_FOG`).
 fn light_state_render(s: u32) -> Option<u32> {
     match s {
         2 => Some(RS_AMBIENT),
         4 => Some(RS_FOGVERTEXMODE),
-        5 => Some(RS_FOGSTART),
-        6 => Some(RS_FOGEND),
-        7 => Some(RS_FOGDENSITY),
         8 => Some(RS_COLORVERTEX),
         _ => None,
     }

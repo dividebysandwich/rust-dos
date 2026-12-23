@@ -8,7 +8,11 @@
    and IDirect3DDevice7 on each device there is, with the camera in the
    world, the view or the projection matrix. Writes C:\PRB\D3DVFOG.TXT,
    with each result after the call. Built without the C runtime
-   (build.cmd). */
+   (build.cmd).
+
+   Built with MORE defined, D3DVFOG2.EXE draws a third round alone, into
+   C:\PRB\D3DVFOG2.TXT: the states, flags, calls and devices that the
+   first two leave out (`more`). */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -53,6 +57,9 @@ static IDirectDrawSurface7 *target7;
 /* What the quads are made of. */
 enum { OWN_COLOR, LIT, TRANSFORMED };
 static int vertices;
+/* Whether what is drawn is clipped or not, the other way than usual:
+   execute buffers clipped, and DrawPrimitive not. */
+static int other_clip;
 
 /* Run one execute buffer on d1: `count` vertices, then an instruction
    with `n` operands of `size` bytes. */
@@ -110,7 +117,8 @@ static HRESULT execute(const D3DLVERTEX *v, int count, BYTE op, BYTE size, WORD 
         hr = IDirect3DExecuteBuffer_SetExecuteData(b, &ed);
     }
     if (!hr)
-        hr = IDirect3DDevice_Execute(d1, b, (IDirect3DViewport *)view, D3DEXECUTE_UNCLIPPED);
+        hr = IDirect3DDevice_Execute(d1, b, (IDirect3DViewport *)view,
+            other_clip ? D3DEXECUTE_CLIPPED : D3DEXECUTE_UNCLIPPED);
     IDirect3DExecuteBuffer_Release(b);
     return hr;
 }
@@ -288,6 +296,89 @@ static WORD pixel(HRESULT *hr)
     return p;
 }
 
+/* The other calls that draw, on the interfaces that have them. */
+enum { PLAIN, INDEXED, STRIDED, BUFFER, IMMEDIATE, CALLS };
+static int call;
+static IDirect3D3 *made3;
+static IDirect3D7 *made7;
+
+static HRESULT draw_by_call(D3DLVERTEX *v)
+{
+    static WORD order[4] = { 0, 1, 2, 3 };
+    D3DDRAWPRIMITIVESTRIDEDDATA sd;
+    D3DVERTEXBUFFERDESC bd;
+    HRESULT hr = E_NOTIMPL;
+    void *to;
+    int i;
+    zero(&sd, sizeof sd);
+    sd.position.lpvData = &v->x;
+    sd.diffuse.lpvData = &v->color;
+    sd.specular.lpvData = &v->specular;
+    sd.textureCoords[0].lpvData = &v->tu;
+    sd.position.dwStride = sd.diffuse.dwStride = sd.specular.dwStride = sd.textureCoords[0].dwStride = sizeof *v;
+    zero(&bd, sizeof bd);
+    bd.dwSize = sizeof bd;
+    bd.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
+    bd.dwFVF = D3DFVF_LVERTEX;
+    bd.dwNumVertices = 4;
+    if (d2) {
+        if (call == INDEXED)
+            return IDirect3DDevice2_DrawIndexedPrimitive(d2, D3DPT_TRIANGLESTRIP, D3DVT_LVERTEX, v, 4, order, 4, 0);
+        if (call != IMMEDIATE)
+            return hr;
+        hr = IDirect3DDevice2_Begin(d2, D3DPT_TRIANGLESTRIP, D3DVT_LVERTEX, 0);
+        for (i = 0; i < 4 && !hr; i++)
+            hr = IDirect3DDevice2_Vertex(d2, v + i);
+        return hr ? hr : IDirect3DDevice2_End(d2, 0);
+    }
+    if (d3) {
+        IDirect3DVertexBuffer *b;
+        if (call == INDEXED)
+            return IDirect3DDevice3_DrawIndexedPrimitive(d3, D3DPT_TRIANGLESTRIP, D3DFVF_LVERTEX, v, 4, order, 4, 0);
+        if (call == STRIDED)
+            return IDirect3DDevice3_DrawPrimitiveStrided(d3, D3DPT_TRIANGLESTRIP,
+                D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1, &sd, 4, 0);
+        if (call == IMMEDIATE) {
+            hr = IDirect3DDevice3_Begin(d3, D3DPT_TRIANGLESTRIP, D3DFVF_LVERTEX, 0);
+            for (i = 0; i < 4 && !hr; i++)
+                hr = IDirect3DDevice3_Vertex(d3, v + i);
+            return hr ? hr : IDirect3DDevice3_End(d3, 0);
+        }
+        hr = IDirect3D3_CreateVertexBuffer(made3, &bd, &b, 0, 0);
+        if (hr)
+            return hr;
+        hr = IDirect3DVertexBuffer_Lock(b, DDLOCK_WAIT, &to, 0);
+        for (i = 0; i < 4 && !hr; i++)
+            ((D3DLVERTEX *)to)[i] = v[i];
+        IDirect3DVertexBuffer_Unlock(b);
+        if (!hr)
+            hr = IDirect3DDevice3_DrawPrimitiveVB(d3, D3DPT_TRIANGLESTRIP, b, 0, 4, 0);
+        IDirect3DVertexBuffer_Release(b);
+        return hr;
+    }
+    if (d7) {
+        IDirect3DVertexBuffer7 *b;
+        if (call == INDEXED)
+            return IDirect3DDevice7_DrawIndexedPrimitive(d7, D3DPT_TRIANGLESTRIP, D3DFVF_LVERTEX, v, 4, order, 4, 0);
+        if (call == STRIDED)
+            return IDirect3DDevice7_DrawPrimitiveStrided(d7, D3DPT_TRIANGLESTRIP,
+                D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1, &sd, 4, 0);
+        if (call != BUFFER)
+            return hr;
+        hr = IDirect3D7_CreateVertexBuffer(made7, &bd, &b, 0);
+        if (hr)
+            return hr;
+        hr = IDirect3DVertexBuffer7_Lock(b, DDLOCK_WAIT, &to, 0);
+        for (i = 0; i < 4 && !hr; i++)
+            ((D3DLVERTEX *)to)[i] = v[i];
+        IDirect3DVertexBuffer7_Unlock(b);
+        if (!hr)
+            hr = IDirect3DDevice7_DrawPrimitiveVB(d7, D3DPT_TRIANGLESTRIP, b, 0, 4, 0);
+        IDirect3DVertexBuffer7_Release(b);
+    }
+    return hr;
+}
+
 /* Draw the quad `v` and give the colour in its middle. */
 static WORD show(D3DLVERTEX *v, HRESULT *hr)
 {
@@ -296,7 +387,23 @@ static WORD show(D3DLVERTEX *v, HRESULT *hr)
     static const D3DTRIANGLE tri[2] = { { 0, 1, 2 }, { 2, 1, 3 } };
     HRESULT lock;
     WORD p;
-    if (one_only) {
+    DWORD flags = other_clip && !d7 ? D3DDP_DONOTCLIP : 0;
+    if (call != PLAIN) {
+        IUnknown *d = d2 ? (IUnknown *)d2 : d3 ? (IUnknown *)d3 : (IUnknown *)d7;
+        if (d2)
+            IDirect3DDevice2_BeginScene(d2);
+        else if (d3)
+            IDirect3DDevice3_BeginScene(d3);
+        else if (d)
+            IDirect3DDevice7_BeginScene(d7);
+        *hr |= draw_by_call(v);
+        if (d2)
+            IDirect3DDevice2_EndScene(d2);
+        else if (d3)
+            IDirect3DDevice3_EndScene(d3);
+        else if (d)
+            IDirect3DDevice7_EndScene(d7);
+    } else if (one_only) {
         IDirect3DDevice_BeginScene(d1);
         *hr |= execute(v, 4, D3DOP_TRIANGLE, sizeof *tri, 2, tri);
         IDirect3DDevice_EndScene(d1);
@@ -306,11 +413,11 @@ static WORD show(D3DLVERTEX *v, HRESULT *hr)
         IDirect3DDevice7_EndScene(d7);
     } else if (d3) {
         IDirect3DDevice3_BeginScene(d3);
-        *hr |= IDirect3DDevice3_DrawPrimitive(d3, D3DPT_TRIANGLESTRIP, fvf[vertices], v, 4, 0);
+        *hr |= IDirect3DDevice3_DrawPrimitive(d3, D3DPT_TRIANGLESTRIP, fvf[vertices], v, 4, flags);
         IDirect3DDevice3_EndScene(d3);
     } else {
         IDirect3DDevice2_BeginScene(d2);
-        *hr |= IDirect3DDevice2_DrawPrimitive(d2, D3DPT_TRIANGLESTRIP, two[vertices], v, 4, 0);
+        *hr |= IDirect3DDevice2_DrawPrimitive(d2, D3DPT_TRIANGLESTRIP, two[vertices], v, 4, flags);
         IDirect3DDevice2_EndScene(d2);
     }
     p = pixel(&lock);
@@ -653,8 +760,227 @@ static void unset(void)
     }
 }
 
+/* w of `by` for each unit of depth: the cameras that tell w from z. */
+static void scaled(const char *what, float by)
+{
+    D3DMATRIX p;
+    int k;
+    perspective(&p);
+    for (k = 0; k < 16; k++)
+        ((float *)&p)[k] *= by;
+    place(0, 0, 0, &p);
+    draw(what, 0, ALONG_Z, 0);
+}
+
+/* A mode's fog on quads in front of the eye, on quads in front of it with
+   a z below 0 after the view, and on the slope past it. */
+static void sides(const char *what, DWORD fog, float start, float end, float density)
+{
+    D3DMATRIX p;
+    light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, fog);
+    light(D3DLIGHTSTATE_FOGSTART, D3DRENDERSTATE_FOGSTART, bits(start));
+    light(D3DLIGHTSTATE_FOGEND, D3DRENDERSTATE_FOGEND, bits(end));
+    light(D3DLIGHTSTATE_FOGDENSITY, D3DRENDERSTATE_FOGDENSITY, bits(density));
+    put("   %s\r\n", what);
+    scaled("w d, z d", 1);
+    perspective(&p);
+    p._33 = -p._33;
+    p._34 = -1;
+    place(0, 0, 0, &p);
+    draw("w d, z -d", 0, BACK_Z, 0);
+    perspective(&p);
+    place(0, 0, 0, &p);
+    slope();
+}
+
+/* What ProcessVertices writes as the specular alpha of vertices at the
+   distances, ahead along z and then back along it. */
+static void processed(const char *what)
+{
+    D3DVERTEXBUFFERDESC bd;
+    D3DMATRIX p;
+    D3DLVERTEX v[5];
+    D3DTLVERTEX *t;
+    DWORD c[5];
+    HRESULT hr;
+    void *to;
+    int i, back;
+    for (back = 0; back < 2; back++) {
+        perspective(&p);
+        if (back)
+            p._33 = -p._33, p._34 = -1;
+        place(0, 0, 0, &p);
+        zero(v, sizeof v);
+        zero(c, sizeof c);
+        for (i = 0; i < 5; i++) {
+            v[i].z = back ? -distance[i] : distance[i];
+            v[i].color = 0xFFFFFFFF;
+            v[i].specular = 0xFF000000;
+        }
+        zero(&bd, sizeof bd);
+        bd.dwSize = sizeof bd;
+        bd.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
+        bd.dwNumVertices = 5;
+        if (d3) {
+            IDirect3DVertexBuffer *from = 0, *out = 0;
+            bd.dwFVF = D3DFVF_LVERTEX;
+            hr = IDirect3D3_CreateVertexBuffer(made3, &bd, &from, 0, 0);
+            bd.dwFVF = D3DFVF_TLVERTEX;
+            if (!hr)
+                hr = IDirect3D3_CreateVertexBuffer(made3, &bd, &out, 0, 0);
+            if (!hr)
+                hr = IDirect3DVertexBuffer_Lock(from, DDLOCK_WAIT, &to, 0);
+            for (i = 0; i < 5 && !hr; i++)
+                ((D3DLVERTEX *)to)[i] = v[i];
+            if (from)
+                IDirect3DVertexBuffer_Unlock(from);
+            if (!hr)
+                hr = IDirect3DVertexBuffer_ProcessVertices(out, D3DVOP_TRANSFORM, 0, 5, from, 0, d3, 0);
+            if (!hr && !(hr = IDirect3DVertexBuffer_Lock(out, DDLOCK_WAIT, (void **)&t, 0))) {
+                for (i = 0; i < 5; i++)
+                    c[i] = t[i].specular;
+                IDirect3DVertexBuffer_Unlock(out);
+            }
+            if (from)
+                IDirect3DVertexBuffer_Release(from);
+            if (out)
+                IDirect3DVertexBuffer_Release(out);
+        } else {
+            IDirect3DVertexBuffer7 *from = 0, *out = 0;
+            bd.dwFVF = D3DFVF_LVERTEX;
+            hr = IDirect3D7_CreateVertexBuffer(made7, &bd, &from, 0);
+            bd.dwFVF = D3DFVF_TLVERTEX;
+            if (!hr)
+                hr = IDirect3D7_CreateVertexBuffer(made7, &bd, &out, 0);
+            if (!hr)
+                hr = IDirect3DVertexBuffer7_Lock(from, DDLOCK_WAIT, &to, 0);
+            for (i = 0; i < 5 && !hr; i++)
+                ((D3DLVERTEX *)to)[i] = v[i];
+            if (from)
+                IDirect3DVertexBuffer7_Unlock(from);
+            if (!hr)
+                hr = IDirect3DVertexBuffer7_ProcessVertices(out, D3DVOP_TRANSFORM, 0, 5, from, 0, d7, 0);
+            if (!hr && !(hr = IDirect3DVertexBuffer7_Lock(out, DDLOCK_WAIT, (void **)&t, 0))) {
+                for (i = 0; i < 5; i++)
+                    c[i] = t[i].specular;
+                IDirect3DVertexBuffer7_Unlock(out);
+            }
+            if (from)
+                IDirect3DVertexBuffer7_Release(from);
+            if (out)
+                IDirect3DVertexBuffer7_Release(out);
+        }
+        put("    %s, z %s: %08lX %08lX %08lX %08lX %08lX, %08lX\r\n", what, back ? "-d" : "d",
+            c[0], c[1], c[2], c[3], c[4], hr);
+    }
+}
+
+/* The third round: what decides between z and w, and which calls and
+   modes follow it. */
+static void more(void)
+{
+    static const char *const calls[CALLS] = { 0, "DrawIndexedPrimitive", "DrawPrimitiveStrided",
+        "DrawPrimitiveVB", "Begin, Vertex and End" };
+    static const float near_by[5] = { .25f, .5f, .75f, 1, 2 };
+    D3DLVERTEX v[4];
+    D3DMATRIX p, t;
+    WORD c[5];
+    DWORD on = 0xCCCCCCCC;
+    HRESULT hr;
+    int i;
+    hr = d7 ? IDirect3DDevice7_GetRenderState(d7, D3DRENDERSTATE_TEXTUREPERSPECTIVE, &on)
+        : d3 ? IDirect3DDevice3_GetRenderState(d3, D3DRENDERSTATE_TEXTUREPERSPECTIVE, &on)
+        : d2 ? IDirect3DDevice2_GetRenderState(d2, D3DRENDERSTATE_TEXTUREPERSPECTIVE, &on)
+             : E_NOTIMPL;
+    put("  new: TEXTUREPERSPECTIVE %08lX (%08lX)\r\n", on, hr);
+
+    /* The view alone, then the world. */
+    state(D3DRENDERSTATE_FOGENABLE, 1);
+    light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_LINEAR);
+    /* Nearer than 1, with a near plane of 0.1 and no start or end set. */
+    perspective(&p);
+    p._33 = 1000.0f / 999.9f;
+    p._43 = -.1f * p._33;
+    identity(&t);
+    placed = set(D3DTRANSFORMSTATE_PROJECTION, &p) | set(D3DTRANSFORMSTATE_VIEW, &t);
+    for (i = 0, hr = 0; i < 5; i++) {
+        quad(v, near_by[i], 0, ALONG_Z, near_by[i]);
+        c[i] = show(v, &hr);
+    }
+    put("   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: %04X %04X %04X %04X %04X, %08lX\r\n",
+        c[0], c[1], c[2], c[3], c[4], hr);
+    placed |= set(D3DTRANSFORMSTATE_WORLD, &t);
+    for (i = 0, hr = 0; i < 5; i++) {
+        quad(v, near_by[i], 0, ALONG_Z, near_by[i]);
+        c[i] = show(v, &hr);
+    }
+    put("   the same, world set too: %04X %04X %04X %04X %04X, %08lX\r\n", c[0], c[1], c[2], c[3], c[4], hr);
+    light(D3DLIGHTSTATE_FOGSTART, D3DRENDERSTATE_FOGSTART, bits(175));
+    light(D3DLIGHTSTATE_FOGEND, D3DRENDERSTATE_FOGEND, bits(245));
+
+    for (i = 0; i < 2; i++) {
+        put("   linear, 175 to 245, TEXTUREPERSPECTIVE %d, %08lX\r\n", i,
+            state(D3DRENDERSTATE_TEXTUREPERSPECTIVE, i));
+        scaled("w d", 1);
+        scaled("w 2 d", 2);
+        scaled("w d / 2", .5f);
+    }
+    if (!d7) {
+        put("   the same, FOGSTART and FOGEND render states 100 and 400\r\n");
+        state(D3DRENDERSTATE_FOGTABLESTART, bits(100));
+        state(D3DRENDERSTATE_FOGTABLEEND, bits(400));
+        scaled("w d", 1);
+        if (!one_only) {
+            DWORD start = 0, end = 0;
+            if (d2)
+                IDirect3DDevice2_GetLightState(d2, D3DLIGHTSTATE_FOGSTART, &start), IDirect3DDevice2_GetLightState(d2, D3DLIGHTSTATE_FOGEND, &end);
+            else
+                IDirect3DDevice3_GetLightState(d3, D3DLIGHTSTATE_FOGSTART, &start), IDirect3DDevice3_GetLightState(d3, D3DLIGHTSTATE_FOGEND, &end);
+            put("    light states: %08lX %08lX\r\n", start, end);
+        }
+    }
+    put(one_only ? "   linear, D3DEXECUTE_CLIPPED\r\n"
+            : d7 ? "   linear, CLIPPING 0\r\n"
+                 : "   linear, D3DDP_DONOTCLIP\r\n");
+    other_clip = 1;
+    if (d7)
+        state(D3DRENDERSTATE_CLIPPING, 0);
+    scaled("w d", 1);
+    scaled("w 2 d", 2);
+    scaled("w d / 2", .5f);
+    if (one_only)
+        slope();
+    if (d7)
+        state(D3DRENDERSTATE_CLIPPING, 1);
+    other_clip = 0;
+    if (!one_only) {
+        put("   linear, by other calls\r\n");
+        for (call = INDEXED; call < CALLS; call++) {
+            put("    %s\r\n", calls[call]);
+            scaled("w d", 1);
+            scaled("w 2 d", 2);
+        }
+        call = PLAIN;
+    }
+    sides("linear, 100 to 400", D3DFOG_LINEAR, 100, 400, 0);
+    if (d3 || d7)
+        processed("ProcessVertices");
+    sides("EXP, density 0.004, 100 to 400", D3DFOG_EXP, 100, 400, .004f);
+    if (d3 || d7)
+        processed("ProcessVertices");
+    sides("EXP2, density 0.004, 100 to 400", D3DFOG_EXP2, 100, 400, .004f);
+    if (d3 || d7)
+        processed("ProcessVertices");
+    state(D3DRENDERSTATE_RANGEFOGENABLE, 1);
+    sides("linear, 100 to 400, RANGEFOGENABLE", D3DFOG_LINEAR, 100, 400, 0);
+    if (d3 || d7)
+        processed("ProcessVertices");
+    sides("EXP, density 0.004, 100 to 400, RANGEFOGENABLE", D3DFOG_EXP, 100, 400, .004f);
+}
+
 /* Make a device through one interface, `version`, and draw through
-   another, `by`, of the same device: the first cases, or `unset`'s. */
+   another, `by`, of the same device: the first cases, `unset`'s or
+   `more`'s. */
 static int second;
 static void one(int version, int by, const GUID *id, const char *name, int hal)
 {
@@ -800,6 +1126,12 @@ static void one(int version, int by, const GUID *id, const char *name, int hal)
     state(D3DRENDERSTATE_FOGCOLOR, 0);
     if (d7)
         state(D3DRENDERSTATE_LIGHTING, 0);
+    made3 = i3;
+    made7 = i7;
+    if (second == 2) {
+        more();
+        goto out;
+    }
     if (second) {
         unset();
         goto out;
@@ -880,7 +1212,8 @@ static void version(const char *name)
 
 void start(void)
 {
-    static const int versions[7][2] = { { 1, 1 }, { 2, 2 }, { 3, 3 }, { 7, 7 }, { 3, 2 }, { 2, 3 }, { 2, 1 } };
+    static const int versions[8][2] = { { 1, 1 }, { 2, 2 }, { 3, 3 }, { 7, 7 }, { 3, 2 }, { 2, 3 }, { 2, 1 },
+        { 3, 1 } };
     IDirect3D2 *i2;
     HKEY key;
     DWORD one_ = 1, how;
@@ -888,7 +1221,13 @@ void start(void)
     HRESULT(WINAPI * create)(GUID *, IDirectDraw **, IUnknown *);
     int i, v;
 
-    log = CreateFileA("C:\\PRB\\D3DVFOG.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
+    log = CreateFileA(
+#ifdef MORE
+        "C:\\PRB\\D3DVFOG2.TXT",
+#else
+        "C:\\PRB\\D3DVFOG.TXT",
+#endif
+         GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
     version("DDRAW.DLL");
     version("D3DIM.DLL");
     version("D3DIM700.DLL");
@@ -909,6 +1248,12 @@ void start(void)
     put("EnumDevices %08lX\r\n", hr);
     put("Each line has the colours of white quads at 100, 200, 210, 230 and 300 from the\r\n"
         "camera. The fog is black, and 07E0 is a quad that isn't drawn.\r\n");
+#ifdef MORE
+    second = 2;
+    for (i = 0; i < found; i++)
+        for (v = 0; v < 8; v++)
+            one(versions[v][0], versions[v][1], &ids[i], names[i], hals[i]);
+#else
     /* Ramp Emulation draws to 8 bits. */
     for (second = 0; second < 2; second++) {
         if (second)
@@ -918,6 +1263,7 @@ void start(void)
                 for (v = 0; v < (second ? 5 : 7); v++)
                     one(versions[v][0], versions[v][1], &ids[i], names[i], hals[i]);
     }
+#endif
     put("done\r\n");
     ExitProcess(0);
 }

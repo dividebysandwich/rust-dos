@@ -467,6 +467,9 @@ impl Run {
                 if let Some(m) = d.handle(v, HANDLE_MATRIX).map(|h| h.matrix) {
                     d.transforms[s as usize] = m;
                     d.bound[s as usize - 1] = v;
+                    if s == 1 {
+                        *d.world_set = true;
+                    }
                 }
             }
             D3DOP_STATELIGHT => {

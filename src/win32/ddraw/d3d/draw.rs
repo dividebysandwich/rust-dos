@@ -365,13 +365,25 @@ fn setup_of(
     } else {
         None
     };
+    // Vertex fog's range: light states before Direct3D 7.
+    let range = |light: usize, render: u32| {
+        if d.version < 7 {
+            f32::from_bits(d.light_states[light])
+        } else {
+            d.state_f(render)
+        }
+    };
     // Execute buffers and ProcessVertices never go to the card.
     let card = pass == Pass::Draw && super::hal::transforms(kind);
     let fog = (!layout.rhw
         && s(RS_FOGENABLE) != 0
         && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
         && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
-        .then(|| Fog {
+        .then(|| fog_by(d, version, s(48) != 0))
+        // Before Direct3D 7, a device that fogs by z fogs nothing until
+        // the program sets the world matrix (the same probe).
+        .filter(|&by| d.version >= 7 || by == FogBy::W || *d.world_set)
+        .map(|by| Fog {
             // Before Direct3D 7 the exponential modes fog as the linear
             // one does, from the start to the end (`fog_by`'s probe).
             mode: if version < 7 {
@@ -379,10 +391,10 @@ fn setup_of(
             } else {
                 s(RS_FOGVERTEXMODE)
             },
-            start: d.state_f(RS_FOGSTART),
-            end: d.state_f(RS_FOGEND),
-            density: d.state_f(RS_FOGDENSITY),
-            by: fog_by(d, version, s(48) != 0),
+            start: range(5, RS_FOGSTART),
+            end: range(6, RS_FOGEND),
+            density: range(7, RS_FOGDENSITY),
+            by,
         })
         .map(|fog| {
             if card {
@@ -1610,6 +1622,30 @@ mod tests {
         assert_eq!(by(8, hal, 8, false), FogBy::Depth);
     }
 
+    /// A new Direct3D 6 device has no vertex fog until its world matrix is
+    /// set, and then one that starts and ends at 0, whatever the render
+    /// states of table fog's range say. Direct3D 5's HAL, which fogs by w,
+    /// doesn't wait, and nor does Direct3D 7, whose range is in the render
+    /// states (fixtures/probe-d3d-vertex-fog).
+    #[test]
+    fn vertex_fog_waits_for_the_world_matrix_and_has_its_own_range() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let mut fog = |version: u32, world: bool| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            d.set_state(RS_FOGENABLE, 1);
+            d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_EXP);
+            d.set_state(RS_FOGSTART, 100f32.to_bits());
+            *d.world_set = world;
+            let setup = setup_of(&mut cpu, &d, Pass::Draw, version, &layout, 0, 0);
+            setup.fog.map(|f| (f.start, f.end))
+        };
+        assert_eq!(fog(3, false), None);
+        assert_eq!(fog(3, true), Some((0.0, 0.0)));
+        assert_eq!(fog(2, false), Some((0.0, 0.0)));
+        assert_eq!(fog(7, false), Some((100.0, 1.0)));
+    }
+
     /// A ToadForce fogs the draws it transforms by the size of z. Fog by w
     /// is that with another range where w is so many times z, and stays
     /// fog by w with the camera in the projection. Execute buffers and
@@ -1630,8 +1666,13 @@ mod tests {
             let mut d = Device::new(version, 0, 0, 0, 2);
             d.set_state(RS_FOGENABLE, 1);
             d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_LINEAR);
-            d.set_state(RS_FOGSTART, 100f32.to_bits());
-            d.set_state(RS_FOGEND, 200f32.to_bits());
+            if version < 7 {
+                d.light_states[5] = 100f32.to_bits();
+                d.light_states[6] = 200f32.to_bits();
+            } else {
+                d.set_state(RS_FOGSTART, 100f32.to_bits());
+                d.set_state(RS_FOGEND, 200f32.to_bits());
+            }
             (d.transforms[3][11], d.transforms[3][15]) = (z, camera);
             let setup = setup_of(&mut cpu, &d, pass, version, &layout, 0, 0);
             let f = setup.fog.unwrap();
