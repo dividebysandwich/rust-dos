@@ -238,9 +238,8 @@ fn a_programs_start_and_end_leave_what_is_below_the_first_mcb() {
 #[test]
 fn a_program_finds_the_free_memory_as_it_was() {
     // MS-DOS 6.22 and Windows 98 SE clear none of it, neither above the
-    // program nor behind the image in its own segment. They write its PSP
-    // up to 7Bh, with zeros at 42h to 4Fh from the prompt, and leave 7Ch
-    // to 7Fh.
+    // program nor behind the image in its own segment. They write its PSP,
+    // with zeros at 42h to 4Fh from the prompt.
     const END: &[u8] = &[0xB8, 0x00, 0x4C, 0xCD, 0x21];
     let files: [(&str, &[u8]); 2] = [("END.COM", END), ("ENDX.EXE", &exe(END))];
     let mut cpu = Cpu::new(scratch("free_memory", &files));
@@ -250,7 +249,7 @@ fn a_program_finds_the_free_memory_as_it_was() {
     assert!(cpu.load_executable("END.COM", None));
     let psp = cpu.current_psp as usize * 16;
     run_to_prompt(&mut cpu);
-    let kept = [psp + 0x7C, psp + 0x7F, psp + 0x8000, 0x60000];
+    let kept = [psp + 0x8000, 0x60000];
     for (name, _) in files {
         for at in kept.into_iter().chain(psp + 0x42..psp + 0x50) {
             cpu.bus.write_8(at, 0x5A);

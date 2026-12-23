@@ -523,7 +523,8 @@ fn a_child_gets_all_of_the_command_tails_128_bytes() {
     let mut tail = [0x5A; 0x80];
     tail[..3].copy_from_slice(b"\x02 c");
     cpu.bus.load_bytes(base + 0x280, &tail);
-    for at in [0x3C, 0x3F, 0x42, 0x4F, 0x53, 0x5B, 0x7C] {
+    let unused = [0x3C, 0x3F, 0x42, 0x4F, 0x53, 0x5B, 0x7C, 0x7F];
+    for at in unused {
         cpu.bus.write_8(base + at, 0xA5);
     }
     cpu.bus.load_bytes(base + 0x300, b"CHILD.COM\0");
@@ -532,10 +533,9 @@ fn a_child_gets_all_of_the_command_tails_128_bytes() {
     assert_ne!(child, base);
     let copied: Vec<u8> = (0x80..0x100).map(|i| cpu.bus.read_8(child + i)).collect();
     assert_eq!(copied, tail);
-    for at in [0x3C, 0x3F, 0x42, 0x4F, 0x53, 0x5B] {
+    for at in unused {
         assert_eq!(cpu.bus.read_8(child + at), 0xA5, "{at:02X}");
     }
-    assert_ne!(cpu.bus.read_8(child + 0x7C), 0xA5);
 }
 
 #[test]

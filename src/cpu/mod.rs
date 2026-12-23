@@ -2717,16 +2717,17 @@ impl Cpu {
     }
 
     /// Start the PSP of a program at the segment `psp`, whose memory ends
-    /// at the segment `top`, and return its address. DOS writes all of it
-    /// up to 7Bh, and leaves 7Ch to 7Fh. Bytes that it has no use for are
-    /// 0 in a program from the prompt, and a child gets its parent's
-    /// (fixtures/probe-dos-load-memory).
+    /// at the segment `top`, and return its address. A child gets its
+    /// parent's in the bytes that DOS has no use for. Up to 7Bh they are 0
+    /// in a program from the prompt (fixtures/probe-dos-load-memory). 7Ch
+    /// to 7Fh, behind the second FCB, are COMMAND.COM's then. rust-dos has
+    /// none, and leaves what was in memory there.
     fn start_psp(&mut self, placement: Placement, psp: u16, top: u16) -> u32 {
         let at = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_fill(at, 0x7C, 0);
         if matches!(placement, Placement::Child(_)) {
             let parent = self.get_physical_addr(self.current_psp, 0) as u32;
-            for unused in [0x3C..0x40, 0x42..0x50, 0x53..0x5C] {
+            for unused in [0x3C..0x40, 0x42..0x50, 0x53..0x5C, 0x7C..0x80] {
                 for i in unused {
                     let byte = self.bus.guest_read_8(parent + i);
                     self.bus.guest_write_8(at + i, byte);
