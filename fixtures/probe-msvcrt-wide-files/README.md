@@ -71,3 +71,7 @@ leave the last error 2 on success, and here as it was. st_atime is the date
 the file was last read, at midnight, and st_ctime the time it was made,
 where rust-dos gives the time of the last write for all three, as its drives
 keep only that one. `NUL` has a `_stat` on Windows, with a size of 201.
+Windows also finds a folder that isn't the root as `SUB\..\`, and not the
+root as `C:\\`. Here it is the other way round. `DefineDosDeviceA` isn't
+there, so the program stops at it on the built-in Windows. Without that
+line, all but its lines for S: can be compared.

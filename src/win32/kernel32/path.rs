@@ -1033,8 +1033,13 @@ fn copy(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
     if disk.is_directory(to) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // DOS's error of a full disk is 39, Windows's 112 (Windows 98 SE,
+    // WMOVE.EXE of fixtures/probe-msvcrt-wide-files).
     disk.long_name_call(|disk| disk.write_whole_file(to, &data, Some(stamp)))
-        .map_err(|e| e as u32)?;
+        .map_err(|e| match e as u32 {
+            39 => ERROR_DISK_FULL,
+            e => e,
+        })?;
     if attr & 0x01 != 0 {
         let _ = disk.set_file_attribute(to, 0x01);
     }
@@ -1191,13 +1196,13 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
         Err(ERROR_ACCESS_DENIED)
     } else {
         copy(cpu, from_full, to_full)?;
-        // A read-only file is deleted too, and leaves the last error of the
-        // first try. A file in use or on a CD stays, and the move succeeds
+        // A read-only file is deleted too, but the first try leaves this
+        // last error. A file in use or on a CD stays, and the move succeeds
         // all the same.
         if in_use {
             set_error(cpu, ERROR_ACCESS_DENIED);
-        } else if let Err(e) = cpu.bus.disk.delete_file(from_full) {
-            set_error(cpu, e as u32);
+        } else if cpu.bus.disk.delete_file(from_full).is_err() {
+            set_error(cpu, ERROR_ACCESS_DENIED);
             let disk = &mut cpu.bus.disk;
             if disk.set_file_attribute(from_full, 0).is_ok() {
                 let _ = disk.delete_file(from_full);
