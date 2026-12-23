@@ -73,7 +73,7 @@ pub struct Display {
     /// nanoseconds.
     pub flip_at: u64,
     /// The polls of that flip, or of the 3D-only card's pending swap,
-    /// that found it still to show: calls of Flip or GetFlipStatus.
+    /// that found it still to show: calls of Flip, GetFlipStatus or Lock.
     pub flip_polls: Polls,
     /// The Win16 task that took the display through VDD or DISPDIB, so its
     /// exit can give the screen back even if it did not restore it.
@@ -135,6 +135,41 @@ impl Polls {
 pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
     let at = state(cpu).display.flip_at;
     (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
+}
+
+/// How many flips a card that queues them (`queues_flips`) has still to
+/// show at most.
+const FLIP_QUEUE: u64 = 3;
+
+/// Whether the display card's driver takes a flip at the retrace while
+/// others are still to show, and shows them one after another, instead of
+/// refusing it or waiting. The Voodoo3's does: three flips in a row return
+/// at once, the fourth waits until the first has shown, whatever its
+/// flags, and GetFlipStatus finds every one done. The ViRGE's refuses the
+/// second flip (`fixtures/probe-flip-pending`). The Banshee, the Voodoo3's
+/// forerunner with a driver of the same family, counts as one, and so does
+/// the ToadForce: it stands for GeForce-class cards, which weren't probed,
+/// and the Voodoo3 is the nearest card that was.
+pub fn queues_flips(cpu: &Cpu) -> bool {
+    screen::is_card(cpu) || screen::is_toadforce(cpu)
+}
+
+/// While the queue of a card that queues flips is full, when it has room
+/// again: as the oldest flip shows, by the clock's nanoseconds. The flips
+/// in it show at one frame each, the last at `flip_at`.
+pub fn flip_queue_full(cpu: &mut Cpu) -> Option<u64> {
+    let last = flip_pending(cpu)?;
+    let (timing, _) = timing(cpu);
+    let oldest = last.saturating_sub((FLIP_QUEUE - 1) * timing.frame_ns());
+    (oldest.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(oldest)
+}
+
+/// When a flip at the retrace made now shows: from the next frame, or the
+/// frame after the last one still to show.
+pub fn next_flip(cpu: &mut Cpu) -> u64 {
+    let last = flip_pending(cpu).unwrap_or(0);
+    let (timing, now) = timing(cpu);
+    timing.next_display(now.max(last))
 }
 
 /// The running thread polled for the pending flip of the primary

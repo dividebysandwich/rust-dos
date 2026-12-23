@@ -1,0 +1,98 @@
+# What a flip that is still to show holds up
+
+After `Flip` at the retrace, the old picture stays on the screen until the
+next frame. This probe shows what the display driver does with the calls
+that come before that frame: more flips, `GetFlipStatus`, `Lock`, `GetDC`,
+blits and 3D drawing. Grom: Terror in Tibet flips twice in a row with
+`DDFLIP_DONOTWAIT`, takes both for made, and shows its film on the wrong
+buffer if the second was refused (#5021).
+
+`flippend.c` sets 800x600 at 16 bits in exclusive mode (`813h`, as Grom
+does) and makes a primary surface with one back buffer. Beside the chain it
+makes a plain surface and a texture in video memory, and a plain surface in
+system memory. Each measurement has 24 rounds, spread over the frame, and
+its line gives the results with their counts and the shortest, longest and
+mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
+
+1. One flip, a call, a second flip with `DDFLIP_DONOTWAIT` (20h). The call
+   is one of `GetFlipStatus`, `Lock`, `Blt`, `BltFast`, `GetDC` and, with a
+   Direct3D device, `Clear` and a scene.
+2. The same through the first interface, `IDirectDrawSurface`, where a flag
+   of 0 doesn't wait. Through `IDirectDrawSurface7` it does.
+3. Grom's order: 0, 1 or 7 frames with its game flags (28h), then two scenes
+   with `Flip(20h)` after each.
+4. Twelve flips in a row, with 20h, with 0 and with 28h
+   (`DDFLIP_NOVSYNC` too).
+5. 0 to 8 flips, then a `Lock` that waits: how much is still to show.
+6. Two flips, then `Lock` and `GetDC` of the front buffer and of the
+   surfaces beside the chain.
+7. Most of it again with two back buffers.
+
+A fault ends the log with its address. `flippend rgb` takes the software
+Direct3D device.
+
+## Results
+
+Windows 98 SE 4.10.2222 A with DirectX 9.0c in 86Box 6.0 (build 9001), on
+the standard machine of `tools/guest_probe.py`:
+
+- `results-virge-86box.txt`: its S3 ViRGE, `S3V.dll` 4.10.0.1681.
+- `results-voodoo3-86box.txt`: a Voodoo3 3000 PCI with 3dfx's driver
+  1.07.00, `3dfx32v3.dll` 4.12.1.666, at 75 Hz. It has no Direct3D device
+  there, so the lines of 3D drawing are the ViRGE's alone.
+
+| With one flip still to show | ViRGE | Voodoo3 |
+|---|---|---|
+| `Flip(20h)` | refused | made at once |
+| `Flip(0)` | waits for the frame | made at once |
+| `GetFlipStatus` | refused | done |
+| `Lock` of the buffer still on the screen | waits, or refused | waits, or refused |
+| `GetDC` of it | waits | waits |
+| `Lock` of a plain surface in video memory | at once | waits, or refused |
+| `Lock` of a texture in video memory | at once | waits, with `DDLOCK_DONOTWAIT` too |
+| `GetDC` of a plain surface in video memory | at once | waits |
+| `Lock` and `GetDC` in system memory | at once | at once |
+| `Blt`, `BltFast` to the back buffer | wait, or refused | at once |
+| `Clear`, 3D scene | wait | not probed |
+
+"Waits, or refused": `Lock` fails through `IDirectDrawSurface7` with
+`DDLOCK_DONOTWAIT`, and through the first interface without `DDLOCK_WAIT`.
+
+- **The Voodoo3's queue holds three flips.** The first three of twelve
+  return in 10 us, the fourth when the first has shown, and each later one
+  after a frame (13.3 ms). `Flip(0)` and `Flip(20h)` do the same: a full
+  queue makes a flip wait even with `DDFLIP_DONOTWAIT`.
+- **`Lock` waits for the whole queue:** 6 ms on average after one flip, 19
+  after two, 34 after three and 40 after four or more.
+- **With two back buffers** the ViRGE's driver holds the last one alone,
+  which has the picture still on the screen. The Voodoo3's does as with one.
+- **In Grom's order** the ViRGE refused 45, 46 and 48 of the loading
+  screen's 48 flips after 0, 1 and 7 frames, and the Voodoo3 none.
+
+The same probe on rust-dos's built-in Windows 98 SE, with
+`--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
+the flip queue, and `results-CARD-rust-dos.txt` with it. The Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`)
+queue flips there. No GeForce was probed: the ToadForce does as the
+Voodoo3, the nearest card that was. What the built-in Windows still does
+otherwise:
+
+- With the S3 (`svga_s3`), blits, 3D drawing and flips with
+  `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
+- Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
+  rate cap of the emulator's own.
+
+## Running
+
+Build `flippend.exe` with `build.cmd` in a Visual Studio x86 command prompt,
+then run:
+
+```sh
+rust-dos-lock shared --name guest-probe-flippend -- \
+    python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
+    --put flippend.exe='C:\PRB\FLIPPEND.EXE' \
+    --run 'C:\PRB\FLIPPEND.EXE' --log 'C:\PRB\FLIPPEND.TXT' --done done \
+    --timeout 1700 --out fixtures/probe-flip-pending/results-virge-86box.txt
+```
+
+It takes about 15 minutes. For the Voodoo3 add
+`--set Video.gfxcard=voodoo3_3k_pci` and an image with the driver installed.
