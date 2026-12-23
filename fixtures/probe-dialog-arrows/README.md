@@ -23,6 +23,12 @@ button.
 step it counts the label's pixels that differ from the button without the
 focus.
 
+`nested.c` has the cases that `arrows.c` leaves out: a push button with the
+default one's look in a child window, a key that leaves the focus on its
+push button, DM_SETDEFID on a button that has the look already, Shift+Tab,
+Tab from the window and without tab stops or controls, and the arrow keys
+in message boxes.
+
 ## Results
 
 `results-win98se-86box.txt` is from Windows 98 SE in 86Box, on the
@@ -33,9 +39,9 @@ standard machine of `docs/guest-probes.md`.
 - For an arrow key the next control gets WM_GETDLGCODE with the key, then
   with 0. An edit control then gets EM_SETSEL 0, -2, and the focus moves.
 - The default button's look follows. If a push button gets or loses the
-  focus, every push button that looks like the default one loses that look,
-  and then the focused button gets it, or else the one that DM_GETDEFID
-  gives. With the focus going from one other control to another, none loses
+  focus, every push button that looks like the default one loses that look.
+  Then the focused button gets it, unless it had the look when it got the
+  focus. Without one, the button that DM_GETDEFID gives gets it. With the focus going from one other control to another, none loses
   it, and the one that DM_GETDEFID gives gets it if it doesn't have it.
 - Where the focus stays on a push button that is alone in its group and
   there is no default button, the others keep their look.
@@ -58,6 +64,17 @@ standard machine of `docs/guest-probes.md`.
 - With the focus on the window itself, up has no next control and the key
   goes to the window. Down goes to the first control, inside a control
   parent too, or to the next one if that is hidden or disabled.
+
+- A push button in a group box or another child window keeps its look, as
+  IsDialogMessage doesn't look into one without WS_EX_CONTROLPARENT
+  (`nested-win98se-86box.txt`).
+- Tab returns 1 also when it moves the focus nowhere, as Shift+Tab with the
+  focus on the window and Tab in a window without controls do. Without tab
+  stops the focus stays, or goes from the window to the first control.
+- A message box has its buttons first, the first one with WS_GROUP, then
+  the icon and the text, with WS_GROUP too. So the arrow keys go around the
+  buttons.
+- DM_SETDEFID for a button that has the look already takes the look away.
 
 ## What rust-dos does
 

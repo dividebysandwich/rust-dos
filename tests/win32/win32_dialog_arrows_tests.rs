@@ -42,10 +42,11 @@ const MSG: u32 = 0x40;
 /// in a group box (2) without WS_EX_CONTROLPARENT. The up key goes to 1,
 /// which is checked, then to 4. The down key goes to a window (5) whose
 /// first child (6) has WS_EX_CONTROLPARENT and holds a check box (7).
-/// After the box comes a default push button (8). The exit code's bits:
-/// the focus went to 0, 0 is checked, 1 isn't, the focus stayed on 4, and
-/// went from 5 to 7, 8 kept the default button's look, and Tab went from 3
-/// to 8, past 4, which has WS_TABSTOP too but is in the box.
+/// After the box comes a default push button (8), and the box has another
+/// one (9). The exit code's bits: the focus went to 0, 0 is checked, 1
+/// isn't, the focus stayed on 4, and went from 5 to 7, 8 kept the default
+/// button's look, Tab went from 3 to 8, past 4, which has WS_TABSTOP too
+/// but is in the box, and 9 kept its look then.
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x80];
     data[..7].copy_from_slice(b"Button\0");
@@ -94,13 +95,14 @@ fn program() -> Vec<u8> {
         WS_GROUP | BS_GROUPBOX,
         WS_GROUP | BS_AUTOCHECKBOX,
         WS_GROUP | WS_TABSTOP | BS_DEFPUSHBUTTON,
+        WS_GROUP | BS_DEFPUSHBUTTON,
     ];
     for (i, kind) in (0..).zip(kinds) {
         for v in [0, 0, 101 + i as i32] {
             a.push(v).unwrap();
         }
         match i {
-            3 | 4 => a.push(handle(2)).unwrap(),
+            3 | 4 | 9 => a.push(handle(2)).unwrap(),
             6 | 7 => a.push(handle(i - 1)).unwrap(),
             _ => a.push(esi).unwrap(),
         }
@@ -163,17 +165,22 @@ fn program() -> Vec<u8> {
     a.call(get_focus).unwrap();
     a.cmp(eax, handle(7)).unwrap();
     bit(&mut a, 4);
-    a.push(GWL_STYLE).unwrap();
-    a.push(handle(8)).unwrap();
-    a.call(get_long).unwrap();
-    a.and(eax, 0xF).unwrap();
-    a.cmp(eax, BS_DEFPUSHBUTTON).unwrap();
+    let looks_default = |a: &mut CodeAssembler, i: u32| {
+        a.push(GWL_STYLE).unwrap();
+        a.push(handle(i)).unwrap();
+        a.call(get_long).unwrap();
+        a.and(eax, 0xF).unwrap();
+        a.cmp(eax, BS_DEFPUSHBUTTON).unwrap();
+    };
+    looks_default(&mut a, 8);
     bit(&mut a, 5);
     a.mov(edi, esi).unwrap();
     press(&mut a, 3, VK_TAB);
     a.call(get_focus).unwrap();
     a.cmp(eax, handle(8)).unwrap();
     bit(&mut a, 6);
+    looks_default(&mut a, 9);
+    bit(&mut a, 7);
     a.push(ebx).unwrap();
     a.call(exit).unwrap();
 
@@ -212,7 +219,7 @@ fn run(name: &str, program: Vec<u8>) -> u8 {
 #[test]
 fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
     let code = run("dialog_arrows", program());
-    assert_eq!(code, 0b111_1111, "{code:07b}");
+    assert_eq!(code, 0b1111_1111, "{code:08b}");
 }
 
 /// How many WM_COMMANDs the parent of `radio_program` has got.

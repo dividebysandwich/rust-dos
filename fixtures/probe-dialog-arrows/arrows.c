@@ -237,8 +237,7 @@ static void cases(const char *title, int is_dialog, DWORD style, int nest)
 }
 
 /* With the focus on the window, down goes into it: A is hidden or
- * disabled. (With no control left that takes the focus, IsDialogMessageA
- * doesn't return on Windows 98 SE.) */
+ * disabled. */
 static void first_cases(const char *title, int nest)
 {
     line(title);

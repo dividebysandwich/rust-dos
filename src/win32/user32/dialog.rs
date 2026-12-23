@@ -2393,7 +2393,7 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     let from = navigated_from(state, dlg, state.focus_of(dlg));
                     let next = next_tab(state, dlg, from, shift != 0);
                     if next == 0 {
-                        return Next::Done(info(state, dlg).is_some() as u32);
+                        return Next::Done(TRUE);
                     }
                     t.set(I_NEXT, next);
                     send(cpu, next, WM_GETDLGCODE, 0, 0, 512)
@@ -2461,7 +2461,8 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         // The default button follows the focus
         // (`fixtures/probe-dialog-arrows`). If a push button gets or loses
         // it, all controls lose the default button's look, and then the
-        // focused push button gets it, or else the dialog's default. With
+        // focused push button gets it, or else the dialog's default. One
+        // that had the look when it got the focus counts as neither. With
         // the focus going from one other control to another, the dialog's
         // default button only gets its look back if it lost it.
         515 => send(cpu, t.var(I_NEXT), WM_GETDLGCODE, 0, 0, 516),
@@ -2493,8 +2494,12 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(519)
         }
         529 => {
+            // Not those in a child window that Tab doesn't go into
+            // (`nested.c` there).
             let mut list = Vec::new();
-            descendants(user(cpu), dlg, &mut list);
+            let state = user(cpu);
+            button_candidates(state, dlg, &mut list);
+            list.retain(|&c| ex_style(state, c) & WS_EX_CONTROLPARENT == 0);
             // From the focused control around to it.
             let next = t.var(I_NEXT);
             let at = list.iter().position(|&w| w == next).unwrap_or(0);
@@ -3332,13 +3337,6 @@ fn box_template(
     b.u16(0);
     let acp = nls::ansi(cpu);
     b.string(&wide(acp, caption));
-    if icon {
-        let r = Rect::sized(ileft, (tiheight - iheight) / 2, iwidth, iheight);
-        b.control(WS_CHILD | WS_VISIBLE | SS_ICON, r, MSGBOX_IDICON, 0x82, &[]);
-    }
-    let r = Rect::sized(tleft, (tiheight - theight) / 2, twidth, theight);
-    let text_style = WS_CHILD | WS_VISIBLE | WS_GROUP | SS_NOPREFIX;
-    b.control(text_style, r, MSGBOX_IDTEXT, 0x82, &wide(acp, text));
     // Left to right in BUTTON_ORDER; the default is the one MB_DEFMASK
     // counts to.
     let default = ((style & MB_DEFMASK) >> 8) as usize;
@@ -3354,17 +3352,29 @@ fn box_template(
         places.push((id, bpos));
         bpos += bw + bspace;
     }
-    for &id in &buttons {
+    // The buttons come first and are one group, so that the arrow keys go
+    // around them, as on Windows 98 SE
+    // (`fixtures/probe-dialog-arrows/nested.c`).
+    for (i, &id) in buttons.iter().enumerate() {
         let x = places.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
         let kind = if id == default_id {
             BS_DEFPUSHBUTTON
         } else {
             BS_PUSHBUTTON
         };
-        let style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | kind;
+        let group = if i == 0 { WS_GROUP } else { 0 };
+        let style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | group | kind;
         let label: Vec<u16> = button_label(id).encode_utf16().collect();
         b.control(style, Rect::sized(x, tiheight, bw, bh), id, 0x80, &label);
     }
+    if icon {
+        let r = Rect::sized(ileft, (tiheight - iheight) / 2, iwidth, iheight);
+        let icon_style = WS_CHILD | WS_VISIBLE | WS_GROUP | SS_ICON;
+        b.control(icon_style, r, MSGBOX_IDICON, 0x82, &[]);
+    }
+    let r = Rect::sized(tleft, (tiheight - theight) / 2, twidth, theight);
+    let text_style = WS_CHILD | WS_VISIBLE | WS_GROUP | SS_NOPREFIX;
+    b.control(text_style, r, MSGBOX_IDTEXT, 0x82, &wide(acp, text));
     b.align();
     (b.0, default_id)
 }
