@@ -35,7 +35,9 @@ these (#5105): it lacks Windows 98 SE's colors 25 to 28 and the 16-bit
 GetSysColorBrush, and it keeps every color as it was given. At 256 colors
 Windows makes some of them the nearest color the system palette keeps: the
 window's in `sys32-win98se.txt`, and ten of them in "all 70,80,90" on Windows
-for Workgroups.
+for Workgroups. On Windows 98 SE, PALETTERGB(70, 80, 90) is also found
+exactly once the system colors have been changed, where the built-in Windows
+gives the nearest of the standard ones, 808080.
 
 The tests `set_sys_colors_changes_the_colors_it_names`
 (`tests/win16/win16_user_tests.rs`) and
