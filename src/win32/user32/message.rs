@@ -1992,8 +1992,19 @@ fn take_message(
     if let Some((m, scanned)) = take_queued_input(state, tid, pid, f, remove, asked) {
         return Some((m, Taken::Input(scanned)));
     }
+    let due_timer = |state: &State, wanted: fn(&State, &Timer) -> bool| {
+        state.timers.iter().position(|t| {
+            t.tid == tid && t.due <= now && timer_wanted(state, t, &f) && wanted(state, t)
+        })
+    };
+    // On Windows the help viewer is a program of its own, which shows its
+    // window whatever the caller does. So the timer that shows it here
+    // doesn't wait until the caller has nothing to paint: Hard Truck's
+    // menu always has.
+    let reveal = due_timer(state, super::winhelp::reveals);
     // WM_PAINT.
-    if f.wants_message(WM_PAINT)
+    if reveal.is_none()
+        && f.wants_message(WM_PAINT)
         && let Some(hwnd) = paint_window(state, tid, f.hwnd)
     {
         // A WM_PAINT that only an internal paint asked for comes once:
@@ -2018,10 +2029,10 @@ fn take_message(
         return Some((m, Taken::Made));
     }
     // WM_TIMER.
-    let i = state
-        .timers
-        .iter()
-        .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
+    let i = match reveal {
+        Some(i) => i,
+        None => due_timer(state, |_, _| true)?,
+    };
     let elapse = state.timers[i].elapse;
     let due = timer_due(cpu, tid, now, elapse);
     let state = user(cpu);

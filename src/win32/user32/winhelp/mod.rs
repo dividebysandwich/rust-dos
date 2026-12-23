@@ -194,14 +194,24 @@ const K_REVEAL: u32 = 11;
 /// the caller's even when the caller raises and activates its own after
 /// the call. Interstate '76's setup does that once it is back from its
 /// Help button's handler, after one more pass of its message loop. A
-/// timer's message comes only when the queue has no other, and not
-/// before REVEAL_DELAY. The delay is a guess at how long WINHLP32 takes
-/// to start, not a measurement. A window another thread made is shown
-/// inside WinHelpA (`show_step`). The ids fit in 16 bits, since a Win16
-/// caller's message loop keeps only those of a WM_TIMER's wParam.
+/// timer's message comes only when the queue has no other but WM_PAINT
+/// (`reveals`), and not before REVEAL_DELAY. The delay is a guess at how
+/// long WINHLP32 takes to start, not a measurement. A window another
+/// thread made is shown inside WinHelpA (`show_step`). The ids fit in 16
+/// bits, since a Win16 caller's message loop keeps only those of a
+/// WM_TIMER's wParam.
 const REVEAL_TIMER: u32 = 0x5200;
 const REVEAL_DELAY: u32 = 100;
 const WM_TIMER: u32 = 0x0113;
+
+/// Whether `t` is the timer that shows the viewer's window. A message
+/// queue gives its WM_TIMER before a WM_PAINT.
+pub(super) fn reveals(state: &super::State, t: &super::message::Timer) -> bool {
+    let shows = [SW_SHOWNORMAL, SW_RESTORE].map(|show| REVEAL_TIMER + show);
+    !t.system
+        && shows.contains(&t.id)
+        && state.help.viewer.as_ref().is_some_and(|v| v.frame == t.hwnd)
+}
 
 /// The scratch space of the task: strings, a PAINTSTRUCT, a SCROLLINFO.
 const SCRATCH: u32 = 256;
