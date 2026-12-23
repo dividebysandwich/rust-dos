@@ -398,7 +398,9 @@ the core.
 
 `--debug-server` starts a local HTTP/WebSocket interface on
 `127.0.0.1:8086` (or `--debug-server ADDR`) for scripted and LLM-driven
-debugging. It has no authentication, so keep it on localhost. With port 0
+debugging. It has no authentication, so keep it on localhost. Other web
+pages can't use it, and it takes an IP address or `localhost` in its
+address, no other name ([details](docs/llm-debugging.md)). With port 0
 (`--debug-server 127.0.0.1:0`) the system picks a free port, and the
 `Debug server listening on` line on stdout gives the address.
 
