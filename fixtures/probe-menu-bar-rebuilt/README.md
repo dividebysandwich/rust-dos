@@ -90,6 +90,10 @@ message at the end.
   `barmenu.c`, which does the same.
 - DrawMenuBar in WM_INITMENU measures a changed owner-drawn item again.
 - It doesn't send WM_NEXTMENU.
+- It draws an owner-drawn title selected or unselected once the next menu
+  is open, and Windows before the WM_MENUSELECT.
+- WM_MENUSELECT for the system menu's first item has flags 2081h, and
+  2087h on Windows.
 - In the first case of `barmore.c` (Left, Left, Right, Down) one Esc ends
-  the tracking on Windows 98 SE, and rust-dos needs two, as Windows does in
-  all the other cases with the same keys but one.
+  the tracking on Windows 98 SE, and rust-dos needs two. Windows needs two
+  in the other cases of that kind.
