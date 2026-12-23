@@ -1,8 +1,8 @@
 //! The text of an RTF document, as Rich Edit 1.0 takes it in through
-//! EM_STREAMIN with SF_RTF: what it would show, the character formats of
-//! its parts, and the colour most of it is written in. The formats of
-//! paragraphs are dropped. Paragraphs and line breaks end with CR LF, as
-//! the lines of a multi-line edit control do.
+//! EM_STREAMIN with SF_RTF: what it would show and the character formats
+//! of its parts. The formats of paragraphs are dropped. Paragraphs and
+//! line breaks end with CR LF, as the lines of a multi-line edit control
+//! do.
 //!
 //! The reader follows the RTF 1.5 specification: groups in braces,
 //! control words (a backslash, letters, an optional number and one
@@ -13,8 +13,6 @@
 //! instructions, and every group that starts with `\*`. The colour
 //! table's entries are read as it is skipped, for `\cf`, and the font
 //! table's for `\f`.
-
-use std::collections::HashMap;
 
 use crate::win32::nls::CodePage;
 use crate::win32::user32::controls::edit::rich::{
@@ -83,16 +81,20 @@ pub struct Chars {
     pub size: i32,
     /// `\b`, `\i`, `\ul` and `\strike`, as CHARFORMAT's effects.
     pub effects: u32,
+    /// The effects that a control word turned off, as `\b0` does.
+    pub cleared: u32,
     /// The colour table's entry (`\cf`), 0 for the automatic colour.
     pub cf: usize,
     /// `\up`, or `\dn` below 0, in half points.
     pub offset: i32,
 }
 
-const PLAIN: Chars = Chars {
+/// `\plain`'s.
+pub const PLAIN: Chars = Chars {
     face: Face::Default,
     size: 24,
     effects: 0,
+    cleared: 0,
     cf: 0,
     offset: 0,
 };
@@ -120,10 +122,6 @@ pub struct Document {
     pub default_font: i64,
     /// The colour table: None for an entry with no colour.
     pub colors: Vec<Option<u32>>,
-    /// The colour (a COLORREF) that most of the characters other than
-    /// line ends are written in, or None for the automatic colour, the
-    /// window text's.
-    pub color: Option<u32>,
 }
 
 impl Document {
@@ -160,8 +158,6 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
     // automatic colour), and the entry being read.
     let mut table: Vec<Option<u32>> = Vec::new();
     let mut rgb: Option<[u8; 3]> = None;
-    // How many characters each entry of the table colours.
-    let mut counts: HashMap<usize, usize> = HashMap::new();
     let mut parts: Vec<(usize, Chars)> = Vec::new();
     // The font table's entries, the one being read, and the default's
     // number.
@@ -193,9 +189,6 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
             match parts.last_mut() {
                 Some((n, chars)) if *chars == group.chars => *n += 1,
                 _ => parts.push((1, group.chars)),
-            }
-            if !matches!(byte, b'\r' | b'\n') {
-                *counts.entry(group.chars.cf).or_default() += 1;
             }
         }
     };
@@ -269,6 +262,7 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                     let on = |effect: u32, chars: &mut Chars| {
                         if number == Some(0) {
                             chars.effects &= !effect;
+                            chars.cleared |= effect;
                         } else {
                             chars.effects |= effect;
                         }
@@ -293,7 +287,10 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                         "b" => on(CFE_BOLD, chars),
                         "i" => on(CFE_ITALIC, chars),
                         "ul" | "uld" | "uldb" | "ulw" => on(CFE_UNDERLINE, chars),
-                        "ulnone" => chars.effects &= !CFE_UNDERLINE,
+                        "ulnone" => {
+                            chars.effects &= !CFE_UNDERLINE;
+                            chars.cleared |= CFE_UNDERLINE;
+                        }
                         "strike" => on(CFE_STRIKEOUT, chars),
                         "up" => chars.offset = number.unwrap_or(6).clamp(0, 3276) as i32,
                         "dn" => chars.offset = -(number.unwrap_or(6).clamp(0, 3276) as i32),
@@ -378,20 +375,12 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
         }
         first = false;
     }
-    // The entry that colours the most characters, the lowest of those
-    // that tie.
-    let most = counts
-        .into_iter()
-        .max_by_key(|&(cf, n)| (n, std::cmp::Reverse(cf)))
-        .map(|(cf, _)| cf);
-    let color = most.and_then(|cf| table.get(cf).copied().flatten());
     Document {
         text: out,
         parts,
         fonts,
         default_font,
         colors: table,
-        color,
     }
 }
 
@@ -454,13 +443,14 @@ mod tests {
         );
     }
 
-    /// The colour of `rtf`'s text in code page 1252.
+    /// The colour of the first of `rtf`'s characters.
     fn color(rtf: &str) -> Option<u32> {
-        super::read(rtf.as_bytes(), CodePage::WESTERN).color
+        let doc = super::read(rtf.as_bytes(), CodePage::WESTERN);
+        doc.color_of(doc.parts[0].1.cf)
     }
 
     #[test]
-    fn the_text_takes_the_colour_most_of_it_is_written_in() {
+    fn the_text_has_the_colour_of_its_table_entry() {
         // Outpost 2's mission objectives: green, table entry 4, on the
         // black background the game gives the control.
         let table = r"{\colortbl;\red0\green0\blue0;\red0\green0\blue255;
@@ -474,10 +464,6 @@ mod tests {
             shown(&rtf),
             "Evacuate a Basic Lab kit.\r\nEvacuate the Earthworker.\r\n"
         );
-        // Most of it in blue, a word in red.
-        let table = r"{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}";
-        let rtf = format!(r"{{\rtf1{table}\cf2 mostly blue {{\cf1 red}} text}}");
-        assert_eq!(color(&rtf), Some(0x00FF_0000));
     }
 
     #[test]

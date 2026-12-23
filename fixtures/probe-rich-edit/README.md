@@ -31,27 +31,35 @@ and run with `tools/guest_probe.py --kind windows`, with
   the character in lParam, and gives 0. That of 2.0 has the character in
   wParam and gives the packed point.
 - `EM_SETSEL` gives the selection's end in 1.0, and 0 in 2.0.
-- `EM_GETCHARFORMAT` with wParam 1 gives the first selected character's
-  format, and a mask without the bits of what the selected characters
+- `EM_GETCHARFORMAT` with wParam 1 gives the format of the first selected
+  character in 1.0. In 2.0 it is that of the character at the selection's
+  moving end: the last one, or the first after `EM_SETSEL` with the larger
+  position first. The mask lacks the bits of what the selected characters
   don't share. With wParam 0 it gives the format of new text, and 1.0
   then leaves the mask as it was.
 - `EM_SETCHARFORMAT` changes the selected characters, all of them
   (`SCF_ALL`), or the format of new text. 1.0 gives the selection's end
-  for a selection with characters and the text's length and 2 for
-  `SCF_ALL`. 2.0 gives 0 for `SCF_ALL`. Every other answer is 1.
+  for a selection with characters, the text's length and 2 for
+  `SCF_ALL`, and 2 for the format of new text of an empty control. 2.0
+  gives 0 for `SCF_ALL`. Every other answer is 1.
 - `EM_GETTEXTRANGE` stops at the text's end. A range of 0 to -1 gives all
-  of the text in 2.0 and nothing in 1.0.
+  of the text in 2.0 and nothing in 1.0. A range past the end, or of an
+  empty text, gives an empty string. 2.0 writes nothing for a range whose ends
+  are equal, and for 0 to -1 of an empty text.
 - A line is as high as the highest of its characters needs. The format of
-  its break counts only when the line is empty. Characters of different
-  sizes stand on one base line.
+  its break counts only when the line is empty. Characters moved up or
+  down make a line of 2.0 higher by that much, and don't change that of
+  1.0.
 - An RTF document's text has the font, size, styles, color and offset
   that its control words give. In 1.0, text before any `\f` or `\plain`
-  is in System at 12 points. In 2.0 it is in the document's default font,
-  or in the control's own where the document has no font table, with the
-  sizes and styles that its control words give. `\plain`
-  and a font number that the table lacks give the default font in both.
+  is in System at 12 points. In 2.0 it is in the document's default font.
+  Where the document has no font table it keeps the format of the first
+  character that it takes the place of, but for the sizes and styles that
+  its control words give. `\plain` and a font number that the table lacks
+  give the default font in both, or without a font table the control's own.
 - `WM_SETFONT` gives all of the text the font and the window text's color
-  in 1.0. In 2.0 it changes the format of new text alone.
+  in 1.0. In 2.0 it changes new text, and the text that never had a format
+  of its own.
 - 1.0 shows its selection before it first has the focus, 2.0 doesn't.
   Both show it when they get the focus and hide it when they lose it.
   `EM_HIDESELECTION` hides or shows it, but 2.0 doesn't hide it while it
@@ -88,8 +96,10 @@ font, its effects and its color.
 - A new format of new text (`EM_SETCHARFORMAT` with wParam 0) also becomes
   that of the text's first run in 1.0, wherever the selection is. In 2.0
   the text stays as it is.
-- In an empty control the format given for the selection is that of the
-  text that `WM_SETTEXT` puts in next in 1.0, but not in 2.0.
+- `WM_SETTEXT`'s text has the format of the first character that goes in
+  1.0, or the one that an empty control was given for its selection or with
+  `SCF_ALL`. In 2.0 it has that of new text, which `SCF_ALL` sets too and a
+  selection of all of the text doesn't.
 - 1.0 takes no size of 0 or less and makes 1638 points of a larger one.
   2.0 keeps what it is given.
 - Neither `EM_SETCHARFORMAT` nor `WM_SETFONT` changes the format rectangle.
@@ -98,24 +108,38 @@ font, its effects and its color.
   higher or lower.
 - The font table's names can have characters in hex (`\'43`).
 
+`edge.c` (`EDGE.EXE`, `EDGE.TXT`) has the cases that the others leave open,
+which are in the lists above (`results-edge-win98se-86box.txt`), and two
+more:
+
+- The characters of a control of one line have formats as those of others
+  do.
+- `EM_STREAMOUT` with `SF_TEXT` and `SF_UNICODE` gives the text in Unicode
+  in 2.0 and nothing in 1.0.
+
 ## What rust-dos does differently
 
 - The text of 2.0 has a CR and an LF for each break. The real control has
   a CR alone, so its character numbers after a break are lower.
 - Both controls draw the selection in the highlight's colors. The real 1.0
   inverts it.
-- In an empty control of 1.0 the format given for the selection is that of
-  the control's own too. The real one keeps its other parts from the text
-  that was there, and still gives the old format for wParam 0.
 - When the text of 1.0 is typed over a selection of several formats, the
   real control gives the second character the format after the selection
   (`2-5`, `typed`).
 - After `EM_SETMARGINS` in 2.0 the real rectangle's sides are those of the
   client area and the margins, and `EM_GETMARGINS` gives 0.
-- In 2.0 a document without a font table keeps the color of new text until
-  `\plain`. rust-dos gives it the window text's color.
-- `EM_STREAMOUT` with `SF_UNICODE` gives ANSI text. That isn't measured.
+- After it gave Unicode, `EM_STREAMOUT` of the real 2.0 gives Unicode for
+  `SF_TEXT` alone too.
+- `EM_STREAMIN` of 2.0 answers with the CR and LF of each break counted.
+- The range of a vertical scroll bar is in lines. The real one is in pixels,
+  and 0 to 0 while the text fits.
+- The text of 2.0 begins at the left edge of the client area, and that of
+  the real one a pixel further right.
+- 1.0 gives other places for characters past the text's end.
+- Some pitch and family bytes differ, those of the RTF's fonts in 1.0
+  among them.
 - New text of 2.0 is in the control's own font, which begins at System's
-  own size and not at 12 points.
+  own size and not at 12 points. Windows' ANSI_FIXED_FONT, set with
+  WM_SETFONT, gives 7.5 points, and 9.75 or 9 on Windows.
 - `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
   and LF of 1.0 aren't there.

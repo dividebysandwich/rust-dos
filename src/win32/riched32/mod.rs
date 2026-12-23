@@ -31,12 +31,10 @@
 //! - EM_CHARFROMPOS takes a POINTL, and Rich Edit 1.0's EM_POSFROMCHAR
 //!   writes one. An edit has the point in lParam and in the result. Dark
 //!   Side of the Moon finds the line under the pointer with them.
-//! - Each part of a multi-line control's text has its font, size, styles,
-//!   color and offset (`controls::edit::rich`), from the RTF or from
-//!   EM_SETCHARFORMAT, and EM_GETCHARFORMAT gives them. A single-line
-//!   control's text has one color, that of most of its RTF. The format of
-//!   an empty selection isn't kept for what is typed there, and
-//!   EM_SETPARAFORMAT succeeds and changes nothing.
+//! - Each part of the text has its font, size, styles, color and offset
+//!   (`controls::edit::rich`), from the RTF or from EM_SETCHARFORMAT, and
+//!   EM_GETCHARFORMAT gives them. EM_SETPARAFORMAT succeeds and changes
+//!   nothing.
 //! - The event mask (EM_SETEVENTMASK, EM_GETEVENTMASK), empty at first,
 //!   decides which of the edit control's EN_CHANGE, EN_UPDATE,
 //!   EN_HSCROLL and EN_VSCROLL the control sends (ENM_CHANGE,
@@ -138,6 +136,8 @@ const EM_STREAMOUT: u32 = 0x044A;
 const SF_TEXT: u32 = 0x0001;
 const SF_RTF: u32 = 0x0002;
 const SF_TEXTIZED: u32 = 0x0004;
+/// EM_STREAMOUT's text is in Unicode.
+const SF_UNICODE: u32 = 0x0010;
 const SFF_SELECTION: u32 = 0x8000;
 
 /// EM_SETCHARFORMAT's ranges: the selection and all the text. With
@@ -170,6 +170,7 @@ const SEL_TEXT: u32 = 1;
 const SEL_MULTICHAR: u32 = 4;
 /// `Edit::fore`'s bit for a color of its own.
 const COLOR_SET: u32 = 0x0100_0000;
+const DEFAULT_CHARSET: u32 = 1;
 
 /// DLL_PROCESS_ATTACH: register the class in the process, a global class
 /// of the DLL's, as Rich Edit 1.0 does when it loads.
@@ -269,9 +270,13 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
                 0
             })
         }
-        controls::edit::EM_SETSEL if rich_10 => {
+        controls::edit::EM_SETSEL => {
             controls::edit_proc(cpu, args)?;
-            Some(controls::edit::selection_end(cpu, hwnd))
+            Some(if rich_10 {
+                controls::edit::selection_end(cpu, hwnd)
+            } else {
+                0
+            })
         }
         controls::edit::EM_CHARFROMPOS => {
             let point = [cpu.bus.guest_read_32(lp), cpu.bus.guest_read_32(lp + 4)];
@@ -303,7 +308,10 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
             let to = cpu.bus.guest_read_32(lp + 4);
             let at = cpu.bus.guest_read_32(lp + 8);
             // Only 2.0 takes -1 for the text's end, and writes nothing for
-            // an empty range.
+            // an empty range (fixtures/probe-rich-edit).
+            if !rich_10 && to == u32::MAX && controls::edit::is_empty(cpu, hwnd) {
+                return Some(0);
+            }
             if from as i32 > to as i32 && (rich_10 || to != u32::MAX) || !rich_10 && from == to {
                 return Some(0);
             }
@@ -398,9 +406,11 @@ fn read_format(cpu: &mut Cpu, at: u32) -> Change {
 /// wins over SCF_SELECTION, and either over the control's own format, that
 /// of new text (no flag). An empty selection's is that of what is put in
 /// there next, which in an empty control of Rich Edit 1.0 WM_SETTEXT's
-/// text gets too, as the control's own. Rich Edit 1.0 answers with where
-/// the selection ends, takes no size of 0 or less, and none over 1638
-/// points.
+/// text gets too (`Edit::kept_run`). In 2.0 SCF_ALL gives new text the
+/// format as well. 1.0 answers with how many characters it formatted,
+/// counting the last paragraph's CR and LF for all of the text, takes no
+/// size of 0 or less, and none over 1638 points
+/// (fixtures/probe-rich-edit).
 fn set_char_format(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -419,29 +429,25 @@ fn set_char_format(
     let selection = rich::selection(cpu, hwnd);
     let all = range & SCF_ALL != 0;
     let empty = controls::edit::is_empty(cpu, hwnd);
-    let own = empty && (rich_10 || !rich::multi_line(cpu, hwnd));
-    if range & (SCF_ALL | SCF_SELECTION) == 0 || own {
-        return rich::change_default(cpu, hwnd, &change, rich_10);
+    if range & (SCF_ALL | SCF_SELECTION) == 0 {
+        let result = if rich_10 && empty { 2 } else { 1 };
+        return rich::change_default(cpu, hwnd, &change, rich_10, result);
+    }
+    if empty && all && !rich_10 {
+        return rich::change_default(cpu, hwnd, &change, rich_10, 0);
     }
     if empty || !all && selection.0 == selection.1 {
         rich::change_next(cpu, hwnd, selection.0, &change);
-        return Some(1);
-    }
-    if all || controls::edit::selects_all(cpu, hwnd) {
-        // New text in place of all of it keeps the color.
-        if let Some(color) = change.color {
-            let own = (color & COLOR_SET != 0).then_some(color & 0x00FF_FFFF);
-            controls::edit::set_foreground(cpu, hwnd, own);
-        }
+        return Some(if all { 2 } else { 1 });
     }
     let result = match (rich_10, all) {
         (true, true) => rich::text_between(cpu, hwnd, (0, u32::MAX)).len() as u32 + 2,
-        (true, false) => selection.1,
+        (true, false) => selection.1 - selection.0,
         (false, true) => 0,
         (false, false) => 1,
     };
     let range = if all { (0, u32::MAX) } else { selection };
-    rich::change_range(cpu, hwnd, range, &change, result)
+    rich::change_range(cpu, hwnd, range, &change, all && !rich_10, result)
 }
 
 /// EM_GETCHARFORMAT(selected, &format): the format of the selection, or
@@ -492,15 +498,25 @@ fn get_char_format(cpu: &mut Cpu, hwnd: u32, selected: bool, at: u32, rich_10: b
 
 /// The parts of `doc`'s text up to `len` bytes. Characters before any
 /// `\f` or `\plain` have the system font's name in Rich Edit 1.0, and
-/// 2.0 gives them the document's default font. Without a font table 2.0
-/// takes the font of the control's own, `own`.
-fn parts_of(doc: &rtf::Document, len: usize, rich_10: bool, own: &Look) -> Vec<Part> {
+/// 2.0 gives them the document's default font. Without a font table the
+/// others have the font of the control's own, `own`, and in 2.0 those
+/// first ones the format `before` with what the control words change in
+/// it: that of the first character they take the place of
+/// (fixtures/probe-rich-edit, edge.c).
+fn parts_of(
+    doc: &rtf::Document,
+    len: usize,
+    rich_10: bool,
+    own: &Look,
+    before: &(Look, u32),
+) -> Vec<Part> {
     let mut left = len;
     let mut out = Vec::new();
     for (n, chars) in &doc.parts {
         let count = (*n).min(left);
         left -= count;
-        let font = if rich_10 && chars.face == rtf::Face::Unset {
+        let unset = chars.face == rtf::Face::Unset;
+        let font = if rich_10 && unset {
             None
         } else {
             doc.font(chars.face)
@@ -512,15 +528,33 @@ fn parts_of(doc: &rtf::Document, len: usize, rich_10: bool, own: &Look) -> Vec<P
             charset,
             pitch,
         };
+        let mut color = doc.color_of(chars.cf);
         let look = match font {
+            // 1.0 takes a font without a character set for ANSI's.
+            Some(f) if rich_10 && f.charset == DEFAULT_CHARSET => named(&f.name, 0, f.pitch),
             Some(f) => named(&f.name, f.charset, f.pitch),
-            None if rich_10 => named(b"System", 0, 0x22),
+            None if rich_10 && unset => named(b"System", 0, 0x22),
+            None if unset => {
+                let (look, fore) = before;
+                if chars.cf == 0 && fore & COLOR_SET != 0 {
+                    color = Some(fore & 0x00FF_FFFF);
+                }
+                Look {
+                    twips: if chars.size == rtf::PLAIN.size {
+                        look.twips
+                    } else {
+                        chars.size * 10
+                    },
+                    effects: look.effects & !chars.cleared | chars.effects,
+                    ..look.clone()
+                }
+            }
             None => named(&own.face, own.charset, own.pitch),
         };
         out.push(Part {
             count: count as u32,
             look,
-            color: doc.color_of(chars.cf),
+            color,
             offset: chars.offset * 10,
         });
     }
@@ -570,13 +604,15 @@ fn stream_in(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32, rich_10: bool) 
 }
 
 /// EM_STREAMOUT(format, stream): the number of bytes the callback took.
-/// With no format Rich Edit 2.0 leaves dwError alone.
+/// With no format Rich Edit 2.0 leaves dwError alone. 1.0 gives nothing in
+/// Unicode.
 fn stream_out(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32, rich_10: bool) -> Option<u32> {
     let format_given = format & (SF_TEXT | SF_RTF | SF_TEXTIZED) != 0;
     if stream != 0 && (rich_10 || format_given) {
         cpu.bus.guest_write_32(stream + ES_ERROR, 0);
     }
-    if stream == 0 || !format_given || format & SF_RTF != 0 {
+    let unicode_10 = rich_10 && format & SF_UNICODE != 0;
+    if stream == 0 || !format_given || format & SF_RTF != 0 || unicode_10 {
         return Some(0);
     }
     let vars = vec![hwnd, format | STREAM_OUT, stream, 0, 0, 0, 0, 0, rich_10 as u32];
@@ -591,9 +627,16 @@ fn write_first(cpu: &mut Cpu, t: &mut Task) -> Next {
     } else {
         (0, u32::MAX)
     };
-    let text = rich::text_between(cpu, hwnd, range);
+    let mut text = rich::text_between(cpu, hwnd, range);
     if text.is_empty() {
         return Next::Done(0);
+    }
+    if t.var(V_FORMAT) & SF_UNICODE != 0 {
+        let page = crate::win32::nls::ansi(cpu);
+        text = text
+            .iter()
+            .flat_map(|&b| page.char(b).to_le_bytes())
+            .collect();
     }
     let block = crate::win32::ole32::task_alloc(cpu, text.len() as u32);
     if block == 0 {
@@ -771,16 +814,15 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     if let Some(doc) = &doc {
         let rich_10 = t.var(V_RICH_10) != 0;
         let own = rich::own_look(cpu, hwnd);
-        let parts = parts_of(doc, text.len(), rich_10, &own);
+        let at = if selection {
+            rich::selection(cpu, hwnd).0
+        } else {
+            0
+        };
+        let before = rich::format_at(cpu, hwnd, at);
+        let parts = parts_of(doc, text.len(), rich_10, &own, &before);
         let runs = rich::runs_of(cpu, hwnd, &parts);
-        // A single-line control has one color: a document in place of all
-        // the text, or of a selection that holds all of it, gives it.
-        if runs.is_empty() && (!selection || controls::edit::selects_all(cpu, hwnd)) {
-            controls::edit::set_foreground(cpu, hwnd, doc.color);
-        }
-        if selection {
-            t.set(V_START, rich::selection(cpu, hwnd).0);
-        }
+        t.set(V_START, at);
         // An older state's task has fewer variables.
         t.vars.resize(V_RUNS, 0);
         t.vars.extend(runs);

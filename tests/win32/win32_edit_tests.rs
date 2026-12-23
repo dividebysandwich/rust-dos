@@ -970,10 +970,10 @@ fn a_rich_edit_takes_the_text_colour_given() {
     ];
     let (r, mut cpu, _) = run("rich_edit_colour", &d, &calls);
     assert_eq!(r[3], 54, "EM_STREAMIN: the characters read");
-    // Rich Edit 1.0's answers: 1 for the format of new text and for an
-    // empty control, else where the selection ends
-    // (fixtures/probe-rich-edit).
-    for (at, answer) in [(5, 1), (6, 1), (8, 1), (11, 1), (15, 1), (19, 2)] {
+    // Rich Edit 1.0's answers: the characters formatted, with the last
+    // paragraph's CR and LF for all of the text, and for an empty
+    // control's new text, else 1 for new text (fixtures/probe-rich-edit).
+    for (at, answer) in [(5, 2), (6, 2), (8, 2), (11, 1), (15, 1), (19, 2)] {
         assert_eq!(r[at], answer, "EM_SETCHARFORMAT, call {at}");
     }
     assert_eq!(
@@ -1137,7 +1137,10 @@ fn a_rich_edit_finds_and_formats_the_parts_of_its_text() {
 /// selection is that of what is put in next, text in place of other text
 /// has that one's, undo brings the formats back, a new format of new text
 /// changes the first run in 1.0 alone, and the format rectangle stays.
-/// The scroll bar is there when the text needs it in its own fonts.
+/// The scroll bar is there when the text needs it in its own fonts. As
+/// edge.c shows, SCF_ALL's format goes on in the text that WM_SETTEXT
+/// puts in, a selection of several formats has the first one's in 1.0 and
+/// the last one's in 2.0, and a control of one line has formats too.
 #[test]
 fn a_rich_edits_formats_go_on_as_its_text_changes() {
     use Arg::*;
@@ -1158,11 +1161,13 @@ fn a_rich_edits_formats_go_on_as_its_text_changes() {
     let rtf = br"{\rtf1{\fonttbl{\f0 Arial;}{\f1 \'43ourier New;}}
 {\colortbl;\red1\green0\blue0;\red2\green0\blue0;}
 \f0\fs20\cf1 abc\f1\fs80\cf2 def\par ghi}";
+    // The colors after a new default, EM_SETSEL's answer and the color of a
+    // selection of two formats.
     let versions = [
-        ("RICHED32.DLL", "RICHEDIT", [5, 2]),
-        ("RICHED20.DLL", "RichEdit20A", [1, 2]),
+        ("RICHED32.DLL", "RICHEDIT", [5, 2], [5, 1]),
+        ("RICHED20.DLL", "RichEdit20A", [1, 2], [0, 2]),
     ];
-    for (dll, class, after_default) in versions {
+    for (dll, class, after_default, mixed) in versions {
         let mut d = vec![0u8; DATA_SIZE];
         let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
             d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
@@ -1238,6 +1243,36 @@ fn a_rich_edits_formats_go_on_as_its_text_changes() {
         calls.push(to(EM_SETRECT, I(0), At(RECT)));
         calls.push(to(EM_SETCHARFORMAT, I(0), At(SIZE)));
         calls.push(to(EM_GETRECT, I(0), At(RECT)));
+        calls.push(to(EM_SETCHARFORMAT, I(4), At(COLOR)));
+        calls.push(call("SetWindowTextA", &[Res(1), At(S_XY)]));
+        let set = [0, 1].map(|i| color(&mut calls, i));
+        stream(&mut calls);
+        calls.push(to(EM_SETSEL, I(0), I(5)));
+        calls.push(to(EM_GETCHARFORMAT, I(1), At(GOT)));
+        calls.push(call("InterlockedExchange", &[At(GOT + 20), I(0)]));
+        let both = [calls.len() - 3, calls.len() - 1];
+        let args = [I(0), At(S_CLASS), At(S_XY), I(WS_POPUP | WS_VISIBLE)];
+        let place = [I(0), I(0), I(400), I(90), I(0), I(0), I(0), I(0)];
+        calls.push(call("CreateWindowExA", &[args.as_slice(), &place].concat()));
+        let line = calls.len() - 1;
+        let to = |msg: u32, wp: Arg, lp: Arg| call("SendMessageA", &[Res(line), I(msg), wp, lp]);
+        calls.push(to(EM_SETSEL, I(0), I(1)));
+        calls.push(to(EM_SETCHARFORMAT, I(1), At(COLOR)));
+        let one = [0, 1].map(|i| {
+            calls.push(to(EM_SETSEL, I(i), I(i + 1)));
+            calls.push(to(EM_GETCHARFORMAT, I(1), At(GOT)));
+            calls.push(call("InterlockedExchange", &[At(GOT + 20), I(0)]));
+            calls.len() - 1
+        });
+        // The answer for a selection that doesn't begin the text, and the
+        // size that 1.0's first characters get with a new default.
+        calls.push(to(EM_SETCHARFORMAT, I(1), At(COLOR)));
+        let answer = calls.len() - 1;
+        calls.push(to(EM_SETCHARFORMAT, I(0), At(SIZE)));
+        calls.push(to(EM_SETSEL, I(0), I(1)));
+        calls.push(to(EM_GETCHARFORMAT, I(1), At(GOT)));
+        calls.push(call("InterlockedExchange", &[At(GOT + 12), I(0)]));
+        let height = calls.len() - 1;
         let name = format!("rich_edit_changes_{class}");
         let (r, cpu, data) = run_on(WindowsVersion::Win98Se, &name, &d, &calls);
         assert_ne!(r[bar] & WS_VSCROLL, 0, "{class}: the scroll bar");
@@ -1247,6 +1282,13 @@ fn a_rich_edits_formats_go_on_as_its_text_changes() {
         assert_eq!(undone.map(|i| r[i]), [1, 2, 2], "{class}: undone");
         let rect = [0, 4, 8].map(|i| peek(&cpu, data + RECT + i));
         assert_eq!(rect, [20, 10, 200], "{class}: the rectangle");
+        assert_eq!(set.map(|i| r[i]), [5, 5], "{class}: SCF_ALL, WM_SETTEXT");
+        assert_eq!(both.map(|i| r[i]), mixed, "{class}: two formats");
+        assert_eq!(one.map(|i| r[i]), [5, 0], "{class}: one line");
+        assert_eq!(r[answer], 1, "{class}: one character formatted");
+        if class == "RICHEDIT" {
+            assert_eq!(r[height], 600, "the size asked for");
+        }
     }
 }
 

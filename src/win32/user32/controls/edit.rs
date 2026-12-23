@@ -202,6 +202,8 @@ const EF_ENM_SHIFT: u32 = 17;
 /// A rich edit doesn't show its selection: it has lost the focus without
 /// ES_NOHIDESEL, or EM_HIDESELECTION hid it.
 const EF_SEL_HIDDEN: u32 = 0x0010_0000;
+/// It is Rich Edit 1.0's control.
+const EF_RICH_10: u32 = 0x0020_0000;
 /// Rich Edit's event mask bits for EN_CHANGE, EN_UPDATE and EN_HSCROLL
 /// with EN_VSCROLL.
 const ENM_CHANGE: u32 = 0x0001;
@@ -292,8 +294,8 @@ pub struct Edit {
     /// A rich edit control's background: 0 for the window color, else
     /// `BACK_SET` and the color EM_SETBKGNDCOLOR gave.
     pub back: crate::savestate::Since<BACK_SAVED, u32>,
-    /// A rich edit control's text color: 0 for the window text color,
-    /// else `FORE_SET` and the color of its text (`set_foreground`).
+    /// The color of a rich edit control's new text: 0 for the window text
+    /// color, else `FORE_SET` and the color EM_SETCHARFORMAT gave.
     pub fore: crate::savestate::Since<FORE_SAVED, u32>,
     /// A rich edit's character formats.
     pub formats: rich::Saved,
@@ -855,16 +857,18 @@ impl Edit {
         let len = self.len();
         if !self.ml() {
             let width = self.extent(0, 0, len);
-            return vec![Line {
+            let mut out = vec![Line {
                 index: 0,
                 net: len,
                 length: len,
                 width,
                 end: End::Zero,
                 top: 0,
-                height: self.line_height(),
+                height: 0,
                 ascent: 0,
             }];
+            self.place_lines(&mut out);
+            return out;
         }
         let t = &self.text;
         let fw = self.format_width();
@@ -1350,7 +1354,7 @@ impl Ctx {
             e.x_offset = e.x_offset.min(max_x);
             e.y_offset = e.y_offset.min(e.last_first(&lines));
         } else {
-            e.format.bottom = e.format.top + e.line_height();
+            e.format.bottom = e.format.top + e.lines()[0].height;
         }
         e.format.bottom = e.format.bottom.min(self.client.bottom);
     }
@@ -1690,9 +1694,11 @@ impl Ctx {
     }
 
     fn set_text(&mut self, cpu: &mut Cpu, text: &[u8]) {
+        let kept = self.e.kept_run();
         self.set_sel(0, u32::MAX, false);
         self.e.formats.forget();
         self.replace_sel(cpu, false, text, false, false);
+        self.e.keep_run(kept);
         self.e.x_offset = 0;
         self.e.flags &= !EF_MODIFIED;
         self.set_sel(0, 0, false);
@@ -3155,6 +3161,9 @@ pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            if rich_10 {
+                e.flags |= EF_RICH_10;
+            }
             if !rich_10 && asked & ES_NOHIDESEL == 0 {
                 e.flags |= EF_SEL_HIDDEN;
             }
@@ -3235,16 +3244,6 @@ pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
         .is_some_and(|w| w.control.edit.len() == 0)
 }
 
-/// Whether the selection of the edit `hwnd` holds all of its text, which
-/// it does in an empty edit too.
-pub fn selects_all(cpu: &mut Cpu, hwnd: u32) -> bool {
-    user(cpu).window(hwnd).is_some_and(|w| {
-        let e = &w.control.edit;
-        let (s, t) = order(e.sel_start, e.sel_end);
-        s == 0 && t as usize >= e.len()
-    })
-}
-
 /// Where the selection of the edit `hwnd` ends.
 pub fn selection_end(cpu: &mut Cpu, hwnd: u32) -> u32 {
     user(cpu).window(hwnd).map_or(0, |w| {
@@ -3261,21 +3260,6 @@ pub fn foreground(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
         e.formats.runs.first().map_or(*e.fore, |r| r.color)
     });
     (fore & FORE_SET != 0).then_some(fore & 0x00FF_FFFF)
-}
-
-/// The rich edit `hwnd`'s text is drawn in `color`, or in the window
-/// text color for None: a rich edit's text color, as Rich Edit's
-/// character formats give it for all of its text. Repaints it if that
-/// changes.
-pub fn set_foreground(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) {
-    let Some(w) = user(cpu).window_mut(hwnd) else {
-        return;
-    };
-    let fore = color.map_or(0, |c| FORE_SET | (c & 0x00FF_FFFF));
-    if *w.control.edit.fore != fore {
-        *w.control.edit.fore = fore;
-        paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
-    }
 }
 
 /// Draw `from` to `to` of the line starting at `start` at (`x`, `y`),

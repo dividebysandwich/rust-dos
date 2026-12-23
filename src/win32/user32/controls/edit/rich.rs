@@ -69,6 +69,8 @@ pub struct Formats {
     pub runs: Vec<Run>,
     /// The font that EM_SETCHARFORMAT made for the control's own, or 0.
     pub own: u32,
+    /// What that font was made from, or none.
+    pub own_look: Vec<Look>,
     /// The format of what is put in at the caret next, where
     /// EM_SETCHARFORMAT gave the empty selection one: none or one.
     pub next: Vec<Run>,
@@ -114,6 +116,7 @@ crate::state_fields!(Formats {
     fonts,
     runs,
     own,
+    own_look,
     next,
     undone
 });
@@ -198,7 +201,7 @@ impl Edit {
     /// Set each line's place, its height and its base line, from the
     /// fonts of its characters.
     pub(super) fn place_lines(&self, lines: &mut [Line]) {
-        let plain = !self.ml() || self.formats.runs.is_empty();
+        let plain = self.formats.runs.is_empty();
         let mut top = 0;
         for l in lines {
             l.top = top;
@@ -211,14 +214,22 @@ impl Edit {
         }
     }
 
+    /// The height of `line` and where its base line is. Characters moved
+    /// up or down make it higher in Rich Edit 2.0, and not in 1.0
+    /// (fixtures/probe-rich-edit, edge.c).
     fn line_size(&self, line: &Line) -> (i32, i32) {
+        let rich_10 = self.flags & EF_RICH_10 != 0;
         let end = line.index + line.net.max(1);
         let (mut above, mut below) = (0, 0);
         for at in self.run_of(line.index)..self.formats.runs.len() {
             if let Some(f) = self.run_font(at) {
-                let up = pixels(self.formats.runs[at].offset);
-                above = above.max(f.ascent + up);
-                below = below.max(f.height - f.ascent - up);
+                let up = if rich_10 {
+                    0
+                } else {
+                    pixels(self.formats.runs[at].offset)
+                };
+                above = above.max(f.ascent + up.max(0));
+                below = below.max(f.height - f.ascent + (-up).max(0));
             }
             if self.formats.runs[at].end as usize >= end {
                 break;
@@ -276,6 +287,30 @@ impl Edit {
         let from = if e > s { s } else { s.saturating_sub(1) };
         let new = self.formats.runs[self.run_of(from)].clone();
         self.splice_runs(s, e, vec![(n, new)]);
+    }
+
+    /// The format that WM_SETTEXT's text gets in Rich Edit 1.0, or None
+    /// for the control's own: that of the first character that goes, or
+    /// what an empty control was given (fixtures/probe-rich-edit, edge.c).
+    pub fn kept_run(&self) -> Option<Run> {
+        if self.flags & EF_RICH_10 == 0 {
+            return None;
+        }
+        let f = &self.formats;
+        f.runs.first().or(f.next.first()).cloned()
+    }
+
+    /// Give the new text the format `kept_run` gave, or what is put in
+    /// next if the text is empty.
+    pub fn keep_run(&mut self, kept: Option<Run>) {
+        let Some(run) = kept else { return };
+        let end = self.len() as u32;
+        let run = vec![Run { end, ..run }];
+        if end == 0 {
+            self.formats.next = run;
+        } else {
+            self.formats.runs = run;
+        }
     }
 
     /// The runs from `s` to `e` as a text of their own.
@@ -380,6 +415,15 @@ fn measured(cpu: &mut Cpu, look: Look, handle: u32, made: bool) -> Font {
     }
 }
 
+/// What the control's own font, `handle`, is made from: the format that
+/// EM_SETCHARFORMAT gave, which the font's size in pixels can't tell.
+fn own_look_of(cpu: &mut Cpu, hwnd: u32, handle: u32) -> Look {
+    let given = edit_of(cpu, hwnd)
+        .filter(|e| e.formats.own == handle && handle != 0)
+        .and_then(|e| e.formats.own_look.first().cloned());
+    given.unwrap_or_else(|| look_of(cpu, handle))
+}
+
 /// What the program's font `handle` (0: the system font) is made from.
 fn look_of(cpu: &mut Cpu, handle: u32) -> Look {
     let h = if handle != 0 {
@@ -444,7 +488,7 @@ fn own_font(cpu: &mut Cpu, hwnd: u32) -> u32 {
         return at as u32;
     }
     let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
-    let look = look_of(cpu, handle);
+    let look = own_look_of(cpu, hwnd, handle);
     let new = measured(cpu, look, handle, false);
     put_font(cpu, hwnd, new)
 }
@@ -547,7 +591,7 @@ fn with_runs(cpu: &mut Cpu, hwnd: u32) -> bool {
     let Some(e) = edit_of(cpu, hwnd) else {
         return false;
     };
-    if e.formats.runs.is_empty() && e.ml() && e.len() != 0 {
+    if e.formats.runs.is_empty() && e.len() != 0 {
         let end = e.len() as u32;
         let run = own_run(cpu, hwnd, end);
         if let Some(e) = edit_of(cpu, hwnd) {
@@ -561,12 +605,7 @@ fn with_runs(cpu: &mut Cpu, hwnd: u32) -> bool {
 /// The look of the format that new text of the edit `hwnd` gets.
 pub fn own_look(cpu: &mut Cpu, hwnd: u32) -> Look {
     let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
-    look_of(cpu, handle)
-}
-
-/// Whether the edit `hwnd` has more than one line.
-pub fn multi_line(cpu: &mut Cpu, hwnd: u32) -> bool {
-    edit_of(cpu, hwnd).is_some_and(|e| e.ml())
+    own_look_of(cpu, hwnd, handle)
 }
 
 /// A part of an RTF document's text: how many characters, and their
@@ -579,12 +618,9 @@ pub struct Part {
 }
 
 /// The runs of `parts`, for `set_runs` once their text is in the rich
-/// edit `hwnd`: four words each. None for a control that has no runs.
-/// Their fonts stay until then, whatever a notification's handler does.
+/// edit `hwnd`: four words each. Their fonts stay until then, whatever a
+/// notification's handler does.
 pub fn runs_of(cpu: &mut Cpu, hwnd: u32, parts: &[Part]) -> Vec<u32> {
-    if !edit_of(cpu, hwnd).is_some_and(|e| e.ml()) {
-        return vec![];
-    }
     let mut out = Vec::new();
     for p in parts {
         let font = font_with(cpu, hwnd, &p.look);
@@ -649,16 +685,21 @@ fn run_with(cpu: &mut Cpu, hwnd: u32, mut run: Run, change: &Change) -> Run {
 }
 
 /// EM_SETCHARFORMAT's work on the characters from `s` to `e` of the rich
-/// edit `hwnd`.
+/// edit `hwnd`, and with `default` on the format of new text too.
 pub(in crate::win32) fn change_range(
     cpu: &mut Cpu,
     hwnd: u32,
     (s, e): (u32, u32),
     change: &Change,
+    default: bool,
     result: u32,
 ) -> Option<u32> {
     if s >= e || !with_runs(cpu, hwnd) {
         return Some(result);
+    }
+    let mut calls = Calls::default();
+    if default {
+        calls = set_default(cpu, hwnd, change, false);
     }
     let edit = edit_of(cpu, hwnd)?;
     let (s, e) = (s as usize, (e as usize).min(edit.len()));
@@ -674,7 +715,7 @@ pub(in crate::win32) fn change_range(
         edit.splice_runs(s, e, new);
     }
     drop_unused(cpu, hwnd);
-    let calls = changed(cpu, hwnd);
+    calls.append(changed(cpu, hwnd));
     run(cpu, EDIT, calls, result)
 }
 
@@ -683,9 +724,7 @@ pub(in crate::win32) fn change_range(
 /// selection moves.
 pub fn change_next(cpu: &mut Cpu, hwnd: u32, at: u32, change: &Change) {
     let formatted = with_runs(cpu, hwnd);
-    let Some(e) = edit_of(cpu, hwnd).filter(|e| e.ml()) else {
-        return;
-    };
+    let Some(e) = edit_of(cpu, hwnd) else { return };
     let run = match e.formats.next.pop() {
         Some(next) => next,
         None if formatted => {
@@ -710,7 +749,14 @@ pub(in crate::win32) fn change_default(
     hwnd: u32,
     change: &Change,
     rich_10: bool,
+    result: u32,
 ) -> Option<u32> {
+    let calls = set_default(cpu, hwnd, change, rich_10);
+    run(cpu, EDIT, calls, result)
+}
+
+/// `change_default`'s work, and the calls it leaves to make.
+fn set_default(cpu: &mut Cpu, hwnd: u32, change: &Change, rich_10: bool) -> Calls {
     let formatted = if rich_10 {
         edit_of(cpu, hwnd).is_some_and(|e| !e.formats.runs.is_empty())
     } else {
@@ -719,8 +765,7 @@ pub(in crate::win32) fn change_default(
     if formatted {
         // Runs of the control's own font get one of their own.
         let own = own_font(cpu, hwnd);
-        let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
-        let look = look_of(cpu, handle);
+        let look = own_look(cpu, hwnd);
         let copy = font_with(cpu, hwnd, &look);
         if let Some(e) = edit_of(cpu, hwnd) {
             for r in e.formats.runs.iter_mut().filter(|r| r.font == own) {
@@ -742,12 +787,19 @@ pub(in crate::win32) fn change_default(
     }
     let mut calls = Calls::default();
     if change.of_the_font() {
-        let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
-        let look = change.apply(&look_of(cpu, handle));
+        let look = change.apply(&own_look(cpu, hwnd));
         let font = made_font(cpu, &look);
         if let Some(mut c) = Ctx::load(cpu, hwnd) {
             c.set_font(cpu, font, false);
             let old = std::mem::replace(&mut c.e.formats.own, font);
+            // Runs of the font have the size asked for, which a font of
+            // fixed sizes, such as System, may not have.
+            for f in &mut c.e.formats.fonts {
+                if f.made == 0 && !f.widths.is_empty() {
+                    f.look = look.clone();
+                }
+            }
+            c.e.formats.own_look = vec![look];
             calls = c.finish(cpu);
             if old != 0 {
                 gdi32::delete_object_now(cpu, old);
@@ -756,7 +808,7 @@ pub(in crate::win32) fn change_default(
     }
     drop_unused(cpu, hwnd);
     calls.append(changed(cpu, hwnd));
-    run(cpu, EDIT, calls, 1)
+    calls
 }
 
 /// Rich Edit 1.0's WM_SETFONT gives all of the text the font, in the
@@ -771,9 +823,10 @@ pub fn forget_formats(cpu: &mut Cpu, hwnd: u32) {
 
 /// The format of the characters from `s` to `e` of the rich edit `hwnd`,
 /// or of the character before `s` when they are none, for
-/// EM_GETCHARFORMAT: the first one's, its color (as `Edit::fore`), its
-/// offset, and which parts are the same in all of them, as a `Change`
-/// with them set. With `own`, the format that new text gets.
+/// EM_GETCHARFORMAT: that of the first one, or in Rich Edit 2.0 of the one
+/// at the selection's moving end (fixtures/probe-rich-edit, edge.c), its
+/// color (as `Edit::fore`), its offset, and which parts are the same in
+/// all of them. With `own`, the format that new text gets.
 pub fn format_of(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -804,9 +857,12 @@ pub fn format_of(
             })
             .collect::<Vec<_>>()
     });
-    let Some((look, color, offset)) = runs.first().cloned() else {
+    let last =
+        edit_of(cpu, hwnd).is_some_and(|e| e.flags & EF_RICH_10 == 0 && e.sel_end > e.sel_start);
+    let shown = if last { runs.last() } else { runs.first() };
+    let Some((look, color, offset)) = shown.cloned() else {
         let (handle, fore) = edit_of(cpu, hwnd).map_or((0, 0), |e| (e.font, *e.fore));
-        return (look_of(cpu, handle), fore, 0, same);
+        return (own_look_of(cpu, hwnd, handle), fore, 0, same);
     };
     for (l, c, o) in &runs {
         same.face &= l.face == look.face;
@@ -817,6 +873,28 @@ pub fn format_of(
         same.effects &= !(l.effects ^ look.effects);
     }
     (look, color, offset, same)
+}
+
+/// The format of the character `at` of the rich edit `hwnd`, and its
+/// color: that of new text if there is none. In the system font, which a
+/// control has at first, that is at 12 points in Rich Edit 2.0.
+pub fn format_at(cpu: &mut Cpu, hwnd: u32, at: u32) -> (Look, u32) {
+    let run = edit_of(cpu, hwnd).and_then(|e| {
+        if e.formats.runs.is_empty() {
+            return None;
+        }
+        let r = &e.formats.runs[e.run_of(at as usize)];
+        let look = e.formats.fonts.get(r.font as usize)?.look.clone();
+        Some((look, r.color))
+    });
+    run.unwrap_or_else(|| {
+        let mut look = own_look(cpu, hwnd);
+        let (font, fore) = edit_of(cpu, hwnd).map_or((0, 0), |e| (e.font, *e.fore));
+        if font == 0 {
+            look.twips = 240;
+        }
+        (look, fore)
+    })
 }
 
 /// Which parts of a format all the characters of a range share.
