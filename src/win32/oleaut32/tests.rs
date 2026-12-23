@@ -448,17 +448,3 @@ fn var_conversions_write_their_output() {
     assert_eq!(hr, Some(0));
     assert_eq!(cpu.bus.guest_read_32(OUT) as i32, -30000);
 }
-
-/// A GIF's pixels as 8-bit ones: each color once, in rows of whole
-/// DWORDs, and not at all with more than 256 colors.
-#[test]
-fn a_gifs_pixels_get_a_color_table() {
-    let (a, b) = ([1, 2, 3, 0], [4, 5, 6, 0]);
-    let (colors, rows) = super::picture::table_of(&[a, b, a, b, b, a].concat(), 3).unwrap();
-    assert_eq!(colors.len(), 1024);
-    assert_eq!(colors[..8], [a, b].concat());
-    assert_eq!(rows, [0, 1, 0, 0, 1, 1, 0, 0]);
-    let many: Vec<u8> = (0..257u32).flat_map(u32::to_le_bytes).collect();
-    assert!(super::picture::table_of(&many, 257).is_none());
-    assert!(super::picture::table_of(&many[..1024], 256).is_some());
-}

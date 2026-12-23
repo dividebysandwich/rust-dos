@@ -54,7 +54,7 @@ For a channel of n bits, with c the colour's 8 bits and v the pixel's:
 - A pixel of 24 or 32 bits only has its low bits cut off. So have the
   colours of a colour table when `TransparentBlt` or `AlphaBlend` draws the
   picture. An icon, a GIF of `OleLoadPicture`'s, `DrawDibDraw` and MCI's
-  films keep the first rule, also when the film is compressed.
+  films keep the first rule, also when the film is RLE8.
 - A 5:5:5 pixel's green gets a 0 as its sixth bit in 5:6:5, and a 5:6:5
   one's loses it.
 - `GetPixel`, `SetPixel`'s result and `GetNearestColor` give v + 1 at the
@@ -62,9 +62,9 @@ For a channel of n bits, with c the colour's 8 bits and v the pixel's:
   colour set with `SetPixel` makes the same pixel again.
 - A blit to 32 bits and `GetDIBits` fill the new low bits with the lowest
   bit of v.
-- `TransparentBlt` leaves out the pixel of max(0, c - 1) with its low bits
-  cut off. The ViRGE's lines for a second channel are empty because their
-  source has 5:6:5 pixels.
+- `TransparentBlt` from 16 bits leaves out the pixel of max(0, c - 1) with
+  its low bits cut off. The ViRGE's lines for a second channel are empty
+  because their source has 5:6:5 pixels.
 - A blit to a monochrome bitmap makes 1 of the pixel that `SetPixel` of the
   source DC's background colour would store. The white of 5:5:5 bits is
   0xFFDF in a 5:6:5 bitmap, which the background 255, 252, 255 names and
@@ -76,7 +76,8 @@ For a channel of n bits, with c the colour's 8 bits and v the pixel's:
 - `GradientFill` dithers 16-bit pixels from the corner of the DC's window or
   bitmap in all its modes, wherever the window stands on the screen.
   `SetViewportOrgEx` doesn't move the pattern.
-- A film of 5:5:5 pixels follows the rule for those.
+- A film of 5:5:5 pixels by `DrawDibDraw` or `avivideo` follows the rule for
+  those.
 - A blit to a 1-bit section makes 1 or 0 of some pixels by whether their
   column on the screen, or in the bitmap they come from, is even.
 - `SRCINVERT`, `NOTSRCCOPY` and the other raster operations work on 5:6:5
@@ -99,4 +100,8 @@ pixel in the top byte there, and 0 here. On the Voodoo 3, a Win16
 `SetBitmapBits` of exactly the bitmap's 24 bytes sets 20 of them, though it
 returns 24. `TransparentBlt` from 1 bit draws nothing there and returns TRUE
 (#5118). In `play a to N`, the films show frame N at the end there (#5119),
-and `DrawDibDraw` draws RLE8, which the built-in Windows refuses (#5120).
+and `DrawDibDraw` draws RLE8, which the built-in Windows refuses (#5120). A
+GIF and 8-bit films that `DrawDibDraw` decodes are only cut off here
+(#5125). `TransparentBlt` from 4 bits leaves out 040404 for the color 010203
+there, and draws it here (#5126). `MPEGVideo`'s film of 16 bits is black in
+the Voodoo 3's log, and here it shows.

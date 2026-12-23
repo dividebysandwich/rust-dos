@@ -1621,10 +1621,11 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
     } else if table
         && let (16, masks) = crate::win32::gdi32::dc::pixel_format(cpu, &dc)
     {
-        // DrawDib draws an 8-bit movie, compressed or not, as
-        // SetDIBitsToDevice draws its color table, where 24-bit pixels
-        // are only cut off (fixtures/probe-dib-to-16bit, `avivideo's
-        // frame of 8 bits`). MPEGVideo does the same.
+        // DrawDib draws an 8-bit movie as SetDIBitsToDevice draws its
+        // color table, where 24-bit pixels are only cut off
+        // (fixtures/probe-dib-to-16bit, `avivideo's frame of 8 bits` and
+        // `of RLE8`). MPEGVideo does the same. The codecs' 8-bit movies
+        // weren't probed and are drawn like RLE8's.
         surface = surface.as_table_colors(masks);
     } else if matches!(&m.video, MediaKind::Avi(v) if v.plain_555()) {
         // Drawn as the 5:5:5 pixels they are: green's sixth bit is 0 in
