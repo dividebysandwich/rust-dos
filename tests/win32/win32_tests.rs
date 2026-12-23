@@ -14508,16 +14508,19 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
         // FALSE from both.
         a.or(eax, esi)?;
         check(a, false, 7)?;
+        // A program that ends at a missing function has the code 0xFF, so
+        // that can't be the one for all checks passed.
         a.mov(eax, ebx)?;
+        a.xor(eax, 0x5A)?;
         a.ret()
     };
     let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
     let (code, text) = run_files("uuid_equal", &[("T.EXE", exe)]);
     assert_eq!(
         code,
-        0xFF,
+        0xFF ^ 0x5A,
         "the checks that failed: {:08b} {text}",
-        !code
+        !(code ^ 0x5A)
     );
 }
 
