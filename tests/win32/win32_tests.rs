@@ -2053,6 +2053,237 @@ fn fur_fighters_pool_reset_empties_the_effect_list_first() {
     assert_eq!(fur_fighters_pool_reset(true, false), 1 | 4 | 8 | 16);
 }
 
+/// Read the last of ICConfig's display settings (404B67), in a program made
+/// of the `icconfig-renderer-name` fix's pieces at their RVAs in a file of
+/// the size the fix wants, with `game_fixes` at `fixes`. The list has the
+/// renderers "Dx8 : Hardware TnL" and "Dx8 : Software TnL", local.ini names
+/// `saved`, and has the setting if `whole`. What the code calls is ours:
+/// ConfigFile::GetInt and the C library's _stricmp and strncpy. The program
+/// ends with 1 if it goes on with local.ini's settings, 2 with its
+/// defaults, with 4 more if the name is then the second renderer's, to the
+/// letter, and with 0 if the stack or a register the tool goes on to use
+/// changed.
+fn icconfig_reads_renderer(fixes: bool, saved: &str, whole: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("icconfig-renderer-name").unwrap().kind
+    else {
+        panic!("icconfig-renderer-name patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    const GET_INT: u32 = 0x2000;
+    const STRICMP: u32 = 0x2100;
+    const STRNCPY: u32 = 0x2200;
+    const END: u32 = 0x2300;
+    const SETTING: u32 = 0x4B67;
+    const DEFAULTS: u32 = 0x4B79;
+    const SAVED: u32 = 0x4BBA;
+    // The C library's slots and the list's two pointers, where the tool
+    // has them, then the list, the names and the stack's level.
+    const STRNCPY_SLOT: u32 = 0x9420;
+    const STRICMP_SLOT: u32 = 0x9424;
+    const LIST: u32 = 0xD7E4;
+    const RENDERERS: u32 = 0xE000;
+    const HARDWARE: u32 = 0xE200;
+    const SOFTWARE: u32 = 0xE240;
+    const NAME: u32 = 0xE280;
+    const LEVEL: u32 = 0xE300;
+    const CONFIG: i32 = 0x1234;
+    const NAME_AT: i32 = 0x9C;
+    let va = |rva: u32| BASE + rva;
+    let at = |rva: u32| u64::from(va(rva));
+    let assemble = |rva: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (rva, a.assemble(at(rva)).unwrap())
+    };
+    let ends = |rva: u32, code: i32| {
+        assemble(rva, &|a| {
+            a.mov(eax, code)?;
+            a.jmp(at(END))
+        })
+    };
+    let string = |rva: u32, s: &str| (rva, [s.as_bytes(), &[0]].concat());
+
+    let mut parts = vec![
+        assemble(TEXT, &|a| {
+            a.mov(dword_ptr(at(STRICMP_SLOT)), va(STRICMP))?;
+            a.mov(dword_ptr(at(STRNCPY_SLOT)), va(STRNCPY))?;
+            a.mov(dword_ptr(at(LIST)), va(RENDERERS))?;
+            a.mov(dword_ptr(at(LIST + 4)), va(RENDERERS + 0x100))?;
+            a.mov(dword_ptr(at(RENDERERS)), va(HARDWARE))?;
+            a.mov(dword_ptr(at(RENDERERS + 0x80)), va(SOFTWARE))?;
+            a.sub(esp, 0x200)?;
+            a.mov(dword_ptr(at(LEVEL)), esp)?;
+            a.cld()?;
+            a.mov(esi, va(NAME))?;
+            a.lea(edi, dword_ptr(esp + NAME_AT))?;
+            a.mov(ecx, 0x40)?;
+            a.rep().movsb()?;
+            a.mov(esi, 0x5151)?;
+            a.mov(edi, 0x6161)?;
+            a.mov(ebp, CONFIG)?;
+            a.mov(ebx, va(GET_INT))?;
+            a.jmp(at(SETTING))
+        }),
+        // Member of the settings' file: its object in ECX, two arguments,
+        // the answer in AL alone.
+        assemble(GET_INT, &|a| {
+            let mut other = a.create_label();
+            a.mov(eax, 0x5600)?;
+            a.cmp(ecx, CONFIG)?;
+            a.jne(other)?;
+            a.mov(al, i32::from(whole))?;
+            a.set_label(&mut other)?;
+            a.mov(edx, -1)?;
+            a.ret_1(8)
+        }),
+        assemble(STRICMP, &|a| {
+            let (mut next, mut differ) = (a.create_label(), a.create_label());
+            a.push(ebx)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(edx, dword_ptr(esp + 12))?;
+            a.set_label(&mut next)?;
+            a.movzx(eax, byte_ptr(ecx))?;
+            a.movzx(ebx, byte_ptr(edx))?;
+            a.inc(ecx)?;
+            a.inc(edx)?;
+            a.or(ebx, 0x20)?;
+            a.or(eax, 0x20)?;
+            a.cmp(eax, ebx)?;
+            a.jne(differ)?;
+            // A space or the end: go on after a space.
+            a.cmp(byte_ptr(ecx - 1), 0)?;
+            a.jne(next)?;
+            a.set_label(&mut differ)?;
+            a.sub(eax, ebx)?;
+            a.pop(ebx)?;
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret()
+        }),
+        // Fills all the bytes it is given, with zeros after the string.
+        assemble(STRNCPY, &|a| {
+            let (mut next, mut ended) = (a.create_label(), a.create_label());
+            a.push(esi)?;
+            a.push(edi)?;
+            a.mov(edi, dword_ptr(esp + 12))?;
+            a.mov(esi, dword_ptr(esp + 16))?;
+            a.mov(ecx, dword_ptr(esp + 20))?;
+            a.set_label(&mut next)?;
+            a.mov(al, byte_ptr(esi))?;
+            a.mov(byte_ptr(edi), al)?;
+            a.inc(edi)?;
+            a.test(al, al)?;
+            a.je(ended)?;
+            a.inc(esi)?;
+            a.set_label(&mut ended)?;
+            a.dec(ecx)?;
+            a.jne(next)?;
+            a.pop(edi)?;
+            a.pop(esi)?;
+            a.mov(edx, -1)?;
+            a.ret()
+        }),
+        ends(DEFAULTS, 2),
+        ends(SAVED, 1),
+        assemble(END, &|a| {
+            let (mut other, mut changed, mut done) =
+                (a.create_label(), a.create_label(), a.create_label());
+            a.cmp(esp, dword_ptr(at(LEVEL)))?;
+            a.jne(changed)?;
+            a.cmp(esi, 0x5151)?;
+            a.jne(changed)?;
+            a.cmp(edi, 0x6161)?;
+            a.jne(changed)?;
+            a.mov(esi, va(SOFTWARE))?;
+            a.lea(edi, dword_ptr(esp + NAME_AT))?;
+            a.mov(ecx, "Dx8 : Software TnL".len() as i32 + 1)?;
+            a.repe().cmpsb()?;
+            a.jne(other)?;
+            a.or(eax, 4)?;
+            a.set_label(&mut other)?;
+            a.jmp(done)?;
+            a.set_label(&mut changed)?;
+            a.xor(eax, eax)?;
+            a.set_label(&mut done)?;
+            a.mov(esp, dword_ptr(at(LEVEL)))?;
+            a.add(esp, 0x200)?;
+            a.ret()
+        }),
+        string(HARDWARE, "Dx8 : Hardware TnL"),
+        string(SOFTWARE, "Dx8 : Software TnL"),
+        string(NAME, saved),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        LEVEL + 0x100 - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let name: String = saved.chars().filter(char::is_ascii_alphanumeric).collect();
+    let test = format!("icconfig_{fixes}_{whole}_{name}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn icconfig_finds_the_renderer_that_the_game_saved() {
+    // The game's lower case goes on as it is without the fix, for a lookup
+    // that misses it; the fix gives the list's spelling.
+    assert_eq!(
+        icconfig_reads_renderer(false, "dx8 : software tnl", true),
+        1
+    );
+    assert_eq!(
+        icconfig_reads_renderer(true, "dx8 : software tnl", true),
+        1 | 4
+    );
+    // A renderer that this PC doesn't have: the tool's defaults.
+    assert_eq!(icconfig_reads_renderer(false, "dx8 : other", true), 1);
+    assert_eq!(icconfig_reads_renderer(true, "dx8 : other", true), 2);
+    // The rest stays as the tool has it: its own spelling, and settings
+    // that are missing.
+    for fixes in [false, true] {
+        assert_eq!(
+            icconfig_reads_renderer(fixes, "Dx8 : Software TnL", true),
+            1 | 4
+        );
+        assert_eq!(
+            icconfig_reads_renderer(fixes, "Dx8 : Software TnL", false),
+            2 | 4
+        );
+    }
+}
+
 /// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
 /// length times 4) and 200 time units left, in a program made of the
 /// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
