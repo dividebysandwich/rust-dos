@@ -3602,7 +3602,8 @@ fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
     let label = super::item::Item::VoodooGlideFile.label();
     assert!(ui.take_notice().unwrap().contains(label.trim()));
-    // Not downloaded yet: the question first, whose Esc goes back.
+    // Not there yet: the question before the download, whose Esc goes back,
+    // or in a build without downloads, where to put the file.
     let mut ui = asked(&host, false);
     keys(&mut ui, &mut host, &[UiKey::Enter, UiKey::Esc]);
     assert!(host.glide_files.is_empty() && ui.glide_download.is_none());
@@ -3611,6 +3612,7 @@ fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
 }
 
 #[test]
+#[cfg(feature = "downloads")]
 fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
     use crate::voodoo::overlay::{GlideFile, Question};
     let mut host = FakeHost::new();
@@ -3646,6 +3648,26 @@ fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
     assert!(ui.asks_glide_file() && host.glide_files.is_empty());
     keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+}
+
+/// A Linux distribution's build (the `distro` feature) offers no download
+/// of files that aren't free, and says where the user puts them instead.
+#[test]
+#[cfg(not(feature = "downloads"))]
+fn a_build_without_downloads_offers_none() {
+    use crate::voodoo::overlay::Question;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.frontend.window = true;
+    for item in [Item::Awe32Download, Item::Sc55Download, Item::VoodooOverlay] {
+        assert!(!item.available(ui.frontend), "{item:?}");
+    }
+    let question = Question::sample(false);
+    let by_hand = question.wanted.by_hand();
+    ui.show_glide_question(&question);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.asks_glide_file() && ui.glide_download.is_none() && host.glide_files.is_empty());
+    assert_eq!(ui.glide_box_error(), Some(by_hand.as_str()));
 }
 
 #[test]

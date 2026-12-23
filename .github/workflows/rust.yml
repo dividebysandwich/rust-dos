@@ -372,6 +372,16 @@ jobs:
         if: matrix.full
         run: cargo test --workspace --locked --doc
 
+      # The build for Linux distributions, which leaves the downloads of
+      # files that aren't free out (docs/building.md): that the library and
+      # the program build, and that the settings offer no download. The dev
+      # profile compiles sooner, and the test runs no guest code.
+      - name: Check the build for Linux distributions (Linux x86_64)
+        if: matrix.label == 'linux-x86_64'
+        run: >-
+          cargo test --profile dev --locked --no-default-features --features distro
+          --lib --bin rust-dos -- a_build_without_downloads_offers_none
+
       - name: Check SDL renderer without OpenGL (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.needed == 'true'
         run: cargo check --locked --no-default-features --features sdl --bin rust-dos

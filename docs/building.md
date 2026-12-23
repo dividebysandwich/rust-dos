@@ -75,6 +75,35 @@ asks about them on every run, `cargo test-local` skips those few (with
 nextest, add `--features skip-host-network-tests`).
 `cargo bench` runs the benchmarks ([benchmarks.md](benchmarks.md)).
 
+## For a Linux distribution
+
+A distribution's package is built with the `distro` feature alone:
+
+```sh
+cargo build --release --no-default-features --features distro
+```
+
+That leaves out:
+
+- The settings window's downloads of files that aren't free software
+  (`downloads`): the AWE32's ROM, the Sound Canvas's ROMs and 3dfx's
+  `GLIDE2X.OVL`. Rust-DOS works without them, and users can still put
+  their own copies in place, where
+  [CONFIGURATION.md](../CONFIGURATION.md) says. That's meant for
+  archives such as Debian's *main*, whose packages may not need anything
+  that isn't free.
+- The features whose crates Debian doesn't have: VR headsets (`vr`), PDF
+  and JPEG manuals (`manuals`), CHD images (`chd`) and 7z archives
+  (`sevenz`). Each can be added to `--features` where its crates are
+  packaged.
+
+Debian builds packages without the network, from its own packages of
+the crates. `python3 tools/debian_crates.py` lists the ones it lacks or
+has in another version. Rust-DOS takes a range of versions of the crates
+that it uses itself where it builds with the older ones too, so it
+doesn't need the newest. `vendor/oxideav-indeo` is a changed copy that no
+package can replace yet ([vendor/README.md](../vendor/README.md)).
+
 ## The browser version
 
 `web/` builds Rust-DOS for the browser as a WebAssembly module and a page

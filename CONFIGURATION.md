@@ -2847,8 +2847,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   an `AWE32ROM` directory there) and in the working directory, and the
   libretro core in the frontend's system directory. The settings
   window's Sound page downloads it from the copy the libretro PCem core
-  keeps, checked by its SHA-256. Without the ROM the card works and plays
-  the instruments programs load into its RAM; the ROM's are silent.
+  keeps, checked by its SHA-256 (a Linux distribution's package may leave
+  such downloads out). Without the ROM the card works and plays the
+  instruments programs load into its RAM; the ROM's are silent.
   `awe32ram` is the RAM in KB: `512` (the default, as the AWE32 came),
   `0`, `1024`, `2048`, `4096`, `8192`, `12288`, `16384` or `28672`.
 * `opl` is the FM synthesizer: `auto` (the default), `opl3`, `opl2` or

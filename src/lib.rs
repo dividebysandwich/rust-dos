@@ -1,3 +1,8 @@
+/// Whether the settings window offers to download other companies' files
+/// that rust-dos works without: the AWE32's and the Sound Canvas's ROMs and
+/// 3dfx's GLIDE2X.OVL (the `downloads` feature).
+pub const DOWNLOADS: bool = cfg!(all(feature = "downloads", not(target_arch = "wasm32")));
+
 pub mod almanac;
 pub mod achievements;
 pub mod apm;

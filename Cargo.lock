@@ -2370,7 +2370,7 @@ dependencies = [
  "dynasmrt",
  "embed-resource",
  "flate2",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "gif",
  "glam",
  "glow",

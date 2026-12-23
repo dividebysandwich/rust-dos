@@ -28,7 +28,7 @@ pub struct Overlay {
     /// The driver: a zip, or a self-extracting zip, with the overlay in it
     /// or in an archive in it.
     #[cfg_attr(
-        not(all(feature = "sdl", not(target_arch = "wasm32"))),
+        not(all(feature = "downloads", not(target_arch = "wasm32"))),
         allow(dead_code)
     )]
     url: &'static str,
@@ -103,6 +103,15 @@ impl Overlay {
         self.path().filter(|p| p.is_file())
     }
 
+    /// How the user puts it in place, in a rust-dos built without
+    /// downloads.
+    pub fn by_hand(&self) -> String {
+        match self.path() {
+            Some(path) => format!("Copy it from 3dfx's {} to {}", self.driver, path.display()),
+            None => "There is no directory for rust-dos's files to keep it in".to_string(),
+        }
+    }
+
     /// The overlay in `zip`, looked for in the archives in it too, by its
     /// hash.
     pub fn extract(&self, zip: &[u8]) -> Result<Vec<u8>, String> {
@@ -134,7 +143,7 @@ impl Overlay {
     /// its hash and written to a temporary file first, so a failed
     /// download leaves nothing behind. It blocks: run it on a thread of
     /// its own.
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "downloads", not(target_arch = "wasm32")))]
     pub fn download(&self, dest: &Path) -> Result<(), String> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(std::time::Duration::from_secs(120)))
@@ -155,9 +164,9 @@ impl Overlay {
         std::fs::rename(&temp, dest).map_err(|e| format!("{}: {}", dest.display(), e))
     }
 
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "downloads", not(target_arch = "wasm32"))))]
     pub fn download(&self, _dest: &Path) -> Result<(), String> {
-        Err("downloads are only available in the rust-dos program".to_string())
+        Err("this rust-dos is built without downloads".to_string())
     }
 }
 
@@ -258,7 +267,11 @@ pub fn looked_for(cpu: &mut crate::cpu::Cpu, path: &str) {
                 "This game needs 3dfx's GLIDE2X.OVL for the {}",
                 overlay.board()
             ),
-            format!("Download it on the settings' Emulator page{}", key),
+            if crate::DOWNLOADS {
+                format!("Download it on the settings' Emulator page{}", key)
+            } else {
+                overlay.by_hand()
+            },
         ),
     };
     cpu.bus.log_string(&format!("[3DFX] {}: {}", title, detail));
