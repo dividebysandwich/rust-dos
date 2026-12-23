@@ -173,8 +173,7 @@ fn a_server_registers_and_its_revoking_calls_release() {
 
 #[test]
 fn a_class_needs_the_command_line_of_its_server() {
-    // A key of the class's own isn't enough for the 16-bit library, as it
-    // is for OLESVR32. The handle is left alone.
+    // A key of the class's own isn't enough. The handle is left alone.
     let mut t = Test::new();
     t.set_key(b"RdOleBare");
     t.set(HANDLE, 7);

@@ -153,8 +153,8 @@ fn find_or_load(
     // The built-in DISPDIB supplies the raw VGA calls. Keep the existing
     // search for a native DLL, which can also display supplied bitmaps.
     // A program's own OLESVR has the conversation with clients that the
-    // built-in one lacks. Windows looks in its system folder, which has
-    // its own OLESVR, before the program's.
+    // built-in one lacks. It is taken wherever `search_paths` finds it,
+    // the system folder included, where Windows has its own.
     let own_first = |i: usize| ["DISPDIB", "OLESVR"].contains(&builtin::MODULES[i].name);
     let file = if builtin.is_none_or(own_first) {
         let expanded = (!literal).then(|| with_extension(name, "DLL"));

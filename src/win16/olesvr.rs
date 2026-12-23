@@ -10,11 +10,11 @@
 //! (`module::find_or_load`). The results are the ones
 //! fixtures/probe-win16-olesvr shows on Windows 98 SE, the same as
 //! OLESVR32's. A revoked server's handle and null pointers weren't tried
-//! there: they give OLE_ERROR_HANDLE and OLE_ERROR_ADDRESS, as with
-//! OLESVR32 here.
+//! there: they give OLE_ERROR_HANDLE and OLE_ERROR_ADDRESS, but for a
+//! null class, which gives OLE_ERROR_CLASS, as with OLESVR32 here.
 //!
-//! Windows' library also has ordinals 21 to 32, without names, which no
-//! program seen imports.
+//! Windows' library also has ordinals 21 to 32, whose names the probe
+//! didn't look for and which no program seen imports.
 
 use super::builtin::{Def, missing, rust};
 use super::thunk;
