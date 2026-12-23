@@ -27,3 +27,28 @@ Picture hashes from `python fixtures/compare.py --table`:
 | 7100 | `d8f1b23d5b0e236938c3cd5aff5063f2` | `8babcdfd94b2e2300966139de39c5cc7` |
 | 9000 | `4c30292e008685ce1072c0662d7069f0` | `ee1fe140533b0176cbff1070437a0b27` |
 | 11000 | `0068c71a862511879d7427008517dcbc` | `0099427e02e5e494aab527c85421279a` |
+
+# InventorLabs: the buttons after the light bulb experiment
+
+The scene of `bulb-buttons.plan.json`, for the game fix
+`inventor-labs-bulb-buttons` (#4263). `game` is C: with the CD's version
+of InventorLabs (1996, no patches) and its QuickTime 2.0.3 installed in
+`C:\INVENTOR` and `C:\WINDOWS`, which the runner puts under an overlay, and
+`disc` is the CD's ISO.
+
+```sh
+python fixtures/run.py fixtures/inventor-labs/bulb-buttons.plan.json \
+  --setup voodoo3 --exe "$exe" --work "$work" --name "$name" \
+  --arg "game=$installed" --arg "disc=$disc"
+```
+
+The plan starts the game on built-in Windows 98 SE (Voodoo3, Pentium II,
+64 MB, 800x600 at 16 bits, 100000 cycles), clicks through its opening
+and enters Edison's lab at 40 s. It opens the light bulb experiment, then
+Investigations, Circuits, Investigations, Resistance, Investigations,
+Edison's lab and the experiment again, each with the buttons at the bottom.
+
+Without the fix (`game_fixes=false`), the picture at 83 s
+(`investigations-2`) is Director's "Script error: Not a digital video
+sprite", and a click outside its buttons then ends the plan's route. With
+the fix each picture is the screen it is named for.
