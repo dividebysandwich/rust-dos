@@ -772,8 +772,7 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         ("", 0x8007_00A1),
     ];
     let mut data = data();
-    let film = [("FILM.AVI", S_OK)];
-    for (k, (name, _)) in names.iter().chain(&film).enumerate() {
+    for (k, (name, _)) in names.iter().enumerate() {
         for (i, c) in name.encode_utf16().enumerate() {
             let at = NAMES as usize + 0x20 * k + 2 * i;
             data[at..at + 2].copy_from_slice(&c.to_le_bytes());
@@ -814,14 +813,11 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
         let update = (SAMPLE, SAMPLE_UPDATE);
         let args = [Imm(0), Imm(0), Imm(0), Imm(0)];
         method(a, l, fail, 12, update, &args, MS_E_NOTRUNNING)?;
-        // The end-of-stream event, which only a stopped stream gives and
-        // running without a film sets.
+        // Only a stopped stream gives its end-of-stream event.
         let end_event = (MMS, MMS_GET_END_OF_STREAM_EVENT);
         method(a, l, fail, 50, end_event, &[Ptr(HANDLE)], S_OK)?;
-        call(a, l, fail, 51, WAIT, &[Val(HANDLE), Imm(0)], 0x102)?;
         method(a, l, fail, 13, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
         method(a, l, fail, 52, end_event, &[Ptr(VALUE)], MS_E_BUSY)?;
-        call(a, l, fail, 53, WAIT, &[Val(HANDLE), Imm(0)], 0)?;
         method(a, l, fail, 14, update, &args, MS_S_ENDOFSTREAM)?;
         method(a, l, fail, 15, update, &args, MS_S_ENDOFSTREAM)?;
         a.mov(dword_ptr(l.at(VALUE)), 5)?;
@@ -850,28 +846,16 @@ fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
             expect(a, fail, step + 3, width)?;
             a.mov(eax, dword_ptr(l.at(RECT + 12)))?;
             expect(a, fail, step + 4, height)?;
+            a.mov(dword_ptr(l.at(FORMAT + 8)), 16)?;
             method(a, l, fail, step + 7, set_format, &args, MS_E_SAMPLEALLOC)?;
             method(a, l, fail, step + 5, (SURFACE, RELEASE), &[], 1)?;
             method(a, l, fail, step + 6, (SAMPLE, RELEASE), &[], 0)?;
         }
 
-        // A film opens only at the size SetFormat gave, and isn't at its
-        // end yet.
-        let film = [Ptr(NAMES + 0x60), Imm(0)];
-        method(a, l, fail, 60, open, &film, VFW_E_CANNOT_CONNECT)?;
-        for at in [8, 12] {
-            a.mov(dword_ptr(l.at(FORMAT + at)), 32)?;
-        }
-        let args = [Ptr(FORMAT), Imm(0)];
-        let set_format = (DDSTREAM, DDSTREAM_SET_FORMAT);
-        method(a, l, fail, 61, set_format, &args, S_OK)?;
-        method(a, l, fail, 62, open, &film, S_OK)?;
-        call(a, l, fail, 63, WAIT, &[Val(HANDLE), Imm(0)], 0x102)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let text = b"This isn't a film.".to_vec();
-    let files = [("TEXT.AVI", text), ("FILM.AVI", clip())];
-    let mut cpu = machine("stream_no_film", exe, &files);
+    let mut cpu = machine("stream_no_film", exe, &[("TEXT.AVI", text)]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }

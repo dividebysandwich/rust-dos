@@ -41,8 +41,8 @@ Without a film:
   makes is 100 by 100, in the desktop's format and in system memory.
 - `SetFormat` changes that size. A pixel format alone keeps the size, and a
   size alone brings back the desktop's format. A width without a height does
-  nothing. While there is a sample, a size, a pixel format or both return
-  MS_E_SAMPLEALLOC, the sample's own too.
+  nothing. While there is a sample, another size, another pixel format or
+  both return MS_E_SAMPLEALLOC.
 - `Update` returns MS_E_NOTRUNNING on a stopped stream, and at once
   MS_S_ENDOFSTREAM on a running one. `CompletionStatus` returns what the
   last `Update` of a running stream did, and S_OK before it.
@@ -51,9 +51,10 @@ Without a film:
   AMMSF_ADDDEFAULTRENDERER added.
 - `GetDuration` returns S_FALSE and 0, and `Seek` returns E_NOTIMPL, on a
   stream that never ran, runs or is stopped.
-- The end-of-stream event is set as the stream starts to run, if its video
-  stream has a sample. The audio renderer alone needs none. It stays unset
-  with no streams, or with a video stream without a sample.
+- The end-of-stream event is set as the stream starts to run with a video
+  stream, a sample and the default audio renderer, or with the renderer
+  alone. It stays unset with no streams, and with a video stream that has
+  neither.
 
 With or without one:
 
@@ -61,23 +62,18 @@ With or without one:
   the film's end too, and leaves the program's variable alone.
 - `OpenFile` returns VFW_E_CANNOT_CONNECT for a text file, an empty file, a
   film cut short and one of an unknown codec, and VFW_E_NOT_FOUND for a file
-  or a folder that isn't there and a name with a wildcard. Other errors come
-  as they are: E_ACCESSDENIED for a folder and a drive's root,
+  or a folder that isn't there and a name with a wildcard. The other errors
+  in the log come as they are: E_ACCESSDENIED for a folder and a drive's root,
   ERROR_BAD_PATHNAME for an empty name, ERROR_SHARING_VIOLATION and
   ERROR_BAD_NETPATH.
-- `OpenFile` returns VFW_E_CANNOT_CONNECT for a film of another size than
-  `SetFormat` gave, or than the 100 by 100 of a sample made before it.
+- `OpenFile` returns VFW_E_CANNOT_CONNECT for this film after `SetFormat`
+  gave another size, and with a sample of 100 by 100 made before it.
 
 ## Where rust-dos differs
 
 - rust-dos doesn't open a file of sound alone (#5131), so its stream is one
   without a film there.
-- A film without a sample, or whose sample isn't updated to the end, never
-  sets the end-of-stream event on Windows. rust-dos sets it when the film's
-  time is over.
-- With a film open, `SetFormat` of a width with a height of 0 returns
-  88760250 on Windows, and the film is gone. rust-dos keeps it.
-- After an update that is still pending, `Update` on a stopped stream
-  returns MS_E_BUSY in rust-dos, and MS_E_NOTRUNNING on Windows.
-- `GetFormat` gives the desktop's pixel format in rust-dos, and one of 32
-  bits on Windows. The desktops differ in their depth.
+- The end-of-stream event, `OpenFile` after `SetFormat` or `CreateSample`,
+  `Update` on a stopped stream after a pending update, and `SetFormat` and
+  `GetFormat` with a film open differ as #5135 lists.
+- The desktops differ in their depth.

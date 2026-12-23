@@ -102,9 +102,9 @@ pub const SIZE_SAVED: u16 = 224;
 /// until SetFormat gives one (`fixtures/probe-amstream-no-film`).
 const NO_FILM_SIZE: (u32, u32) = (100, 100);
 
-/// CreateFileA's errors that OpenFile gives as VFW_E_NOT_FOUND: no such
-/// file or folder, and a name with a wildcard. The others, such as a
-/// folder's ERROR_ACCESS_DENIED, it gives as they are
+/// The open's errors for which OpenFile returns VFW_E_NOT_FOUND: no such
+/// file or folder, and an invalid name, such as one with a wildcard. The
+/// others, such as a folder's ERROR_ACCESS_DENIED, come as they are
 /// (`fixtures/probe-amstream-no-film`).
 const NOT_FOUND_ERRORS: [u32; 3] = [2, 3, 123];
 /// ERROR_BAD_PATHNAME, which an empty name gives there.
@@ -156,8 +156,7 @@ pub struct Video {
     pub next: u32,
     /// How many samples it has.
     pub samples: u32,
-    /// The size SetFormat gave, or that of a sample's surface it made
-    /// before a film was opened, or 0 by 0. A film's is its own.
+    /// The size SetFormat gave, or 0 by 0. A film's is its own.
     pub size: Since<SIZE_SAVED, (u32, u32)>,
     /// The decoder, which a save state doesn't keep.
     pub pictures: Pictures,
@@ -629,29 +628,9 @@ fn run(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     if let Some(m) = multi(cpu, id) {
         m.started = Some(now);
     }
-    end_without_film(cpu, id);
     start_sound(cpu, id);
     reschedule(cpu);
     Ok(())
-}
-
-/// The end event of the multimedia stream `id` is set while it runs
-/// without a film, once each video stream has a sample. The default audio
-/// renderer needs none, and a stream with neither never ends
-/// (`fixtures/probe-amstream-no-film`). A program's own audio stream
-/// wasn't probed, and leaves the event as it is.
-fn end_without_film(cpu: &mut Cpu, id: u32) {
-    let Some(m) = multi(cpu, id).filter(|m| m.file.is_empty() && m.started.is_some()) else {
-        return;
-    };
-    let (event, renderer, streams) = (m.end_event.1, m.renderer, m.streams.clone());
-    let ends = (renderer || !streams.is_empty())
-        && streams
-            .iter()
-            .all(|&s| video(cpu, s).is_some_and(|v| v.samples > 0));
-    if ends {
-        super::set_event(cpu, event);
-    }
 }
 
 /// The multimedia stream `id` stops where it is.
@@ -1016,10 +995,7 @@ pub fn add_media_stream(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IAMMultiMediaStream::OpenFile(this, file, flags): the file's streams
 /// go to the media streams; with AMMSF_RENDERALLSTREAMS its sound
-/// without one to the default renderer; with AMMSF_RUN it runs. A film
-/// of another size than SetFormat gave, or than a sample has that the
-/// stream made a surface for, doesn't open
-/// (`fixtures/probe-amstream-no-film`).
+/// without one to the default renderer; with AMMSF_RUN it runs.
 pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, file, flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -1043,19 +1019,7 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(media) = Media::parse(&bytes, true) else {
         return Some(VFW_E_CANNOT_CONNECT);
     };
-    let streams = multi(cpu, id).map_or_else(Vec::new, |m| m.streams.clone());
-    if media.frames > 0
-        && streams.iter().any(|&s| {
-            video(cpu, s).is_some_and(|v| {
-                let given = *v.size != (0, 0) && (v.samples > 0 || *v.size != NO_FILM_SIZE);
-                given && *v.size != (media.width, media.height)
-            })
-        })
-    {
-        return Some(VFW_E_CANNOT_CONNECT);
-    }
     let media = Arc::new(media);
-    let now = cpu.bus.clock.now_micros();
     let Some(m) = multi(cpu, id) else {
         return Some(E_POINTER);
     };
@@ -1063,12 +1027,6 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     m.file = path;
     m.media = Some(media);
     m.clock = flags & AMMSF_NOCLOCK == 0;
-    // The film starts at its start, however long the stream ran without
-    // one, and its end is still to come.
-    m.pos = 0;
-    m.started = m.started.map(|_| now);
-    let event = m.end_event.1;
-    super::reset_event(cpu, event);
     hr!(render_streams(cpu, id, flags));
     if flags & AMMSF_RUN != 0 {
         hr!(run(cpu, id));
@@ -1378,13 +1336,8 @@ fn new_video_sample(cpu: &mut Cpu, id: u32, surface: u32, rect_at: u32, out: u32
     com::write_out(cpu, out, 0);
     let surface = if surface == 0 {
         let size = picture_size(cpu, id).unwrap_or_else(|| {
-            let Some(v) = video(cpu, id) else {
-                return NO_FILM_SIZE;
-            };
-            if *v.size == (0, 0) {
-                *v.size = NO_FILM_SIZE;
-            }
-            *v.size
+            let set = video(cpu, id).map_or((0, 0), |v| *v.size);
+            if set == (0, 0) { NO_FILM_SIZE } else { set }
         });
         let dd = match ddraw_of(cpu, id) {
             Ok(dd) => dd,
@@ -1734,7 +1687,6 @@ fn video_update(cpu: &mut Cpu, id: u32) -> Result<(u32, Option<u64>), u32> {
         return Err(MS_E_NOTRUNNING);
     }
     let Some(media) = media(cpu, m).filter(|m| m.frames > 0) else {
-        end_without_film(cpu, m);
         reach_end_unclocked(cpu, m);
         return Ok((MS_S_ENDOFSTREAM, None));
     };
