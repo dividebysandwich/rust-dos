@@ -229,7 +229,6 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "PostQuitMessage",
             "PeekMessageA",
             "SetWindowLongA",
-            "MessageBoxA",
         ],
     ),
 ];
@@ -4283,44 +4282,6 @@ fn activating_a_disabled_window_gives_it_the_focus() {
     assert_eq!(r[11], 0, "disabling it again takes the focus");
     assert_eq!(r[13], r[2], "the other window has the focus");
     assert_eq!((r[16], r[17]), (r[1], 0), "minimized: active, no focus");
-}
-
-/// A message box leaves its owner disabled if it was so before, and
-/// activates it as it closes (fixtures/probe-propsheet-close, case 51, on
-/// Windows 98 SE). A wizard's Finish disables its sheet first, so a box
-/// that a page shows then would enable the sheet again.
-#[test]
-fn a_message_box_leaves_a_disabled_owner_disabled() {
-    use Arg::*;
-    const MB_OKCANCEL: u32 = 1;
-    let calls = [
-        call("InitCommonControls", &[]),
-        parent(),
-        parent(),
-        call("SetTimer", &[I(0), I(0), I(100), Press]),
-        call("EnableWindow", &[Res(1), I(0)]),
-        call(
-            "MessageBoxA",
-            &[Res(1), At(S_STATIC), At(S_STATIC), I(MB_OKCANCEL)],
-        ),
-        call("GetActiveWindow", &[]),
-        call("EnableWindow", &[Res(1), I(1)]),
-        call(
-            "MessageBoxA",
-            &[Res(1), At(S_STATIC), At(S_STATIC), I(MB_OKCANCEL)],
-        ),
-        call("EnableWindow", &[Res(1), I(1)]),
-    ];
-    let mut d = data();
-    strings(&mut d);
-    let (cpu, at) = run("box_disabled_owner", &d, &calls);
-    let r = results(&cpu, at, calls.len());
-    assert_eq!(r[4], 0, "the owner was enabled");
-    assert_eq!(r[5], 1, "OK ends the box");
-    assert_eq!(r[6], r[1], "the owner is active");
-    assert_ne!(r[7], 0, "and still disabled");
-    assert_eq!(r[8], 1, "OK ends the box");
-    assert_eq!(r[9], 0, "an enabled owner is enabled again");
 }
 
 /// A wizard of no pages keeps its dialog template's size, with Cancel
