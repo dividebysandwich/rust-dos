@@ -138,7 +138,7 @@ pub struct DynStats {
     /// Exits of translated code, by their code (`helpers::EXIT_*`), and
     /// the returns among them that went to a place none of their links
     /// had (`RETURN_MISS`).
-    pub exits: [u64; 16],
+    pub exits: [u64; 17],
     pub return_misses: u64,
 }
 
@@ -1130,7 +1130,7 @@ mod engine {
                 // (A far transfer may have gone on in blocks of another
                 // mode: the context has theirs.)
                 mode = self.ctx.mode | mode & 2;
-                stats.exits[kind as usize & 15] += 1;
+                stats.exits[kind as usize] += 1;
                 stats.return_misses += (kind == EXIT_UNLINKED && ix == RETURN_MISS) as u64;
                 // SAFETY: the block the code returned from (the one entered,
                 // or one linked from it) is still alive: nothing retires
@@ -1210,10 +1210,11 @@ mod engine {
                         if kind == EXIT_TOP {
                             let block = self.blocks[exited as usize].as_ref().unwrap();
                             self.any_top.insert(block.key);
-                        }
-                        stats.stale += 1;
-                        if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
-                            page.stale += 1;
+                        } else {
+                            stats.stale += 1;
+                            if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
+                                page.stale += 1;
+                            }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
                         self.retire(exited, stats);

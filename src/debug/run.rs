@@ -539,9 +539,9 @@ impl DebugHub {
             cpu.bus.disk.free_space_work();
         let (host_stats, host_listings) = rust_dos::hostfs::host_calls();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
-            const NAMES: [&str; 16] = [
+            const NAMES: [&str; 17] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
-                "after", "next_page", "env", "far_env",
+                "after", "next_page", "env", "far_env", "stack_top",
             ];
             let mut map = serde_json::Map::new();
             for (k, name) in NAMES.iter().enumerate().skip(1) {

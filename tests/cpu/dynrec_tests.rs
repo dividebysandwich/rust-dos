@@ -8355,8 +8355,13 @@ fn fpu_code_runs_under_every_stack_top() {
             a.ret()
         }));
     });
-    run_both(&mut a, &mut b);
+    let stats = run_both(&mut a, &mut b);
     assert_eq!(b.cpu.ebx(), 64);
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        // Each block met another stack top once, and is for all since.
+        let others = stats.exits[16];
+        assert!((1..=8).contains(&others), "{stats:?}");
+    }
     // The stack top at the first FNSTSW: 8 less the two registers the
     // function has on the stack there and what was on it before.
     let tops: Vec<u32> = (0..4).map(|i| b.read32(output + 64 * i + 8) >> 11 & 7).collect();
