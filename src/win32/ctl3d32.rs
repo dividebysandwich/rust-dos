@@ -233,9 +233,14 @@ const DS_3DLOOK: u32 = 0x04;
 /// Whether the running process's dialogs get the look by themselves. Those
 /// of a program for Windows 95, whose dialogs have it from Windows, don't.
 fn automatic(cpu: &mut Cpu) -> bool {
+    state(cpu).auto && for_windows_3(cpu)
+}
+
+/// Whether the running program is for a Windows before 95.
+fn for_windows_3(cpu: &Cpu) -> bool {
     let win32 = &cpu.bus.win32;
     let process = win32.processes.get(win32.running);
-    process.is_some_and(|p| p.ctl3d.auto && p.subsystem_version < 4 << 16)
+    process.is_some_and(|p| p.subsystem_version < 4 << 16)
 }
 
 /// The dialog `hwnd` and its controls are made, and it is about to get
@@ -263,10 +268,12 @@ pub fn window_made(cpu: &mut Cpu, hwnd: u32) {
     }
 }
 
+const WM_SETTEXT: u32 = 0x000C;
 const WM_PAINT: u32 = 0x000F;
 const WM_SHOWWINDOW: u32 = 0x0018;
 const WM_NCDESTROY: u32 = 0x0082;
 const WM_NCPAINT: u32 = 0x0085;
+const WM_NCACTIVATE: u32 = 0x0086;
 const WM_CTLCOLORMSGBOX: u32 = 0x0132;
 const WM_CTLCOLORBTN: u32 = 0x0135;
 const WM_CTLCOLORDLG: u32 = 0x0136;
@@ -296,10 +303,48 @@ fn ctl_color_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(gfx::sys_brush(cpu, COLOR_BTNFACE))
 }
 
-/// Ctl3dDlgFramePaint(dialog, message, wParam, lParam): Windows draws a
-/// dialog's frame as it is, so this does what DefWindowProc does.
+/// Ctl3dDlgFramePaint(dialog, message, wParam, lParam): what DefWindowProc
+/// does, then the 3D frame over the one it drew.
 fn dlg_frame_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    defwnd::def_window_proc(cpu, args)
+    let result = defwnd::def_window_proc(cpu, args);
+    if state(cpu).clients > 0 && matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT) {
+        draw_dialog_frame(cpu, args[0]);
+    }
+    result
+}
+
+/// A dialog's outer line in the shadow's color, at its top and left too,
+/// and a sunken frame around the caption. That takes the pixel above the
+/// caption for a program for Windows 3.1, and lies in the caption, with a
+/// line of the face beside it, for one for 4.0 (fixtures/probe-ctl3d).
+fn draw_dialog_frame(cpu: &mut Cpu, hwnd: u32) {
+    let state = user32::user(cpu);
+    if !state.is_visible(hwnd) {
+        return;
+    }
+    let Some(w) = state.window(hwnd) else {
+        return;
+    };
+    let outer = Rect::new(0, 0, w.rect.width() - 1, w.rect.height() - 1);
+    let bar = defwnd::caption_rect(state, hwnd);
+    let old = for_windows_3(cpu);
+    let dc = paint::get_window_dc(cpu, &[hwnd]).unwrap_or(0);
+    let brush = gfx::sys_brush(cpu, SHADOW);
+    gfx::frame(cpu, dc, outer, brush);
+    if let Some(bar) = bar {
+        let mut r = bar;
+        if old {
+            r.top -= 1;
+        } else {
+            let brush = gfx::sys_brush(cpu, COLOR_BTNFACE);
+            for x in [bar.left, bar.right - 1] {
+                gfx::fill(cpu, dc, Rect::new(x, bar.top, x + 1, bar.bottom), brush);
+            }
+            r = Rect::new(bar.left + 1, bar.top, bar.right - 1, bar.bottom);
+        }
+        paint::edge(cpu, dc, r, BDR_SUNKENOUTER, BF_RECT);
+    }
+    paint::release_dc(cpu, &[hwnd, dc]);
 }
 
 /// The variables of this DLL's task: which of the procedures it is, and

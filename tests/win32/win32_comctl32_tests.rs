@@ -2195,7 +2195,12 @@ fn enum_printers_lists_the_printer() {
     assert_eq!(text(info5, 1), "LPT1:");
     assert_eq!(field(info5, 2), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
     assert_eq!((field(info5, 3), field(info5, 4)), (15_000, 45_000));
-    let empty = [("pServerName", 0), ("pShareName", 2), ("pComment", 5), ("pLocation", 6)];
+    let empty = [
+        ("pServerName", 0),
+        ("pShareName", 2),
+        ("pComment", 5),
+        ("pLocation", 6),
+    ];
     for (name, i) in empty {
         assert_eq!(field(info2, i), 0, "{name}");
     }
@@ -5696,4 +5701,63 @@ fn a_hot_key_control_takes_keys_as_windows_98s_does() {
     assert_eq!(peek(&cpu, at + RECORD), 7, "EN_CHANGE messages");
     assert_eq!(peek(&cpu, at + RECORD + 4), 101 | EN_CHANGE << 16);
     assert_eq!(peek(&cpu, at + RECORD + 8), r[4]);
+}
+
+/// CTL3D32.DLL on Windows 98 (fixtures/probe-ctl3d): an edit control with
+/// a border gets a sunken frame, whose outer line lies a pixel outside the
+/// control, and a button none; the dialog and static texts get the button
+/// color. Nothing works after a Ctl3dUnregister too many.
+#[test]
+fn ctl3d32_gives_an_edit_control_a_sunken_frame() {
+    use Arg::*;
+    const WS_BORDER: u32 = 0x0080_0000;
+    const WM_NCPAINT: u32 = 0x85;
+    const WM_CTLCOLOREDIT: u32 = 0x133;
+    const WM_CTLCOLORDLG: u32 = 0x136;
+    const COLOR_BTNFACE: u32 = 15;
+    let mut imports = IMPORTS.to_vec();
+    imports.push((
+        "CTL3D32.DLL",
+        &[
+            "Ctl3dRegister",
+            "Ctl3dUnregister",
+            "Ctl3dSubclassCtl",
+            "Ctl3dCtlColorEx",
+        ],
+    ));
+    imports.push(("USER32.DLL", &["GetSysColorBrush"]));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"Button\0");
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(S_EDIT, WS_BORDER, 90, 30, 0, 1),
+        child(NAME, 0, 60, 20, 0, 2),
+        call("Ctl3dSubclassCtl", &[Res(2)]),
+        call("Ctl3dSubclassCtl", &[Res(3)]),
+        call("SendMessageA", &[Res(2), I(WM_NCPAINT), I(1), I(0)]),
+        call("GetDC", &[Res(0)]),
+        call("GetPixel", &[Res(7), I(9), I(9)]),
+        call("GetPixel", &[Res(7), I(100), I(40)]),
+        call("GetPixel", &[Res(7), I(8), I(8)]),
+        call("Ctl3dCtlColorEx", &[I(WM_CTLCOLORDLG), Res(7), Res(0)]),
+        call("GetSysColorBrush", &[I(COLOR_BTNFACE)]),
+        call("Ctl3dCtlColorEx", &[I(WM_CTLCOLOREDIT), Res(7), Res(2)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dRegister", &[I(0)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3d32", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[1], r[4], r[5]), (1, 1, 0));
+    assert_eq!(r[8], 0x80_8080, "the frame's top left corner");
+    assert_eq!(r[9], 0xFF_FFFF, "its bottom right corner");
+    assert_ne!(r[10], 0x80_8080, "outside it");
+    assert_eq!(r[11], r[12]);
+    assert_ne!(r[11], 0);
+    assert_eq!(r[13], 0);
+    assert_eq!((r[14], r[15], r[16]), (1, 1, 0));
 }

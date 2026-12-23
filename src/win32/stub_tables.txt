@@ -7570,6 +7570,22 @@ DLL URLMON.DLL
 DllCanUnloadNow
 DllRegisterServer
 
+DLL CTL3D32.DLL
+Ctl3dGetVer
+Ctl3dSubclassDlg
+Ctl3dSubclassCtl
+Ctl3dEnabled
+Ctl3dColorChange
+Ctl3dRegister
+Ctl3dUnregister
+Ctl3dAutoSubclass
+Ctl3dCtlColorEx
+Ctl3dDlgFramePaint
+Ctl3dSubclassDlgEx
+Ctl3dIsAutoSubclass
+Ctl3dControlProc
+Ctl3dDialogProc
+
 MODULE KERNEL
 CallReturn16
 Thunk16

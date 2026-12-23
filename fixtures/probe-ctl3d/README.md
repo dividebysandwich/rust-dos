@@ -34,7 +34,12 @@ both on an English Windows 98 SE in 86Box 6.0, and
   DS_3DLOOK gets all of that by itself, for controls made in
   WM_INITDIALOG too. One with DS_3DLOOK, and a program for 4.0, get
   nothing.
-- A dialog's own frame doesn't change.
+- A dialog's own frame doesn't change, unless the dialog passes its
+  WM_NCPAINT, WM_NCACTIVATE and WM_SETTEXT to `Ctl3dDlgFramePaint`. That
+  returns what DefWindowProc does, 0 or 1, and draws a line in the shadow's
+  color at the frame's top and left, and a sunken frame around the
+  caption, active or not. In a program for 3.10 its top line is above the
+  caption. In one for 4.0 the frame is a pixel smaller, inside the caption,
+  with a line in the button color on each side of it.
 
-The built-in one has the functions the probe called, and
-`Ctl3dDlgFramePaint`, which wasn't probed.
+The built-in one has the functions the probe called.

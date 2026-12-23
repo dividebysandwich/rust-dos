@@ -11,6 +11,7 @@ static BOOL(WINAPI *dlg_ex)(HWND, DWORD);
 static BOOL(WINAPI *dlg_)(HWND, WORD);
 static BOOL(WINAPI *ctl)(HWND);
 static HBRUSH(WINAPI *color)(UINT, WPARAM, LPARAM);
+static LONG(WINAPI *frame)(HWND, UINT, WPARAM, LPARAM);
 static HANDLE inst;
 
 static void put(const char *form, ...)
@@ -85,7 +86,24 @@ static void corners(const char *what, HDC dc, RECT r)
     }
 }
 
+/* A dialog's frame: its corners, and four columns down through the
+   caption. */
+static void frame_of(HDC dc, RECT r)
+{
+    static const int from[] = {3, 5, 30, 130};
+    char down[41];
+    int k, y;
+    corners("the dialog", dc, r);
+    for (k = 0; k < 4; k++) {
+        for (y = 0; y < 40; y++)
+            down[y] = letter(GetPixel(dc, from[k], y));
+        down[40] = 0;
+        put("  down at %d: %s", from[k], down);
+    }
+}
+
 static int shapes;
+static int activation;
 
 static const struct {
     const char *cls, *text;
@@ -111,6 +129,16 @@ static WNDPROC before[ITEMS];
 static BOOL CALLBACK dialog(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     int i;
+    if (mode == 6 && (m == WM_NCPAINT || m == WM_NCACTIVATE || m == WM_SETTEXT)) {
+        static int logged;
+        LONG n = frame(w, m, wp, lp);
+        if (m == WM_NCACTIVATE)
+            activation = wp != 0;
+        if (logged++ < 8)
+            put("  Ctl3dDlgFramePaint(%X, %X): %lX", m, m == WM_NCACTIVATE ? wp : 0, n);
+        SetWindowLongA(w, DWL_MSGRESULT, n);
+        return TRUE;
+    }
     switch (m) {
     case WM_INITDIALOG: {
         LONG own = GetWindowLongA(w, GWL_WNDPROC);
@@ -135,6 +163,7 @@ static BOOL CALLBACK dialog(HWND w, UINT m, WPARAM wp, LPARAM lp)
             if (before[i] !=
                 (WNDPROC)GetWindowLongA(GetDlgItem(w, items[i].id), GWL_WNDPROC))
                 put("  the procedure of %d changed", items[i].id);
+        SetWindowTextA(w, "Dialog");
         SetTimer(w, 1, 300, 0);
         return FALSE;
     }
@@ -186,7 +215,14 @@ static BOOL CALLBACK dialog(HWND w, UINT m, WPARAM wp, LPARAM lp)
             dc = GetWindowDC(w);
             GetWindowRect(w, &r);
             OffsetRect(&r, -r.left, -r.top);
-            corners("the dialog", dc, r);
+            frame_of(dc, r);
+            if (mode == 6) {
+                /* The frame of the other activation. */
+                SendMessageA(w, WM_NCACTIVATE, activation ^= 1, 0);
+                GdiFlush();
+                put("  after WM_NCACTIVATE %d", activation);
+                frame_of(dc, r);
+            }
         }
         ReleaseDC(w, dc);
         EndDialog(w, 1);
@@ -248,6 +284,7 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR line, int s)
     dlg_ex = (void *)f("Ctl3dSubclassDlgEx");
     ctl = (void *)f("Ctl3dSubclassCtl");
     color = (void *)f("Ctl3dCtlColorEx");
+    frame = (void *)f("Ctl3dDlgFramePaint");
     put("Ctl3dGetVer %04X", ver());
     put("before Ctl3dRegister: Ctl3dEnabled %d Ctl3dAutoSubclass %d "
         "Ctl3dIsAutoSubclass %d Ctl3dColorChange %d",
@@ -268,6 +305,8 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR line, int s)
     show("shapes: none, DS_MODALFRAME", 0, 0x80);
     show("shapes: Ctl3dSubclassDlg, DS_MODALFRAME", 1, 0x80);
     show("shapes: Ctl3dSubclassDlgEx, DS_MODALFRAME", 2, 0x80);
+    show("shapes: Ctl3dDlgFramePaint, DS_MODALFRAME", 6, 0x80);
+    show("shapes: Ctl3dDlgFramePaint, DS_3DLOOK, DS_MODALFRAME", 6, 0x84);
     shapes = 0;
     show("Ctl3dCtlColorEx", 5, 0);
     put("Ctl3dAutoSubclass %d", autos(i));
