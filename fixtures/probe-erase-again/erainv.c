@@ -1,0 +1,233 @@
+/* ERAINV.EXE: a window that invalidates itself while BeginPaint has it
+ * erase its background, or while it paints. Writes C:\PRB\ERAINV.TXT. */
+#include <windows.h>
+
+static HANDLE out;
+static char line[512];
+static HWND hwnd;
+static int answer, in_erase, in_paint, partly, painting, armed;
+static int paints, erases, timers, before_timer;
+static char first[64];
+
+/* 0 nothing, 1 InvalidateRect(FALSE), 2 InvalidateRect(TRUE) */
+static void again(int how)
+{
+    RECT part = { 10, 10, 40, 40 };
+    if (how && armed)
+        InvalidateRect(hwnd, partly ? &part : NULL, how == 2);
+}
+
+static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    switch (m) {
+    case WM_ERASEBKGND:
+        erases++;
+        if (painting)
+            again(in_erase);
+        return answer;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        char t[16];
+        paints++;
+        painting = 1;
+        BeginPaint(w, &ps);
+        painting = 0;
+        if (paints <= 3) {
+            wsprintfA(t, " %d:%ld,%ld,%ld,%ld", ps.fErase != 0, ps.rcPaint.left, ps.rcPaint.top,
+                    ps.rcPaint.right, ps.rcPaint.bottom);
+            lstrcatA(first, t);
+        }
+        again(in_paint);
+        EndPaint(w, &ps);
+        return 0;
+    }
+    case WM_TIMER:
+        if (!timers++)
+            before_timer = paints;
+        return 0;
+    }
+    return DefWindowProcA(w, m, wp, lp);
+}
+
+static void put(void)
+{
+    DWORD n;
+    WriteFile(out, line, lstrlenA(line), &n, NULL);
+}
+
+static void run(void)
+{
+    static const char *how[] = { "no", "FALSE", "TRUE" };
+    MSG msg;
+    DWORD end;
+    armed = 0;
+    hwnd = CreateWindowExA(0, "ERAINV", "", WS_POPUP | WS_VISIBLE, 20, 20, 100, 80, 0, 0, 0, 0);
+    ShowWindow(hwnd, SW_SHOW);
+    UpdateWindow(hwnd);
+    while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE))
+        ;
+    ValidateRect(hwnd, NULL);
+    paints = erases = timers = before_timer = 0;
+    first[0] = 0;
+    armed = 1;
+    InvalidateRect(hwnd, NULL, TRUE);
+    SetTimer(hwnd, 1, 100, NULL);
+    end = GetTickCount() + 1000;
+    while (GetTickCount() < end && paints < 200)
+        if (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE))
+            DispatchMessageA(&msg);
+    KillTimer(hwnd, 1);
+    wsprintfA(line, "erase gives %d, InvalidateRect of %s: in WM_ERASEBKGND %s, in WM_PAINT %s\r\n",
+            answer, partly ? "a part" : "all", how[in_erase], how[in_paint]);
+    put();
+    wsprintfA(line, "  WM_PAINT %d%s, WM_ERASEBKGND %d%s, a timer %s\r\n  first fErase:rcPaint%s\r\n",
+            paints >= 200 ? 200 : paints, paints >= 200 ? " or more" : "", erases >= 199 ? 199 : erases,
+            erases >= 199 ? " or more" : "", timers ? "came" : "didn't come", first);
+    put();
+    armed = 0;
+    DestroyWindow(hwnd);
+}
+
+/* Part 2: what becomes of an erase that the window didn't do. Its
+ * WM_ERASEBKGND gives 0, as DefWindowProc's does without a class brush. */
+static void paint(const char *what)
+{
+    PAINTSTRUCT ps;
+    int n = erases;
+    HDC dc = BeginPaint(hwnd, &ps);
+    EndPaint(hwnd, &ps);
+    wsprintfA(line, "  %s: BeginPaint sends %d, fErase %d, rcPaint %ld,%ld,%ld,%ld\r\n", what, erases - n,
+              ps.fErase != 0, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom);
+    put();
+    (void)dc;
+}
+
+static void sent(const char *what, int n)
+{
+    wsprintfA(line, "  %s sends %d\r\n", what, erases - n);
+    put();
+}
+
+static void begin(const char *name, int kept)
+{
+    MSG msg;
+    answer = 0;
+    hwnd = CreateWindowExA(0, "ERAINV", "", WS_POPUP, 20, 20, 100, 80, 0, 0, 0, 0);
+    ShowWindow(hwnd, SW_SHOW);
+    ValidateRect(hwnd, NULL);
+    while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE))
+        ;
+    wsprintfA(line, "%s\r\n", name);
+    put();
+    if (kept) {
+        InvalidateRect(hwnd, NULL, TRUE);
+        paint("invalidated TRUE");
+    }
+}
+
+static void part2(void)
+{
+    int n;
+    begin("again and again", 1);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    paint("nothing to paint");
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("then an erase that is done", 1);
+    answer = 1;
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE, would give 1");
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE, gives 1");
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("ValidateRect", 1);
+    ValidateRect(hwnd, NULL);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("validated, invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("ValidateRect of an update region", 1);
+    InvalidateRect(hwnd, NULL, FALSE);
+    ValidateRect(hwnd, NULL);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated, validated, invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("RDW_VALIDATE | RDW_NOERASE", 1);
+    RedrawWindow(hwnd, NULL, 0, RDW_VALIDATE | RDW_NOERASE);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("hidden and shown", 1);
+    ShowWindow(hwnd, SW_HIDE);
+    n = erases;
+    ShowWindow(hwnd, SW_SHOWNA);
+    sent("the show", n);
+    paint("shown");
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("an erase from the show", 0);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("RDW_ERASENOW", 0);
+    n = erases;
+    RedrawWindow(hwnd, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW);
+    sent("RDW_ERASENOW", n);
+    paint("first");
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("RDW_ERASENOW after BeginPaint's", 1);
+    InvalidateRect(hwnd, NULL, FALSE);
+    n = erases;
+    RedrawWindow(hwnd, NULL, 0, RDW_ERASENOW);
+    sent("RDW_ERASENOW", n);
+    paint("then");
+    DestroyWindow(hwnd);
+
+    begin("GetUpdateRect(TRUE)", 1);
+    InvalidateRect(hwnd, NULL, FALSE);
+    n = erases;
+    GetUpdateRect(hwnd, NULL, TRUE);
+    sent("GetUpdateRect", n);
+    paint("then");
+    DestroyWindow(hwnd);
+}
+
+void start(void)
+{
+    static WNDCLASSA c;
+    c.lpfnWndProc = proc;
+    c.lpszClassName = "ERAINV";
+    c.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
+    RegisterClassA(&c);
+    out = CreateFileA("C:\\PRB\\ERAINV.TXT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    for (answer = 0; answer < 2; answer++)
+        for (partly = 0; partly < 2; partly++) {
+            for (in_erase = 0; in_erase < 3; in_erase++)
+                run();
+            in_erase = 0;
+            for (in_paint = 1; in_paint < 3; in_paint++)
+                run();
+            in_paint = 0;
+        }
+    part2();
+    lstrcpyA(line, "done\r\n");
+    put();
+    CloseHandle(out);
+    ExitProcess(0);
+}
