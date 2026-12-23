@@ -66,7 +66,10 @@ const IMPORTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
-    ("KERNEL32.DLL", &["LoadLibraryA", "FreeLibrary"]),
+    (
+        "KERNEL32.DLL",
+        &["LoadLibraryA", "FreeLibrary", "InterlockedExchange"],
+    ),
 ];
 
 /// An argument a program passes.
@@ -855,7 +858,7 @@ fn a_rich_edit_takes_the_text_colour_given() {
         make(),
         call("SetWindowTextA", &[Res(9), At(S_X)]),
         to(9, EM_SETCHARFORMAT, 0, At(RED)),
-        // 12: a selection of part of the text keeps its colour.
+        // 12: a selection of part of the text, which takes the colour.
         make(),
         call("SetWindowTextA", &[Res(12), At(S_XY)]),
         to(12, EM_SETSEL, 0, I(1)),
@@ -869,8 +872,11 @@ fn a_rich_edit_takes_the_text_colour_given() {
     ];
     let (r, mut cpu, _) = run("rich_edit_colour", &d, &calls);
     assert_eq!(r[3], 54, "EM_STREAMIN: the characters read");
-    for (i, &at) in [5usize, 6, 8, 11, 15, 19].iter().enumerate() {
-        assert_eq!(r[at], 1, "EM_SETCHARFORMAT {i} succeeds");
+    // Rich Edit 1.0's answers: 1 for the format of new text and for an
+    // empty control, else where the selection ends
+    // (fixtures/probe-rich-edit).
+    for (at, answer) in [(5, 1), (6, 1), (8, 1), (11, 1), (15, 1), (19, 2)] {
+        assert_eq!(r[at], answer, "EM_SETCHARFORMAT, call {at}");
     }
     assert_eq!(
         foreground(&mut cpu, r[1]),
@@ -884,12 +890,143 @@ fn a_rich_edit_takes_the_text_colour_given() {
         "an empty control's default"
     );
     assert_eq!(foreground(&mut cpu, r[9]), None, "text keeps its colour");
-    assert_eq!(foreground(&mut cpu, r[12]), None, "part of the text");
+    assert_eq!(
+        foreground(&mut cpu, r[12]),
+        Some(0x0000_00FF),
+        "the part selected"
+    );
     assert_eq!(
         foreground(&mut cpu, r[16]),
         Some(0x0000_00FF),
         "all of the text selected"
     );
+}
+
+/// A rich edit's text keeps the fonts and colours of its parts, and the
+/// messages that find and format characters work on them, as
+/// fixtures/probe-rich-edit shows on Windows 98 SE. Dark Side of the
+/// Moon's dialogue finds the choice under the pointer with EM_CHARFROMPOS,
+/// whose point is a POINTL, and gives it another colour with
+/// EM_SETCHARFORMAT.
+#[test]
+fn a_rich_edit_finds_and_formats_the_parts_of_its_text() {
+    use Arg::*;
+    use rust_dos::win32::user32::controls::edit::foreground;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    /// A CHARFORMAT that makes the text blue, and those the control fills.
+    const BLUE: u32 = FREE + 0x20;
+    const FIRST: u32 = FREE + 0x60;
+    const MIXED: u32 = FREE + 0xA0;
+    const CHANGED: u32 = FREE + 0xE0;
+    /// POINTLs: of characters 0, 12 and 14, and a point on "Second".
+    const P0: u32 = FREE + 0x120;
+    const P12: u32 = FREE + 0x128;
+    const P14: u32 = FREE + 0x130;
+    const POINT: u32 = FREE + 0x138;
+    const BELOW: u32 = FREE + 0x140;
+    /// A TEXTRANGE and where its text goes.
+    const RANGE: u32 = FREE + 0x148;
+    const TEXT: u32 = FREE + 0x158;
+    const EM_POSFROMCHAR: u32 = 0x00D6;
+    const EM_CHARFROMPOS: u32 = 0x00D7;
+    const EM_GETCHARFORMAT: u32 = 0x043A;
+    const EM_SELECTIONTYPE: u32 = 0x0442;
+    const EM_SETCHARFORMAT: u32 = 0x0444;
+    const EM_GETTEXTRANGE: u32 = 0x044B;
+    const CFM_COLOR: u32 = 0x4000_0000;
+    let rtf = br"{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Arial;}{\f1\fnil Courier New;}}
+{\colortbl;\red0\green128\blue0;\red200\green0\blue0;}
+{\plain\f1\fs60 \cf1 First line}{\par}{\par}{\plain\f1\fs60 \cf2\b Second}}";
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    let words = |d: &mut [u8], at: u32, words: &[u32]| {
+        for (i, w) in words.iter().enumerate() {
+            put(d, at + 4 * i as u32, &w.to_le_bytes());
+        }
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    words(&mut d, BLUE, &[60, CFM_COLOR, 0, 0, 0, 0x00C8_0000]);
+    for at in [FIRST, MIXED, CHANGED] {
+        words(&mut d, at, &[60]);
+    }
+    // The second line is one row of the control's font high, and the third
+    // starts below 40 pixels of the first.
+    words(&mut d, POINT, &[1, 70, 1, 1000]);
+    put(&mut d, STREAM_TEXT, rtf);
+    put(&mut d, STREAM_LEFT + 4, &(rtf.len() as u32).to_le_bytes());
+    let style = WS_POPUP | WS_VISIBLE | ES_MULTILINE | ES_READONLY;
+    let to = |msg: u32, wp: Arg, lp: Arg| call("SendMessageA", &[Res(1), I(msg), wp, lp]);
+    let mut calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_CLASS),
+                I(0),
+                I(style),
+                I(0),
+                I(0),
+                I(500),
+                I(300),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        to(EM_STREAMIN, I(SF_RTF), At(STREAM)),
+        // 3: where the lines are, and what is at two points.
+        to(EM_POSFROMCHAR, At(P0), I(0)),
+        to(EM_POSFROMCHAR, At(P12), I(12)),
+        to(EM_POSFROMCHAR, At(P14), I(14)),
+        to(EM_CHARFROMPOS, I(0), At(POINT)),
+        to(EM_CHARFROMPOS, I(0), At(BELOW)),
+        // 8: the first line's format, then that of both.
+        to(EM_SETSEL, I(0), I(10)),
+        to(EM_GETCHARFORMAT, I(1), At(FIRST)),
+        to(EM_SELECTIONTYPE, I(0), I(0)),
+        to(EM_SETSEL, I(0), I(20)),
+        to(EM_GETCHARFORMAT, I(1), At(MIXED)),
+        // 13: the first line in blue.
+        to(EM_SETSEL, I(0), I(10)),
+        to(EM_SETCHARFORMAT, I(1), At(BLUE)),
+        to(EM_GETCHARFORMAT, I(1), At(CHANGED)),
+    ];
+    words(&mut d, RANGE, &[6, 16]);
+    // 16: TEXTRANGE's pointer, then the text.
+    calls.push(call("InterlockedExchange", &[At(RANGE + 8), At(TEXT)]));
+    calls.push(to(EM_GETTEXTRANGE, I(0), At(RANGE)));
+    let (r, mut cpu, data) = run("rich_edit_formats", &d, &calls);
+    let peek = |cpu: &rust_dos::cpu::Cpu, at: u32| peek(cpu, data + at);
+    assert_eq!(r[2], 20, "EM_STREAMIN: the characters read");
+    assert_eq!(peek(&cpu, P0 + 4), 0, "the first line's top");
+    let (second, third) = (peek(&cpu, P12 + 4), peek(&cpu, P14 + 4));
+    assert!(second >= 40, "the first line has its own font: {second}");
+    let empty = third - second;
+    assert!(empty < 30, "the empty line has the control's: {empty}");
+    assert_eq!(r[6], 14, "the character at the point");
+    assert_eq!(r[7], 20, "below the text: its end");
+    assert_eq!(r[8], 10, "EM_SETSEL: the selection's end");
+    assert_eq!(r[9], 0xF800_003F, "one format");
+    let format = |at: u32| [4, 8, 12, 20].map(|field| peek(&cpu, at + field));
+    assert_eq!(format(FIRST), [0xF800_003F, 0, 600, 0x0000_8000]);
+    assert_eq!(peek(&cpu, FIRST + 26 - 2) >> 16, 0x6F43, "Courier New");
+    assert_eq!(r[10], 5, "SEL_TEXT | SEL_MULTICHAR");
+    // The breaks have the system font in 12 points, and "Second" is bold.
+    assert_eq!(r[12] & 0xE000_0001, 0, "size, colour, face and bold differ");
+    assert_eq!(r[14], 10, "EM_SETCHARFORMAT: the selection's end");
+    assert_eq!(format(CHANGED), [0xF800_003F, 0, 600, 0x00C8_0000]);
+    assert_eq!(foreground(&mut cpu, r[1]), Some(0x00C8_0000));
+    assert_eq!(r[17], 10, "EM_GETTEXTRANGE");
+    let text: Vec<u8> = (0..3)
+        .flat_map(|i| peek(&cpu, TEXT + 4 * i).to_le_bytes())
+        .collect();
+    assert_eq!(&text[..11], b"line\r\n\r\nSe\0");
 }
 
 /// A multi-line Rich Edit 1.0 control wraps its lines unless it has

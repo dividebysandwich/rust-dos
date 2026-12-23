@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 223;
+const WIN32_VERSION: u16 = 229;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -136,13 +136,14 @@ const WIN32_VERSION: u16 = 223;
 /// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
 /// PSM_CANCELTOCLOSE through 220
 /// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Versions through 222
-/// have no metafile DCs (`gdi32::record`).
+/// have no metafile DCs (`gdi32::record`). A rich edit's character formats
+/// are missing through 228 (`edit::rich::FORMATS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 84] = [
+const WIN32_LOADS: [u16; 85] = [
     136,
     137,
     138,
@@ -226,6 +227,7 @@ const WIN32_LOADS: [u16; 84] = [
     220,
     221,
     222,
+    223,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1641,6 +1643,7 @@ mod tests {
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
         (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
         (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
+        (229, 0x7C6F_495F_1594_4E9C), // a rich edit's character formats
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

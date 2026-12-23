@@ -1,0 +1,68 @@
+# The character formats of rich edits on Windows 98 SE
+
+Dark Side of the Moon shows its dialogue in a Rich Edit 1.0 control. It
+finds the choice under the pointer with `EM_CHARFROMPOS` and gives it
+another color with `EM_SETCHARFORMAT`. `rich.c` streams RTF documents
+into a control of Rich Edit 1.0 (`RICHED32.DLL`, class "RICHEDIT") and
+one of 2.0 (`RICHED20.DLL`, "RichEdit20A"), and writes what the messages
+that find, get and format characters give, the format and place of each
+character, and how many pixels of each color the control shows.
+
+`results-win98se-86box.txt` is its output on Windows 98 SE in 86Box 6.0
+(line ends changed to LF). It was built with MinGW-w64:
+
+```sh
+i686-w64-mingw32-gcc-win32 -O1 -mwindows -Wall -o rich.exe rich.c
+```
+
+and run with `tools/guest_probe.py --kind windows`, with
+`--put 'rich.exe=C:\PRB\RICH.EXE'`, `--run 'C:\PRB\RICH.EXE'` and
+`--log 'C:\PRB\RICH.TXT'`.
+
+## Results
+
+"1.0" and "2.0" are the two controls.
+
+- `EM_CHARFROMPOS` takes a `POINTL` in lParam and gives the character
+  alone. A point packed into lParam, as an edit has it, gives 0. A point
+  outside the text gives the nearest character, except that 1.0 gives 0
+  above the text and the text's end below it.
+- `EM_POSFROMCHAR` of 1.0 has a `POINTL` in wParam, which it fills, and
+  the character in lParam, and gives 0. That of 2.0 has the character in
+  wParam and gives the packed point.
+- `EM_SETSEL` gives the selection's end in 1.0, and 0 in 2.0.
+- `EM_GETCHARFORMAT` with wParam 1 gives the first selected character's
+  format, and a mask without the bits of what the selected characters
+  don't share. With wParam 0 it gives the format of new text, and 1.0
+  then leaves the mask as it was.
+- `EM_SETCHARFORMAT` changes the selected characters, all of them
+  (`SCF_ALL`), or the format of new text. 1.0 gives the selection's end
+  for a selection with characters and the text's length and 2 for
+  `SCF_ALL`. 2.0 gives 0 for `SCF_ALL`. Every other answer is 1.
+- `EM_GETTEXTRANGE` stops at the text's end. A range of 0 to -1 gives all
+  of the text in 2.0 and nothing in 1.0.
+- A line is as high as the highest of its characters needs. The format of
+  its break counts only when the line is empty. Characters of different
+  sizes stand on one base line.
+- An RTF document's text has the font, size, styles, color and offset
+  that its control words give. In 1.0, text before any `\f` or `\plain`
+  is in System at 12 points. In 2.0 it is in the document's default font,
+  or in the control's own where the document has no font table. `\plain`
+  and a font number that the table lacks give the default font in both.
+- `WM_SETFONT` gives all of the text the font and the window text's color
+  in 1.0. In 2.0 it changes the format of new text alone.
+- 1.0 shows its selection before it first has the focus, 2.0 doesn't.
+  Both show it when they get the focus and hide it when they lose it.
+  `EM_HIDESELECTION` hides or shows it, but 2.0 doesn't hide it while it
+  has the focus.
+
+## What rust-dos does differently
+
+- The text of 2.0 has a CR and an LF for each break. The real control has
+  a CR alone, so its character numbers after a break are lower.
+- Both controls draw the selection in the highlight's colors. The real 1.0
+  inverts it.
+- An empty selection's `EM_SETCHARFORMAT` changes nothing. In the real
+  controls it is the format of what is put in there next.
+- New text of 2.0 is in the control's own font, which begins at System's
+  own size and not at 12 points.

@@ -1,0 +1,712 @@
+//! A rich edit's character formats: the fonts, sizes, styles and colors
+//! of the parts of its text (`Formats`, in `Edit::formats`), which the
+//! messages of `riched32` set and give.
+//!
+//! The text is cut into runs of one format each. Without runs all of it
+//! has the control's own font and color, as a plain edit's, and a
+//! single-line rich edit never has any. A line is as high as the fonts of
+//! its characters need, its break's font only counting when the line is
+//! empty, and the fonts stand on one base line. The results are the ones
+//! fixtures/probe-rich-edit shows on Windows 98 SE.
+
+use super::*;
+use crate::savestate::Since;
+
+/// The W32 version that saves `Edit::formats`.
+pub const FORMATS_SAVED: u16 = 229;
+
+// CHARFORMAT's dwEffects.
+pub const CFE_BOLD: u32 = 0x01;
+pub const CFE_ITALIC: u32 = 0x02;
+pub const CFE_UNDERLINE: u32 = 0x04;
+pub const CFE_STRIKEOUT: u32 = 0x08;
+/// The effects a font has, whose dwMask bits are the same.
+pub const FONT_EFFECTS: u32 = CFE_BOLD | CFE_ITALIC | CFE_UNDERLINE | CFE_STRIKEOUT;
+
+/// What a character's font is made from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    pub face: Vec<u8>,
+    /// The size, in twentieths of a point.
+    pub twips: i32,
+    /// Of `FONT_EFFECTS`.
+    pub effects: u32,
+    pub charset: u32,
+    /// LOGFONT's pitch and family.
+    pub pitch: u32,
+}
+
+/// A font of the text.
+#[derive(Clone, Debug, Default)]
+pub struct Font {
+    pub look: Look,
+    pub handle: u32,
+    /// Not 0 when the control made it, and deletes it.
+    pub made: u32,
+    pub widths: Vec<i32>,
+    pub char_width: i32,
+    pub height: i32,
+    pub ascent: i32,
+}
+
+/// Characters of one format, up to `end` and from the end of the run
+/// before.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Run {
+    pub end: u32,
+    /// Its place in `Formats::fonts`.
+    pub font: u32,
+    /// As `Edit::fore`.
+    pub color: u32,
+    /// How far above the base line, in twentieths of a point.
+    pub offset: i32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Formats {
+    pub fonts: Vec<Font>,
+    /// Empty, or up to the text's end.
+    pub runs: Vec<Run>,
+    /// The font that EM_SETCHARFORMAT made for the control's own, or 0.
+    pub own: u32,
+}
+
+crate::state_fields!(Look {
+    face,
+    twips,
+    effects,
+    charset,
+    pitch
+});
+crate::state_fields!(Font {
+    look,
+    handle,
+    made,
+    widths,
+    char_width,
+    height,
+    ascent
+});
+crate::state_fields!(Run {
+    end,
+    font,
+    color,
+    offset
+});
+crate::state_fields!(Formats { fonts, runs, own });
+
+/// What a character format changes: the parts that are there.
+#[derive(Clone, Debug, Default)]
+pub struct Change {
+    pub face: Option<(Vec<u8>, u32)>,
+    pub charset: Option<u32>,
+    pub twips: Option<i32>,
+    /// The effects it sets or clears, and those it sets.
+    pub effects: (u32, u32),
+    pub color: Option<u32>,
+    pub offset: Option<i32>,
+}
+
+impl Change {
+    fn of_the_font(&self) -> bool {
+        self.face.is_some() || self.charset.is_some() || self.twips.is_some() || self.effects.0 != 0
+    }
+
+    fn apply(&self, look: &Look) -> Look {
+        let mut look = look.clone();
+        if let Some((face, pitch)) = &self.face {
+            look.face = face.clone();
+            look.pitch = *pitch;
+        }
+        look.charset = self.charset.unwrap_or(look.charset);
+        look.twips = self.twips.unwrap_or(look.twips);
+        let (mask, set) = self.effects;
+        look.effects = look.effects & !mask | set & mask;
+        look
+    }
+}
+
+/// Twentieths of a point in pixels of the screen's 96 an inch.
+fn pixels(twips: i32) -> i32 {
+    (twips * 96 + 720 * twips.signum()) / 1440
+}
+
+impl Font {
+    pub fn width_of(&self, b: u8) -> i32 {
+        let w = self.widths.get(b as usize).copied();
+        w.unwrap_or(self.char_width)
+    }
+
+    pub fn is_lead(&self, b: u8) -> bool {
+        self.widths.get(256 + b as usize).is_some_and(|&l| l != 0)
+    }
+}
+
+impl Edit {
+    /// The font of the run `at`.
+    fn run_font(&self, at: usize) -> Option<&Font> {
+        let f = self.formats.runs.get(at)?.font;
+        self.formats.fonts.get(f as usize)
+    }
+
+    /// The run that the character `index` is in, the last one at the
+    /// text's end.
+    pub fn run_of(&self, index: usize) -> usize {
+        let runs = &self.formats.runs;
+        let at = runs.partition_point(|r| r.end as usize <= index);
+        at.min(runs.len().saturating_sub(1))
+    }
+
+    /// Step `at`, the run of a character before `index`, on to that of
+    /// `index`, and give its font.
+    pub fn step_run(&self, at: &mut usize, index: usize) -> Option<&Font> {
+        let runs = &self.formats.runs;
+        while *at + 1 < runs.len() && runs[*at].end as usize <= index {
+            *at += 1;
+        }
+        self.run_font(*at)
+    }
+
+    /// Set each line's place, its height and its base line, from the
+    /// fonts of its characters.
+    pub fn place_lines(&self, lines: &mut [Line]) {
+        let plain = !self.ml() || self.formats.runs.is_empty();
+        let mut top = 0;
+        for l in lines {
+            l.top = top;
+            (l.height, l.ascent) = if plain {
+                (self.line_height(), 0)
+            } else {
+                self.line_size(l)
+            };
+            top += l.height;
+        }
+    }
+
+    fn line_size(&self, line: &Line) -> (i32, i32) {
+        let end = line.index + line.net.max(1);
+        let (mut above, mut below) = (0, 0);
+        for at in self.run_of(line.index)..self.formats.runs.len() {
+            if let Some(f) = self.run_font(at) {
+                let up = pixels(self.formats.runs[at].offset);
+                above = above.max(f.ascent + up);
+                below = below.max(f.height - f.ascent - up);
+            }
+            if self.formats.runs[at].end as usize >= end {
+                break;
+            }
+        }
+        ((above + below).max(1), above)
+    }
+
+    /// `from` to `to` cut where the format changes, each part with its
+    /// run, or None without runs.
+    pub fn pieces(&self, from: usize, to: usize) -> Vec<(usize, usize, Option<usize>)> {
+        if self.formats.runs.is_empty() {
+            return vec![(from, to, None)];
+        }
+        let mut out = Vec::new();
+        let (mut at, mut start) = (self.run_of(from), from);
+        while start < to {
+            let last = at + 1 >= self.formats.runs.len();
+            let end = if last {
+                to
+            } else {
+                to.min(self.formats.runs[at].end as usize)
+            };
+            out.push((start, end, Some(at)));
+            start = end;
+            at += 1;
+        }
+        out
+    }
+
+    /// Where the run `at` is drawn on a line whose top is `y` and whose
+    /// base line is `ascent` below it, with its font and its color.
+    pub fn run_drawn(&self, at: usize, y: i32, ascent: i32) -> (i32, u32, u32) {
+        let r = &self.formats.runs[at];
+        let f = self.run_font(at);
+        let up = f.map_or(0, |f| f.ascent) + pixels(r.offset);
+        (y + ascent - up, f.map_or(0, |f| f.handle), r.color)
+    }
+
+    /// The text from `s` to `e` gave way to `n` characters: they have the
+    /// format of the first that went, or of the one before them.
+    pub fn runs_replaced(&mut self, s: usize, e: usize, n: usize) {
+        if self.formats.runs.is_empty() {
+            return;
+        }
+        let from = if e > s { s } else { s.saturating_sub(1) };
+        let new = self.formats.runs[self.run_of(from)].clone();
+        self.splice_runs(s, e, vec![(n, new)]);
+    }
+
+    /// Put runs of so many characters each in place of those from `s` to
+    /// `e`. Runs next to each other that are alike become one.
+    fn splice_runs(&mut self, s: usize, e: usize, new: Vec<(usize, Run)>) {
+        let mut parts: Vec<(usize, Run)> = Vec::new();
+        let mut after = Vec::new();
+        let mut start = 0;
+        for r in &self.formats.runs {
+            let end = r.end as usize;
+            if start < s {
+                parts.push((end.min(s) - start, r.clone()));
+            }
+            if end > e {
+                after.push((end - start.max(e), r.clone()));
+            }
+            start = end;
+        }
+        parts.extend(new);
+        parts.extend(after);
+        let mut runs: Vec<Run> = Vec::new();
+        let mut end = 0;
+        for (n, r) in parts {
+            end += n as u32;
+            match runs.last_mut() {
+                _ if n == 0 => {}
+                Some(l) if (l.font, l.color, l.offset) == (r.font, r.color, r.offset) => {
+                    l.end = end;
+                }
+                _ => runs.push(Run { end, ..r }),
+            }
+        }
+        self.formats.runs = runs;
+    }
+}
+
+/// The font `handle`'s ascent and internal leading.
+fn heights(cpu: &mut Cpu, handle: u32) -> (i32, i32) {
+    let hdc = dc::create_compatible_dc(cpu, &[0]).unwrap_or(0);
+    select_font(cpu, hdc, handle);
+    let tm = font::text_metric_wide(cpu, hdc);
+    dc::delete_dc(cpu, &[hdc]);
+    let word = |at: usize| {
+        tm.as_ref().map_or(0, |b| {
+            i32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+        })
+    };
+    (word(4), word(12))
+}
+
+fn measured(cpu: &mut Cpu, look: Look, handle: u32, made: bool) -> Font {
+    let (widths, height, char_width) = measure(cpu, handle);
+    let ascent = heights(cpu, handle).0;
+    Font {
+        look,
+        handle,
+        made: made as u32,
+        widths,
+        char_width,
+        height,
+        ascent,
+    }
+}
+
+/// What the program's font `handle` (0: the system font) is made from.
+fn look_of(cpu: &mut Cpu, handle: u32) -> Look {
+    let h = if handle != 0 {
+        handle
+    } else {
+        gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT)
+    };
+    let log = gdi32::gdi(cpu).font(h).map(|f| f.log.clone());
+    let log = log.unwrap_or_else(|| vec![0; 60]);
+    let height = measure(cpu, handle).1;
+    let inner = heights(cpu, handle).1;
+    let set = |on: bool, effect: u32| if on { effect } else { 0 };
+    let weight = i32::from_le_bytes([log[16], log[17], log[18], log[19]]);
+    Look {
+        face: log[28..].iter().copied().take_while(|&b| b != 0).collect(),
+        twips: (height - inner) * 15,
+        effects: set(weight >= 600, CFE_BOLD)
+            | set(log[20] != 0, CFE_ITALIC)
+            | set(log[21] != 0, CFE_UNDERLINE)
+            | set(log[22] != 0, CFE_STRIKEOUT),
+        charset: log[23] as u32,
+        pitch: log[27] as u32,
+    }
+}
+
+/// A GDI font with `look`.
+fn made_font(cpu: &mut Cpu, look: &Look) -> u32 {
+    let mut log = vec![0u8; 60];
+    log[0..4].copy_from_slice(&(-pixels(look.twips).max(1)).to_le_bytes());
+    let bold = look.effects & CFE_BOLD != 0;
+    log[16..20].copy_from_slice(&(if bold { 700u32 } else { 400 }).to_le_bytes());
+    log[20] = (look.effects & CFE_ITALIC != 0) as u8;
+    log[21] = (look.effects & CFE_UNDERLINE != 0) as u8;
+    log[22] = (look.effects & CFE_STRIKEOUT != 0) as u8;
+    log[23] = look.charset as u8;
+    log[27] = look.pitch as u8;
+    let n = look.face.len().min(31);
+    log[28..28 + n].copy_from_slice(&look.face[..n]);
+    font::font_from_log(cpu, log)
+}
+
+fn edit_of(cpu: &mut Cpu, hwnd: u32) -> Option<&mut Edit> {
+    user(cpu).window_mut(hwnd).map(|w| &mut w.control.edit)
+}
+
+/// The place of the font with `look` in the list of the edit `hwnd`,
+/// where it is put if it isn't there.
+fn font_with(cpu: &mut Cpu, hwnd: u32, look: &Look) -> u32 {
+    let same = |f: &Font| f.made != 0 && f.look == *look;
+    if let Some(at) = edit_of(cpu, hwnd).and_then(|e| e.formats.fonts.iter().position(same)) {
+        return at as u32;
+    }
+    let handle = made_font(cpu, look);
+    let new = measured(cpu, look.clone(), handle, true);
+    put_font(cpu, hwnd, new)
+}
+
+/// The place of the control's own font in its list.
+fn own_font(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    let own = |f: &Font| f.made == 0 && !f.widths.is_empty();
+    if let Some(at) = edit_of(cpu, hwnd).and_then(|e| e.formats.fonts.iter().position(own)) {
+        return at as u32;
+    }
+    let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
+    let look = look_of(cpu, handle);
+    let new = measured(cpu, look, handle, false);
+    put_font(cpu, hwnd, new)
+}
+
+/// Put a font in a free place of the list, or at its end.
+fn put_font(cpu: &mut Cpu, hwnd: u32, new: Font) -> u32 {
+    let Some(e) = edit_of(cpu, hwnd) else {
+        return 0;
+    };
+    let fonts = &mut e.formats.fonts;
+    if let Some(at) = fonts.iter().position(|f| f.widths.is_empty()) {
+        fonts[at] = new;
+        return at as u32;
+    }
+    fonts.push(new);
+    fonts.len() as u32 - 1
+}
+
+/// Delete the fonts that no run has, leaving their places free.
+fn drop_unused(cpu: &mut Cpu, hwnd: u32) {
+    let Some(e) = edit_of(cpu, hwnd) else { return };
+    let mut gone = Vec::new();
+    for (i, f) in e.formats.fonts.iter_mut().enumerate() {
+        if !e.formats.runs.iter().any(|r| r.font as usize == i) {
+            if f.made != 0 {
+                gone.push(f.handle);
+            }
+            *f = Font::default();
+        }
+    }
+    for handle in gone {
+        gdi32::delete_object_now(cpu, handle);
+    }
+}
+
+/// The edit `hwnd` is destroyed: its fonts go.
+pub fn destroyed(cpu: &mut Cpu, hwnd: u32) {
+    let Some(e) = edit_of(cpu, hwnd) else { return };
+    e.formats.runs.clear();
+    let own = std::mem::take(&mut e.formats.own);
+    drop_unused(cpu, hwnd);
+    if own != 0 {
+        gdi32::delete_object_now(cpu, own);
+    }
+}
+
+/// The control's own font is `font` now: runs that have it change with
+/// it.
+pub fn own_font_set(cpu: &mut Cpu, e: &mut Edit, font: u32) {
+    for i in 0..e.formats.fonts.len() {
+        if e.formats.fonts[i].made == 0 && !e.formats.fonts[i].widths.is_empty() {
+            let look = look_of(cpu, font);
+            e.formats.fonts[i] = measured(cpu, look, font, false);
+        }
+    }
+}
+
+/// Lay the text out again and paint it.
+fn changed(cpu: &mut Cpu, hwnd: u32) {
+    if let Some(mut c) = Ctx::load(cpu, hwnd) {
+        c.adjust_format_rect();
+        c.redraw = true;
+        c.finish(cpu);
+    }
+}
+
+/// Give the text one run, of the control's own format, if it has none.
+fn with_runs(cpu: &mut Cpu, hwnd: u32) -> bool {
+    let font = own_font(cpu, hwnd);
+    let Some(e) = edit_of(cpu, hwnd) else {
+        return false;
+    };
+    if e.formats.runs.is_empty() && e.ml() && e.len() != 0 {
+        e.formats.runs = vec![Run {
+            end: e.len() as u32,
+            font,
+            color: *e.fore,
+            offset: 0,
+        }];
+    }
+    !e.formats.runs.is_empty()
+}
+
+/// A part of an RTF document's text: how many characters, and their
+/// font (None for the control's own), color and offset.
+pub struct Part {
+    pub count: u32,
+    pub look: Option<Look>,
+    pub color: Option<u32>,
+    pub offset: i32,
+}
+
+/// The runs of `parts`, for `set_runs` once their text is in the rich
+/// edit `hwnd`: four words each. None for a control that has no runs.
+pub fn runs_of(cpu: &mut Cpu, hwnd: u32, parts: &[Part]) -> Vec<u32> {
+    if !edit_of(cpu, hwnd).is_some_and(|e| e.ml()) {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    for p in parts {
+        let font = match &p.look {
+            Some(look) => font_with(cpu, hwnd, look),
+            None => own_font(cpu, hwnd),
+        };
+        let color = p.color.map_or(0, |c| FORE_SET | c & 0x00FF_FFFF);
+        out.extend([p.count, font, color, p.offset as u32]);
+    }
+    out
+}
+
+/// The characters of the rich edit `hwnd` from `start` have the formats
+/// of `runs` (`runs_of`).
+pub fn set_runs(cpu: &mut Cpu, hwnd: u32, start: u32, runs: &[u32]) {
+    if runs.is_empty() || !with_runs(cpu, hwnd) {
+        return;
+    }
+    let Some(e) = edit_of(cpu, hwnd) else { return };
+    let len = e.len();
+    let start = (start as usize).min(len);
+    let mut end = start;
+    let mut new = Vec::new();
+    for r in runs.chunks_exact(4) {
+        let n = (r[0] as usize).min(len - end);
+        end += n;
+        let run = Run {
+            end: 0,
+            font: r[1],
+            color: r[2],
+            offset: r[3] as i32,
+        };
+        new.push((n, run));
+    }
+    e.splice_runs(start, end, new);
+    drop_unused(cpu, hwnd);
+    changed(cpu, hwnd);
+}
+
+/// EM_SETCHARFORMAT's work on the characters from `s` to `e` of the rich
+/// edit `hwnd`.
+pub fn change_range(cpu: &mut Cpu, hwnd: u32, (s, e): (u32, u32), change: &Change) {
+    if s >= e || !with_runs(cpu, hwnd) {
+        return;
+    }
+    let Some(edit) = edit_of(cpu, hwnd) else {
+        return;
+    };
+    let (s, e) = (s as usize, (e as usize).min(edit.len()));
+    let mut new: Vec<(usize, Run)> = edit
+        .pieces(s, e)
+        .into_iter()
+        .map(|(a, b, run)| (b - a, edit.formats.runs[run.unwrap_or(0)].clone()))
+        .collect();
+    for (_, run) in &mut new {
+        if change.of_the_font() {
+            let look = edit_of(cpu, hwnd)
+                .and_then(|e| e.formats.fonts.get(run.font as usize))
+                .map(|f| f.look.clone())
+                .unwrap_or_default();
+            run.font = font_with(cpu, hwnd, &change.apply(&look));
+        }
+        run.color = change.color.unwrap_or(run.color);
+        run.offset = change.offset.unwrap_or(run.offset);
+    }
+    if let Some(edit) = edit_of(cpu, hwnd) {
+        edit.splice_runs(s, e, new);
+    }
+    drop_unused(cpu, hwnd);
+    changed(cpu, hwnd);
+}
+
+/// EM_SETCHARFORMAT's work on the format that new text gets in the rich
+/// edit `hwnd`: the control's own. Text that is there keeps its look.
+pub fn change_default(cpu: &mut Cpu, hwnd: u32, change: &Change) {
+    let empty = is_empty(cpu, hwnd);
+    if !empty && with_runs(cpu, hwnd) {
+        // Runs of the control's own font get one of their own.
+        let own = own_font(cpu, hwnd);
+        let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
+        let look = look_of(cpu, handle);
+        let copy = font_with(cpu, hwnd, &look);
+        if let Some(e) = edit_of(cpu, hwnd) {
+            for r in e.formats.runs.iter_mut().filter(|r| r.font == own) {
+                r.font = copy;
+            }
+        }
+    }
+    if let (Some(color), Some(e)) = (change.color, edit_of(cpu, hwnd)) {
+        *e.fore = color;
+    }
+    if change.of_the_font() {
+        let handle = edit_of(cpu, hwnd).map_or(0, |e| e.font);
+        let look = change.apply(&look_of(cpu, handle));
+        let font = made_font(cpu, &look);
+        if let Some(mut c) = Ctx::load(cpu, hwnd) {
+            c.set_font(cpu, font, false);
+            let old = std::mem::replace(&mut c.e.formats.own, font);
+            c.finish(cpu);
+            if old != 0 {
+                gdi32::delete_object_now(cpu, old);
+            }
+        }
+    }
+    drop_unused(cpu, hwnd);
+    changed(cpu, hwnd);
+}
+
+/// Rich Edit 1.0's WM_SETFONT gives all of the text the font, in the
+/// window text's color.
+pub fn forget_formats(cpu: &mut Cpu, hwnd: u32) {
+    if let Some(e) = edit_of(cpu, hwnd) {
+        e.formats.runs.clear();
+        *e.fore = 0;
+    }
+    drop_unused(cpu, hwnd);
+}
+
+/// The format of the characters from `s` to `e` of the rich edit `hwnd`,
+/// or of the character before `s` when they are none, for
+/// EM_GETCHARFORMAT: the first one's, its color (as `Edit::fore`), its
+/// offset, and which parts are the same in all of them, as a `Change`
+/// with them set. With `own`, the format that new text gets.
+pub fn format_of(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    (s, e): (u32, u32),
+    own: bool,
+) -> (Look, u32, i32, Same) {
+    let mut same = Same::default();
+    let runs = edit_of(cpu, hwnd).map_or(vec![], |edit| {
+        if own || edit.formats.runs.is_empty() {
+            return vec![];
+        }
+        let (s, e) = (s as usize, e as usize);
+        let from = if s < e { s } else { s.saturating_sub(1) };
+        edit.pieces(from, e.max(from + 1))
+            .into_iter()
+            .filter_map(|(_, _, run)| {
+                let r = edit.formats.runs[run?].clone();
+                let look = edit.formats.fonts.get(r.font as usize)?.look.clone();
+                Some((look, r.color, r.offset))
+            })
+            .collect::<Vec<_>>()
+    });
+    let Some((look, color, offset)) = runs.first().cloned() else {
+        let (handle, fore) = edit_of(cpu, hwnd).map_or((0, 0), |e| (e.font, *e.fore));
+        return (look_of(cpu, handle), fore, 0, same);
+    };
+    for (l, c, o) in &runs {
+        same.face &= l.face == look.face;
+        same.size &= l.twips == look.twips;
+        same.charset &= l.charset == look.charset;
+        same.color &= *c == color;
+        same.offset &= *o == offset;
+        same.effects &= !(l.effects ^ look.effects);
+    }
+    (look, color, offset, same)
+}
+
+/// Which parts of a format all the characters of a range share.
+#[derive(Clone, Copy, Debug)]
+pub struct Same {
+    pub face: bool,
+    pub size: bool,
+    pub charset: bool,
+    pub color: bool,
+    pub offset: bool,
+    pub effects: u32,
+}
+
+impl Default for Same {
+    fn default() -> Self {
+        Same {
+            face: true,
+            size: true,
+            charset: true,
+            color: true,
+            offset: true,
+            effects: u32::MAX,
+        }
+    }
+}
+
+/// `Edit::formats`, which older states don't have.
+pub type Saved = Since<FORMATS_SAVED, Formats>;
+
+// What the messages of `riched32` ask of the text.
+
+/// The selection of the edit `hwnd`, in order.
+pub fn selection(cpu: &mut Cpu, hwnd: u32) -> (u32, u32) {
+    edit_of(cpu, hwnd).map_or((0, 0), |e| order(e.sel_start, e.sel_end))
+}
+
+/// The text of the edit `hwnd` from `s` to `e`, as far as it goes.
+pub fn text_between(cpu: &mut Cpu, hwnd: u32, (s, e): (u32, u32)) -> Vec<u8> {
+    edit_of(cpu, hwnd).map_or(vec![], |edit| {
+        let e = (e as usize).min(edit.len());
+        edit.text[(s as usize).min(e)..e].to_vec()
+    })
+}
+
+/// The character at the point (`x`, `y`) of the rich edit `hwnd`. A point
+/// outside the text gives the nearest, but above the text Rich Edit 1.0
+/// (`rich_10`) gives the first, and below it the text's end.
+pub fn char_at(cpu: &mut Cpu, hwnd: u32, (x, y): (i32, i32), rich_10: bool) -> u32 {
+    let Some(e) = edit_of(cpu, hwnd) else {
+        return 0;
+    };
+    let lines = e.lines();
+    if rich_10 && e.ml() {
+        if y < e.format.top {
+            return 0;
+        }
+        let end = lines.last().map_or(0, |l| l.top + l.height);
+        if y - e.format.top + e.top_shown(&lines) >= end {
+            return e.len() as u32;
+        }
+    }
+    e.char_from_pos(&lines, x, y).0 as u32
+}
+
+/// Where the character `index` of the rich edit `hwnd` shows.
+pub fn char_place(cpu: &mut Cpu, hwnd: u32, index: u32) -> (i32, i32) {
+    edit_of(cpu, hwnd).map_or((0, 0), |e| {
+        let index = (index as i32).clamp(0, e.len() as i32);
+        e.pos_from_char(&e.lines(), index, false)
+    })
+}
+
+/// Show or hide the selection of the rich edit `hwnd`. Rich Edit 2.0
+/// keeps it while it has the focus.
+pub fn hide_selection(cpu: &mut Cpu, hwnd: u32, hide: bool, rich_10: bool) {
+    let Some(e) = edit_of(cpu, hwnd) else { return };
+    if hide && !rich_10 && e.flags & EF_FOCUSED != 0 {
+        return;
+    }
+    if hide {
+        e.flags |= EF_SEL_HIDDEN;
+    } else {
+        e.flags &= !EF_SEL_HIDDEN;
+    }
+    paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
+}

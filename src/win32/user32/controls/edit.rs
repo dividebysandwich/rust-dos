@@ -37,6 +37,8 @@ use crate::win32::gdi32::{self, Rect, dc, font};
 use crate::win32::task::{Next, Task};
 use std::borrow::Cow;
 
+pub mod rich;
+
 // The styles.
 pub const ES_CENTER: u32 = 0x0001;
 pub const ES_RIGHT: u32 = 0x0002;
@@ -197,6 +199,9 @@ const ES_DISABLENOSCROLL: u32 = 0x2000;
 /// A rich edit's event mask, the bits of it that ask for an edit's own
 /// notifications (`ENM_KEPT`), shifted up by this much.
 const EF_ENM_SHIFT: u32 = 17;
+/// A rich edit doesn't show its selection: it has lost the focus without
+/// ES_NOHIDESEL, or EM_HIDESELECTION hid it.
+const EF_SEL_HIDDEN: u32 = 0x0010_0000;
 /// Rich Edit's event mask bits for EN_CHANGE, EN_UPDATE and EN_HSCROLL
 /// with EN_VSCROLL.
 const ENM_CHANGE: u32 = 0x0001;
@@ -290,6 +295,8 @@ pub struct Edit {
     /// A rich edit control's text color: 0 for the window text color,
     /// else `FORE_SET` and the color of its text (`set_foreground`).
     pub fore: crate::savestate::Since<FORE_SAVED, u32>,
+    /// A rich edit's character formats.
+    pub formats: rich::Saved,
 }
 
 // Calls a message makes after its work.
@@ -686,6 +693,12 @@ struct Line {
     length: usize,
     width: i32,
     end: End,
+    /// Where it is below the first line's top, its height, and where its
+    /// base line is in it (0 for the control's own font), as
+    /// `Edit::place_lines` sets them.
+    top: i32,
+    height: i32,
+    ascent: i32,
 }
 
 /// The default word break procedure's WB_LEFT and WB_RIGHT on the
@@ -801,24 +814,29 @@ impl Edit {
         let mut x = 0;
         let mut at_from = 0;
         let mut i = start;
+        let mut run = self.run_of(start);
         while i < to {
             if i == from {
                 at_from = x;
             }
             let b = shown[i];
+            let (width, lead) = match self.step_run(&mut run, i) {
+                Some(f) => (f.width_of(b), f.is_lead(b)),
+                None => (self.width_of(b), self.is_lead(b)),
+            };
             if b == b'\t' && ml {
                 x += self.tab(x);
                 i += 1;
-            } else if self.is_lead(b) && i + 1 < shown.len() {
+            } else if lead && i + 1 < shown.len() {
                 // A double-byte character: its lead byte has its width,
                 // and a position at its trail byte is after it.
-                x += self.width_of(b);
+                x += width;
                 if i + 1 == from {
                     at_from = x;
                 }
                 i += 2;
             } else {
-                x += self.width_of(b);
+                x += width;
                 i += 1;
             }
         }
@@ -843,6 +861,9 @@ impl Edit {
                 length: len,
                 width,
                 end: End::Zero,
+                top: 0,
+                height: self.line_height(),
+                ascent: 0,
             }];
         }
         let t = &self.text;
@@ -910,12 +931,16 @@ impl Edit {
                 length,
                 width,
                 end,
+                top: 0,
+                height: 0,
+                ascent: 0,
             });
             pos += length;
             if end == End::Zero || length == 0 && end != End::Wrap {
                 break;
             }
         }
+        self.place_lines(&mut out);
         out
     }
 
@@ -926,6 +951,45 @@ impl Edit {
     /// How many lines the format rectangle shows.
     fn vlc(&self) -> i32 {
         ((self.format.bottom - self.format.top) / self.line_height()).max(1)
+    }
+
+    /// The height of the format rectangle that lines show in: whole lines
+    /// of an edit's, all of a rich edit's.
+    fn view_height(&self) -> i32 {
+        if self.flags & EF_RICH != 0 {
+            self.format.bottom - self.format.top
+        } else {
+            self.vlc() * self.line_height()
+        }
+    }
+
+    /// The top of the first line shown.
+    fn top_shown(&self, lines: &[Line]) -> i32 {
+        lines[self.y_offset.clamp(0, lines.len() as i32 - 1) as usize].top
+    }
+
+    /// The first line shown when the view is as far down as it goes, with
+    /// the last line at its bottom.
+    fn last_first(&self, lines: &[Line]) -> i32 {
+        self.first_for(lines, lines.len() as i32 - 1)
+    }
+
+    /// The first line shown when the line `l` is the last that shows
+    /// whole.
+    fn first_for(&self, lines: &[Line], l: i32) -> i32 {
+        let bottom = lines[l as usize].top + lines[l as usize].height;
+        let hidden = |d: &Line| bottom - d.top > self.view_height();
+        (lines.partition_point(hidden) as i32).min(l)
+    }
+
+    /// How many lines show whole from the first one shown on, at least 1.
+    fn rows(&self, lines: &[Line]) -> i32 {
+        if self.formats.runs.is_empty() {
+            return self.vlc();
+        }
+        let bottom = self.top_shown(lines) + self.view_height();
+        let end = lines.partition_point(|d| d.top + d.height <= bottom) as i32;
+        (end - self.y_offset).max(1)
     }
 
     fn line_from_char(&self, lines: &[Line], index: i32) -> i32 {
@@ -1003,7 +1067,7 @@ impl Edit {
         let (mut x, mut y);
         if self.ml() {
             let l = self.shown_line(lines, index, after_wrap);
-            y = (l - self.y_offset) * self.line_height();
+            y = lines[l as usize].top - self.top_shown(lines);
             let li = self.line_index(lines, l) as usize;
             let line = lines[l as usize];
             let w = self.format_width();
@@ -1045,11 +1109,8 @@ impl Edit {
     /// line.
     fn char_from_pos(&self, lines: &[Line], x: i32, y: i32) -> (i32, bool) {
         if self.ml() {
-            let mut line = (y - self.format.top) / self.line_height() + self.y_offset;
-            if y < self.format.top && (y - self.format.top) % self.line_height() != 0 {
-                line -= 1;
-            }
-            let l = line.clamp(0, lines.len() as i32 - 1) as usize;
+            let at = y - self.format.top + self.top_shown(lines);
+            let l = lines.partition_point(|d| d.top <= at).saturating_sub(1);
             let def = lines[l];
             let mut x = x + self.x_offset - self.format.left;
             if self.style & ES_RIGHT != 0 {
@@ -1243,11 +1304,12 @@ impl Ctx {
             mask |= SIF_DISABLENOSCROLL;
         }
         if e.style & WS_VSCROLL != 0 {
-            let v = [
-                lines.len() as i32 - 1,
-                (e.format.bottom - e.format.top) / e.line_height(),
-                e.y_offset,
-            ];
+            let page = if e.formats.runs.is_empty() {
+                (e.format.bottom - e.format.top) / e.line_height()
+            } else {
+                lines.len() as i32 - e.last_first(lines)
+            };
+            let v = [lines.len() as i32 - 1, page, e.y_offset];
             if bars[0..3] != v {
                 bars[0..3].copy_from_slice(&v);
                 let si = [28, mask, 0, v[0] as u32, v[1] as u32, v[2] as u32, 0];
@@ -1279,13 +1341,13 @@ impl Ctx {
         let e = &mut self.e;
         e.format.right = e.format.right.max(e.format.left + e.char_width);
         if e.ml() {
-            let vlc = e.vlc();
-            e.format.bottom = e.format.top + vlc * e.line_height();
+            if e.flags & EF_RICH == 0 {
+                e.format.bottom = e.format.top + e.view_height();
+            }
             let lines = e.lines();
             let max_x = (e.text_width(&lines) - e.format_width()).max(0);
             e.x_offset = e.x_offset.min(max_x);
-            let max_y = (lines.len() as i32 - vlc).max(0);
-            e.y_offset = e.y_offset.min(max_y);
+            e.y_offset = e.y_offset.min(e.last_first(&lines));
         } else {
             e.format.bottom = e.format.top + e.line_height();
         }
@@ -1350,6 +1412,7 @@ impl Ctx {
         self.e.widths = widths;
         self.e.line_height = height;
         self.e.char_width = average;
+        rich::own_font_set(cpu, &mut self.e, font);
         let client = self.client;
         self.set_rect_np(cpu, client);
         self.set_margins(
@@ -1392,8 +1455,6 @@ impl Ctx {
     fn line_scroll_internal(&mut self, cpu: &Cpu, mut dx: i32, dy: i32) -> bool {
         let lines = self.e.lines();
         let e = &mut self.e;
-        let lh = e.line_height();
-        let per_page = (e.format.bottom - e.format.top) / lh;
         let (x_px, dy) = if e.ml() {
             (e.x_offset, dy)
         } else {
@@ -1406,12 +1467,8 @@ impl Ctx {
         if dx > tw - x_px {
             dx = tw - x_px;
         }
-        let count = lines.len() as i32;
-        let mut ny = (e.y_offset + dy).max(0);
-        if ny >= count - per_page {
-            ny = (count - per_page).max(0);
-        }
-        let dy = (e.y_offset - ny) * lh;
+        let ny = (e.y_offset + dy).clamp(0, e.last_first(&lines));
+        let dy = e.y_offset - ny;
         if dx != 0 || dy != 0 {
             e.y_offset = ny;
             if e.ml() {
@@ -1438,12 +1495,12 @@ impl Ctx {
             let x = e
                 .pos_from_char(&lines, e.sel_end as i32, e.flags & EF_AFTER_WRAP != 0)
                 .0;
-            let vlc = e.vlc();
             let cw = e.char_width.max(1);
             let mut dy = 0;
             let mut dx = 0;
-            if l >= e.y_offset + vlc {
-                dy = l - vlc + 1 - e.y_offset;
+            let first = e.first_for(&lines, l);
+            if first > e.y_offset {
+                dy = first - e.y_offset;
             }
             if l < e.y_offset {
                 dy = l - e.y_offset;
@@ -1455,8 +1512,7 @@ impl Ctx {
             if x > e.format.right {
                 dx = x - e.format.left - (HSCROLL_FRACTION - 1) * ww / HSCROLL_FRACTION / cw * cw;
             }
-            let count = lines.len() as i32;
-            let short = e.y_offset != 0 && count - e.y_offset < vlc;
+            let short = e.y_offset > e.last_first(&lines);
             if dy != 0 || dx != 0 || short {
                 let tw = e.text_width(&lines);
                 if e.x_offset + dx + ww > tw {
@@ -1560,6 +1616,7 @@ impl Ctx {
             self.notify(cpu, EN_MAXTEXT);
         }
         let e = &mut self.e;
+        e.runs_replaced(s, e_, strl);
         if e_ != s {
             if can_undo {
                 let deleted = &deleted[..e_ - s];
@@ -1620,6 +1677,7 @@ impl Ctx {
 
     fn set_text(&mut self, cpu: &mut Cpu, text: &[u8]) {
         self.set_sel(0, u32::MAX, false);
+        self.e.formats.runs.clear();
         self.replace_sel(cpu, false, text, false, false);
         self.e.x_offset = 0;
         self.e.flags &= !EF_MODIFIED;
@@ -1731,7 +1789,15 @@ impl Ctx {
     fn move_vertically(&mut self, cpu: &Cpu, extend: bool, dy: i32) {
         let lines = self.e.lines();
         let after = self.e.flags & EF_AFTER_WRAP != 0;
-        let (x, y) = self.e.pos_from_char(&lines, self.e.sel_end as i32, after);
+        let end = self.e.sel_end as i32;
+        let (x, y) = self.e.pos_from_char(&lines, end, after);
+        let dy = if self.e.formats.runs.is_empty() {
+            dy
+        } else if dy > 0 {
+            lines[self.e.shown_line(&lines, end, after) as usize].height
+        } else {
+            -1
+        };
         let (e, after) = self.e.char_from_pos(&lines, x, y + dy);
         self.sel_to(cpu, extend, e, after);
     }
@@ -1750,12 +1816,12 @@ impl Ctx {
         // The caret's row comes from its line: pos_from_char's y is cut
         // to 16 bits, so a caret 2048 lines of 16 pixels below the view
         // would read as one above it.
-        let row = self.e.shown_line(&lines, end, after) - self.e.y_offset;
+        let line = lines[self.e.shown_line(&lines, end, after) as usize];
+        let y = line.top - self.e.top_shown(&lines);
         scroll(cpu, self, if down { SB_PAGEDOWN } else { SB_PAGEUP });
-        let row = row.clamp(-1, self.e.vlc());
+        let y = y.clamp(-1, self.e.view_height());
         let top = self.e.format.top;
-        let lh = self.e.line_height();
-        let (e, after) = self.e.char_from_pos(&lines, x, top + row * lh);
+        let (e, after) = self.e.char_from_pos(&lines, x, top + y);
         self.sel_to(cpu, extend, e, after);
     }
 
@@ -1972,6 +2038,7 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     vec![]
                 };
                 c.e.text = text;
+                c.e.formats.runs.clear();
                 c.e.handle = wp;
                 c.e.x_offset = 0;
                 c.e.y_offset = 0;
@@ -2128,6 +2195,7 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(make_long(index, line));
         }
         WM_NCDESTROY => {
+            rich::destroyed(cpu, hwnd);
             if let Some(w) = user(cpu).window_mut(hwnd) {
                 w.control.edit = Edit::default();
             }
@@ -2245,6 +2313,9 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_KILLFOCUS => {
             c.e.flags &= !EF_FOCUSED;
+            if c.e.style & ES_NOHIDESEL == 0 {
+                c.e.flags |= EF_SEL_HIDDEN;
+            }
             input::destroy_caret(cpu, &[]);
             if c.e.style & ES_NOHIDESEL == 0 {
                 c.redraw = true;
@@ -2309,6 +2380,7 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_SETFOCUS => {
             c.e.flags |= EF_FOCUSED;
+            c.e.flags &= !EF_SEL_HIDDEN;
             if c.e.style & ES_NOHIDESEL == 0 {
                 c.redraw = true;
             }
@@ -2557,7 +2629,7 @@ fn scroll(cpu: &Cpu, c: &mut Ctx, action: u32) -> u32 {
     }
     let lines = c.e.lines();
     let count = lines.len() as i32;
-    let page = c.e.vlc() - 1;
+    let page = c.e.rows(&lines) - 1;
     let y = c.e.y_offset;
     let mut dy = match action {
         SB_LINEUP if y != 0 => -1,
@@ -2568,9 +2640,9 @@ fn scroll(cpu: &Cpu, c: &mut Ctx, action: u32) -> u32 {
         _ => return 0,
     };
     if dy != 0 {
-        let vlc = c.e.vlc();
-        if y + dy > count - vlc {
-            dy = (count - vlc).max(0) - y;
+        let last = c.e.last_first(&lines);
+        if y + dy > last {
+            dy = last - y;
         }
         if y + dy < 0 {
             dy = -y;
@@ -2893,7 +2965,12 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
     }
     let fill_all = !e.ml() || print;
     let enabled = e.flags & EF_DISABLED == 0;
-    let rev = enabled && (e.flags & EF_FOCUSED != 0 || e.style & ES_NOHIDESEL != 0);
+    let rev = enabled
+        && if e.flags & EF_RICH != 0 {
+            e.flags & EF_SEL_HIDDEN == 0
+        } else {
+            e.flags & EF_FOCUSED != 0 || e.style & ES_NOHIDESEL != 0
+        };
     dc::save_dc(cpu, &[hdc]);
     clip(cpu, hdc, client);
     let mut inner = client;
@@ -2957,18 +3034,22 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
     }
     let lines = e.lines();
     let (first, last) = if e.ml() {
-        let vlc = e.vlc();
-        (e.y_offset, (e.y_offset + vlc).min(lines.len() as i32 - 1))
+        let end = e.top_shown(&lines) + e.format.bottom - e.format.top;
+        let after = lines.partition_point(|l| l.top < end) as i32;
+        (e.y_offset, (after - 1).max(e.y_offset))
     } else {
         (0, 0)
     };
     let shown = e.shown().into_owned();
+    // The colors of runs, but for a disabled edit, whose text is gray.
+    let auto = dc::get_text_color(cpu, &[hdc]).unwrap_or(0);
+    let window_text = user(cpu).color(COLOR_WINDOWTEXT);
     let (s, en) = order(e.sel_start, e.sel_end);
     for l in first.max(0)..=last {
         let line = lines[l as usize];
         let (x, y) = e.pos_from_char(&lines, line.index as i32, false);
         if !fill_all && dc::get_bk_mode(cpu, &[hdc]) == Some(dc::OPAQUE) {
-            let band = Rect::new(e.format.left, y, e.format.right, y + e.line_height());
+            let band = Rect::new(e.format.left, y, e.format.right, y + line.height);
             let opaque = ETO_OPAQUE | ETO_CLIPPED;
             font::draw_text(cpu, hdc, (band.left, y), opaque, Some(band), b"", None);
         }
@@ -2983,7 +3064,28 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
         };
         let mut x = x;
         for (from, to, selected) in segments {
-            x += draw_run(cpu, hdc, &e, &shown, (x, y), li, from, to, selected);
+            for (from, to, run) in e.pieces(from, to) {
+                let mut y = y;
+                if let Some(run) = run {
+                    let (top, handle, color) = e.run_drawn(run, y, line.ascent);
+                    select_font(cpu, hdc, handle);
+                    let color = match color {
+                        _ if !enabled => auto,
+                        c if c & FORE_SET != 0 => c & 0x00FF_FFFF,
+                        _ => window_text,
+                    };
+                    dc::set_text_color(cpu, &[hdc, color]);
+                    if selected {
+                        // The font's box can be lower than the line.
+                        let right = x + e.extent(li, from, to);
+                        let r = Rect::new(x, y, right, y + line.height);
+                        let b = sysparams::brush(cpu, COLOR_HIGHLIGHT);
+                        paint::fill(cpu, hdc, r, b);
+                    }
+                    y = top;
+                }
+                x += draw_run(cpu, hdc, &e, &shown, (x, y), li, from, to, selected);
+            }
         }
     }
     dc::restore_dc(cpu, &[hdc, u32::MAX]);
@@ -3025,12 +3127,18 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// all but its Rich Edit 1.0 emulation), so its control keeps the
 /// edit's style. The scroll bars of either show only while the text
 /// doesn't fit, unless the control has ES_DISABLENOSCROLL.
+///
+/// Rich Edit 1.0 shows its selection before it first has the focus, and
+/// 2.0 doesn't (fixtures/probe-rich-edit).
 pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
         let asked = w.style;
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            if !rich_10 && asked & ES_NOHIDESEL == 0 {
+                e.flags |= EF_SEL_HIDDEN;
+            }
             if asked & ES_DISABLENOSCROLL != 0 {
                 e.flags |= EF_KEEP_BARS;
             }
@@ -3126,10 +3234,13 @@ pub fn selection_end(cpu: &mut Cpu, hwnd: u32) -> u32 {
     })
 }
 
-/// The color the rich edit `hwnd` draws its text in (`set_foreground`),
-/// or None for the window text color.
+/// The color of the first character of the rich edit `hwnd`, or that of
+/// new text in an empty one. None is the window text color.
 pub fn foreground(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
-    let fore = user(cpu).window(hwnd).map_or(0, |w| *w.control.edit.fore);
+    let fore = user(cpu).window(hwnd).map_or(0, |w| {
+        let e = &w.control.edit;
+        e.formats.runs.first().map_or(*e.fore, |r| r.color)
+    });
     (fore & FORE_SET != 0).then_some(fore & 0x00FF_FFFF)
 }
 
@@ -3224,7 +3335,8 @@ crate::state_fields!(Edit {
     handle,
     bars,
     back,
-    fore
+    fore,
+    formats
 });
 
 #[cfg(test)]

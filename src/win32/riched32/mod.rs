@@ -16,19 +16,24 @@
 //! Edit adds on top that programs use to show a document:
 //!
 //! - EM_STREAMIN reads the text from the program's EDITSTREAM callback,
-//!   as RTF (`rtf`, which keeps the text and its color and drops the
-//!   rest of the formatting) or as plain text, in place of all of it or
-//!   of the selection.
+//!   as RTF (`rtf`, which keeps the text and its character formats and
+//!   drops those of its paragraphs) or as plain text, in place of all of
+//!   it or of the selection.
 //! - EM_SETBKGNDCOLOR sets the background color. A rich edit control
 //!   paints its background itself and sends no WM_CTLCOLOR* message.
 //! - EM_EXLIMITTEXT sets the text limit, 32767 characters at first.
-//! - EM_EXSETSEL and EM_EXGETSEL take the selection in a CHARRANGE.
-//! - The text has one color, for all of it: the one most of an RTF
-//!   document that replaces all of it is written in, or the one
-//!   EM_SETCHARFORMAT gives all of it (SCF_ALL, or SCF_SELECTION with
-//!   all of it selected) or an empty control (SCF_DEFAULT). Other
-//!   character formats, the color of part of the text, and
-//!   EM_SETPARAFORMAT succeed and change nothing.
+//! - EM_EXSETSEL and EM_EXGETSEL take the selection in a CHARRANGE, and
+//!   EM_GETSELTEXT, EM_GETTEXTRANGE, EM_SELECTIONTYPE and
+//!   EM_HIDESELECTION are there.
+//! - EM_CHARFROMPOS takes a POINTL, and Rich Edit 1.0's EM_POSFROMCHAR
+//!   writes one. An edit has the point in lParam and in the result. Dark
+//!   Side of the Moon finds the line under the pointer with them.
+//! - Each part of a multi-line control's text has its font, size, styles,
+//!   color and offset (`controls::edit::rich`), from the RTF or from
+//!   EM_SETCHARFORMAT, and EM_GETCHARFORMAT gives them. A single-line
+//!   control's text has one color, that of most of its RTF. The format of
+//!   an empty selection isn't kept for what is typed there, and
+//!   EM_SETPARAFORMAT succeeds and changes nothing.
 //! - The event mask (EM_SETEVENTMASK, EM_GETEVENTMASK), empty at first,
 //!   decides which of the edit control's EN_CHANGE, EN_UPDATE,
 //!   EN_HSCROLL and EN_VSCROLL the control sends (ENM_CHANGE,
@@ -46,6 +51,7 @@ pub mod rtf;
 use crate::cpu::Cpu;
 use crate::win32::stubs::{self, Api, Conv, Dll};
 use crate::win32::task::{self, Next, Task};
+use crate::win32::user32::controls::edit::rich::{self, Change, Look, Part};
 use crate::win32::user32::{self, class, controls};
 
 pub static DLL: Dll = Dll {
@@ -106,6 +112,13 @@ const WND_EXTRA: u32 = 6;
 
 /// Both have a CHARRANGE: the first and the last position.
 const EM_EXGETSEL: u32 = 0x0434;
+const EM_EXLINEFROMCHAR: u32 = 0x0436;
+const EM_GETCHARFORMAT: u32 = 0x043A;
+const EM_GETSELTEXT: u32 = 0x043E;
+const EM_HIDESELECTION: u32 = 0x043F;
+const EM_SELECTIONTYPE: u32 = 0x0442;
+/// Has a TEXTRANGE: a CHARRANGE and where the text goes.
+const EM_GETTEXTRANGE: u32 = 0x044B;
 const EM_EXSETSEL: u32 = 0x0437;
 const EM_EXLIMITTEXT: u32 = 0x0435;
 const EM_GETEVENTMASK: u32 = 0x043B;
@@ -124,13 +137,32 @@ const SFF_SELECTION: u32 = 0x8000;
 /// neither flag (SCF_DEFAULT), the default format.
 const SCF_SELECTION: u32 = 0x0001;
 const SCF_ALL: u32 = 0x0004;
-/// CHARFORMAT's dwMask bit for crTextColor, the dwEffects bit for the
-/// window text color, and where crTextColor is.
+/// CHARFORMAT's dwMask bits for its fields, those Rich Edit 1.0 gives
+/// (with CFM_PROTECTED and the link's bit), and the dwEffects bit for the
+/// window text color.
+const CFM_SIZE: u32 = 0x8000_0000;
 const CFM_COLOR: u32 = 0x4000_0000;
+const CFM_FACE: u32 = 0x2000_0000;
+const CFM_OFFSET: u32 = 0x1000_0000;
+const CFM_CHARSET: u32 = 0x0800_0000;
+const CFM_GIVEN: u32 = 0xF800_003F;
 const CFE_AUTOCOLOR: u32 = 0x4000_0000;
+/// Where CHARFORMAT's fields are, and the cbSize of those whose face name
+/// is in Unicode (CHARFORMATW and CHARFORMAT2W).
 const CF_MASK: u32 = 4;
 const CF_EFFECTS: u32 = 8;
+const CF_HEIGHT: u32 = 12;
+const CF_OFFSET: u32 = 16;
 const CF_TEXT_COLOR: u32 = 20;
+const CF_CHARSET: u32 = 24;
+const CF_PITCH: u32 = 25;
+const CF_FACE: u32 = 26;
+const WIDE_FORMATS: [u32; 2] = [92, 116];
+/// EM_SELECTIONTYPE's SEL_TEXT and SEL_MULTICHAR.
+const SEL_TEXT: u32 = 1;
+const SEL_MULTICHAR: u32 = 4;
+/// `Edit::fore`'s bit for a color of its own.
+const COLOR_SET: u32 = 0x0100_0000;
 
 /// DLL_PROCESS_ATTACH: register the class in the process, a global class
 /// of the DLL's, as Rich Edit 1.0 does when it loads.
@@ -230,39 +262,242 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
                 0
             })
         }
-        EM_SETCHARFORMAT => Some(set_char_format(cpu, hwnd, wp, lp)),
+        controls::edit::EM_SETSEL if rich_10 => {
+            controls::edit_proc(cpu, args)?;
+            Some(controls::edit::selection_end(cpu, hwnd))
+        }
+        controls::edit::EM_CHARFROMPOS => {
+            let point = [cpu.bus.guest_read_32(lp), cpu.bus.guest_read_32(lp + 4)];
+            let point = (point[0] as i32, point[1] as i32);
+            Some(rich::char_at(cpu, hwnd, point, rich_10))
+        }
+        // Rich Edit 2.0 answers as an edit does, but for a character past
+        // the text, which it takes as the text's end.
+        controls::edit::EM_POSFROMCHAR => {
+            let index = if rich_10 { lp } else { wp };
+            let (x, y) = rich::char_place(cpu, hwnd, index);
+            if !rich_10 {
+                return Some(user32::make_long(x, y));
+            }
+            cpu.bus.guest_write_32(wp, x as u32);
+            cpu.bus.guest_write_32(wp + 4, y as u32);
+            Some(0)
+        }
+        EM_EXLINEFROMCHAR => {
+            controls::edit_proc(cpu, &[hwnd, controls::edit::EM_LINEFROMCHAR, lp, 0])
+        }
+        EM_GETSELTEXT => {
+            let selection = rich::selection(cpu, hwnd);
+            let text = rich::text_between(cpu, hwnd, selection);
+            Some(give_text(cpu, lp, text))
+        }
+        EM_GETTEXTRANGE => {
+            let from = cpu.bus.guest_read_32(lp);
+            let to = cpu.bus.guest_read_32(lp + 4);
+            let at = cpu.bus.guest_read_32(lp + 8);
+            // Only 2.0 takes -1 for the text's end, and writes nothing for
+            // an empty range.
+            if from as i32 > to as i32 && (rich_10 || to != u32::MAX) || !rich_10 && from == to {
+                return Some(0);
+            }
+            let text = rich::text_between(cpu, hwnd, (from, to));
+            Some(give_text(cpu, at, text))
+        }
+        EM_SELECTIONTYPE => {
+            let (from, to) = rich::selection(cpu, hwnd);
+            Some(match to - from {
+                0 => 0,
+                1 => SEL_TEXT,
+                _ => SEL_TEXT | SEL_MULTICHAR,
+            })
+        }
+        EM_HIDESELECTION => {
+            rich::hide_selection(cpu, hwnd, wp != 0, rich_10);
+            Some(0)
+        }
+        user32::message::WM_SETFONT if rich_10 => {
+            rich::forget_formats(cpu, hwnd);
+            controls::edit_proc(cpu, args)
+        }
+        EM_GETCHARFORMAT => Some(get_char_format(cpu, hwnd, wp != 0, lp, rich_10)),
+        EM_SETCHARFORMAT => Some(set_char_format(cpu, hwnd, wp, lp, rich_10)),
         EM_SETPARAFORMAT => Some(1),
         EM_SETEVENTMASK => Some(controls::edit::set_event_mask(cpu, hwnd, lp)),
         EM_GETEVENTMASK => Some(controls::edit::event_mask(cpu, hwnd)),
-        EM_STREAMIN => stream_in(cpu, hwnd, wp, lp),
+        EM_STREAMIN => stream_in(cpu, hwnd, wp, lp, rich_10),
         _ => controls::edit_proc(cpu, args),
     }
 }
 
-/// EM_SETCHARFORMAT(range, &format): a color for all the text, for a
-/// selection that holds all of it, or for an empty control's text,
-/// becomes the control's text color. Gives TRUE. The range is a set of
-/// flags: SCF_ALL wins over SCF_SELECTION, and either over the default
-/// format (no flag).
-fn set_char_format(cpu: &mut Cpu, hwnd: u32, range: u32, format: u32) -> u32 {
+/// Write `text` at `at` with a NUL after it: how many bytes it has.
+fn give_text(cpu: &mut Cpu, at: u32, mut text: Vec<u8>) -> u32 {
+    let n = text.len() as u32;
+    text.push(0);
+    cpu.bus.guest_write_bytes(at, &text);
+    n
+}
+
+/// What the CHARFORMAT at `at` changes.
+fn read_format(cpu: &mut Cpu, at: u32) -> Change {
+    let word = |cpu: &mut Cpu, offset: u32| cpu.bus.guest_read_32(at + offset);
+    let (size, mask) = (word(cpu, 0), word(cpu, CF_MASK));
+    let effects = word(cpu, CF_EFFECTS);
+    let mut change = Change {
+        effects: (mask & rich::FONT_EFFECTS, effects),
+        ..Change::default()
+    };
+    if mask & CFM_SIZE != 0 {
+        change.twips = Some(word(cpu, CF_HEIGHT) as i32);
+    }
+    if mask & CFM_OFFSET != 0 {
+        change.offset = Some(word(cpu, CF_OFFSET) as i32);
+    }
+    if mask & CFM_COLOR != 0 {
+        let color = word(cpu, CF_TEXT_COLOR) & 0x00FF_FFFF | COLOR_SET;
+        change.color = Some(if effects & CFE_AUTOCOLOR != 0 {
+            0
+        } else {
+            color
+        });
+    }
+    if mask & CFM_CHARSET != 0 {
+        change.charset = Some(cpu.bus.guest_read_8(at + CF_CHARSET) as u32);
+    }
+    if mask & CFM_FACE != 0 {
+        let pitch = cpu.bus.guest_read_8(at + CF_PITCH) as u32;
+        let page = crate::win32::nls::ansi(cpu);
+        let mut face = Vec::new();
+        for i in 0..32 {
+            let c = if WIDE_FORMATS.contains(&size) {
+                let c = cpu.bus.guest_read_16(at + CF_FACE + 2 * i);
+                page.byte(c).unwrap_or(b'?')
+            } else {
+                cpu.bus.guest_read_8(at + CF_FACE + i)
+            };
+            if c == 0 {
+                break;
+            }
+            face.push(c);
+        }
+        change.face = Some((face, pitch));
+    }
+    change
+}
+
+/// EM_SETCHARFORMAT(range, &format): the range is a set of flags: SCF_ALL
+/// wins over SCF_SELECTION, and either over the control's own format, that
+/// of new text (no flag). In an empty control all of them mean the last.
+/// Rich Edit 1.0 answers with where the selection ends.
+fn set_char_format(cpu: &mut Cpu, hwnd: u32, range: u32, format: u32, rich_10: bool) -> u32 {
     if format == 0 {
         return 0;
     }
-    let mask = cpu.bus.guest_read_32(format + CF_MASK);
-    let whole = if range & SCF_ALL != 0 {
-        true
-    } else if range & SCF_SELECTION != 0 {
-        controls::edit::selects_all(cpu, hwnd)
-    } else {
-        controls::edit::is_empty(cpu, hwnd)
-    };
-    if mask & CFM_COLOR != 0 && whole {
-        let effects = cpu.bus.guest_read_32(format + CF_EFFECTS);
-        let color = cpu.bus.guest_read_32(format + CF_TEXT_COLOR);
-        let color = (effects & CFE_AUTOCOLOR == 0).then_some(color);
-        controls::edit::set_foreground(cpu, hwnd, color);
+    let change = read_format(cpu, format);
+    let selection = rich::selection(cpu, hwnd);
+    let all = range & SCF_ALL != 0;
+    if range & (SCF_ALL | SCF_SELECTION) == 0 || controls::edit::is_empty(cpu, hwnd) {
+        rich::change_default(cpu, hwnd, &change);
+        return 1;
     }
-    1
+    if all || controls::edit::selects_all(cpu, hwnd) {
+        // New text in place of all of it keeps the color.
+        if let Some(color) = change.color {
+            let own = (color & COLOR_SET != 0).then_some(color & 0x00FF_FFFF);
+            controls::edit::set_foreground(cpu, hwnd, own);
+        }
+        rich::change_range(cpu, hwnd, (0, u32::MAX), &change);
+    } else {
+        rich::change_range(cpu, hwnd, selection, &change);
+    }
+    match (rich_10, all) {
+        (true, true) => rich::text_between(cpu, hwnd, (0, u32::MAX)).len() as u32 + 2,
+        (true, false) if selection.0 < selection.1 => selection.1,
+        (false, true) => 0,
+        _ => 1,
+    }
+}
+
+/// EM_GETCHARFORMAT(selected, &format): the format of the selection, or
+/// of new text, in the CHARFORMAT: its mask, where a bit is missing for
+/// what the selected characters don't share. Rich Edit 1.0 leaves the
+/// mask alone for the format of new text.
+fn get_char_format(cpu: &mut Cpu, hwnd: u32, selected: bool, at: u32, rich_10: bool) -> u32 {
+    let selection = rich::selection(cpu, hwnd);
+    let (look, color, offset, same) = rich::format_of(cpu, hwnd, selection, !selected);
+    let size = cpu.bus.guest_read_32(at);
+    let mut mask = CFM_GIVEN & (same.effects | !rich::FONT_EFFECTS);
+    for (same, bit) in [
+        (same.face, CFM_FACE),
+        (same.size, CFM_SIZE),
+        (same.charset, CFM_CHARSET),
+        (same.color, CFM_COLOR),
+        (same.offset, CFM_OFFSET),
+    ] {
+        if !same {
+            mask &= !bit;
+        }
+    }
+    let auto = color & COLOR_SET == 0;
+    let color = if auto { 0 } else { color & 0x00FF_FFFF };
+    let effects = look.effects | if auto { CFE_AUTOCOLOR } else { 0 };
+    if selected || !rich_10 {
+        cpu.bus.guest_write_32(at + CF_MASK, mask);
+    }
+    cpu.bus.guest_write_32(at + CF_EFFECTS, effects);
+    cpu.bus.guest_write_32(at + CF_HEIGHT, look.twips as u32);
+    cpu.bus.guest_write_32(at + CF_OFFSET, offset as u32);
+    cpu.bus.guest_write_32(at + CF_TEXT_COLOR, color);
+    cpu.bus.guest_write_8(at + CF_CHARSET, look.charset as u8);
+    cpu.bus.guest_write_8(at + CF_PITCH, look.pitch as u8);
+    let mut face = look.face;
+    face.truncate(31);
+    face.push(0);
+    if WIDE_FORMATS.contains(&size) {
+        let page = crate::win32::nls::ansi(cpu);
+        face = face
+            .iter()
+            .flat_map(|&b| page.char(b).to_le_bytes())
+            .collect();
+    }
+    cpu.bus.guest_write_bytes(at + CF_FACE, &face);
+    cpu.bus.guest_read_32(at + CF_MASK)
+}
+
+/// The parts of `doc`'s text up to `len` bytes. Characters before any
+/// `\f` or `\plain` have the system font's name in Rich Edit 1.0, and
+/// 2.0 gives them the document's default font. Without a font table 2.0
+/// leaves the control's own.
+fn parts_of(doc: &rtf::Document, len: usize, rich_10: bool) -> Vec<Part> {
+    let mut left = len;
+    let mut out = Vec::new();
+    for (n, chars) in &doc.parts {
+        let count = (*n).min(left);
+        left -= count;
+        let font = if rich_10 && chars.face == rtf::Face::Unset {
+            None
+        } else {
+            doc.font(chars.face)
+        };
+        let named = |face: &[u8], charset, pitch| Look {
+            face: face.to_vec(),
+            twips: chars.size * 10,
+            effects: chars.effects,
+            charset,
+            pitch,
+        };
+        let look = match font {
+            Some(f) => Some(named(&f.name, f.charset, f.pitch)),
+            None if rich_10 => Some(named(b"System", 0, 0x22)),
+            None => None,
+        };
+        out.push(Part {
+            count: count as u32,
+            look,
+            color: doc.color_of(chars.cf),
+            offset: chars.offset * 10,
+        });
+    }
+    out
 }
 
 // EM_STREAMIN's task: its variables, its steps and its scratch space.
@@ -273,6 +508,12 @@ const V_BLOCK: usize = 3;
 const V_CAPACITY: usize = 4;
 const V_READ: usize = 5;
 const V_LENGTH: usize = 6;
+/// Where the text goes in the control, then its runs
+/// (`rich::runs_of`).
+const V_START: usize = 7;
+const V_RUNS: usize = 9;
+/// Whether the control is Rich Edit 1.0's.
+const V_RICH_10: usize = 8;
 const STEP_READ: u16 = 1;
 const STEP_SET: u16 = 2;
 /// The count the callback writes.
@@ -285,11 +526,11 @@ const ES_ERROR: u32 = 4;
 const ES_CALLBACK: u32 = 8;
 
 /// EM_STREAMIN(format, stream): the number of characters taken in.
-fn stream_in(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32) -> Option<u32> {
+fn stream_in(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32, rich_10: bool) -> Option<u32> {
     if stream == 0 || format & (SF_TEXT | SF_RTF) == 0 {
         return Some(0);
     }
-    let vars = vec![hwnd, format, stream, 0, 0, 0, 0];
+    let vars = vec![hwnd, format, stream, 0, 0, 0, 0, 0, rich_10 as u32];
     task::start(cpu, task::RICHED32_STREAM, vars, SCRATCH)
 }
 
@@ -342,6 +583,11 @@ pub fn stream_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         _ => {
             crate::win32::ole32::task_free(cpu, t.var(V_BLOCK));
+            // A state saved before runs were kept ends without a place.
+            let runs = t.vars.get(V_RUNS..).unwrap_or_default().to_vec();
+            if !runs.is_empty() {
+                rich::set_runs(cpu, t.var(V_HWND), t.var(V_START), &runs);
+            }
             Next::Done(t.var(V_LENGTH))
         }
     }
@@ -374,18 +620,8 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     let format = t.var(V_FORMAT);
     let (is_rtf, selection) = (format & SF_RTF != 0, format & SFF_SELECTION != 0);
     let hwnd = t.var(V_HWND);
-    let mut text = if is_rtf {
-        let doc = rtf::read(&bytes, crate::win32::nls::ansi(cpu));
-        // A document in place of all the text, or of a selection that
-        // holds all of it, gives the control its color; one in place of
-        // part of it leaves the rest's.
-        if !selection || controls::edit::selects_all(cpu, hwnd) {
-            controls::edit::set_foreground(cpu, hwnd, doc.color);
-        }
-        doc.text
-    } else {
-        bytes
-    };
+    let doc = is_rtf.then(|| rtf::read(&bytes, crate::win32::nls::ansi(cpu)));
+    let mut text = doc.as_ref().map_or(bytes, |d| d.text.clone());
     if let Some(end) = text.iter().position(|&b| b == 0) {
         text.truncate(end);
     }
@@ -396,6 +632,19 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
         text.truncate(controls::edit::room(cpu, hwnd, selection) as usize);
     }
     t.set(V_LENGTH, text.len() as u32);
+    if let Some(doc) = &doc {
+        let rich_10 = t.var(V_RICH_10) != 0;
+        let runs = rich::runs_of(cpu, hwnd, &parts_of(doc, text.len(), rich_10));
+        // A single-line control has one color: a document in place of all
+        // the text, or of a selection that holds all of it, gives it.
+        if runs.is_empty() && (!selection || controls::edit::selects_all(cpu, hwnd)) {
+            controls::edit::set_foreground(cpu, hwnd, doc.color);
+        }
+        if selection {
+            t.set(V_START, rich::selection(cpu, hwnd).0);
+        }
+        t.vars.extend(runs);
+    }
     let mut block = block;
     if text.len() as u32 >= t.var(V_CAPACITY) {
         crate::win32::ole32::task_free(cpu, block);
