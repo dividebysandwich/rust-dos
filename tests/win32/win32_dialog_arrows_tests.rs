@@ -217,7 +217,7 @@ fn radio_program() -> Vec<u8> {
     let commands = dword_ptr((at + COMMANDS) as u64);
 
     let mut a = CodeAssembler::new(32).unwrap();
-    let mut proc = a.create_label();
+    let mut made = a.create_label();
     let mut other = a.create_label();
     for v in [0, 0, 0, 0, 200, 200, 0, 0, WS_POPUP_VISIBLE, 0] {
         a.push(v).unwrap();
@@ -226,7 +226,16 @@ fn radio_program() -> Vec<u8> {
     a.push(0).unwrap();
     a.call(create).unwrap();
     a.mov(esi, eax).unwrap();
-    a.lea(eax, ptr(proc)).unwrap();
+    // The call pushes the address of the window procedure, the code after
+    // it.
+    a.call(made).unwrap();
+    a.cmp(dword_ptr(esp + 8), WM_COMMAND).unwrap();
+    a.jne(other).unwrap();
+    a.inc(commands).unwrap();
+    a.set_label(&mut other).unwrap();
+    a.jmp(def_proc).unwrap();
+    a.set_label(&mut made).unwrap();
+    a.pop(eax).unwrap();
     a.push(eax).unwrap();
     a.push(GWL_WNDPROC).unwrap();
     a.push(esi).unwrap();
@@ -268,13 +277,6 @@ fn radio_program() -> Vec<u8> {
     }
     a.push(ebx).unwrap();
     a.call(exit).unwrap();
-
-    a.set_label(&mut proc).unwrap();
-    a.cmp(dword_ptr(esp + 8), WM_COMMAND).unwrap();
-    a.jne(other).unwrap();
-    a.inc(commands).unwrap();
-    a.set_label(&mut other).unwrap();
-    a.jmp(def_proc).unwrap();
 
     let code_rva = b.next_rva();
     let code = a.assemble((BASE + code_rva) as u64).unwrap();
