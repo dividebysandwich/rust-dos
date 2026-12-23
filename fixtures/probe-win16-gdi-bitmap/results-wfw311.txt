@@ -147,11 +147,51 @@ object +00: 00 00 4b 4f d6 01 00 00 00 00 7e 14 00 00 4e 0c
 object +10: 00 00 00 00 0e 08 00 00 00 00 01 00
 header +00: 00 00 00 02 80 01 00 02 01 08 00 00 0f 08 00 00
 header +10: 03 00 00 00 c7 17 08 00 80 00 00 00 00 00 00 00
+== compatible 640 x 480
+GetObject: type 0 640 x 480, 640 bytes a line, 1 planes 8 bits, bits NULL
+-- not selected
+table +00: c6 28 00 00
+object +00: 00 00 4b 4f d9 01 00 00 00 00 7e 14 00 00 00 00
+object +10: 00 00 00 00 0e 08 00 00 00 00 01 00
+header: handle even, size 32, flags 0000
+header locked: selector yes, offset 0000
+header +00: 00 00 80 02 e0 01 80 02 01 08 00 00 00 00 00 b0
+header +10: 04 00 00 00 00 00 08 00 66 00 00 01 00 00 00 00
+bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
+-- selected
+table +00: c6 28 00 00
+object +00: 00 00 4b 4f d9 01 00 00 00 00 7e 14 01 00 4e 0c
+object +10: 00 00 00 00 0e 08 00 00 00 00 01 00
+header: handle even, size 32, flags 0000
+header locked: selector yes, offset 0000
+header +00: 00 00 80 02 e0 01 80 02 01 08 00 00 0f 08 00 b0
+header +10: 04 00 00 00 c7 17 08 00 66 00 00 01 00 00 00 00
+bits: selector isn't the header's, offset 0000, limit 4b3ff, rights f300
+bits, white +00: ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+bits, black +00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+bits, one white pixel at 1,0 +00: 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+bits, and one at 0,1 +00: ff 00 00 00 00 00 00 00
+after bits[0] = FF and the second line cleared: pixels ffffff ffffff 0
+GetBitmapBits: 16, ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+the last line is white at 0: ffffff
+tile 0 limit 4b3ff
+tile 1 limit 3b3ff
+tile 2 limit 2b3ff
+tile 3 limit 1b3ff
+tile 4 limit 0b3ff
+tile 5 can't be read
+the last line is 1024 bytes after height x width bytes
+-- deselected
+table +00: c6 28 00 00
+object +00: 00 00 4b 4f d9 01 00 00 00 00 7e 14 00 00 4e 0c
+object +10: 00 00 00 00 0e 08 00 00 00 00 01 00
+header +00: 00 00 80 02 e0 01 80 02 01 08 00 00 0f 08 00 b0
+header +10: 04 00 00 00 c7 17 08 00 66 00 00 01 00 00 00 00
 == discardable 8 x 8
 GetObject: type 0 8 x 8, 8 bytes a line, 1 planes 8 bits, bits NULL
 -- not selected
 table +00: c6 28 00 00
-object +00: 00 00 4b 4f d9 01 00 00 00 00 7e 14 00 00 00 00
+object +00: 00 00 4b 4f dc 01 00 00 00 00 7e 14 00 00 00 00
 object +10: 00 00 00 00 00 00 00 00 00 00 00 00
 header: handle even, size 128, flags 0100
 header locked: selector yes, offset 0000
@@ -160,7 +200,7 @@ header +10: 00 00 00 00 00 00 00 00 00 20 00 00 00 00 00 00
 bits: selector isn't the header's, offset 0000, limit 00000, rights 0000
 -- selected
 table +00: c6 28 00 00
-object +00: 00 00 4b 4f d9 01 00 00 00 00 7e 14 01 00 4e 0c
+object +00: 00 00 4b 4f dc 01 00 00 00 00 7e 14 01 00 4e 0c
 object +10: 00 00 00 00 00 00 00 00 00 00 00 00
 header: handle even, size 128, flags 0101
 header locked: selector yes, offset 0000
@@ -175,7 +215,7 @@ after bits[0] = FF and the second line cleared: pixels ffffff ffffff 0
 GetBitmapBits: 16, ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 -- deselected
 table +00: c6 28 00 00
-object +00: 00 00 4b 4f d9 01 00 00 00 00 7e 14 00 00 4e 0c
+object +00: 00 00 4b 4f dc 01 00 00 00 00 7e 14 00 00 4e 0c
 object +10: 00 00 00 00 00 00 00 00 00 00 00 00
 header +00: 00 00 08 00 08 00 08 00 01 08 20 00 7f 14 40 00
 header +10: 00 00 00 00 c7 17 00 00 00 20 00 00 00 00 00 00

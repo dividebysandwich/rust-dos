@@ -4,9 +4,9 @@
 //! Lunicus's LUNIFX.DLL does. GDI's drawing into that bitmap goes where
 //! the BITMAP's bmBits points, as Windows 3.1's display driver put it. A
 //! program without the shim finds the same in GDI's data segment, which
-//! SystemHeapInfo, LoadModule and LoadLibrary give. The programs are made byte by byte
-//! (tests/common/win16) and end with the number of the first check that
-//! failed, 0 when all held. They call InitTask first, as a program's C
+//! SystemHeapInfo, LoadModule and LoadLibrary give. The programs are made
+//! byte by byte (tests/common/win16) and end with the number of the first
+//! check that failed, 0 when all held. They call InitTask first, as a program's C
 //! startup code does, and run on real Windows for Workgroups 3.11 too,
 //! which gives the results they expect (#2007).
 
@@ -14,6 +14,7 @@ use crate::win16;
 
 use rust_dos::config::DesktopDepth;
 use rust_dos::win32::shims;
+use rust_dos_pe as pe;
 use win16::{CODE, Code, program, run, run_with};
 
 /// KERNEL's, GDI's and TOOLHELP's ordinals the programs call.
@@ -24,6 +25,7 @@ const GET_MODULE_USAGE: u16 = 48;
 const LOAD_LIBRARY: u16 = 95;
 const FREE_LIBRARY: u16 = 96;
 const INIT_TASK: u16 = 91;
+const WIN_EXEC: u16 = 166;
 const PAT_BLT: u16 = 29;
 const TEXT_OUT: u16 = 33;
 const BIT_BLT: u16 = 34;
@@ -718,9 +720,104 @@ fn bits_calls_on_a_changed_device_bitmap_use_its_own_bits() {
     assert_eq!(code, 0, "{log}");
 }
 
-/// SystemHeapInfo gives GDI's data segment, where the program finds and
-/// changes its bitmap, without the shim too, as on Windows 98 SE
-/// (fixtures/probe-win16-gdi-bitmap).
+/// A Win32 program that makes a DIB section and a bitmap, waits for
+/// input until a timer of half a second, and ends.
+fn win32_bitmaps() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let base = b.image_base();
+    // The section's BITMAPINFO of one color, 16 by 4 at 8 bits, where its
+    // bits' address goes, and a MSG.
+    let mut info = Vec::new();
+    for v in [40u32, 16, 4, 1 | 8 << 16, 0, 0, 0, 0, 1, 0, 0, 0] {
+        info.extend_from_slice(&v.to_le_bytes());
+    }
+    info.extend_from_slice(&[0; 28]);
+    let data = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let info = base + b.section(".data", &info, data);
+    let iat = b.imports(&[
+        (
+            "GDI32.dll",
+            &[
+                pe::Imp::Name("CreateDIBSection"),
+                pe::Imp::Name("CreateBitmap"),
+            ],
+        ),
+        (
+            "USER32.dll",
+            &[pe::Imp::Name("SetTimer"), pe::Imp::Name("GetMessageA")],
+        ),
+    ]);
+    let mut text = Vec::new();
+    let push = |text: &mut Vec<u8>, v: u32| {
+        text.push(0x68);
+        text.extend_from_slice(&v.to_le_bytes());
+    };
+    let calls: [(u32, &[u32]); 4] = [
+        (iat[0][0], &[0, info, 0, info + 44, 0, 0]),
+        (iat[0][1], &[4, 1, 1, 1, 0]),
+        (iat[1][0], &[0, 0, 500, 0]),
+        (iat[1][1], &[info + 48, 0, 0, 0]),
+    ];
+    for (function, args) in calls {
+        args.iter().rev().for_each(|&v| push(&mut text, v));
+        text.extend_from_slice(&[0xFF, 0x15]); // call [function]
+        text.extend_from_slice(&function.to_le_bytes());
+    }
+    text.extend_from_slice(&[0x31, 0xC0, 0xC3]); // xor eax,eax; ret
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    let rva = b.section(".text", &text, flags);
+    b.entry(rva);
+    b.build()
+}
+
+/// A 32-bit program's bitmap and DIB section are in GDI's data segment as
+/// objects without a block, as on Windows 98 SE
+/// (fixtures/probe-win16-gdi-bitmap). With one, their bits would be read
+/// from the wrong process's memory, and go with the last 16-bit program.
+#[test]
+fn a_32_bit_programs_bitmaps_have_no_block_in_gdis_segment() {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    load_gdi(&mut code, FIRST, 1);
+    push_word(&mut code, FIRST);
+    code.call("KERNEL", GLOBAL_LOCK);
+    code.emit(&[
+        0x8E, 0xC2, // mov es,dx
+        0x31, 0xC9, // xor cx,cx
+        0xBB, 0x80, 0x00, // mov bx,80h
+        0x26, 0x8B, 0x37, // handle: mov si,es:[bx]
+        0x09, 0xF6, // or si,si
+        0x74, 0x16, // jz next
+        0x26, 0x81, 0x7C, 0x02, 0x4B, 0x4F, // cmp word es:[si+2],"KO"
+        0x75, 0x0E, // jne next
+        0x41, // inc cx
+        0x26, 0x83, 0x7C, 0x0A, 0x00, // cmp word es:[si+0Ah],0
+        0x74, 0x06, // je next
+        0xB0, 0x03, 0xB4, 0x4C, 0xCD, 0x21, // end with 3
+        0x83, 0xC3, 0x04, // next: add bx,4
+        0x81, 0xFB, 0x00, 0x10, // cmp bx,1000h
+        0x72, 0xDA, // jb handle
+        0x83, 0xF9, 0x02, // cmp cx,2
+    ]);
+    or_fail(&mut code, 2);
+    // A bitmap keeps GDI imported.
+    bitmap_in_dc(&mut code, 4, 1, 0, BITMAP, DC);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let (code, log) = run_with("gdi_segment_win32", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("WIN32.EXE"), win32_bitmaps()).unwrap();
+    });
+    assert_eq!(code, 0, "{log}");
+}
+
+/// SystemHeapInfo gives GDI's data segment without the shim too, as on
+/// Windows 98 SE (fixtures/probe-win16-gdi-bitmap), and the program finds
+/// and changes its bitmap there as on real WfW 3.11 (#2007).
 #[test]
 fn a_program_without_the_shim_finds_the_same_gdi_heap() {
     let (code, log) = run_with(

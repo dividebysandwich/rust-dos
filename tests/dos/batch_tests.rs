@@ -197,9 +197,10 @@ fn a_typed_batch_file_gets_its_arguments() {
 /// `win game` in a batch file finds what WIN.COM of Windows for Workgroups
 /// 3.11 does (fixtures/probe-win-program): a GAME.COM, one of the PATH's
 /// too, before a GAME.EXE and then a GAME.BAT. The batch file goes on after
-/// it. A GAME.BAT that runs already isn't started again, which would go on
-/// for ever, and the message for that stays on the screen when the output
-/// is redirected.
+/// it. A GAME.BAT that runs already isn't started again, which is rust-dos's
+/// own rule, as it would go on for ever. The message for that stays on the
+/// screen when the output is redirected. One that has ended can be started
+/// again.
 #[test]
 fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
     let calls: &[u8] = b"@echo off\r\nwin game\r\nif errorlevel 4 echo four\r\necho after\r\n";
@@ -211,8 +212,9 @@ fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
     // The files, whether P in the PATH has a GAME.COM, the batch file to
     // start and what shows up on the screen.
     let edit: &[u8] = b"@win edit.exe\r\n@echo after\r\n";
+    let twice: &[u8] = b"@call game\r\n@win game\r\n@echo after\r\n";
     let folder: &[u8] = b"@win sub\\game\r\n@echo after\r\n";
-    let cases: [(Files, bool, &str, &[&str]); 9] = [
+    let cases: [(Files, bool, &str, &[&str]); 11] = [
         (&[("GO.BAT", edit), ("EDIT.EXE", &four)], false, "GO.BAT", &["after"]),
         (&[("GAME.BAT", folder)], false, "GAME.BAT", &["inside", "after"]),
         (&[("GAME.BAT", calls), ("GAME.EXE", &four)], false, "GAME.BAT", &["four", "after"]),
@@ -221,7 +223,9 @@ fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
             "four", "after",
         ]),
         (&[("GO.BAT", calls), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "after"]),
+        (&[("GO.BAT", twice), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "inside", "after"]),
         (&[("GAME.BAT", calls)], false, "GAME.BAT", &["Bad command", "after"]),
+        (&[("GAME.BAT", calls)], false, "C:\\game", &["Bad command", "after"]),
         (&[("GAME.BAT", last)], false, "GAME.BAT", &["Bad command"]),
         (&[("GAME.BAT", redirected)], false, "GAME.BAT", &["Bad command"]),
     ];
@@ -240,7 +244,7 @@ fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
         run_batch_files(&mut cpu);
         let screen = screen(&cpu);
         for text in ["four", "after", "inside", "Bad command"] {
-            let times = expected.contains(&text) as usize;
+            let times = expected.iter().filter(|&&t| t == text).count();
             assert_eq!(screen.matches(text).count(), times, "case {i}, {text}: {screen}");
         }
     }

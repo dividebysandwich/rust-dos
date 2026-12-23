@@ -813,8 +813,10 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
     if let Some(i) = slot(handle)
         && let Some(o) = gdi(cpu).objects.get_mut(i)
         && o.as_ref().is_some_and(|o| !o.stock)
+        && let Some(object) = o.take()
+        && matches!(object.kind, Kind::Bitmap { .. })
     {
-        *o = None;
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
     }
 }
 

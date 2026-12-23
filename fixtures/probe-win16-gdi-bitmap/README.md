@@ -8,12 +8,12 @@ on from the bitmap's handle, an offset in that segment, to the bitmap's
 object, its device BITMAP and bmBits.
 
 `gdibits.c` calls LoadModule for system modules that are loaded and
-SystemHeapInfo, then follows that way for five bitmaps, before SelectObject,
+SystemHeapInfo, then follows that way for six bitmaps, before SelectObject,
 with the bitmap selected and after it, and draws into them with GDI and
 through bmBits. The logs are from Windows for Workgroups 3.11
 (`results-wfw311.txt`) and Windows 98 SE (`results-win98se.txt`), both in
 86Box on a desktop of 256 colours. On Windows 98 SE a 32-bit program,
-`gdi32.c`, starts it with a bitmap of its own.
+`gdi32.c`, starts it with five bitmaps of its own.
 
 - **LoadModule** gives, on both, a handle of the library's data segment
   for GDI, USER, KERNEL and MMSYSTEM, by the module's name and for GDI by
@@ -27,13 +27,19 @@ through bmBits. The logs are from Windows for Workgroups 3.11
   starts with the device BITMAP, whose bmBits is at +0Ah. bmBits is NULL
   until the bitmap is first selected into a DC, and stays when it is
   deselected.
-- **A 32-bit program's bitmap** has its object in the segment too, on
-  Windows 98 SE. Nothing had drawn into that one yet, and it has no block.
+- **A 32-bit program's bitmap** has its entry and object in the segment too,
+  on Windows 98 SE, and no block: the handle at +0Ah is 0. That holds for a
+  monochrome and a colour one, before and after the program drew into it.
+- **A DIB section** has no block on Windows 98 SE either, a 16-bit program's
+  or a 32-bit one's. Windows for Workgroups 3.11 has no CreateDIBSection.
 - **SelectObject** also changes fields nobody is known to read: the object's
   words at +0Ch and +0Eh and the block's at +14h on Windows for Workgroups
   3.11, and the object's at +10h and +12h on Windows 98 SE.
 - **Windows for Workgroups 3.11:** GDI's drawing shows in the bits at
   once, and what is written to them shows in GetPixel and GetBitmapBits.
+  A bitmap over 64 KB has only whole lines in each 64 KB: 640 by 480 has 102
+  (the word at +18h) and 256 bytes after them that nothing uses (+1Ah). On
+  Windows 98 SE its lines go on across 64 KB.
 - **Windows 98 SE:** that holds for the monochrome bitmap and the colour
   bitmaps of 2 by 2 and 8 by 8. The lines of a colour bitmap are a multiple
   of 8 bytes apart there, which the word at +0Eh gives, more than
@@ -86,17 +92,22 @@ is from Windows 98 SE alone. Up to there both systems do the same:
 
 So rust-dos gives every 16-bit program a loaded library's instance from the
 three calls, and GDI's is a segment with every program's bitmaps
-(`src/win32/shims/win31/gdi_heap.rs`), filled once a program asks for it.
-Where the two systems differ, it follows Windows for Workgroups 3.11, on its
-built-in Windows 98 SE too: the lines are bmWidthBytes apart, and all of
-GDI's drawing shows in the bits. What it does unlike both:
+(`src/win32/shims/win31/gdi_heap.rs`), a 32-bit program's and a DIB section
+without a block, as on Windows 98 SE. Where the two systems differ, it
+follows Windows for Workgroups 3.11, on its built-in Windows 98 SE too: the
+lines are bmWidthBytes apart, with the gap in each 64 KB of a larger bitmap,
+and all of GDI's drawing shows in the bits. What it does unlike both:
 
 - bmBits is there before the bitmap is first selected too, and SelectObject
   leaves the other fields alone.
 - A bitmap that the segment has no room for is made all the same, and isn't
   in it.
-- A DIB section has its object and no block. What it has on Windows 98 SE
-  wasn't measured: CreateDIBSection gave the probe none.
+- The bitmaps are there once a program calls LoadModule or SystemHeapInfo,
+  or gets the segment's selector from GlobalLock, GlobalWire, GlobalFix,
+  LockSegment, GlobalHandle or GlobalHandleToSel. One that uses
+  LoadLibrary's instance as a selector without any of them, or finds the
+  segment with TOOLHELP's other calls, sees it empty.
+- USER's segment has the right size and nothing in it.
 - WinExec and AH=4Bh of a .COM, .BAT or .PIF file that isn't there give 2,
   where Windows 98 SE opens a DOS box for it (WINOA386.MOD).
 - LoadModule of a DOS program with a name of its own starts it (#5098).
@@ -118,7 +129,7 @@ checkout, `$box` 86Box's executable, `$image` a Windows 98 SE image and
 `fixtures/probe-gdi-blit/README.md` describes. The paths have to be
 absolute. For the second command, copy `gdibits.exe` as `GDIBITS.EXE` next
 to `run_board.py`, which writes `results/wfw.txt` there. For a 32-bit
-program's bitmap, put `gdi32.exe` as `C:\GDI32.EXE` too and run that one.
+program's bitmaps, put `gdi32.exe` as `C:\GDI32B.EXE` too and run that one.
 `gdifull.exe` runs in the same way and writes `C:\GDIFULL.TXT`, and
 `loadlib.exe` writes `C:\LOADLIB.TXT`. That one needs `lmdll.dll`,
 `lmfile.dll` and `lmpe.exe` in `C:\`: more `--put`s, or for the second

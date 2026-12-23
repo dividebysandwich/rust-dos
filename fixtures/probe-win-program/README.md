@@ -6,7 +6,7 @@ batch file with `win hellcab`.
 
 `run_win.py` puts folders with a GAME.COM, GAME.EXE (`game.c`) or GAME.BAT,
 or two of them, on a copy of the machine's disk, and a batch file that
-calls `win game` in each. Each GAME writes its path to the log, and `wx.c`
+calls WIN with the name in each. Each GAME writes its path to the log, and `wx.c`
 ends Windows once the program has run. `results-wfw311.txt` is the log from
 86Box:
 
@@ -15,15 +15,22 @@ ends Windows once the program has run. `results-wfw311.txt` is the log from
   a folder of PATH comes before the GAME.EXE of the current folder, and a
   GAME.EXE there before the GAME.BAT of the current folder.
 - **The rest of the line** is the program's command line.
-- **A name with an extension** is that file.
+- **A name with an extension** is that file, in the current folder or along
+  PATH, whatever other files with its base name there are.
+- **A name with a folder** is looked for there. Its base name is looked for
+  along PATH too, before the next extension: `win sub\game` starts a
+  GAME.COM in a folder of PATH and not SUB\GAME.EXE.
 - **A DOS program or a batch file** runs in Windows, in a DOS box.
 - **The batch file goes on** when Windows ends. ERRORLEVEL is the code that
   Windows was ended with (`wx.c` gives 5), whatever the program ended with.
 
-rust-dos looks for the program in the same way and runs it without a desktop
+rust-dos looks for the program in the same order, but for a name with a
+folder, which it looks for only there. It runs the program without a desktop
 around it, so ERRORLEVEL afterwards is the program's own code. Where there
 is no such file, rust-dos prints "Bad command or file name." and the batch
-file goes on. What Windows does then wasn't measured, nor a .PIF file.
+file goes on. It does the same when a GAME.BAT calls `win game` and that
+would start it again. What Windows does then wasn't measured, nor a .PIF
+file.
 
 The test `win_in_a_batch_file_finds_a_program_as_win_com_does` has the main
 cases.

@@ -835,8 +835,8 @@ impl ShellCommand for WinCommand {
 /// extension is a .COM file's, in the current folder or one of the PATH,
 /// else an .EXE file's and then a .BAT file's, and the batch file that
 /// called WIN goes on afterwards. A batch file that runs already isn't
-/// started again: a GAME.BAT with `win game` and no GAME.EXE would go on
-/// for ever here. `given` is all of WIN's arguments, for the almanac's
+/// started again, which is rust-dos's own rule: a GAME.BAT with `win game`
+/// and no GAME.EXE would go on for ever here. `given` is all of WIN's arguments, for the almanac's
 /// question before the program starts.
 fn run_from_win(cpu: &mut Cpu, line: &str, given: &str) {
     let (command, args) = split_name(line, false);
@@ -882,10 +882,14 @@ fn batch_file_runs(cpu: &Cpu, name: &str) -> bool {
         let file = path.rsplit(['\\', '/', ':']).next().unwrap_or_default();
         file.split('.').next().unwrap_or_default().to_string()
     };
-    let file = crate::exec::find_program(cpu, name);
+    // The whole path in capitals: "game.BAT" is C:\GAME.BAT.
+    let find = |name: &str| {
+        let file = crate::exec::find_program(cpu, name)?;
+        cpu.bus.disk.qualify_path(&file)
+    };
+    let file = find(name);
     cpu.batch.running_files().any(|running| {
-        base(running) == base(name)
-            && crate::exec::find_program(cpu, running).is_none_or(|r| Some(r) == file)
+        base(running) == base(name) && find(running).is_none_or(|r| Some(r) == file)
     })
 }
 
