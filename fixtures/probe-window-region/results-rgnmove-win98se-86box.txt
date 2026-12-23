@@ -1,0 +1,12 @@
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (the cursor at 250,250)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (nothing)
+ below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200  (a region without the cursor, redraw)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (a region with it, redraw)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (another with it, redraw)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (none, redraw)
+ below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200  (a region without the cursor, no redraw)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (a region with it, no redraw)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (another with it, no redraw)
+ above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150  (none, no redraw)
+ below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200  (the window moved away)
+done

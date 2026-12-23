@@ -4742,7 +4742,9 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let old_shown = super::paint::shown_region(user(cpu), args[0]);
+    let state = user(cpu);
+    let old_shown = super::paint::shown_region(state, args[0]);
+    let under = super::input::under_cursor(state);
     let region = if args[1] == 0 {
         None
     } else {
@@ -4754,8 +4756,13 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.region = region;
     }
     super::paint::tree_changed(cpu);
-    if args[2] != 0 && user(cpu).is_visible(args[0]) {
-        super::paint::region_changed(cpu, args[0], &old_shown);
+    if user(cpu).is_visible(args[0]) {
+        if args[2] != 0 {
+            super::paint::region_changed(cpu, args[0], &old_shown);
+        }
+        // With no redraw too, and to the same window if it stays under the
+        // cursor (Windows 98 SE, fixtures/probe-window-region).
+        super::input::window_moved(cpu, args[0], under, true);
     }
     Some(TRUE)
 }

@@ -4873,6 +4873,14 @@ mod tests {
         assert_eq!(moves(&mut cpu), [], "a raise alone gives none");
         window_moved(&mut cpu, hwnd, hwnd, true);
         assert_eq!(moves(&mut cpu), [(hwnd, WM_MOUSEMOVE, 120 << 16 | 100)]);
+        // SetWindowRgn, without a redraw: taking the region away puts the
+        // window under the cursor, and another call keeps it there.
+        let nowhere = gdi32::region::Region::new();
+        user(&mut cpu).window_mut(hwnd).expect("the window").region = Some(nowhere);
+        for _ in 0..2 {
+            window::set_window_rgn(&mut cpu, &[hwnd, 0, 0]);
+            assert_eq!(moves(&mut cpu), [(hwnd, WM_MOUSEMOVE, 120 << 16 | 100)]);
+        }
         assert_eq!(user(&mut cpu).input.cursor, (100, 120), "the cursor stays");
     }
 

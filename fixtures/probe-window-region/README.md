@@ -21,10 +21,17 @@ What `results-win98se-86box.txt` shows:
 - A child whose class has `CS_PARENTDC` draws with the parent's DC, within
   the parent's region alone.
 
-`childrgn.exe` is built with OpenWatcom:
+`rgnmove.c` calls `SetWindowRgn` on one of two windows with the cursor
+kept still, and logs the mouse messages of both. In
+`results-rgnmove-win98se-86box.txt` every call, with a redraw or without,
+gives the window that is then under the cursor WM_NCHITTEST, WM_SETCURSOR
+and WM_MOUSEMOVE, also when it was under it before.
+
+The programs are built with OpenWatcom:
 
 ```sh
 wcl386 -bt=nt -l=nt_win -fe=childrgn.exe childrgn.c
+wcl386 -bt=nt -l=nt_win -fe=rgnmove.exe rgnmove.c
 ```
 
 The results are from Windows 98 SE in 86Box with a Voodoo3, run as
