@@ -186,8 +186,8 @@ pub struct Drawn {
     /// does a matrix that an execute buffer makes the projection.
     pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
     /// Whether the program has set the world or the view matrix. Before
-    /// Direct3D 7 a device that fogs vertices by z fogs none until then
-    /// (`fixtures/probe-d3d-vertex-fog`).
+    /// Direct3D 7 a device that fogs vertices by z takes 0 for it until
+    /// then (`fixtures/probe-d3d-vertex-fog`).
     pub view_set: Since<LIGHT_FOG_SAVED, bool>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.

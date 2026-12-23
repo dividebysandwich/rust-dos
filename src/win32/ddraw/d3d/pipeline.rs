@@ -505,6 +505,8 @@ pub enum FogBy {
     Range,
     /// The w that the projection matrix gives it.
     W,
+    /// 0, wherever it is.
+    Zero,
 }
 
 /// The size of the w that `projection` gives a vertex for each unit of
@@ -529,12 +531,16 @@ pub fn fog_factor(mode: u32, start: f32, end: f32, density: f32, depth: f32) -> 
 }
 
 /// Direct3D 7's D3DFOG_EXP factor of a vertex with a z below 0: above 1,
-/// of which the vertex' color keeps the lowest byte
-/// (`fixtures/probe-d3d-vertex-fog`).
+/// of which the vertex' color keeps the lowest byte of 32 bits, or 0 of a
+/// factor too large for them (`fixtures/probe-d3d-vertex-fog`).
 fn exp_behind_the_eye(density: f32, depth: f32) -> f32 {
     // The inverse of the factor as far in front of the eye.
     let factor = 1.0 / fog_factor(FOG_EXP, 0.0, 0.0, density, -depth);
-    ((factor * 255.0).round() as i64 & 0xFF) as f32 / 255.0
+    let scaled = (factor * 255.0).round();
+    if scaled >= 2f32.powi(31) {
+        return 0.0;
+    }
+    (scaled as i32 & 0xFF) as f32 / 255.0
 }
 
 /// Geometry blending, Direct3D 8's D3DRS_VERTEXBLEND, which the
@@ -1142,6 +1148,7 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
                     FogBy::SignedDepth => eye[2],
                     FogBy::Range => length(eye),
                     FogBy::W => clip[3],
+                    FogBy::Zero => 0.0,
                 };
                 out.specular[3] = if f.by == FogBy::SignedDepth && f.mode == FOG_EXP && depth < 0.0
                 {
@@ -2763,6 +2770,9 @@ mod tests {
             assert_eq!((factor * 255.0).round() as u32, byte, "{z}");
         }
         assert_eq!(exp_behind_the_eye(0.0, -30.0), 1.0);
+        // Factors past 32 bits, and one that is infinite.
+        assert_eq!(exp_behind_the_eye(1.0 / 15.0, -300.0), 0.0);
+        assert_eq!(exp_behind_the_eye(1.0, -300.0), 0.0);
     }
 
     /// Linear fog asks the start first and the end second, as

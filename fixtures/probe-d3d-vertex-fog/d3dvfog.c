@@ -12,7 +12,10 @@
 
    Built with MORE defined, D3DVFOG2.EXE draws a third round alone, into
    C:\PRB\D3DVFOG2.TXT: the states, flags, calls and devices that the
-   first two leave out (`more`). */
+   first two leave out (`more`). With LAST, D3DVFOG3.EXE draws a fourth
+   round into C:\PRB\D3DVFOG3.TXT: devices with no matrix or only a view,
+   table fog's range, clipped execute buffers and quads whose own specular
+   alpha isn't 255. */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -60,6 +63,11 @@ static int vertices;
 /* Whether what is drawn is clipped or not, the other way than usual:
    execute buffers clipped, and DrawPrimitive not. */
 static int other_clip;
+/* Which cases are drawn: the first, `unset`'s, `more`'s or a part of
+   `last`'s. */
+static int second;
+/* The specular colour of what isn't lit. */
+static DWORD own = 0xFF000000;
 
 /* Run one execute buffer on d1: `count` vertices, then an instruction
    with `n` operands of `size` bytes. */
@@ -262,7 +270,7 @@ static void quad(void *out, float d, float at, int way, float half)
             n->nz = -1;
         } else {
             l->color = 0xFFFFFFFF;
-            l->specular = 0xFF000000;
+            l->specular = own;
         }
     }
 }
@@ -699,7 +707,7 @@ static void slope(void)
         v[k].y = k >> 1 ? -310.0f : 290.0f;
         v[k].z = k >> 1 ? -300.0f : 300.0f;
         v[k].color = 0xFFFFFFFF;
-        v[k].specular = 0xFF000000;
+        v[k].specular = own;
     }
     c = show(v, &hr);
     put("    slope past the eye: %04X, draw %08lX\r\n", c, hr);
@@ -978,10 +986,159 @@ static void more(void)
     sides("EXP, density 0.004, 100 to 400, RANGEFOGENABLE", D3DFOG_EXP, 100, 400, .004f);
 }
 
+/* The quads at the five distances with linear fog of a range, of vertices
+   whose own specular alpha is 255 and 0. */
+static void alphas(const char *what, float at, int start, int end)
+{
+    static const DWORD alpha[2] = { 0xFF000000, 0 };
+    static const char *const names[2] = { "alpha 255", "alpha 0" };
+    int i;
+    light(D3DLIGHTSTATE_FOGSTART, D3DRENDERSTATE_FOGSTART, bits((float)start));
+    light(D3DLIGHTSTATE_FOGEND, D3DRENDERSTATE_FOGEND, bits((float)end));
+    put("   %s, linear, %d to %d\r\n", what, start, end);
+    for (i = 0; i < 2; i++) {
+        own = alpha[i];
+        draw(names[i], at, ALONG_Z, 0);
+    }
+    own = 0xFF000000;
+}
+
+static void ranges(const char *what, float at)
+{
+    alphas(what, at, 0, 0);
+    alphas(what, at, 175, 245);
+    alphas(what, at, -100, 100);
+}
+
+static HRESULT multiplied(D3DTRANSFORMSTATETYPE which, D3DMATRIX *m)
+{
+    return d7 ? IDirect3DDevice7_MultiplyTransform(d7, which, m)
+        : d3  ? IDirect3DDevice3_MultiplyTransform(d3, which, m)
+        : d2  ? IDirect3DDevice2_MultiplyTransform(d2, which, m)
+              : E_NOTIMPL;
+}
+
+static void table(const char *what)
+{
+    static const D3DRENDERSTATETYPE renders[4] = { D3DRENDERSTATE_FOGTABLEMODE,
+        D3DRENDERSTATE_FOGTABLESTART, D3DRENDERSTATE_FOGTABLEEND, D3DRENDERSTATE_FOGTABLEDENSITY };
+    DWORD v[4];
+    int i;
+    for (i = 0; i < 4; i++) {
+        v[i] = 0xCCCCCCCC;
+        if (d7)
+            IDirect3DDevice7_GetRenderState(d7, renders[i], &v[i]);
+        else if (d3)
+            IDirect3DDevice3_GetRenderState(d3, renders[i], &v[i]);
+        else if (d2)
+            IDirect3DDevice2_GetRenderState(d2, renders[i], &v[i]);
+    }
+    put("   %s: table mode %08lX, start %08lX, end %08lX, density %08lX\r\n", what, v[0], v[1], v[2], v[3]);
+}
+
+/* The fourth round, each part on a device of its own (`second`). */
+enum { NO_MATRIX = 3, VIEW_ALONE, VIEW_FAR, MULTIPLY_WORLD, MULTIPLY_VIEW, TABLE, CLIPPED, FAR_EXP, PARTS };
+static void last(void)
+{
+    static const float large[4] = { 5 / 300.0f, 12 / 300.0f, 20 / 300.0f, 100 / 300.0f };
+    static const char *const products[4] = { "EXP, density 5 / 300", "EXP, density 12 / 300",
+        "EXP, density 20 / 300", "EXP, density 100 / 300" };
+    D3DMATRIX p, t;
+    int i;
+    perspective(&p);
+    identity(&t);
+    state(D3DRENDERSTATE_FOGENABLE, 1);
+    light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_LINEAR);
+    placed = set(D3DTRANSFORMSTATE_PROJECTION, &p);
+    switch (second) {
+    case NO_MATRIX:
+        ranges("no world or view set", 0);
+        break;
+    case VIEW_ALONE:
+        placed |= set(D3DTRANSFORMSTATE_VIEW, &t);
+        ranges("view alone set", 0);
+        break;
+    case VIEW_FAR:
+        t._43 = -1000;
+        placed |= set(D3DTRANSFORMSTATE_VIEW, &t);
+        ranges("view alone set, camera at 1000", 1000);
+        t._43 = 0;
+        placed |= set(D3DTRANSFORMSTATE_WORLD, &t);
+        ranges("then the world", 1000);
+        break;
+    case MULTIPLY_WORLD:
+    case MULTIPLY_VIEW:
+        put("   MultiplyTransform %08lX\r\n",
+            multiplied(second == MULTIPLY_WORLD ? D3DTRANSFORMSTATE_WORLD : D3DTRANSFORMSTATE_VIEW, &t));
+        ranges(second == MULTIPLY_WORLD ? "world by MultiplyTransform" : "view by MultiplyTransform", 0);
+        break;
+    case TABLE:
+        placed |= set(D3DTRANSFORMSTATE_WORLD, &t);
+        table("new");
+        light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_NONE);
+        state(D3DRENDERSTATE_FOGTABLEMODE, D3DFOG_LINEAR);
+        draw("table fog, no range set", 0, ALONG_Z, 0);
+        light(D3DLIGHTSTATE_FOGSTART, D3DRENDERSTATE_FOGSTART, bits(175));
+        light(D3DLIGHTSTATE_FOGEND, D3DRENDERSTATE_FOGEND, bits(245));
+        table("light states 175 and 245");
+        draw("table fog, light states 175 to 245", 0, ALONG_Z, 0);
+        state(D3DRENDERSTATE_FOGTABLESTART, bits(0));
+        state(D3DRENDERSTATE_FOGTABLEEND, bits(1));
+        draw("table fog, render states 0 to 1", 0, ALONG_Z, 0);
+        state(D3DRENDERSTATE_FOGTABLEEND, bits(250));
+        draw("table fog, render states 0 to 250", 0, ALONG_Z, 0);
+        state(D3DRENDERSTATE_FOGTABLESTART, bits(175));
+        state(D3DRENDERSTATE_FOGTABLEEND, bits(245));
+        draw("table fog, render states 175 to 245", 0, ALONG_Z, 0);
+        break;
+    case CLIPPED:
+        placed |= set(D3DTRANSFORMSTATE_WORLD, &t);
+        light(D3DLIGHTSTATE_FOGSTART, D3DRENDERSTATE_FOGSTART, bits(175));
+        light(D3DLIGHTSTATE_FOGEND, D3DRENDERSTATE_FOGEND, bits(245));
+        for (other_clip = 0; other_clip < 2; other_clip++)
+            for (i = 0; i < 2; i++) {
+                D3DLVERTEX v[4];
+                HRESULT hr = 0;
+                WORD c[5];
+                int k, n;
+                own = i ? 0 : 0xFF000000;
+                put("   %s, alpha %d\r\n", !other_clip == !one_only ? "clipped" : "not clipped", own >> 24);
+                draw("quads that fit", 0, ALONG_Z, 0);
+                for (n = 0; n < 5; n++) {
+                    quad(v, distance[n], 0, ALONG_Z, 3 * distance[n]);
+                    c[n] = show(v, &hr);
+                }
+                put("    past the sides: %04X %04X %04X %04X %04X, %08lX\r\n", c[0], c[1], c[2], c[3], c[4], hr);
+                /* Up from the near plane's other side, but not past the eye,
+                   to 300 away; the middle is 1 away. */
+                quad(v, 1, 0, ALONG_Z, 1);
+                for (k = 0; k < 4; k++) {
+                    v[k].z = k >> 1 ? .5f : 300;
+                    v[k].x *= v[k].z;
+                    v[k].y *= v[k].z;
+                }
+                c[0] = show(v, &hr);
+                put("    from 0.5 to 300: %04X, %08lX\r\n", c[0], hr);
+                slope();
+            }
+        other_clip = 0;
+        own = 0xFF000000;
+        break;
+    case FAR_EXP:
+        if (!d7)
+            break;
+        light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_EXP);
+        for (i = 0; i < 4; i++) {
+            light(D3DLIGHTSTATE_FOGDENSITY, D3DRENDERSTATE_FOGDENSITY, bits(large[i]));
+            processed(products[i]);
+        }
+        break;
+    }
+}
+
 /* Make a device through one interface, `version`, and draw through
    another, `by`, of the same device: the first cases, `unset`'s or
    `more`'s. */
-static int second;
 static void one(int version, int by, const GUID *id, const char *name, int hal)
 {
     DDSURFACEDESC2 sd;
@@ -1128,6 +1285,10 @@ static void one(int version, int by, const GUID *id, const char *name, int hal)
         state(D3DRENDERSTATE_LIGHTING, 0);
     made3 = i3;
     made7 = i7;
+    if (second >= NO_MATRIX) {
+        last();
+        goto out;
+    }
     if (second == 2) {
         more();
         goto out;
@@ -1222,7 +1383,9 @@ void start(void)
     int i, v;
 
     log = CreateFileA(
-#ifdef MORE
+#if defined LAST
+        "C:\\PRB\\D3DVFOG3.TXT",
+#elif defined MORE
         "C:\\PRB\\D3DVFOG2.TXT",
 #else
         "C:\\PRB\\D3DVFOG.TXT",
@@ -1248,7 +1411,16 @@ void start(void)
     put("EnumDevices %08lX\r\n", hr);
     put("Each line has the colours of white quads at 100, 200, 210, 230 and 300 from the\r\n"
         "camera. The fog is black, and 07E0 is a quad that isn't drawn.\r\n");
-#ifdef MORE
+#if defined LAST
+    for (second = NO_MATRIX; second < PARTS; second++) {
+        put("Part %d\r\n", second);
+        for (i = 0; i < found; i++)
+            if (names[i][0] != 'R' || names[i][1] != 'a')
+                for (v = 0; v < 8; v++)
+                    if (second != FAR_EXP || versions[v][0] == 7)
+                        one(versions[v][0], versions[v][1], &ids[i], names[i], hals[i]);
+    }
+#elif defined MORE
     second = 2;
     for (i = 0; i < found; i++)
         for (v = 0; v < 8; v++)

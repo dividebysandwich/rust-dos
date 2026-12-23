@@ -257,13 +257,16 @@ fn lights(
 /// IDirect3DDevice2 draws too. Neither looks at RANGEFOGENABLE. The rest
 /// goes by z after the world and view matrices: IDirect3DDevice2 of the
 /// software devices, and all interfaces of a device made through IDirect3D3
-/// or IDirect3D7. TEXTUREPERSPECTIVE and whether the vertices are clipped
-/// change nothing. The probe's HAL is a Voodoo3's, and every other card's
+/// or IDirect3D7, and before Direct3D 7 that z counts as 0 until the
+/// program sets a world or view matrix. TEXTUREPERSPECTIVE and whether the
+/// vertices are clipped change nothing. The probe's HAL is a Voodoo3's, and every other card's
 /// does the same here. Direct3D 8 and OpenGL, which come here as version 8,
 /// weren't in the probe, and nor was a Ramp device's fog.
 fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
     if d.version <= 2 && (version == 1 || version == 2 && d.model == 0) {
         FogBy::W
+    } else if d.version < 7 && !*d.view_set {
+        FogBy::Zero
     } else if range {
         FogBy::Range
     } else if version >= 8 {
@@ -278,15 +281,16 @@ fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
 /// from the eye with RANGEFOGENABLE (`docs/toadforce-spec.md`). Fog by w
 /// is fog by z with another start and end where the `projection` makes w
 /// so many times z. By any other w, such as one with the camera in it, it
-/// stays `FogBy::W`, which the card doesn't have.
+/// stays `FogBy::W`, which the card doesn't have, and nor does it have
+/// `FogBy::Zero`.
 ///
 /// This card fogs a vertex behind the eye as it does one in front. On
-/// Windows such a vertex has no fog on the devices the probe ran, by z and
-/// by w: a surface that runs past the eye is lighter near it there. No
-/// probe covers a card that transforms vertices.
+/// Windows linear fog leaves such a vertex without fog on the devices the
+/// probe ran, by z and by w: a surface that runs past the eye is lighter
+/// near it there. No probe covers a card that transforms vertices.
 fn on_card(fog: Fog, projection: &pipeline::Matrix) -> Fog {
     match fog.by {
-        FogBy::Depth | FogBy::Range => fog,
+        FogBy::Depth | FogBy::Range | FogBy::Zero => fog,
         FogBy::SignedDepth => Fog {
             by: FogBy::Depth,
             ..fog
@@ -381,9 +385,6 @@ fn setup_of(
         && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
         && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
         .then(|| fog_by(d, version, s(48) != 0))
-        // Before Direct3D 7, a device that fogs by z fogs nothing until
-        // the program sets the world or view matrix (the same probe).
-        .filter(|&by| d.version >= 7 || by == FogBy::W || *d.view_set)
         .map(|by| Fog {
             // Before Direct3D 7 the exponential modes fog as the linear
             // one does, from the start to the end (`fog_by`'s probe).
@@ -1591,6 +1592,7 @@ mod tests {
         let by = |made: u32, model: u32, version: u32, range: bool| {
             let mut d = Device::new(made, 0, 0, 0, 2);
             d.model = model;
+            *d.view_set = true;
             fog_by(&d, version, range)
         };
         let (hal, rgb) = (0, 2);
@@ -1619,8 +1621,8 @@ mod tests {
         assert_eq!(by(8, hal, 8, false), FogBy::Depth);
     }
 
-    /// A new Direct3D 6 device has no vertex fog until its world or view
-    /// matrix is set, and then one that starts and ends at 0, whatever the
+    /// A new Direct3D 6 device takes 0 for every vertex's z until its world
+    /// or view matrix is set. Its fog starts and ends at 0, whatever the
     /// render states of table fog's range say. Direct3D 5's HAL, which fogs
     /// by w, doesn't wait, and nor does Direct3D 7, whose range is in the
     /// render states (fixtures/probe-d3d-vertex-fog).
@@ -1635,12 +1637,12 @@ mod tests {
             d.set_state(RS_FOGSTART, 100f32.to_bits());
             *d.view_set = set;
             let setup = setup_of(&mut cpu, &d, Pass::Draw, version, &layout, 0, 0);
-            setup.fog.map(|f| (f.start, f.end))
+            setup.fog.map(|f| (f.by, f.start, f.end))
         };
-        assert_eq!(fog(3, false), None);
-        assert_eq!(fog(3, true), Some((0.0, 0.0)));
-        assert_eq!(fog(2, false), Some((0.0, 0.0)));
-        assert_eq!(fog(7, false), Some((100.0, 1.0)));
+        assert_eq!(fog(3, false), Some((FogBy::Zero, 0.0, 0.0)));
+        assert_eq!(fog(3, true), Some((FogBy::SignedDepth, 0.0, 0.0)));
+        assert_eq!(fog(2, false), Some((FogBy::W, 0.0, 0.0)));
+        assert_eq!(fog(7, false), Some((FogBy::SignedDepth, 100.0, 1.0)));
     }
 
     /// A ToadForce fogs the draws it transforms by the size of z. Fog by w
@@ -1671,6 +1673,7 @@ mod tests {
                 d.set_state(RS_FOGEND, 200f32.to_bits());
             }
             (d.transforms[3][11], d.transforms[3][15]) = (z, camera);
+            *d.view_set = true;
             let setup = setup_of(&mut cpu, &d, pass, version, &layout, 0, 0);
             let f = setup.fog.unwrap();
             (f.by, f.start, f.end)

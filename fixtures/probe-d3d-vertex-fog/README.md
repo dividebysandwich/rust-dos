@@ -37,6 +37,14 @@ world matrix, quads nearer than 1, the render states FOGSTART and FOGEND
 beside the light states, and the Ramp device. Its log is
 `C:\PRB\D3DVFOG2.TXT`.
 
+`D3DVFOG3.EXE` draws a fourth round, each part on a new device: with no
+world or view matrix, with a view alone and with one from
+MultiplyTransform, in three ranges of fog and with vertices whose own
+specular alpha is 255 or 0; table fog without a range, with the light
+states' and with its own; quads past the target's sides and past the near
+plane, clipped and not; and `ProcessVertices` with D3DFOG_EXP and a density
+times distance of up to 100. Its log is `C:\PRB\D3DVFOG3.TXT`.
+
 ## Running it
 
 `build.cmd` builds it with Visual Studio 2019's compiler in an x86
@@ -57,13 +65,16 @@ root, with the images that `docs/real-behaviour.md` describes:
 - `more-win98se-86box.txt`, `more-win98se-dx7-86box.txt` and
   `more-rust-dos.txt`: the third round on the same three, run as above
   with `D3DVFOG2` for `D3DVFOG`.
+- `last-win98se-86box.txt`, `last-win98se-dx7-86box.txt` and
+  `last-rust-dos.txt`: the fourth, with `D3DVFOG3`.
 
 3dfx's driver can give a picture without the last triangles right after a
 scene, so the program waits 20 ms before it reads a card's target.
 
 ## What Windows does
 
-Both versions of DirectX do the same.
+Both versions of DirectX do the same, but for the Ramp device's colours and
+table fog on the HAL from 0 to 1.
 
 | Device made through | Drawn through | Software devices | HAL |
 |---|---|---|---|
@@ -75,8 +86,9 @@ Both versions of DirectX do the same.
 The software devices are RGB, MMX and the reference rasterizer. Execute
 buffers were run clipped and unclipped, and DrawPrimitive with and without
 D3DDP_DONOTCLIP, with TEXTUREPERSPECTIVE off and on: none of it changes the
-table. All the draw calls of an interface do the same. The only HAL probed
-is the Voodoo3's.
+table. DrawIndexedPrimitive, DrawPrimitiveStrided, DrawPrimitiveVB and
+Begin, Vertex and End do as DrawPrimitive does. The only HAL probed is the
+Voodoo3's.
 
 - By w, the fog follows the projection: a w of twice the depth doubles the
   distance, and a w of 1 is nearer than the start. The view and world
@@ -89,12 +101,18 @@ is the Voodoo3's.
   middle, as it is where z's size counts. RANGEFOGENABLE takes the distance
   behind the eye too. With `IDirect3DDevice7`, D3DFOG_EXP2 squares z, so it
   fogs behind the eye as in front, and D3DFOG_EXP has a factor above 1 there,
-  of which the lowest byte is left.
-- Before `IDirect3DDevice7`, a device that fogs by z fogs nothing until a
-  program sets the world or the view matrix, whichever comes first.
+  of which the lowest byte of a 32-bit integer is left, and 0 of a factor
+  too large for one.
+- Before `IDirect3DDevice7`, a device that fogs by z takes 0 for every
+  vertex's z until a program sets the world or the view matrix, whichever
+  comes first, with SetTransform or MultiplyTransform. So fog from 175 to 245
+  shows none, and fog from -100 to 100 is half of it everywhere.
 - Before `IDirect3DDevice7`, vertex fog has its range from SetLightState. The
-  render states FOGSTART and FOGEND are table fog's, and neither pair changes
-  the other.
+  render states FOGSTART and FOGEND are table fog's, 0 and 1 on a new device,
+  and neither pair changes the other. Table fog from 0 to 1 is full at every
+  distance on the software devices. The HAL draws it full or not at all,
+  which differs between the rounds and the versions of DirectX.
+- The fog takes the place of a vertex's own specular alpha.
 - Before `IDirect3DDevice7`, D3DFOG_EXP and D3DFOG_EXP2 fog as
   D3DFOG_LINEAR does, from the start to the end. `IDirect3DDevice7` has
   the exponential curves. The start and the end are 0 on a new device of
@@ -121,9 +139,11 @@ but for these, which are the same with and without vertex fog's rule
 - A device made through `IDirect3D2` starts with TEXTUREPERSPECTIVE 0, and in
   rust-dos with 1. It has no `IDirect3DDevice3`, and rust-dos gives one.
 - `ProcessVertices` writes the fog's factor as the specular alpha, by z with
-  its sign. rust-dos leaves the alpha as it is (#5093).
-- The Ramp device draws one colour (00FF) in this 16-bit target with any fog,
-  so the probe doesn't show its fog. rust-dos fogs it as the RGB device.
+  its sign, or by the distance with RANGEFOGENABLE. rust-dos leaves the alpha
+  as it is (#5093).
+- The Ramp device draws 00FF or 0000 in this 16-bit target, with no relation
+  to the fog, so the probe doesn't show its fog. rust-dos fogs it as the RGB
+  device.
 
 The ToadForce transforms and fogs vertices itself in Direct3D 7, and no
 real card like it was measured. There z's size counts, not its sign, as
