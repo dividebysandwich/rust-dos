@@ -15,29 +15,27 @@
 //! stay GDI32's. A Win32 process with [`Shim::Win31GdiHeap`] gets a view
 //! of its own from SystemHeapInfo, which builds it the first time.
 //!
-//! Each of the view's bitmaps has a handle table entry at the offset
+//! Each of the view's other bitmaps has a handle table entry at the offset
 //! its handle is (the handles are GDI32's, the same in 16-bit code), an
 //! object somewhere free in the segment, and a global block with the
-//! device's BITMAP and a copy of the bits. A bitmap gets them when the
-//! view is built and when GDI32 makes it, for 16-bit or 32-bit code, and
-//! loses them when GDI32 frees it (`bitmap_added`, `bitmap_freed`): a
-//! handle GDI32 gives again never finds the device BITMAP of the bitmap
-//! that had it before.
+//! device's BITMAP and a copy of the bits. A bitmap gets them when the view
+//! is built and when GDI32 makes it, and loses them when GDI32 frees it
+//! (`bitmap_added`, `bitmap_freed`): a handle GDI32 gives again never finds
+//! the device BITMAP of the bitmap that had it before.
 //!
 //! On Windows 3.1 a bitmap's bits are where its device BITMAP's bmBits
-//! points, and the display driver reads them and draws into them there.
-//! So it is with a bitmap in the view: from when it joins it, its bits
-//! live in guest memory where its device BITMAP says, and GDI32 loads
-//! and stores its rows there (`Surface`, through `refresh` and `rows`)
-//! rather than in `Bitmap::bits`. A program that changes the BITMAP
-//! (Lunicus's LUNIFX.DLL sets the size and points bmBits at its own
-//! frame) then has every GDI call read and draw on its buffer: a BitBlt
-//! from the bitmap shows the frame, and TextOut or a BitBlt into its
-//! memory DC draws into the buffer, where the program sees it and the
-//! next blit from the bitmap shows it. GDI32's bitmap takes the size the
-//! BITMAP says, if it is one GDI32 can draw on (`size_of`); if it isn't,
-//! GDI32 goes by the BITMAP the view wrote, on the bitmap's own bits in
-//! the view (`layout`).
+//! points, and the display driver reads them and draws into them there. So
+//! it is with a bitmap that has a block in the view: from when it joins it,
+//! its bits live in guest memory where its device BITMAP says, and GDI32
+//! loads and stores its rows there (`Surface`, through `refresh` and
+//! `rows`) rather than in `Bitmap::bits`. A program that changes the BITMAP
+//! (Lunicus's LUNIFX.DLL sets the size and points bmBits at its own frame)
+//! then has every GDI call read and draw on its buffer: a BitBlt from the
+//! bitmap shows the frame, and TextOut or a BitBlt into its memory DC draws
+//! into the buffer, where the program sees it and the next blit from the
+//! bitmap shows it. GDI32's bitmap takes the size the BITMAP says, if it is
+//! one GDI32 can draw on (`size_of`); if it isn't, GDI32 goes by the BITMAP
+//! the view wrote, on the bitmap's own bits in the view (`layout`).
 //!
 //! Two things don't follow the BITMAP the program changed, as real WfW
 //! 3.11 shows (#2007). A memory DC keeps the size its bitmap had when
@@ -383,9 +381,10 @@ fn add(cpu: &mut Cpu, view: &mut GdiHeapView, handle: u32) {
         return;
     };
     let device = device_bitmap(&bitmap);
-    // As on Windows 98 SE, where a DIB section and any bitmap of a 32-bit
-    // program have an object here without a block. A row of 64 KB doesn't
-    // fit a device BITMAP.
+    // As on Windows 98 SE, where a DIB section and the 32-bit program's
+    // bitmaps that the probe has are objects here without a block. A row
+    // of 64 KB doesn't fit a device BITMAP, so such a bitmap has none
+    // either, which is rust-dos's choice.
     if without_block {
         let b = view.bitmaps.last_mut().expect("pushed above");
         b.object = object;

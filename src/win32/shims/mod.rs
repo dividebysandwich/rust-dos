@@ -44,8 +44,8 @@ pub enum Shim {
     GlobalFlagsWithoutLockCount = 0,
     /// TOOLHELP's SystemHeapInfo gives a Win32 process a GDI heap of its
     /// own, where each bitmap's object leads to its device BITMAP, which
-    /// BitBlt then draws from ([`win31`]). Every other 16-bit program finds
-    /// the same in GDI's data segment.
+    /// BitBlt then draws from ([`win31`]). Without the shim, a program finds
+    /// 16-bit programs' bitmaps in GDI's data segment in the same way.
     Win31GdiHeap = 1,
     /// UTLinearToSelectorOffset gives an address in a region of the
     /// program's memory a selector of the region's own tiled ones, as
