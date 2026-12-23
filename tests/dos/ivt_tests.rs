@@ -193,7 +193,7 @@ fn run_to_prompt(cpu: &mut Cpu) {
     for _ in 0..100 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 10_000);
         exec::run_batch(cpu, &mut exec::NoHook, false);
-        if cpu.at_shell_prompt() {
+        if cpu.shell_idle() {
             return;
         }
     }
