@@ -136,10 +136,46 @@ pub fn getenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(find_variable(cpu, &name)?.map_or(0, |(at, _)| at))
 }
 
-/// _putenv("NAME=value"): the variable set, or with no value removed,
-/// in `_environ` and the process's environment. 0, or -1.
+/// _wgetenv(name): the value in `_wenviron`'s string, or NULL. The wide
+/// copies are made in `_environ`'s order.
+pub fn wgetenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = wstr(cpu, args[0])?;
+    make_wide(cpu)?;
+    let environ = read32(cpu, var_at(V_WENVIRON))?;
+    for i in 0.. {
+        let at = read32(cpu, environ + 4 * i)?;
+        if at == 0 {
+            break;
+        }
+        let s = wstr(cpu, at)?;
+        let same = |(a, b): (&u16, &u16)| match (u8::try_from(*a), u8::try_from(*b)) {
+            (Ok(a), Ok(b)) => a.eq_ignore_ascii_case(&b),
+            _ => a == b,
+        };
+        if s.get(name.len()) == Some(&u16::from(b'=')) && s.iter().zip(&name).all(same) {
+            return Some(at + 2 * (name.len() as u32 + 1));
+        }
+    }
+    Some(0)
+}
+
+/// _wputenv(L"NAME=value"): _putenv of the text in the system's code page.
+pub fn wputenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let text = wstr(cpu, args[0])?;
+    let text = crate::win32::nls::ansi(cpu).encode(&text);
+    set_variable(cpu, &text)
+}
+
+/// _putenv("NAME=value").
 pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = cstr(cpu, args[0])?;
+    set_variable(cpu, &text)
+}
+
+/// Set the variable of `text` ("NAME=value"), or with no value remove it,
+/// in `_environ`, in `_wenviron` once that is made, and in the process's
+/// environment. 0, or -1.
+fn set_variable(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
     let Some(eq) = text.iter().position(|&b| b == b'=') else {
         return Some(EOF);
     };
@@ -162,7 +198,7 @@ pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let Some(copy) = heap_alloc(cpu, text.len() as u32 + 1) else {
             return Some(EOF);
         };
-        put_cstr(cpu, copy, &text)?;
+        put_cstr(cpu, copy, text)?;
         strings.push(copy);
     }
     let Some(array) = heap_alloc(cpu, 4 * (strings.len() as u32 + 1)) else {
@@ -172,6 +208,12 @@ pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let words: Vec<u8> = strings.iter().flat_map(|w| w.to_le_bytes()).collect();
     put(cpu, array, &words)?;
     write32(cpu, var_at(V_ENVIRON), array)?;
+    if read32(cpu, var_at(V_WARGV))? != 0 {
+        let Some(wide) = wide_array(cpu, array) else {
+            return Some(EOF);
+        };
+        write32(cpu, var_at(V_WENVIRON), wide)?;
+    }
     // The process's own, as SetEnvironmentVariable changes it.
     let name = crate::dosstr::from_bytes(name);
     let value = crate::dosstr::from_bytes(value);
@@ -184,31 +226,33 @@ pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// A copy of `s` in UTF-16, from the system's code page, as
+/// GetCommandLineW and GetEnvironmentStringsW have the text.
+fn wide_copy(cpu: &mut Cpu, s: &[u8]) -> Option<u32> {
+    let w = crate::win32::nls::ansi(cpu).decode(s);
+    let at = heap_alloc(cpu, 2 * w.len() as u32 + 2)?;
+    put_wstr(cpu, at, &w)?;
+    Some(at)
+}
+
+/// The NULL-ended array of strings at `at`, copied with `wide_copy`.
+fn wide_array(cpu: &mut Cpu, at: u32) -> Option<u32> {
+    let strings = string_array(cpu, at)?;
+    let array = heap_alloc(cpu, 4 * (strings.len() as u32 + 1))?;
+    for (i, (_, s)) in strings.iter().enumerate() {
+        let copy = wide_copy(cpu, s)?;
+        write32(cpu, array + 4 * i as u32, copy)?;
+    }
+    write32(cpu, array + 4 * strings.len() as u32, 0)?;
+    Some(array)
+}
+
 /// The wide copies of the arguments, environment, command line and
 /// path, made the first time a wide function asks.
 fn make_wide(cpu: &mut Cpu) -> Option<()> {
     if read32(cpu, var_at(V_WARGV))? != 0 {
         return Some(());
     }
-    // The system's code page, as GetCommandLineW and
-    // GetEnvironmentStringsW have the text.
-    let acp = crate::win32::nls::ansi(cpu);
-    let wide_copy = |cpu: &mut Cpu, s: &[u8]| -> Option<u32> {
-        let w = acp.decode(s);
-        let at = heap_alloc(cpu, 2 * w.len() as u32 + 2)?;
-        put_wstr(cpu, at, &w)?;
-        Some(at)
-    };
-    let wide_array = |cpu: &mut Cpu, at: u32| -> Option<u32> {
-        let strings = string_array(cpu, at)?;
-        let array = heap_alloc(cpu, 4 * (strings.len() as u32 + 1))?;
-        for (i, (_, s)) in strings.iter().enumerate() {
-            let copy = wide_copy(cpu, s)?;
-            write32(cpu, array + 4 * i as u32, copy)?;
-        }
-        write32(cpu, array + 4 * strings.len() as u32, 0)?;
-        Some(array)
-    };
     let argv = read32(cpu, var_at(V_ARGV))?;
     let wargv = wide_array(cpu, argv)?;
     let environ = read32(cpu, var_at(V_ENVIRON))?;
