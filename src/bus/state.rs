@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 230;
+const WIN32_VERSION: u16 = 231;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -154,7 +154,7 @@ const WIN32_VERSION: u16 = 230;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 91] = [
+const WIN32_LOADS: [u16; 92] = [
     136,
     137,
     138,
@@ -245,6 +245,7 @@ const WIN32_LOADS: [u16; 91] = [
     227,
     228,
     229,
+    230,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1669,6 +1670,7 @@ mod tests {
         (228, 0x71A0_4468_2D1B_E2A6), // the size of a media stream without a film
         (229, 0x4694_93B8_040E_9988), // the threads without an input method
         (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
+        (231, 0xE5C3_CEE7_B84C_835E), // DirectShow's enumerators of a graph's filters
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

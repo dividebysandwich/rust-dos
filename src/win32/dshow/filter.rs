@@ -62,6 +62,7 @@
 //! Wine's quartz is under the LGPL 2.1 or later; what is taken from it
 //! here is its behaviour, with credit to its authors.
 
+use super::filters::Member;
 use super::graph::{graph, graph_of};
 use super::sample;
 use super::{
@@ -344,6 +345,47 @@ fn link(cpu: &mut Cpu, id: u32) -> Option<&mut Link> {
 /// Whether the graph `id` has filters of the program's in it.
 pub fn has_filters(cpu: &mut Cpu, id: u32) -> bool {
     graph(cpu, id).is_some_and(|g| !g.filters.is_empty() || g.link.is_some())
+}
+
+/// The filters in the graph `id` in the order Windows' graph keeps them,
+/// the one added last first, as EnumFilters gives them: the renderer and
+/// the decoder that RenderFile put in, then the program's filters, which
+/// a program adds before it renders the file.
+pub(super) fn in_graph(cpu: &mut Cpu, id: u32) -> Vec<Member> {
+    let own = |at| Member { own: true, at };
+    let mut all = Vec::new();
+    if super::renderer::present(cpu, id) {
+        all.extend(super::renderer::objects(cpu, id).map(|(f, _)| own(f)));
+        super::renderer::upstream_object(cpu, id);
+    }
+    let decoder = match link(cpu, id).map_or(0, |l| l.decoder) {
+        0 => graph(cpu, id).map_or(0, |g| g.shown.decoder),
+        decoder => decoder,
+    };
+    if decoder != 0 {
+        all.push(own(decoder));
+    }
+    if let Some(g) = graph(cpu, id) {
+        let theirs = g.filters.iter().rev();
+        all.extend(theirs.map(|f| Member {
+            own: false,
+            at: f.iface,
+        }));
+    }
+    all
+}
+
+/// Take a reference on each of the program's filters `them`, then return
+/// `result` from the running method.
+pub(super) fn add_refs(cpu: &mut Cpu, them: &[u32], result: u32) -> Option<u32> {
+    if them.is_empty() {
+        return Some(result);
+    }
+    let mut list = List::new(result, THEN_DONE, 0, 0, 0);
+    for &f in them {
+        list.call(cpu, f, ADD_REF, &[], 0);
+    }
+    list.start(cpu, 0)
 }
 
 /// Whether the graph `id`'s pictures go to a program's filter.
@@ -2751,6 +2793,17 @@ pub fn decoder_get_sync_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0
     };
     Some(put32(cpu, args[1], at).map_or_else(|e| e, |_| S_OK))
+}
+
+/// IBaseFilter::EnumPins(this, out): an enumerator of its output pin, the
+/// one the program sees.
+pub fn decoder_enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let id = hr!(owner_of(cpu, args[0]));
+    let pin = match link(cpu, id).map_or(0, |l| l.out_pin) {
+        0 => super::renderer::upstream(cpu, id),
+        pin => pin,
+    };
+    super::renderer::give_pin_enum(cpu, pin, args[1])
 }
 
 /// IBaseFilter::FindPin(this, id, out): "Output", the pin the program

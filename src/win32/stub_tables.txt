@@ -5473,6 +5473,20 @@ RegEnum_Next
 RegEnum_Skip
 RegEnum_Reset
 RegEnum_Clone
+FilterEnum_Next
+FilterEnum_Skip
+FilterEnum_Reset
+FilterEnum_Clone
+Overlay_GetPalette
+Overlay_SetPalette
+Overlay_GetDefaultColorKey
+Overlay_GetColorKey
+Overlay_SetColorKey
+Overlay_GetWindowHandle
+Overlay_GetClipList
+Overlay_GetVideoPosition
+Overlay_Advise
+Overlay_Unadvise
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow

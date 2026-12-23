@@ -32,6 +32,7 @@ macro_rules! hr {
 }
 
 pub mod filter;
+pub mod filters;
 pub mod graph;
 pub mod device;
 pub mod mapper;
@@ -174,6 +175,8 @@ pub const CLSID_FILTER_MAPPER: Guid = guid(
 pub const IID_IFILTER_MAPPER: Guid = quartz_iid(0x56A8_68A3);
 pub const IID_IENUM_REG_FILTERS: Guid = quartz_iid(0x56A8_68A4);
 pub const IID_IENUM_PINS: Guid = quartz_iid(0x56A8_6892);
+pub const IID_IENUM_FILTERS: Guid = quartz_iid(0x56A8_6893);
+pub const IID_IOVERLAY: Guid = quartz_iid(0x56A8_68A1);
 pub const CLSID_VIDEO_RENDERER: Guid = guid(
     0x70E1_02B0,
     0x5556,
@@ -278,6 +281,7 @@ pub const VFW_S_DUPLICATE_NAME: u32 = 0x0004_022D;
 /// IMediaControl's GetState: the graph's move to the state isn't over.
 pub const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
 pub const VFW_S_NO_STOP_TIME: u32 = 0x0004_0270;
+pub const VFW_E_ENUM_OUT_OF_SYNC: u32 = 0x8004_0203;
 pub const VFW_E_NOT_CONNECTED: u32 = 0x8004_0209;
 pub const VFW_E_NO_ACCEPTABLE_TYPES: u32 = 0x8004_0207;
 pub const VFW_E_ALREADY_CONNECTED: u32 = 0x8004_0204;
@@ -289,6 +293,7 @@ pub const VFW_E_BUFFERS_OUTSTANDING: u32 = 0x8004_0210;
 pub const VFW_E_NOT_COMMITTED: u32 = 0x8004_0211;
 pub const VFW_E_SIZENOTSET: u32 = 0x8004_0212;
 pub const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
+pub const VFW_E_NO_COLOR_KEY_SET: u32 = 0x8004_021A;
 pub const VFW_E_NOT_STOPPED: u32 = 0x8004_0224;
 pub const VFW_E_TIMEOUT: u32 = 0x8004_022E;
 pub const VFW_E_SAMPLE_TIME_NOT_SET: u32 = 0x8004_0249;
@@ -343,7 +348,7 @@ static QUARTZ_APIS: &[Api] = &[
     // IGraphBuilder (IFilterGraph's first).
     method("Graph_AddFilter", 3, filter::add_filter),
     method("Graph_RemoveFilter", 2, filter::remove_filter),
-    method("Graph_EnumFilters", 2, e_notimpl),
+    method("Graph_EnumFilters", 2, filters::enum_filters),
     method("Graph_FindFilterByName", 3, filter::find_filter_by_name),
     method("Graph_ConnectDirect", 4, e_notimpl),
     method("Graph_Reconnect", 2, filter::reconnect),
@@ -556,7 +561,7 @@ static QUARTZ_APIS: &[Api] = &[
     method("Decoder_GetState", 3, filter::decoder_get_state),
     method("Decoder_SetSyncSource", 2, s_ok),
     method("Decoder_GetSyncSource", 2, filter::decoder_get_sync_source),
-    method("Decoder_EnumPins", 2, e_notimpl),
+    method("Decoder_EnumPins", 2, filter::decoder_enum_pins),
     method("Decoder_FindPin", 3, filter::decoder_find_pin),
     method(
         "Decoder_QueryFilterInfo",
@@ -729,6 +734,22 @@ static QUARTZ_APIS: &[Api] = &[
     method("RegEnum_Skip", 2, mapper1::reg_enum_skip),
     method("RegEnum_Reset", 1, mapper1::reg_enum_reset),
     method("RegEnum_Clone", 2, mapper1::reg_enum_clone),
+    // The IEnumFilters of a graph (filters.rs), and the video renderer's
+    // input pin's IOverlay.
+    method("FilterEnum_Next", 4, filters::enum_next),
+    method("FilterEnum_Skip", 2, filters::enum_skip),
+    method("FilterEnum_Reset", 1, filters::enum_reset),
+    method("FilterEnum_Clone", 2, filters::enum_clone),
+    method("Overlay_GetPalette", 3, e_notimpl),
+    method("Overlay_SetPalette", 3, e_notimpl),
+    method("Overlay_GetDefaultColorKey", 2, e_notimpl),
+    method("Overlay_GetColorKey", 2, renderer::overlay_get_color_key),
+    method("Overlay_SetColorKey", 2, e_notimpl),
+    method("Overlay_GetWindowHandle", 2, renderer::overlay_get_window),
+    method("Overlay_GetClipList", 4, e_notimpl),
+    method("Overlay_GetVideoPosition", 3, e_notimpl),
+    method("Overlay_Advise", 3, e_notimpl),
+    method("Overlay_Unadvise", 1, e_notimpl),
 ];
 
 static QUARTZ_VTABLES: &[Vtable] = &[
@@ -1111,6 +1132,30 @@ static QUARTZ_VTABLES: &[Vtable] = &[
             "RegEnum_Clone",
         ],
     },
+    Vtable {
+        name: "IEnumFilters",
+        methods: unknown![
+            "FilterEnum_Next",
+            "FilterEnum_Skip",
+            "FilterEnum_Reset",
+            "FilterEnum_Clone",
+        ],
+    },
+    Vtable {
+        name: "IOverlay",
+        methods: unknown![
+            "Overlay_GetPalette",
+            "Overlay_SetPalette",
+            "Overlay_GetDefaultColorKey",
+            "Overlay_GetColorKey",
+            "Overlay_SetColorKey",
+            "Overlay_GetWindowHandle",
+            "Overlay_GetClipList",
+            "Overlay_GetVideoPosition",
+            "Overlay_Advise",
+            "Overlay_Unadvise",
+        ],
+    },
 ];
 
 /// AMSTREAM.DLL's functions. Append only (see `stubs`).
@@ -1309,6 +1354,8 @@ pub const RENDERER: Iface = Iface(D_QUARTZ, 20);
 pub const RENDERER_PIN: Iface = Iface(D_QUARTZ, 21);
 pub const PIN_ENUM: Iface = Iface(D_QUARTZ, 22);
 pub const REG_ENUM: Iface = Iface(D_QUARTZ, 23);
+pub const FILTER_ENUM: Iface = Iface(D_QUARTZ, 24);
+pub const OVERLAY: Iface = Iface(D_QUARTZ, 25);
 pub const MULTI_STREAM: Iface = Iface(D_AMSTREAM, 0);
 pub const DD_STREAM: Iface = Iface(D_AMSTREAM, 1);
 pub const AUDIO_STREAM: Iface = Iface(D_AMSTREAM, 2);
@@ -1411,6 +1458,8 @@ pub enum Kind {
     PinEnum { e: renderer::PinEnum },
     /// IFilterMapper::EnumMatchingFilters' enumerator.
     RegEnum { e: mapper1::RegEnum },
+    /// IFilterGraph::EnumFilters' enumerator.
+    FilterEnum { e: filters::FilterEnum },
 }
 
 impl Default for Kind {
@@ -1491,10 +1540,13 @@ impl Kind {
                 (IID_IBASE_FILTER, RENDERER),
                 (IID_IMEDIA_FILTER, RENDERER),
                 (IID_IPERSIST, RENDERER),
+                (IID_IVIDEO_WINDOW, VIDEO_WINDOW),
+                (IID_IBASIC_VIDEO, BASIC_VIDEO),
             ],
-            Kind::RendererPin { .. } => &[(IID_IPIN, RENDERER_PIN)],
+            Kind::RendererPin { .. } => &[(IID_IPIN, RENDERER_PIN), (IID_IOVERLAY, OVERLAY)],
             Kind::PinEnum { .. } => &[(IID_IENUM_PINS, PIN_ENUM)],
             Kind::RegEnum { .. } => &[(IID_IENUM_REG_FILTERS, REG_ENUM)],
+            Kind::FilterEnum { .. } => &[(IID_IENUM_FILTERS, FILTER_ENUM)],
             Kind::AudioData { .. } => &[
                 (IID_IAUDIO_DATA, AUDIO_DATA),
                 (IID_IMEMORY_DATA, AUDIO_DATA),
@@ -1947,5 +1999,6 @@ super::state_variants!(Kind {
     RendererPin { p },
     PinEnum { e },
     RegEnum { e },
+    FilterEnum { e },
 });
 crate::state_fields!(State { objects, last_id });

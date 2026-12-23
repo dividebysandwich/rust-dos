@@ -327,8 +327,10 @@ pub(super) fn graph(cpu: &mut Cpu, id: u32) -> Option<&mut Graph> {
 /// The graph `this` is an interface of.
 pub(super) fn graph_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let id = super::object_of(cpu, this).ok_or(E_POINTER)?;
-    graph(cpu, id).ok_or(E_POINTER)?;
-    Ok(id)
+    if graph(cpu, id).is_some() {
+        return Ok(id);
+    }
+    super::renderer::graph_shown_by(cpu, id)
 }
 
 /// The graph `this` is, and the device it plays through: E_NOINTERFACE

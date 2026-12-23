@@ -26,7 +26,7 @@ use super::filter::{self, Pin, STATE_STOPPED};
 use super::graph::graph;
 use super::{
     CLSID_VIDEO_RENDERER, E_OUTOFMEMORY, E_POINTER, IID_IENUM_PINS, Kind, S_FALSE, S_OK,
-    VFW_E_NOT_CONNECTED, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, put32,
+    VFW_E_NO_COLOR_KEY_SET, VFW_E_NOT_CONNECTED, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, put32,
 };
 use crate::cpu::Cpu;
 use crate::win32::dmusic::{read_wide, write_wide};
@@ -111,7 +111,7 @@ pub fn shown_again(cpu: &mut Cpu, id: u32) {
 
 /// The graph `id`'s renderer's filter and pin, made together the first
 /// time the program asks for one: their objects.
-fn objects(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
+pub(super) fn objects(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
     let s = &graph(cpu, id)?.shown;
     if s.filter != 0 {
         return Some((s.filter, s.pin));
@@ -143,7 +143,7 @@ fn objects(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
 
 /// The graph `id`'s upstream pin, made with its filter, the decoder, the
 /// first time the program asks for it: its object.
-fn upstream_object(cpu: &mut Cpu, id: u32) -> Option<u32> {
+pub(super) fn upstream_object(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let at = graph(cpu, id)?.shown.upstream;
     if at != 0 {
         return Some(at);
@@ -275,6 +275,16 @@ fn owner(cpu: &mut Cpu, this: u32) -> Result<(u32, u32, u32), u32> {
     }
 }
 
+/// The graph that the object `f` is the renderer of: an error when it is
+/// another object, or has left its graph.
+pub(super) fn graph_shown_by(cpu: &mut Cpu, f: u32) -> Result<u32, u32> {
+    let Some(Kind::Renderer { r }) = super::kind(cpu, f) else {
+        return Err(E_POINTER);
+    };
+    let id = r.graph;
+    in_graph(cpu, id, f).then_some(id).ok_or(VFW_E_NOT_CONNECTED)
+}
+
 /// Whether the renderer `f` (its filter's object) is the graph `id`'s.
 fn in_graph(cpu: &mut Cpu, id: u32, f: u32) -> bool {
     graph(cpu, id).is_some_and(|g| g.shown.filter == f) && present(cpu, id)
@@ -308,7 +318,12 @@ pub fn get_sync_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IBaseFilter::EnumPins(this, out): an enumerator of its one pin.
 pub fn enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, _, pin) = hr!(owner(cpu, args[0]));
-    hr!(put32(cpu, args[1], 0));
+    give_pin_enum(cpu, pin, args[1])
+}
+
+/// Give an enumerator of the one pin `pin` (its object) to `out`.
+pub(super) fn give_pin_enum(cpu: &mut Cpu, pin: u32, out: u32) -> Option<u32> {
+    hr!(put32(cpu, out, 0));
     super::hold(cpu, pin);
     let e = super::add(
         cpu,
@@ -316,7 +331,7 @@ pub fn enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             e: PinEnum { pin, next: 0 },
         },
     );
-    Some(super::give_new(cpu, e, &IID_IENUM_PINS, args[1]))
+    Some(super::give_new(cpu, e, &IID_IENUM_PINS, out))
 }
 
 /// IBaseFilter::FindPin(this, id, out): its pin, by its name.
@@ -437,6 +452,35 @@ pub fn pin_query_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     write_wide(cpu, at, PIN_NAME, PIN_NAME.len() + 1);
     Some(put32(cpu, args[1], at).map_or_else(|e| e, |_| S_OK))
+}
+
+// The pin's IOverlay.
+
+/// IOverlay::GetColorKey(this, key): none is set, since the renderer
+/// draws its pictures into its window.
+pub fn overlay_get_color_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(if args[1] == 0 {
+        E_POINTER
+    } else {
+        VFW_E_NO_COLOR_KEY_SET
+    })
+}
+
+/// IOverlay::GetWindowHandle(this, out): the film's window. The Windows
+/// Media Player control shows its film by it: it turns AutoShow off, finds
+/// the window here and shows it itself with SetWindowPos
+/// (fixtures/probe-dshow-enum-filters).
+pub fn overlay_get_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, _, filter) = hr!(owner(cpu, args[0]));
+    if args[1] == 0 {
+        return Some(E_POINTER);
+    }
+    if !in_graph(cpu, id, filter) {
+        return Some(VFW_E_NOT_CONNECTED);
+    }
+    let own = mci::graph_device(cpu, id).map_or(0, |i| mci::device(cpu, i).video.own);
+    Some(put32(cpu, args[1], own).map_or_else(|e| e, |_| S_OK))
 }
 
 // The pins' enumerator.

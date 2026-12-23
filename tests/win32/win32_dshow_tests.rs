@@ -3765,6 +3765,150 @@ fn the_graphs_video_renderer_can_be_found_and_taken_out() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+const OVERLAY_IMPORTS: &[(&str, &[&str])] = &[
+    ("KERNEL32.dll", &["ExitProcess"]),
+    ("USER32.dll", &["SetWindowPos", "IsWindowVisible"]),
+    ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
+];
+const O_SET_WINDOW_POS: usize = 1;
+const O_IS_WINDOW_VISIBLE: usize = 2;
+const O_CO_INITIALIZE: usize = 3;
+const O_CO_CREATE: usize = 4;
+
+const GRAPH_ENUM_FILTERS: i32 = 20;
+const ENUM_SKIP: i32 = 16;
+const ENUM_CLONE: i32 = 24;
+const WINDOW_PUT_AUTO_SHOW: i32 = 52;
+const WINDOW_GET_VISIBLE: i32 = 80;
+const OVERLAY_GET_COLOR_KEY: i32 = 24;
+const OVERLAY_GET_WINDOW_HANDLE: i32 = 32;
+const VFW_E_ENUM_OUT_OF_SYNC: u32 = 0x8004_0203;
+const VFW_E_NO_COLOR_KEY_SET: u32 = 0x8004_021A;
+
+// The places in the test's data, after `data`'s.
+const W_IID_WINDOW: u32 = 0x300;
+const W_IID_OVERLAY: u32 = 0x310;
+const W_WINDOW: u32 = 0x320;
+const W_FILTERS: u32 = 0x324;
+const W_FILTER: u32 = 0x328;
+const W_OWN: u32 = 0x32C;
+const W_PINS: u32 = 0x330;
+const W_PIN: u32 = 0x334;
+const W_OVERLAY: u32 = 0x338;
+const W_FILM: u32 = 0x33C;
+const W_COPY: u32 = 0x340;
+const W_FETCHED: u32 = 0x344;
+const W_OTHER: u32 = 0x348;
+const W_KEY: u32 = 0x350;
+
+/// The Windows Media Player control (msdxm.ocx) shows a film by the
+/// window that the video renderer's pin gives: it turns AutoShow off,
+/// walks the graph's filters to the one with IVideoWindow, asks its pin's
+/// IOverlay for the window and shows that with SetWindowPos. Without
+/// EnumFilters the film in LEGO Knights' Kingdom was heard and never seen.
+/// Each result is Windows 98 SE's (fixtures/probe-dshow-enum-filters).
+#[test]
+fn a_films_window_is_found_through_the_graphs_filters() {
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(W_IID_WINDOW, &quartz(0x56A8_68B4));
+    put(W_IID_OVERLAY, &quartz(0x56A8_68A1));
+    let exe = program(OVERLAY_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, O_CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, O_CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(W_IID_WINDOW), Ptr(W_WINDOW)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 5, (W_WINDOW, WINDOW_PUT_AUTO_SHOW), &[Imm(0)], S_OK)?;
+
+        // The first filter is the renderer, whose own IVideoWindow works
+        // on the same window.
+        method(a, l, fail, 6, (GRAPH, GRAPH_ENUM_FILTERS), &[Ptr(W_FILTERS)], S_OK)?;
+        let args = [Imm(1), Ptr(W_FILTER), Ptr(W_FETCHED)];
+        method(a, l, fail, 7, (W_FILTERS, ENUM_NEXT), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_FETCHED)))?;
+        expect(a, fail, 8, 1)?;
+        let args = [Ptr(W_IID_WINDOW), Ptr(W_OWN)];
+        method(a, l, fail, 9, (W_FILTER, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 10, (W_OWN, WINDOW_GET_VISIBLE), &[Ptr(VALUE)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 11, 0)?;
+
+        // Its pin gives the window, which the program shows.
+        method(a, l, fail, 12, (W_FILTER, FILTER_ENUM_PINS), &[Ptr(W_PINS)], S_OK)?;
+        let args = [Imm(1), Ptr(W_PIN), Imm(0)];
+        method(a, l, fail, 13, (W_PINS, ENUM_NEXT), &args, S_OK)?;
+        let args = [Ptr(W_IID_OVERLAY), Ptr(W_OVERLAY)];
+        method(a, l, fail, 14, (W_PIN, QUERY_INTERFACE), &args, S_OK)?;
+        let handle = OVERLAY_GET_WINDOW_HANDLE;
+        method(a, l, fail, 15, (W_OVERLAY, handle), &[Ptr(W_FILM)], S_OK)?;
+        let key = OVERLAY_GET_COLOR_KEY;
+        let none = VFW_E_NO_COLOR_KEY_SET;
+        method(a, l, fail, 16, (W_OVERLAY, key), &[Ptr(W_KEY)], none)?;
+        call(a, l, fail, 17, O_IS_WINDOW_VISIBLE, &[Val(W_FILM)], 0)?;
+        // SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE and
+        // SWP_SHOWWINDOW.
+        let args = [
+            Val(W_FILM),
+            Imm(0),
+            Imm(0),
+            Imm(0),
+            Imm(0),
+            Imm(0),
+            Imm(0x57),
+        ];
+        call(a, l, fail, 18, O_SET_WINDOW_POS, &args, 1)?;
+        call(a, l, fail, 19, O_IS_WINDOW_VISIBLE, &[Val(W_FILM)], 1)?;
+        for (step, window) in [(20, W_WINDOW), (22, W_OWN)] {
+            method(a, l, fail, step, (window, WINDOW_GET_VISIBLE), &[Ptr(VALUE)], S_OK)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 1, u32::MAX)?;
+        }
+
+        // The decoder is next, and then none is left.
+        let args = [Imm(2), Ptr(W_OTHER), Imm(0)];
+        method(a, l, fail, 24, (W_FILTERS, ENUM_NEXT), &args, E_INVALIDARG)?;
+        let args = [Imm(1), Ptr(W_OTHER), Imm(0)];
+        method(a, l, fail, 25, (W_FILTERS, ENUM_NEXT), &args, S_OK)?;
+        method(a, l, fail, 26, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+        method(a, l, fail, 27, (W_FILTERS, ENUM_SKIP), &[Imm(1)], E_INVALIDARG)?;
+
+        // With a filter gone, the enumerator fails until it is reset; a
+        // copy made of it fails too.
+        method(a, l, fail, 28, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        let args = [Val(W_FILTER)];
+        method(a, l, fail, 29, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
+        let args = [Imm(1), Ptr(W_OTHER), Ptr(W_FETCHED)];
+        let gone = VFW_E_ENUM_OUT_OF_SYNC;
+        method(a, l, fail, 30, (W_FILTERS, ENUM_NEXT), &args, gone)?;
+        a.mov(eax, dword_ptr(l.at(W_FETCHED)))?;
+        expect(a, fail, 31, 0)?;
+        method(a, l, fail, 32, (W_FILTERS, ENUM_SKIP), &[Imm(1)], gone)?;
+        method(a, l, fail, 33, (W_FILTERS, ENUM_CLONE), &[Ptr(W_COPY)], S_OK)?;
+        method(a, l, fail, 34, (W_COPY, ENUM_NEXT), &args, gone)?;
+        method(a, l, fail, 35, (W_COPY, RELEASE), &[], 0)?;
+        method(a, l, fail, 36, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        method(a, l, fail, 37, (W_FILTERS, ENUM_NEXT), &args, S_OK)?;
+        method(a, l, fail, 38, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+        method(a, l, fail, 39, (W_FILTERS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-filters", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 const MAPPER_IMPORTS: &[(&str, &[&str])] = &[
     (
         "KERNEL32.dll",
