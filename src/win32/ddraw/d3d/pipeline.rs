@@ -531,8 +531,9 @@ pub fn fog_factor(mode: u32, start: f32, end: f32, density: f32, depth: f32) -> 
 }
 
 /// Direct3D 7's D3DFOG_EXP factor of a vertex with a z below 0: above 1,
-/// of which the vertex' color keeps the lowest byte of 32 bits, or 0 of a
-/// factor too large for them (`fixtures/probe-d3d-vertex-fog`).
+/// of which the vertex' color keeps the lowest byte, and 0 of a large one
+/// (`fixtures/probe-d3d-vertex-fog`; the large ones through ProcessVertices
+/// alone).
 fn exp_behind_the_eye(density: f32, depth: f32) -> f32 {
     // The inverse of the factor as far in front of the eye.
     let factor = 1.0 / fog_factor(FOG_EXP, 0.0, 0.0, density, -depth);

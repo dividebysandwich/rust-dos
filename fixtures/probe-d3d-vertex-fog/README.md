@@ -73,8 +73,9 @@ scene, so the program waits 20 ms before it reads a card's target.
 
 ## What Windows does
 
-Both versions of DirectX do the same, but for the Ramp device's colours and
-table fog on the HAL from 0 to 1.
+Both versions of DirectX do the same, but for the Ramp device's colours,
+table fog on the HAL from 0 to 1 and the reference rasterizer's middle of a
+slope past the eye.
 
 | Device made through | Drawn through | Software devices | HAL |
 |---|---|---|---|
@@ -101,8 +102,8 @@ Voodoo3's.
   middle, as it is where z's size counts. RANGEFOGENABLE takes the distance
   behind the eye too. With `IDirect3DDevice7`, D3DFOG_EXP2 squares z, so it
   fogs behind the eye as in front, and D3DFOG_EXP has a factor above 1 there,
-  of which the lowest byte of a 32-bit integer is left, and 0 of a factor
-  too large for one.
+  of which the lowest byte is left, and 0 of a large one. `ProcessVertices`
+  shows the large ones.
 - Before `IDirect3DDevice7`, a device that fogs by z takes 0 for every
   vertex's z until a program sets the world or the view matrix, whichever
   comes first, with SetTransform or MultiplyTransform. So fog from 175 to 245

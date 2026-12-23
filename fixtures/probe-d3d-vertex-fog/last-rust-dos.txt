@@ -1,0 +1,1633 @@
+DDRAW.DLL: 4.9.0.904
+D3DIM.DLL: 4.9.0.904
+D3DIM700.DLL: 4.9.0.904
+DirectDrawCreate 00000000
+device Ramp Emulation: raster caps hardware 00000000, software 000161B1
+device RGB Emulation: raster caps hardware 00000000, software 000161B1
+device Direct3D HAL: raster caps hardware 001561B1, software 00000000
+EnumDevices 00000000
+Each line has the colours of white quads at 100, 200, 210, 230 and 300 from the
+camera. The fog is black, and 07E0 is a quad that isn't drawn.
+Part 3
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   no world or view set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+Part 4
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   view alone set, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+Part 5
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   view alone set, camera at 1000, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view alone set, camera at 1000, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view alone set, camera at 1000, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   then the world, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   then the world, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+Part 6
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   world by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   world by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   world by MultiplyTransform, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+Part 7
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 39C7 0000
+    alpha 0: FFFF A534 8410 39C7 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   MultiplyTransform 00000000
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF A534 8410 31A6 0000
+    alpha 0: FFFF A534 8410 31A6 0000
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   MultiplyTransform 80004001
+   view by MultiplyTransform, linear, 0 to 0
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   view by MultiplyTransform, linear, 175 to 245
+    alpha 255: FFFF FFFF FFFF FFFF FFFF
+    alpha 0: FFFF FFFF FFFF FFFF FFFF
+   view by MultiplyTransform, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+Part 8
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   new: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 432F0000, end 43750000, density 3F800000
+    table fog, light states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   new: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   new: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   new: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 432F0000, end 43750000, density 3F800000
+    table fog, light states 175 to 245: FFFF DEDB 9492 8C51 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode 00000003, start 00000000, end 3F800000, density 3F800000
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   new: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   new: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, no range set: 0000 0000 0000 0000 0000
+   light states 175 and 245: table mode CCCCCCCC, start CCCCCCCC, end CCCCCCCC, density CCCCCCCC
+    table fog, light states 175 to 245: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 1: 0000 0000 0000 0000 0000
+    table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
+    table fog, render states 175 to 245: FFFF DEDB 9492 8C51 0000
+Part 9
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 8410, 00000000
+    slope past the eye: 0000, draw 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 39C7 0000
+    past the sides: FFFF A534 8410 39C7 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+   not clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   not clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 7BEF, 00000000
+    slope past the eye: 0000, draw 00000000
+   clipped, alpha 255
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+   clipped, alpha 0
+    quads that fit: FFFF A534 8410 31A6 0000
+    past the sides: FFFF A534 8410 31A6 0000, 00000000
+    from 0.5 to 300: 07E0, 00000000
+    slope past the eye: 0861, draw 00000000
+Part 10
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+    EXP, density 5 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 5 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 12 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 12 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 20 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 20 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 100 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 100 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+    EXP, density 5 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 5 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 12 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 12 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 20 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 20 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 100 / 300, z d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+    EXP, density 100 / 300, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+done

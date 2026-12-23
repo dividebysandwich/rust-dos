@@ -2364,17 +2364,20 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
             })
     });
     // The card can't fog by the w of a device of Direct3D 3 or 5 where it
-    // isn't so many times z. The draws of such a device that have no fog
-    // stay with the pipeline too: the OpenGL renderer gives a surface the
+    // isn't so many times z, nor by the 0 that a Direct3D 6 device takes
+    // for z before its first matrix (`FogBy::Zero`). The draws of such a
+    // device that have no fog stay with the pipeline too: the OpenGL renderer gives a surface the
     // same depths twice only where both draws go the same way (#1132),
     // and a decal or a second pass is often drawn without fog.
-    let fogs_by_w = d.version <= 2
-        && d.state(states::RS_FOGVERTEXMODE) != 0
-        && d.state(states::RS_FOGTABLEMODE) == 0
-        && pipeline::w_of_depth(&setup.projection).is_none();
+    let own_fog = match d.version {
+        0..=2 => pipeline::w_of_depth(&setup.projection).is_none(),
+        3..=6 => !*d.view_set,
+        _ => false,
+    } && d.state(states::RS_FOGVERTEXMODE) != 0
+        && d.state(states::RS_FOGTABLEMODE) == 0;
     let modes = (1..=3).contains(&setup.cull)
         && (1..=3).contains(&setup.fill)
-        && !fogs_by_w
+        && !own_fog
         && setup
             .fog
             .is_none_or(|f| f.mode <= 3 && matches!(f.by, FogBy::Depth | FogBy::Range))
@@ -2860,18 +2863,24 @@ mod tests {
     /// A device of Direct3D 5 whose fog goes by a w with the camera in it
     /// leaves the pipeline all its draws, the ones without fog too, so that
     /// a second pass over a surface meets the depths of the first (#1132).
-    /// The setups here have no fog.
+    /// So does one of Direct3D 6 before its first world or view matrix. The
+    /// setups here have no fog.
     #[test]
-    fn a_device_that_fogs_by_w_has_all_its_draws_in_the_pipeline() {
+    fn a_device_whose_fog_the_card_lacks_has_all_its_draws_in_the_pipeline() {
         let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
-        let takes = |version: u32, mode: u32, camera: f32| {
+        let set = |version: u32, mode: u32, camera: f32, view_set: bool| {
             let mut d = Device::new(version, 0, 0, 0, 2);
+            *d.view_set = view_set;
             d.set_state(states::RS_FOGVERTEXMODE, mode);
             let mut setup = Setup::default();
             (setup.projection[11], setup.projection[15]) = (0.5, camera);
             can_transform(&d, &setup, &layout)
         };
+        let takes = |version, mode, camera| set(version, mode, camera, true);
         let linear = pipeline::FOG_LINEAR;
+        assert!(!set(3, linear, 0.0, false));
+        assert!(set(3, pipeline::FOG_NONE, 0.0, false));
+        assert!(set(7, linear, 0.0, false));
         assert!(takes(2, linear, 0.0));
         assert!(!takes(2, linear, -50.0));
         assert!(takes(2, pipeline::FOG_NONE, -50.0));
