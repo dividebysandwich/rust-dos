@@ -5786,6 +5786,8 @@ mod tests {
             ..Process::default()
         }];
         let state = user(cpu);
+        // The first handle is the desktop's.
+        state.new_window(window::Window::default());
         let hwnds = [10, 11].map(|tid| {
             let w = window::Window {
                 pid: 1,
