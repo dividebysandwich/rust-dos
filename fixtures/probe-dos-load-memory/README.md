@@ -23,13 +23,26 @@ its file.
 | Windows 98 SE, DOS mode | nothing | kept | an IRET in segment 0070h |
 | Windows 98 SE, DOS box | nothing | kept | an IRET in segment 0070h |
 
-That holds for .COM and .EXE programs, for children, for programs that
-don't start, and at the prompt after each. What does change, 3 to 69
-paragraphs from one run to the next, is what DOS itself writes as it opens
-files and starts programs.
+That holds for .COM and .EXE programs, for children and for programs that
+don't start. In DOS mode the prompt after the batch file was compared as
+well. What does change, 3 to 69 paragraphs from one run to the next, is
+what DOS itself writes as it opens files and starts programs.
 
 After run 8, which leaves the three vectors on a handler of its own and
 ends, all three systems leave them there, in memory that is free again.
+
+## A program's own memory
+
+`O.BAT` runs OWN.COM and OWNX.EXE (`own.inc`) after FILL.COM has filled the
+free memory with 5Ah, and its own PSP from 7Ch on, from the prompt and as
+FILL's children. MS-DOS 6.22 and Windows 98 SE do the same:
+
+- Behind the program's image all is as FILL left it, for a .COM too. The
+  word at SS:SP of a .COM is 0.
+- DOS writes the PSP up to 7Bh, with zeros at 3Ch to 3Fh, 42h to 4Fh and
+  53h to 5Bh among others. It leaves 7Ch to 7Fh as they were.
+- From the prompt, what is behind the command tail stays as it was. A child
+  gets all 128 bytes that its parent's pointer leads to: FILL's code here.
 
 ## What rust-dos does
 
@@ -41,6 +54,10 @@ memory. Before the change (`results-rust-dos-main.txt`), an .EXE from the
 prompt found 4 to 9 paragraphs of DOS's memory cleared, the three vectors
 at a byte 00h and both marks gone, and the prompt cleared 0600h too.
 
+A program's own memory is as on the two systems, too
+(`results-own-rust-dos.txt`): the memory behind the image, the PSP's bytes
+from 7Ch on, the word at a .COM's SS:SP and a child's command tail.
+
 rust-dos differs from the three systems in this:
 
 - It puts vectors back that point into memory a program has left
@@ -48,6 +65,11 @@ rust-dos differs from the three systems in this:
   again.
 - BIG.EXE starts (#5141), where the real systems give error 8. BAD.EXE
   gives error 2 (file not found), where they give error 8.
+- The PSP has no far call at 05h, which CP/M style programs use, and at
+  16h, where the systems have COMMAND.COM's PSP, 0 in a program from the
+  prompt (#5147). 2Eh to 31h are 0 until the program's first DOS call. The
+  other zeros that only one side has are parts of addresses and of DOS's
+  version.
 - After a program that didn't end itself (closed by the player, a frontend
   or the debugger, or ended by a crash, a divide overflow included), and
   after a system booted from a disk, DOS's memory starts over, since such a
@@ -61,11 +83,14 @@ rust-dos differs from the three systems in this:
 - `results-win98se-box-86box.txt`: the same system's DOS box (`BOX.BAT`).
 - `results-rust-dos-main.txt`: rust-dos at 7f59f07dd, before the change.
 - `results-rust-dos.txt`: rust-dos with it.
-- `fill.asm`: FILL.COM, which fills the free memory with 5Ah, so that the
-  next program finds no zeros there. The probe doesn't use it.
+- `results-own-msdos622-86box.txt`, `results-own-win98se-dos-86box.txt` and
+  `results-own-rust-dos.txt`: `O.BAT` on the first two and on rust-dos.
+- `fill.asm`: FILL.COM, which fills the free memory, and starts a program
+  as its child.
 
 `build.cmd` builds the programs with FASM. The runs, from the repository's
-root:
+root (`O.BAT` the same way, with FILL.COM, OWN.COM, OWNX.EXE and
+`C:\PRB\OWN.TXT`):
 
 ```sh
 P=fixtures/probe-dos-load-memory

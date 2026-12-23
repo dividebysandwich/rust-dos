@@ -1,0 +1,21 @@
+OWN.COM, from the prompt
+  PSP bytes 5Ah: 7C-7F 82-FF 
+  PSP bytes 00h: 02-02 04-04 1B-1B 33-33 35-35 3C-3F 42-4F 53-5C 68-6C 78-7B 80-80 
+  behind the image, from PSP:0A20 to PSP:FDFF: 5Ah F3E0, 00h 0000, other 0000 bytes
+  word at SS:SP: 0000
+OWNX.EXE, from the prompt
+  PSP bytes 5Ah: 7C-7F 82-FF 
+  PSP bytes 00h: 02-02 04-04 1B-1B 33-33 35-35 3C-3F 42-4F 53-5C 68-6C 78-7B 80-80 
+  behind the image, from PSP:0A30 to PSP:FDFF: 5Ah F3D0, 00h 0000, other 0000 bytes
+  word at SS:SP: 5A5A
+OWN.COM, a child
+  PSP bytes 5Ah: 7C-7F 
+  PSP bytes 00h: 02-02 04-04 1B-1B 33-33 35-35 3C-3F 42-4F 53-5C 68-6C 78-7B 84-85 8B-8B 8F-8F 97-97 9D-9D A3-A3 A9-A9 AF-AF B5-B5 BB-BB C1-C1 C6-C6 CC-CC F8-F8 FE-FE 
+  behind the image, from PSP:0A20 to PSP:FDFF: 5Ah F3E0, 00h 0000, other 0000 bytes
+  word at SS:SP: 0000
+OWNX.EXE, a child
+  PSP bytes 5Ah: 7C-7F 
+  PSP bytes 00h: 02-02 04-04 1B-1B 33-33 35-35 3C-3F 42-4F 53-5C 68-6C 78-7B 84-85 8B-8B 8F-8F 97-97 9D-9D A3-A3 A9-A9 AF-AF B5-B5 BB-BB C1-C1 C6-C6 CC-CC F8-F8 FE-FE 
+  behind the image, from PSP:0A30 to PSP:FDFF: 5Ah F3D0, 00h 0000, other 0000 bytes
+  word at SS:SP: 5A5A
+done 
