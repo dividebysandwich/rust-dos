@@ -919,8 +919,9 @@ const PITCH_ALIGN: u32 = 4;
 
 /// What the pitch DirectDraw chooses is a multiple of: Windows 98 SE
 /// rounds the rows of an offscreen plain surface, a texture or a z-buffer
-/// in system memory up to 8 bytes at every depth, and those of a surface
-/// in the S3 ViRGE's video memory too (`fixtures/probe-ddraw-sysmem-pitch`,
+/// of 16 or 32 bits in system memory up to 8 bytes in modes of every
+/// depth, and those of a surface in the S3 ViRGE's video memory too
+/// (`fixtures/probe-ddraw-sysmem-pitch`,
 /// `fixtures/probe-ddraw-text-surface`). Cabela's Big Game Hunter 4 copies
 /// a sprite surface into a buffer whose rows it takes to be that long.
 const CHOSEN_PITCH_ALIGN: u32 = 8;
@@ -932,9 +933,11 @@ const CHOSEN_PITCH_ALIGN: u32 = 8;
 /// reads its rows as if they had no padding.
 const UNNAMED_PITCH_ALIGN: u32 = 4;
 
-/// The caps that the probe found with `UNNAMED_PITCH_ALIGN`. Other caps
-/// without OFFSCREENPLAIN, TEXTURE or ZBUFFER haven't been probed.
-const UNNAMED_CAPS: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_OWNDC;
+/// The caps that the probe found with `UNNAMED_PITCH_ALIGN`: 3DDEVICE and
+/// OWNDC, alone or both, and BACKBUFFER. Other caps without OFFSCREENPLAIN,
+/// TEXTURE or ZBUFFER haven't been probed.
+const UNNAMED_CAPS: u32 =
+    DDSCAPS_SYSTEMMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_OWNDC | DDSCAPS_BACKBUFFER;
 
 /// What the rows of a texture in a 3dfx card's memory are rounded up to:
 /// 4, as before `CHOSEN_PITCH_ALIGN`. What 3dfx's driver gives there
@@ -1019,7 +1022,7 @@ fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
 }
 
 /// What the rows of a surface with the caps `caps` that is in system memory
-/// are rounded up to. The probe has 8, 16 and 32 bits.
+/// are rounded up to. The probe has 8, 16, 24 and 32 bits.
 fn system_align(caps: u32) -> u32 {
     if caps & DDSCAPS_SYSTEMMEMORY != 0 && caps & !UNNAMED_CAPS == 0 {
         UNNAMED_PITCH_ALIGN
@@ -3293,14 +3296,20 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A compressed surface's pitch is the size of its blocks, which
     // DDSD_PITCH doesn't set.
     let dxt = dxt_format(&format);
+    // On Windows 98 SE a width needs a pitch and a pitch a width
+    // (`fixtures/probe-ddraw-text-surface`, without compressed surfaces).
+    let given = |flag| desc.flags & flag != 0;
+    if dxt.is_none() && given(DDSD_WIDTH) != given(DDSD_PITCH) {
+        return Some(DDERR_INVALIDPARAMS);
+    }
     let pitch = if let Some(dxt) = dxt {
         dxt.size(width, height) as u32
     } else if desc.flags & DDSD_PITCH != 0 {
         desc.pitch
+    } else if format.bits == s.format.bits {
+        // Memory alone: the surface's rows stay as they are.
+        s.pitch
     } else {
-        // The program's memory, in system memory: the rows that
-        // CreateSurface gives such a surface. What Windows takes here
-        // hasn't been probed.
         pitch_of(width, format.bits, system_align(s.caps[0]))
     };
     // The program's memory has to hold the pixels: blits copy them whole.

@@ -10,55 +10,72 @@ texts of widths such as 58 pixels came out slanted into stripes: "Place",
 and the numbers after "Place" and "Check" (#5055).
 
 `ddtext.c` logs the pitch that Windows gives such surfaces, next to those
-with other caps. For IDirectDraw, IDirectDraw2 and IDirectDraw4, in a
-window and in full-screen modes of 8, 16 and 32 bits, it makes surfaces of
-1 to 17 pixels and six larger widths, 16 rows high. It draws a text on
-each, locks it and logs the pitch. The first of each row also has the caps
-that GetSurfaceDesc gives, and `(+4)` after a pitch says that the pixels
-start 4 bytes after a multiple of 8.
+with other caps. For IDirectDraw, IDirectDraw2, IDirectDraw4 and
+IDirectDraw7, in a window and in full-screen modes of 8, 16, 24 and 32
+bits, it makes surfaces of 1 to 17 pixels and six larger widths, 16 rows
+high. It draws a text on each, locks it and logs the pitch. The first of
+each row also has the caps that GetSurfaceDesc gives, and `(+4)` after a
+pitch says that the pixels start 4 bytes after a multiple of 8. Through the
+last two interfaces it also asks for a pixel format of 8, 16, 24 and 32
+bits, and gives the surface memory with SetSurfaceDesc, described in five
+ways. A failure is logged as its code.
 
 ## Results
 
-All four logs are from Windows 98 SE in 86Box:
+All five logs are from Windows 98 SE in 86Box. The first lines of each have
+the versions of the system's files:
 
-- `results-win98se-dx61-virge-86box.txt` and
-  `results-win98se-dx7-virge-86box.txt`: an S3 ViRGE with DirectX 6.1 and
-  DirectX 7. The card has no 32-bit mode;
-- `results-win98se-dx61-v3-86box.txt`: a Voodoo 3 3000 PCI with DirectX
-  6.1 and 3dfx's driver 4.11.01.1151. The log's second line has the version
-  from the registry, 4.07.00.0716 in this image, whose DirectDraw is
-  DirectX 6.1's, 4.6.3.518;
-- `results-win98se-dx7-v3-86box.txt`: the same card with DirectX 7 and
-  3dfx's driver 4.12.01.0666.
+| Log | Card | DDRAW.DLL | Driver |
+|---|---|---|---|
+| `results-win98se-dx61-virge-86box.txt` | S3 ViRGE | 4.6.3.518 | Windows' own |
+| `results-win98se-dx7-virge-86box.txt` | S3 ViRGE | 4.7.0.700 | Windows' own |
+| `results-win98se-dx61-v3-86box.txt` | Voodoo 3 3000 PCI | 4.6.3.518 | 3dfx's 4.11.1.1151 |
+| `results-win98se-dx7-v3-86box.txt` | Voodoo 3 3000 PCI | 4.7.0.700 | 3dfx's 4.12.1.666 |
+| `results-win98se-dx9c-v3-86box.txt` | Voodoo 3 3000 PCI | 4.9.0.904 | 3dfx's 4.11.1.1151 |
 
-They agree at 8, 16 and 32 bits, through every interface and in a window or
+The DirectX version on the second line is the registry's, which the images'
+earlier installs left: only the DLL's tells 6.1 from 7. IDirectDraw7 is in
+DirectX 7 and later. The ViRGE has no mode of 32 bits, and 3dfx's newer
+driver none of 24.
+
+The logs agree in every mode, through every interface and in a window or
 not:
 
 | Caps | Rows are rounded up to |
 |---|---|
-| SYSTEMMEMORY, alone or with 3DDEVICE or OWNDC | 4 bytes |
-| SYSTEMMEMORY with OFFSCREENPLAIN, TEXTURE or ZBUFFER | 8 bytes |
+| SYSTEMMEMORY, alone or with 3DDEVICE, OWNDC or both | 4 bytes |
+| SYSTEMMEMORY with BACKBUFFER, which only IDirectDraw takes | 4 bytes |
+| SYSTEMMEMORY with OFFSCREENPLAIN, TEXTURE, or ZBUFFER of 16 or 32 bits | 8 bytes |
 | VIDEOMEMORY, or no caps, on the ViRGE | 8 bytes |
 | VIDEOMEMORY, or no caps, on the Voodoo3 | 16 bytes |
 
-GetSurfaceDesc gives the caps back as they were asked for, so a surface
-with SYSTEMMEMORY alone doesn't become an offscreen plain one.
+- GetSurfaceDesc gives the caps back as they were asked for, so a surface
+  with SYSTEMMEMORY alone doesn't become an offscreen plain one.
+- Surfaces with rows of 4 take no pixel format but the screen's, and fail
+  with 88760091h for another. The probe's 16-bit format is 5-6-5, which the
+  ViRGE refuses in its 16-bit mode and the Voodoo3 takes. Offscreen plain
+  surfaces and textures take all four formats, with rows of 8.
+- SetSurfaceDesc takes the memory alone, or with the surface's own format,
+  and the rows stay as they were. It takes a width and a pitch together,
+  and fails with DDERR_INVALIDPARAMS for one without the other.
 
 ## What rust-dos does
 
 `results-rust-dos-main.txt` is from rust-dos 407b0836c with a Voodoo3, where
 every surface's rows are rounded up to 8 bytes.
-`results-rust-dos-branch.txt` is from the build that rounds the first row of
-the table up to 4. In full screen at 8, 16 and 32 bits, main gives three of
-the seven combinations of caps in system memory other rows than Windows 98
-SE does, through each interface and at each depth. The branch gives all
-seven the same. The window's lines can't be compared one to one: the images'
-desktop has 8 bits a pixel and rust-dos's 16. A system memory surface with
-any other caps, such as BACKBUFFER, wasn't probed and keeps rows of 8. 24
-bits, a pixel format other than the screen's, and SetSurfaceDesc without a
-pitch weren't probed either and follow the table. Still different from
-Windows 98 SE: video memory surfaces on the Voodoo3 (#4145), and where the
-small surfaces' pixels start.
+`results-rust-dos-branch.txt` is from the build that rounds the first two
+rows of the table up to 4 and takes SetSurfaceDesc's widths and pitches as
+above. Of the 480 rows in full screen that they share with the Voodoo3's
+log with DirectX 9.0c, main gives 231 other pitches or errors and the branch
+54. Of these 54, 24 are video memory surfaces, whose rows rust-dos rounds
+up to 8 on this card too (#4145). The other 30 are:
+
+- a z-buffer of 24 bits, which Windows refuses and rust-dos makes;
+- in a mode of 32 bits, a format that isn't the screen's for a surface with
+  rows of 4, which rust-dos takes (#4479).
+
+The pixels of the small surfaces don't start 4 bytes after a multiple of 8
+in rust-dos, which these counts leave out.
 
 ## Running it
 
@@ -72,5 +89,7 @@ root, with the images that `docs/real-behaviour.md` describes:
         --done done --timeout 600 --out OUT
 
 Add `--set Video.gfxcard=voodoo3_3k_pci` for an image with 3dfx's driver.
-For rust-dos, replace `--image` with `--no-86box --rust-dos PROGRAM
+`python fold.py OUT` folds the log's equal rows and neighbouring widths, as
+in the logs here: `9-16:16` says that each width from 9 to 16 gave a pitch
+of 16. For rust-dos, replace `--image` with `--no-86box --rust-dos PROGRAM
 --rust-dos-set machine=svga_voodoo3`, and `--out` with `--rust-dos-out`.
