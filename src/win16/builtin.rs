@@ -354,6 +354,15 @@ pub fn of_file(file: &[u8]) -> Option<usize> {
 /// every 16-bit HWND is an offset inside it.
 const USER_DGROUP: u32 = 0x1_0000;
 
+/// The size of GDI's automatic data segment, where a program can find its
+/// bitmaps at their handles (`shims::win31::gdi_heap`).
+const GDI_DGROUP: u32 = 0x1_0000;
+
+/// The size of the other system modules' automatic data segments, zeros
+/// here. Windows 98 SE gives each a data segment, whose handle is the
+/// module's instance, but WIN87EM (fixtures/probe-win16-gdi-bitmap).
+const DGROUP: u32 = 0x1000;
+
 /// The NE image of the system module `index`, to build, the values of its
 /// constants from `constant`.
 fn builder(index: usize, constant: impl Fn(fn(&Cpu) -> u16) -> u16) -> ne::Builder {
@@ -391,17 +400,23 @@ fn builder(index: usize, constant: impl Fn(fn(&Cpu) -> u16) -> u16) -> ne::Build
         })
         .copied()
         .collect();
-    // USER's variables, if it had any, would start its DGROUP.
-    let dgroup = std::ptr::eq(def, &super::user::MODULE);
-    if !data.is_empty() || dgroup {
+    // The module's variables, if it has any, start its DGROUP.
+    let dgroup = match def.name {
+        "WIN87EM" => 0,
+        "USER" => USER_DGROUP,
+        "GDI" => GDI_DGROUP,
+        _ => DGROUP,
+    };
+    if !data.is_empty() || dgroup != 0 {
+        let data_len = data.len() as u32;
         b.segment(ne::SegmentSpec {
             data,
             flags: ne::SEG_DATA,
-            alloc: if dgroup { USER_DGROUP } else { 0 },
+            alloc: dgroup.max(data_len),
             relocations: Vec::new(),
         });
     }
-    if dgroup {
+    if dgroup != 0 {
         b.auto_data(2, 0, 0);
     }
     b.description(&description(def));

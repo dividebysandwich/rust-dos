@@ -1904,6 +1904,55 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The handler that closes InventorLabs' light bulb experiment, in
+/// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
+///
+/// ```text
+/// on mClose me
+///   set the movieRate of sprite pQTsprite to 0
+///   set the locV of sprite pQTsprite to -1000
+///   ...
+/// ```
+///
+/// Every button for an investigation, a lab or another part first closes
+/// the experiment in gActiveFunctionObj, if there is one. The phonograph
+/// and its like set the global to "" when they close, but the light bulb
+/// doesn't, and nor does opening the diary from it, which leaves the
+/// experiment open. So a later button closes it in another movie, where
+/// sprite pQTsprite isn't a film, and the handler's first statement stops
+/// with "Script error: Not a digital video sprite". The buttons are off by
+/// then, and none works after Continue.
+///
+/// The patch puts `set gActiveFunctionObj = 0` in place of that statement.
+/// The film needs no stopping: the handler goes on to move it off the
+/// stage and free its sprite. For the 1996 CD: EDISON.DIR of 10751478
+/// bytes, SHA-256
+/// 7f41456aff22e615db1f87208eb722f02a09ddef51aff76e5def124f3a2f2ac7.
+const INVENTOR_LABS_BULB_BUTTONS: CodePatch = CodePatch {
+    checks: &[
+        // set the locV of sprite pQTsprite to -1000, and the same for
+        // pBulbSprite.
+        Bytes {
+            at: 0x2DF67,
+            bytes: &[
+                0x4A, 0xE9, 0x81, 0x03, 0xE8, 0x09, 0x41, 0x0E, 0x5D, 0x06, 0x8A, 0x03, 0x0F, 0x81,
+                0x03, 0xE8, 0x09, 0x41, 0x0E, 0x5D, 0x06,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // pQTsprite / 0 / movieRate (15) / set the sprite's property.
+        Bytes {
+            at: 0x2DF60,
+            bytes: &[0x4A, 0xE9, 0x03, 0x41, 0x0F, 0x5D, 0x06],
+        },
+        // 0 / set gActiveFunctionObj / jump to the next statement.
+        &[0x03, 0x8F, 0x03, 0xFA, 0x93, 0x00, 0x03],
+    )],
+    data: &[],
+};
+
 /// Ishar 3: The Seven Gates of Infinity's disk-speed benchmark in
 /// `START.EXE` (GOG `1.00 GOG v2`, 110,467 bytes, SHA-256
 /// `640db4e99841b7786c34e611193bca4327881218103667876f3274b3e1d7f393`).
@@ -2358,6 +2407,17 @@ pub const FIXES: &[Fix] = &[
             program: "START.EXE",
             size: 110_467,
             code: &ISHAR3_DISK_SPEED_DIV_ZERO,
+        },
+    },
+    Fix {
+        name: "inventor-labs-bulb-buttons",
+        game: "InventorLabs",
+        reason: "after the light bulb experiment, leaving an investigation or the diary shows a \
+                 script error and the buttons stop working",
+        kind: Kind::FileAtRead {
+            program: "EDISON.DIR",
+            size: 10_751_478,
+            code: &INVENTOR_LABS_BULB_BUTTONS,
         },
     },
     Fix {

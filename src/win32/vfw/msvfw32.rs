@@ -2107,6 +2107,7 @@ fn draw_cinepak_8(
     let source = draw::Source {
         surface,
         bk_color: 0xFF_FFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn: None,
     };

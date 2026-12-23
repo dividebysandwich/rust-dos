@@ -1,0 +1,20 @@
+Windows 3.10
+before: c0c0c0 a4a0a0 f0c8a4 ffffff ffffff ffffff 0 0 0 0 c0c0c0 c0c0c0 f0fbff f0c8a4 0 c0c0c0 808080 c0c0c0 0 0 ffffff 0 0 0 0 0 0 0 0
+== face 128,0,0 and window 0,128,0: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 a4a0a0 f0c8a4 ffffff ffffff 8000 0 0 0 0 c0c0c0 c0c0c0 f0fbff f0c8a4 0 80 808080 c0c0c0 0 0 ffffff 0 0 0 0 0 0 0 0
+the window's middle: 8000
+== the same again: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+== 60, -1 and face 9,9,9: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 a4a0a0 f0c8a4 ffffff ffffff 8000 0 0 0 0 c0c0c0 c0c0c0 f0fbff f0c8a4 0 90909 808080 c0c0c0 0 0 ffffff 0 0 0 0 0 0 0 0
+== face PALETTEINDEX(3), text PALETTERGB(1,2,3): AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 a4a0a0 f0c8a4 ffffff ffffff 8000 0 0 0 0 c0c0c0 c0c0c0 f0fbff f0c8a4 0 1000003 808080 c0c0c0 0 0 ffffff 0 0 0 0 0 0 0 0
+== none: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+== all 70,80,90: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: 5a5046 5a5046 5a5046 5a5046 808080 808080 808080 808080 808080 808080 5a5046 5a5046 5a5046 808080 808080 5a5046 5a5046 5a5046 808080 808080 5a5046 0 0 0 0 0 0 0 0
+== all 10,250,120: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: 78fa0a 78fa0a 78fa0a 78fa0a ff00 ff00 ff00 ff00 ff00 ff00 78fa0a 78fa0a 78fa0a ff00 ff00 78fa0a 78fa0a 78fa0a ff00 ff00 78fa0a 0 0 0 0 0 0 0 0
+== all PALETTERGB(70,80,90): AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: 25a5046 25a5046 25a5046 25a5046 808080 808080 808080 808080 808080 808080 25a5046 25a5046 25a5046 808080 808080 25a5046 25a5046 25a5046 808080 808080 25a5046 0 0 0 0 0 0 0 0
+== the first ones: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 a4a0a0 f0c8a4 ffffff ffffff ffffff 0 0 0 0 c0c0c0 c0c0c0 f0fbff f0c8a4 0 c0c0c0 808080 c0c0c0 0 0 ffffff 0 0 0 0 0 0 0 0
+done

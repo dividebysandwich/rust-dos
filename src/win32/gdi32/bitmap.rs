@@ -308,6 +308,8 @@ fn new_ddb_in(
 /// `height` white pixels of 32 bits, 0 if it is too big.
 pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
+    // No program gets a page's handle, and the printer reads `bits`.
+    gdi_heap::bitmap_freed(cpu, page);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
         b.fresh.clear();
@@ -2088,6 +2090,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let source = Source {
         surface,
         bk_color: 0xFFFFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn,
     };
@@ -2370,6 +2373,7 @@ fn stretch(
             Source {
                 surface: src,
                 bk_color: 0xFFFFFF,
+                bk_through: None,
                 origin: (0, 0),
                 drawn,
             },

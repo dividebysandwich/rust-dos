@@ -1,7 +1,8 @@
 //! Windows 3.1: what its 16-bit GDI and TOOLHELP gave programs that
 //! Windows 98's don't. Programs made for Windows 3.1, and the 16-bit
 //! DLLs of Win32s programs ([`super::win32s`]), sometimes read GDI's
-//! own data, which Windows 98 keeps elsewhere.
+//! own data. Windows 98 SE keeps the parts they use in the same places
+//! (fixtures/probe-win16-gdi-bitmap).
 //!
 //! From GDI.EXE and TOOLHELP.DLL of Windows 3.11 (FileVersion 3.11, on
 //! its install disks):
@@ -42,8 +43,8 @@
 //!   LUNIFX.DLL, which points bmBits at each band of its frame and sets
 //!   the size) has BitBlt draw from what it wrote.
 //!
-//! The shim ([`super::Shim::Win31GdiHeap`]) keeps such a view of GDI's
-//! heap for the process: [`gdi_heap`].
+//! [`gdi_heap`] keeps such a view of GDI's heap in GDI's data segment,
+//! and one for a Win32 process with [`super::Shim::Win31GdiHeap`].
 //!
 //! KERNEL's GetVersion gives 3.10 in the low word (0A03h: the major
 //! version in the low byte) on Windows for Workgroups 3.11
