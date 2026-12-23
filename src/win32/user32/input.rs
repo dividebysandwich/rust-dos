@@ -5954,7 +5954,8 @@ mod tests {
         };
         let parent: Step = |cpu, old, new, on| {
             let state = user(cpu);
-            let child = state.window(new).unwrap().children[0];
+            // The window made last.
+            let child = crate::win32::user32::handle(state.windows.len() - 1);
             let vars = vec![0, child, if on { old } else { new }, 0, 0];
             let mut t = Task {
                 kind: 0,
