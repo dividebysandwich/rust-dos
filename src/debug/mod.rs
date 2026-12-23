@@ -921,6 +921,9 @@ pub struct DebugHub {
     /// Whether the hook has to see every instruction of the batch, not
     /// only those the stops can be at, as `begin_batch` found it.
     every_instruction: bool,
+    /// Where in a page the breakpoints, the run-to target and the
+    /// overrides are, as `begin_batch` found them.
+    stop_offsets: crate::exec::PageOffsets,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -1121,6 +1124,7 @@ impl DebugHub {
             skip_bp_once: false,
             stops_armed: false,
             every_instruction: false,
+            stop_offsets: crate::exec::PageOffsets::NONE,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,

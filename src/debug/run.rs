@@ -12,7 +12,7 @@ use super::status::at_idle_prompt;
 use super::trace::TraceEntry;
 use super::{Answer, BreakpointHit, DebugHub, PauseReason, Reply, Spot, heat, journal};
 use crate::cpu::Cpu;
-use crate::exec::PageOffsets;
+use crate::exec::{ExecHook, PageOffsets};
 use crate::video;
 
 /// `x` as a JSON number, to one `places`th.
@@ -228,20 +228,37 @@ impl DebugHub {
         // on the interpreter, as do the return of a call back, a `run`
         // until its program starts and a wait for an address.
         self.every_instruction = watching || self.overrides.calling() || self.run_wait.is_some();
+        self.stop_offsets = PageOffsets::NONE;
+        let stops = self.breakpoints.iter().copied();
+        for spot in stops.chain(self.temp_breakpoint).chain(self.overrides.spots()) {
+            self.stop_offsets.insert(spot.page_offset());
+        }
         watching || self.stops_armed
+    }
+
+    /// Whether a process ended, or the built-in Windows's session did,
+    /// while spots are kept by linear address: those in its address space
+    /// go before another process can be given its page tables.
+    #[inline]
+    fn lin_spots_ended(&self, cpu: &Cpu) -> bool {
+        self.lin_kept
+            && (cpu.programs.processes_ended != self.seen_processes_ended
+                || !rust_dos::win32::has_memory(cpu))
+    }
+
+    /// Whether the hook has nothing to do at the instruction at `phys_ip`:
+    /// only stops are set, and none has its offset in a page. The counts
+    /// the hook compares go stale meanwhile, as they do in a batch without
+    /// it; what starts to watch one takes it afresh.
+    #[inline]
+    fn passes_by(&self, cpu: &Cpu, phys_ip: usize) -> bool {
+        !self.stop_offsets.has(phys_ip) && !self.per_instruction() && !self.lin_spots_ended(cpu)
     }
 
     /// Per-instruction hook, called just before an instruction at `phys_ip`
     /// executes. Returns true if execution must stop (the hub is now paused).
-    #[inline]
     fn check_before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
-        // A process ended, or the built-in Windows's session did: the
-        // spots kept in its address space go before another process can
-        // be given its page tables.
-        if self.lin_kept
-            && (cpu.programs.processes_ended != self.seen_processes_ended
-                || !rust_dos::win32::has_memory(cpu))
-        {
+        if self.lin_spots_ended(cpu) {
             self.drop_ended_spots(cpu);
         }
         // An input script waits for this address.
@@ -992,9 +1009,14 @@ impl DebugHub {
     }
 }
 
-impl crate::exec::ExecHook for DebugHub {
+impl ExecHook for DebugHub {
     #[inline]
     fn before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
+        // Nearly every instruction of the interpreter's ends here.
+        if self.passes_by(cpu, phys_ip) {
+            self.skip_bp_once = false;
+            return false;
+        }
         self.check_before_exec(cpu, phys_ip, ram)
     }
 
@@ -1004,12 +1026,7 @@ impl crate::exec::ExecHook for DebugHub {
     }
 
     fn stop_offsets(&self) -> PageOffsets {
-        let mut offsets = PageOffsets::NONE;
-        let spots = self.breakpoints.iter().copied();
-        for spot in spots.chain(self.temp_breakpoint).chain(self.overrides.spots()) {
-            offsets.insert(spot.page_offset());
-        }
-        offsets
+        self.stop_offsets
     }
 
     /// A program that ended stops the machine before the shell goes on to

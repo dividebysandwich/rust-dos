@@ -878,6 +878,8 @@ curl -s -XPOST $H/api/control/resume
   slower. The same goes for a run to an address and for overrides.
   Stepping, the trace, watchpoints, breaks on exceptions or program starts
   and the like still run everything on the interpreter.
+  On the interpreter (`core=normal`), a breakpoint slows every instruction
+  down, about twofold in a tight loop.
 - **Run to an address:** `POST /api/control/resume {"until":"1000:0120"}`
   runs to that address once, without adding a permanent breakpoint.
 - **Step over:** `POST /api/control/step_over` runs a `CALL`, `INT`, `LOOP`
