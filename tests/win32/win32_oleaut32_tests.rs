@@ -1085,7 +1085,14 @@ fn a_data_advise_holder_keeps_sinks_and_enumerates_them() {
         method(a, enumerator, NEXT, &[2, l.at(0x40), l.at(0x14)])?;
         check(a, None, 0)?;
         check(a, Some(count), 2)?;
-        for (at, v) in [(0x40, 1), (0x48, 1), (0x4C, -1), (0x50, 1), (0x54, 4), (0x5C, 3)] {
+        for (at, v) in [
+            (0x40, 1),
+            (0x48, 1),
+            (0x4C, -1),
+            (0x50, 1),
+            (0x54, 4),
+            (0x5C, 3),
+        ] {
             check(a, Some(l.var(at)), v)?;
         }
         for (at, v) in [(0x74, 1), (0x7C, 2)] {
@@ -1172,7 +1179,11 @@ fn a_classs_user_types_and_verbs_come_from_the_registry() {
         let set = |a: &mut CodeAssembler, i: usize| {
             let at = 0x80 + 0x80 * i as u32;
             let size = KEYS[i].1.len() as i32;
-            call(a, l.import(3), &[CLASSES, l.at(at), 1, l.at(at + 0x60), size])
+            call(
+                a,
+                l.import(3),
+                &[CLASSES, l.at(at), 1, l.at(at + 0x60), size],
+            )
         };
         // The first two units of the string at `out`.
         let units = |a: &mut CodeAssembler, at: AsmMemoryOperand| {
@@ -1206,7 +1217,14 @@ fn a_classs_user_types_and_verbs_come_from_the_registry() {
         method(a, out, NEXT, &[3, l.at(0x20), l.at(4)])?;
         check(a, None, 1)?;
         check(a, Some(count), 2)?;
-        for (at, v) in [(0x20, -3), (0x28, 1), (0x2C, 2), (0x30, 1), (0x38, 0), (0x3C, 2)] {
+        for (at, v) in [
+            (0x20, -3),
+            (0x28, 1),
+            (0x2C, 2),
+            (0x30, 1),
+            (0x38, 0),
+            (0x3C, 2),
+        ] {
             check(a, Some(l.var(at)), v)?;
         }
         units(a, l.var(0x24))?;
@@ -1241,7 +1259,10 @@ fn a_storage_keeps_a_user_type_and_global_data_is_duplicated() {
     put(&mut data, 0x10, &wide("A user type"));
     put(&mut data, 0x40, b"OleData Test Format");
     let imports: &[(&str, &[&str])] = &[
-        ("KERNEL32.dll", &["ExitProcess", "GlobalAlloc", "GlobalLock"]),
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GlobalAlloc", "GlobalLock"],
+        ),
         (
             "OLE32.dll",
             &[
