@@ -579,7 +579,8 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     // A keyed copy whose texels keep their alpha, under a test that
     // leaves out alpha 0: the key's, or the program's.
     let graded = keyed && graded && !(program_test && passes_zero);
-    fbi_combine(cpu, d, textured, diffuse_alpha, keyed, graded, tested);
+    let alpha = stage_alpha(d, loaded[0] && loaded[1], diffuse_alpha);
+    fbi_combine(cpu, d, textured, alpha, keyed, graded, tested);
     if d.state(RS_SPECULARENABLE) != 0 {
         card.specular = if textured {
             Specular::Pass {
@@ -717,9 +718,33 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
     }
 }
 
+/// The alpha operation the frame buffer unit does, with its arguments:
+/// stage 0's, on the texture units' result as the texture. `both`: the
+/// two units have a texture each. `diffuse_alpha` makes stage 0's alpha
+/// the diffuse one.
+///
+/// A stage 0 that is off leaves the diffuse alpha. With two textures an
+/// ALPHAOP of DISABLE on stage 1 does so too, whatever stage 0 does, and
+/// one on stage 0 alone leaves the texture units' alpha, without the
+/// diffuse one, as 3dfx's drivers for the Voodoo3 have it
+/// (fixtures/probe-d3d-stage-disable, "two stages").
+fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool) -> (u32, u32, u32) {
+    let (a1, a2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let op = d.stage(0, TSS_ALPHAOP);
+    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && d.stage(1, TSS_ALPHAOP) == TOP_DISABLE {
+        (TOP_DISABLE, a1, a2)
+    } else if diffuse_alpha {
+        (TOP_SELECTARG2, a1, a2)
+    } else if both && op == TOP_DISABLE {
+        (TOP_SELECTARG1, TA_TEXTURE, a2)
+    } else {
+        (op, a1, a2)
+    }
+}
+
 /// The color and alpha combine units for stage 0's operations: the
 /// texture units' result is the texture, the iterated color the diffuse
-/// color. `diffuse_alpha` makes stage 0's alpha the diffuse one.
+/// color. `alpha`: the alpha operation and its arguments (`stage_alpha`).
 /// `keyed`: the texture is a keyed copy, whose keyed texels have alpha 0
 /// and the others their alpha's top bit (1 for a texture without
 /// alpha), and the alpha test leaves out what comes to 0.
@@ -731,7 +756,7 @@ fn fbi_combine(
     cpu: &mut Cpu,
     d: &Device,
     textured: bool,
-    diffuse_alpha: bool,
+    alpha: (u32, u32, u32),
     keyed: bool,
     graded: bool,
     alpha_tested: bool,
@@ -824,15 +849,7 @@ fn fbi_combine(
         }
     };
     let (a1, a2) = (d.stage(0, TSS_COLORARG1), d.stage(0, TSS_COLORARG2));
-    let alpha_op = if d.stage(0, TSS_COLOROP) == TOP_DISABLE {
-        // The whole stage is off: the diffuse color and alpha.
-        TOP_DISABLE
-    } else if diffuse_alpha {
-        TOP_SELECTARG2
-    } else {
-        d.stage(0, TSS_ALPHAOP)
-    };
-    let (aa1, aa2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let (alpha_op, aa1, aa2) = alpha;
     if [a1, a2, aa1, aa2].into_iter().any(arg_is_factor) {
         api::constant_color_value(cpu, d.state(RS_TEXTUREFACTOR));
     }

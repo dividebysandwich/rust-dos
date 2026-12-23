@@ -1,7 +1,8 @@
 /* D3DSTAGE.EXE: what a texture stage 0 whose COLOROP is DISABLE draws on
    Windows 98 SE while a texture is bound to it and ALPHAOP names the
    texture, next to the other colour and alpha operations, with a texture
-   and with none. It draws through IDirect3DDevice3 on the RGB device and
+   and with none, then with a second stage on, and with a texture whose
+   texels all have its colour key. It draws through IDirect3DDevice3 on the RGB device and
    the HAL, into a 16-bit surface (in video memory for a
    HAL), and writes the colour in the middle of the surface, with
    blending off and with SRCALPHA and INVSRCALPHA, which shows the
@@ -106,8 +107,8 @@ static WORD quad(HRESULT *hr)
     return middle();
 }
 
-/* A 16x16 texture whose texels are red with alpha 88, 4-4-4-4. */
-static HRESULT texture(int hal, IDirect3DTexture2 **out)
+/* A 16x16 texture whose texels are all `texel`, 4-4-4-4. */
+static HRESULT texture(int hal, WORD texel, IDirect3DTexture2 **out)
 {
     DDSURFACEDESC2 sd;
     IDirectDraw4 *dd4;
@@ -126,6 +127,12 @@ static HRESULT texture(int hal, IDirect3DTexture2 **out)
     sd.ddpfPixelFormat.dwRBitMask = 0xF00;
     sd.ddpfPixelFormat.dwGBitMask = 0xF0;
     sd.ddpfPixelFormat.dwBBitMask = 0xF;
+    if (hal == 2) {
+        /* Its color key is the texel itself, so every texel is keyed. */
+        sd.dwFlags |= DDSD_CKSRCBLT;
+        sd.ddckCKSrcBlt.dwColorSpaceLowValue = texel;
+        sd.ddckCKSrcBlt.dwColorSpaceHighValue = texel;
+    }
     hr = IDirectDraw_QueryInterface(dd, &IID_IDirectDraw4, (void **)&dd4);
     if (!hr)
         hr = IDirectDraw4_CreateSurface(dd4, &sd, &s, 0);
@@ -134,7 +141,7 @@ static HRESULT texture(int hal, IDirect3DTexture2 **out)
     if (!hr) {
         for (y = 0; y < 16; y++)
             for (x = 0; x < 16; x++)
-                ((WORD *)((BYTE *)sd.lpSurface + y * sd.lPitch))[x] = 0x8F00;
+                ((WORD *)((BYTE *)sd.lpSurface + y * sd.lPitch))[x] = texel;
         IDirectDrawSurface4_Unlock(s, 0);
         hr = IDirectDrawSurface4_QueryInterface(s, &IID_IDirect3DTexture2, (void **)out);
     }
@@ -170,11 +177,89 @@ static void draws(IDirect3DTexture2 *tex)
             }
 }
 
+static void stage(DWORD n, IDirect3DTexture2 *tex, DWORD cop, DWORD aop)
+{
+    IDirect3DDevice3_SetTexture(d3, n, tex);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_COLOROP, cop);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_COLORARG2, D3DTA_CURRENT);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_ALPHAOP, aop);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
+    IDirect3DDevice3_SetTextureStageState(d3, n, D3DTSS_TEXCOORDINDEX, 0);
+}
+
+/* Both stages on: which alpha stage 1 gets and gives. */
+static void two(IDirect3DTexture2 *tex, IDirect3DTexture2 *second, DWORD cop, const char *name)
+{
+    static const DWORD ops[4] = { D3DTOP_DISABLE, D3DTOP_SELECTARG1, D3DTOP_SELECTARG2, D3DTOP_MODULATE };
+    static const char *const names[4] = { "DISABLE", "SELECTARG1", "SELECTARG2", "MODULATE" };
+    int a, b;
+    put("  two stages, COLOROP %s then MODULATE\r\n", name);
+    for (a = 0; a < 4; a++)
+        for (b = 0; b < 4; b++) {
+            HRESULT v, h1, h2;
+            DWORD passes = 0;
+            WORD plain, blended;
+            stage(0, tex, cop, ops[a]);
+            stage(1, second, D3DTOP_MODULATE, ops[b]);
+            v = IDirect3DDevice3_ValidateDevice(d3, &passes);
+            IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 0);
+            plain = quad(&h1);
+            IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 1);
+            blended = quad(&h2);
+            put("    ALPHAOP %s then %s: %04X, blended %04X, valid %08lX, %lu passes, %08lX %08lX\r\n",
+                names[a], names[b], plain, blended, v, passes, h1, h2);
+        }
+    stage(1, 0, D3DTOP_DISABLE, D3DTOP_DISABLE);
+}
+
+/* A texture whose texels all have its color key, with the stage on and
+   off: a quad that the key cuts out leaves the blue. */
+static void keyed(IDirect3DTexture2 *tex)
+{
+    HRESULT h1, h2;
+    WORD on, off;
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_ALPHABLENDENABLE, 0);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_COLORKEYENABLE, 1);
+    stage(0, tex, D3DTOP_SELECTARG1, D3DTOP_SELECTARG1);
+    on = quad(&h1);
+    stage(0, tex, D3DTOP_DISABLE, D3DTOP_SELECTARG1);
+    off = quad(&h2);
+    IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_COLORKEYENABLE, 0);
+    put("  every texel keyed: COLOROP SELECTARG1 %04X, DISABLE %04X, %08lX %08lX\r\n", on, off, h1, h2);
+}
+
+/* What the device says of the texture factor. */
+static void factor(void)
+{
+    D3DDEVICEDESC hw, sw;
+    DWORD state = 0, arg = 0, passes = 0;
+    HRESULT v;
+    zero(&hw, sizeof hw);
+    zero(&sw, sizeof sw);
+    hw.dwSize = sizeof hw;
+    sw.dwSize = sizeof sw;
+    IDirect3DDevice3_GetCaps(d3, &hw, &sw);
+    IDirect3DDevice3_SetTexture(d3, 0, 0);
+    IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
+    IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    IDirect3DDevice3_SetTextureStageState(d3, 0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
+    IDirect3DDevice3_GetRenderState(d3, D3DRENDERSTATE_TEXTUREFACTOR, &state);
+    IDirect3DDevice3_GetTextureStageState(d3, 0, D3DTSS_COLORARG1, &arg);
+    v = IDirect3DDevice3_ValidateDevice(d3, &passes);
+    put("  factor %08lX, COLORARG1 %lX, valid %08lX, %lu passes\r\n", state, arg, v, passes);
+    put("  stages %u, textures %u at once\r\n",
+        hw.dwDevCaps ? hw.wMaxTextureBlendStages : sw.wMaxTextureBlendStages,
+        hw.dwDevCaps ? hw.wMaxSimultaneousTextures : sw.wMaxSimultaneousTextures);
+}
+
 static void one(const GUID *id, const char *name, int hal)
 {
     DDSURFACEDESC2 sd;
     IDirectDraw4 *dd4 = 0;
-    IDirect3DTexture2 *tex = 0;
+    IDirect3DTexture2 *tex = 0, *second = 0, *key = 0;
     D3DVIEWPORT2 vp;
     HRESULT hr;
 
@@ -203,7 +288,9 @@ static void one(const GUID *id, const char *name, int hal)
     if (!hr)
         hr = IDirect3D3_CreateDevice(i3, id, target, &d3, 0);
     if (!hr)
-        hr = texture(hal, &tex);
+        hr = texture(hal, 0x8F00, &tex);
+    if (!hr)
+        hr = texture(hal, 0x4FFF, &second);
     put("  made %08lX\r\n", hr);
     if (hr)
         return;
@@ -227,6 +314,16 @@ static void one(const GUID *id, const char *name, int hal)
     IDirect3DDevice3_SetRenderState(d3, D3DRENDERSTATE_TEXTUREFACTOR, 0x40FFFFFF);
     draws(tex);
     draws(0);
+    factor();
+    two(tex, second, D3DTOP_SELECTARG1, "SELECTARG1");
+    /* The first texture is red, so its product with the green is black:
+       a white one shows the alpha in the blended blue. */
+    IDirect3DTexture2_Release(tex);
+    if (!texture(hal, 0x8FFF, &tex))
+        two(tex, second, D3DTOP_MODULATE, "MODULATE");
+    hr = texture(hal ? 2 : 0, 0x8F00, &key);
+    if (hal && !hr)
+        keyed(key);
 }
 
 static GUID ids[8];
@@ -265,7 +362,8 @@ void start(void)
     put("EnumDevices %08lX\r\n", hr);
     put("Each line has the 5-6-5 colours drawn over blue (001F) by a quad\r\n"
         "whose vertices are green with alpha C0. The texture is red with\r\n"
-        "alpha 88, and the texture factor white with alpha 40.\r\n");
+        "alpha 88, and the texture factor white with alpha 40. The second\r\n"
+        "stage's texture is white with alpha 44.\r\n");
     for (i = 0; i < found; i++)
         if (hals[i] || names[i][1] == 'G')
             one(&ids[i], names[i], hals[i]);

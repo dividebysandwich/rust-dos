@@ -2652,6 +2652,48 @@ fn check_alphaop_off(name: &str, api: Api, toadforce: bool) {
     assert_rgb(&p, 32, 32, [64; 3], 8);
 }
 
+/// Two textures whose stages' alpha operations are off in turn, as
+/// 3dfx's drivers for the Voodoo3 draw them
+/// (fixtures/probe-d3d-stage-disable, "two stages"): stage 1's off
+/// leaves the diffuse alpha, and stage 0's off leaves what stage 1
+/// makes of the textures' alphas, without the diffuse one. The texture
+/// is white with alpha 0x88, on both stages, and the quad's alpha 0x40.
+#[test]
+fn alphaops_off_with_two_textures_voodoo3() {
+    for (first, second, alpha) in [
+        (TOP_DISABLE, TOP_DISABLE, 0x40),
+        (TOP_SELECTARG1, TOP_DISABLE, 0x40),
+        (TOP_DISABLE, TOP_SELECTARG1, 0x88),
+        (TOP_DISABLE, TOP_SELECTARG2, 0x88),
+        (TOP_DISABLE, TOP_MODULATE, 0x48),
+        (TOP_SELECTARG1, TOP_MODULATE, 0x48),
+    ] {
+        let stage_1 = |s, v| Step::Call(DEV7_SET_TEXTURE_STAGE_STATE, vec![1, s, v], vec![]);
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: 0,
+            zbuffer: None,
+            texture: Some([0x8FFF; 64]),
+            texture_alpha: true,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_ALPHABLENDENABLE, 1),
+                Step::State(RS_SRCBLEND, 5),
+                Step::State(RS_DESTBLEND, 6),
+                Step::Texture(1),
+                Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+                Step::Stage(TSS_ALPHAOP, first),
+                stage_1(TSS_COLOROP, TOP_MODULATE),
+                stage_1(TSS_ALPHAOP, second),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x40FF_0000)),
+            ],
+        };
+        let p = draw_scene("two_alphaops_off_voodoo3", &scene);
+        assert_rgb(&p, 32, 32, [alpha; 3], 8);
+    }
+}
+
 #[test]
 fn an_alphaop_off_leaves_the_diffuse_alpha_voodoo3() {
     check_alphaop_off("alphaop_off_voodoo3", Api::D3D7, false);
