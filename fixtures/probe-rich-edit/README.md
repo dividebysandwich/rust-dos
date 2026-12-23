@@ -148,6 +148,8 @@ more:
 - In 1.0 the CR of a break has the format of the text before it when
   `\par` comes after `\fs`. A font that isn't there is drawn in another
   one, with other heights and widths.
+- `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
+  and LF of 1.0 aren't there.
 
 The probes don't show these, and rust-dos does what fits the rest:
 
@@ -159,5 +161,3 @@ The probes don't show these, and rust-dos does what fits the rest:
   included.
 - In 2.0, `WM_SETFONT` leaves the color of text that has been formatted,
   and gives a control without any formats the window text's color.
-- `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
-  and LF of 1.0 aren't there.
