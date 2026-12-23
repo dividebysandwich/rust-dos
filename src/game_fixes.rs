@@ -3761,7 +3761,7 @@ mod tests {
                 bytes[at] ^= 1;
                 assert!(found(&path, &bytes).is_none(), "{}", fix.name);
                 assert!(!read_unchanged(fix, b.at as u64, &bytes[at..at + 1]));
-                assert!(read_unchanged(fix, start as u64, &bytes[..at]), "{}", fix.name);
+                assert!(read_unchanged(fix, start as u64, &bytes[..at]));
                 bytes[at] ^= 1;
             }
         }
