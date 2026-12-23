@@ -50,13 +50,15 @@ taskbar.
   (WS_EX_TOOLWINDOW). Each edge is its signed low word: 65531, 65515 to
   200, 150 is -5, -21 with 205x171.
 - ptMinPosition is given back by GetWindowPlacement until the window is
-  minimized. A top-level window is minimized to 3000, 3000 (the taskbar
-  shows it) with WPF_SETMINPOSITION and without, and GetWindowPlacement
-  gives that place from then on. A child window is minimized to its
-  ptMinPosition with the flag, which GetWindowPlacement then gives too,
-  and one that is minimized already moves there. Without it, the child
-  goes to the first place that no minimized sibling covers, from the
-  bottom left of its parent's client area to the right and then up.
+  minimized. A top-level window with a taskbar button is minimized to 3000,
+  3000 with WPF_SETMINPOSITION and without, and GetWindowPlacement gives
+  that place from then on. A tool window went to the bottom left of the work
+  area. The probe didn't set its ptMinPosition or minimize two of them.
+  rust-dos puts every top-level window there. A child window is minimized to
+  its ptMinPosition with the flag, which GetWindowPlacement then gives too,
+  and one that is minimized already moves there. Without it, the child goes
+  to the first place that no minimized sibling covers, from the bottom left
+  of its parent's client area to the right and then up.
 - WPF_RESTORETOMAXIMIZED (2) counts for a window that the call leaves
   minimized: SW_RESTORE then maximizes it. The call clears it in every
   other case, also from a window minimized from its maximized size, which
@@ -64,7 +66,8 @@ taskbar.
   GetWindowPlacement still gives 2 while the window is maximized.
 - The first ShowWindow with SW_SHOWDEFAULT in a process uses the show
   command it was started with, and a later one shows the window at its
-  normal size, as SetWindowPlacement did after it. rust-dos takes it as
-  SW_SHOWNORMAL each time.
+  normal size, as SetWindowPlacement did after it. The probe has no
+  process whose first call is SetWindowPlacement. rust-dos takes the
+  command as SW_SHOWNORMAL each time.
 - With a length other than 44 (0, 1, 22, 40, 43, 45, 48 and 100) it
   returns 0 and does nothing.

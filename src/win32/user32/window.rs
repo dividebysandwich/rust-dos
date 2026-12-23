@@ -1936,9 +1936,10 @@ pub fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let was = w.style & WS_VISIBLE != 0;
-    // Windows 98 SE takes the command's low word, does nothing for the ones
-    // past SW_SHOWDEFAULT, SW_FORCEMINIMIZE (11) among them, and minimizes
-    // for -1 (PLACE3.EXE of fixtures/probe-set-window-placement).
+    // Windows 98 SE takes the command's low word, does nothing for 11
+    // (SW_FORCEMINIMIZE), 12 and 13, and minimizes for -1 (PLACE3.EXE of
+    // fixtures/probe-set-window-placement). It shows the window for 256
+    // (#5101); the others past 13 weren't tried.
     let cmd = match cmd & 0xFFFF {
         0xFFFF => SW_SHOWMINIMIZED,
         c if c > SW_SHOWDEFAULT => return Some(was as u32),
@@ -2406,11 +2407,13 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
         w.flags |= RESTORE_MAX;
     }
     w.style = (w.style | WS_MINIMIZE) & !WS_MAXIMIZE;
-    // Windows 98 SE minimizes a top-level window to its own place whatever
-    // ptMinPosition a program set, and GetWindowPlacement gives that place
-    // from then on (fixtures/probe-set-window-placement). A child window
-    // goes to the ptMinPosition that SetWindowPlacement gave it with
-    // WPF_SETMINPOSITION, else to the first free place in its parent.
+    // Windows 98 SE minimizes a window with a taskbar button to its own
+    // place whatever ptMinPosition a program set, and GetWindowPlacement
+    // gives that place from then on (fixtures/probe-set-window-placement).
+    // Here every top-level window has the place that a tool window, which
+    // has no button, gets there. A child window goes to the ptMinPosition
+    // that SetWindowPlacement gave it with WPF_SETMINPOSITION, else to the
+    // first free place in its parent.
     let (child, flags, placed) = (is_child_style(w.style), w.flags, w.icon_pos);
     let (x, y) = if child && flags & MIN_PLACED != 0 {
         placed

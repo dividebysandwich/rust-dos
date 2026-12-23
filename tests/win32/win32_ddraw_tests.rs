@@ -3342,12 +3342,12 @@ fn minimized_place_program() -> (Vec<u8>, u32) {
 
 #[test]
 fn a_minimum_position_places_a_minimized_child_and_no_top_level_window() {
-    // Windows 98 SE minimizes a top-level window to its own place whatever
-    // ptMinPosition says, and GetWindowPlacement gives that place
-    // (fixtures/probe-set-window-placement). The built-in Windows shows the
-    // caption there, so a program can't put it below the screen (#3257). A
-    // child goes where its ptMinPosition says, in its parent, but only
-    // with WPF_SETMINPOSITION, else to the bottom of the parent.
+    // Windows 98 SE minimizes a window with a taskbar button to its own
+    // place whatever ptMinPosition says, and GetWindowPlacement gives that
+    // place (fixtures/probe-set-window-placement). The built-in Windows
+    // shows the caption there, so a program can't put it below the screen
+    // (#3257). A child goes where its ptMinPosition says, in its parent,
+    // but only with WPF_SETMINPOSITION, else to the bottom of the parent.
     let (program, data) = minimized_place_program();
     let mut cpu = machine("minimized_place", program);
     run_until_done(&mut cpu, data);
