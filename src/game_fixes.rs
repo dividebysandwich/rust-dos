@@ -1772,81 +1772,6 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
-/// Grom: Terror in Tibet, version 1.3: the film after New game stays black
-/// in some runs, with its sound playing. The game draws films through GDI
-/// (GetDC of its window, then DrawDibDraw), and GDI draws at the start of
-/// video memory. The menu before the film flips between two buffers. When
-/// its last flip left the second one on the screen, nobody sees the film.
-/// Windows 98 SE draws there too (`fixtures/probe-gdi-after-flip`), and
-/// has IDirectDraw7::FlipToGDISurface for it.
-///
-/// The game means to go back to the first buffer: 434710h flips, through
-/// the renderer (5AD470h, made by d3d_rd.dll), and turns over the byte at
-/// 5B8A45h, and the film code calls it once more if that byte isn't 0. But
-/// the byte turns over for a flip that wasn't made too. The renderer makes
-/// none inside a Direct3D scene, and asks for its flips with
-/// DDFLIP_DONOTWAIT, which can fail.
-///
-/// The fix replaces that last flip. It calls the renderer's own method for
-/// this (+2Ch), which the game never does: with the game on the full
-/// screen it calls FlipToGDISurface, and in a window it does nothing. Then
-/// it sets the byte to 0, the first buffer. The byte mustn't be left to the
-/// game's flip after that, which would show the second buffer again. The
-/// call of GetDC before it goes through a pointer in the copy protection's
-/// section, and stays as it is, as does the film's start after it.
-///
-/// Offsets are RVAs: the program loads at 400000h. For the publisher's
-/// Patch 1.3 of March 2003: Grom.exe of 2571731 bytes, SHA-256
-/// 7f54fcb3b13b41764ce1eea254e44e7006a6a5be44a728b77efda38e4095eb74.
-const GROM_FILM_SURFACE: CodePatch = CodePatch {
-    checks: &[
-        // GetDC of the renderer's window (+4), and its result put away,
-        // which leaves it in EAX for the patch.
-        Bytes {
-            at: 0x34AF3,
-            bytes: &[
-                0x8B, 0x0D, 0x70, 0xD4, 0x5A, 0x00, 0x8B, 0x51, 0x04, 0x52, 0xFF, 0x15, 0xC0, 0xBE,
-                0x5F, 0x00, 0x89, 0x85, 0x0C, 0xFE, 0xFF, 0xFF,
-            ],
-        },
-        // The film's start, 4E23E0h, with [5BEC68h], the caller's five
-        // arguments and the DC, and je 434C67h if it gives 0 in AL.
-        Bytes {
-            at: 0x34B2B,
-            bytes: &[
-                0x8B, 0x0D, 0x68, 0xEC, 0x5B, 0x00, 0x51, 0x8B, 0x55, 0x1C, 0x52, 0x8B, 0x45, 0x18,
-                0x50, 0x8B, 0x4D, 0x14, 0x51, 0x8B, 0x55, 0x10, 0x52, 0x8B, 0x45, 0x0C, 0x50, 0x8B,
-                0x8D, 0x0C, 0xFE, 0xFF, 0xFF, 0x51, 0x8D, 0x8D, 0x10, 0xFE, 0xFF, 0xFF, 0xE8, 0x88,
-                0xD8, 0x0A, 0x00, 0x25, 0xFF, 0x00, 0x00, 0x00, 0x85, 0xC0, 0x0F, 0x84, 0x02, 0x01,
-                0x00, 0x00,
-            ],
-        },
-    ],
-    irq_handler: None,
-    patches: &[
-        // cmp [dc],0 / je 434C7E / xor eax,eax / mov al,[5B8A45] /
-        // test eax,eax / je 434B2B / push 0 / call 434710 / add esp,4
-        // becomes test eax,eax / je 434C7E / mov ecx,[5AD470] /
-        // mov eax,[ecx] / call [eax+2Ch] / mov byte [5B8A45],0 / nops.
-        (
-            Bytes {
-                at: 0x34B09,
-                bytes: &[
-                    0x83, 0xBD, 0x0C, 0xFE, 0xFF, 0xFF, 0x00, 0x0F, 0x84, 0x68, 0x01, 0x00, 0x00,
-                    0x33, 0xC0, 0xA0, 0x45, 0x8A, 0x5B, 0x00, 0x85, 0xC0, 0x74, 0x0A, 0x6A, 0x00,
-                    0xE8, 0xE8, 0xFB, 0xFF, 0xFF, 0x83, 0xC4, 0x04,
-                ],
-            },
-            &[
-                0x85, 0xC0, 0x0F, 0x84, 0x6D, 0x01, 0x00, 0x00, 0x8B, 0x0D, 0x70, 0xD4, 0x5A, 0x00,
-                0x8B, 0x01, 0xFF, 0x50, 0x2C, 0xC6, 0x05, 0x45, 0x8A, 0x5B, 0x00, 0x00, 0x90, 0x90,
-                0x90, 0x90, 0x90, 0x90, 0x90, 0x90,
-            ],
-        ),
-    ],
-    data: &[],
-};
-
 /// Impossible Creatures' configuration tool, ICConfig.exe: it ends with a
 /// page fault as it opens when local.ini names a renderer that its list
 /// doesn't have. When the renderer is changed in the game's options, the
@@ -2382,17 +2307,6 @@ pub const FIXES: &[Fix] = &[
             program: "FURFIGHTERS.EXE",
             size: 1_810_432,
             code: &FUR_FIGHTERS_LEVEL_EFFECTS,
-        },
-    },
-    Fix {
-        name: "grom-film-surface",
-        game: "Grom: Terror in Tibet 1.3",
-        reason: "the film after New game is drawn on the buffer that isn't shown in some runs, \
-                 and stays black",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "GROM.EXE",
-            size: 2_571_731,
-            code: &GROM_FILM_SURFACE,
         },
     },
     Fix {
