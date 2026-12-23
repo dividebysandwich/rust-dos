@@ -64,7 +64,9 @@ coordinates for a buffer with room for two, where rust-dos writes two.
 The run of `pv7.c` made a HAL device and then an RGB device, whose 898 lines
 were the same as the HAL's. The file keeps the HAL's. `pvmore.c` does
 everything on a HAL device, and the powers, cameras and specular colors
-again on an RGB device in system memory, with the same results.
+again on an RGB device in system memory, with the same results. Only the
+first triangle on the HAL differs: it reads as the fill (FFFF), as the card
+hadn't drawn it yet. In a run before it read as the RGB device's (4200).
 
 ## Building and running
 
