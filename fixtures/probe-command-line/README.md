@@ -58,13 +58,15 @@ front.
 
 ## What rust-dos does
 
-`results-rust-dos-main.txt` is from rust-dos d9c010841. The leading
-blanks stayed in the program's line, the quoted names and the path with
-a blank started after them, and a path with a blank had no quotes where
-there was no command line. `results-rust-dos-branch.txt` is from the
-built-in Windows with these rules. It is Windows 98 SE's log but for two
-lines, which are as on main (#5059): ShellExecuteExA fails with error 5
-at once instead of showing the dialog, and `CHILD"x" -a b` isn't found.
+`results-rust-dos-main.txt` is from rust-dos 407b0836c. The leading blanks
+stayed in the program's line, the quoted names and the path with a blank
+started after them, a path with a blank had no quotes where there was no
+command line, and a line of blanks failed with error 2.
+`results-rust-dos-branch.txt` is from the built-in Windows with these
+rules. It is Windows 98 SE's log but in two places (#5059): ShellExecuteExA
+with a quoted name after a blank fails with error 5 at once, where Windows
+98 SE shows a dialog and then gives error 1223, and `CHILD"x" -a b` isn't
+found, as on main.
 
 ## Running it
 

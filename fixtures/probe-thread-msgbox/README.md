@@ -152,17 +152,19 @@ going to that window, and an owned window that SetActiveWindow
 activated did too. An unowned window made visible or shown took the
 foreground, before and after a box.
 
-`owned-rust-dos-main.txt` is from rust-dos d9c010841, where an owned
-window came in front only when its owner was the window in front. In
-the other cases of `owned.c` the window in front kept the foreground
-and Enter.
+`owned-rust-dos-main.txt` is from rust-dos d9c010841, where an owned window
+came in front only when its owner was the window in front. In the other
+cases of `owned.c` the window in front kept the foreground and Enter.
+`gone-rust-dos-main.txt` is from 407b0836c, with the same rule: the topmost
+window came in front whenever the owner couldn't, which is another window
+than Windows 98 SE's in 17 of the 42 cases.
 
 `results-rust-dos-branch.txt`, `created-rust-dos-branch.txt`,
-`first-rust-dos-branch.txt` and `owned-rust-dos-branch.txt` are from the
-built-in Windows with the owned windows' rule, and with the thread's
-unowned windows kept behind once it has ended a message box owned by a
-window of another thread of its process. They are Windows 98 SE's logs
-but for these cases:
+`first-rust-dos-branch.txt`, `owned-rust-dos-branch.txt` and
+`gone-rust-dos-branch.txt` are from the built-in Windows with the owned
+windows' rule, and with the thread's unowned windows kept behind once it
+has ended a message box owned by a window of another thread of its process.
+They are Windows 98 SE's logs but for these cases:
 
 - the box with another program in front stays behind that program,
   for which there is no evidence yet (#4524);
@@ -172,6 +174,12 @@ but for these cases:
   window owns is shown without activation, GetActiveWindow and GetFocus
   in the thread give 0, where Windows 98 SE gives the main thread's
   active window (#5058);
+- in `gone.c`, where the window in front in the end is Windows 98 SE's
+  in all 42 cases, the second thread doesn't see the main thread's active
+  window (#5058), and for a moment after a window of its own is destroyed
+  no window is in front;
+- in `gone.c`, a popup that `main` owns comes in front of the second
+  thread's window when it is made with WS_VISIBLE, as on main (#5058);
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows
   98 SE gives 15000 (#4542), and at the start no window is in front,
   where Windows 98 SE has a window of its shell there.

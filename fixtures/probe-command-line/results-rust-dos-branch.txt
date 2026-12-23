@@ -99,4 +99,22 @@ ShellExecuteExA, command [ "C:\PRB\CHILD.EXE" "%1"]
   fails, 5, error 5
 ShellExecuteExA, command [ C:\PRB\CHILD.EXE %1]
   gives [C:\PRB\CHILD.EXE C:\PRB\X.PRX]
+ShellExecuteExA, command [ C:\PRB\A B\CHILD.EXE %1]
+  gives A.EXE [C:\PRB\A B\CHILD.EXE C:\PRB\X.PRX]
+CreateProcessA []
+  fails, error 161
+CreateProcessA [  ]
+  fails, error 161
+WinExec [  ]
+  fails, 0
+CreateProcessA [CHILD"x" -a b]
+  fails, error 2
+CreateProcessA [ CHILD"x" -a b]
+  fails, error 2
+CreateProcessA [C:\PRB\B.BAT a b]
+  B.BAT gets [a] [b]
+CreateProcessA [ C:\PRB\B.BAT a b]
+  B.BAT gets [a] [b]
+WinExec [ C:\PRB\B.BAT a b]
+  B.BAT gets [a] [b]
 done

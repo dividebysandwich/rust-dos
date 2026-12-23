@@ -1,0 +1,225 @@
+-- main thread, mid hidden, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid disabled, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+-- main thread, mid disabled, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid disabled, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid minimized, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=none
+later fg=mid active=mid focus=none
+-- main thread, mid minimized, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=none
+later fg=mid active=mid focus=none
+-- main thread, mid minimized, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=none
+later fg=mid active=mid focus=none
+-- main thread, mid in order, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+-- main thread, mid in order, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+-- main thread, mid in order, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+-- main thread, mid and deep hidden, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid and deep hidden, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid and deep hidden, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, main minimized, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, main minimized, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, main minimized, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, main disabled, a box ends
+before fg=peer active=peer focus=peer
+box up fg=box active=box focus=other
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, main disabled, destroyed
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- main thread, mid hidden, main disabled, hidden
+before fg=peer active=peer focus=peer
+own up fg=own active=own focus=own
+gone fg=peer active=peer focus=peer
+later fg=peer active=peer focus=peer
+-- second thread, mid hidden, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid disabled, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=mid focus=mid
+later fg=peer active=mid focus=mid
+-- second thread, mid disabled, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid disabled, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid minimized, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=mid focus=none
+later fg=peer active=mid focus=none
+-- second thread, mid minimized, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=none
+later fg=mid active=mid focus=none
+-- second thread, mid minimized, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=none
+later fg=mid active=mid focus=none
+-- second thread, mid in order, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=mid focus=mid
+later fg=peer active=mid focus=mid
+-- second thread, mid in order, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+-- second thread, mid in order, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=mid active=mid focus=mid
+later fg=mid active=mid focus=mid
+-- second thread, mid and deep hidden, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid and deep hidden, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid and deep hidden, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, main minimized, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, main minimized, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, main minimized, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, main disabled, a box ends
+before fg=peer active=none focus=none
+box up fg=peer active=box focus=other
+gone fg=peer active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, main disabled, destroyed
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- second thread, mid hidden, main disabled, hidden
+before fg=peer active=none focus=none
+own up fg=own active=own focus=own
+gone fg=none active=none focus=none
+later fg=peer active=none focus=none
+-- a second thread's window in front, the main thread's made visible
+before fg=theirs active=none focus=none
+own fg=own active=own focus=own
+later fg=own active=own focus=own
+after fg=main active=main focus=main
+-- a second thread's window in front, the main thread's activated
+before fg=theirs active=none focus=none
+own fg=theirs active=own focus=own
+later fg=theirs active=own focus=own
+after fg=theirs active=main focus=main
+-- a second thread's window in front, the main thread's message box
+before fg=theirs active=none focus=none
+box up fg=theirs active=box focus=other
+after fg=theirs active=main focus=main
+done
