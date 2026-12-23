@@ -420,6 +420,22 @@ fn navigated_from(state: &State, dlg: u32, ctrl: u32) -> u32 {
     from
 }
 
+/// The first control inside `hwnd` where it is a WS_EX_CONTROLPARENT
+/// window, else `hwnd`: with the focus on the window itself, the down
+/// arrow goes to it (`fixtures/probe-dialog-arrows`).
+fn first_inside(state: &State, mut hwnd: u32) -> u32 {
+    for _ in 0..MAX_WALK {
+        if ex_style(state, hwnd) & WS_EX_CONTROLPARENT == 0 || !usable(state, hwnd) {
+            break;
+        }
+        match first_child(state, hwnd) {
+            0 => break,
+            child => hwnd = child,
+        }
+    }
+    hwnd
+}
+
 /// GetNextDlgGroupItem.
 pub(super) fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
@@ -2348,7 +2364,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     let prev = wp == VK_LEFT || wp == VK_UP;
                     let state = user(cpu);
                     let from = navigated_from(state, dlg, state.focus_of(dlg));
-                    let next = next_group_item(state, dlg, from, prev);
+                    let mut next = next_group_item(state, dlg, from, prev);
+                    if from == dlg {
+                        next = first_inside(state, next);
+                    }
                     if next == 0 {
                         return goto(590);
                     }

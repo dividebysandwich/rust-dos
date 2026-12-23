@@ -16,6 +16,8 @@ const BM_GETCHECK: i32 = 0xF0;
 const BM_SETCHECK: i32 = 0xF1;
 const WM_KEYDOWN: i32 = 0x100;
 const VK_UP: i32 = 0x26;
+const VK_DOWN: i32 = 0x28;
+const WS_EX_CONTROLPARENT: i32 = 0x1_0000;
 const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
 const WS_CHILD_VISIBLE: i32 = 0x5000_0000;
 const WS_GROUP: i32 = 0x2_0000;
@@ -34,8 +36,10 @@ const MSG: u32 = 0x30;
 
 /// Two automatic radio buttons (0 and 1) in the window, and two (3 and 4)
 /// in a group box (2) without WS_EX_CONTROLPARENT. The up key goes to 1,
-/// which is checked, then to 4. The exit code's bits: the focus went to 0,
-/// 0 is checked, 1 isn't, and the focus stayed on 4.
+/// which is checked, then to 4. The down key goes to a window (5) whose
+/// first child (6) has WS_EX_CONTROLPARENT and holds a check box (7). The
+/// exit code's bits: the focus went to 0, 0 is checked, 1 isn't, the focus
+/// stayed on 4, and went from 5 to 7.
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x60];
     data[..7].copy_from_slice(b"Button\0");
@@ -79,15 +83,18 @@ fn program() -> Vec<u8> {
         WS_GROUP | BS_GROUPBOX,
         WS_GROUP | BS_AUTORADIOBUTTON,
         BS_AUTORADIOBUTTON,
+        WS_GROUP | BS_GROUPBOX,
+        WS_GROUP | BS_GROUPBOX,
+        WS_GROUP | BS_AUTOCHECKBOX,
     ];
     for (i, kind) in (0..).zip(kinds) {
         for v in [0, 0, 101 + i as i32] {
             a.push(v).unwrap();
         }
-        if i > 2 {
-            a.push(handle(2)).unwrap();
-        } else {
-            a.push(esi).unwrap();
+        match i {
+            3 | 4 => a.push(handle(2)).unwrap(),
+            6 | 7 => a.push(handle(i - 1)).unwrap(),
+            _ => a.push(esi).unwrap(),
         }
         for v in [20, 80, 10 + 30 * i as i32, 10] {
             a.push(v).unwrap();
@@ -95,7 +102,8 @@ fn program() -> Vec<u8> {
         a.push(WS_CHILD_VISIBLE | kind).unwrap();
         a.push(0).unwrap();
         a.push(at as i32).unwrap();
-        a.push(0).unwrap();
+        a.push(if i == 6 { WS_EX_CONTROLPARENT } else { 0 })
+            .unwrap();
         a.call(create).unwrap();
         a.mov(handle(i), eax).unwrap();
     }
@@ -106,16 +114,17 @@ fn program() -> Vec<u8> {
         a.push(handle(i)).unwrap();
         a.call(send).unwrap();
     };
-    let up = |a: &mut CodeAssembler, i: u32| {
+    // The focus goes to `i`, and the key to the window in EDI.
+    let press = |a: &mut CodeAssembler, i: u32, key: i32| {
         a.push(handle(i)).unwrap();
         a.call(set_focus).unwrap();
         a.mov(eax, handle(i)).unwrap();
         a.mov(msg(0), eax).unwrap();
         a.mov(msg(1), WM_KEYDOWN).unwrap();
-        a.mov(msg(2), VK_UP).unwrap();
+        a.mov(msg(2), key).unwrap();
         a.mov(msg(3), 1).unwrap();
         a.push((at + MSG) as i32).unwrap();
-        a.push(esi).unwrap();
+        a.push(edi).unwrap();
         a.call(dialog).unwrap();
     };
     // EBX gets a bit for EAX's equal.
@@ -127,7 +136,8 @@ fn program() -> Vec<u8> {
     };
     a.xor(ebx, ebx).unwrap();
     tell(&mut a, 1, BM_SETCHECK, 1);
-    up(&mut a, 1);
+    a.mov(edi, esi).unwrap();
+    press(&mut a, 1, VK_UP);
     a.call(get_focus).unwrap();
     a.cmp(eax, handle(0)).unwrap();
     bit(&mut a, 0);
@@ -136,10 +146,15 @@ fn program() -> Vec<u8> {
         a.cmp(eax, checked).unwrap();
         bit(&mut a, 1 + i as i32);
     }
-    up(&mut a, 4);
+    press(&mut a, 4, VK_UP);
     a.call(get_focus).unwrap();
     a.cmp(eax, handle(4)).unwrap();
     bit(&mut a, 3);
+    a.mov(edi, handle(5)).unwrap();
+    press(&mut a, 5, VK_DOWN);
+    a.call(get_focus).unwrap();
+    a.cmp(eax, handle(7)).unwrap();
+    bit(&mut a, 4);
     a.push(ebx).unwrap();
     a.call(exit).unwrap();
 
@@ -178,7 +193,7 @@ fn run(name: &str, program: Vec<u8>) -> u8 {
 #[test]
 fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
     let code = run("dialog_arrows", program());
-    assert_eq!(code, 0b1111, "{code:04b}");
+    assert_eq!(code, 0b1_1111, "{code:05b}");
 }
 
 /// How many WM_COMMANDs the parent of `radio_program` has got.
