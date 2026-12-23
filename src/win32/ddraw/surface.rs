@@ -886,6 +886,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
         && s.caps[0] & DDSCAPS_FLIP != 0
         && s.memory == MEM_VIDEO
         && display::screen_mode(cpu).is_some()
+        && !display::glide_picture(cpu)
     {
         display::show(cpu, 0);
     }

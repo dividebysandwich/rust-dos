@@ -23,11 +23,10 @@ pub const WM_DISPLAYCHANGE: u32 = 0x007E;
 pub const DISP_CHANGE_SUCCESSFUL: u32 = 0;
 pub const DISP_CHANGE_BADMODE: u32 = -2i32 as u32;
 
-/// The display's mode: width, height and bits a pixel. While DirectDraw
-/// has set a mode it is that one; else the desktop's, which
-/// ChangeDisplaySettings may have changed (`set_display_mode`). A mode
-/// Glide set on a Banshee or Voodoo3 isn't, as Windows doesn't know of
-/// it.
+/// The display's mode: width, height and bits a pixel. While DirectDraw,
+/// or Glide on a Banshee or Voodoo3, has set a mode it is that one; else
+/// the desktop's, which ChangeDisplaySettings may have changed
+/// (`set_display_mode`).
 pub fn display_mode(cpu: &Cpu) -> (u32, u32, u32) {
     crate::win32::ddraw::display::screen_mode(cpu).unwrap_or_else(|| {
         let d = screen::desktop(cpu);
