@@ -2925,10 +2925,9 @@ fn button_down(cpu: &mut Cpu, tr: &mut Track, found: Option<(usize, Option<u32>)
     }
     if tr.levels.len() == lv + 1 {
         // The release that follows belongs to the press that opens it.
-        if lv == 0 {
+        if show_sub_popup(cpu, tr, lv, false) && lv == 0 && tr.mode & M_POPUP == 0 {
             tr.mode &= !M_HIDE;
         }
-        show_sub_popup(cpu, tr, lv, false);
     }
 }
 
@@ -3930,8 +3929,8 @@ mod tests {
         assert_eq!(focus(user(&mut cpu), bar), 1);
         // With the system menu selected, the pointer does nothing on the
         // bar. A click on a title goes to it, and its menu stays open at
-        // the release, also after a click on the system menu's button. One
-        // past the titles ends the tracking.
+        // the release, whatever an earlier release left. One past the
+        // titles ends the tracking.
         let popup = new_menu(user(&mut cpu), 0, 0);
         let title = &mut get_mut(user(&mut cpu), bar).unwrap().items[1];
         (title.kind, title.submenu) = (MF_POPUP, popup);
@@ -3959,6 +3958,21 @@ mod tests {
                 assert_eq!((tr.mode & M_END, tr.levels.len()), (0, 2));
                 close_above(&mut cpu, &mut tr, 0);
             }
+        }
+        // A grayed title opens no menu, and its second click ends the
+        // tracking.
+        get_mut(user(&mut cpu), bar).unwrap().items[1].state |= MF_GRAYED;
+        tr.mode &= !(M_END | M_HIDE);
+        tr.levels = vec![Level {
+            menu: bar,
+            state: L_SHOWN,
+            ..Level::default()
+        }];
+        let found = Some((0, Some(1)));
+        for ends in [false, true] {
+            button_down(&mut cpu, &mut tr, found);
+            button_up(&mut cpu, &mut tr, found);
+            assert_eq!(tr.mode & M_END != 0, ends);
         }
     }
 

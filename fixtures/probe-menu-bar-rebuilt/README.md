@@ -102,3 +102,6 @@ message at the end.
   away. Windows only selects the title, and keeps it selected past the last.
 - A click past the last title ends the tracking once. Windows tracks again
   for that click and ends at once, so both messages of the loop come twice.
+- With Alt and a letter, and the old bar destroyed in WM_INITMENU before the
+  new one is made, the window gets the end's two messages. Windows sends
+  none.
