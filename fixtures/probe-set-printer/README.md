@@ -67,9 +67,9 @@ logs on an English Windows 98 SE in 86Box 6.0:
   and garbles its device name. One of 40 to 66 bytes gives the printer the
   driver's defaults, whatever it asks for:
   `results-short-landscape-win98se-86box.txt`, the log of an earlier version
-  of this part, has such DEVMODEs ask for landscape.
-  Of one of 148 bytes without the driver's own part, the fields that
-  `dmFields` names go into the defaults: an unnamed number of copies is 1.
+  of this part, has such DEVMODEs ask for landscape. Of one of 148 bytes
+  without the driver's own part, the fields that `dmFields` names go into
+  the defaults: an unnamed number of copies is 1.
 - A null comment or location clears the one that was there.
 - A paused printer stays paused after a purge and after a status is set,
   which goes on top. Setting the status 1 doesn't pause it, and the other

@@ -313,7 +313,7 @@ static void unnamed(HANDLE h, char *name, int printers)
         }
 }
 
-/* The comment and the location after a null one, and the status. */
+/* Sends a command of level 0 and logs the status. */
 static void command(HANDLE h, const char *what, DWORD info, DWORD code)
 {
     PRINTER_INFO_2A *p = (void *)big;
@@ -323,6 +323,8 @@ static void command(HANDLE h, const char *what, DWORD info, DWORD code)
     put("%s: %d error %lu, status %08lX", what, r, e, p->Status);
 }
 
+/* DEVMODEs without an orientation or of a short size, a null comment and
+ * location, and the status. */
 static void rest(HANDLE h, char *name)
 {
     static char good[1024];
