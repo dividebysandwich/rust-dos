@@ -24,28 +24,34 @@ done.c -lwinmm`) and run it with `tools/guest_probe.py`
 take 60 ms, sleep, wait for an event that the caller sets after the call,
 write a block, or call `waveOutReset` and `waveOutClose` themselves. It
 ends itself when nothing goes on for 12 seconds. Build it like `done.c`
-and give it 700 s.
+and give it 700 s. With `-DMIDI` it runs its other half: the first four
+kinds of function with MIDI devices and streams, and calls for one device
+while the function is in a message of another one, or sends a message to
+the thread that waits.
 
-`results-win98se-86box.txt` and `results-waits-win98se-86box.txt` are
-their logs on an English Windows 98 SE in 86Box 6.0 with a Sound Blaster
-16:
+`results-win98se-86box.txt`, `results-waits-win98se-86box.txt` and
+`results-midi-win98se-86box.txt` are their logs on an English Windows 98
+SE in 86Box 6.0 with a Sound Blaster 16:
 
 - The function runs on another thread than the caller's.
-- At normal priority every call returns after the function had all of its
-  messages: `WOM_OPEN`, `WOM_DONE` for each block `waveOutReset` gives
-  back, `WOM_CLOSE`, `MOM_OPEN`, `MOM_DONE` for each buffer that
-  `midiOutReset`, `midiStreamStop` and `midiStreamClose` give back or
-  that `midiOutLongMsg` played, and `MOM_CLOSE`. This holds with a
-  function that takes 30 ms for each message.
-- With a time-critical caller `midiStreamOpen`, `midiStreamStop` and
-  `midiOutLongMsg` returned first, and the others last.
 - `waveOutReset`, `waveOutClose`, `midiOutReset`, `midiOutClose` and
-  `midiStreamClose` wait until the function has returned from every call.
-  They do so when the function takes long or sleeps, and when it waits for
-  the caller: its wait then ended by its timeout. A function that never
-  returns holds them for ever.
-- `waveOutOpen`, `midiOutLongMsg` and the other calls only start the
-  function. They return before it ends, or before it begins.
+  `midiStreamClose` wait until the function has returned from every call,
+  at both priorities. They do so when the function takes long or sleeps,
+  and when it waits for the caller: its wait then ended by its timeout. A
+  function that never returns holds them for ever.
+- They also wait for a message that the function is in already, that of
+  another device included: `waveOutReset` without a block returned only
+  after the function had left a `MOM_DONE`.
+- A thread that waits so takes no messages: `SendMessageTimeout` to it
+  from the function ended by its timeout.
+- The others only start the function. With a quick function and a caller
+  at normal priority, they return after it all the same: `waveOutOpen`,
+  `midiOutOpen`, `midiOutLongMsg`, `midiStreamOpen` and `midiStreamStop`.
+  With a function that takes long or waits, they return before it ends,
+  or before it begins.
+- To a time-critical caller, `waveOutOpen` and `midiOutOpen` return only
+  after the function has, even when it waits for the caller. The other
+  three return before it begins.
 - A function that calls `waveOutReset` or `waveOutClose` gets the messages
   of that call, and those that were left, before the inner call returns.
 - `waveOutWrite` works in the function. The reset returns, and
@@ -61,6 +67,6 @@ rust-dos does the same, except:
 - It has one thread for all of a process's functions. While a timer's
   function waits, a reset or a close returns at once and the messages come
   after that function ends.
-- A reset also waits for a call that the function is in already.
-- `midiStreamOpen`, `midiStreamStop` and `midiOutLongMsg` start the
-  function before they return, unless the caller is time-critical.
+- At normal priority, a call that only starts the function always starts
+  it before it returns. On Windows 98 SE `midiStreamOpen` and
+  `midiStreamStop` returned first when the function took 60 ms.

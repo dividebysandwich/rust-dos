@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+static HWND window;
 static char events[4000];
 static CRITICAL_SECTION busy;
 static volatile LONG inside, steps;
@@ -47,7 +48,7 @@ static void note(const char *form, ...)
     LeaveCriticalSection(&busy);
 }
 
-enum { QUICK, SPINS, SLEEPS, WAITS, REFILLS, RESETS, CLOSES, STAYS };
+enum { QUICK, SPINS, SLEEPS, WAITS, REFILLS, RESETS, CLOSES, STAYS, SENDS };
 
 static void spin(DWORD ms)
 {
@@ -58,12 +59,15 @@ static void spin(DWORD ms)
 
 static void busy_for(DWORD ms)
 {
+    DWORD r;
     if (how == SPINS)
         spin(ms);
     if (how == SLEEPS)
         Sleep(ms);
     if (how == WAITS)
         note(WaitForSingleObject(go, 500) ? "timeout" : "got");
+    if (how == SENDS)
+        note(SendMessageTimeoutA(window, WM_APP, 0, 0, 0, 500, &r) ? "sent" : "timeout");
 }
 
 static void CALLBACK called(HANDLE h, UINT msg, DWORD inst, DWORD p1, DWORD p2)
@@ -279,6 +283,118 @@ static void natural(void)
     }
 }
 
+static void stream_blocks(HMIDISTRM s)
+{
+    static MIDIHDR h[2];
+    static DWORD notes[] = {960, 0, 0x403C90, 960, 0, 0x003C90};
+    int i;
+    for (i = 0; i < 2; i++) {
+        memset(&h[i], 0, sizeof h[i]);
+        h[i].lpData = (char *)notes;
+        h[i].dwBufferLength = h[i].dwBytesRecorded = sizeof notes;
+        midiOutPrepareHeader((HMIDIOUT)s, &h[i], sizeof h[i]);
+        midiStreamOut(s, &h[i], sizeof h[i]);
+    }
+    midiStreamRestart(s);
+    Sleep(100);
+    events[0] = 0;
+}
+
+/* The opens of MIDI devices, and a MIDI stream's calls. */
+static void midi(const char *at)
+{
+    static const char *names[] = {"quick", "spins", "sleeps", "waits"};
+    HMIDISTRM s;
+    HMIDIOUT o;
+    UINT id;
+    DWORD r;
+    char what[80];
+    int i, k;
+    put("== %s", at);
+    for (i = QUICK; i <= WAITS; i++) {
+        how = i;
+        r = midiOutOpen(&o, MIDI_MAPPER, (DWORD)called, 0, CALLBACK_FUNCTION);
+        wsprintfA(what, "%s, midiOutOpen", names[i]);
+        after(what, r);
+        midiOutClose(o);
+        Sleep(700);
+        events[0] = 0;
+        id = MIDI_MAPPER;
+        r = midiStreamOpen(&s, &id, 1, (DWORD)called, 0, CALLBACK_FUNCTION);
+        wsprintfA(what, "%s, midiStreamOpen", names[i]);
+        after(what, r);
+        for (k = 0; k < 3; k++) {
+            how = QUICK;
+            stream_blocks(s);
+            how = i;
+            r = k == 0 ? midiOutReset((HMIDIOUT)s) : k == 1 ? midiStreamStop(s) : midiStreamClose(s);
+            wsprintfA(what, "%s, %s, 2 blocks", names[i],
+                      k == 0 ? "midiOutReset" : k == 1 ? "midiStreamStop" : "midiStreamClose");
+            after(what, r);
+        }
+    }
+}
+
+/* The function is in a call for a MIDI device, `midiOutLongMsg` having
+ * returned while it waits, as waveOutReset is called. */
+static void two_devices(void)
+{
+    WAVEFORMATEX f = {WAVE_FORMAT_PCM, 1, 22050, 44100, 2, 16, 0};
+    HMIDIOUT o;
+    DWORD r, q;
+    int k, id;
+    how = QUICK;
+    for (id = (int)midiOutGetNumDevs() - 1; id >= -1; id--) {
+        r = waveOutOpen(&out, WAVE_MAPPER, &f, (DWORD)called, 0, CALLBACK_FUNCTION);
+        q = midiOutOpen(&o, id, (DWORD)called, 0, CALLBACK_FUNCTION);
+        put("two devices, MIDI %d: %lu, %lu", id, r, q);
+        if (!r && !q)
+            break;
+        if (!r)
+            waveOutClose(out);
+        if (!q)
+            midiOutClose(o);
+        Sleep(700);
+    }
+    if (id < -1)
+        return;
+    for (k = 0; k < 6; k++) {
+        w[k].dwBufferLength = sizeof samples[k];
+        w[k].dwFlags = 0;
+        w[k].lpData = (char *)samples[k];
+        waveOutPrepareHeader(out, &w[k], sizeof w[k]);
+    }
+    memset(&m, 0, sizeof m);
+    m.lpData = sysex;
+    m.dwBufferLength = m.dwBytesRecorded = 6;
+    midiOutPrepareHeader(o, &m, sizeof m);
+    for (k = 0; k < 4; k++) {
+        if (k == 1)
+            blocks(2);
+        Sleep(200);
+        events[0] = 0;
+        how = WAITS;
+        midiOutLongMsg(o, &m, sizeof m);
+        until_inside();
+        how = QUICK;
+        r = k < 2 ? waveOutReset(out) : k == 2 ? midiOutReset(o) : midiOutClose(o);
+        after(k == 0   ? "in a MIDI call, waveOutReset, no blocks"
+              : k == 1 ? "in a MIDI call, waveOutReset, 2 blocks"
+              : k == 2 ? "in the call, midiOutReset"
+                       : "in the call, midiOutClose",
+              r);
+    }
+    /* The function sends a message to the thread that waits. */
+    blocks(2);
+    Sleep(200);
+    events[0] = 0;
+    how = SENDS;
+    r = waveOutReset(out);
+    how = QUICK;
+    after("the function sends a message, waveOutReset, 2 blocks", r);
+    waveOutClose(out);
+}
+
 int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR line, int show)
 {
     DWORD id;
@@ -286,12 +402,20 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR line, int show)
     go = CreateEventA(0, TRUE, FALSE, 0);
     DeleteFileA("C:\\PRB\\WAITS.TXT");
     CreateThread(0, 0, watch, 0, 0, &id);
+#ifdef MIDI
+    window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 9, 9, 0, 0, i, 0);
+    two_devices();
+    midi("normal priority");
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    midi("time critical");
+#else
     all("normal priority");
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     all("time critical");
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
     refill();
     natural();
+#endif
     put("done");
     return 0;
 }
