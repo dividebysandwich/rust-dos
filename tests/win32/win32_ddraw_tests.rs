@@ -972,6 +972,26 @@ fn a_card_that_queues_flips_takes_three_ahead() {
     }
 }
 
+/// Under a frame rate cap below the display's rate, a card that queues
+/// flips takes one a frame at most, and still refuses none. Three at once
+/// would leave two pictures that the screen never shows, and then none
+/// until the cap's next turn.
+#[test]
+fn a_cap_below_the_displays_rate_spaces_queued_flips() {
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let (program, data) = flip_queue_program();
+        let mut cpu = machine_with_card("flip_queue_capped", program, card);
+        cpu.bus.set_fps_cap(Some(45));
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 1 + QUEUED, &mut times);
+        let got = results(&mut cpu, data, 7 + QUEUED as u32)[7..].to_vec();
+        assert_eq!(got, [0; QUEUED], "{card:?}");
+        let frames = in_frames(&mut cpu, &times);
+        let apart = frames.windows(2).all(|pair| pair[1] > pair[0]);
+        assert!(apart, "{card:?}: flips in frames {frames:?}");
+    }
+}
+
 /// The ViRGE's driver takes one flip and refuses the next until it has
 /// shown, as it does Lock of the buffer still on the screen, here the
 /// back buffer.
@@ -1060,6 +1080,105 @@ fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
         assert_eq!(got[6..9], [0; 3], "{card:?}: the surfaces are made");
         assert_eq!(got[10..], answers, "{card:?}");
         assert_eq!(in_frames(&mut cpu, &times), frames, "{card:?}");
+    }
+}
+
+/// The texture's description in the programs that make no other surface
+/// beside the chain.
+const TEXTURE_DESC: u32 = DESCS[0];
+
+/// The data of a program that makes a flip chain and a texture in video
+/// memory, which it locks.
+fn chain_and_texture_data() -> Vec<u8> {
+    let mut d = flip_chain_data();
+    put32(&mut d, LOCKED, 108);
+    plain_desc(&mut d, TEXTURE_DESC, (64, 64, 16));
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY;
+    put32(&mut d, TEXTURE_DESC + 0x68, caps);
+    d
+}
+
+/// Three flips, then a second thread that locks a texture in video memory
+/// and counts in WORKER once it has it, while the first goes on flipping
+/// without end and counts those flips in FRAMES.
+fn lock_beside_flips_program() -> (Vec<u8>, u32) {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let imports = [USER32, DDRAW, kernel32];
+    program(&imports, &chain_and_texture_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let create = [Arg::At(TEXTURE_DESC), Arg::At(TEXTURE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        let flip = [Arg::I(0), Arg::I(DDFLIP_WAIT)];
+        for _ in 0..3 {
+            c.com(a, l, FRONT, S_FLIP, &flip)?;
+        }
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TEXTURE, S_LOCK, &lock)
+        })?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.inc(dword_ptr(l.at(FRAMES)))?;
+        a.jmp(again)
+    })
+}
+
+/// Lock waits for the flips that are still to show when it is called, and
+/// not for those another thread makes meanwhile: one that flips without
+/// end always has some to show, and Lock would never return.
+#[test]
+fn lock_returns_while_another_thread_goes_on_flipping() {
+    let (program, data) = lock_beside_flips_program();
+    let mut cpu = machine_with_card("lock_beside_flips", program, FlipCard::Voodoo3);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let flips = peek(&cpu, data + FRAMES);
+        assert!(flips <= 10, "Lock waits after {flips} more flips");
+        if peek(&cpu, data + WORKER) > 0 {
+            // The texture, the three flips and Lock.
+            let got = results(&mut cpu, data, 10);
+            assert_eq!(got[5..], [0; 5]);
+            return;
+        }
+    }
+    panic!("Lock didn't return");
+}
+
+/// The flips still to show go with the mode they were made in: Lock of a
+/// surface made after a mode change isn't refused for them.
+#[test]
+fn a_mode_change_ends_the_flips_still_to_show() {
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let mut d = chain_and_texture_data();
+        // A plain surface: Lock of a texture would wait instead.
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+        put32(&mut d, TEXTURE_DESC + 0x68, caps);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start_flip_chain(a, l, &mut c)?;
+            let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            for _ in 0..3 {
+                c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            }
+            let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            let create = [Arg::At(TEXTURE_DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            finish(a, l)
+        });
+        let mut cpu = machine_with_card("flips_and_a_mode_change", program, card);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 12)[5..], [0; 7], "{card:?}");
     }
 }
 
@@ -6704,6 +6823,17 @@ enum Present {
 /// A thread that does nothing but count its passes in WORKER, started
 /// with CreateThread (the import `create_thread`).
 fn start_worker(a: &mut CodeAssembler, l: &Layout, create_thread: usize) -> Result<(), IcedError> {
+    start_worker_after(a, l, create_thread, |_| Ok(()))
+}
+
+/// `start_worker`, for a thread that runs the code `first` makes before it
+/// counts.
+fn start_worker_after(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    create_thread: usize,
+    first: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> Result<(), IcedError> {
     // CreateThread's last three arguments, then its start address, which
     // the call pushes: the code after it.
     let mut start = a.create_label();
@@ -6711,6 +6841,7 @@ fn start_worker(a: &mut CodeAssembler, l: &Layout, create_thread: usize) -> Resu
     a.push(0)?;
     a.push(0)?;
     a.call(start)?;
+    first(a)?;
     let mut spin = a.create_label();
     a.set_label(&mut spin)?;
     a.inc(dword_ptr(l.at(WORKER)))?;

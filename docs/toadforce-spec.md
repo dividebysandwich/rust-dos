@@ -640,10 +640,10 @@ Shown until the next blank, that buffer would be a frame half drawn,
 which a machine running Windows doesn't show either: on the ViRGE and
 the Voodoo3, a lock of the surface still shown waits until the flip has
 shown, or fails with DDERR_WASSTILLDRAWING. The ViRGE's driver answers a
-blit to it the same way, and the Voodoo3's queues the blit
+blit to it the same way, and with the Voodoo3's the blit returns at once
 (`fixtures/probe-flip-pending`). The built-in Windows' DirectDraw makes
-Lock and GetDC wait or fail so too. Nothing a guest reads depends on
-which surface the screen shows.
+Lock wait or fail so too, and GetDC wait. Nothing a guest reads depends
+on which surface the screen shows.
 
 ## 7. Interrupt
 

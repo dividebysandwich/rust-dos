@@ -157,10 +157,18 @@ pub fn queues_flips(cpu: &Cpu) -> bool {
 /// While the queue of a card that queues flips is full, when it has room
 /// again: as the oldest flip shows, by the clock's nanoseconds. The flips
 /// in it show at one frame each, the last at `flip_at`.
+///
+/// Under a frame rate cap below the display's rate it holds one flip. The
+/// cap holds the thread that flips until the frame's turn, which would
+/// empty a longer queue, and the flips after it would fill it again at
+/// once: pictures the screen never shows, then none for some frames.
 pub fn flip_queue_full(cpu: &mut Cpu) -> Option<u64> {
     let last = flip_pending(cpu)?;
     let (timing, _) = timing(cpu);
-    let oldest = last.saturating_sub((FLIP_QUEUE - 1) * timing.frame_ns());
+    let frame = timing.frame_ns();
+    let capped = cpu.bus.frame_cap.get().holds_at_retrace(frame);
+    let room = if capped { 1 } else { FLIP_QUEUE };
+    let oldest = last.saturating_sub((room - 1) * frame);
     (oldest.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(oldest)
 }
 

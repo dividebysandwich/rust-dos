@@ -38,8 +38,7 @@ the standard machine of `tools/guest_probe.py`:
 
 - `results-virge-86box.txt`: its S3 ViRGE, `S3V.dll` 4.10.0.1681.
 - `results-voodoo3-86box.txt`: a Voodoo3 3000 PCI with 3dfx's driver
-  1.07.00, `3dfx32v3.dll` 4.12.1.666, at 75 Hz. It has no Direct3D device
-  there, so the lines of 3D drawing are the ViRGE's alone.
+  1.07.00, `3dfx32v3.dll` 4.12.1.666, at 75 Hz.
 
 | With one flip still to show | ViRGE | Voodoo3 |
 |---|---|---|
@@ -53,7 +52,7 @@ the standard machine of `tools/guest_probe.py`:
 | `GetDC` of a plain surface in video memory | at once | waits |
 | `Lock` and `GetDC` in system memory | at once | at once |
 | `Blt`, `BltFast` to the back buffer | wait, or refused | at once |
-| `Clear`, 3D scene | wait | not probed |
+| `Clear`, 3D scene | wait | at once |
 
 "Waits, or refused": `Lock` fails through `IDirectDrawSurface7` with
 `DDLOCK_DONOTWAIT`, and through the first interface without `DDLOCK_WAIT`.
@@ -64,8 +63,10 @@ the standard machine of `tools/guest_probe.py`:
   queue makes a flip wait even with `DDFLIP_DONOTWAIT`.
 - **`Lock` waits for the whole queue:** 6 ms on average after one flip, 19
   after two, 34 after three and 40 after four or more.
-- **With two back buffers** the ViRGE's driver holds the last one alone,
-  which has the picture still on the screen. The Voodoo3's does as with one.
+- **With two back buffers** the ViRGE's driver doesn't hold the first, which
+  isn't on the screen. The probe doesn't lock the last one, which has the
+  picture still shown: that the driver holds it is taken from the chain with
+  one back buffer. The Voodoo3's does as with one.
 - **In Grom's order** the ViRGE refused 45, 46 and 48 of the loading
   screen's 48 flips after 0, 1 and 7 frames, and the Voodoo3 none.
 
@@ -78,8 +79,16 @@ was. What the built-in Windows still does otherwise:
 
 - With the S3 (`svga_s3`), blits, 3D drawing and flips with
   `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
+- With the S3 and two or more back buffers, none is held.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
+- The Voodoo3's driver makes a flip at the retrace wait after seven with
+  `DDFLIP_NOVSYNC` (32 ms, in Grom's order after 7 frames). Here it doesn't.
+
+Taking each measured line as refused, waiting (1 ms or more on average) or
+at once, 347 of the 377 lines of the Voodoo3's log are the same on rust-dos's
+Voodoo3 with the queue, and as many on its ToadForce. The other 30 all have
+flips with `DDFLIP_NOVSYNC` before or in them.
 
 ## Running
 
