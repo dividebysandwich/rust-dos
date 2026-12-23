@@ -46,9 +46,14 @@ rust-dos-lock shared --name probe-win16-olesvr -- \
   `OleRevokeServer` calls the documents' Release in the order they were
   registered, then the server's. A Release that fails changes neither
   result.
+- As OLESVRR.EXE, a document's Release calls `OleRevokeServer`: that
+  calls the Release of both documents and of the server and gives 0, and
+  then `OleRevokeServerDoc` never returns. Its log ends there.
 
 ## rust-dos
 
 `results-rust-dos.txt` differs in two places. The version is the DOS
 version `GetVersion` gives, which is rust-dos's own setting. Ordinals 21
 to 32, which have no names, aren't there: no program seen imports them.
+OLESVRR.EXE goes on, with 0 from `OleRevokeServerDoc`. CLASS32.EXE gives
+`results-class32-win98se-86box.txt` line for line.
