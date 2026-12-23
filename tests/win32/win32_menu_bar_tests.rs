@@ -81,11 +81,81 @@ fn program() -> Result<Vec<u8>, IcedError> {
     let code = image.next_rva();
 
     let mut a = CodeAssembler::new(32)?;
-    let mut wndproc = a.create_label();
+    let mut start = a.create_label();
     let mut make = a.create_label();
     let mut fail = a.create_label();
 
-    a.lea(eax, dword_ptr(wndproc))?;
+    // The window procedure follows the call, which leaves its address.
+    a.call(start)?;
+    let mut popup = a.create_label();
+    let mut default = a.create_label();
+    a.mov(eax, dword_ptr(esp + 8))?;
+    a.cmp(eax, WM_INITMENUPOPUP as i32)?;
+    a.je(popup)?;
+    a.cmp(eax, when)?;
+    a.jne(default)?;
+    a.mov(when, 0)?;
+    a.mov(title, (data + new_first) as i32)?;
+    a.push(esi)?;
+    a.mov(esi, dword_ptr(esp + 8))?;
+    a.call(make)?;
+    a.pop(esi)?;
+    a.jmp(default)?;
+    // Notes the menu, and closes it and the bar with Esc.
+    a.set_label(&mut popup)?;
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.mov(opened, eax)?;
+    a.inc(count)?;
+    for _ in 0..2 {
+        a.mov(eax, dword_ptr(esp + 4))?;
+        for arg in [1, 0x1B, 0x100] {
+            a.push(arg)?;
+        }
+        a.push(eax)?;
+        a.call(api("PostMessageA"))?;
+    }
+    a.set_label(&mut default)?;
+    a.jmp(api("DefWindowProcA"))?;
+
+    // make: gives the window a new bar and destroys the one it had.
+    a.set_label(&mut make)?;
+    a.push(edi)?;
+    a.push(ebp)?;
+    a.push(bar)?;
+    a.call(api("CreateMenu"))?;
+    a.mov(edi, eax)?;
+    for name in [None, Some(second)] {
+        a.call(api("CreatePopupMenu"))?;
+        a.mov(ebp, eax)?;
+        if name.is_none() {
+            a.mov(first, eax)?;
+        }
+        for arg in [data + second, 1, 0] {
+            a.push(arg as i32)?;
+        }
+        a.push(ebp)?;
+        a.call(api("AppendMenuA"))?;
+        match name {
+            None => a.push(title)?,
+            Some(at) => a.push((data + at) as i32)?,
+        }
+        a.push(ebp)?;
+        a.push(0x10)?;
+        a.push(edi)?;
+        a.call(api("AppendMenuA"))?;
+    }
+    a.mov(bar, edi)?;
+    a.push(edi)?;
+    a.push(esi)?;
+    a.call(api("SetMenu"))?;
+    // The old bar's handle is still on the stack.
+    a.call(api("DestroyMenu"))?;
+    a.pop(ebp)?;
+    a.pop(edi)?;
+    a.ret()?;
+
+    a.set_label(&mut start)?;
+    a.pop(eax)?;
     a.mov(dword_ptr((class + 4) as u64), eax)?;
     a.mov(dword_ptr((class + 16) as u64), BASE as i32)?;
     a.mov(dword_ptr((class + 36) as u64), (data + class_name) as i32)?;
@@ -145,74 +215,6 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.set_label(&mut fail)?;
     a.push(ebx)?;
     a.call(dword_ptr(iat[0][0] as u64))?;
-
-    // make: gives the window a new bar and destroys the one it had.
-    a.set_label(&mut make)?;
-    a.push(edi)?;
-    a.push(ebp)?;
-    a.push(bar)?;
-    a.call(api("CreateMenu"))?;
-    a.mov(edi, eax)?;
-    for name in [None, Some(second)] {
-        a.call(api("CreatePopupMenu"))?;
-        a.mov(ebp, eax)?;
-        if name.is_none() {
-            a.mov(first, eax)?;
-        }
-        for arg in [data + second, 1, 0] {
-            a.push(arg as i32)?;
-        }
-        a.push(ebp)?;
-        a.call(api("AppendMenuA"))?;
-        match name {
-            None => a.push(title)?,
-            Some(at) => a.push((data + at) as i32)?,
-        }
-        a.push(ebp)?;
-        a.push(0x10)?;
-        a.push(edi)?;
-        a.call(api("AppendMenuA"))?;
-    }
-    a.mov(bar, edi)?;
-    a.push(edi)?;
-    a.push(esi)?;
-    a.call(api("SetMenu"))?;
-    // The old bar's handle is still on the stack.
-    a.call(api("DestroyMenu"))?;
-    a.pop(ebp)?;
-    a.pop(edi)?;
-    a.ret()?;
-
-    a.set_label(&mut wndproc)?;
-    let mut popup = a.create_label();
-    let mut default = a.create_label();
-    a.mov(eax, dword_ptr(esp + 8))?;
-    a.cmp(eax, WM_INITMENUPOPUP as i32)?;
-    a.je(popup)?;
-    a.cmp(eax, when)?;
-    a.jne(default)?;
-    a.mov(when, 0)?;
-    a.mov(title, (data + new_first) as i32)?;
-    a.push(esi)?;
-    a.mov(esi, dword_ptr(esp + 8))?;
-    a.call(make)?;
-    a.pop(esi)?;
-    a.jmp(default)?;
-    // Notes the menu, and closes it and the bar with Esc.
-    a.set_label(&mut popup)?;
-    a.mov(eax, dword_ptr(esp + 12))?;
-    a.mov(opened, eax)?;
-    a.inc(count)?;
-    for _ in 0..2 {
-        a.mov(eax, dword_ptr(esp + 4))?;
-        for arg in [1, 0x1B, 0x100] {
-            a.push(arg)?;
-        }
-        a.push(eax)?;
-        a.call(api("PostMessageA"))?;
-    }
-    a.set_label(&mut default)?;
-    a.jmp(api("DefWindowProcA"))?;
 
     let code_bytes = a.assemble((BASE + code) as u64)?;
     let rva = image.section(
