@@ -34,6 +34,8 @@ const USER32: &[&str] = &[
     "GetFocus",
     "IsWindowEnabled",
     "GetScrollPos",
+    "GetMessageA",
+    "DispatchMessageA",
 ];
 const GDI32: &[&str] = &["GetPixel"];
 
@@ -193,6 +195,99 @@ fn program(shift: u32) -> Vec<u8> {
     b.build()
 }
 
+/// The same control with the focus, in a loop with GetMessage and
+/// DispatchMessage. The exit code's bits: the caret shows at first (1), is
+/// gone after its first timer message (2), and back after the next (4).
+fn blinking_program() -> Vec<u8> {
+    let mut data = vec![0u8; 0x100];
+    data[NAME as usize..][..10].copy_from_slice(b"SCROLLBAR\0");
+    let mut b = Builder::exe(BASE);
+    let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &list(KERNEL32)),
+            ("USER32.DLL", &list(USER32)),
+            ("GDI32.DLL", &list(GDI32)),
+        ])
+        .concat();
+    let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let at = BASE + b.section(".data", &data, flags);
+    let names = [KERNEL32, USER32, GDI32].concat();
+    let import = |name: &str| dword_ptr(iat[names.iter().position(|n| *n == name).unwrap()] as u64);
+    let code_rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut body = || -> Result<(), IcedError> {
+        a.xor(ebx, ebx)?;
+        let style = WS_POPUP | WS_VISIBLE | SBS_VERT;
+        for v in [0, 0, 0, 0, 200, 16, 0, 0, style, 0, at + NAME, 0] {
+            a.push(v as i32)?;
+        }
+        a.call(import("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.push(esi)?;
+        a.call(import("GetDC"))?;
+        a.mov(edi, eax)?;
+        for v in [1, 100, 0, SB_CTL as i32] {
+            a.push(v)?;
+        }
+        a.push(esi)?;
+        a.call(import("SetScrollRange"))?;
+        a.push(esi)?;
+        a.call(import("SetFocus"))?;
+        for (bit, shown) in [(1, true), (2, false), (4, true)] {
+            if bit > 1 {
+                // Messages up to the caret's next blink.
+                let mut next = a.create_label();
+                a.set_label(&mut next)?;
+                for v in [0, 0, 0, at + INFO] {
+                    a.push(v as i32)?;
+                }
+                a.call(import("GetMessageA"))?;
+                a.push((at + INFO) as i32)?;
+                a.call(import("DispatchMessageA"))?;
+                a.cmp(dword_ptr((at + INFO + 4) as u64), 0x118)?;
+                a.jne(next)?;
+            }
+            // The caret inverts every second pixel of the thumb.
+            for (y, to) in [(24, ebp), (25, eax)] {
+                a.push(y)?;
+                a.push(4)?;
+                a.push(edi)?;
+                a.call(import("GetPixel"))?;
+                if to == ebp {
+                    a.mov(ebp, eax)?;
+                }
+            }
+            let mut other = a.create_label();
+            a.cmp(eax, ebp)?;
+            if shown {
+                a.je(other)?;
+            } else {
+                a.jne(other)?;
+            }
+            a.or(ebx, bit)?;
+            a.set_label(&mut other)?;
+            a.nop()?;
+        }
+        a.push(ebx)?;
+        a.call(import("ExitProcess"))
+    };
+    body().unwrap();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.entry(code_rva);
+    b.build()
+}
+
+/// The caret goes and comes back as its timer's messages are dispatched
+/// (fixtures/probe-caret-blink). It never blinked (#5099).
+#[test]
+fn a_caret_blinks_in_a_message_loop() {
+    let bits = run_program("caret_blinks", blinking_program());
+    assert_eq!(bits, 0b111, "{bits:#05b}");
+}
+
 #[test]
 fn a_scroll_bars_caret_moves_with_its_thumb() {
     let bits = u32::from(run(0)) | u32::from(run(8)) << 8;
@@ -201,10 +296,15 @@ fn a_scroll_bars_caret_moves_with_its_thumb() {
 
 /// The errorlevel that the program for `shift` ends with.
 fn run(shift: u32) -> u8 {
-    let dir = PathBuf::from(format!("target/test_win32_scrollbar_caret{shift}"));
+    run_program(&format!("scrollbar_caret{shift}"), program(shift))
+}
+
+/// The errorlevel that `program` ends with, run in a folder with `name`.
+fn run_program(name: &str, program: Vec<u8>) -> u8 {
+    let dir = PathBuf::from(format!("target/test_win32_{name}"));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("T.EXE"), program(shift)).unwrap();
+    fs::write(dir.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(dir);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());

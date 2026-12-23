@@ -500,14 +500,15 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
     assert_eq!(r[4], 0x0000_00FF, "SetPixel");
-    // The screen has the color in 5-6-5, which reads back widened.
-    assert_eq!(r[6], 0x0010_3452, "GetPixel");
+    // The screen has the color in 5-6-5, half a step taken off first, and
+    // GetPixel gives the step after it (fixtures/probe-dib-to-16bit).
+    assert_eq!(r[6], 0x0010_3458, "GetPixel");
     assert_eq!(r[7], 0, "GetDisplayMode");
     // The card's mode: 640x480, 5-6-5, 1280 bytes a row, from 0.
     assert_eq!(card_mode(&cpu), (640, 480, 1, 1280));
     assert_eq!(card_reg(&cpu, VID_DESKTOP_START_ADDR), 0);
     assert_eq!(card_word(&cpu, 200 * 1280 + 300 * 2), 0xF800);
-    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x51A2);
+    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x5181);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     // DirectDraw's mode is the desktop's: 16 bits, 5-6-5.
     let mode = |o: u32| peek(&cpu, data + MODE + o);
@@ -2724,10 +2725,10 @@ fn a_high_color_desktop_on_an_s3_has_16_bits() {
     let r = results(&cpu, data, 8);
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
-    assert_eq!(r[6], 0x0010_3452, "GetPixel, 5-6-5 widened");
+    assert_eq!(r[6], 0x0010_3458, "GetPixel, 5-6-5");
     assert_eq!(r[7], 0, "GetDisplayMode");
     let at = 200 * 1280 + 301 * 2;
-    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0xA2, 0x51]);
+    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0x81, 0x51]);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     let mode = |o: u32| peek(&cpu, data + MODE + o);
     assert_eq!((mode(0x0C), mode(0x08), mode(0x10)), (640, 480, 1280));
