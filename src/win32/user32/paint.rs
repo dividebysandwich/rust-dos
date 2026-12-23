@@ -351,6 +351,18 @@ fn clips_out(state: &State, hwnd: u32) -> bool {
         .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT == 0)
 }
 
+/// What of `area` on the screen the children of the window `parent` can
+/// show: what lies in its client area, and in its region if it has one
+/// (fixtures/probe-window-region).
+fn within_parent(state: &State, parent: u32, area: &Region) -> Region {
+    let area = area.and_rect(&state.screen_client(parent));
+    if state.window(parent).is_some_and(|w| w.region.is_some()) {
+        area.and(&shape(state, parent))
+    } else {
+        area
+    }
+}
+
 /// What of the screen the window `hwnd` may draw on, by GetDCEx's
 /// `flags`: its client area (or whole window with DCX_WINDOW), less what
 /// covers it.
@@ -388,9 +400,8 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
             }
         }
     }
-    // Up the tree: each parent's client area, within its region if it has
-    // one (fixtures/probe-window-region), and the siblings above that
-    // clip.
+    // Up the tree: what each parent lets its children show
+    // (`within_parent`), and the siblings above that clip.
     let mut h = hwnd;
     let mut clip_siblings = flags & DCX_CLIPSIBLINGS != 0;
     while h != DESKTOP {
@@ -412,10 +423,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         if parent == DESKTOP || parent == 0 {
             break;
         }
-        vis = vis.and_rect(&state.screen_client(parent));
-        if state.window(parent).is_some_and(|w| w.region.is_some()) {
-            vis = vis.and(&shape(state, parent));
-        }
+        vis = within_parent(state, parent, &vis);
         h = parent;
         clip_siblings = state
             .window(h)
@@ -769,7 +777,10 @@ fn redraw_in(
     if !to_children {
         return;
     }
-    let inside = area.and_rect(&client);
+    // Of what a change on the screen uncovers, its children only have what
+    // its region lets them show.
+    let reach = if uncovered { &own } else { area };
+    let inside = reach.and_rect(&client);
     // A child that its parent's invalidation reaches is invalidated with
     // its frame and to be erased, whatever the parent was given: on
     // Windows 98 SE it gets WM_NCPAINT and WM_ERASEBKGND after an
@@ -941,7 +952,7 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
     if child {
         let mut h = parent;
         while !matches!(h, DESKTOP | 0) {
-            own = own.and_rect(&state.screen_client(h));
+            own = within_parent(state, h, &own);
             h = state.parent(h);
         }
     }
@@ -1271,7 +1282,8 @@ pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
     let shown = shown_region(state, hwnd);
     let gone = old_shown.diff(&shown);
     let new = shown.diff(old_shown);
-    stale_bits_under(state, hwnd, &gone.or(&new));
+    let changed = gone.or(&new);
+    stale_bits_under(state, hwnd, &changed);
     let parent = state.parent(hwnd);
     if !matches!(parent, DESKTOP | 0) {
         invalidate_screen(state, parent, &gone);
@@ -1281,8 +1293,10 @@ pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
     let state = user(cpu);
     if !new.is_empty() {
         invalidate_screen(state, hwnd, &new);
-        repaint_transparent_above(state, hwnd, &new, None);
     }
+    // Its parent paints `gone`, also under the transparent windows above
+    // that parent.
+    repaint_transparent_above(state, hwnd, &changed, None);
     thread::wake(cpu);
 }
 
@@ -1723,9 +1737,14 @@ fn validate_parents(state: &mut State, hwnd: u32) {
     // may reach over the parent's client area (see `redraw_in`), which
     // the child needn't paint. Wine's regions never leave the window.
     let wr = state.screen_rect(hwnd);
-    let painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
+    let mut painted = w.update.offset_by(wr.left, wr.top).and_rect(&wr);
     let mut h = hwnd;
     while state.is_child_window(h) {
+        // Where its own region, or that of a window it is in, cuts it off,
+        // the windows further up show, and still have to paint.
+        if state.window(h).is_some_and(|w| w.region.is_some()) {
+            painted = painted.and(&shape(state, h));
+        }
         h = state.parent(h);
         let pr = state.screen_rect(h);
         if let Some(p) = state.window_mut(h)
@@ -3487,9 +3506,13 @@ mod tests {
                 ..Window::default()
             })
             .expect("a window");
+        // Class 0 has CS_PARENTDC, whose windows draw within the parent's
+        // region by drawing with its DC.
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
         let at = Rect::new(10, 10, 90, 90);
         let child = state
             .new_window(Window {
+                class,
                 style: WS_VISIBLE | WS_CHILD,
                 parent,
                 rect: at,
@@ -3504,12 +3527,62 @@ mod tests {
         assert_eq!(get_dc_visible_region(state, child).bounds(), within);
         assert_eq!(window_at(state, 150, 150), child);
         assert_eq!(window_at(state, 115, 150), DESKTOP);
+        // Minimized, the caption takes clicks past the region too.
+        state.window_mut(parent).expect("a window").style |= WS_MINIMIZE;
+        assert_eq!(window_at(state, 115, 150), parent);
+        state.window_mut(parent).expect("a window").style &= !WS_MINIMIZE;
         assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
         let state = user(&mut cpu);
         let update = &state.window(child).unwrap().update;
+        assert_eq!(update.bounds(), Rect::new(0, 0, 80, 80));
         assert!(update.contains(5, 40), "the region cut it off");
         assert!(!update.contains(50, 50), "it showed there before");
         assert_eq!(window_at(state, 115, 150), child);
+    }
+
+    /// What a child's region cuts off is its parent's to paint. The
+    /// child's own child no longer shows there and gets nothing to paint,
+    /// and where a program invalidates it there all the same, its
+    /// BeginPaint leaves the area to the parent. Else the old picture
+    /// would stay on the screen.
+    #[test]
+    fn what_a_childs_region_cuts_off_is_left_to_its_parent() {
+        use super::super::window::{WS_CHILD, set_window_rgn};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let region = Region::from_rect(Rect::new(0, 0, 40, 80));
+        let rgn = gdi32::add(&mut cpu, gdi32::Kind::Region { region });
+        let state = user(&mut cpu);
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let all = Rect::new(100, 100, 200, 200);
+        let mut add = |parent: u32, style: u32, rect: Rect| {
+            let hwnd = state
+                .new_window(Window {
+                    class,
+                    style: WS_VISIBLE | style,
+                    parent,
+                    rect,
+                    client: rect,
+                    ..Window::default()
+                })
+                .expect("a window");
+            state.window_mut(parent).expect("a window").children = vec![hwnd];
+            hwnd
+        };
+        let top = add(DESKTOP, 0, all);
+        let child = add(top, WS_CHILD, Rect::new(10, 10, 90, 90));
+        let inner = add(child, WS_CHILD, Rect::new(0, 0, 80, 80));
+        assert_eq!(set_window_rgn(&mut cpu, &[child, rgn, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        let update = |state: &State, h: u32| state.window(h).unwrap().update.clone();
+        let cut = Region::from_rect(Rect::new(50, 10, 90, 90));
+        assert_eq!(update(state, top), cut);
+        assert!(update(state, child).is_empty());
+        assert!(update(state, inner).is_empty());
+        redraw_tree(state, inner, &Region::from_rect(all), RDW_INVALIDATE);
+        assert!(!update(state, inner).is_empty());
+        validate_parents(state, inner);
+        assert_eq!(update(state, top), cut);
     }
 
     /// A WS_EX_TRANSPARENT window stays in the region of the windows

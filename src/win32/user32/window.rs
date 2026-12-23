@@ -4288,8 +4288,13 @@ fn child_at_in(state: &State, children: &[u32], x: i32, y: i32, queued: bool) ->
         };
         let at = state.screen_rect(child);
         // A window with a region isn't where the region doesn't reach, and
-        // nor are its children (fixtures/probe-window-region).
-        let cut = |r: &Region| !r.contains(x - at.left, y - at.top);
+        // nor are its children (fixtures/probe-window-region). A minimized
+        // top-level window is hit on all of its caption, which stands in
+        // for a taskbar button (`minimize`): the region was made for the
+        // whole window and can miss the caption, and a click there is how
+        // the player gets the window back.
+        let button = c.style & WS_MINIMIZE != 0 && !is_child_style(c.style);
+        let cut = |r: &Region| !button && !r.contains(x - at.left, y - at.top);
         if c.style & WS_VISIBLE == 0 || !at.contains(x, y) || c.region.as_ref().is_some_and(cut) {
             continue;
         }
