@@ -4703,9 +4703,16 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
             }
             v
         };
-        [(x0, 1.0), (x1, 1.0), (x0, -1.0), (x0, -1.0), (x1, 1.0), (x1, -1.0)]
-            .map(|(x, y)| corner(x, y))
-            .concat()
+        [
+            (x0, 1.0),
+            (x1, 1.0),
+            (x0, -1.0),
+            (x0, -1.0),
+            (x1, 1.0),
+            (x1, -1.0),
+        ]
+        .map(|(x, y)| corner(x, y))
+        .concat()
     };
     let cases = [
         ("vfog5", Api::D3D5, LINEAR, 50.0, false, [255, 128, 0]),
@@ -4719,13 +4726,21 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
         ("vfog7_exp", Api::D3D7, EXP, 0.0, false, [171, 110, 77]),
     ];
     for (test, api, mode, at, back, want) in cases {
-        let (start, end) = if mode == EXP { (100.0f32, 400.0f32) } else { (175.0, 245.0) };
+        let (start, end) = if mode == EXP {
+            (100.0f32, 400.0f32)
+        } else {
+            (175.0, 245.0)
+        };
         let numbers = [mode, start.to_bits(), end.to_bits(), 0.004f32.to_bits()];
         // The states: FOGMODE to FOGDENSITY as light states before
         // Direct3D 7, and as render states there.
         let (transform, fog, vertex) = match api {
             Api::D3D5 => (DEV2_SET_TRANSFORM, (DEV2_SET_LIGHT_STATE, [4, 5, 6, 7]), 2),
-            Api::D3D6 => (DEV3_SET_TRANSFORM, (DEV3_SET_LIGHT_STATE, [4, 5, 6, 7]), LVERTEX_FVF),
+            Api::D3D6 => (
+                DEV3_SET_TRANSFORM,
+                (DEV3_SET_LIGHT_STATE, [4, 5, 6, 7]),
+                LVERTEX_FVF,
+            ),
             _ => (
                 DEV7_SET_TRANSFORM,
                 (DEV7_SET_RENDER_STATE, [140, 36, 37, 38]),

@@ -63,8 +63,8 @@ use super::super::device::{
     TSS_ALPHAOP, TSS_COLOROP,
 };
 use super::super::pipeline::{
-    self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup,
-    Vertex, ViewMap,
+    self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup, Vertex,
+    ViewMap,
 };
 use super::{Description, Fill};
 use crate::cpu::Cpu;

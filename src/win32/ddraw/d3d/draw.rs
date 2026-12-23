@@ -18,7 +18,8 @@ use super::device::{
 };
 use super::hal::Source;
 use super::pipeline::{
-    self, Blend, Fog, FogBy, Layout, Light, Lighting, Material, Prim, Processed, Setup, Vertex, ViewMap,
+    self, Blend, Fog, FogBy, Layout, Light, Lighting, Material, Prim, Processed, Setup, Vertex,
+    ViewMap,
 };
 use super::vertexbuffer::Clipped;
 use super::{
@@ -1541,17 +1542,30 @@ mod tests {
             d.model = model;
             d
         };
-        let by = |made, model, version, range| {
-            fog_by(&device(made, model), version, range, false)
-        };
+        let by = |made, model, version, range| fog_by(&device(made, model), version, range, false);
         let (hal, rgb) = (0, 2);
-        for (made, model, version) in [(1, hal, 1), (2, hal, 2), (2, hal, 1), (3, hal, 1), (2, rgb, 1)]
-        {
+        for (made, model, version) in [
+            (1, hal, 1),
+            (2, hal, 2),
+            (2, hal, 1),
+            (3, hal, 1),
+            (2, rgb, 1),
+        ] {
             for range in [false, true] {
-                assert_eq!(by(made, model, version, range), FogBy::W, "{made} {version}");
+                assert_eq!(
+                    by(made, model, version, range),
+                    FogBy::W,
+                    "{made} {version}"
+                );
             }
         }
-        for (made, model, version) in [(2, rgb, 2), (3, hal, 2), (3, hal, 3), (3, rgb, 3), (7, hal, 7)] {
+        for (made, model, version) in [
+            (2, rgb, 2),
+            (3, hal, 2),
+            (3, hal, 3),
+            (3, rgb, 3),
+            (7, hal, 7),
+        ] {
             assert_eq!(by(made, model, version, false), FogBy::SignedDepth);
             assert_eq!(by(made, model, version, true), FogBy::Range);
         }
