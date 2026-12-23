@@ -911,38 +911,47 @@ fn the_ole_helpers_call_an_objects_irunnableobject() {
         ),
     ];
     let code = program(imports, &data, |a, l| {
-        let mut labels = [(); 5].map(|_| a.create_label());
-        let mut start = a.create_label();
-        a.jmp(start)?;
-        let [query, release, is_running, lock, contained] = &mut labels;
-        a.set_label(query)?;
-        a.mov(ecx, dword_ptr(esp + 12))?;
-        a.mov(edx, dword_ptr(esp + 4))?;
-        a.mov(dword_ptr(ecx), edx)?;
-        a.xor(eax, eax)?;
-        a.ret_1(12)?;
-        a.set_label(release)?;
-        a.inc(l.var(0x40))?;
-        a.xor(eax, eax)?;
-        a.ret_1(4)?;
-        a.set_label(is_running)?;
-        a.mov(eax, 0x500)?;
-        a.ret_1(4)?;
-        a.set_label(lock)?;
-        a.mov(eax, dword_ptr(esp + 8))?;
-        a.shl(eax, 4)?;
-        a.add(eax, dword_ptr(esp + 12))?;
-        a.add(eax, 0x600)?;
-        a.ret_1(12)?;
-        a.set_label(contained)?;
-        a.mov(eax, dword_ptr(esp + 8))?;
-        a.add(eax, 0x700)?;
-        a.ret_1(8)?;
-
-        a.set_label(&mut start)?;
-        for (label, slot) in labels.iter().zip([0, 2, 5, 6, 7]) {
-            a.lea(eax, dword_ptr(*label))?;
-            a.mov(l.var(0x10 + 4 * slot), eax)?;
+        // Each CALL pushes the address of the method that follows it.
+        for slot in [0, 2, 5, 6, 7] {
+            let mut after = a.create_label();
+            a.call(after)?;
+            match slot {
+                // QueryInterface gives the object itself.
+                0 => {
+                    a.mov(ecx, dword_ptr(esp + 12))?;
+                    a.mov(edx, dword_ptr(esp + 4))?;
+                    a.mov(dword_ptr(ecx), edx)?;
+                    a.xor(eax, eax)?;
+                    a.ret_1(12)?;
+                }
+                // Release.
+                2 => {
+                    a.inc(l.var(0x40))?;
+                    a.xor(eax, eax)?;
+                    a.ret_1(4)?;
+                }
+                // IsRunning.
+                5 => {
+                    a.mov(eax, 0x500)?;
+                    a.ret_1(4)?;
+                }
+                // LockRunning.
+                6 => {
+                    a.mov(eax, dword_ptr(esp + 8))?;
+                    a.shl(eax, 4)?;
+                    a.add(eax, dword_ptr(esp + 12))?;
+                    a.add(eax, 0x600)?;
+                    a.ret_1(12)?;
+                }
+                // SetContainedObject.
+                _ => {
+                    a.mov(eax, dword_ptr(esp + 8))?;
+                    a.add(eax, 0x700)?;
+                    a.ret_1(8)?;
+                }
+            }
+            a.set_label(&mut after)?;
+            a.pop(l.var(0x10 + 4 * slot))?;
         }
         a.mov(l.var(4), l.at(0x10))?;
         a.xor(ebx, ebx)?;
@@ -1232,7 +1241,7 @@ fn a_storage_keeps_a_user_type_and_global_data_is_duplicated() {
     put(&mut data, 0x10, &wide("A user type"));
     put(&mut data, 0x40, b"OleData Test Format");
     let imports: &[(&str, &[&str])] = &[
-        ("KERNEL32.dll", &["ExitProcess", "GlobalAlloc", "GlobalFlags"]),
+        ("KERNEL32.dll", &["ExitProcess", "GlobalAlloc", "GlobalLock"]),
         (
             "OLE32.dll",
             &[
@@ -1289,7 +1298,7 @@ fn a_storage_keeps_a_user_type_and_global_data_is_duplicated() {
         call(a, l.import(1), &[0, 8])?;
         a.mov(block, eax)?;
         a.mov(dword_ptr(eax), 0x1234_5678)?;
-        for (flags, given) in [(0, 2), (0x40, 0)] {
+        for (flags, fixed) in [(0, 0), (0x40, 1)] {
             a.push(flags)?;
             a.push(1)?;
             a.push(block)?;
@@ -1297,7 +1306,10 @@ fn a_storage_keeps_a_user_type_and_global_data_is_duplicated() {
             a.mov(esi, eax)?;
             a.push(esi)?;
             a.call(l.import(2))?;
-            check(a, None, given)?;
+            a.cmp(eax, esi)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            check(a, None, fixed)?;
         }
         a.mov(eax, dword_ptr(esi))?;
         check(a, None, 0x1234_5678)?;

@@ -38,6 +38,9 @@ standard machine of `docs/guest-probes.md`.
 - The verbs come in the order of their numbers. A verb without flags has
   0, and one without attributes has 2. A new enumerator has two
   references, and its clone one.
+- OleDuplicateData's copy is a moveable block, or a fixed one with flags
+  40h. The log's `flags 2` is the lock count, since the program locks the
+  copy twice before it asks for them.
 
 ## What rust-dos does
 
