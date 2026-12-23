@@ -1299,14 +1299,32 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     }
 }
 
-/// GetSystemPaletteEntries(hdc, start, count, entries).
+/// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
+/// it copied, or with no `entries` the 20 static colors' count.
+///
+/// A desktop without a palette has the halftone palette's colors here,
+/// with PC_NOCOLLAPSE on those that aren't static, which Get Medieval's
+/// level editor draws its levels with
+/// (fixtures/probe-system-palette-entries).
 pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const PC_NOCOLLAPSE: u8 = 4;
     let (start, count, out) = (args[1] as usize, args[2] as usize, args[3]);
     init(cpu);
-    let system = gdi(cpu).system_palette.clone();
-    if out == 0 {
-        return Some(system.len() as u32);
+    if gdi(cpu).dc(args[0]).is_none() {
+        return Some(0);
     }
+    if out == 0 {
+        return Some(20);
+    }
+    let system = if palette_device(cpu) {
+        gdi(cpu).system_palette.clone()
+    } else {
+        let mut colors: Vec<[u8; 4]> = HALFTONE.iter().map(|&c| entry_of(c)).collect();
+        for e in &mut colors[10..246] {
+            e[3] = PC_NOCOLLAPSE;
+        }
+        colors
+    };
     if start >= system.len() {
         return Some(0);
     }
@@ -1316,11 +1334,13 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(words.len() as u32)
 }
 
-/// GetSystemPaletteUse(hdc).
-pub fn get_system_palette_use(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+/// GetSystemPaletteUse(hdc): SYSPAL_ERROR on a desktop without a palette
+/// and for no DC, as on Windows 98 SE
+/// (fixtures/probe-system-palette-entries).
+pub fn get_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if !palette_device(cpu) {
-        return Some(SYSPAL_STATIC);
+    if gdi(cpu).dc(args[0]).is_none() || !palette_device(cpu) {
+        return Some(SYSPAL_ERROR);
     }
     Some(gdi(cpu).static_use)
 }
@@ -2079,5 +2099,41 @@ mod tests {
         // (64, 64, 64): h = 32 of 64, so half the pixels are 0x80 grey.
         let lit = dither_levels(0x40_4040).iter().filter(|&&l| l == [1, 1, 1]).count();
         assert_eq!(lit, 32);
+    }
+
+    /// The 256 entries on a desktop of 16 bits are the halftone
+    /// palette's, the 236 that aren't static with PC_NOCOLLAPSE, as
+    /// Windows 98 SE gives them (fixtures/probe-system-palette-entries).
+    /// Get Medieval's level editor draws with them; with 236 of them
+    /// black its levels had 20 colors. With no buffer the count is 20,
+    /// at 8 bits too, and with no DC everything is 0.
+    #[test]
+    fn a_desktop_without_a_palette_has_256_system_colors() {
+        use crate::config::DesktopDepth;
+        const OUT: u32 = 0x0010_0000;
+        for depth in [DesktopDepth::HighColor, DesktopDepth::Palette] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.win32.desktop_depth = depth;
+            crate::win32::user32::paint::ensure_desktop(&mut cpu);
+            let screen = crate::win32::user32::paint::get_dc(&mut cpu, &[0]).unwrap();
+            let mut get = |args: [u32; 4]| get_system_palette_entries(&mut cpu, &args);
+            assert_eq!(get([screen, 0, 256, 0]), Some(20));
+            assert_eq!(get([0, 0, 256, 0]), Some(0));
+            assert_eq!(get([0, 0, 256, OUT]), Some(0));
+            assert_eq!(get([screen, 250, 20, OUT]), Some(6));
+            assert_eq!(get([screen, 256, 1, OUT]), Some(0));
+            assert_eq!(get([screen, 0, 256, OUT]), Some(256));
+            let uses = [screen, 0].map(|dc| get_system_palette_use(&mut cpu, &[dc]));
+            if depth == DesktopDepth::Palette {
+                assert_eq!(uses, [Some(SYSPAL_STATIC), Some(SYSPAL_ERROR)]);
+                continue;
+            }
+            assert_eq!(uses, [Some(SYSPAL_ERROR); 2]);
+            for (i, &color) in HALFTONE.iter().enumerate() {
+                let flags = if (10..246).contains(&i) { 4 } else { 0 };
+                let entry = cpu.bus.guest_read_32(OUT + 4 * i as u32);
+                assert_eq!(entry, color | flags << 24, "entry {i}");
+            }
+        }
     }
 }
