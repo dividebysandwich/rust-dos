@@ -56,7 +56,6 @@
     },
     {
       "ms": 34000,
-      "shot": "intro-2",
       "input": [
         {
           "type": "mouse",
@@ -176,7 +175,55 @@
     },
     {
       "ms": 121000,
-      "shot": "bulb-2"
+      "shot": "bulb-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 635,
+          "y": 521
+        }
+      ]
+    },
+    {
+      "ms": 127000,
+      "shot": "diary",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        }
+      ]
+    },
+    {
+      "ms": 133000,
+      "shot": "investigations-4",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 616,
+          "y": 205
+        }
+      ]
+    },
+    {
+      "ms": 138000,
+      "shot": "circuits-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 504,
+          "y": 520
+        }
+      ]
+    },
+    {
+      "ms": 143000,
+      "shot": "investigations-5"
     }
   ]
 }

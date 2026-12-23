@@ -46,9 +46,24 @@ The plan starts the game on built-in Windows 98 SE (Voodoo3, Pentium II,
 64 MB, 800x600 at 16 bits, 100000 cycles), clicks through its opening
 and enters Edison's lab at 40 s. It opens the light bulb experiment, then
 Investigations, Circuits, Investigations, Resistance, Investigations,
-Edison's lab and the experiment again, each with the buttons at the bottom.
+Edison's lab and the experiment again. From there it opens the diary, which
+leaves the experiment open, then Investigations, Circuits and
+Investigations, each with the buttons at the bottom.
 
-Without the fix (`game_fixes=false`), the picture at 83 s
+With the fix each picture is the screen it is named for. Without it (a copy
+of the setup with `game_fixes=none`), the picture at 83 s
 (`investigations-2`) is Director's "Script error: Not a digital video
-sprite", and a click outside its buttons then ends the plan's route. With
-the fix each picture is the screen it is named for.
+sprite", and the plan's next click ends the game. The last pictures are the
+DOS prompt, though the run still reports `complete`. A build from before
+the fix refuses the setup's `game_fixes` line, so run it from a copy
+without that line.
+
+## The same on Windows 98 SE
+
+`win98se/invclk.c` starts the installed game and clicks through a route by
+itself: the light bulb, the gears, Circuits and the gears (INVPLAIN.EXE), or
+the light bulb, the diary and the gears (INVDIARY.EXE). It logs the windows
+that are open after each click. In 86Box, Windows 98 SE has a window of the
+class `ASISubWndClass` with the title "Director Player 4.0" after the last
+click of both routes, which shows the script error:
+`win98se/results-plain.txt` and `win98se/results-diary.txt`.
