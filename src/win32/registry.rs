@@ -2875,7 +2875,8 @@ mod tests {
         // A folder of that name can't be replaced with a file.
         let block = || std::fs::create_dir_all(&file).unwrap();
         let unblock = || std::fs::remove_dir(&file).unwrap();
-        let saved = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
+        let saved = |text: &str| read().contains(text);
         block();
         let mut cpu = Cpu::new(dir.clone());
         set_scene(&mut cpu, "1");
@@ -2949,7 +2950,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("REGISTRY.REG");
-        let saved = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
+        let saved = |text: &str| read().contains(text);
         let mut cpu = Cpu::new(dir.clone());
         set_scene(&mut cpu, "1");
         save(&mut cpu);
