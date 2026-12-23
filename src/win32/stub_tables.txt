@@ -7355,6 +7355,8 @@ RasValidateEntryNameA
 RasRenameEntryA
 RasDeleteEntryA
 RasEnumDevicesA
+RasGetEntryProperties
+RasGetEntryPropertiesA
 
 MODULE KERNEL
 CallReturn16

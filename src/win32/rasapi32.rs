@@ -9,8 +9,9 @@
 //! and no entry's name is known. The answers are Windows 98 SE's with
 //! Dial-Up Networking installed (fixtures/probe-rasapi32), whose README
 //! names the functions that aren't here. Its RAS functions give their
-//! error as the result and leave the last error alone. The Unicode ones
-//! are there and do nothing.
+//! error as the result and leave the last error alone, but for the first
+//! RasEnumDevicesA, which leaves 0 as it loads what it needs. The Unicode
+//! ones are there and do nothing.
 
 use super::kernel32::virtual_memory::allows;
 use super::stubs::{Api, Conv, Dll};
@@ -72,6 +73,8 @@ static APIS: &[Api] = &[
     stdcall("RasRenameEntryA", 613, 3, rename_entry),
     stdcall("RasDeleteEntryA", 614, 2, delete_entry),
     stdcall("RasEnumDevicesA", 617, 3, enum_devices),
+    stdcall("RasGetEntryProperties", 555, 6, get_entry_properties),
+    stdcall("RasGetEntryPropertiesA", 615, 6, get_entry_properties),
 ];
 
 const SUCCESS: u32 = 0;
@@ -83,6 +86,7 @@ const ERROR_INVALID_USER_BUFFER: u32 = 1784;
 /// The first RAS error, and the last number RasGetErrorString looks up.
 const RASBASE: u32 = 600;
 const LAST_STRING: u32 = 751;
+const ERROR_BUFFER_TOO_SMALL: u32 = 603;
 const ERROR_INVALID_SIZE: u32 = 632;
 const ERROR_CANNOT_OPEN_PHONEBOOK: u32 = 621;
 const ERROR_CANNOT_FIND_PHONEBOOK_ENTRY: u32 = 623;
@@ -96,6 +100,7 @@ const RASCONNSTATUS: [u32; 3] = [60, 64, 160];
 const RASDIALPARAMS: u32 = 1052;
 const RASDIALPARAMS_OLD: u32 = 736;
 const RASDEVINFO: u32 = 152;
+const RASENTRY: u32 = 1768;
 
 /// The Unicode functions, which Windows 98 has as stubs. Unlike
 /// KERNEL32's, they don't set the last error.
@@ -103,16 +108,9 @@ fn not_implemented(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ERROR_CALL_NOT_IMPLEMENTED)
 }
 
-/// RasEnumConnectionsA(connections, bytes, count): none is open. A buffer
-/// too short for a size isn't read, which RasEnumEntriesA doesn't check.
+/// RasEnumConnectionsA(connections, bytes, count): none is open.
 fn enum_connections(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[buffer, bytes, count] = args else {
-        unreachable!()
-    };
-    if bytes != 0 && count != 0 && (1..4).contains(&cpu.bus.guest_read_32(bytes)) {
-        return Some(ERROR_BUFFER_INVALID);
-    }
-    Some(list(cpu, buffer, bytes, count, &RASCONN))
+    Some(list(cpu, args[0], args[1], args[2], &RASCONN))
 }
 
 /// RasEnumEntriesA(reserved, phone book, entries, bytes, count): the
@@ -150,11 +148,9 @@ fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[buffer, bytes, count] = args else {
         unreachable!()
     };
-    if bytes == 0 || count == 0 {
+    let valid = |cpu: &mut Cpu, at| at != 0 && allows(cpu, at, 4, true);
+    if !valid(cpu, bytes) || !valid(cpu, count) {
         return Some(ERROR_INVALID_PARAMETER);
-    }
-    if !allows(cpu, bytes, 4, true) {
-        return Some(ERROR_INVALID_USER_BUFFER);
     }
     let room = cpu.bus.guest_read_32(bytes);
     if room != 0 {
@@ -176,8 +172,7 @@ fn get_connect_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if status == 0 {
         return Some(ERROR_BUFFER_INVALID);
     }
-    let sized =
-        allows(cpu, status, 4, false) && RASCONNSTATUS.contains(&cpu.bus.guest_read_32(status));
+    let sized = RASCONNSTATUS.contains(&cpu.bus.guest_read_32(status));
     Some(if sized {
         ERROR_INVALID_HANDLE
     } else {
@@ -237,6 +232,49 @@ fn set_entry_dial_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         ERROR_BUFFER_INVALID
     })
+}
+
+/// RasGetEntryPropertiesA(phone book, name, entry, bytes, device's data,
+/// its bytes): what a new entry starts with, for no name or an empty one.
+/// No entry has another name. The phone book isn't looked at.
+fn get_entry_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[_, name, entry, bytes, device, device_bytes] = args else {
+        unreachable!()
+    };
+    let device_room = match device_bytes {
+        0 => 0,
+        at => cpu.bus.guest_read_32(at),
+    };
+    let named = name != 0 && cpu.bus.guest_read_8(name) != 0;
+    if cpu.bus.guest_faulted() {
+        return Some(SUCCESS);
+    }
+    if named || bytes == 0 || !allows(cpu, bytes, 4, true) {
+        return Some(ERROR_INVALID_PARAMETER);
+    }
+    // A program asks for the size first.
+    if cpu.bus.guest_read_32(bytes) < RASENTRY {
+        cpu.bus.guest_write_32(bytes, RASENTRY);
+        return Some(ERROR_BUFFER_TOO_SMALL);
+    }
+    let device_bad = device_room != 0 && device != 0 && !allows(cpu, device, 1, true);
+    if !has_size(cpu, entry, &[RASENTRY]) || !allows(cpu, entry, RASENTRY, true) || device_bad {
+        return Some(ERROR_INVALID_USER_BUFFER);
+    }
+    if device_room != 0 && device == 0 {
+        return Some(ERROR_INVALID_PARAMETER);
+    }
+    // The options, the protocols (NetBEUI, IPX and TCP/IP) and PPP, as
+    // Windows 98 SE starts an entry.
+    cpu.bus.guest_fill(entry, RASENTRY as usize, 0);
+    for (at, value) in [(0, RASENTRY), (4, 0x2100), (184, 7), (188, 1)] {
+        cpu.bus.guest_write_32(entry + at, value);
+    }
+    cpu.bus.guest_write_32(bytes, RASENTRY);
+    if device_bytes != 0 {
+        cpu.bus.guest_write_32(device_bytes, 0);
+    }
+    Some(SUCCESS)
 }
 
 /// Whether the structure at `at` can be read and starts with one of
