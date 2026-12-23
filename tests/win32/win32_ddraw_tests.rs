@@ -3252,14 +3252,14 @@ fn set_window_placement_moves_the_window_with_any_show_command() {
 
 #[test]
 fn set_window_placement_takes_signed_words_and_only_known_show_commands() {
-    // Windows 98 SE puts a window placed at 65531, 65515 at -5, -21
-    // (fixtures/probe-window-position), so it isn't one to bring back onto
-    // the work area. With the show commands 11 and 12 it only moves a
+    // Windows 98 SE takes each edge of 65531, 65515, 95, 29 by its signed
+    // low word, so the window isn't one to bring back onto the work area.
+    // With the show commands 11 and 12 it only moves a
     // window (fixtures/probe-set-window-placement); ShowWindow's 11 would
     // minimize this one.
     const SW_SHOWNORMAL: u32 = 1;
     let (program, data) = placement_moves_program(&[
-        (44, SW_SHOWNORMAL, [65531, 65515, 65631, 65565]),
+        (44, SW_SHOWNORMAL, [65531, 65515, 95, 29]),
         (44, 11, [30, 40, 130, 90]),
         (44, 12, [50, 60, 150, 110]),
     ]);
