@@ -1293,6 +1293,9 @@ fn unload(cpu: &mut Cpu, index: usize) {
     if m.builtin.is_some() && m.name == "DISPDIB" {
         super::dispdib::unload(cpu);
     }
+    if m.builtin.is_some() && m.name == "OLESVR" {
+        super::olesvr::unload(cpu);
+    }
     if m.builtin.is_some() && m.name == "WIN87EM" {
         *cpu.bus.win32.win16.em_control = None;
     }

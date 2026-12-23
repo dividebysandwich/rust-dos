@@ -38,6 +38,7 @@ mod notify;
 pub(crate) mod module;
 mod ole2;
 mod ole2disp;
+mod olesvr;
 pub(crate) mod resource;
 mod setupx;
 mod storage;

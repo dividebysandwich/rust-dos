@@ -64,16 +64,16 @@ super::not_written_handlers! {
     revoke_object: "OleRevokeObject" => OLE_ERROR_GENERIC,
 }
 
-const OLE_OK: u32 = 0;
-const OLE_ERROR_HANDLE: u32 = 18;
+pub(crate) const OLE_OK: u32 = 0;
+pub(crate) const OLE_ERROR_HANDLE: u32 = 18;
 const OLE_ERROR_GENERIC: u32 = 19;
-const OLE_ERROR_CLASS: u32 = 20;
-const OLE_ERROR_ADDRESS: u32 = 16;
+pub(crate) const OLE_ERROR_CLASS: u32 = 20;
+pub(crate) const OLE_ERROR_ADDRESS: u32 = 16;
 const OLE_ERROR_SERVER_BLOCKED: u32 = 47;
 
 /// The place of Release in a server's and a document's table of
 /// callbacks (OLESERVERVTBL and OLESERVERDOCVTBL): the sixth in both.
-const RELEASE: u32 = 5 * 4;
+pub(crate) const RELEASE: u32 = 5 * 4;
 
 /// The save-state version from which a process keeps its servers
 /// (`Process::olesvr`).
@@ -99,7 +99,9 @@ pub struct Document {
     name: String,
 }
 
-/// A process's servers and documents, and the last handle it gave.
+/// A process's servers and documents, and the last handle it gave. The
+/// Win16 process's are those of the 16-bit OLESVR (win16/olesvr.rs),
+/// whose objects are 16:16 pointers.
 #[derive(Clone, Debug, Default)]
 pub struct Servers {
     servers: Vec<Server>,
@@ -126,9 +128,105 @@ crate::state_fields!(Servers {
 });
 
 impl Servers {
-    fn handle(&mut self) -> u32 {
+    /// The handle the next server or document gets.
+    pub(crate) fn next(&self) -> u32 {
+        self.last + 1
+    }
+
+    /// Registers the program's OLESERVER `object` for `class`, with the
+    /// handle `next` gives.
+    pub(crate) fn add_server(&mut self, class: String, object: u32) {
         self.last += 1;
-        self.last
+        self.servers.push(Server {
+            handle: self.last,
+            object,
+            class,
+            blocked: false,
+        });
+    }
+
+    /// Registers the program's OLESERVERDOC `object` as the document
+    /// `name` of `server`, with the handle `next` gives.
+    pub(crate) fn add_document(&mut self, server: u32, name: String, object: u32) {
+        self.last += 1;
+        self.documents.push(Document {
+            handle: self.last,
+            server,
+            object,
+            name,
+        });
+    }
+
+    pub(crate) fn has_server(&mut self, handle: u32) -> bool {
+        self.server(handle).is_some()
+    }
+
+    pub(crate) fn has_document(&mut self, handle: u32) -> bool {
+        self.document(handle).is_some()
+    }
+
+    /// OleBlockServer: a second block gives OLE_ERROR_SERVER_BLOCKED
+    /// (measured).
+    pub(crate) fn block(&mut self, handle: u32) -> u32 {
+        match self.server(handle) {
+            None => OLE_ERROR_HANDLE,
+            Some(server) if server.blocked => OLE_ERROR_SERVER_BLOCKED,
+            Some(server) => {
+                server.blocked = true;
+                OLE_OK
+            }
+        }
+    }
+
+    pub(crate) fn unblock(&mut self, handle: u32) {
+        if let Some(server) = self.server(handle) {
+            server.blocked = false;
+        }
+    }
+
+    pub(crate) fn rename(&mut self, handle: u32, name: String) {
+        if let Some(document) = self.document(handle) {
+            document.name = name;
+        }
+    }
+
+    /// The document `handle` goes: the objects whose Release is due, in
+    /// turn, the document's and its server's. None without it.
+    pub(crate) fn remove_document(&mut self, handle: u32) -> Option<Vec<u32>> {
+        let i = self
+            .documents
+            .iter()
+            .position(|d| d.handle == handle && handle != 0)?;
+        let document = self.documents.remove(i);
+        let server = self
+            .servers
+            .iter()
+            .find(|s| s.handle == document.server)
+            .map(|s| s.object);
+        let mut objects = vec![document.object];
+        objects.extend(server);
+        Some(objects)
+    }
+
+    /// The server `handle` goes, with its documents: the objects whose
+    /// Release is due, in turn, the documents' and the server's. None
+    /// without it.
+    pub(crate) fn remove_server(&mut self, handle: u32) -> Option<Vec<u32>> {
+        let i = self
+            .servers
+            .iter()
+            .position(|s| s.handle == handle && handle != 0)?;
+        let server = self.servers.remove(i);
+        let mut objects = Vec::new();
+        self.documents.retain(|d| {
+            let its = d.server == server.handle;
+            if its {
+                objects.push(d.object);
+            }
+            !its
+        });
+        objects.push(server.object);
+        Some(objects)
     }
 
     fn server(&mut self, handle: u32) -> Option<&mut Server> {
@@ -196,32 +294,18 @@ fn register_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !super::registry::key_exists(cpu, super::registry::HKEY_CLASSES_ROOT, &class) {
         return Some(OLE_ERROR_CLASS);
     }
-    let handle = servers(cpu).last + 1;
+    let handle = servers(cpu).next();
     if server == 0 || !write(cpu, at, handle) {
         return Some(OLE_ERROR_ADDRESS);
     }
-    let servers = servers(cpu);
-    servers.handle();
-    servers.servers.push(Server {
-        handle,
-        object: server,
-        class,
-        blocked: false,
-    });
+    servers(cpu).add_server(class, server);
     Some(OLE_OK)
 }
 
 /// OleBlockServer(server): requests from clients wait until the server
 /// unblocks. A second block gives OLE_ERROR_SERVER_BLOCKED (measured).
 fn block_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(server) = servers(cpu).server(args[0]) else {
-        return Some(OLE_ERROR_HANDLE);
-    };
-    if server.blocked {
-        return Some(OLE_ERROR_SERVER_BLOCKED);
-    }
-    server.blocked = true;
-    Some(OLE_OK)
+    Some(servers(cpu).block(args[0]))
 }
 
 /// OleUnblockServer(server, request): handles a request that waited while
@@ -237,9 +321,7 @@ fn unblock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !write(cpu, args[1], 0) {
         return Some(OLE_ERROR_ADDRESS);
     }
-    if let Some(server) = servers(cpu).server(args[0]) {
-        server.blocked = false;
-    }
+    servers(cpu).unblock(args[0]);
     Some(OLE_OK)
 }
 
@@ -254,18 +336,11 @@ fn register_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = (name != 0).then(|| string_at(cpu, name)).flatten() else {
         return Some(OLE_ERROR_ADDRESS);
     };
-    let handle = servers(cpu).last + 1;
+    let handle = servers(cpu).next();
     if document == 0 || !write(cpu, at, handle) {
         return Some(OLE_ERROR_ADDRESS);
     }
-    let servers = servers(cpu);
-    servers.handle();
-    servers.documents.push(Document {
-        handle,
-        server,
-        object: document,
-        name,
-    });
+    servers(cpu).add_document(server, name, document);
     Some(OLE_OK)
 }
 
@@ -278,9 +353,7 @@ fn rename_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = (args[1] != 0).then(|| string_at(cpu, args[1])).flatten() else {
         return Some(OLE_ERROR_ADDRESS);
     };
-    if let Some(document) = servers(cpu).document(args[0]) {
-        document.name = name;
-    }
+    servers(cpu).rename(args[0], name);
     Some(OLE_OK)
 }
 
@@ -298,22 +371,9 @@ fn document_ok(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// calls its Release and then its server's, before it returns OLE_OK
 /// (measured, with the server still registered).
 fn revoke_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let servers = servers(cpu);
-    let Some(i) = servers
-        .documents
-        .iter()
-        .position(|d| d.handle == args[0] && args[0] != 0)
-    else {
+    let Some(objects) = servers(cpu).remove_document(args[0]) else {
         return Some(OLE_ERROR_HANDLE);
     };
-    let document = servers.documents.remove(i);
-    let server = servers
-        .servers
-        .iter()
-        .find(|s| s.handle == document.server)
-        .map(|s| s.object);
-    let mut objects = vec![document.object];
-    objects.extend(server);
     release(cpu, objects)
 }
 
@@ -321,24 +381,9 @@ fn revoke_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// library calls each document's Release, then the server's, before it
 /// returns OLE_OK (measured).
 fn revoke_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let servers = servers(cpu);
-    let Some(i) = servers
-        .servers
-        .iter()
-        .position(|s| s.handle == args[0] && args[0] != 0)
-    else {
+    let Some(objects) = servers(cpu).remove_server(args[0]) else {
         return Some(OLE_ERROR_HANDLE);
     };
-    let server = servers.servers.remove(i);
-    let mut objects = Vec::new();
-    servers.documents.retain(|d| {
-        let its = d.server == server.handle;
-        if its {
-            objects.push(d.object);
-        }
-        !its
-    });
-    objects.push(server.object);
     release(cpu, objects)
 }
 
