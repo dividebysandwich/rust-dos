@@ -879,6 +879,18 @@ const C_NOTIFY: usize = 3;
 const C_CALC_DX: usize = 4;
 const C_CALC_DY: usize = 5;
 
+/// The parent or owner that a program names for a new window, dialog or
+/// message box. Windows 98 SE takes the handle's low word, so a handle
+/// with nothing there is no owner (fixtures/probe-owner-handle): Ancient
+/// Evil's setup gives MessageBoxA its instance.
+pub(super) fn owner_of(cpu: &Cpu, hwnd: u32) -> u32 {
+    if crate::win32::version::is_98(cpu) {
+        hwnd & 0xFFFF
+    } else {
+        hwnd
+    }
+}
+
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
 pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -900,6 +912,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     super::init(cpu);
+    let parent = owner_of(cpu, parent);
     let class_name = Name::read(cpu, class)?;
     let pid = current_pid(cpu);
     // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
