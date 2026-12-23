@@ -194,6 +194,29 @@ fn a_typed_batch_file_gets_its_arguments() {
     assert!(screen(&cpu).contains("[hello]"), "{}", screen(&cpu));
 }
 
+/// `win game` in a batch file runs GAME.EXE or GAME.COM, and the batch
+/// file goes on after it. Without one it is a bad command: GAME.BAT itself
+/// would start for ever.
+#[test]
+fn win_in_a_batch_file_runs_a_program_and_never_the_batch_file() {
+    let file: &[u8] = b"@echo off\r\nwin game\r\nif errorlevel 3 echo after\r\n";
+    let program = exits_with(3);
+    for there in [true, false] {
+        let mut files = vec![("GAME.BAT", file)];
+        if there {
+            files.push(("GAME.COM", &program));
+        }
+        let dir = scratch(if there { "win_game" } else { "win_no_game" }, &files);
+        let mut cpu = machine(&dir);
+        cpu.bus.win32.enabled = true;
+        cpu.pending_command = Some("GAME.BAT".into());
+        run_batch_files(&mut cpu);
+        let screen = screen(&cpu);
+        assert_eq!(screen.contains("after"), there, "{screen}");
+        assert_eq!(screen.matches("Bad command").count(), !there as usize, "{screen}");
+    }
+}
+
 #[test]
 fn if_errorlevel_tests_the_last_program_s_exit_code() {
     let dir = scratch(

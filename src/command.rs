@@ -106,7 +106,13 @@ static Z_PROGRAMS: &[(&str, &(dyn ShellCommand + Sync), ProgramFirst)] = &[
 /// program of the name comes first: one in the current directory always
 /// does (a game's CONFIG.EXE, its setup), and one in a directory of the
 /// PATH does for the commands MS-DOS has as programs (a MODE.COM there).
-fn z_program(cpu: &Cpu, command: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
+///
+/// `args` are the command's arguments.
+fn z_program(
+    cpu: &Cpu,
+    command: &str,
+    args: &str,
+) -> Option<&'static (dyn ShellCommand + Sync)> {
     let name = command
         .strip_suffix(".COM")
         .or_else(|| command.strip_suffix(".com"))
@@ -114,14 +120,18 @@ fn z_program(cpu: &Cpu, command: &str) -> Option<&'static (dyn ShellCommand + Sy
     let &(found_name, program, first) = Z_PROGRAMS
         .iter()
         .find(|(n, _, _)| n.eq_ignore_ascii_case(name))?;
-    // WIN and PROGMAN are the built-in Windows', typed at the prompt:
-    // without it, or in a batch file (an old AUTOEXEC.BAT that ends in
-    // WIN), they are unknown commands, as before there were these.
-    // (`dispatching`: a batch line runs, its last one too, after which no
-    // line waits and `is_active` is false.)
-    let in_batch = cpu.batch.dispatching || cpu.batch.is_active();
-    if matches!(found_name, "WIN" | "PROGMAN") && (!cpu.bus.win32.enabled || in_batch) {
-        return None;
+    // WIN and PROGMAN are the built-in Windows': without it they are
+    // unknown commands. In a batch file they only run the program they
+    // name, as a game's own does (Hell Cab's GAME.BAT: `win hellcab`):
+    // alone (an old AUTOEXEC.BAT that ends in WIN) they are unknown there,
+    // since the list they open would be in the way. (`dispatching`: a
+    // batch line runs, its last one too, after which no line waits and
+    // `is_active` is false.)
+    if matches!(found_name, "WIN" | "PROGMAN") {
+        let in_batch = cpu.batch.dispatching || cpu.batch.is_active();
+        if !cpu.bus.win32.enabled || (in_batch && win_program(args).is_none()) {
+            return None;
+        }
     }
     // `find_program` gives a program in the current directory without a
     // directory in front.
@@ -231,7 +241,7 @@ impl CommandDispatcher {
             PathCommand.execute(cpu, &format!("{} {}", value, args));
             return true;
         }
-        let Some(cmd) = builtin(command).or_else(|| z_program(cpu, command)) else {
+        let Some(cmd) = builtin(command).or_else(|| z_program(cpu, command, args)) else {
             return false;
         };
         // ECHO prints its text as it is, spaces and all, which batch files
@@ -814,9 +824,29 @@ struct WinCommand;
 impl ShellCommand for WinCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         match win_program(args) {
-            Some(program) => crate::exec::run_command_line(cpu, program),
+            Some(program) => run_from_win(cpu, program),
             None => cpu.bus.installed.requested = true,
         }
+    }
+}
+
+/// Run the command line `line` that WIN got. A name without an extension
+/// is a program's, never a batch file's: a GAME.BAT that runs `win game`
+/// with no GAME.EXE there would start itself for ever.
+fn run_from_win(cpu: &mut Cpu, line: &str) {
+    let (command, args) = split_command(line);
+    let name = unquote(command);
+    let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(&name);
+    if name.is_empty() || file.contains('.') {
+        return crate::exec::run_command_line(cpu, line);
+    }
+    let program = [".COM", ".EXE"]
+        .iter()
+        .map(|extension| format!("{name}{extension}"))
+        .find(|name| crate::exec::find_program(cpu, name).is_some());
+    match program {
+        Some(name) => crate::exec::run_command_line(cpu, &format!("\"{name}\"{args}")),
+        None => crate::exec::bad_command(cpu),
     }
 }
 
@@ -1624,22 +1654,26 @@ mod tests {
 
     /// WIN alone opens the list; WIN with a program runs it, WIN.COM's
     /// switches passed over.
-    /// WIN is the built-in Windows', typed at the prompt: with it off,
-    /// or in a batch file (an old AUTOEXEC.BAT), it is unknown.
+    /// WIN is the built-in Windows': with it off it is unknown. In a batch
+    /// file it runs the program it names, and is unknown without one (an
+    /// old AUTOEXEC.BAT).
     #[test]
-    fn win_is_only_known_at_the_prompt_with_windows_on() {
+    fn win_needs_windows_on_and_a_program_in_a_batch_file() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.win32.enabled = false;
-        assert!(z_program(&cpu, "WIN").is_none());
+        assert!(z_program(&cpu, "WIN", "").is_none());
+        assert!(z_program(&cpu, "WIN", "GAME").is_none());
         cpu.bus.win32.enabled = true;
-        assert!(z_program(&cpu, "win").is_some());
-        assert!(z_program(&cpu, "PROGMAN.COM").is_some());
+        assert!(z_program(&cpu, "win", "").is_some());
+        assert!(z_program(&cpu, "PROGMAN.COM", "").is_some());
         // As a batch file's last line runs: no line waits any more.
         cpu.batch.push_lines(&["WIN".to_string()]);
         assert!(cpu.batch.next_line(&[]).is_some());
         assert!(!cpu.batch.is_active());
         cpu.batch.dispatching = true;
-        assert!(z_program(&cpu, "WIN").is_none());
+        assert!(z_program(&cpu, "WIN", "").is_none());
+        assert!(z_program(&cpu, "WIN", " /3").is_none());
+        assert!(z_program(&cpu, "win", " hellcab").is_some());
     }
 
     #[test]
