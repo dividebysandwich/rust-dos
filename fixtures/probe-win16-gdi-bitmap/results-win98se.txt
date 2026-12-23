@@ -1,0 +1,39 @@
+Windows 3.95
+screen 640 x 480, 1 planes 8 bits
+LoadModule GDI: handle 05be, locked 05bf:0000, module there, usage grew by 1
+LoadModule GDI.EXE: handle 05be, locked 05bf:0000, module there, usage grew by 1
+LoadModule USER: handle 16d6, locked 16d7:0000, module there, usage grew by 1
+LoadModule KERNEL: handle 015f, locked 015f:0000, module there, usage grew by 1
+LoadModule MMSYSTEM: handle 1eee, locked 1eef:0000, module there, usage grew by 2
+LoadModule NOSUCH: error 0002, locked 0000:0000, module not there, usage grew by 0
+== compatible 2 x 2
+GetObject: type 21072 2 x 2, 2 bytes a line, 1 planes 8 bits, bits NULL
+-- not selected
+the handle is outside the segment
+-- selected
+the handle is outside the segment
+== compatible 13 x 5
+GetObject: type 21072 13 x 5, 14 bytes a line, 1 planes 8 bits, bits NULL
+-- not selected
+the handle is outside the segment
+-- selected
+the handle is outside the segment
+== mono 13 x 5
+GetObject: type 0 13 x 5, 2 bytes a line, 1 planes 1 bits, bits NULL
+-- not selected
+the handle is outside the segment
+-- selected
+the handle is outside the segment
+== compatible 512 x 384
+GetObject: type 21072 512 x 384, 512 bytes a line, 1 planes 8 bits, bits NULL
+-- not selected
+the handle is outside the segment
+-- selected
+the handle is outside the segment
+== discardable 8 x 8
+GetObject: type 21072 8 x 8, 8 bytes a line, 1 planes 8 bits, bits NULL
+-- not selected
+the handle is outside the segment
+-- selected
+the handle is outside the segment
+done

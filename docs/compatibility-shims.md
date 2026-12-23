@@ -25,12 +25,15 @@ task, and a Win32 program given it finds nothing of it. `Win31Vmm` is
 the exception among them: a task that starts with it gives it to every
 16-bit program until none of them runs. A shim checked on the process
 (`process`) reaches a Win32 program from its game fix, and 16-bit
-programs only through the setting.
+programs only through the setting. `Win31GdiHeap` is checked on both, so
+it reaches both kinds of program from a game fix. The 16-bit programs
+share one heap: once a task with the shim has asked for it, the other
+16-bit programs' bitmaps are in it too, until none of them runs.
 
 | Shim | What the program gets | Checked on | Sets | Game fixes |
 |---|---|---|---|---|
 | `GlobalFlagsWithoutLockCount` | GlobalFlags gives every block a lock count of 0, as Win32s's did; GlobalLock and GlobalUnlock still count | `process` | `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
-| `Win31GdiHeap` | TOOLHELP's SystemHeapInfo gives GDI's heap, with each bitmap's object and device BITMAP in it as Windows 3.1's GDI kept them, and BitBlt draws from the device BITMAP, which the program may change | `process` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
+| `Win31GdiHeap` | TOOLHELP's SystemHeapInfo, and LoadModule of GDI, give GDI's heap, with each bitmap's object and device BITMAP in it as Windows 3.1's GDI kept them, and BitBlt draws from the device BITMAP, which the program may change | `process` and `task` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `hell-cab-win31-heap` |
 | `UtRegionSelectors` | UTLinearToSelectorOffset gives an address in a region of the program's memory one of the region's own tiled selectors, as Win32s's did | `process` | `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
 | `Win31Version` | A Win16 task finds Windows 3.10 from KERNEL's GetVersion and INT 2Fh AX=1600h, where Windows 98 gives 3.95 and 4.0 | `task` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `chip-esd-win31` |
 | `Win31Vmm` | Windows 3.1's VMM for programs that run their own code at level 0: the LDT's alias, VMM's pages and page directory, one set of debug registers for every task ("Level 0 code in Windows 3.1 programs" in [builtin-windows-architecture.md](builtin-windows-architecture.md)) | `task` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `chip-esd-win31` |

@@ -2218,7 +2218,7 @@ pub(crate) enum ShimFinder {
     /// The Win16 process: all of them, those checked on the process for
     /// it and the others for its tasks, which start with its shims.
     Win16Process,
-    /// A Win16 task: only those checked on the task. The others are
+    /// A Win16 task: those checked on the task. The others are
     /// checked on the Win16 process, whose shims are the setting's.
     Win16Task,
 }
@@ -2229,7 +2229,7 @@ impl ShimFinder {
         match self {
             ShimFinder::Win32 => !shim.is_task_only(),
             ShimFinder::Win16Process => true,
-            ShimFinder::Win16Task => shim.is_task_only(),
+            ShimFinder::Win16Task => shim.is_for_tasks(),
         }
     }
 
@@ -3410,11 +3410,17 @@ mod shim_finder_tests {
     /// task's game fix with a shim of the process gets nothing of it.
     #[test]
     fn each_finder_names_the_shims_checked_on_it() {
-        let set = Shims::of(&[Shim::Win31GdiHeap, Shim::Win31Version]);
-        let (heap, version) = (Shim::Win31GdiHeap.describe(), Shim::Win31Version.describe());
-        assert_eq!(ShimFinder::Win32.names(set), heap);
-        assert_eq!(ShimFinder::Win16Task.names(set), version);
-        assert_eq!(ShimFinder::Win16Process.names(set), format!("{heap}, {version}"));
+        let (process, both, task) = (
+            Shim::GlobalFlagsWithoutLockCount,
+            Shim::Win31GdiHeap,
+            Shim::Win31Version,
+        );
+        let set = Shims::of(&[process, both, task]);
+        let [process, both, task] = [process, both, task].map(Shim::describe);
+        assert_eq!(ShimFinder::Win32.names(set), format!("{process}, {both}"));
+        assert_eq!(ShimFinder::Win16Task.names(set), format!("{both}, {task}"));
+        let all = format!("{process}, {both}, {task}");
+        assert_eq!(ShimFinder::Win16Process.names(set), all);
     }
 }
 

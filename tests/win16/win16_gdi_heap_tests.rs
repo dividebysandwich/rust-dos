@@ -14,10 +14,15 @@ use crate::win16;
 
 use rust_dos::config::DesktopDepth;
 use rust_dos::win32::shims;
-use win16::{CODE, Code, program, run, run_with};
+use win16::{CODE, Code, program, program_named, run, run_command, run_with};
 
 /// KERNEL's, GDI's and TOOLHELP's ordinals the programs call.
 const GLOBAL_LOCK: u16 = 18;
+const LOAD_MODULE: u16 = 45;
+const GET_MODULE_HANDLE: u16 = 47;
+const GET_MODULE_USAGE: u16 = 48;
+const LOAD_LIBRARY: u16 = 95;
+const FREE_LIBRARY: u16 = 96;
 const INIT_TASK: u16 = 91;
 const PAT_BLT: u16 = 29;
 const TEXT_OUT: u16 = 33;
@@ -495,6 +500,146 @@ fn bits_calls_point_bmbits_back() -> Code {
 
 /// The log's hint for a program without the shim.
 const HINT: &str = "asked TOOLHELP for GDI's heap";
+
+/// LoadModule("GDI", a parameter block), whose result goes to `at` and
+/// must be a handle: ends with `fail` for an error.
+fn load_gdi(code: &mut Code, at: u16, fail: u8) {
+    set(code, TEXT, 0x4447); // "GD"
+    set(code, TEXT + 2, 0x0049); // "I", 0
+    // The block: no environment, an empty command tail, no show state.
+    for word in 0..7 {
+        set(code, INFO + 2 * word, 0);
+    }
+    set(code, INFO + 2, TEXT + 3);
+    code.emit(&[0x8C, 0x1E, lo(INFO + 4), hi(INFO + 4)]); // mov [INFO+4],ds
+    push_data(code, TEXT);
+    push_data(code, INFO);
+    code.call("KERNEL", LOAD_MODULE);
+    store_ax(code, at);
+    code.emit(&[0x3D, 0x20, 0x00, 0x77, 0x06]) // cmp ax,20h; ja over the exit
+        .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+}
+
+/// KERNEL takes the handle in FIRST for GDI's module: the usage it gives
+/// is that of GDI's handle, and FreeLibrary brings it down by one.
+fn knows_the_segment_as_gdi(code: &mut Code) {
+    push_data(code, TEXT);
+    code.call("KERNEL", GET_MODULE_HANDLE);
+    store_ax(code, READ);
+    push_word(code, READ);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    store_ax(code, OFFSET);
+    push_word(code, FIRST);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x3B, 0x06, lo(OFFSET), hi(OFFSET)]); // cmp ax,[OFFSET]
+    or_fail(code, 8);
+    push_word(code, FIRST);
+    code.call("KERNEL", FREE_LIBRARY);
+    push_word(code, READ);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x40]); // inc ax
+    code.emit(&[0x3B, 0x06, lo(OFFSET), hi(OFFSET)]); // cmp ax,[OFFSET]
+    or_fail(code, 9);
+}
+
+/// What Hell Cab's PACOPLAY.DLL does to draw its animations: it gets
+/// GDI's data segment from LoadModule, and there the handle table entry
+/// of its bitmap, the bitmap's object, its device BITMAP and bmBits, and
+/// reads and writes the pixels through that.
+fn draws_through_load_modules_segment() -> Code {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    set(&mut code, OWN, 0x2211);
+    set(&mut code, OWN + 2, 0x4433);
+    bitmap_in_dc(&mut code, 4, 1, OWN, BITMAP, DC);
+    load_gdi(&mut code, FIRST, 1);
+    push_word(&mut code, FIRST);
+    code.call("KERNEL", GLOBAL_LOCK);
+    code.emit(&[0x8E, 0xC2]) // mov es,dx
+        .emit(&[0x8B, 0x1E, lo(BITMAP), hi(BITMAP)]) // mov bx,[BITMAP]
+        .emit(&[0x26, 0x8B, 0x1F]); // mov bx,es:[bx]
+    expect_field(&mut code, 2, 0x4F4B, 2);
+    code.emit(&[0x06, 0x53]); // push es; push bx
+    knows_the_segment_as_gdi(&mut code);
+    code.emit(&[0x5B, 0x07]); // pop bx; pop es
+    code.emit(&[0x26, 0xFF, 0x77, 0x0A]) // push word es:[bx+0Ah]
+        .call("KERNEL", GLOBAL_LOCK);
+    code.emit(&[0x8E, 0xC2, 0x89, 0xC3]); // mov es,dx; mov bx,ax
+    expect_field(&mut code, BM_WIDTH, 4, 3);
+    code.emit(&[0x26, 0xC4, 0x5F, BM_BITS]); // les bx,es:[bx+bmBits]
+    expect_field(&mut code, 0, 0x2211, 4);
+    set_field(&mut code, 0, 0x6655);
+    push_word(&mut code, BITMAP);
+    code.push(0).push(4);
+    push_data(&mut code, GOT);
+    code.call("GDI", GET_BITMAP_BITS);
+    expect_ax(&mut code, 4, 5);
+    expect(&mut code, GOT, 0x6655, 6);
+    expect(&mut code, GOT + 2, 0x4433, 7);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    code
+}
+
+/// A program that finds that LoadModule of GDI, which is loaded, gives
+/// what LoadLibrary gives and counts one user more.
+fn loads_gdi_twice() -> Code {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    load_gdi(&mut code, FIRST, 1);
+    push_data(&mut code, TEXT);
+    code.call("KERNEL", GET_MODULE_HANDLE);
+    store_ax(&mut code, DC);
+    push_word(&mut code, DC);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x40]); // inc ax
+    store_ax(&mut code, READ);
+    load_gdi(&mut code, TARGET, 2);
+    push_word(&mut code, DC);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x3B, 0x06, lo(READ), hi(READ)]); // cmp ax,[READ]
+    or_fail(&mut code, 3);
+    push_data(&mut code, TEXT);
+    code.call("KERNEL", LOAD_LIBRARY);
+    code.emit(&[0x3B, 0x06, lo(FIRST), hi(FIRST)]); // cmp ax,[FIRST]
+    or_fail(&mut code, 4);
+    // A bitmap keeps GDI imported.
+    bitmap_in_dc(&mut code, 4, 1, 0, BITMAP, TARGET_DC);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    code
+}
+
+/// Hell Cab's program, by its file's name and size, gets Windows 3.1's
+/// GDI heap from its game fix, and finds it with LoadModule. On main
+/// LoadModule gave error 11, and the game a message for each animation.
+#[test]
+fn hell_cab_draws_into_a_bitmap_through_load_modules_segment() {
+    const HELL_CAB_SIZE: usize = 375_246;
+    let mut file = program_named("PROJECTR", &draws_through_load_modules_segment(), CODE);
+    assert!(file.len() <= HELL_CAB_SIZE);
+    file.resize(HELL_CAB_SIZE, 0);
+    let (code, log) = run_command(
+        "gdi_heap_hell_cab",
+        file.clone(),
+        "HELLCAB.EXE",
+        "",
+        |cpu, base| {
+            cpu.bus.game_fixes = true;
+            cpu.bus.win32.depth = DesktopDepth::Palette;
+            std::fs::write(base.join("HELLCAB.EXE"), file).unwrap();
+        },
+    );
+    assert_eq!(code, 0, "{log}");
+    assert!(log.contains("[game fix] hell-cab-win31-heap"), "{log}");
+}
+
+/// LoadModule with a parameter block of a library that is loaded already
+/// gives its instance and counts one user more, as on Windows 98 SE and
+/// Windows for Workgroups 3.11 (#1987).
+#[test]
+fn load_module_of_a_loaded_library_gives_its_instance() {
+    let (code, log) = run("load_module_gdi", program(&loads_gdi_twice(), CODE));
+    assert_eq!(code, 0, "{log}");
+}
 
 /// With Windows 3.1's shims (`windows_shims=win31`), the program finds its
 /// bitmap in GDI's heap, and BitBlt draws what the device BITMAP it

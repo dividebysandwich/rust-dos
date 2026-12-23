@@ -2350,6 +2350,19 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "hell-cab-win31-heap",
+        game: "Hell Cab",
+        reason: "its animations, the opening among them, stop with \"Player error: unable to \
+                 create off-screen bitmap\": PACOPLAY.DLL draws them straight into the bits \
+                 of a bitmap, which it finds in GDI's data segment, where Windows 3.1 kept \
+                 its bitmaps",
+        kind: Kind::Shims {
+            program: "HELLCAB.EXE",
+            size: 375_246,
+            shims: Shims::of(&[Shim::Win31GdiHeap]),
+        },
+    },
+    Fix {
         name: "ishar3-disk-speed-div-zero",
         game: "Ishar 3: The Seven Gates of Infinity",
         reason: "its startup disk-speed benchmark divides by zero and exits with code 1 \
