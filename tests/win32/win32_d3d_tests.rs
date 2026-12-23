@@ -861,6 +861,7 @@ fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
         }
         let args = [Arg::I(0), Arg::At(LOCKED), Arg::I(0)];
         c.com(a, l, DEST, VB_LOCK, &args)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
         finish(a, l)
     });
     let mut cpu = machine("process_fog", exe);
