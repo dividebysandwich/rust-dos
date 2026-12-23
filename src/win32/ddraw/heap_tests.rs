@@ -251,10 +251,11 @@ fn the_row_in_front_of_a_surface_can_be_written() {
 
 /// Every surface in system memory that a program makes is in a block of
 /// the process heap, each level of a mipmap too, as on Windows 98 SE
-/// (fixtures/probe-ddraw-surface-range), and at 64x64 the row after its
-/// last one can be read. M.I.A.: Missing in Action reads that row of a
-/// 64x64 texture while it loads a mission, and ended with a page fault
-/// when textures had pages of their own.
+/// (fixtures/probe-ddraw-surface-range), and the row after its last one
+/// can be read, also where the pixels end with a page and a row is as
+/// long as one. M.I.A.: Missing in Action reads that row of a 64x64
+/// texture while it loads a mission, and ended with a page fault when
+/// textures had pages of their own.
 #[test]
 fn a_programs_system_memory_surfaces_are_heap_blocks() {
     const MIPMAP: u32 = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
@@ -264,16 +265,31 @@ fn a_programs_system_memory_surfaces_are_heap_blocks() {
         fourcc: u32::from_le_bytes(*b"DXT1"),
         ..Default::default()
     };
+    let z16 = Format {
+        flags: DDPF_ZBUFFER,
+        bits: 16,
+        g: 0xFFFF,
+        ..Default::default()
+    };
     let rgb = rgb_format(16);
     let kinds = [
-        ("a texture", DDSCAPS_TEXTURE, 0, rgb),
-        ("a mipmap", MIPMAP, 4, rgb),
-        ("a compressed texture", DDSCAPS_TEXTURE, 0, dxt1),
-        ("system memory alone", 0, 0, rgb),
+        ("a texture", DDSCAPS_TEXTURE, 0, rgb, 64),
+        ("a large texture", DDSCAPS_TEXTURE, 0, rgb_format(32), 1024),
+        ("a mipmap", MIPMAP, 4, rgb, 64),
+        ("a compressed texture", DDSCAPS_TEXTURE, 0, dxt1, 64),
+        ("a Z buffer", DDSCAPS_ZBUFFER, 0, z16, 320),
+        (
+            "a render target",
+            DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE,
+            0,
+            rgb,
+            320,
+        ),
+        ("system memory alone", 0, 0, rgb, 64),
     ];
-    for (what, caps, levels, format) in kinds {
+    for (what, caps, levels, format, side) in kinds {
         desktop_of(&mut cpu, 16);
-        let mut desc = desc(caps | DDSCAPS_SYSTEMMEMORY, 64, 64, 16);
+        let mut desc = desc(caps | DDSCAPS_SYSTEMMEMORY, side, side, 16);
         desc.format = format;
         if levels > 0 {
             desc.flags |= DDSD_MIPMAPCOUNT;

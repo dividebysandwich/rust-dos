@@ -78,30 +78,53 @@ above, with its own names:
 wcl386 -bt=nt -l=nt_win -fe=ddkinds.exe ddkinds.c
 ```
 
-On Windows 98 SE with DirectX 7, windowed on a desktop of 8 bits a pixel
-and at 640x480x16 alike:
+`results-kinds-win98se-86box.txt` is Windows 98 SE's log, with DirectX 7
+(DDRAW.DLL 4.7.0.700) and a Voodoo3 with 3dfx's driver. The probe makes the
+kinds four times: windowed on a desktop of 8 bits a pixel with a heap that
+nothing has used, with one that holds 128 KB and with one that has freed
+blocks, and at 640x480x16.
 
 - Every surface has its pixels in a block of the process heap: textures
-  of 8 to 32 bits a pixel, each level of a mipmap in its own block, a
-  compressed texture, one with DDSCAPS_ALLOCONLOAD, a Z buffer, an
-  off-screen render target, and a surface whose caps name system memory
-  alone.
-- The row after the last one could be read and written for all but the
-  render target, which had 180h bytes after it and a pitch of 280h. The
-  compressed texture's wasn't tried; it had 198h bytes after it.
-- The block is 8 bytes larger than the pixels, or 10h for the 2x2 level
-  of a mipmap, and they start 4 or 8 bytes into it. For the surface
-  that names system memory alone, the block is as large as the pixels and
-  starts with them.
+  of 8 to 32 bits a pixel and up to 1024x1024, each level of a mipmap in
+  its own block, compressed textures and mipmaps, one with
+  DDSCAPS_ALLOCONLOAD, one with DDSCAPS2_HINTDYNAMIC, Z buffers of 16 and
+  32 bits, render targets, a surface with DDSCAPS_OWNDC, and a surface
+  whose caps name system memory alone. So do the back buffers of a flip
+  chain, those of a primary surface, the faces of a cube map, and
+  IDirectDraw 1's surfaces. The primary surface itself is video memory.
+- The row after the last one could be read and written after every texture
+  that isn't compressed, in each of the four rounds. Compressed ones had
+  18h bytes or more after them, which wasn't read. A Z buffer, render
+  targets and the surface with DDSCAPS_OWNDC, all 320x240, had less than a
+  row after them in some rounds (D8h to 168h bytes), as it depends on
+  where in the heap the block ends.
+- The block is 8 bytes larger than the pixels, or more for the smallest
+  levels of a mipmap, and they start 4 or 8 bytes into it. For the
+  surface that names system memory alone, and IDirectDraw 1's back
+  buffer, the block is as large as the pixels and starts with them. So it
+  is for a render target that isn't DDSCAPS_OFFSCREENPLAIN.
+- HeapSize gives the block's size for its address. After Release the first
+  page of the pixels is still committed, and others are not.
+
+A surface that names system memory alone can't be made at 5-6-5 on the 8-bit
+desktop, and can at 640x480x16.
+
+`results-kinds-rust-dos.txt` is the built-in Windows' log. Every surface
+that a program asks CreateSurface for in system memory has a block there
+too, and the row after the last can be read. What differs:
+
+- A block has a range of its own. Its size is always 8 bytes more than the
+  pixels, which start 8 bytes into it, also for the surfaces whose blocks
+  hold the pixels alone on Windows. No program at hand looks at that.
+- After Release the whole range is free, so a read of released pixels
+  faults. On Windows some of them can still be read.
+- HeapFree and HeapReAlloc leave the blocks alone. What Windows does then
+  wasn't tried.
+- CreateSurface makes no cube map with a Voodoo3.
 
 What wasn't measured: surfaces that go to system memory because video
 memory is full, managed textures, compressed textures asked for without a
 memory, and Direct3D 8's. The built-in Windows gives those pages of their
-own. Every surface that a program asks CreateSurface for in system memory
-gets a block with a range of its own, as above, its size always 8 bytes
-more than the pixels. A 3dfx card's own DirectDraw device is the
-exception: its surfaces in system memory have pages of their own. The
-memory after a block ends with the page that holds the 16 bytes after it,
-so at some sizes less than a row can be read there. In
-`src/win32/ddraw/heap_tests.rs`,
+own, and also those in system memory of a 3dfx card's own DirectDraw
+device. In `src/win32/ddraw/heap_tests.rs`,
 `a_programs_system_memory_surfaces_are_heap_blocks` checks the blocks.

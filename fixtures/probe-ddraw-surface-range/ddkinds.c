@@ -5,13 +5,17 @@
    caps Windows gives it, the address, the region and how many bytes in
    front and after can be written (as ddrange.c does), and whether the
    address is in a block of the process heap: the distance from the
-   block's start and the block's size, found with HeapWalk. Then it reads
+   block's start and the block's size, found with Heap32First. Then it reads
    and writes the row after the last one, as M.I.A.: Missing in Action
-   reads it, and puts it back. Writes C:\PRB\DDKINDS.TXT. Built
+   reads it, and puts it back. It does so with a heap that nothing has used,
+   with one that holds 128 KB, and with one that has freed blocks. Then it
+   looks at the surfaces of a flip chain, of a cube map and of
+   IDirectDraw 1, at a texture's memory after Release, and at what the
+   heap's calls say of a texture's block. Writes C:\PRB\DDKINDS.TXT. Built
    with OpenWatcom (README.md). */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
-#define DIRECTDRAW_VERSION 0x0600
+#define DIRECTDRAW_VERSION 0x0700
 #include <windows.h>
 #include <ddraw.h>
 #include <tlhelp32.h>
@@ -185,12 +189,15 @@ static const DDPIXELFORMAT
     pal8 = {sizeof(DDPIXELFORMAT), DDPF_RGB | DDPF_PALETTEINDEXED8, 0, {8}, {0}, {0}, {0}, {0}},
     argb8888 = {sizeof(DDPIXELFORMAT), DDPF_RGB | DDPF_ALPHAPIXELS, 0, {32}, {0xFF0000}, {0xFF00}, {0xFF}, {0xFF000000}},
     z16 = {sizeof(DDPIXELFORMAT), DDPF_ZBUFFER, 0, {16}, {0}, {0xFFFF}, {0}, {0}},
-    dxt1 = {sizeof(DDPIXELFORMAT), DDPF_FOURCC, 0x31545844, {0}, {0}, {0}, {0}, {0}};
+    z32 = {sizeof(DDPIXELFORMAT), DDPF_ZBUFFER, 0, {32}, {0}, {0xFFFFFFFF}, {0}, {0}},
+    dxt1 = {sizeof(DDPIXELFORMAT), DDPF_FOURCC, 0x31545844, {0}, {0}, {0}, {0}, {0}},
+    dxt3 = {sizeof(DDPIXELFORMAT), DDPF_FOURCC, 0x33545844, {0}, {0}, {0}, {0}, {0}};
 
 static const struct {
     const char *name;
     DWORD caps, w, h, levels;
     const DDPIXELFORMAT *format;
+    DWORD caps2;
 } kinds[] = {
     {"plain off-screen", DDSCAPS_OFFSCREENPLAIN, 64, 64, 0, &rgb565},
     {"texture", DDSCAPS_TEXTURE, 64, 64, 0, &argb4444},
@@ -207,6 +214,15 @@ static const struct {
     {"off-screen render target", DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE, 320, 240, 0, &rgb565},
     {"system memory alone", 0, 64, 64, 0, &rgb565},
     {"system memory alone", 0, 64, 64, 0, 0},
+    {"texture", DDSCAPS_TEXTURE, 512, 512, 0, &rgb565},
+    {"texture", DDSCAPS_TEXTURE, 1024, 1024, 0, &argb8888},
+    {"texture with DDSCAPS2_HINTDYNAMIC", DDSCAPS_TEXTURE, 64, 64, 0, &rgb565, DDSCAPS2_HINTDYNAMIC},
+    {"texture and render target", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE, 64, 64, 0, &rgb565},
+    {"compressed texture, DXT3", DDSCAPS_TEXTURE, 64, 64, 0, &dxt3},
+    {"compressed mipmap of 4 levels", DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX, 64, 64, 4, &dxt1},
+    {"Z buffer of 32 bits", DDSCAPS_ZBUFFER, 320, 240, 0, &z32},
+    {"render target alone", DDSCAPS_3DDEVICE, 320, 240, 0, 0},
+    {"off-screen with OWNDC", DDSCAPS_OFFSCREENPLAIN | DDSCAPS_OWNDC, 320, 240, 0, 0},
 };
 #define COUNT (sizeof kinds / sizeof kinds[0])
 
@@ -234,6 +250,7 @@ static void round_of(const char *name)
             d.dwMipMapCount = kinds[i].levels;
         }
         d.ddsCaps.dwCaps = kinds[i].caps | DDSCAPS_SYSTEMMEMORY;
+        d.ddsCaps.dwCaps2 = kinds[i].caps2;
         hr = IDirectDraw4_CreateSurface(dd4, &d, &s, NULL);
         put(" %s, %ux%u: CreateSurface %08X\r\n", kinds[i].name, kinds[i].w, kinds[i].h, hr);
         all[i] = 0;
@@ -258,6 +275,128 @@ static void round_of(const char *name)
             IDirectDrawSurface4_Release(all[i]);
 }
 
+static HRESULT WINAPI attached(IDirectDrawSurface7 *s, DDSURFACEDESC2 *d, void *count)
+{
+    /* A flip chain is a ring: the first surface comes again. */
+    if (++*(int *)count < 8 && !(d->ddsCaps.dwCaps & DDSCAPS_FRONTBUFFER)) {
+        look((IDirectDrawSurface4 *)s, *(int *)count);
+        IDirectDrawSurface7_EnumAttachedSurfaces(s, count, attached);
+    }
+    IDirectDrawSurface7_Release(s);
+    return DDENUMRET_OK;
+}
+
+static void complex_one(IDirectDraw7 *dd7, const char *name, DWORD caps, DWORD caps2, DWORD size, DWORD back)
+{
+    DDSURFACEDESC2 d;
+    IDirectDrawSurface7 *s = 0;
+    HRESULT hr;
+    int count = 0;
+    zero(&d, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_CAPS;
+    if (size) {
+        d.dwFlags |= DDSD_WIDTH | DDSD_HEIGHT;
+        d.dwWidth = d.dwHeight = size;
+    }
+    if (back) {
+        d.dwFlags |= DDSD_BACKBUFFERCOUNT;
+        d.dwBackBufferCount = back;
+    }
+    if (caps & DDSCAPS_TEXTURE) {
+        d.dwFlags |= DDSD_PIXELFORMAT;
+        d.ddpfPixelFormat = rgb565;
+    }
+    d.ddsCaps.dwCaps = caps | DDSCAPS_SYSTEMMEMORY;
+    d.ddsCaps.dwCaps2 = caps2;
+    hr = IDirectDraw7_CreateSurface(dd7, &d, &s, NULL);
+    put(" %s: CreateSurface %08X\r\n", name, hr);
+    if (FAILED(hr))
+        return;
+    look((IDirectDrawSurface4 *)s, 0);
+    IDirectDrawSurface7_EnumAttachedSurfaces(s, &count, attached);
+    IDirectDrawSurface7_Release(s);
+}
+
+/* IDirectDraw 1's surfaces, whose caps have one dword. */
+static void first_interface(const char *name, DWORD caps, const DDPIXELFORMAT *f)
+{
+    static const GUID iid_s4 = {0x0B2B8630, 0xAD35, 0x11D0, {0x8E, 0xA6, 0, 0x60, 0x97, 0x97, 0xEA, 0x5B}};
+    DDSURFACEDESC d;
+    IDirectDrawSurface *s = 0;
+    IDirectDrawSurface4 *s4 = 0;
+    HRESULT hr;
+    zero(&d, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    d.dwWidth = d.dwHeight = 64;
+    if (f) {
+        d.dwFlags |= DDSD_PIXELFORMAT;
+        d.ddpfPixelFormat = *f;
+    }
+    d.ddsCaps.dwCaps = caps | DDSCAPS_SYSTEMMEMORY;
+    hr = IDirectDraw_CreateSurface(dd, &d, &s, NULL);
+    put(" IDirectDraw 1, %s: CreateSurface %08X\r\n", name, hr);
+    if (FAILED(hr))
+        return;
+    if (SUCCEEDED(IDirectDrawSurface_QueryInterface(s, &iid_s4, (void **)&s4))) {
+        look(s4, 0);
+        IDirectDrawSurface4_Release(s4);
+    }
+    IDirectDrawSurface_Release(s);
+}
+
+/* A texture's memory after Release, and its block in the heap's calls. */
+static void block_calls(void)
+{
+    int turn;
+    for (turn = 0; turn < 2; turn++) {
+        MEMORY_BASIC_INFORMATION m;
+        DDSURFACEDESC2 d;
+        IDirectDrawSurface4 *s = 0;
+        HANDLE heap = GetProcessHeap();
+        BYTE *at;
+        zero(&d, sizeof d);
+        d.dwSize = sizeof d;
+        d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+        d.dwWidth = d.dwHeight = turn ? 256 : 64;
+        d.ddpfPixelFormat = rgb565;
+        d.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY;
+        if (FAILED(IDirectDraw4_CreateSurface(dd4, &d, &s, NULL)))
+            continue;
+        IDirectDrawSurface4_Lock(s, NULL, &d, DDLOCK_WAIT, NULL);
+        at = d.lpSurface;
+        IDirectDrawSurface4_Unlock(s, NULL);
+        put(" texture %ux%u at %08X\r\n", d.dwWidth, d.dwHeight, at);
+        put("  HeapSize of the pixels, of 4 and of 8 bytes in front: %X, %X, %X\r\n",
+            HeapSize(heap, 0, at), HeapSize(heap, 0, at - 4), HeapSize(heap, 0, at - 8));
+        IDirectDrawSurface4_Release(s);
+        VirtualQuery(at, &m, sizeof m);
+        put("  after Release: state %X, protection %X, %s\r\n", m.State, m.Protect,
+            IsBadReadPtr(at, 128 * 64) ? "can't be read" : "can be read");
+        put("  HeapValidate %d\r\n", HeapValidate(heap, 0, 0));
+    }
+}
+
+/* The version that the file `name` in the system folder has. */
+static void file_version(const char *name)
+{
+    typedef BOOL(WINAPI * Info)(LPCSTR, DWORD, DWORD, void *);
+    typedef BOOL(WINAPI * Query)(void *, LPCSTR, void **, UINT *);
+    static BYTE memory[4096];
+    HMODULE lib = LoadLibraryA("VERSION.DLL");
+    Info info = (Info)GetProcAddress(lib, "GetFileVersionInfoA");
+    Query query = (Query)GetProcAddress(lib, "VerQueryValueA");
+    VS_FIXEDFILEINFO *v;
+    UINT n;
+    if (info && query && info(name, 0, sizeof memory, memory) && query(memory, "\\", (void **)&v, &n))
+        put("%s %u.%u.%u.%u\r\n", name, HIWORD(v->dwFileVersionMS), LOWORD(v->dwFileVersionMS),
+            HIWORD(v->dwFileVersionLS), LOWORD(v->dwFileVersionLS));
+    else
+        put("%s: none\r\n", name);
+}
+
+static const GUID iid_dd7 = {0x15e65ec0, 0x3b9c, 0x11d2, {0xb9, 0x2f, 0, 0x60, 0x97, 0x97, 0xea, 0x5b}};
 static const GUID iid_dd4 = {0x9c59509a, 0x39bd, 0x11d1, {0x8c, 0x4a, 0, 0xc0, 0x4f, 0xd9, 0x30, 0xc5}};
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
@@ -266,11 +405,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
     HRESULT hr;
     Create create_dd;
     HMODULE k = GetModuleHandleA("KERNEL32.DLL");
+    IDirectDraw7 *dd7 = 0;
+    static void *used[32];
     int i;
 
     CreateDirectoryA("C:\\PRB", 0);
     log = CreateFileA("C:\\PRB\\DDKINDS.TXT", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
     put("GetVersion %08X, process heap %08X\r\n", GetVersion(), GetProcessHeap());
+    file_version("DDRAW.DLL");
+    file_version("3DFX32V3.DLL");
     heap_first = (First)GetProcAddress(k, "Heap32First");
     heap_next = (Next)GetProcAddress(k, "Heap32Next");
     create_dd = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
@@ -283,17 +426,36 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
     put("IDirectDraw4 %08X\r\n", hr);
     if (FAILED(hr))
         goto done;
-    /* As a program that has used its heap: it holds 128 KB. */
-    for (i = 0; i < 32; i++)
-        HeapAlloc(GetProcessHeap(), 0, 4000);
     hr = IDirectDraw_SetCooperativeLevel(dd, hwnd, DDSCL_NORMAL);
     put("SetCooperativeLevel %08X\r\n", hr);
+    round_of("windowed, the heap unused");
+    /* As a program that has used its heap: it holds 128 KB. */
+    for (i = 0; i < 32; i++)
+        used[i] = HeapAlloc(GetProcessHeap(), 0, 4000);
     round_of("windowed");
+    for (i = 0; i < 32; i += 2)
+        HeapFree(GetProcessHeap(), 0, used[i]);
+    round_of("windowed, blocks of 4000 bytes freed");
     hr = IDirectDraw_SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
     put("SetCooperativeLevel %08X\r\n", hr);
     hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 16);
     put("SetDisplayMode 640x480x16 %08X\r\n", hr);
     round_of("full screen, 16 bits a pixel");
+    put("other interfaces\r\n");
+    first_interface("texture", DDSCAPS_TEXTURE, &rgb565);
+    first_interface("plain off-screen", DDSCAPS_OFFSCREENPLAIN, 0);
+    first_interface("back buffer", DDSCAPS_BACKBUFFER, 0);
+    first_interface("system memory alone", 0, 0);
+    hr = IDirectDraw_QueryInterface(dd, &iid_dd7, (void **)&dd7);
+    put(" IDirectDraw7 %08X\r\n", hr);
+    if (SUCCEEDED(hr)) {
+        complex_one(dd7, "flip chain", DDSCAPS_OFFSCREENPLAIN | DDSCAPS_FLIP | DDSCAPS_COMPLEX, 0, 64, 2);
+        complex_one(dd7, "primary flip chain", DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX, 0, 0, 2);
+        complex_one(dd7, "cube map", DDSCAPS_TEXTURE | DDSCAPS_COMPLEX, DDSCAPS2_CUBEMAP | DDSCAPS2_CUBEMAP_ALLFACES, 64, 0);
+        IDirectDraw7_Release(dd7);
+    }
+    put("Release and the heap's calls\r\n");
+    block_calls();
     IDirectDraw_RestoreDisplayMode(dd);
     IDirectDraw4_Release(dd4);
     IDirectDraw_Release(dd);

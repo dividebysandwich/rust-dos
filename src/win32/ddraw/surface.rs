@@ -621,7 +621,12 @@ fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
         }
         (MEM_VIDEO, 0)
     } else if in_heap {
-        (MEM_SYSTEM, alloc_heap(cpu, size).ok_or(com::E_OUTOFMEMORY)?)
+        let row = match dxt_format(&s.format) {
+            Some(dxt) => dxt.row_bytes(s.width) as u32,
+            None => s.pitch,
+        };
+        let bits = alloc_heap(cpu, size, row).ok_or(com::E_OUTOFMEMORY)?;
+        (MEM_SYSTEM, bits)
     } else if s.caps[0] & DDSCAPS_SYSTEMMEMORY != 0 {
         let bits = crate::win32::kernel32::alloc_pages(cpu, size).ok_or(com::E_OUTOFMEMORY)?;
         (MEM_SYSTEM, bits)
@@ -702,9 +707,10 @@ fn level_of_block(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
 /// the pixels of every such surface measured in blocks of the process's
 /// default heap: plain off-screen ones at each size and depth, textures
 /// (compressed ones and those allocated on load too), each level of a
-/// mipmap, Z buffers, render targets, and those that name system memory
-/// alone (fixtures/probe-ddraw-surface-range). M.I.A.: Missing in Action
-/// reads the row after a texture's last one. Surfaces that didn't ask for
+/// mipmap, the faces of a cube map, the buffers of a flip chain, Z
+/// buffers, render targets, and those that name system memory alone
+/// (fixtures/probe-ddraw-surface-range). M.I.A.: Missing in Action reads
+/// the row after a texture's last one. Surfaces that didn't ask for
 /// system memory and are there all the same have pages of their own, as
 /// what Windows does for them wasn't measured: those that video memory
 /// had no room for, managed textures, and compressed ones asked for
@@ -715,18 +721,20 @@ fn asks_system(desc: &Desc) -> bool {
 
 /// A surface's `size` bytes of pixels in a block of the running
 /// process's heap, zeroed: their address, or None when there is no
-/// memory. The block has a range of the heap to itself (`Heap::adopt`),
+/// memory. The `row` bytes after them can be read and written, as after
+/// every texture that fixtures/probe-ddraw-surface-range made on Windows
+/// 98 SE. The block has a range of the heap to itself (`Heap::adopt`),
 /// which is this DirectDraw's own choice: Windows 98 SE has it among the
-/// heap's other blocks (fixtures/probe-ddraw-surface-range). With a range
-/// of its own, every page and address of a surface goes back when it is
-/// released, as those of a surface with pages of its own do, and no page
-/// is given back in a range other blocks use. The bytes after the pixels
-/// are the heap's, as after any block, and so are the two pages in front
-/// of them.
-fn alloc_heap(cpu: &mut Cpu, size: u32) -> Option<u32> {
+/// heap's other blocks. With a range of its own, every page and address of
+/// a surface goes back when it is released, as those of a surface with
+/// pages of its own do, and no page is given back in a range other blocks
+/// use. The bytes after the pixels are the heap's, as after any block, and
+/// so are the two pages in front of them.
+fn alloc_heap(cpu: &mut Cpu, size: u32, row: u32) -> Option<u32> {
     use crate::win32::heap::Heap;
     let len = size.checked_add(HEAP_EXTRA)?;
-    let range = crate::win32::kernel32::alloc_pages(cpu, Heap::alone_len(len)?)?;
+    let committed = Heap::alone_len(len.checked_add(row)?)?;
+    let range = crate::win32::kernel32::alloc_pages(cpu, committed)?;
     match crate::win32::with_process(cpu, |p, _| p.heap.adopt(&p.memory, range, len)) {
         Some(block) => Some((block + HEAP_EXTRA) & !7),
         None => {
