@@ -1,0 +1,172 @@
+Windows c0000a04
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+a file that isn't there, with sound
+  Initialize 00000000
+  AddMediaStream video 00000000
+  AddMediaStream audio 00000000
+  OpenFile 80040216
+  GetMediaStream 00000000
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 100 100
+  surface 00000000, 100x100x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00040003, at once
+  Update(1) running 00040003, at once
+  CompletionStatus(0) 00040003
+  Update(0) running, again 00040003, at once
+  GetTime 00000000, other
+  GetDuration 00000001, low 00000000
+  Seek(0) 80004001
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  surface Release 0
+  stream Release 0
+a file that isn't there
+  Initialize 00000000
+  AddMediaStream video 00000000
+  OpenFile 80040216
+  GetMediaStream 00000000
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 100 100
+  surface 00000000, 100x100x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00040003, at once
+  Update(1) running 00040003, at once
+  CompletionStatus(0) 00040003
+  Update(0) running, again 00040003, at once
+  GetTime 00000000, other
+  GetDuration 00000001, low 00000000
+  Seek(0) 80004001
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  surface Release 0
+  stream Release 0
+a folder
+  Initialize 00000000
+  AddMediaStream video 00000000
+  AddMediaStream audio 00000000
+  OpenFile 80070005
+  GetMediaStream 00000000
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 100 100
+  surface 00000000, 100x100x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00040003, at once
+  Update(1) running 00040003, at once
+  CompletionStatus(0) 00040003
+  Update(0) running, again 00040003, at once
+  GetTime 00000000, other
+  GetDuration 00000001, low 00000000
+  Seek(0) 80004001
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  surface Release 0
+  stream Release 0
+a file that isn't a film
+  Initialize 00000000
+  AddMediaStream video 00000000
+  AddMediaStream audio 00000000
+  OpenFile 80040217
+  GetMediaStream 00000000
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 100 100
+  surface 00000000, 100x100x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00040003, at once
+  Update(1) running 00040003, at once
+  CompletionStatus(0) 00040003
+  Update(0) running, again 00040003, at once
+  GetTime 00000000, other
+  GetDuration 00000001, low 00000000
+  Seek(0) 80004001
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  surface Release 0
+  stream Release 0
+a surface of the program's
+  Initialize 00000000
+  AddMediaStream video 00000000
+  AddMediaStream audio 00000000
+  OpenFile 80040216
+  GetMediaStream 00000000
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  own surface, 48x40 00000000
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 48 40
+  surface 00000000, 48x40x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00040003, at once
+  Update(1) running 00040003, at once
+  CompletionStatus(0) 00040003
+  Update(0) running, again 00040003, at once
+  GetTime 00000000, other
+  GetDuration 00000001, low 00000000
+  Seek(0) 80004001
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  own surface Release 1
+  surface Release 0
+  stream Release 0
+nothing opened
+  Initialize 00000000
+  AddMediaStream video 00000000
+  AddMediaStream audio 00000000
+  GetMediaStream 00000000
+  GetFormat 80040403, 0x0x0 flags 00000000, wanted 0x0x0 flags 00000000, cccccccc
+  GetTimePerFrame 80040403, low ffffffff
+  audio stream 80040403
+  CreateSample 00000000, sample made
+  GetSurface 00000000, rect 0 0 100 100
+  surface 00000000, 100x100x8, caps 00000840
+  Update(0) stopped 8004040a, at once
+  SetState(run) 00000000
+  GetState 00000000, 1
+  Update(0) running 00040003, at once
+  Update(1) running 00040003, at once
+  CompletionStatus(0) 00040003
+  Update(0) running, again 00040003, at once
+  GetTime 00000000, other
+  GetDuration 00000001, low 00000000
+  Seek(0) 80004001
+  end event 80040406, not set
+  SetState(stop) 00000000
+  Update(0) stopped again 8004040a, at once
+  sample Release 0
+  surface Release 0
+  stream Release 0
+done

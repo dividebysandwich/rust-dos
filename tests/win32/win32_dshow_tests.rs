@@ -747,6 +747,80 @@ fn a_multimedia_stream_gives_each_picture_at_its_time() {
     assert_eq!(code, 112, "{}", printed(&cpu));
 }
 
+/// Hell-Copter's film after the helicopter is shot down, which it opens by
+/// a wrong name: a multimedia stream without a film makes samples all the
+/// same, 100 by 100 or as large as SetFormat says, and their updates give
+/// the end of the stream. The results are Windows 98 SE's
+/// (`fixtures/probe-amstream-no-film`, and `probe-amstream-ddraw` for
+/// SetFormat's size). The game calls the sample without a look at them.
+#[test]
+fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
+    const MMS_GET_DURATION: i32 = 36;
+    const MMS_SEEK: i32 = 40;
+    const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let none = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &none, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        let open = (MMS, MMS_OPEN_FILE);
+        method(a, l, fail, 5, open, &args, VFW_E_NOT_FOUND)?;
+        let args = [Ptr(G_VIDEO), Ptr(STREAM)];
+        method(a, l, fail, 6, (MMS, MMS_GET_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(G_IID_DDSTREAM), Ptr(DDSTREAM)];
+        method(a, l, fail, 7, (STREAM, QUERY_INTERFACE), &args, S_OK)?;
+
+        let create = (DDSTREAM, DDSTREAM_CREATE_SAMPLE);
+        let sample = [Imm(0), Imm(0), Imm(0), Ptr(SAMPLE)];
+        method(a, l, fail, 8, create, &sample, S_OK)?;
+        let get_surface = (SAMPLE, SAMPLE_GET_SURFACE);
+        let surface = [Ptr(SURFACE), Ptr(RECT)];
+        method(a, l, fail, 9, get_surface, &surface, S_OK)?;
+        for (step, at) in [(10, 8), (11, 12)] {
+            a.mov(eax, dword_ptr(l.at(RECT + at)))?;
+            expect(a, fail, step, 100)?;
+        }
+        let update = (SAMPLE, SAMPLE_UPDATE);
+        let args = [Imm(0), Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 12, update, &args, MS_E_NOTRUNNING)?;
+        method(a, l, fail, 13, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 14, update, &args, MS_S_ENDOFSTREAM)?;
+        method(a, l, fail, 15, update, &args, MS_S_ENDOFSTREAM)?;
+        a.mov(dword_ptr(l.at(VALUE)), 5)?;
+        let duration = (MMS, MMS_GET_DURATION);
+        method(a, l, fail, 16, duration, &[Ptr(VALUE)], S_FALSE)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 17, 0)?;
+        let args = [Imm(0), Imm(0)];
+        method(a, l, fail, 18, (MMS, MMS_SEEK), &args, E_NOTIMPL)?;
+        method(a, l, fail, 19, (MMS, MMS_SET_STATE), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 20, (SURFACE, RELEASE), &[], 1)?;
+        method(a, l, fail, 21, (SAMPLE, RELEASE), &[], 0)?;
+
+        // DDSD_HEIGHT and DDSD_WIDTH beside the pixel format.
+        a.mov(dword_ptr(l.at(FORMAT + 4)), 0x1006)?;
+        a.mov(dword_ptr(l.at(FORMAT + 8)), 24)?;
+        a.mov(dword_ptr(l.at(FORMAT + 12)), 48)?;
+        let args = [Ptr(FORMAT), Imm(0)];
+        method(a, l, fail, 22, (DDSTREAM, DDSTREAM_SET_FORMAT), &args, S_OK)?;
+        method(a, l, fail, 23, create, &sample, S_OK)?;
+        method(a, l, fail, 24, get_surface, &surface, S_OK)?;
+        for (step, at, size) in [(25, 8, 48), (26, 12, 24)] {
+            a.mov(eax, dword_ptr(l.at(RECT + at)))?;
+            expect(a, fail, step, size)?;
+        }
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream_no_film", exe, &[]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 const IID_IBASIC_AUDIO: [u8; 16] = quartz(0x56A8_68B3);
 const MSPID_PRIMARY_AUDIO: [u8; 16] = guid(
     0xA35F_F56B,
