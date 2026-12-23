@@ -36,4 +36,14 @@ top, after each step.
 
 ## What rust-dos does
 
-@RD@
+`results-rust-dos.txt` is from a build with the rule. 62 of the 102 cases
+are the same in every step. In 12 of the others only a step in between
+differs: who counts as active in the setup's thread, or a window without
+activation that is on top before the program has looked at its messages.
+
+In the remaining 28 the last state differs too. They are the ones where the
+click in the setup keeps the program's window behind on Windows 98 SE: `b`,
+`x`, `m` and the third window of `u`, with every way to open the window but
+the two with an owner (`p`, `r`) and the setup's own (`w`). rust-dos lets
+the window come in front, or leaves it on top without the foreground
+(#5140).
