@@ -43,4 +43,10 @@ key "Hardware" open 0
       value "Description" type 1 len 25 = "Voodoo2 DirectX 6 Driver"
       value "DriverName" type 1 len 7 = "3dfxV2"
       values end with 259
+System Properties started, window there
+key "Hardware\Description\System\CentralProcessor\0" open 0
+  value "VendorIdentifier" type 1 len 13 = "GenuineIntel"
+  value "Identifier" type 1 len 24 = "Pentium(r) II Processor"
+  value "Update Status" type 4 len 4 = 07 00 00 00
+  values end with 259
 done

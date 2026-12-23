@@ -47,4 +47,11 @@ key "Hardware" open 0
   key "Planted" open 0
     value "Planted" type 1 len 5 = "here"
     values end with 259
+System Properties started, window there
+key "Hardware\Description\System\CentralProcessor\0" open 0
+  value "VendorIdentifier" type 1 len 13 = "GenuineIntel"
+  value "Identifier" type 1 len 24 = "Pentium(r) II Processor"
+  value "Update Status" type 4 len 4 = 07 00 00 00
+  value "Planted" type 1 len 5 = "here"
+  values end with 259
 done

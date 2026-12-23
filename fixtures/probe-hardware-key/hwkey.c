@@ -1,7 +1,9 @@
 /* Dumps HKLM\Hardware as Windows made it, checks how a path with a
    backslash at its end opens, and what RegEnumValueA answers for a null
    key, which Impossible Creatures' ICConfig.exe asks for without end
-   when the CentralProcessor key isn't there. Writes C:\PRB\HWKEY.TXT. */
+   when the CentralProcessor key isn't there. It then opens System
+   Properties and dumps the processor's key again. Writes
+   C:\PRB\HWKEY.TXT. */
 #include <windows.h>
 
 #define PATH "Hardware\\Description\\System\\CentralProcessor\\0"
@@ -85,6 +87,26 @@ static void open_path(const char *path)
         RegCloseKey(key);
 }
 
+/* System Properties, whose first page names the processor, and what the
+   processor's key holds once the window has been there for five seconds. */
+static void system_properties(void)
+{
+    char line[300];
+    HWND window = NULL;
+    DWORD i;
+    UINT rc = WinExec("rundll32.exe shell32.dll,Control_RunDLL sysdm.cpl", SW_SHOWNORMAL);
+
+    for (i = 0; i < 240 && !window; i++) {
+        Sleep(500);
+        window = FindWindowA("#32770", "System Properties");
+    }
+    Sleep(5000);
+    wsprintfA(line, "System Properties %s, window %s\r\n", rc > 31 ? "started" : "didn't start",
+              window ? "there" : "not there");
+    put(line);
+    tree(HKEY_LOCAL_MACHINE, PATH, 0);
+}
+
 void start(void)
 {
     char line[300], name[128];
@@ -119,6 +141,7 @@ void start(void)
         put(line);
     }
     tree(HKEY_LOCAL_MACHINE, "Hardware", 0);
+    system_properties();
     put("done\r\n");
     CloseHandle(out);
     ExitProcess(0);

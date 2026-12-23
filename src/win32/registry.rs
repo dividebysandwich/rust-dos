@@ -729,33 +729,34 @@ impl Registry {
         self.changed();
     }
 
-    /// The processor's key, as Windows 98 SE makes it at each start
-    /// (`fixtures/probe-hardware-key`, in 86Box): it writes
-    /// `VendorIdentifier`, CPUID's vendor, over what is there and leaves
-    /// the key's other values alone. Its `Identifier`, on an installed
-    /// system with a Pentium II, is the only name a probe has shown, so
-    /// other processors get none. There is no `~MHz`, which is Windows
-    /// NT's. The key of a 386 or 486, which have no CPUID, is empty: no
-    /// probe ran on one.
+    /// The processor's key, as Windows 98 SE leaves it at each start
+    /// (`fixtures/probe-hardware-key`, in 86Box). On a processor with
+    /// CPUID it writes `VendorIdentifier`, CPUID's vendor, over what is
+    /// there, and keeps `Identifier` and the values it doesn't know. On a
+    /// 486 without CPUID it doesn't make the key, and one that is there
+    /// keeps the vendor it has. The same goes for a 386 here, which has no
+    /// CPUID either. `Update Status`, which Windows writes only where the
+    /// key has it already, is left as it is.
+    ///
+    /// No start writes `Identifier`, the processor's name: System
+    /// Properties does when it opens. The built-in Windows has no System
+    /// Properties, so its key has no name. There is no `~MHz`, which is
+    /// Windows NT's.
     ///
     /// Impossible Creatures' ICConfig.exe looks for `~MHz` here. It
     /// doesn't check that the key opened, and without the key it asks
     /// RegEnumValueA for the next value of a null key forever (#5062).
     fn describe_processor(&mut self, model: crate::cpu::CpuModel) {
-        use crate::cpu::CpuModel;
-
+        if model < crate::cpu::CpuModel::Pentium {
+            return;
+        }
+        let vendor = if model.is_amd() {
+            "AuthenticAMD"
+        } else {
+            "GenuineIntel"
+        };
         let key = self.create(LOCAL_MACHINE, PROCESSOR).0;
-        if model >= CpuModel::Pentium {
-            let vendor = if model.is_amd() {
-                "AuthenticAMD"
-            } else {
-                "GenuineIntel"
-            };
-            self.keep_text(key, "VendorIdentifier", vendor);
-        }
-        if model == CpuModel::PentiumII && self.value(key, "Identifier").is_none() {
-            self.keep_text(key, "Identifier", "Pentium(r) II Processor");
-        }
+        self.keep_text(key, "VendorIdentifier", vendor);
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -1941,7 +1942,8 @@ mod tests {
     }
 
     /// The processor's key as `fixtures/probe-hardware-key` found it on
-    /// Windows 98 SE. Without it, Impossible Creatures' ICConfig.exe
+    /// Windows 98 SE after a start: the vendor alone, and no key at all
+    /// without CPUID. Without the key, Impossible Creatures' ICConfig.exe
     /// never shows its window (#5062). It opens the key by a path with a
     /// backslash at its end.
     #[test]
@@ -1949,42 +1951,45 @@ mod tests {
         use crate::cpu::CpuModel;
 
         let path = format!("{PROCESSOR}\\");
-        let values = |registry: &Registry| -> Vec<(String, String)> {
-            let key = registry.find(LOCAL_MACHINE, &path).expect("the key");
+        let values = |registry: &Registry| -> Option<Vec<(String, String)>> {
+            let key = registry.find(LOCAL_MACHINE, &path)?;
             let values = &registry.key(key).values;
-            values.iter().map(|v| (v.name.clone(), v.text())).collect()
+            Some(values.iter().map(|v| (v.name.clone(), v.text())).collect())
         };
         let named = |values: &[(&str, &str)]| -> Vec<(String, String)> {
             let owned = |&(name, text): &(&str, &str)| (name.to_string(), text.to_string());
             values.iter().map(owned).collect()
         };
-        let intel = ("VendorIdentifier", "GenuineIntel");
-        for (model, expected) in [
-            (CpuModel::I486, &[][..]),
-            (CpuModel::K6_2, &[("VendorIdentifier", "AuthenticAMD")]),
-            (
-                CpuModel::PentiumII,
-                &[intel, ("Identifier", "Pentium(r) II Processor")],
-            ),
-            (CpuModel::PentiumIII, &[intel]),
+        for (model, vendor) in [
+            (CpuModel::I486, None),
+            (CpuModel::K6_2, Some("AuthenticAMD")),
+            (CpuModel::PentiumII, Some("GenuineIntel")),
         ] {
             let mut cpu = Cpu::new(crate::test_dir::path("registry-processor"));
             cpu.bus.win32.os = Win98Se;
             cpu.model = model;
-            assert_eq!(values(get(&mut cpu)), named(expected), "{model:?}");
+            let expected = vendor.map(|vendor| named(&[("VendorIdentifier", vendor)]));
+            assert_eq!(values(get(&mut cpu)), expected, "{model:?}");
         }
 
-        // The values that are there: Windows writes the vendor again and
-        // keeps the rest.
-        let mut registry = Registry::empty();
-        registry.import(&format!(
-            "REGEDIT4\n\n[HKEY_LOCAL_MACHINE\\{PROCESSOR}]\n\
-             \"VendorIdentifier\"=\"planted vendor\"\n\
-             \"Identifier\"=\"planted name\"\n\"Planted\"=\"here\"\n"
-        ));
-        registry.describe_processor(CpuModel::PentiumII);
-        let kept = [intel, ("Identifier", "planted name"), ("Planted", "here")];
-        assert_eq!(values(&registry), named(&kept));
+        // The values that are there: a start writes the vendor again, if
+        // there is CPUID, and keeps the rest.
+        let planted = [
+            ("VendorIdentifier", "planted vendor"),
+            ("Identifier", "planted name"),
+            ("Planted", "here"),
+        ];
+        let mut started = planted;
+        started[0].1 = "GenuineIntel";
+        for (model, expected) in [(CpuModel::I486, planted), (CpuModel::PentiumII, started)] {
+            let mut registry = Registry::empty();
+            let key = registry.create(LOCAL_MACHINE, PROCESSOR).0;
+            for (name, text) in planted {
+                registry.keep_text(key, name, text);
+            }
+            registry.describe_processor(model);
+            assert_eq!(values(&registry), Some(named(&expected)), "{model:?}");
+        }
     }
 
     #[test]
