@@ -3667,8 +3667,14 @@ fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     w.owner = 0;
                 }
             }
+            let child = state
+                .window(hwnd)
+                .is_some_and(|w| is_child_style(w.style));
             link(state, hwnd, HWND_TOP);
             super::paint::tree_changed(cpu);
+            if child {
+                super::input::join_owner(cpu, hwnd);
+            }
             // It keeps its position relative to its new parent, at the
             // top of the z-order, and shows again if it showed.
             let flags = SWP_NOSIZE | SWP_NOMOVE | if visible { SWP_SHOWWINDOW } else { 0 };
@@ -3857,7 +3863,9 @@ pub fn set_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             super::input::part_owner(user(cpu), hwnd);
             let w = user(cpu).window_mut(hwnd).unwrap();
-            std::mem::replace(&mut w.owner, value)
+            let old = std::mem::replace(&mut w.owner, value);
+            super::input::join_owner(cpu, hwnd);
+            old
         }
         GWL_ID => {
             let w = user(cpu).window_mut(hwnd).unwrap();

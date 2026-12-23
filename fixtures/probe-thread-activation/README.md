@@ -32,8 +32,10 @@ What it shows:
   DestroyWindow returns first, and the owner is activated when its thread
   next looks for messages. A child window's thread parts after the child
   is gone: the focus goes to the parent before DestroyWindow returns.
-- A window that SetParent moves into the other thread's window doesn't
-  join the threads.
+- A popup that SetParent moves into the other thread's window doesn't join
+  the threads.
+- SetFocus of the other thread's window that isn't active activates it, which
+  gives it the focus, and then moves the focus to it once more.
 - Windows with no such tie get their messages when their thread looks for
   them, and SetActiveWindow of the other thread's window gives 0.
 - When the first thread answers its WM_ACTIVATE with
@@ -53,8 +55,52 @@ log from the same Windows:
 - With `mid` destroyed, the call returns at once. If `theirs` was made
   before that, it stays in front.
 - If `mid` was destroyed first, `theirs` opened behind the main thread's
-  window. rust-dos keeps to that whenever a thread parts from a queue that
-  stays in front without it.
+  window.
 
-The probe has both windows in one process. rust-dos joins the threads in
-that case alone, and not for windows of two processes.
+`joins.c` has the main thread (A) with its window `own`, and new threads B
+and C for each case, which join and part in many ways. After each step it
+logs the messages, the window in front, and each thread's active window and
+focus. Build it like `activation.c`. It writes `C:\PRB\JOINS.TXT`, and
+`results-joins-win98se-86box.txt` is its log from the same Windows:
+
+- Where the threads that join have an active window each, the newest
+  thread's stays active and comes in front. It doesn't matter which thread
+  attaches, which window was in front and which was activated last. The
+  other one's window gets NCACTIVATE, ACTIVATE, ACTIVATEAPP and KILLFOCUS
+  (with no window named) when its thread looks for messages, and the call
+  that joined the threads doesn't wait for that.
+- When threads part, each keeps the active window and the focus that are its
+  own, and the front goes with the active window.
+- A window that gets an owner of the other thread with SetWindowLong joins
+  the threads, and parts them when it loses the owner. A WS_CHILD window
+  that SetParent moves into the other thread's window does the same.
+- Three threads that windows or AttachThreadInput connect share one queue,
+  in whatever order they are joined. An AttachThreadInput to a second thread
+  leaves the first one attached.
+- AttachThreadInput with FALSE parts threads that an owned window joined.
+- ShowCursor returns the sum of the counts of the threads that share the
+  queue. Each takes its own count along when they part.
+- An owned window, a hidden one that is shown, and a message box wait for
+  the owner's thread while that sleeps.
+- When the owner is destroyed, the other thread's window stays, active and
+  in front, and the threads stay joined.
+- A new thread's unowned window opened behind `own`, active in its own
+  queue, in the cases where the thread had been joined and in the ones where
+  it hadn't. It came in front if the thread had had a window in front, or if
+  another thread was started after `own` was put in front. The probe doesn't
+  say what decides that.
+
+What rust-dos does differently:
+
+- It joins the threads of one process alone. The probes have no windows of
+  two processes.
+- A new thread's unowned window comes in front, unless the thread has shown
+  a message box that another thread's window owns
+  (`fixtures/probe-thread-msgbox`).
+- The threads part when the owner is destroyed.
+- InSendMessage says no in the messages for the window that isn't active any
+  more after a join, and SetFocus of another thread's window that isn't
+  active moves the focus once.
+- An activation that another thread of the queue still had to do is dropped
+  when a third window is activated. Windows 98 SE does it first and then
+  sends the deactivation.

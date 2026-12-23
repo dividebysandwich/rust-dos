@@ -115,8 +115,7 @@ pub struct Input {
     /// they give the foreground to another process.
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The queues, with their processes, whose thread has ended a message
-    /// box owned by a window of another thread of its process, or parted
-    /// from such a thread's queue that stayed in front (`part_owner`). Their
+    /// box owned by a window of another thread of its process. Their
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
@@ -173,9 +172,10 @@ pub struct Input {
     /// Version 158 wrote each queue's count as a signed 16-bit value.
     narrow_cursor_counts:
         Lost<WIDE_CURSOR_COUNTS_SAVED, Since<CURSOR_COUNTS_SAVED, BTreeMap<u32, i16>>>,
-    /// ShowCursor's count for each input queue, zero if absent. Counts
-    /// from old states keep their sign until ShowCursor steps them in
-    /// 16 bits.
+    /// ShowCursor's count for each thread, by the queue of its own
+    /// (`State::own_queue`), zero if absent. The count of an input queue is
+    /// the sum of its threads' (`cursor_count`). Counts from old states keep
+    /// their sign until ShowCursor steps them in 16 bits.
     cursor_counts: Since<WIDE_CURSOR_COUNTS_SAVED, BTreeMap<u32, i32>>,
     /// The pairs of threads that share an input queue, by AttachThreadInput
     /// or a window (`join_owner`): the thread, the one it was attached to,
@@ -210,27 +210,32 @@ pub struct Recentring {
 }
 
 impl Input {
+    /// ShowCursor's count for the queue `queue`: threads that share a queue
+    /// add up their counts, and take their own along when they part, as on
+    /// Windows 98 SE (fixtures/probe-thread-activation, `joins.c`).
     fn cursor_count(&self, queue: u32) -> i32 {
-        self.cursor_counts.get(&queue).copied().unwrap_or_default()
+        let of_queue = |&(&own, _): &(&u32, &i32)| self.group_key(own) == queue;
+        let counts = self.cursor_counts.iter().filter(of_queue);
+        counts.fold(0i32, |sum, (_, &count)| sum.wrapping_add(count))
     }
 
-    /// A count of 0 or more ends the queue's `recentred`: it shows the
-    /// cursor, and only SetCursorPos calls made after it hides the
-    /// cursor again count.
-    pub(super) fn set_cursor_count(&mut self, queue: u32, count: i32) {
+    /// Sets the count of the thread whose own queue is `own`. Where its
+    /// queue shows the cursor then, that ends the queue's `recentred`, and
+    /// only SetCursorPos calls made after it hides the cursor again count.
+    pub(super) fn set_cursor_count(&mut self, own: u32, count: i32) {
         if count == 0 {
-            self.forget_cursor_count(queue);
+            self.cursor_counts.remove(&own);
         } else {
-            self.cursor_counts.insert(queue, count);
-            if count > 0 {
-                self.forget_recentring(queue);
-            }
+            self.cursor_counts.insert(own, count);
+        }
+        let queue = self.group_key(own);
+        if self.cursor_count(queue) >= 0 {
+            self.forget_recentring(queue);
         }
     }
 
-    pub(crate) fn forget_cursor_count(&mut self, queue: u32) {
-        self.cursor_counts.remove(&queue);
-        self.forget_recentring(queue);
+    pub(crate) fn forget_cursor_count(&mut self, own: u32) {
+        self.set_cursor_count(own, 0);
     }
 
     fn forget_recentring(&mut self, queue: u32) {
@@ -1603,6 +1608,8 @@ const EV_LATE_RETURN: u32 = 8;
 /// which has another active window (`State::retie`): it hears that it isn't
 /// any more. The event has the focus in the place of the other thread.
 const EV_LEFT: u32 = 9;
+/// DeactivateQueue's argument for an `EV_LEFT`, which is no thread's ID.
+const LEFT_QUEUE: u32 = u32::MAX;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -2090,7 +2097,8 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
         EV_LEFT if state.activation(queue).active != hwnd => {
             // DeactivateQueue takes it from there.
             state.queue_mut(tid).activation = [EV_LEFT, hwnd, other, queue];
-            Some(Next::call(address_of(cpu, "DeactivateQueue"), &[0], step))
+            let args = [LEFT_QUEUE];
+            Some(Next::call(address_of(cpu, "DeactivateQueue"), &args, step))
         }
         EV_DEACTIVATE if !foreground => Some(Next::call(
             address_of(cpu, "DeactivateQueue"),
@@ -2164,10 +2172,8 @@ pub fn get_capture(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// has ended, or a detach with no attach to undo, as Windows 98 SE gives
 /// (fixtures/probe-attach-thread-input).
 ///
-/// When the attaching thread's queue had the foreground, its active
-/// window and focus come with it to the shared queue, so the foreground
-/// window stays the same: the attach alone doesn't hand it to the other
-/// thread's active window, or to none.
+/// The queue's active window is the one there was, or the newest thread's
+/// (`retie`), which also comes in front if the other one was there.
 pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[from, to, attach] = args else {
         return Some(0);
@@ -2198,9 +2204,11 @@ pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The new window `hwnd` has an owner or a parent of another thread: its
 /// thread shares that thread's input queue until the window goes or loses
 /// the owner (`part_owner`), as if AttachThreadInput had joined them.
-/// Windows 98 SE does so for a window that CreateWindowEx makes, and not
-/// for one that SetParent moves (fixtures/probe-thread-activation). Not for
-/// windows of two processes, which weren't probed, for 16-bit tasks, which
+/// Windows 98 SE does so for a window that CreateWindowEx makes, for a
+/// WS_CHILD window that SetParent moves, though not for a popup, and for a
+/// window that gets the owner with SetWindowLong
+/// (fixtures/probe-thread-activation). Not for windows of two processes,
+/// which weren't probed, for 16-bit tasks, which
 /// share a queue already, or for a client's task (flat.rs), which takes no
 /// messages between its calls.
 pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
@@ -2226,22 +2234,13 @@ pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
 /// The window `hwnd` goes, or is about to lose or change its owner or
 /// parent: its thread no longer shares that one's input queue on its
 /// account.
-///
-/// If the queue was in front and stays so with the other thread, this one's
-/// next unowned windows open behind (`Input::boxed`), as they do after a
-/// message box (fixtures/probe-thread-activation, `tied.c`).
 pub(super) fn part_owner(state: &mut State, hwnd: u32) {
     let shares = |w: &window::Window| w.flags & window::SHARES_INPUT != 0;
     if !state.window(hwnd).is_some_and(shares) {
         return;
     }
     if let Some((from, to)) = state.owner_pair(hwnd) {
-        let pid = state.window(hwnd).map_or(0, |w| w.pid);
-        let in_front = state.input.group_key(from) == state.input.foreground;
         state.part(from, to);
-        if in_front && state.input.group_key(from) != state.input.foreground {
-            state.opens_behind(pid, from);
-        }
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.flags &= !window::SHARES_INPUT;
@@ -2264,14 +2263,6 @@ pub(super) fn part_window(state: &mut State, gone: &[u32]) {
 }
 
 impl State {
-    /// The next unowned windows of the thread of the queue `queue`, in the
-    /// process `pid`, open behind (`shown_behind`).
-    fn opens_behind(&mut self, pid: u32, queue: u32) {
-        if !self.input.boxed.contains(&(pid, queue)) {
-            self.input.boxed.push((pid, queue));
-        }
-    }
-
     /// The threads of `hwnd` and of its owner or parent, in one process, by
     /// their own queues. None for a window without one.
     fn owner_pair(&self, hwnd: u32) -> Option<(u32, u32)> {
@@ -2325,12 +2316,15 @@ impl State {
     /// active windows, the focus and the foreground along to the queues the
     /// threads have then.
     ///
-    /// Where queues are joined, the one in the foreground keeps its active
-    /// window and focus, or else the one that gives the joined queue its
-    /// name. The attach alone doesn't change the foreground window. Another
-    /// one's active window hears that it isn't active any more when its
-    /// thread next looks for messages (`EV_LEFT`), as on Windows 98 SE
-    /// (fixtures/probe-thread-activation). Where a queue is split, each part
+    /// Where queues with an active window each are joined, the newest
+    /// thread's stays active, with its focus, whichever thread attached and
+    /// whichever window was in front or activated last. If one of them was
+    /// in front, the one that stays is now. A queue that has yet to hear
+    /// that it isn't in front any more (`EV_DEACTIVATE`) comes after the
+    /// others, which wasn't probed. Another one's active window
+    /// hears that it isn't active any more when its thread next looks for
+    /// messages (`EV_LEFT`). All that is as on Windows 98 SE
+    /// (fixtures/probe-thread-activation, `joins.c`). Where a queue is split, each part
     /// keeps the active window and the focus that are its own threads', and
     /// the foreground goes with the active window.
     fn retie(&mut self, change: impl FnOnce(&mut Vec<(u32, u32, u32)>)) {
@@ -2387,7 +2381,19 @@ impl State {
                     Activation { active, focus, ..a }
                 })
                 .collect();
-            parts.sort_by_key(|a| (a.active == 0, a.queue != front, a.queue != key));
+            let leaves = |queue: u32| {
+                let events = self.queues.iter().map(|q| q.activation);
+                events
+                    .filter(|e| e[0] == EV_DEACTIVATE)
+                    .any(|e| e[3] == queue)
+            };
+            // Threads get their IDs in ascending order.
+            let thread = |hwnd: u32| self.window(hwnd).map_or(0, |w| w.tid);
+            parts.sort_by_key(|a| {
+                let newest = std::cmp::Reverse(thread(a.active));
+                let late = leaves(a.queue);
+                (a.active == 0, late, newest, a.queue != front, a.queue != key)
+            });
             let mut parts = parts.into_iter();
             let kept = parts.next().unwrap_or_default();
             new.push(Activation { queue: key, ..kept });
@@ -2397,6 +2403,10 @@ impl State {
             let active = old[old_keys.iter().position(|&k| k == front).unwrap()].active;
             let to = of_window(self, active).or(after(front));
             self.input.foreground = to.unwrap_or(front);
+        }
+        // A queue may have another key now.
+        if (self.input.recentred).is_some_and(|r| old_keys.contains(&r.queue)) {
+            self.input.recentred = None;
         }
         let queues = &mut self.input.queues;
         queues.retain(|a| !old_keys.contains(&a.queue) && !new_keys.contains(&a.queue));
@@ -2602,7 +2612,9 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
     if pid == 0 || their_pid != pid || state.own_queue(their_pid, their_tid) == queue {
         return;
     }
-    state.opens_behind(pid, queue);
+    if !state.input.boxed.contains(&(pid, queue)) {
+        state.input.boxed.push((pid, queue));
+    }
 }
 
 /// Whether showing `hwnd`, an unowned top-level window of the running
@@ -3040,11 +3052,12 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// the queue is left with no active window and no focus, as Windows
 /// leaves a queue in the background.
 ///
-/// With an `EV_LEFT` for the thread, that window alone is deactivated.
+/// With `LEFT_QUEUE` for the thread, the window of the running thread's
+/// `EV_LEFT` alone is deactivated.
 pub fn deactivate_queue(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
     let event = &mut user(cpu).queue_mut(tid).activation;
-    if event[0] == EV_LEFT {
+    if args[0] == LEFT_QUEUE {
         let [_, hwnd, focus, _] = std::mem::take(event);
         return task::start(cpu, TASK_INPUT, vec![K_LEFT, hwnd, focus, 0], 0);
     }
@@ -3179,7 +3192,7 @@ fn left_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             4 => {
                 let now = state.focus_of(focus);
                 if state.is_window(focus) && now != focus {
-                    return activate_send(cpu, focus, WM_KILLFOCUS, now, 0, 5);
+                    return activate_send(cpu, focus, WM_KILLFOCUS, 0, 0, 5);
                 }
                 return Next::Done(0);
             }
@@ -4251,7 +4264,8 @@ pub fn get_cursor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(user(cpu).input.cursor_handle)
 }
 
-/// ShowCursor(show): the calling queue's count after the change.
+/// ShowCursor(show): the calling queue's count after the change of the
+/// thread's own.
 /// Windows 9x's USER32 thunks to 16-bit USER's ShowCursor, whose count
 /// wraps from -32768 to 32767. USER32 returns it sign-extended.
 /// Warhammer: Dark Omen calls ShowCursor(FALSE) while the count is
@@ -4259,11 +4273,14 @@ pub fn get_cursor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// would take 2^31.
 pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let queue = current_queue(cpu);
-    let input = &mut user(cpu).input;
+    let (pid, tid) = (super::current_pid(cpu), current_tid(cpu));
+    let state = user(cpu);
+    let own = state.own_queue(pid, tid);
+    let input = &mut state.input;
     let step = if args[0] != 0 { 1 } else { -1 };
-    let count = i32::from((input.cursor_count(queue) as i16).wrapping_add(step));
-    input.set_cursor_count(queue, count);
-    Some(count as u32)
+    let count = input.cursor_counts.get(&own).copied().unwrap_or_default();
+    input.set_cursor_count(own, i32::from((count as i16).wrapping_add(step)));
+    Some(i32::from(input.cursor_count(queue) as i16) as u32)
 }
 
 /// GetDoubleClickTime.
@@ -5804,13 +5821,18 @@ mod tests {
         (hwnds[0], hwnds[1])
     }
 
-    /// The attaching thread's queue had the foreground: its active
-    /// window and focus come to the shared queue, so the foreground
-    /// window stays, and the last detach takes them back.
+    /// The attaching thread's queue had the foreground and the other one no
+    /// active window: the first one's active window and focus come to the
+    /// shared queue, so the foreground window stays, and the last detach
+    /// takes them back.
     #[test]
     fn attach_keeps_the_attaching_thread_s_foreground_window() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let (mine, _) = two_threads_with_windows(&mut cpu);
+        *user(&mut cpu).activation_mut(11) = Activation {
+            queue: 11,
+            ..Activation::default()
+        };
         assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(1));
         let state = user(&mut cpu);
         assert_eq!(state.foreground_window(), mine);
@@ -5877,29 +5899,66 @@ mod tests {
         assert_eq!(state.input.foreground, 11);
     }
 
-    /// A thread's window that another thread's owns goes: if the owner is in
-    /// front and stays so, the thread's next unowned windows open behind.
-    /// If the window that goes was in front, they don't
-    /// (fixtures/probe-thread-activation, `tied.c`).
+    /// Two threads with an active window each are joined, by AttachThreadInput
+    /// in either direction or by a window that gets an owner or a parent: the
+    /// newer thread's window is active in the joined queue, and in front in
+    /// place of the older one's, which hears of it. It stays in front when
+    /// the threads part (fixtures/probe-thread-activation, `joins.c`).
     #[test]
-    fn a_thread_that_parts_behind_opens_its_windows_behind() {
-        for owned_in_front in [false, true] {
+    fn a_join_keeps_the_newest_thread_s_active_window() {
+        type Step = fn(&mut Cpu, u32, u32, bool);
+        let attach: Step = |cpu, _, _, on| {
+            attach_thread_input(cpu, &[10, 11, on as u32]);
+        };
+        let attach_to_old: Step = |cpu, _, _, on| {
+            attach_thread_input(cpu, &[11, 10, on as u32]);
+        };
+        let owner: Step = |cpu, old, new, on| {
+            let owner = if on { old } else { 0 };
+            window::set_window_long(cpu, &[new, window::GWL_HWNDPARENT as u32, owner]);
+        };
+        for (name, step) in [
+            ("attach", attach),
+            ("attach to the older thread", attach_to_old),
+            ("owner", owner),
+        ] {
             let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-            let (main, owned) = two_threads_with_windows(&mut cpu);
-            user(&mut cpu).window_mut(owned).unwrap().owner = main;
-            join_owner(&mut cpu, owned);
+            let (old, new) = two_threads_with_windows(&mut cpu);
+            step(&mut cpu, old, new, true);
             let state = user(&mut cpu);
-            assert_eq!(state.queue_key(1, 11), state.queue_key(1, 10));
-            assert_eq!(state.foreground_window(), main);
-            if owned_in_front {
-                state.activation_mut(10).active = owned;
-            }
-            part_owner(state, owned);
-            assert_eq!(state.queue_key(1, 11), 11);
-            let front = if owned_in_front { owned } else { main };
-            assert_eq!(state.foreground_window(), front);
-            assert_eq!(state.input.boxed.contains(&(1, 11)), !owned_in_front);
+            assert_eq!(state.queue_key(1, 10), state.queue_key(1, 11), "{name}");
+            assert_eq!(state.foreground_window(), new, "{name}");
+            assert_eq!(state.active_of(old), new, "{name}");
+            let event = state.queue_mut(10).activation;
+            assert_eq!(event[..3], [EV_LEFT, old, old], "{name}");
+            step(&mut cpu, old, new, false);
+            let state = user(&mut cpu);
+            assert_eq!(state.foreground_window(), new, "{name}");
+            assert_eq!(state.activation(10).active, 0, "{name}");
         }
+    }
+
+    /// Threads that share a queue add up their ShowCursor counts, and take
+    /// their own along when they part (fixtures/probe-thread-activation,
+    /// "ShowCursor's count").
+    #[test]
+    fn joined_threads_add_up_their_cursor_counts() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        two_threads_with_windows(&mut cpu);
+        let show = |cpu: &mut Cpu, thread: usize, show: u32| {
+            cpu.bus.win32.processes[0].current = Some(thread);
+            show_cursor(cpu, &[show]).unwrap() as i32
+        };
+        assert_eq!(show(&mut cpu, 0, 0), -1);
+        assert_eq!(show(&mut cpu, 0, 0), -2);
+        user(&mut cpu).join(11, 10);
+        assert_eq!(show(&mut cpu, 1, 0), -3);
+        assert_eq!(show(&mut cpu, 0, 0), -4);
+        let state = user(&mut cpu);
+        assert_eq!(state.input.cursor_count(state.queue_key(1, 11)), -4);
+        state.part(11, 10);
+        assert_eq!(show(&mut cpu, 1, 0), -2);
+        assert_eq!(show(&mut cpu, 0, 1), -2);
     }
 
     /// An ended thread can't be attached to, and the end of the thread
@@ -5909,6 +5968,10 @@ mod tests {
     fn attaches_end_with_the_thread_attached_to() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let (mine, _) = two_threads_with_windows(&mut cpu);
+        *user(&mut cpu).activation_mut(11) = Activation {
+            queue: 11,
+            ..Activation::default()
+        };
         assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(1));
         crate::win32::thread::end(&mut cpu, 0, 1, 0);
         let state = user(&mut cpu);
