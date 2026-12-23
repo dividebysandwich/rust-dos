@@ -14,8 +14,10 @@ What `results-win98se-86box.txt` shows:
   `D3DPV_DONOTCOPYDATA` too. Table fog writes none.
 - Its red, green and blue are the highlight with `D3DVOP_LIGHT` and
   `SPECULARENABLE` on, else the source's, or 0 from a source without a
-  specular color. Without vertex fog or a highlight, the buffer's specular
-  color is written only when the source's data is copied.
+  specular color. Without vertex fog a highlight's alpha is that of the
+  specular color it is made from: BF, the material's, or 40 from a source
+  with a specular color. Without vertex fog or a highlight, the buffer's
+  specular color is written only when the source's data is copied.
 - `D3DVOP_LIGHT` lights whatever `LIGHTING` says, and writes the diffuse
   color with `D3DPV_DONOTCOPYDATA` too.
 - A source with an rhw (1C4) is transformed and fogged by its x, y and z as

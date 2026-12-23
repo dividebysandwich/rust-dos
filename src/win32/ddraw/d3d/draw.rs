@@ -201,6 +201,11 @@ pub fn setup_in(
     flags: u32,
     viewport: u32,
 ) -> Option<Setup> {
+    // A draw's flags are the program's, which may have any bit set.
+    let flags = match pass {
+        Pass::Draw => flags & !LIGHT_ALWAYS,
+        Pass::Process => flags,
+    };
     super::device::lend(cpu, id, |cpu, d| {
         if crate::win32::trace3d::on(cpu) {
             let textures: Vec<bool> = d.textures.iter().map(|&t| t != 0).collect();
@@ -228,7 +233,10 @@ pub fn setup_in(
 /// did: DirectX 6.1, which has no such state, can't show what a later
 /// runtime does with it. The probe didn't draw on the Ramp device
 /// (`ramp`), which keeps the rule it had: a vertex with a normal is
-/// lit, and Direct3D 6 ignores DONOTLIGHT.
+/// lit, and Direct3D 6 ignores DONOTLIGHT. ProcessVertices with
+/// D3DVOP_LIGHT (`LIGHT_ALWAYS`) lights a vertex without a normal too,
+/// which gets none of a light's color
+/// (fixtures/probe-d3d6-process-vertices, from 1C4).
 fn lights(
     version: u32,
     layout: &Layout,
@@ -238,13 +246,27 @@ fn lights(
     ramp: bool,
 ) -> bool {
     let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
-    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
+    let normal = layout.normal.is_some() || flags & LIGHT_ALWAYS != 0;
+    let old = normal && asked && (material != 0 || ramp);
     !layout.rhw
         && match version {
             7 | 8 => lighting,
             3 => lighting && old,
             _ => old,
         }
+}
+
+/// The vertex fog that the states of the device `d` ask for, whatever
+/// D3DRENDERSTATE_FOGTABLEMODE says.
+fn vertex_fog(d: &Device) -> Option<Fog> {
+    let mode = d.state(RS_FOGVERTEXMODE);
+    (d.state(RS_FOGENABLE) != 0 && mode != pipeline::FOG_NONE).then(|| Fog {
+        mode,
+        start: d.state_f(RS_FOGSTART),
+        end: d.state_f(RS_FOGEND),
+        density: d.state_f(RS_FOGDENSITY),
+        range: d.state(48) != 0,
+    })
 }
 
 /// The pipeline's setup for the device `d`, as `setup_in` says.
@@ -304,17 +326,8 @@ fn setup_of(
     } else {
         None
     };
-    let fog = (!layout.rhw
-        && s(RS_FOGENABLE) != 0
-        && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
-        && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
-        .then(|| Fog {
-            mode: s(RS_FOGVERTEXMODE),
-            start: d.state_f(RS_FOGSTART),
-            end: d.state_f(RS_FOGEND),
-            density: d.state_f(RS_FOGDENSITY),
-            range: s(48) != 0,
-        });
+    // A draw with table fog doesn't use the vertices' factors.
+    let fog = vertex_fog(d).filter(|_| !layout.rhw && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE);
     Setup {
         world: d.transforms[1],
         view: d.transforms[2],
@@ -1447,9 +1460,10 @@ pub fn compute_sphere_visibility(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// D3DDP_ flag of this module's own: Direct3D 7 lights the vertices
-/// whatever D3DRENDERSTATE_LIGHTING says, as its ProcessVertices does with
-/// D3DVOP_LIGHT (fixtures/probe-d3d7-process-vertices).
+/// D3DDP_ flag of this module's own, for ProcessVertices with D3DVOP_LIGHT:
+/// Direct3D 7 lights the vertices whatever D3DRENDERSTATE_LIGHTING says
+/// (fixtures/probe-d3d7-process-vertices), and Direct3D 6 those without a
+/// normal too (`lights`). `setup_in` takes it out of a draw's flags.
 const LIGHT_ALWAYS: u32 = 0x8000_0000;
 
 /// The version of the device interface that ProcessVertices is given.
@@ -1459,7 +1473,9 @@ pub fn device_version(cpu: &mut Cpu, device_iface: u32) -> Result<u32, u32> {
 }
 
 /// The device whose state ProcessVertices uses, by its interface: its id
-/// and the setup, with lighting if `lit`.
+/// and the setup, with lighting if `lit`. With table fog on too, Direct3D
+/// still writes the vertex fog's factor (docs/toadforce-spec.md, "Fog"),
+/// which a later draw without table fog takes.
 pub fn device_setup(
     cpu: &mut Cpu,
     device_iface: u32,
@@ -1473,6 +1489,7 @@ pub fn device_setup(
     if !lit {
         setup.lighting = None;
     }
+    setup.fog = get(cpu, id).and_then(|d| vertex_fog(d));
     Ok((id, setup.for_sets()))
 }
 
@@ -1568,6 +1585,9 @@ mod tests {
             assert!(!lit(&plain, 0, 7), "v{v} no normal");
         }
         assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // ProcessVertices with D3DVOP_LIGHT doesn't ask for a normal.
+        assert!(lights(3, &plain, LIGHT_ALWAYS, true, 7, false));
+        assert!(!lights(3, &plain, LIGHT_ALWAYS, true, 0, false));
         // Direct3D 7 goes by LIGHTING alone.
         assert!(lights(7, &normal, 0, true, 0, false));
         assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));

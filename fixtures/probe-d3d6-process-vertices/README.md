@@ -20,7 +20,9 @@ What `results-win98se-86box.txt` shows:
 - With fog and mode both on, the specular color's alpha is the fog's factor
   (FF, 80 and 00), lit or not.
 - A source with an rhw (1C4) is taken as one without, so its rhw is read as
-  the diffuse color and its diffuse color as the specular one.
+  the diffuse color and its diffuse color as the specular one. It has no
+  normal, and is lit all the same: the diffuse color's red, green and blue
+  are 0, and the specular color is 010101 with `SPECULARENABLE` on too.
 
 The run made a HAL device and then an RGB device, whose 320 lines were the
 same as the HAL's. The file keeps the HAL's.

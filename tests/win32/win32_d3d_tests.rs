@@ -777,13 +777,15 @@ fn process_vertices_transforms_and_lights_into_screen_vertices() {
 /// and 25 deep, through fog from 10 to 20. It does so without lighting and
 /// with D3DPV_DONOTCOPYDATA too, and D3DVOP_LIGHT lights with
 /// D3DRENDERSTATE_LIGHTING off. The colors are those of Windows 98 SE
-/// (fixtures/probe-d3d7-process-vertices, from 1D2). Flying Heroes' chests
-/// and trees were flat shapes in the fog's color without the factor.
+/// (fixtures/probe-d3d7-process-vertices, from 1D2). With table fog on too
+/// it still writes the factor (docs/toadforce-spec.md, "Fog"). Flying
+/// Heroes' chests and trees were flat shapes in the fog's color without it.
 #[test]
 fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
     const D3DFVF_SPECULAR: u32 = 0x80;
     const FOGENABLE: u32 = 28;
     const SPECULARENABLE: u32 = 29;
+    const FOGTABLEMODE: u32 = 35;
     const FOGVERTEXMODE: u32 = 140;
     const LIGHTING: u32 = 137;
     let mut d = data();
@@ -794,7 +796,7 @@ fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
     put32(&mut d, VB_DESC + 12, 3);
     put32(&mut d, VB_DESC + 16, 16);
     put32(&mut d, VB_DESC + 24, D3DFVF_XYZRHW | colors);
-    put32(&mut d, VB_DESC + 28, 12);
+    put32(&mut d, VB_DESC + 28, 15);
     put32(&mut d, VIEW + 8, 64);
     put32(&mut d, VIEW + 12, 64);
     put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
@@ -837,15 +839,22 @@ fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
         for (s, v) in states.into_iter().chain([(FOGVERTEXMODE, 3), (LIGHTING, 0)]) {
             c.com(a, l, DEVICE, DEV7_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])?;
         }
-        // The fog, the operations and D3DPV_DONOTCOPYDATA of each three.
+        // The fog, the table fog's mode, the operations and
+        // D3DPV_DONOTCOPYDATA of each three.
         let cases = [
-            (1, D3DVOP_TRANSFORM, 0),
-            (1, D3DVOP_TRANSFORM, 1),
-            (0, D3DVOP_TRANSFORM, 0),
-            (0, light, 1),
+            (1, 0, D3DVOP_TRANSFORM, 0),
+            (1, 0, D3DVOP_TRANSFORM, 1),
+            (0, 0, D3DVOP_TRANSFORM, 0),
+            (0, 0, light, 1),
+            (1, 3, D3DVOP_TRANSFORM, 0),
         ];
-        for (i, (fog, op, flags)) in cases.into_iter().enumerate() {
-            for (s, v) in [(FOGENABLE, fog), (SPECULARENABLE, 1 - fog)] {
+        for (i, (fog, table, op, flags)) in cases.into_iter().enumerate() {
+            let states = [
+                (FOGENABLE, fog),
+                (FOGTABLEMODE, table),
+                (SPECULARENABLE, 1 - fog),
+            ];
+            for (s, v) in states {
                 c.com(a, l, DEVICE, DEV7_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])?;
             }
             let args = [
@@ -881,6 +890,7 @@ fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
     assert_eq!(colors(1), fogged.map(|s| (0, s)), "fog, no copy");
     assert_eq!(colors(2), [(0x8040_6020, 0x4010_2030); 3], "no fog");
     assert_eq!(colors(3), [(0x8040_6020, 0x4010_2030); 3], "lit, no copy");
+    assert_eq!(colors(4), colors(0), "table fog on too");
 }
 
 /// D3DVBCAPS_DONOTCLIP.
