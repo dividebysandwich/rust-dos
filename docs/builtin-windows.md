@@ -91,11 +91,14 @@ DirectX, QuickTime, a media player, codecs, a browser. Whatever they
 copy, the built-in Windows keeps its own DLLs. A DLL it has, loaded by
 its name or from the system folder, is the built-in one, and COM makes
 its built-in classes before any server the registry names for them,
-apart from MSXML's (below). The installer's copies stay on drive C:,
-where a program that opens the file or asks for its version sees them,
-but they don't run. A DLL the built-in Windows doesn't have runs from
-the copy its installer leaves, so a runtime is worth installing when it
-brings what the built-in Windows lacks:
+apart from MSXML's (below). For 16-bit programs, a copy of DISPDIB.DLL
+or OLESVR.DLL is used in place of the built-in one, whether it is in the
+program's folder or an installer left it in the system folder. The
+installer's other copies stay on drive C:, where a program that opens
+the file or asks for its version sees them, but they don't run. A DLL
+the built-in Windows doesn't have runs from the copy its installer
+leaves, so a runtime is worth installing when it brings what the
+built-in Windows lacks:
 
 - **DirectX and DirectX Media:** skip them. The built-in Windows has
   DirectX 8.0a, or 9.0c with `windows_version=98` or `98se`, and DirectX
@@ -578,10 +581,10 @@ which image each protection needs and how to make it.
   their functions only OleTranslateColor, DllCanUnloadNow,
   DllRegisterServer and DllUnregisterServer are written. Calling another
   ends the program with a message naming it.
-- **OLE 1 servers.** OLESVR32.DLL registers a program's servers and
-  documents, blocks and unblocks the servers, and revokes both, but no
-  client can reach them yet: the DDE conversation is #2643.
-  OleRevokeObject isn't written.
+- **OLE 1 servers.** OLESVR32.DLL and the 16-bit OLESVR.DLL register a
+  program's servers and documents, block and unblock the servers, and
+  revoke both, but no client can reach them yet: the DDE conversation
+  is #2643. OleRevokeObject isn't written.
 - **SETUPX's device installer.** The 16-bit SETUPX.DLL carries out an
   INF file's install section for the IExpress packages of Internet
   Explorer's time, such as the Windows Media Audio runtime: its files,

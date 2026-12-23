@@ -371,12 +371,11 @@ impl DeviceMap {
     }
 
     /// The index `i` of a DIB_PAL_COLORS table: the logical palette's
-    /// entry, wrapping around its end.
+    /// entry, or its first one past its end
+    /// (fixtures/probe-dib-explicit-palette).
     pub fn index(&self, i: usize) -> u32 {
-        match self.map.len() {
-            0 => 0,
-            n => self.map[i % n] as u32,
-        }
+        let entry = self.map.get(i).or(self.map.first());
+        entry.map_or(0, |&e| e as u32)
     }
 
     /// PALETTEINDEX(`i`) as drawn: on the screen with the palette in the
@@ -559,6 +558,14 @@ impl DeviceMap {
 /// order: all but its entries 8, 9, 10 and 11 (the four colors of the
 /// 20 static ones that aren't VGA colors).
 const VGA_OF_DEFAULT: [usize; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19];
+
+/// The color a PC_EXPLICIT entry that names `n` has where no hardware
+/// palette holds it, on surfaces of more than 8 bits a pixel and in the
+/// tables of DIB sections on such a desktop: the 16 VGA colors, over and
+/// over (fixtures/probe-dib-explicit-palette).
+pub fn explicit_color(n: u32) -> u32 {
+    super::static_colors()[VGA_OF_DEFAULT[n as usize & 15]]
+}
 
 /// The ordered dither's thresholds, 0 to 63, rows from the top.
 const BAYER: [[u8; 8]; 8] = [

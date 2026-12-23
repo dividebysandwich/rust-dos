@@ -1,0 +1,805 @@
+version=C0000A04, 8 bits
+== Brandish 4, 1 bits, usage 1 table 9, palette explicit 0,1 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== zeros, 1 bits, usage 1 table 0, palette default: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette default: table 2 000000 800000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== reversed, 1 bits, usage 1 table 2, palette default: table 2 800000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette default: table 2 000000 800000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== gray, 1 bits, usage 0 table 1, palette default: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray reversed, 1 bits, usage 0 table 2, palette default: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== all black, 1 bits, usage 0 table 0, palette default: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== zeros, 1 bits, usage 1 table 0, palette explicit 0,1 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette explicit 0,1 after: table 2 000000 800000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== reversed, 1 bits, usage 1 table 2, palette explicit 0,1 after: table 2 800000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette explicit 0,1 before: table 2 000000 800000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== gray, 1 bits, usage 0 table 1, palette explicit 0,1 after: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray reversed, 1 bits, usage 0 table 2, palette explicit 0,1 after: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== all black, 1 bits, usage 0 table 0, palette explicit 0,1 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== zeros, 1 bits, usage 1 table 0, palette explicit 1,0 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette explicit 1,0 after: table 2 000000 800000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 3: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== reversed, 1 bits, usage 1 table 2, palette explicit 1,0 after: table 2 800000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 1: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette explicit 1,0 before: table 2 800000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 1: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000080
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== gray, 1 bits, usage 0 table 1, palette explicit 1,0 after: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray reversed, 1 bits, usage 0 table 2, palette explicit 1,0 after: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== all black, 1 bits, usage 0 table 0, palette explicit 1,0 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== zeros, 1 bits, usage 1 table 0, palette colors 0,1 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette colors 0,1 after: table 2 000000 800000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== reversed, 1 bits, usage 1 table 2, palette colors 0,1 after: table 2 800000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette colors 0,1 before: table 2 000000 010000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000001 text 1 EE brush 1 1 nearest 00000001
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000001 text 1 EE brush 1 1 nearest 00000001
+  white: SetPixel 1 1 GetPixel 00000001 text 1 EE brush 1 1 nearest 00000001
+  pal white: SetPixel 1 1 GetPixel 00000001 text 1 EE brush 1 1 nearest 00000001
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000001 text 1 EE brush 1 1 nearest 00000001
+  dib 1: SetPixel 1 1 GetPixel 00000001 text 1 EE brush 1 1 nearest 00000001
+== gray, 1 bits, usage 0 table 1, palette colors 0,1 after: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray reversed, 1 bits, usage 0 table 2, palette colors 0,1 after: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== all black, 1 bits, usage 0 table 0, palette colors 0,1 after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== zeros, 1 bits, usage 1 table 0, palette black, white after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette black, white after: table 2 000000 800000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== reversed, 1 bits, usage 1 table 2, palette black, white after: table 2 800000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette black, white before: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray, 1 bits, usage 0 table 1, palette black, white after: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray reversed, 1 bits, usage 0 table 2, palette black, white after: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== all black, 1 bits, usage 0 table 0, palette black, white after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== zeros, 1 bits, usage 1 table 0, palette white, black after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette white, black after: table 2 000000 800000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 3: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal white: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000080
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 EE brush 1 1 nearest 00000000
+== reversed, 1 bits, usage 1 table 2, palette white, black after: table 2 800000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  index 3: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  index 255: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal white: SetPixel 0 0 GetPixel 00000080 text EE 0 brush 0 0 nearest 00000080
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 1 bits, usage 1 table 1, palette white, black before: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 3: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 255: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== gray, 1 bits, usage 0 table 1, palette white, black after: table 2 000000 FFFFFF 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  index 3: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  index 255: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal white: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00FFFFFF text 1 EE brush 1 1 nearest 00000000
+== gray reversed, 1 bits, usage 0 table 2, palette white, black after: table 2 FFFFFF 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 3: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  index 255: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  black: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal white: SetPixel 0 0 GetPixel 00FFFFFF text EE 0 brush 0 0 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== all black, 1 bits, usage 0 table 0, palette white, black after: table 2 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 EE brush 1 1 nearest 00000000
+== identity, 4 bits, usage 1 table 1, palette default: table 4 000000 800000 008000 808000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 2: SetPixel 2 2 GetPixel 00008000 text 2 2 brush 2 2 nearest 00008000
+  index 3: SetPixel 3 3 GetPixel 00008080 text 3 3 brush 3 3 nearest 00008080
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00800000
+== zeros, 4 bits, usage 1 table 0, palette default: table 4 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 4 bits, usage 0 table 1, palette default: table 4 000000 111111 222222 333333
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 3 3 GetPixel 00333333 text 3 3 brush 3 3 nearest 00333333
+  index 2: SetPixel 3 3 GetPixel 00333333 text 3 3 brush 3 3 nearest 00333333
+  index 3: SetPixel 5 5 GetPixel 00555555 text 5 5 brush 5 5 nearest 00555555
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00555555
+== identity, 8 bits, usage 1 table 1, palette default: table 4 000000 800000 008000 808000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 2: SetPixel 2 2 GetPixel 00008000 text 2 2 brush 2 2 nearest 00008000
+  index 3: SetPixel 3 3 GetPixel 00008080 text 3 3 brush 3 3 nearest 00008080
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00FF0000
+== zeros, 8 bits, usage 1 table 0, palette default: table 4 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 8 bits, usage 0 table 1, palette default: table 4 000000 010101 020202 030303
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 2B 2B GetPixel 002B2B2B text 2B 2B brush 2B 2B nearest 002B2B2B
+  index 2: SetPixel 2B 2B GetPixel 002B2B2B text 2B 2B brush 2B 2B nearest 002B2B2B
+  index 3: SetPixel 55 55 GetPixel 00555555 text 55 55 brush 55 55 nearest 00555555
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 00555555
+== identity, 4 bits, usage 1 table 1, palette explicit 0,1 after: table 4 000000 800000 008000 808000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00800000
+== zeros, 4 bits, usage 1 table 0, palette explicit 0,1 after: table 4 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 4 bits, usage 0 table 1, palette explicit 0,1 after: table 4 000000 111111 222222 333333
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00333333
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00555555
+== identity, 8 bits, usage 1 table 1, palette explicit 0,1 after: table 4 000000 800000 008000 808000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00FF0000
+== zeros, 8 bits, usage 1 table 0, palette explicit 0,1 after: table 4 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 8 bits, usage 0 table 1, palette explicit 0,1 after: table 4 000000 010101 020202 030303
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 002B2B2B
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 00555555
+== identity, 4 bits, usage 1 table 1, palette explicit 1,0 after: table 4 000000 800000 008000 808000
+  index 0: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 3: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00800000
+== zeros, 4 bits, usage 1 table 0, palette explicit 1,0 after: table 4 000000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 4 bits, usage 0 table 1, palette explicit 1,0 after: table 4 000000 111111 222222 333333
+  index 0: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00333333
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00333333
+  index 3: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00333333
+  index 255: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00333333
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00555555
+== identity, 8 bits, usage 1 table 1, palette explicit 1,0 after: table 4 000000 800000 008000 808000
+  index 0: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 3: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  index 255: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00000080
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00FF0000
+== zeros, 8 bits, usage 1 table 0, palette explicit 1,0 after: table 4 000000 000000 000000 000000
+  index 0: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 3: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  index 255: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 8 bits, usage 0 table 1, palette explicit 1,0 after: table 4 000000 010101 020202 030303
+  index 0: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 002B2B2B
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 002B2B2B
+  index 3: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 002B2B2B
+  index 255: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 002B2B2B
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 00555555
+== identity, 4 bits, usage 1 table 1, palette colors 0,1 after: table 4 000000 800000 008000 808000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal white: SetPixel A A GetPixel 00F0FBFF text A A brush A A nearest 00F0FBFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00800000
+== zeros, 4 bits, usage 1 table 0, palette colors 0,1 after: table 4 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 4 bits, usage 0 table 1, palette colors 0,1 after: table 4 000000 111111 222222 333333
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal white: SetPixel F F GetPixel 00FFFFFF text F EE brush F F nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00111111 text 1 1 brush 1 1 nearest 00555555
+== identity, 8 bits, usage 1 table 1, palette colors 0,1 after: table 4 000000 800000 008000 808000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal white: SetPixel 13 13 GetPixel 00FFFFFF text 13 13 brush 13 13 nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000080 text 1 1 brush 1 1 nearest 00FF0000
+== zeros, 8 bits, usage 1 table 0, palette colors 0,1 after: table 4 000000 000000 000000 000000
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal white: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00000000 text 1 1 brush 1 1 nearest 00000000
+== gray, 8 bits, usage 0 table 1, palette colors 0,1 after: table 4 000000 010101 020202 030303
+  index 0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 1: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 2: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 3: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  index 255: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  black: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal white: SetPixel FF FF GetPixel 00FFFFFF text FF EE brush FF FF nearest 00FFFFFF
+  pal 1,0,0: SetPixel 0 0 GetPixel 00000000 text EE 0 brush 0 0 nearest 00000000
+  dib 1: SetPixel 1 1 GetPixel 00010101 text 1 1 brush 1 1 nearest 00555555
