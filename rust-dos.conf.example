@@ -453,7 +453,7 @@
 # The MT-32's ROMs for midisynth=mt32: a directory with a control ROM and a
 # PCM ROM of the same model, whatever the files are called. Without it
 # rust-dos looks in mt32-roms beside this file's default location, in
-# DOSBox's mt32-roms and in /usr/share/mt32-rom-data. munt's library
+# DOSBox Staging's mt32-roms and in /usr/share/mt32-rom-data. munt's library
 # (libmt32emu) must be installed; mt32lib gives its path if the system
 # doesn't find it.
 #mt32roms=~/mt32-roms

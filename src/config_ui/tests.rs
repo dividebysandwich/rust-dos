@@ -3527,6 +3527,33 @@ fn the_help_covers_the_pictures_and_graphs_drawn_in_pixels() {
     assert!(frame.rgba.as_chunks::<4>().0.iter().skip(white).any(|px| px[..3] == [0xFF; 3]));
 }
 
+/// An MT-32 that can't play says so on its ROMs' row and in a line that
+/// isn't cut, though the host only notes that the change waits for the
+/// program running. A library that isn't there fails alike on every
+/// computer, with munt and ROMs or without.
+#[test]
+fn an_mt32_that_cant_play_says_why() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    if !values::mt32(ui.frontend) {
+        return;
+    }
+    ui.settings.sound.mt32lib = Some(PathBuf::from("no-such-munt"));
+    ui.settings.sound.midisynth = MidiSynth::Gus;
+    ui.show_page(Page::Sound);
+    ui.changed(Item::Midi, &mut host);
+    let told = ui.status.as_ref().is_some_and(|s| s.text.contains("MT-32"));
+    assert!(!told, "another synthesizer plays");
+
+    ui.settings.sound.midisynth = MidiSynth::Mt32;
+    ui.changed(Item::Midi, &mut host);
+    let status = ui.status.as_ref().unwrap();
+    assert!(status.error);
+    assert!(status.text.contains("munt's library"), "{}", status.text);
+    assert_eq!(fit(&status.text, 72), status.text, "the line shows whole");
+    assert_eq!(Item::Mt32Roms.value(&ui.settings, None), "default (no munt library)");
+}
+
 #[test]
 fn the_sound_canvas_download_asks_first() {
     let mut host = FakeHost::new();

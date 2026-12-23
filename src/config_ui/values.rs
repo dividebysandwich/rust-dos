@@ -215,6 +215,21 @@ pub(super) fn mt32(frontend: Frontend) -> bool {
     cfg!(not(target_arch = "wasm32")) && frontend.host_files
 }
 
+/// The MT-32 ROMs the settings `s` would play with, by the module they are
+/// of, or why there is no music: what the ROMs' row says, and a line.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn mt32_found(s: &Settings) -> Result<&'static str, (&'static str, &'static str)> {
+    let sound = &s.sound;
+    crate::mt32::find_cached(sound.mt32roms.as_deref(), sound.mt32model, sound.mt32lib.as_deref())
+        .map(|found| found.module())
+        .map_err(|problem| (problem.state(), problem.short()))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn mt32_found(_: &Settings) -> Result<&'static str, (&'static str, &'static str)> {
+    Err(("none found", "The browser has no MT-32"))
+}
+
 /// The Sound Canvas ROMs the settings `s` would play with.
 pub(super) fn sc55_found(s: &Settings) -> Option<crate::sc55::rom::Found> {
     crate::sc55::rom::find_cached(s.sound.sc55roms.as_deref(), &s.sound.sc55model)

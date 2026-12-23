@@ -337,12 +337,7 @@ pub fn download_dir() -> Option<PathBuf> {
 
 /// Where DOSBox Staging keeps its Sound Canvas ROMs.
 fn dosbox_staging_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("DOSBox").join("soundcanvas-roms"));
-    #[cfg(target_os = "macos")]
-    return dirs::home_dir().map(|h| h.join("Library/Preferences/DOSBox/soundcanvas-roms"));
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return rust_dos_hostdirs::config_dir().map(|d| d.join("dosbox").join("soundcanvas-roms"));
+    rust_dos_hostdirs::dosbox_staging_dir().map(|dir| dir.join("soundcanvas-roms"))
 }
 
 /// Where the ROMs are looked for without an `sc55roms` setting: the

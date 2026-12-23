@@ -13,10 +13,6 @@ rust-dos-zip = { path = "../zip" }
 # The ROMs' checksums.
 sha2 = "0.11"
 
-# DOSBox's ROM directory on macOS.
-[target.'cfg(not(windows))'.dependencies]
-dirs = "7.0.0"
-
 # The ROMs' download (the `download` feature).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }

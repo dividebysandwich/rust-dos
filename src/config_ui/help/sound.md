@@ -102,7 +102,8 @@ What plays the music of games set up for *General MIDI*, *Roland* or
 - **SoundFont**: a SoundFont file (`.sf2`) of your choice: the best
   General MIDI sound.
 - **MT-32 (munt)**: an emulated Roland MT-32, for Sierra, LucasArts and
-  Origin games of 1988-1992, which sound best on one. Needs the MT-32 ROMs.
+  Origin games of 1988-1992, which sound best on one. Needs the MT-32's
+  ROMs: *MT-32 ROMs* on this page shows whether they were found.
 - **Sound Canvas**: an emulated Roland SC-55, the General MIDI module
   many games of 1991-1997 (Doom, Descent, Duke Nukem 3D) were composed
   on. Needs the Sound Canvas ROMs, which this page can download.
@@ -124,9 +125,27 @@ Enter picks the file, Del goes back to none.
 # MT-32 ROMs {#mt32-roms}
 
 The folder with the Roland MT-32's (or CM-32L's) ROM files, which the
-MT-32 needs and which don't come with Rust-DOS. Any file names work.
-Enter picks the folder; **default** looks in the usual places, such as
-DOSBox's `mt32-roms`.
+MT-32 needs and which don't come with Rust-DOS: a control ROM and a PCM
+ROM of the same model. Any file names work, but zip archives and
+subfolders aren't searched. Enter picks the folder; **default** looks in
+`mt32-roms` in Rust-DOS's own folder, then in DOSBox Staging's:
+
+- Windows: `%APPDATA%\rust-dos\mt32-roms`
+- Linux: `~/.config/rust-dos/mt32-roms`
+- Linux, the Flatpak: `mt32-roms` in
+  `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos`
+- macOS: `~/Library/Application Support/rust-dos/mt32-roms`
+- portable mode: `mt32-roms` in the portable data folder
+- with a `rust-dos.conf` beside the program: `mt32-roms` beside it too
+
+What was found is in brackets:
+
+- **MT-32** or **CM-32L**: that module plays.
+- **none found**: no file there is an MT-32 ROM.
+- **incomplete**: one of the two ROMs is missing, or they aren't of the
+  *MT-32 model* picked.
+- **no munt library**: the program that plays the MT-32 isn't there. The
+  Windows download has it; elsewhere, install munt.
 
 # MT-32 model {#mt32-model}
 
