@@ -20,7 +20,13 @@ const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
 const WS_CHILD_VISIBLE: i32 = 0x5000_0000;
 const WS_GROUP: i32 = 0x2_0000;
 const BS_GROUPBOX: i32 = 7;
+const BS_AUTOCHECKBOX: i32 = 3;
+const BS_RADIOBUTTON: i32 = 4;
 const BS_AUTORADIOBUTTON: i32 = 9;
+const GWL_WNDPROC: i32 = -4;
+const WM_COMMAND: i32 = 0x111;
+const WM_LBUTTONDOWN: i32 = 0x201;
+const MK_LBUTTON: i32 = 1;
 
 /// Where the handles and the MSG are, after the class's name.
 const HANDLES: u32 = 0x10;
@@ -148,12 +154,12 @@ fn program() -> Vec<u8> {
     b.build()
 }
 
-#[test]
-fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
-    let dir = PathBuf::from("target/test_win32_dialog_arrows");
+/// Run `program` in a folder named after `name`, and give its exit code.
+fn run(name: &str, program: Vec<u8>) -> u8 {
+    let dir = PathBuf::from(format!("target/test_win32_{name}"));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("T.EXE"), program()).unwrap();
+    fs::write(dir.join("T.EXE"), program).unwrap();
 
     let mut cpu = Cpu::new(dir);
     cpu.bus.win32.enabled = true;
@@ -163,9 +169,130 @@ fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            assert_eq!(cpu.errorlevel, 0b1111, "{:04b}", cpu.errorlevel);
-            return;
+            return cpu.errorlevel;
         }
     }
     panic!("the program didn't end");
+}
+
+#[test]
+fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
+    let code = run("dialog_arrows", program());
+    assert_eq!(code, 0b1111, "{code:04b}");
+}
+
+/// How many WM_COMMANDs the parent of `radio_program` has got.
+const COMMANDS: u32 = 0x50;
+
+/// A radio button (0) that isn't checked, one (1) that is and a check box
+/// (2) in a window that counts its WM_COMMANDs. The exit code has the
+/// count so far, two bits for each step: the focus goes to 0, to 1, to 2,
+/// and a mouse press gives it to 0.
+fn radio_program() -> Vec<u8> {
+    let mut data = vec![0u8; 0x60];
+    data[..7].copy_from_slice(b"Button\0");
+    let mut b = Builder::exe(BASE);
+    let user = [
+        "CreateWindowExA",
+        "SendMessageA",
+        "SetFocus",
+        "SetWindowLongA",
+        "DefWindowProcA",
+    ];
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &[Imp::Name("ExitProcess")]),
+            ("USER32.DLL", &user.map(Imp::Name)),
+        ])
+        .concat();
+    let [exit, create, send, set_focus, set_long, def_proc] =
+        [0, 1, 2, 3, 4, 5].map(|i| dword_ptr(iat[i] as u64));
+    let at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let handle = |i: u32| dword_ptr((at + HANDLES + 4 * i) as u64);
+    let commands = dword_ptr((at + COMMANDS) as u64);
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut proc = a.create_label();
+    let mut other = a.create_label();
+    for v in [0, 0, 0, 0, 200, 200, 0, 0, WS_POPUP_VISIBLE, 0] {
+        a.push(v).unwrap();
+    }
+    a.push(at as i32).unwrap();
+    a.push(0).unwrap();
+    a.call(create).unwrap();
+    a.mov(esi, eax).unwrap();
+    a.lea(eax, ptr(proc)).unwrap();
+    a.push(eax).unwrap();
+    a.push(GWL_WNDPROC).unwrap();
+    a.push(esi).unwrap();
+    a.call(set_long).unwrap();
+    for (i, kind) in (0..).zip([BS_RADIOBUTTON, BS_AUTORADIOBUTTON, BS_AUTOCHECKBOX]) {
+        for v in [0, 0, 101 + i as i32] {
+            a.push(v).unwrap();
+        }
+        a.push(esi).unwrap();
+        for v in [20, 80, 10 + 30 * i as i32, 10] {
+            a.push(v).unwrap();
+        }
+        a.push(WS_CHILD_VISIBLE | WS_GROUP | kind).unwrap();
+        a.push(0).unwrap();
+        a.push(at as i32).unwrap();
+        a.push(0).unwrap();
+        a.call(create).unwrap();
+        a.mov(handle(i), eax).unwrap();
+    }
+    let tell = |a: &mut CodeAssembler, i: u32, message: i32, w: i32| {
+        a.push(0).unwrap();
+        a.push(w).unwrap();
+        a.push(message).unwrap();
+        a.push(handle(i)).unwrap();
+        a.call(send).unwrap();
+    };
+    tell(&mut a, 1, BM_SETCHECK, 1);
+    a.xor(ebx, ebx).unwrap();
+    for step in 0..4 {
+        if step < 3 {
+            a.push(handle(step)).unwrap();
+            a.call(set_focus).unwrap();
+        } else {
+            tell(&mut a, 0, WM_LBUTTONDOWN, MK_LBUTTON);
+        }
+        a.mov(eax, commands).unwrap();
+        a.shl(eax, 2 * step as i32).unwrap();
+        a.or(ebx, eax).unwrap();
+    }
+    a.push(ebx).unwrap();
+    a.call(exit).unwrap();
+
+    a.set_label(&mut proc).unwrap();
+    a.cmp(dword_ptr(esp + 8), WM_COMMAND).unwrap();
+    a.jne(other).unwrap();
+    a.inc(commands).unwrap();
+    a.set_label(&mut other).unwrap();
+    a.jmp(def_proc).unwrap();
+
+    let code_rva = b.next_rva();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(code_rva);
+    b.build()
+}
+
+/// A radio button that isn't checked tells its parent of a click when it
+/// gets the focus, except from a mouse press
+/// (`fixtures/probe-dialog-arrows`, radio.c). A program with
+/// BS_RADIOBUTTONs learns from it which one an arrow key chose.
+#[test]
+fn an_unchecked_radio_button_sends_a_click_on_getting_the_focus() {
+    let code = run("radio_focus", radio_program());
+    assert_eq!(code, 0b01_01_01_01, "{code:08b}");
 }

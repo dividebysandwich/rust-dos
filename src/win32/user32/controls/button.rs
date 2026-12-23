@@ -645,6 +645,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_SETFOCUS => match t.step {
             0 => repaint_then(cpu, t, ODA_FOCUS, 0, 1),
             1 if style_of(cpu, hwnd) & BS_NOTIFY != 0 => notify_from(cpu, t, BN_SETFOCUS, 2),
+            1 | 2 if focus_clicks(cpu, hwnd) => notify_from(cpu, t, BN_CLICKED, 3),
             _ => Next::Done(0),
         },
         K_KILLFOCUS => match t.step {
@@ -669,6 +670,17 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_SETCHECK => setcheck_step(cpu, t),
         _ => Next::Done(0),
     }
+}
+
+/// Whether WM_SETFOCUS makes the button send BN_CLICKED: a radio button of
+/// either kind that isn't checked does so on Windows 98 SE, but when a
+/// mouse press, which captures the mouse first, gives it the focus
+/// (`fixtures/probe-dialog-arrows`, radio.c). That is how a program with
+/// BS_RADIOBUTTONs learns of the choice made with an arrow key.
+fn focus_clicks(cpu: &mut Cpu, hwnd: u32) -> bool {
+    matches!(style_of(cpu, hwnd) & 0x0F, BS_RADIOBUTTON | BS_AUTORADIOBUTTON)
+        && button(cpu, hwnd).state & CHECKED == 0
+        && user(cpu).input.capture != hwnd
 }
 
 /// In a task: send the parent WM_COMMAND with `code`, going on at
