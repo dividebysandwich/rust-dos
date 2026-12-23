@@ -161,8 +161,8 @@ fn created(cpu: &mut Cpu, dd: u32, heap: bool, width: u32, height: u32, bits: u3
 }
 
 /// `steps` done twice on a machine that has done nothing else, with
-/// surfaces in the heap or not: what its memory held before, after the first time
-/// and after the second.
+/// surfaces in the heap or not: what its memory held before, after the
+/// first time and after the second.
 fn cost(test: &str, heap: bool, steps: &dyn Fn(&mut Cpu, u32, bool)) -> [Held; 3] {
     let (mut cpu, dd) = machine(test);
     let before = held(&mut cpu);
@@ -172,13 +172,13 @@ fn cost(test: &str, heap: bool, steps: &dyn Fn(&mut Cpu, u32, bool)) -> [Held; 3
     [before, once, held(&mut cpu)]
 }
 
-/// `steps`, which make surfaces (`created`) in the heap or not, as they
-/// are told, and release them, lose no more pages with the surfaces' pixels in the heap than
-/// with pages of their own: the
-/// regions are back, the pages not given back are as many in both once
-/// the page tables added are taken off (the heap's surfaces can span
-/// more addresses), and doing the steps again loses no page and adds no
-/// page table. Each kind has a machine of its own.
+/// `steps`, which make surfaces (`created`) in the heap or not, as they are
+/// told, and release them, lose no more pages with the surfaces' pixels in
+/// the heap than with pages of their own: the regions are back, the pages
+/// not given back are as many in both once the page tables added are taken
+/// off (the heap's surfaces can span more addresses), and doing the steps
+/// again loses no page and adds no page table. Each kind has a machine of
+/// its own.
 fn loses_no_more_than_with_its_own_pages(test: &str, steps: impl Fn(&mut Cpu, u32, bool)) {
     let kinds = [("heap", true), ("pages", false)];
     let costs = kinds.map(|(kind, heap)| cost(&format!("{test}-cost-{kind}"), heap, &steps));
