@@ -1,47 +1,56 @@
 version C0000A04, GetCaretBlinkTime 500
-    118h: the caret's window 1, wParam FFFF, lParam set 0
+    118h: the caret's window 1, wParam FFFF, lParam set 1
+    DispatchMessage: 1, window procedure called 0 times
 GetMessage and DispatchMessage: on at first, changes: 500 1000 1500 2000 2500
     messages: 113h x59 118h x6
 GetMessage, 118h not dispatched: on at first, changes:
     messages: 113h x59 118h x6
 GetMessage of WM_TIMER only: on at first, changes:
     messages: 113h x60
-PeekMessage, PM_REMOVE: on at first, changes: 500 1000 1500 2001 2500
+PeekMessage, PM_REMOVE: on at first, changes: 500 1001 1501 2000 2500
     messages: 118h x5
 PeekMessage, PM_NOREMOVE: on at first, changes:
     messages: 118h x250
 PeekMessage of keys only: on at first, changes:
-PeekMessage of the window: on at first, changes: 500 1000 1500 2001 2500
+PeekMessage of the window: on at first, changes: 500 1001 1500 2000 2500
     messages: 118h x5
 Sleep: on at first, changes:
 a loop without calls: on at first, changes:
-MsgWaitForMultipleObjects and PeekMessage: on at first, changes: 500 1001 1501 2002 2503
+MsgWaitForMultipleObjects and PeekMessage: on at first, changes: 500 1000 1501 2002 2503
     messages: 118h x5
     woken 6 times
-SetCaretPos to the same place at 300 and 900: on at first, changes: 501 1000 1501 2001 2501
+SetCaretPos to the same place at 300 and 900: on at first, changes: 500 1000 1501 2000 2500
     messages: 118h x5
-SetCaretPos to another place at 300 and 900: on at first, changes: 801 901 1401 1901 2401 2901
+SetCaretPos to another place at 300 and 900: on at first, changes: 800 900 1400 1901 2401 2900
     messages: 118h x5
-HideCaret at 700, ShowCaret at 1000: on at first, changes: 500 1001 1500 2000 2500
+HideCaret at 700, ShowCaret at 1000: on at first, changes: 500 1001 1501 2001 2501
     messages: 118h x5
-HideCaret at 300, ShowCaret at 900: on at first, changes: 300 1000 1501 2001 2501
+HideCaret at 300, ShowCaret at 900: on at first, changes: 300 1000 1501 2000 2500
     messages: 118h x5
-HideCaret at 300, ShowCaret at 1400: on at first, changes: 301 1400 1501 2000 2501
+HideCaret at 300, ShowCaret at 1400: on at first, changes: 300 1400 1500 2000 2501
     messages: 118h x5
-HideCaret at 700, SetCaretPos to another place at 800, ShowCaret at 900: on at first, changes: 500 900 1300 1800 2301 2800
+HideCaret at 700, SetCaretPos to another place at 800, ShowCaret at 900: on at first, changes: 500 901 1301 1800 2301 2801
     messages: 118h x5
-CreateCaret at 700, ShowCaret at 800: on at first, changes: 500 801 1200 1700 2201 2701
+CreateCaret at 700, ShowCaret at 800: on at first, changes: 501 801 1201 1701 2202 2701
     messages: 118h x5
-HideCaret and ShowCaret at 300: on at first, changes: 501 1001 1501 2000 2501
+HideCaret and ShowCaret at 300: on at first, changes: 501 1000 1500 2000 2501
     messages: 118h x5
-the window painted at 700: on at first, changes: 501 1001 1501 2001 2501
+the window painted at 700: on at first, changes: 500 1001 1501 2001 2500
     messages: 118h x5
-the window disabled at 700: on at first, changes: 500 1000 1500 2001 2500
+the window painted at 300: on at first, changes: 501 1001 1501 2001 2501
     messages: 118h x5
-the focus taken away at 700: on at first, changes: 501 1001 1501 2000 2501
+the window disabled at 700: on at first, changes: 501 1000 1500 2000 2501
     messages: 118h x5
-118h of our own dispatched at 700, wParam FFFF, lParam 0: on at first, changes: 501 701 1001 1501 2001 2501
+the window disabled at 300: on at first, changes: 500 1001 1501 2001 2500
     messages: 118h x5
+the focus taken away at 700: on at first, changes: 501 1001 1501 2001 2501
+    messages: 118h x5
+the focus taken away at 300: on at first, changes: 501 1000 1500 2000 2501
+    messages: 118h x5
+118h of our own dispatched at 700, wParam FFFF, lParam 0: on at first, changes: 500 1001 1501 2001 2500
+    messages: 118h x5
+    window procedure called 1 times
+DestroyCaret at 300: on at first, changes: 301
 CreateCaret's place
   no caret, the last one at 20,20: GetCaretPos 1, 20,20
   the first caret: GetCaretPos 1, 20,20
@@ -51,20 +60,26 @@ CreateCaret's place
   one of another window, after SetCaretPos to 5,6: GetCaretPos 1, 5,6
   one of the first window, after SetCaretPos to 7,8 and DestroyCaret: GetCaretPos 1, 7,8
 SetCaretBlinkTime 200: 1, error 1234, GetCaretBlinkTime 200
-  a new caret: on at first, changes: 200 400 600 801 1000 1200 1401 1600 1800 2001 2200 2400
+  a new caret: on at first, changes: 200 400 600 800 1000 1201 1400 1600 1800 2000 2200 2400
     messages: 118h x12
 SetCaretBlinkTime 1000: 1, error 1234, GetCaretBlinkTime 1000
-  a new caret: on at first, changes: 1001 2000
+  a new caret: on at first, changes: 1000 2001
     messages: 118h x2
 SetCaretBlinkTime 1: 1, error 1234, GetCaretBlinkTime 1
-  a new caret: on at first, changes: 10 20 30 40 50 60 70 80 90 100 110 120 130 140 150 160 171 181 191 201 211 221 231 241 251 261 271 281 291 301 311 321 331 341 351 361 371 381 391 401
+  a new caret: on at first, changes: 10 20 30 41 51 61 71 81 91 101 111 121 131 141 151 161 171 181 191 201 211 221 231 241 251 261 271 281 291 301 311 321 331 341 351 361 371 381 391 401
     messages: 118h x249
 SetCaretBlinkTime 0: 1, error 1234, GetCaretBlinkTime 0
-  a new caret: on at first, changes: 10 20 30 40 50 60 70 80 90 100 110 120 130 140 150 160 170 180 190 200 210 220 230 240 251 261 271 281 291 301 311 321 331 341 351 361 371 381 391 401
+  a new caret: on at first, changes: 10 20 30 40 50 60 70 80 90 100 110 121 131 141 151 161 171 181 191 201 211 221 231 241 251 261 271 281 291 301 310 320 330 340 350 360 370 380 390 400
     messages: 118h x249
 SetCaretBlinkTime 4294967295: 1, error 1234, GetCaretBlinkTime 65535
   a new caret: on at first, changes:
-SetCaretBlinkTime 200 at 700: on at first, changes: 531 900 1101 1300 1500 1701 1901 2100 2300 2501 2700 2900
+SetCaretBlinkTime 200 at 700: on at first, changes: 530 900 1100 1300 1500 1701 1900 2100 2301 2500 2700 2901
     messages: 118h x12
+SetCaretBlinkTime 200 at 300: on at first, changes: 500 701 900 1100 1301 1501 1700 1901 2101 2300 2501 2701 2900
+    messages: 118h x13
+SetCaretBlinkTime 65534: 1, GetCaretBlinkTime 65534
+SetCaretBlinkTime 65535: 1, GetCaretBlinkTime 65535
+SetCaretBlinkTime 65536: 1, GetCaretBlinkTime 0
+SetCaretBlinkTime 100000: 1, GetCaretBlinkTime 34464
 GetCaretBlinkTime 530
 done

@@ -1644,7 +1644,7 @@ mod tests {
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
         (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
         (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
-        (224, 0),                     // the caret's blinking
+        (224, 0xA7B6_F11B_225A_E90E), // the caret's blinking
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
