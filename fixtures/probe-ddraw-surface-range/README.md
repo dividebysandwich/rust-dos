@@ -109,9 +109,10 @@ blocks, and at 640x480x16.
 A surface that names system memory alone can't be made at 5-6-5 on the 8-bit
 desktop, and can at 640x480x16.
 
-`results-kinds-rust-dos.txt` is the built-in Windows' log. Every surface
-that a program asks CreateSurface for in system memory has a block there
-too, and the row after the last can be read. What differs:
+`results-kinds-rust-dos.txt` is the built-in Windows' log, with a Voodoo3
+and a desktop of 8 bits a pixel too. Every surface that a program asks
+CreateSurface for in system memory has a block there too, and the row after
+the last can be read. What differs:
 
 - A block has a range of its own. Its size is always 8 bytes more than the
   pixels, which start 8 bytes into it, also for the surfaces whose blocks
@@ -120,7 +121,10 @@ too, and the row after the last can be read. What differs:
   faults. On Windows some of them can still be read.
 - HeapFree and HeapReAlloc leave the blocks alone. What Windows does then
   wasn't tried.
-- CreateSurface makes no cube map with a Voodoo3.
+- HeapSize gives FFFFFFFFh for an address that no block starts at, and 0
+  on Windows.
+- CreateSurface makes no cube map with a Voodoo3. With the ToadForce it
+  does, and all six faces are in blocks of the heap.
 
 What wasn't measured: surfaces that go to system memory because video
 memory is full, managed textures, compressed textures asked for without a
