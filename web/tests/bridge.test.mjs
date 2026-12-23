@@ -36,10 +36,19 @@ test('?parent= takes http and https origins only', () => {
     `${HOST}?x=1`,
     'file:///C:/games',
     'javascript:alert(1)',
-  ]);
+  ], [HOST, 'http://localhost:8001']);
   assert.deepEqual(origins, [HOST, 'http://localhost:8001']);
   assert.equal(refused.length, 7);
   assert.match(refused[0], /\?parent=\* isn't taken/);
+});
+
+test('?parent= takes only the origins it is allowed', () => {
+  const others = ['https://evil.example', `${HOST}:8443`, 'http://games.example', 'https://www.games.example'];
+  const { origins, refused } = parentOrigins([...others, HOST], [HOST]);
+  assert.deepEqual(origins, [HOST]);
+  assert.equal(refused.length, others.length);
+  assert.match(refused[0], /https:\/\/evil\.example can't control this one/);
+  assert.deepEqual(parentOrigins([HOST], []).origins, []);
 });
 
 test('messages from another origin or window are ignored', () => {

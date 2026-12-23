@@ -119,7 +119,8 @@ function isBytesText(text) {
 }
 
 /// The page's synchronous download (see the top of this file): {status,
-/// statusText, text, range}, `range` the Content-Range header. `range`
+/// statusText, text, range, url}, `range` the Content-Range header and
+/// `url` where the file came from in the end. `range`
 /// asks for part of the file ("bytes=1-").
 function requestNow(url, range) {
   const request = new XMLHttpRequest();
@@ -130,7 +131,19 @@ function requestNow(url, range) {
   }
   request.send();
   const { status, statusText, responseText: text } = request;
-  return { status, statusText, text, range: request.getResponseHeader('Content-Range') };
+  return { status, statusText, text, range: request.getResponseHeader('Content-Range'), url: request.responseURL };
+}
+
+/// `request` (requestNow), which throws for a file that the server sent on
+/// to an address that `allowed` refuses.
+export function requestAllowed(allowed, request = requestNow) {
+  return (url, range) => {
+    const answer = request(url, range);
+    if (answer.url && !allowed(answer.url)) {
+      throw new Error(`the server sends it on to ${new URL(answer.url).origin}`);
+    }
+    return answer;
+  };
 }
 
 /// How many bytes in front of the file a download repairs one byte at a

@@ -16,6 +16,8 @@
 // ?emulator.cycles=3000&sound.sbtype=sb2. A .zip archive dropped on the
 // page with a rust-dos.conf restarts the machine with it, as if the
 // address named it with ?zip=, for the rest of the visit (dropped.js).
+// Files from another site get a C: apart from the page's, and they and
+// the commands of a link on another site wait for Start (sources.js).
 //
 // For a page that has this one in an iframe: ?embed=1 shows the screen
 // alone, ?parent=ORIGIN lets the page at that origin drive this one with
@@ -41,9 +43,11 @@ import {
   parseDirParam,
   prefetchBudget,
   prefetchList,
+  requestAllowed,
   serverStamps,
 } from './dirdrive.js';
 import { archivesFor, visitId } from './dropped.js';
+import { UNKNOWN, arrivedFromSite, foreignDatabase, foreignOrigins, listedOrigins, originNames, pagesAround } from './sources.js';
 import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
 import { archiveKind, archivePaths, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
 import {
@@ -190,9 +194,14 @@ const persist = params.get('persist') !== '0';
 /// ?embed=1: the screen alone, without the bar and the status line.
 const embed = params.get('embed') === '1';
 const autostart = params.get('autostart') !== '0';
+/// What the site's owner lists in index.html (sources.js): the origins
+/// whose games are the site's own, and those whose pages may drive this one.
+const ownOrigin = new URL(location.href).origin;
+const listedSources = listedOrigins(document, 'rust-dos-sources');
+const listedParents = listedOrigins(document, 'rust-dos-parents');
 /// The origins of the pages that may drive this one (?parent=), and the
 /// values the page can't take as one.
-const parents = parentOrigins(params.getAll('parent'));
+const parents = parentOrigins(params.getAll('parent'), [ownOrigin, ...listedParents.origins]);
 /// The messages of the page around this one. Its commands are set at the
 /// end, with the functions they call.
 const bridge = new Bridge(window.parent !== window ? window.parent : null, parents.origins, {});
@@ -201,6 +210,10 @@ const diskName = params.get('disk');
 /// The database that keeps C:, or null if ?disk= names none the page
 /// takes.
 const database = diskDatabase(diskName);
+/// The origins of this visit's games that aren't the site's own, once
+/// they are downloaded. Their C: is kept apart, and so are their disks
+/// (?disk=) and the game profiles made with them.
+let foreign = [];
 
 /// The settings the page address gives (?section.key=value), as
 /// rust-dos.conf text, how many there are, and the ones it can't take.
@@ -215,7 +228,7 @@ function urlSettings() {
     }
     const section = name.slice(0, dot).trim().toLowerCase();
     const key = name.slice(dot + 1).trim();
-    if (!section || !key || /[\r\n\[\]=]/.test(name) || /[\r\n]/.test(value)) {
+    if (!/^[a-z0-9_]+$/.test(section) || !key || /[\r\n\[\]=]/.test(name) || /[\r\n]/.test(value)) {
       skipped.push(`?${name} isn't a setting the page address can give`);
     } else if (section === 'autoexec' || section === 'drives') {
       skipped.push(`?${name}: [${section}] can't be set from the page address`);
@@ -255,6 +268,12 @@ function remembered(key, fallback) {
   } catch {
     return fallback;
   }
+}
+
+/// Where the game profiles are kept: those made with games from another
+/// site start only beside that site's files.
+function gamesKey() {
+  return foreign.length ? `${GAMES_KEY}.from.${foreign.join(' ')}` : GAMES_KEY;
 }
 
 /// Returns whether the browser kept it.
@@ -2004,6 +2023,7 @@ function askToKeepC() {
 /// Open the browser's storage for C:, unless ?persist=0 keeps C: in
 /// memory or ?disk= names no disk the page takes.
 async function openStore() {
+  const kept = foreign.length && database ? foreignDatabase(foreign, diskName) : database;
   if (persist && !database) {
     // Keeping it in the page's own C: would mix the files of every page
     // that gets the name wrong in with that C:'s.
@@ -2011,9 +2031,9 @@ async function openStore() {
       `?disk=${diskName.length > DISK_NAME_MAX ? `${diskName.slice(0, DISK_NAME_MAX)}…` : diskName} isn't a disk name the page takes (1 to ${DISK_NAME_MAX} letters, digits, dots, underscores and hyphens), so C: is in memory only and is lost when the page closes.`,
       'warn',
     );
-  } else if (persist) {
+  } else if (persist && kept) {
     try {
-      store = await DiskStore.open(database);
+      store = await DiskStore.open(kept);
     } catch (error) {
       toast(`The browser's storage can't be used, so C: is lost when the page closes: ${error.message ?? error}`, 'warn');
     }
@@ -2356,12 +2376,33 @@ function urlName(url, fallback) {
   return decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || fallback);
 }
 
+/// Fetch `url`, and add its address to `urls`, and the one it was sent on
+/// to: both have a say in whose file it is. The browser doesn't tell where
+/// a file was sent on to when it can't be loaded from there.
+async function fetchSource(url, urls) {
+  urls.push(new URL(url, location.href).href);
+  try {
+    const response = await fetch(url);
+    urls.push(response.url || UNKNOWN);
+    return response;
+  } catch (error) {
+    urls.push(UNKNOWN);
+    throw error;
+  }
+}
+
+/// Whether a file of a directory may come from `url`: the visit's other
+/// files are from there, or it is the site's own.
+function fromKnownPlace(url) {
+  return foreignOrigins([url], ownOrigin, listedSources.origins).every((origin) => foreign.includes(origin));
+}
+
 /// Download the archive at `url`: {name, url, files, folders}, the files
 /// and folders of zipFiles and the full address that copyZipToC goes by,
 /// or null if it couldn't be loaded, which the page says.
-async function downloadZip(url) {
+async function downloadZip(url, urls) {
   try {
-    const response = await fetch(url);
+    const response = await fetchSource(url, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
@@ -2376,9 +2417,9 @@ async function downloadZip(url) {
 /// Download the rust-dos.conf at `url` (?conf=): {from, text, folder}, or
 /// null if it couldn't be loaded, which the page says. Its commands start
 /// in C:\.
-async function downloadConf(url) {
+async function downloadConf(url, urls) {
   try {
-    const response = await fetch(url);
+    const response = await fetchSource(url, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
@@ -2395,11 +2436,11 @@ async function downloadConf(url) {
 /// conf}, the drive undefined unless the value names one and conf null
 /// without the file, or null if the index couldn't be loaded, which the
 /// page says.
-async function downloadDirIndex(value) {
+async function downloadDirIndex(value, urls) {
   const { drive, url } = parseDirParam(value, location.href);
   const indexUrl = fileUrl(url, INDEX_NAME);
   try {
-    const response = await fetch(indexUrl);
+    const response = await fetchSource(indexUrl, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
@@ -2410,7 +2451,7 @@ async function downloadDirIndex(value) {
       : undefined;
     let conf = null;
     if (confPath) {
-      const confResponse = await fetch(fileUrl(url, confPath));
+      const confResponse = await fetchSource(fileUrl(url, confPath), urls);
       if (!confResponse.ok) {
         throw new Error(`${confPath}: ${confResponse.status} ${confResponse.statusText}`);
       }
@@ -2456,7 +2497,7 @@ function mountServerDirs(dirs) {
       // The sizes the index gives, which tell a download that went wrong.
       const listed = JSON.parse(dir.index).files;
       const sizes = new Map(Array.isArray(listed) ? listed.map((file) => [file?.path, file?.size]) : []);
-      const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn);
+      const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn, requestAllowed(fromKnownPlace));
       const kept = dir.kept ?? [];
       const saved = kept.map((record) => [record.name, record.data ?? null, record.time ?? 0]);
       const count = machine.mount_dir(dir.drive, dir.label, dir.index, download, dir.url, saved);
@@ -2527,7 +2568,7 @@ async function prefetchServerDirs(dirs) {
         }
         try {
           const response = await fetch(fileUrl(dir.url, path));
-          if (!response.ok) {
+          if (!response.ok || !fromKnownPlace(response.url)) {
             return;
           }
           const data = new Uint8Array(await response.arrayBuffer());
@@ -3042,7 +3083,7 @@ function fillDrivesDialog() {
     }
   }
   $('c-note').textContent = store
-    ? `${diskName === null ? 'C:' : `C: is the disk ${diskName}. It`} is kept in this browser's storage, and is there again the next time you open this page.`
+    ? `${foreign.length ? `C: is ${diskName === null ? '' : `the disk ${diskName} `}for games from ${originNames(foreign)} alone. It` : diskName === null ? 'C:' : `C: is the disk ${diskName}. It`} is kept in this browser's storage, and is there again the next time you open this page.`
     : 'C: is lost when the page closes: this page is not keeping it in the browser.';
 
   // Every drive letter but C: and the drives held in memory.
@@ -3615,7 +3656,7 @@ function syncSettings() {
     toast("The settings can't be kept: this browser doesn't let the page store them.", 'warn');
   }
   const games = machine.take_saved_games();
-  if (games !== undefined && !remember(GAMES_KEY, games)) {
+  if (games !== undefined && !remember(gamesKey(), games)) {
     toast("The game profiles can't be kept: this browser doesn't let the page store them.", 'warn');
   }
   keepStates();
@@ -3818,12 +3859,14 @@ async function start() {
   emulatorLoading = loadEmulator();
   const downloads = [];
   for (const [name, value] of params) {
+    // Where the file came from (fetchSource).
+    const urls = [];
     if (name === 'zip') {
-      downloads.push(downloadZip(value).then((zip) => ({ zip })));
+      downloads.push(downloadZip(value, urls).then((zip) => ({ zip, urls, value })));
     } else if (name === 'conf') {
-      downloads.push(downloadConf(value).then((conf) => ({ conf })));
+      downloads.push(downloadConf(value, urls).then((conf) => ({ conf, urls, value })));
     } else if (name === 'dir') {
-      downloads.push(downloadDirIndex(value).then((dir) => ({ dir })));
+      downloads.push(downloadDirIndex(value, urls).then((dir) => ({ dir, urls, value })));
     }
   }
   try {
@@ -3833,9 +3876,27 @@ async function start() {
     bridge.emit('halted', { message: `Rust-DOS didn't load: ${error.message ?? error}` });
     return;
   }
+  const sources = (await Promise.all(downloads)).map((source) => ({
+    ...source,
+    foreign: foreignOrigins(source.urls, ownOrigin, listedSources.origins),
+  }));
+  foreign = [...new Set(sources.flatMap((source) => source.foreign))].sort();
+  // The player is asked before anything is kept or set up.
+  const asked = startQuestion(sources);
+  if (asked) {
+    await startClicked();
+    rememberStarted(asked);
+    $('loading').hidden = false;
+  }
   await openStore();
   const dropped = await droppedArchives();
-  const downloaded = [...(await Promise.all(downloads)), ...dropped.zips];
+  // A game from another site reads whatever is on its drives, and could
+  // send it back there: none of this site's files go beside it.
+  const beside = foreign.length ? sources.filter((source) => !source.foreign.length) : [];
+  for (const { value } of beside) {
+    toast(`${value} isn't used: it is this site's, and the game is from ${originNames(foreign)}`, 'warn');
+  }
+  const downloaded = [...sources.filter((source) => !beside.includes(source)), ...dropped.zips];
   // The directories' drives, picked now for their settings files'
   // commands: C: and Z: are the machine's, and the archives' [drives]
   // and automount folders name theirs.
@@ -3882,7 +3943,7 @@ async function start() {
     unsavedDirs.clear();
     machine.free();
   }
-  machine.set_games(remembered(GAMES_KEY, '{}'));
+  machine.set_games(remembered(gamesKey(), '{}'));
   setUpTouch();
   machine.set_muted(speaker.muted, false);
   if (params.has('log')) {
@@ -3929,17 +3990,18 @@ async function start() {
   }
   showPicture();
   cSetUp = true;
-  bridge.emit('ready', { autostart });
-  if (!autostart) {
-    $('loading').hidden = true;
-    $('start').hidden = false;
-    await startAsked;
-    $('start').hidden = true;
+  // A player who clicked Start already isn't asked for a second click,
+  // unless a page around this one has something to do first.
+  const waits = !autostart && (!asked || bridge.open);
+  bridge.emit('ready', { autostart: !waits });
+  if (waits) {
+    await startClicked();
   }
   const notes = [
     // The box above the prompt is 74 characters wide, which is room for a
     // name of 58.
     ...(store && diskName !== null ? [`C: is the disk ${diskName}.`] : []),
+    ...(store && foreign.length ? ['C: is for the games of one site, apart from yours.'] : []),
     store ? "C: is kept in this browser's storage." : 'C: is in memory only, and is lost when the page closes.',
     'Drop files, folders, .zip and .7z archives or disk images here to add them.',
   ];
@@ -3974,12 +4036,67 @@ if (embed) {
   document.body.classList.add('embed');
 }
 
-/// ?autostart=0: DOS starts once the page around this one sends start, or
-/// Start is clicked.
-let askStart;
-const startAsked = new Promise((resolve) => {
-  askStart = resolve;
-});
+/// What the player clicked Start for in this tab (startQuestion), which a
+/// reload doesn't ask about again.
+const STARTED_KEY = 'rust-dos.started';
+
+function rememberStarted(question) {
+  try {
+    sessionStorage.setItem(STARTED_KEY, question);
+  } catch {
+    // The page then asks again after a reload.
+  }
+}
+
+/// Put on the Start screen what the player is to know before the machine
+/// is set up with `sources`: that a game is from another site, or the
+/// commands of a link that isn't on this one. Returns the question, or
+/// null if there is none or it was answered in this tab.
+function startQuestion(sources) {
+  const arrival = { ancestors: pagesAround(window), referrer: document.referrer };
+  if (!foreign.length && arrivedFromSite(arrival, ownOrigin, listedParents.origins)) {
+    return null;
+  }
+  const texts = [...sources.map(({ conf }) => conf?.text ?? ''), urlSettings().text];
+  const commands = [...texts.flatMap((text) => Machine.config_commands(text)), ...params.getAll('run')];
+  if (!foreign.length && !commands.length) {
+    return null;
+  }
+  const question = JSON.stringify([location.href, foreign, commands]);
+  try {
+    if (sessionStorage.getItem(STARTED_KEY) === question) {
+      return null;
+    }
+  } catch {
+    // No reload is known then.
+  }
+  const these = commands.length === 1 ? 'this command' : 'these commands';
+  $('start-note').textContent = foreign.length
+    ? `This game is from ${originNames(foreign)}. It gets a C: of its own, apart from yours.${commands.length ? ` The link runs ${these} there:` : ''}`
+    : `The link runs ${these} on your C:. Start only if you trust where you found it.`;
+  $('start-commands').replaceChildren(
+    ...commands.map((command) => {
+      const item = document.createElement('li');
+      item.textContent = command;
+      return item;
+    }),
+  );
+  $('start-question').hidden = false;
+  return question;
+}
+
+/// Show Start, and wait until it is clicked or, once the machine is set
+/// up, the page around this one sends start.
+let askStart = () => {};
+async function startClicked() {
+  $('loading').hidden = true;
+  $('start').hidden = false;
+  await new Promise((resolve) => {
+    askStart = resolve;
+  });
+  $('start').hidden = true;
+  $('start-question').hidden = true;
+}
 $('start-button').addEventListener('click', () => {
   speaker.start();
   askStart();
@@ -4145,7 +4262,7 @@ function tellProgram() {
   }
 }
 
-for (const message of parents.refused) {
+for (const message of [...listedSources.refused, ...listedParents.refused, ...parents.refused]) {
   toast(message, 'warn');
 }
 
