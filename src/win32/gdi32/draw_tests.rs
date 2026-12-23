@@ -562,29 +562,41 @@ fn blits_to_the_voodoo3s_32_bit_screen_match_the_trios() {
 }
 
 /// A blit from a 16-bit bitmap to a monochrome one compares each pixel
-/// with the source DC's background color as the bitmap stores it: with
-/// RGB(255, 252, 255) as the background, the white pixels and those that
-/// round to white become 1, as Chaos Overlords' transparent blits need.
+/// with the source DC's background color as the bitmap stores it. The
+/// white of 5:5:5 bits is 0xFFDF in a 5:6:5 bitmap, which RGB(255, 252,
+/// 255) names, as Chaos Overlords' transparent blits need, and the
+/// display's own white isn't (fixtures/probe-dib-to-16bit, `bitmap to 1
+/// bit`).
 #[test]
 fn a_blit_to_monochrome_matches_the_background_color_as_stored() {
     let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
     let cpu = &mut cpu;
     let color = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 4, 1]).unwrap();
-    dc::select_object(cpu, &[color, pixels]);
-    let colors = [0xFF_FFFF, 0x00_00FF, 0xF8_FCF8, 0xF0_F0F0];
-    for (x, rgb) in colors.into_iter().enumerate() {
-        draw::set_pixel(cpu, &[color, x as u32, 0, rgb]);
+    for (i, v) in [40, 4, 1, 1 | 16 << 16, 0, 0, 0, 0, 0, 0].into_iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, v);
     }
+    for (x, v) in [0x7FFFu16, 0x001F, 0x7BFF, 0x7FDF].into_iter().enumerate() {
+        cpu.bus.guest_write_16(BITS + 2 * x as u32, v);
+    }
+    bitmap::set_di_bits(cpu, &[screen, pixels, 0, 1, BITS, SCRATCH, 0]);
+    dc::select_object(cpu, &[color, pixels]);
     let mono = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let mask = bitmap::create_bitmap(cpu, &[4, 1, 1, 1, 0]).unwrap();
     dc::select_object(cpu, &[mono, mask]);
-    dc::set_bk_color(cpu, &[color, 0xFF_FCFF]);
-    bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
-    let got: Vec<u32> = (0..4)
-        .map(|x| draw::get_pixel(cpu, &[mono, x, 0]).unwrap())
-        .collect();
-    assert_eq!(got, [0xFF_FFFF, 0, 0xFF_FFFF, 0]);
+    let mut marked = |cpu: &mut Cpu, background| -> Vec<u32> {
+        dc::set_bk_color(cpu, &[color, background]);
+        bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
+        let one = |x| draw::get_pixel(cpu, &[mono, x, 0]) == Some(0xFF_FFFF);
+        (0..4).filter(|x| one(*x)).collect()
+    };
+    for background in [0xFF_FDFF, 0xFF_FCFF, 0xFF_FBFF] {
+        assert_eq!(marked(cpu, background), [0], "{background:06X}");
+    }
+    assert_eq!(marked(cpu, 0xFF_FFFF), []);
+    draw::set_pixel(cpu, &[color, 1, 0, 0xFF_FFFF]);
+    assert_eq!(marked(cpu, 0xFF_FFFF), [1]);
+    assert_eq!(marked(cpu, 0xFF_FEFF), [1]);
 }
 
 /// From a bitmap with a color table, the background color is the index

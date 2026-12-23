@@ -1,7 +1,8 @@
 /* COLOUR16.EXE: the 16-bit pixels that GDI makes of the system's colours
-   and of grays given as COLORREFs, a solid brush's dither, pattern brushes
-   and TransparentBlt's colour. Logs C:\COLOUR16.LOG. Run it on a desktop
-   of 16 bits a pixel, or let it set one. */
+   and of grays given as COLORREFs, a solid brush's dither, pattern brushes,
+   TransparentBlt's colour and the background colour of a blit to 1 bit.
+   Logs C:\COLOUR16.LOG. Run it on a desktop of 16 bits a pixel, or let it
+   set one. */
 #include <windows.h>
 #include <stdio.h>
 
@@ -254,6 +255,49 @@ static void sizes(void)
         }
 }
 
+/* Which pixels of a 16-bit bitmap are 1 in a monochrome one after a BitBlt
+   with the background colour `c`: the bitmap has a pixel of each green, of
+   each red, and 64 near white. `section` makes it a DIB section, whose
+   pixels are 5:5:5. */
+static void mono(COLORREF c, int section)
+{
+    HBITMAP s, m = CreateBitmap(64, 3, 1, 1, 0), olds, oldm;
+    HDC one = CreateCompatibleDC(screen);
+    static WORD v[192], bits[12];
+    void *mem;
+    int x, y;
+    for (x = 0; x < 64; ++x) {
+        v[x] = (WORD)(section ? (x & 31) << 5 : x << 5);
+        v[64 + x] = (WORD)((x & 31) << (section ? 10 : 11) | 0x0200);
+        v[128 + x] = section ? (WORD)((31 - (x & 3)) << 10 | (31 - (x >> 2 & 3)) << 5 | (31 - (x >> 4)))
+                             : (WORD)((31 - (x & 1)) << 11 | (63 - (x >> 1 & 7)) << 5 | (31 - (x >> 4)));
+    }
+    if (section) {
+        head(64, -3, 16);
+        s = CreateDIBSection(screen, (BITMAPINFO *)&info, 0, &mem, 0, 0);
+        memcpy(mem, v, sizeof v);
+    } else {
+        s = CreateCompatibleBitmap(screen, 64, 3);
+        SetBitmapBits(s, sizeof v, v);
+    }
+    olds = SelectObject(from, s);
+    oldm = SelectObject(one, m);
+    SetBkColor(from, c);
+    BitBlt(one, 0, 0, 64, 3, from, 0, 0, SRCCOPY);
+    GdiFlush();
+    GetBitmapBits(m, sizeof bits, bits);
+    fprintf(out, "%s to 1 bit, background %06lX, is 1 for", section ? "section" : "bitmap", quad(c));
+    for (y = 0; y < 3; ++y)
+        for (x = 0; x < 64; ++x)
+            if (((BYTE *)bits)[8 * y + x / 8] >> (7 - x % 8) & 1)
+                fprintf(out, " %04X", v[64 * y + x]);
+    fprintf(out, "\n");
+    SetBkColor(from, 0xFFFFFF);
+    DeleteObject(SelectObject(from, olds));
+    DeleteObject(SelectObject(one, oldm));
+    DeleteDC(one);
+}
+
 int main(void)
 {
     static const COLORREF fixed[] = {
@@ -262,11 +306,14 @@ int main(void)
         0xFF0000, 0xFF00FF, 0xFFFF00, 0xFFFFFF, 0xC8D0D4, 0xC1C0C0, 0xC0C0C1, 0xBFC0C0,
         0xC0C0BF, 0xC1C1C1, 0x818080, 0x800081, 0x000081, 0x0000C0, 0x00C000, 0xC00000,
         0x808000, 0x808081, 0x7F7F7F, 0xA5A0A0, 0xF1FBFF, 0xC0C000};
+    static const COLORREF whites[] = {0xFFFFFF, 0xFFFEFF, 0xFFFDFF, 0xFFFCFF, 0xFFFBFF, 0xFFF8FF,
+                                      0xFEFEFE, 0xFBFDFB, 0xF8FCF8, 0xF8F8F8, 0xF7FBF7, 0x000000,
+                                      0x010101, 0x040404};
     static const int depths[] = {8, 16, 24, 32};
     DEVMODE m;
     HMODULE ms;
     blt f;
-    int x;
+    int x, y;
     out = fopen("C:\\COLOUR16.LOG", "w");
     memset(&m, 0, sizeof m);
     m.dmSize = sizeof m;
@@ -313,6 +360,14 @@ int main(void)
     if (f)
         for (x = 0; x < 24; ++x)
             transparent(f, RGB(32 + x, 132, 0));
+    for (y = 0; y < 2; ++y) {
+        for (x = 0; x < sizeof whites / sizeof *whites; ++x)
+            mono(whites[x], y);
+        for (x = 0; x < 24; ++x)
+            mono(RGB(0, 32 + x, 0), y);
+        for (x = 0; x < 24; ++x)
+            mono(RGB(32 + x, y ? 132 : 66, 0), y);
+    }
     DeleteDC(from);
     DeleteDC(to);
     ReleaseDC(0, screen);

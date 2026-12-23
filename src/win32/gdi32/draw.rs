@@ -3912,11 +3912,11 @@ pub struct KeptTable {
 /// The source DC's background color `color` as a value of `src`, which
 /// a blit from color to monochrome compares the pixels with: Windows
 /// turns the color into the source's format first, as a pixel drawn in
-/// it would be stored. On a bitmap of 16 bits RGB(255, 252, 255) is
-/// white, and white pixels match it (Chaos Overlords' transparent
-/// blits); with a color table it is the index of the nearest color, and
-/// other entries of the same color don't match. A monochrome source
-/// doesn't use it.
+/// it would be stored (fixtures/probe-dib-to-16bit, `bitmap to 1 bit`).
+/// On a 5:6:5 bitmap RGB(255, 252, 255) is 0xFFDF, what the white of
+/// 5:5:5 bits becomes there (Chaos Overlords' transparent blits); with a
+/// color table it is the index of the nearest color, and other entries of
+/// the same color don't match. A monochrome source doesn't use it.
 pub fn bk_value(src: &Surface, color: u32) -> u32 {
     if src.mono { 0 } else { src.value_of(color) }
 }
