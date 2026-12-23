@@ -229,6 +229,18 @@ pub fn write_driver_code(bus: &mut Bus) {
     crate::mouse::install_entry(bus);
 }
 
+/// Write the drivers' code that isn't there. A state of an older build may
+/// lack it, whose drivers had their code in ROM, and from the prompt on
+/// their addresses lead here.
+pub fn write_missing_driver_code(bus: &mut Bus) {
+    if bus.read_32(address(XMS_ENTRY)) == 0 {
+        crate::xms::install_entry(bus);
+    }
+    if bus.read_32(address(MOUSE_ENTRY)) == 0 {
+        crate::mouse::install_entry(bus);
+    }
+}
+
 /// Write the DOS data segment afresh for the mounted drives: the List of
 /// Lists and its tables, the drive parameter blocks, the current directory
 /// structures and the SDA.

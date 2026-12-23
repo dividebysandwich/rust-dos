@@ -300,8 +300,7 @@ fn dos_starts_over_after_a_program_that_was_stopped() {
 
 #[test]
 fn a_state_with_the_shells_code_cleared_gets_it_back() {
-    // As older builds saved one in an .EXE that the shell started. The
-    // mouse driver's handler wasn't in low memory in some.
+    // As older builds saved one in an .EXE that the shell started.
     let base = scratch("old_state", &[("INTS.EXE", &ints_exe())]);
     let mut cpu = Cpu::new(base);
     cpu.load_shell();
@@ -311,14 +310,56 @@ fn a_state_with_the_shells_code_cleared_gets_it_back() {
     for i in 0..code.len() {
         cpu.bus.write_8(SHELL_SEGMENT as usize * 16 + 0x100 + i, 0);
     }
-    let mouse = dos_data::address(dos_data::MOUSE_ENTRY);
-    let handler = cpu.bus.read_32(mouse);
-    assert_ne!(handler, 0);
-    cpu.bus.write_32(mouse, 0);
     let state = rust_dos::savestate::machine::save(&cpu);
     rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
     assert_eq!(cpu.bus.read_8(at), 0xCF);
+}
+
+#[test]
+fn a_state_without_the_drivers_low_code_gets_it_at_the_prompt() {
+    // Builds before the XMS and mouse drivers' code moved to low memory
+    // saved states with zeros there, and INT 1, 3 and 4 at the BIOS's IRET.
+    // The program in the state hooked INT 33h, and ends without giving it
+    // back: the prompt points the vector at the handler in low memory.
+    // MOV AX, 4C00h; INT 21h.
+    let end = exe(&[0xB8, 0x00, 0x4C, 0xCD, 0x21]);
+    let base = scratch("old_drivers", &[("ENDX.EXE", &end)]);
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    assert!(cpu.load_executable("ENDX.EXE", None));
+    let (mouse, xms) = (
+        dos_data::address(dos_data::MOUSE_ENTRY),
+        dos_data::address(dos_data::XMS_ENTRY),
+    );
+    let (handler, entry) = (cpu.bus.read_32(mouse), cpu.bus.read_32(xms));
+    assert!(handler != 0 && entry != 0);
+    cpu.bus.write_32(mouse, 0);
+    cpu.bus.write_32(xms, 0);
+    for vector in [1, 3, 4] {
+        let rom = 0xF000_0000 | rust_dos::bios::IRET_HANDLER as u32;
+        cpu.bus.write_32(vector * 4, rom);
+    }
+    cpu.bus.write_32(0x33 * 4, 0x5000_0000);
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    // The program's memory isn't touched while it runs.
+    assert_eq!(cpu.bus.read_32(mouse), 0);
+    run_to_prompt(&mut cpu);
+    assert_eq!(cpu.bus.read_32(0x33 * 4), rust_dos::mouse::vector());
     assert_eq!(cpu.bus.read_32(mouse), handler);
+    assert_eq!(cpu.bus.read_32(xms), entry);
+}
+
+#[test]
+fn a_divide_overflow_leaves_doss_memory_alone() {
+    // XOR CX, CX; DIV CX: DOS ends the program.
+    let base = scratch("divide", &[("DIV.COM", &[0x31, 0xC9, 0xF7, 0xF1])]);
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    assert!(cpu.load_executable("DIV.COM", None));
+    cpu.bus.write_8(0x600, 0x5A);
+    run_to_prompt(&mut cpu);
+    assert_eq!(cpu.bus.read_8(0x600), 0x5A);
 }
 
 #[test]

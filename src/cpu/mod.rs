@@ -592,8 +592,9 @@ pub struct Cpu {
     /// starting again.
     pub reboot: bool,
     /// Set with the state RebootShell by the shell's program as it ends
-    /// itself (AH=4Ch, 31h and their like): `load_shell` then leaves DOS's
-    /// memory as it is, and starts it over in every other case.
+    /// itself (AH=4Ch, 31h and their like) or DOS ends it at a divide
+    /// overflow: `load_shell` then leaves DOS's memory as it is, and starts
+    /// it over in every other case.
     pub ended_itself: bool,
     /// Set when the DPMI host ends a client that can't go on: DOS's memory
     /// starts over once the shell is back, though DOS ends the program.
@@ -1802,6 +1803,7 @@ impl Cpu {
     fn install_bios_traps(&mut self) {
         let resident = self.resident_memory();
         crate::bios::restore_ivt(&mut self.bus, &resident);
+        crate::dos_data::write_missing_driver_code(&mut self.bus);
     }
 
     /// After the PICs were put back as the BIOS leaves them: the IRQs of
