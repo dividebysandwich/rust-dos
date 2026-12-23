@@ -275,10 +275,20 @@ fn query_server_version(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0x1001)
 }
 
+/// Whether the registry has the command line of a server for `class`,
+/// which OleRegisterServer of this library and of the 16-bit one needs
+/// (fixtures/probe-win16-olesvr).
+pub(crate) fn has_server_key(cpu: &mut Cpu, class: &str) -> bool {
+    use super::registry;
+    let path = format!("{}\\protocol\\StdFileEditing\\server", class);
+    let command = registry::string_value(cpu, registry::HKEY_CLASSES_ROOT, &path, "");
+    !class.is_empty() && command.is_some_and(|c| !c.is_empty())
+}
+
 /// OleRegisterServer(class, server, handle, instance, use): registers the
 /// program's OLESERVER `server` for `class` and writes its handle. A class
-/// with no key under HKEY_CLASSES_ROOT gives OLE_ERROR_CLASS and leaves
-/// the handle alone. A class may be registered more than once, each time
+/// without a server in the registry (`has_server_key`) gives
+/// OLE_ERROR_CLASS and leaves the handle alone. A class may be registered more than once, each time
 /// with a handle of its own, whatever `use` says (measured with
 /// OLE_SERVER_MULTI and SINGLE).
 fn register_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -290,7 +300,7 @@ fn register_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     else {
         return Some(OLE_ERROR_CLASS);
     };
-    if !super::registry::key_exists(cpu, super::registry::HKEY_CLASSES_ROOT, &class) {
+    if !has_server_key(cpu, &class) {
         return Some(OLE_ERROR_CLASS);
     }
     let handle = servers(cpu).next();

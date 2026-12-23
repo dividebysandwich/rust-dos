@@ -12,8 +12,16 @@ writes `C:\PRB\OLESVR.TXT`:
 - the methods of the server's and documents' tables that the library
   calls, in their order. Each prints its name.
 
-Build it with Open Watcom: `WATCOM=<its folder> sh build.sh`. Run it on
-a Windows 98 SE image and on rust-dos (`docs/guest-probes.md`):
+As `OLESVRR.EXE`, a copy, it tries one thing alone: a document whose
+Release revokes the server.
+
+`class32.c` asks OLESVR32.DLL which registry entries a class needs, and
+writes `C:\PRB\CLASS32.TXT`. It is built with
+`i686-w64-mingw32-gcc-win32 -O1 -mwindows -Wall -o class32.exe class32.c`,
+and `results-class32-win98se-86box.txt` is its output.
+
+Build olesvr.c with Open Watcom: `WATCOM=<its folder> sh build.sh`. Run it
+on a Windows 98 SE image and on rust-dos (`docs/guest-probes.md`):
 
 ```
 rust-dos-lock shared --name probe-win16-olesvr -- \
@@ -27,7 +35,7 @@ rust-dos-lock shared --name probe-win16-olesvr -- \
 
 - A class needs a value of `protocol\StdFileEditing\server` that isn't
   empty. Without it, `OleRegisterServer` gives OLE_ERROR_CLASS (20) and
-  leaves the handle as it was.
+  leaves the handle as it was, in the 16-bit library and in OLESVR32.
 - The second `OleBlockServer` of a server gives OLE_ERROR_SERVER_BLOCKED
   (47). `OleUnblockServer` writes 0, since no request waits.
 - Every function gives OLE_ERROR_HANDLE (18) for the handle 0.
@@ -43,5 +51,4 @@ rust-dos-lock shared --name probe-win16-olesvr -- \
 
 `results-rust-dos.txt` differs in two places. The version is the DOS
 version `GetVersion` gives, which is rust-dos's own setting. Ordinals 21
-to 32 aren't there: they are the library's window procedures and
-helpers, without names, and no program seen imports them.
+to 32, which have no names, aren't there: no program seen imports them.

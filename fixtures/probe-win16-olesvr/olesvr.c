@@ -27,6 +27,7 @@ static SERVER server = {&server_table, 'S'}, second = {&server_table, 'T'};
 static DOCUMENT one = {&document_table, 'D'}, two = {&document_table, 'E'},
                 third = {&document_table, 'F'};
 static OLESTATUS release_gives = OLE_OK;
+static LHSERVER revoke_in_release;
 
 static void say(const char *format, ...)
 {
@@ -49,7 +50,12 @@ static void say(const char *format, ...)
  * with the pointer to their table. */
 OLESTATUS FAR PASCAL __export Released(SERVER FAR *object)
 {
+    LHSERVER h = revoke_in_release;
     say("  Release %c", object->letter);
+    if (h) {
+        revoke_in_release = 0;
+        say("  OleRevokeServer in it = %d", OleRevokeServer(h));
+    }
     return release_gives;
 }
 
@@ -108,6 +114,20 @@ static void needs(const char *name, const char *key, const char *value,
     RegDeleteKey(HKEY_CLASSES_ROOT, name);
 }
 
+/* As OLESVRR.EXE, a copy: a document whose Release revokes its server. */
+static void nested(HINSTANCE inst)
+{
+    LHSERVER h = reg("RdOleTest", &server, OLE_SERVER_MULTI, inst);
+    LHSERVERDOC d = doc(h, "five.doc", &one), d2 = doc(h, "six.doc", &two);
+
+    say("OleRevokeServerDoc(five.doc), whose Release revokes the server:");
+    revoke_in_release = h;
+    say("  = %d", OleRevokeServerDoc(d));
+    say("OleSavedServerDoc of six.doc = %d", OleSavedServerDoc(d2));
+    RegDeleteKey(HKEY_CLASSES_ROOT, "RdOleTest");
+    say("done");
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     static const char *names[] = {
@@ -121,6 +141,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     DWORD FAR *p;
     DWORD other, released;
     WORD i, n;
+    static char path[144];
 
     say("version=%08lX", GetVersion());
     for (i = 0; i < sizeof names / sizeof *names; i++) {
@@ -148,12 +169,21 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     ((DWORD FAR *)&server_table)[5] = released;
     ((DWORD FAR *)&document_table)[5] = released;
 
+    GetModuleFileName(inst, path, sizeof path);
+    if (strstr(path, "SVRR")) {
+        RegSetValue(HKEY_CLASSES_ROOT, CLASS_SERVER, REG_SZ, "olesvr16.exe",
+                    12);
+        nested(inst);
+        return 0;
+    }
     needs("RdOleA", "", "x", inst);
     needs("RdOleB", "\\protocol", "", inst);
     needs("RdOleC", "\\protocol\\StdFileEditing", "", inst);
     needs("RdOleD", "\\protocol\\StdFileEditing\\server", "", inst);
     needs("RdOleE", "\\protocol\\StdFileEditing\\server", "olesvr16.exe",
           inst);
+    needs("RdOleH", "\\protocol\\StdFileEditing\\server",
+          "c:\\nowhere\\nofile.exe", inst);
     needs("RdOleF", "\\protocol\\StdExecute\\server", "olesvr16.exe", inst);
     needs("RdOleG", "\\protocol\\StdFileEditing\\verb\\0", "Edit", inst);
     RegSetValue(HKEY_CLASSES_ROOT, CLASS_SERVER, REG_SZ, "olesvr16.exe", 12);
@@ -165,6 +195,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     say("OleBlockServer = %d", OleBlockServer(h));
     say("OleBlockServer again = %d", OleBlockServer(h));
     unblock(h, 7);
+    unblock(h, 7);
+    say("OleBlockServer after it = %d", OleBlockServer(h));
     unblock(h, 7);
 
     d = doc(h, "one.doc", &one);
@@ -198,7 +230,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     say("OleSavedServerDoc of two.doc = %d", OleSavedServerDoc(d2));
     say("OleSavedServerDoc of third.doc = %d", OleSavedServerDoc(d3));
     release_gives = OLE_OK;
-    say("OleRevokeServer of the second server:");
+    say("OleRevokeServer of a server without documents:");
     say("  = %d", OleRevokeServer(h2));
     RegDeleteKey(HKEY_CLASSES_ROOT, "RdOleTest");
     say("done");

@@ -1,7 +1,8 @@
 //! OLESVR.DLL, the OLE 1 server library, for 16-bit programs, with no
 //! client. The results are the ones fixtures/probe-win16-olesvr shows on
-//! Windows 98 SE. The programs end with the number of the first check
-//! that failed, 0 when all held.
+//! Windows 98 SE, but for a revoked server's handle, which gives
+//! OLE_ERROR_HANDLE by our choice. The programs end with the number of the
+//! first check that failed, 0 when all held.
 
 use crate::win16;
 use win16::{CODE, Code, program, run};

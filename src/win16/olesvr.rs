@@ -8,22 +8,21 @@
 //! (win32/olesvr32.rs), and as there no client can reach them yet, so a
 //! program that brings its own OLESVR.DLL gets that one
 //! (`module::find_or_load`). The results are the ones
-//! fixtures/probe-win16-olesvr shows on Windows 98 SE. They are
-//! OLESVR32's, but for the registry entry a class needs. A revoked
-//! server's handle, which wasn't tried there, gives OLE_ERROR_HANDLE, as
-//! OLESVR32's does here.
+//! fixtures/probe-win16-olesvr shows on Windows 98 SE, the same as
+//! OLESVR32's. A revoked server's handle and null pointers weren't tried
+//! there: they give OLE_ERROR_HANDLE and OLE_ERROR_ADDRESS, as with
+//! OLESVR32 here.
 //!
-//! Windows' library also exports its window procedures and helpers
-//! (ordinals 21 to 32), which programs don't import.
+//! Windows' library also has ordinals 21 to 32, without names, which no
+//! program seen imports.
 
 use super::builtin::{Def, missing, rust};
 use super::thunk;
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::olesvr32::{
-    OLE_ERROR_ADDRESS, OLE_ERROR_CLASS, OLE_ERROR_HANDLE, OLE_OK, RELEASE, Servers,
+    OLE_ERROR_ADDRESS, OLE_ERROR_CLASS, OLE_ERROR_HANDLE, OLE_OK, RELEASE, Servers, has_server_key,
 };
-use crate::win32::registry;
 
 /// The W32 section's version that saves the servers.
 pub const OLESVR16_SAVED: u16 = 226;
@@ -48,10 +47,6 @@ pub static MODULE: Def = Def {
     library: true,
 };
 
-/// What a class needs under its key in HKEY_CLASSES_ROOT: the command
-/// line of its server.
-const SERVER_KEY: &str = "protocol\\StdFileEditing\\server";
-
 fn servers(cpu: &mut Cpu) -> &mut Servers {
     &mut cpu.bus.win32.win16.olesvr
 }
@@ -74,13 +69,10 @@ fn query_server_version(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// OleRegisterServer(class, server, handle, instance, use): registers the
 /// program's OLESERVER `server` for `class` and writes its handle. A class
 /// without its server's command line in the registry gives
-/// OLE_ERROR_CLASS and leaves the handle alone: OLESVR32 takes any class
-/// that has a key.
+/// OLE_ERROR_CLASS and leaves the handle alone.
 fn register_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (class, server, at) = (super::string(cpu, args[0]), args[1], args[2]);
-    let path = format!("{}\\{}", class, SERVER_KEY);
-    let command = registry::string_value(cpu, registry::HKEY_CLASSES_ROOT, &path, "");
-    if class.is_empty() || command.is_none_or(|c| c.is_empty()) {
+    if !has_server_key(cpu, &class) {
         return Some(OLE_ERROR_CLASS);
     }
     let handle = servers(cpu).next();
