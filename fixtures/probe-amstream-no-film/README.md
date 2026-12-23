@@ -22,7 +22,7 @@ root, with an image that `docs/real-behaviour.md` describes:
 
 - `results-win98se-86box.txt`: Windows 98 SE with DirectX 6.1 on a
   Voodoo3, with a desktop of 256 colours.
-- `results-rust-dos.txt`: rust-dos.
+- `results-rust-dos.txt`: rust-dos, with a 16-bit desktop.
 
 ## What Windows does
 
