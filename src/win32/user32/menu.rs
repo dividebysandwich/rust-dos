@@ -1287,11 +1287,13 @@ fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     ))
 }
 
-/// Whether the point (`x`, `y`) on the screen is on the menu bar of
-/// `hwnd`.
-fn on_bar(state: &State, hwnd: u32, (x, y): (i32, i32)) -> bool {
+/// The title of the menu bar of `hwnd` at the point (`x`, `y`) on the
+/// screen: None when it isn't on the bar, Some(None) past the titles.
+fn title_at(state: &State, hwnd: u32, (x, y): (i32, i32)) -> Option<Option<u32>> {
     let (wx, wy) = state.window_origin(hwnd);
-    bar_rect(state, hwnd).is_some_and(|r| r.contains(x - wx, y - wy))
+    let (x, y) = (x - wx, y - wy);
+    let on_bar = bar_rect(state, hwnd).is_some_and(|r| r.contains(x, y));
+    on_bar.then(|| item_at(state, bar_menu(state, hwnd), x, y))
 }
 
 /// The system menu button of `hwnd` on the screen.
@@ -2620,6 +2622,15 @@ fn move_bar(cpu: &mut Cpu, tr: &mut Track, offset: i64) {
         move_selection(cpu, tr, 0, offset);
         return;
     }
+    change_top(cpu, tr, next);
+    move_selection(cpu, tr, 0, offset);
+}
+
+/// The tracking goes from the menu bar to the system menu `next`, or from
+/// that to the bar `next`, with nothing selected there.
+fn change_top(cpu: &mut Cpu, tr: &mut Track, next: u32) {
+    let sys = tr.mode & M_SYS != 0;
+    let top = tr.levels[0].menu;
     let mut before = NONE;
     if let Some(m) = get_mut(user(cpu), top) {
         before = m.focus;
@@ -2634,7 +2645,6 @@ fn move_bar(cpu: &mut Cpu, tr: &mut Track, offset: i64) {
     }
     tr.mode ^= M_SYS;
     tr.levels[0].menu = next;
-    move_selection(cpu, tr, 0, offset);
 }
 
 /// Select the next item (`offset` 1) or the one before (-1) of the open
@@ -2860,10 +2870,25 @@ fn mouse(cpu: &mut Cpu, tr: &mut Track, msg: &Msg, before: (i32, i32)) {
     if msg.message == WM_MOUSEMOVE && tr.mode & M_POPUP == 0 && before == (msg.x, msg.y) {
         return;
     }
-    let found = hit(cpu, tr, (msg.x, msg.y));
-    // The menu bar does nothing while the system menu is open.
-    if found.is_none() && tr.mode & M_SYS != 0 && on_bar(user(cpu), tr.owner, (msg.x, msg.y)) {
-        return;
+    let mut found = hit(cpu, tr, (msg.x, msg.y));
+    // With the system menu selected or open, the pointer selects no title.
+    // On one it takes the selection from the open menu's item, and past
+    // them it does nothing. A click on a title opens its menu
+    // (fixtures/probe-menu-bar-rebuilt).
+    if found.is_none()
+        && tr.mode & M_SYS != 0
+        && let Some(title) = title_at(user(cpu), tr.owner, (msg.x, msg.y))
+    {
+        if msg.message == WM_MOUSEMOVE && (title.is_none() || tr.levels.len() == 1) {
+            return;
+        }
+        if title.is_some() && matches!(msg.message, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
+            tr.mode |= M_MOUSE;
+            close_noting(cpu, tr, 0);
+            let bar = bar_menu(user(cpu), tr.owner);
+            change_top(cpu, tr, bar);
+            found = Some((0, title));
+        }
     }
     tr.mode |= M_MOUSE;
     let right = tr.flags & TPM_RIGHTBUTTON != 0;
@@ -3899,14 +3924,25 @@ mod tests {
         assert_eq!(focus(user(&mut cpu), bar), 0, "it stands still");
         mouse(&mut cpu, &mut tr, &msg, (msg.x + 1, msg.y));
         assert_eq!(focus(user(&mut cpu), bar), 1);
-        // Neither the pointer nor a click on the bar does anything while
-        // the system menu is open.
-        move_bar(&mut cpu, &mut tr, 1);
-        for message in [WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP] {
-            let msg = Msg { message, ..msg };
-            mouse(&mut cpu, &mut tr, &msg, (msg.x + 1, msg.y));
+        // With the system menu selected, the pointer does nothing on the
+        // bar. A click on a title goes to it, and one past the titles
+        // ends the tracking.
+        for (x, down) in [(msg.x, Some(1)), (msg.x + 100, None)] {
+            move_bar(&mut cpu, &mut tr, 1);
+            let msg = Msg { x, ..msg };
+            mouse(&mut cpu, &mut tr, &msg, (x + 1, msg.y));
             assert_eq!((tr.levels[0].menu, tr.mode & M_END), (sys, 0));
             assert_eq!(focus(user(&mut cpu), sys), 0);
+            let click = Msg {
+                message: WM_LBUTTONDOWN,
+                ..msg
+            };
+            mouse(&mut cpu, &mut tr, &click, (x, msg.y));
+            assert_eq!(tr.mode & M_END != 0, down.is_none());
+            if let Some(title) = down {
+                assert_eq!(tr.levels[0].menu, bar);
+                assert_eq!(focus(user(&mut cpu), bar), title);
+            }
         }
     }
 

@@ -24,9 +24,9 @@ kept, by a click
   select 2 flags 80 of another
  D: menu at 4,41 of 83x57 | 4-35 selected | 35-84 | 84-120
   select 0 flags 90 of the window's bar
+ E: no menu | 4-35 selected | 35-84 | 84-120
   select 0 flags FFFF of none
   WM_EXITMENULOOP
- E: no menu | 4-35 | 35-84 | 84-120
  E: no menu | 4-35 | 35-84 | 84-120
 kept, pointer moved, by a click
   WM_ENTERMENULOOP
@@ -521,11 +521,11 @@ WM_ENTERMENULOOP, changed system menu put back, by Alt+Space
   WM_INITMENU the window's bar
   select 0 flags 2090 of another
   WM_INITMENUPOPUP place 0 system
-  select 61728 flags 2084 of the system menu
- -: menu at 0,0 of 144x117 | 4-35 | 35-84 | 84-120
-  select 61456 flags 2080 of the system menu
- D: menu at 0,0 of 144x117 | 4-35 | 35-84 | 84-120
-  select 0 flags 2010 of another
+  select 61728 flags 2087 of another
+ -: menu at 4,22 of 144x117 | 4-35 | 35-84 | 84-120
+  select 61456 flags 2080 of another
+ D: menu at 4,22 of 144x117 | 4-35 | 35-84 | 84-120
+  select 0 flags 2090 of another
  E: no menu | 4-35 | 35-84 | 84-120
   select 0 flags FFFF of none
   WM_EXITMENULOOP
@@ -867,4 +867,298 @@ kept, bar drawn by the window, by a click
   select 0 flags FFFF of none
   WM_EXITMENULOOP
  E: no menu | 4-76 | 76-148 | 148-220
+long bar, open system menu, to a title, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ L: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+ r: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags 2090 of another
+ E: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open system menu, click on a title, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ L: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+ r: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+  select 2 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 2
+ c: menu at 190,41 of 83x91 | 4-88 | 88-190 | 190-226 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-190 | 190-226 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open system menu, past the titles, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ L: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+ e: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags 2090 of another
+ E: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open system menu, click past the titles, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ L: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+ e: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ c: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, item of the system menu, to a title, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ L: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 61456 flags 2080 of another
+ D: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+ r: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags 2090 of another
+ E: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, item of the system menu, past the titles, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 90 of the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ L: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 61456 flags 2080 of another
+ D: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+ e: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags 2090 of another
+ E: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open system menu, to a title, by Alt+Space
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ -: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+ r: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags 2090 of another
+ E: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open system menu, click on a title, by Alt+Space
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 2090 of another
+  WM_INITMENUPOPUP place 0 system
+  select 61728 flags 2087 of another
+ -: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+ r: menu at 4,22 of 144x117 | 4-88 | 88-190 | 190-226
+  select 0 flags A090 of another
+  select 2 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 2
+ c: menu at 190,41 of 83x91 | 4-88 | 88-190 | 190-226 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-190 | 190-226 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, system menu selected, to a title, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 2090 of another
+ L: no menu | 4-88 | 88-190 | 190-226
+ r: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, system menu selected, click on a title, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 2090 of another
+ L: no menu | 4-88 | 88-190 | 190-226
+ r: no menu | 4-88 | 88-190 | 190-226
+  select 2 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 2
+ c: menu at 190,41 of 83x91 | 4-88 | 88-190 | 190-226 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-190 | 190-226 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, system menu selected, past the titles, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 2090 of another
+ L: no menu | 4-88 | 88-190 | 190-226
+ e: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, system menu selected, click past the titles, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+  WM_NEXTMENU left
+  select 0 flags 2090 of another
+ L: no menu | 4-88 | 88-190 | 190-226
+ e: no menu | 4-88 | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ c: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, title selected, to a title, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+  select 2 flags 8090 of the window's bar
+ r: no menu | 4-88 | 88-190 | 190-226 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, title selected, click on a title, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+  select 2 flags 8090 of the window's bar
+ r: no menu | 4-88 | 88-190 | 190-226 selected
+  WM_INITMENUPOPUP place 2
+ c: menu at 190,41 of 83x91 | 4-88 | 88-190 | 190-226 selected
+  select 2 flags 90 of the window's bar
+ E: no menu | 4-88 | 88-190 | 190-226 selected
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, title selected, past the titles, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+ e: no menu | 4-88 selected | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, title selected, click past the titles, by F10
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 90 of the window's bar
+ -: no menu | 4-88 selected | 88-190 | 190-226
+ e: no menu | 4-88 selected | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ c: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open menu, past the titles, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+ e: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  select 0 flags 90 of the window's bar
+ E: no menu | 4-88 selected | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ E: no menu | 4-88 | 88-190 | 190-226
+long bar, open menu, click past the titles, by a click
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags 8090 of the window's bar
+  WM_INITMENUPOPUP place 0
+ -: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+ e: menu at 4,41 of 83x57 | 4-88 selected | 88-190 | 190-226
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+  WM_ENTERMENULOOP
+  WM_INITMENU the window's bar
+  select 0 flags FFFF of none
+  WM_EXITMENULOOP
+ c: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
+ E: no menu | 4-88 | 88-190 | 190-226
 done

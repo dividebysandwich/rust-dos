@@ -1,20 +1,22 @@
 /* BARMORE.EXE: more of what a program can do to its menu bar while a menu
    opens, with the handles that the messages name. Logs C:\BARMORE.LOG.
    Each case has a script that runs while the menu is open: R, L, D and E
-   press Right, Left, Down and Esc, m and n move the pointer to 100 and 30
-   pixels from the window's left edge, on the bar, and c clicks there. */
+   press Right, Left, Down and Esc, m, n, r and e move the pointer to 100,
+   30, 200 and 380 pixels from the window's left edge, on the bar, and c
+   clicks there. 200 is the third title of the long bar, right of the open
+   system menu, and 380 is past every title. */
 #include <windows.h>
 #include <stdio.h>
 
 enum {
     KEPT, SAME_HANDLE, LONGER, INSERTED, DELETED, REVERSED, OTHER_LETTER, GETS_BAR,
     OLD_KEPT, SHORTER, NOT_DRAWN, SYSTEM, OWN_DRAWN, NO_SYSTEM, DESTROYED, OWN_BAR, RESTING,
-    OWN_KEPT
+    OWN_KEPT, LONG_KEPT
 };
 
 static FILE *out;
 static HWND wnd;
-static HMENU bar, old, spare[600];
+static HMENU bar, old, sys, spare[600];
 static int when, what, done, at, own_width;
 static const char *script, *step;
 
@@ -34,6 +36,7 @@ static HMENU make(int count, const char **names, int own)
 static const char *plain[] = {"&First", "&Second", "&Third"};
 static const char *wide[] = {"&First and longer", "&Second", "&Third"};
 static const char *reversed[] = {"&Third", "&First and longer", "&Second"};
+static const char *longer[] = {"&First and longer", "&Second and longer", "&Third"};
 static const char *other[] = {"&Xylophone", "&Yes", "&Zebra"};
 
 static void change(void)
@@ -79,7 +82,7 @@ static void change(void)
         DeleteMenu(bar, 0, MF_BYPOSITION);
         return;
     case SYSTEM:
-        n = GetMenuItemCount(GetSystemMenu(wnd, FALSE));
+        n = GetMenuItemCount(sys);
         GetSystemMenu(wnd, TRUE);
         fprintf(out, "  system menu put back, had %d items\n", n);
         return;
@@ -99,6 +102,7 @@ static void change(void)
     case KEPT:
     case RESTING:
     case OWN_KEPT:
+    case LONG_KEPT:
         return;
     }
     bar = what == REVERSED ? make(3, reversed, 0) : what == OTHER_LETTER ? make(3, other, 0)
@@ -111,11 +115,12 @@ static void change(void)
 }
 
 /* GetSystemMenu makes a copy of the system menu, also while it is open, so
-   only the cases that asked for it before call it here. */
+   only the cases that change the menu call it, before the loop. `sys` is
+   the copy they changed. */
 static const char *name_of(HMENU m)
 {
     return !m ? "none" : m == bar ? "the window's bar" : m == old ? "the old bar"
-        : what == SYSTEM && m == GetSystemMenu(wnd, FALSE) ? "the system menu" : "another";
+        : m == sys ? "the changed system menu" : "another";
 }
 
 static void state(const char *label)
@@ -199,6 +204,8 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         case 'E': PostMessage(h, WM_KEYDOWN, VK_ESCAPE, 1); break;
         case 'm': SetCursorPos(60 + 100, 60 + 32); break;
         case 'n': SetCursorPos(60 + 30, 60 + 32); break;
+        case 'r': SetCursorPos(60 + 200, 60 + 32); break;
+        case 'e': SetCursorPos(60 + 380, 60 + 32); break;
         case 'c':
             mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
             mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
@@ -280,6 +287,24 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         {KEPT, 0, 0, "LLmcEE", "kept, click from the system menu"},
         {RESTING, 0, 's', "DEE", "kept, pointer rests where the menu opens"},
         {OWN_KEPT, 0, 0, "LLREE", "kept, bar drawn by the window"},
+        {LONG_KEPT, 0, 0, "LrEE", "long bar, open system menu, to a title"},
+        {LONG_KEPT, 0, 0, "LrcEE", "long bar, open system menu, click on a title"},
+        {LONG_KEPT, 0, 0, "LeEE", "long bar, open system menu, past the titles"},
+        {LONG_KEPT, 0, 0, "LecEE", "long bar, open system menu, click past the titles"},
+        {LONG_KEPT, 0, 0, "LDrEE", "long bar, item of the system menu, to a title"},
+        {LONG_KEPT, 0, 0, "LDeEE", "long bar, item of the system menu, past the titles"},
+        {LONG_KEPT, 0, ' ', "rEE", "long bar, open system menu, to a title"},
+        {LONG_KEPT, 0, ' ', "rcEE", "long bar, open system menu, click on a title"},
+        {LONG_KEPT, 0, 1, "LrEE", "long bar, system menu selected, to a title"},
+        {LONG_KEPT, 0, 1, "LrcEE", "long bar, system menu selected, click on a title"},
+        {LONG_KEPT, 0, 1, "LeEE", "long bar, system menu selected, past the titles"},
+        {LONG_KEPT, 0, 1, "LecEE", "long bar, system menu selected, click past the titles"},
+        {LONG_KEPT, 0, 1, "rEE", "long bar, title selected, to a title"},
+        {LONG_KEPT, 0, 1, "rcEE", "long bar, title selected, click on a title"},
+        {LONG_KEPT, 0, 1, "eEE", "long bar, title selected, past the titles"},
+        {LONG_KEPT, 0, 1, "ecEE", "long bar, title selected, click past the titles"},
+        {LONG_KEPT, 0, 0, "eEE", "long bar, open menu, past the titles"},
+        {LONG_KEPT, 0, 0, "ecEE", "long bar, open menu, click past the titles"},
     };
     WNDCLASS wc;
     int n;
@@ -299,7 +324,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         step = cases[n].name;
         SetCursorPos(600, 440);
         /* A window of its own, so that no case leaves anything behind. */
-        bar = what == GETS_BAR ? 0 : make(3, plain, what == OWN_KEPT);
+        bar = what == GETS_BAR ? 0 : make(3, what == LONG_KEPT ? longer : plain, what == OWN_KEPT);
         if (what == OWN_DRAWN)
             ModifyMenu(bar, 0, MF_BYPOSITION | MF_POPUP | MF_OWNERDRAW, (UINT)GetSubMenu(bar, 0), 0);
         old = bar;
@@ -307,8 +332,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                 : how == ' ' ? "Alt+Space" : how == 's' ? "Alt+S" : "Alt+Y");
         wnd = CreateWindowEx(WS_EX_TOPMOST, "BarMore", "Bar menu", WS_OVERLAPPEDWINDOW, 60, 60, 420, 260,
                              0, bar, inst, 0);
-        if (what == SYSTEM)
-            AppendMenu(GetSystemMenu(wnd, FALSE), MF_STRING, 700, "One more");
+        sys = what == SYSTEM ? GetSystemMenu(wnd, FALSE) : 0;
+        if (sys)
+            AppendMenu(sys, MF_STRING, 700, "One more");
         ShowWindow(wnd, SW_SHOW);
         SetForegroundWindow(wnd);
         pump(n ? 500 : 3000);

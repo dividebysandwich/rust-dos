@@ -76,8 +76,11 @@ message at the end.
   Left from there to the last title, Right to the first. WM_NEXTMENU comes
   first, and WM_INITMENU doesn't come again. An owner-drawn title is drawn
   unselected as the system menu gets the selection.
-- While the system menu is open, the pointer and a click on the bar do
-  nothing.
+- With the system menu open, the pointer on a title takes the selection from
+  the menu's item, and the menu stays open. With the system menu selected
+  and not open, it does nothing. A click on a title opens its menu in both
+  cases. Past the last title the pointer does nothing, and a click ends the
+  tracking.
 - When a letter opens a menu under a pointer that rests there, the menu's
   first item stays selected.
 
@@ -94,6 +97,3 @@ message at the end.
   is open, and Windows before the WM_MENUSELECT.
 - WM_MENUSELECT for the system menu's first item has flags 2081h, and
   2087h on Windows.
-- In the first case of `barmore.c` (Left, Left, Right, Down) one Esc ends
-  the tracking on Windows 98 SE, and rust-dos needs two. Windows needs two
-  in the other cases of that kind.
