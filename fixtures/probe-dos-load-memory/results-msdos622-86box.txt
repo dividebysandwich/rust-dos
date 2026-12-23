@@ -1,0 +1,164 @@
+run 0, COM
+  paragraphs from 0500h to the first MCB: 515
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+run 1, COM
+  paragraphs changed: 40, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0105-0105 0117-0117 011C-011C 011E-011E 0123-0123 0126-0126 012A-012A 012E-0131 0148-014D
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run 2, EXE
+  paragraphs changed: 62, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0117-0117 011C-011C 011E-011E 012E-0131 0149-014B 014D-014D 0151-016D 016F-016F 0171-0176
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run 3, EXE
+  paragraphs changed: 36, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0117-0117 011E-011E 012E-0131 0149-014D 0151-0152 016A-016D 016F-016F 0171-0176 018F-018F
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run 4, COM
+  paragraphs changed: 37, now zero: 0, of 515
+  where: 0117-0117 011E-011E 012E-0131 0149-014D 0152-0152 0161-0165 016B-016D 016F-016F 0171-0176 018F-018F 01A2-01A7 0212-0214
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run 5, EXE
+  paragraphs changed: 40, now zero: 0, of 515
+  where: 0117-0117 011E-011E 012E-0131 0149-014D 0151-0152 0161-0165 016A-016D 016F-016F 0171-0176 018F-018F 01A2-01A7 0201-0201
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run 6, COM
+  paragraphs changed: 36, now zero: 0, of 515
+  where: 0117-0117 011C-011C 011E-011E 0123-0123 0126-0126 012A-012A 012E-0131 0148-014D 0152-0152 016B-016C 016E-016F 0171-0174
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+  after EXEC of C:\PRB\PRB.COM, error 0
+  paragraphs changed: 14, now zero: 0, of 515
+  where: 0123-0123 0126-0126 012A-012A 0148-0149 016E-016F 0174-0174 018F-018F 01A4-01A7 01E6-01E6
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+run 7, EXE
+  paragraphs changed: 39, now zero: 0, of 515
+  where: 0117-0117 011E-011E 0123-0123 0126-0126 012A-012A 012E-0131 0148-014D 0151-0152 016A-016F 0171-0174 0176-0176 018F-018F
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+  after EXEC of C:\PRB\PRBX.EXE, error 0
+  paragraphs changed: 13, now zero: 0, of 515
+  where: 0123-0123 0126-0126 012A-012A 0148-0149 016E-016F 0174-0174 018F-018F 01A4-01A7
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  after EXEC of C:\PRB\NONE.EXE, error 2
+  paragraphs changed: 23, now zero: 0, of 515
+  where: 0117-0117 012E-012E 0148-014C 0152-0152 016A-016D 016F-016F 0171-0171 0173-0174 018F-018F 01A2-01A7
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  after EXEC of C:\PRB\BIG.EXE, error 8
+  paragraphs changed: 35, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0117-0117 011C-011C 011E-011E 012E-0131 0148-014B 014D-014D 0152-0152 016A-016D 016F-016F
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+run 8, COM
+  paragraphs changed: 45, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0117-0117 011C-011C 011E-011E 012E-0131 0148-014D 0152-0152 0161-0165 016B-016F 0171-0176
+  INT 1 0070:06F4, an IRET
+  INT 3 0070:06F4, an IRET
+  INT 4 0070:06F4, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+  after taking the vectors
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+run 9, EXE
+  paragraphs changed: 40, now zero: 0, of 515
+  where: 0117-0117 011E-011E 012E-0131 0149-014D 0151-0152 0161-0165 016A-016D 016F-016F 0171-0176 018F-018F 01A2-01A7 0201-0201
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run A, COM
+  paragraphs changed: 37, now zero: 0, of 515
+  where: 0117-0117 011E-011E 012E-0131 0149-014D 0152-0152 0161-0165 016B-016D 016F-016F 0171-0176 018F-018F 01A2-01A7 0212-0214
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run B, EXE
+  paragraphs changed: 46, now zero: 0, of 515
+  where: 0117-0117 011E-011E 012E-0131 0146-0146 0149-014D 0151-0152 0161-0165 016A-016D 016F-016F 0171-0176 018F-018F 01A2-01A7
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+run C, COM
+  paragraphs changed: 39, now zero: 0, of 515
+  where: 0083-0083 00C2-00C2 0117-0117 011E-011E 012E-0131 0149-014D 0152-0152 0161-0165 016B-016D 016F-016F 0171-0176 018F-018F
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+  after EXEC of C:\PRB\BAD.EXE, error 8
+  paragraphs changed: 36, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0117-0117 011C-011C 011E-011E 012E-0131 0148-014B 014D-014D 0152-0152 016A-016D 016F-016F
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+run D, EXE
+  paragraphs changed: 43, now zero: 0, of 515
+  where: 0071-0071 0082-0083 00C2-00C2 0117-0117 011E-011E 012E-0131 0149-014D 0151-0152 0161-0165 016A-016D 016F-016F 0171-0176
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+  mark at 0600h: kept
+  mark in free memory: kept
+  INT 3, 1 and 4 came back
+the prompt
+  paragraphs changed: 37, now zero: 0, of 515
+  where: 0117-0117 0123-0123 0126-0126 0128-0128 012A-012A 012E-0131 0135-0135 0146-0146 0148-014C 0152-0152 016A-016F 0171-0172
+  INT 1 1172:01AC, an IRET
+  INT 3 1172:01AC, an IRET
+  INT 4 1172:01AC, an IRET
+  mark at 0600h: kept
+done
