@@ -2721,21 +2721,11 @@ impl Cpu {
         let reloc_table_offset = u16::from_le_bytes([bytes[24], bytes[25]]) as usize;
         let reloc_count = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
 
-        // Clear the memory above the resident programs for a program from
-        // the shell. The memory below the first MCB is DOS's own, and
-        // MS-DOS clears none of it as a program starts
-        // (fixtures/probe-dos-load-memory): it holds the IRET that INT 01h,
-        // 03h and 04h point at (`shell::dos_iret`). James Bond: The Stealth
-        // Affair runs an INT 3, and hung where that byte was cleared.
-        if placement == Placement::Shell {
-            let end = crate::mcb::low_end(&self.bus) as usize * 16;
-            self.bus.fill_ram(self.resident_end as usize * 16..end, 0);
-            // COMMAND.COM's transient part stays at the end of the memory
-            // in MS-DOS, which clears none of it: its stand-in goes back,
-            // and only what the loader writes below, such as the image,
-            // can still reach it.
-            crate::shell::restore_transient(self);
-        }
+        // MS-DOS clears no memory as a program starts, neither the free
+        // memory it gets nor its own below the first MCB
+        // (fixtures/probe-dos-load-memory). The latter holds the IRET that
+        // INT 01h, 03h and 04h point at (`shell::dos_iret`): James Bond: The
+        // Stealth Affair runs an INT 3, and hung where that byte was cleared.
 
         // Re-install the HLE Interrupt Vectors — only for the top-level load.
         // See the same guard in load_com for the reason: nested EXECs must

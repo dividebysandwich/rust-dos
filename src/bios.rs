@@ -737,13 +737,14 @@ pub fn windows_keyboard(bus: &mut Bus, on: bool) {
 /// Put the default vectors back where they point into memory the shell
 /// takes back: conventional or upper memory outside `keep` (the memory of
 /// resident programs, whose hooks must survive). DOS itself never puts
-/// vectors back when a program ends, only INT 22h-24h from the PSP. The
-/// shell does for these because it clears the memory a program leaves,
-/// and a frontend can stop a program before it unhooks, so such a vector
-/// would call into zeroed or reused memory. A vector that points at the
-/// BIOS's or the video BIOS's ROM still leads to code and stays, as in
-/// DOS: Rob Northen's CDPATCH moves DOS's INT 21h entry (F000:1030) to
-/// INT 6Fh and chains to it from its own INT 21h hook.
+/// vectors back when a program ends, only INT 22h-24h from the PSP
+/// (fixtures/probe-dos-load-memory). The shell does for these because a
+/// frontend can stop a program before it unhooks, and the next program is
+/// loaded over that memory, so such a vector would call into something
+/// else. A vector that points at the BIOS's or the video BIOS's ROM still
+/// leads to code and stays, as in DOS: Rob Northen's CDPATCH moves DOS's
+/// INT 21h entry (F000:1030) to INT 6Fh and chains to it from its own
+/// INT 21h hook.
 pub fn restore_ivt(bus: &mut Bus, keep: &[std::ops::Range<usize>]) {
     let upper = crate::mcb::UMB_START as usize * 16..crate::mcb::UMB_END as usize * 16;
     for (vector, &entry) in default_ivt().iter().enumerate() {

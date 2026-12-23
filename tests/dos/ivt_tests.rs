@@ -235,6 +235,24 @@ fn a_programs_start_and_end_leave_what_is_below_the_first_mcb() {
 }
 
 #[test]
+fn a_program_finds_the_free_memory_as_it_was() {
+    // MS-DOS 6.22 and Windows 98 SE clear none of it.
+    const END: &[u8] = &[0xB8, 0x00, 0x4C, 0xCD, 0x21];
+    let files: [(&str, &[u8]); 2] = [("END.COM", END), ("ENDX.EXE", &exe(END))];
+    let mut cpu = Cpu::new(scratch("free_memory", &files));
+    cpu.bus.set_cycles_per_ms(1000);
+    cpu.load_shell();
+    run_to_prompt(&mut cpu);
+    for (name, _) in files {
+        cpu.bus.write_8(0x60000, 0x5A);
+        assert!(cpu.load_executable(name, None));
+        assert_eq!(cpu.bus.read_8(0x60000), 0x5A, "as {name} starts");
+        run_to_prompt(&mut cpu);
+        assert_eq!(cpu.bus.read_8(0x60000), 0x5A, "after {name}");
+    }
+}
+
+#[test]
 fn dos_starts_over_after_a_program_that_was_stopped() {
     // A program stopped in the middle may leave DOS's memory in any state.
     let base = scratch("stopped", &[("INTS.EXE", &ints_exe())]);
