@@ -221,9 +221,12 @@ title-486, trio486, 3f7dadb32:
   and without the fix. The shots after the snap count from `presnap`,
   so a build that stalls plays the same stops. The clicks on the title
   are at fixed times: the title takes them whenever it is up.
-- **The click for the snap** holds the button for 120 ms. The game looks
-  at the button once a frame, and its frames are 54.925 ms apart, so it
-  can miss a press of `run.py`'s usual 50 ms.
+- **The click for the snap** holds the button for 120 ms. `NFL.EXE`'s
+  window procedure sets a byte at WM_LBUTTONDOWN and clears it at
+  WM_LBUTTONUP, and a play goes on, and looks at the byte, only when the
+  game's clock has moved on. That clock adds what GetTickCount gained, so
+  it moves once in 54.925 ms, and the debug server's usual press of 50 ms
+  can fall between two of its steps.
 - **Limits:** one play. The commentary after it waits for a click,
   which a build that stalls never gets to.
 
@@ -231,7 +234,7 @@ title-486, trio486, 3f7dadb32:
 
 Main at ef8732bb9, a release build, with the fix and with
 `game_fixes_off=nfl-football-win31-ticks`. Two runs with the fix are
-identical at every stop and wait. The waits are met in both, up to 90 ms
+identical at every stop and wait. The waits are met in both, up to 100 ms
 apart, as the game's frames fall at other times.
 
 With the fix the ball is snapped, the play runs in `play01` to `play04`,
@@ -335,11 +338,11 @@ With `game_fixes_off=nfl-football-win31-ticks`:
   until the next click. `dialog1` and `dialog2` are the two play dialogs
   with 33 on their clock, which stays about a second; Cancel comes
   400 ms after each, so the field's play clock stops at the same value
-  in every run. `cointoss` is one picture of the coin toss: the
-  referee's call of who receives, with the flag at one point of its
-  wave. No picture of that screen stays, as the flag waves and the call
-  gives way to North and South by itself, so North comes 2 s after
-  `cointoss`.
+  in every run.
+  `cointoss` is one picture of the coin toss with "Denver Broncos,
+  choose to defend..." and its two buttons, with the flag at one point of
+  its wave. No picture of that screen stays, as the flag waves, so North
+  comes 2 s after `cointoss`.
 - **Timing:** the game's random choices follow the tick count: the
   title's helmets, and the stadium's attendance. With `game_fixes=none`
   the game gets Windows 98's 1 ms ticks: the title shows other helmets,
