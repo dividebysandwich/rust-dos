@@ -36,8 +36,8 @@ const LEAST_MEASURED: Duration = Duration::from_micros(250);
 pub struct Held {
     /// The speed to go back to after the batch, while one runs slower.
     pub from: Option<u32>,
-    /// The speed the host ran the last batch at, for the next one to start
-    /// at, if that one ran slower to its end and could go no faster.
+    /// The speed the host ran the last batch at since that one went slower,
+    /// for the next one to start at, if it could go no faster to its end.
     next: Option<u32>,
     /// The batches slowed down so far, and the emulated time their programs
     /// would have needed less at their own speed.
@@ -63,6 +63,10 @@ pub struct SoundGuard {
     since: (Instant, u64),
     /// The speed the last stretch measured.
     measured: Option<f64>,
+    /// The highest speed measured since the batch last went slower. What
+    /// made it go slower may have been one stop of the host, which says
+    /// nothing of the next batch.
+    fastest: Option<f64>,
     /// The instructions run when the speed last changed, and the emulated
     /// time in ms the program lost before that.
     changed: u64,
@@ -78,6 +82,7 @@ impl SoundGuard {
             least,
             since: (now, run),
             measured: None,
+            fastest: None,
             changed: run,
             lost_ms: 0.0,
         };
@@ -101,6 +106,8 @@ impl SoundGuard {
             let ran = run.saturating_sub(self.since.1);
             self.measured = (ran > 0).then(|| ran as f64 / (took.as_secs_f64() * 1000.0));
             self.since = (now, run);
+            let speeds = [self.fastest, self.measured];
+            self.fastest = speeds.into_iter().flatten().reduce(f64::max);
         }
         self.measured
     }
@@ -108,6 +115,7 @@ impl SoundGuard {
     /// Go down to `speed` for the rest of the batch.
     pub fn slow_to(&mut self, bus: &mut Bus, speed: u32) {
         self.note_lost(bus);
+        self.fastest = None;
         let current = bus.clock.cycles_per_ms();
         bus.audio_feed.held.from.get_or_insert(current);
         bus.slow_batch(speed);
@@ -138,12 +146,13 @@ impl SoundGuard {
     /// program lost comes back. A program that waited meanwhile lost none.
     pub fn finish(mut self, bus: &mut Bus, now: Instant) -> Duration {
         self.note_lost(bus);
-        let speed = self.host_speed(bus, now);
+        self.host_speed(bus, now);
         let held = &mut bus.audio_feed.held;
         let Some(from) = held.from.take() else {
             return Duration::ZERO;
         };
-        held.next = speed
+        held.next = self
+            .fastest
             .map(|speed| (speed * SHARE) as u32)
             .filter(|&speed| speed < from);
         let lost = Duration::from_secs_f64(self.lost_ms / 1000.0);
@@ -246,6 +255,26 @@ mod tests {
         let next = SoundGuard::new(&mut bus, start + Duration::from_millis(50), LEAST);
         assert_eq!(bus.clock.cycles_per_ms(), SPEED);
         assert_eq!(next.finish(&mut bus, start), Duration::ZERO);
+    }
+
+    /// Nor does a stop near the batch's end slow the next one, though what
+    /// is left of the batch after it is too short to measure the host by.
+    #[test]
+    fn a_stop_near_a_batchs_end_leaves_the_next_one_its_speed() {
+        let mut bus = slow_bus();
+        let start = Instant::now();
+        let mut guard = SoundGuard::new(&mut bus, start, LEAST);
+        bus.clock.icount += 13 * SPEED as u64;
+        look(&mut guard, &mut bus, start + Duration::from_millis(70));
+        let slowed = bus.clock.cycles_per_ms();
+        assert!(slowed < SPEED / 5, "{slowed}");
+        // 3 ms of emulated time in 0.2 of the host's.
+        bus.clock.icount += 3 * slowed as u64;
+        guard.finish(&mut bus, start + Duration::from_micros(70_200));
+        assert_eq!(bus.clock.cycles_per_ms(), SPEED);
+        assert!(bus.audio_feed.low, "the queue is still short");
+        SoundGuard::new(&mut bus, start + Duration::from_millis(80), LEAST);
+        assert_eq!(bus.clock.cycles_per_ms(), SPEED);
     }
 
     /// A driver that resets its sound card in the middle of a load runs its
