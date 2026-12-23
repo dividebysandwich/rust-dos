@@ -1582,6 +1582,17 @@ pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     module::find_resource_w(cpu, args)
 }
 
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in `module` (`module::resource_of_type`).
+pub fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_of_type(cpu, module, kind, name)
+}
+
 /// The data of the resource whose type and name are the names `kind`
 /// and `name` in the module `module`: its address and size, or the error
 /// FindResourceA would set.

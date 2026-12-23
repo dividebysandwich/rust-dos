@@ -117,6 +117,7 @@ fn run_to_exit(cpu: &mut Cpu) {
             // the message the fault prints is what tells them apart.
             let text = printed(cpu);
             assert!(!text.contains(" ended: "), "the program faulted: {text}");
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }
