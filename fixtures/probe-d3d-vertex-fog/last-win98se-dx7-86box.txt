@@ -23,6 +23,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice2
   made 00000000
    no world or view set, linear, 0 to 0
@@ -32,6 +35,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - RGB Emulation through IDirect3DDevice3
@@ -45,6 +51,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - RGB Emulation through IDirect3DDevice7
   made 00000000
    no world or view set, linear, 0 to 0
@@ -56,6 +65,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    no world or view set, linear, 0 to 0
@@ -65,6 +77,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
@@ -81,6 +96,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -91,6 +109,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - Direct3D HAL through IDirect3DDevice1
@@ -105,6 +126,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - Direct3D HAL through IDirect3DDevice2
   made 00000000
    no world or view set, linear, 0 to 0
@@ -114,6 +138,9 @@ Part 3
     alpha 255: FFFF A514 7BEF 31A6 0000
     alpha 0: FFFF A514 7BEF 31A6 0000
    no world or view set, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
 - Direct3D HAL through IDirect3DDevice3
@@ -127,6 +154,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - Direct3D HAL through IDirect3DDevice7
   made 00000000
    no world or view set, linear, 0 to 0
@@ -138,6 +168,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    no world or view set, linear, 0 to 0
@@ -147,6 +180,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
@@ -163,6 +199,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -173,6 +212,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - MMX Emulation through IDirect3DDevice1
@@ -187,6 +229,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice2
   made 00000000
    no world or view set, linear, 0 to 0
@@ -196,6 +241,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - MMX Emulation through IDirect3DDevice3
@@ -209,6 +257,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - MMX Emulation through IDirect3DDevice7
   made 00000000
    no world or view set, linear, 0 to 0
@@ -220,6 +271,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    no world or view set, linear, 0 to 0
@@ -229,6 +283,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - MMX Emulation through IDirect3DDevice3, made as IDirect3DDevice2
@@ -245,6 +302,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -255,6 +315,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
+    alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 7BEF 7BEF 7BEF 7BEF 7BEF
     alpha 0: 7BEF 7BEF 7BEF 7BEF 7BEF
 - Reference Rasterizer through IDirect3DDevice1
@@ -269,6 +332,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice2
   made 00000000
    no world or view set, linear, 0 to 0
@@ -278,6 +344,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 8410 8410 8410 8410 8410
     alpha 0: 8410 8410 8410 8410 8410
 - Reference Rasterizer through IDirect3DDevice3
@@ -291,6 +360,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 8410 8410 8410 8410 8410
     alpha 0: 8410 8410 8410 8410 8410
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
 - Reference Rasterizer through IDirect3DDevice7
   made 00000000
    no world or view set, linear, 0 to 0
@@ -302,6 +374,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    no world or view set, linear, 0 to 0
@@ -311,6 +386,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 8410 8410 8410 8410 8410
     alpha 0: 8410 8410 8410 8410 8410
 - Reference Rasterizer through IDirect3DDevice3, made as IDirect3DDevice2
@@ -327,6 +405,9 @@ Part 3
    no world or view set, linear, -100 to 100
     alpha 255: 0000 0000 0000 0000 0000
     alpha 0: 0000 0000 0000 0000 0000
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
+    alpha 255: 0000 0000 0000 0000 0000
+    alpha 0: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -337,6 +418,9 @@ Part 3
     alpha 255: FFFF FFFF FFFF FFFF FFFF
     alpha 0: FFFF FFFF FFFF FFFF FFFF
    no world or view set, linear, -100 to 100
+    alpha 255: 8410 8410 8410 8410 8410
+    alpha 0: 8410 8410 8410 8410 8410
+   no world or view set, RANGEFOGENABLE, linear, -100 to 100
     alpha 255: 8410 8410 8410 8410 8410
     alpha 0: 8410 8410 8410 8410 8410
 Part 4
@@ -1974,6 +2058,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice2
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -1983,6 +2068,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -1992,6 +2078,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice7
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2001,6 +2088,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2010,6 +2098,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
   made 80004002
 - RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
@@ -2022,6 +2111,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -2032,6 +2122,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Direct3D HAL through IDirect3DDevice1
   made 00000000
   SetViewport 00000000
@@ -2042,6 +2133,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice2
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2051,6 +2143,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2060,6 +2153,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice7
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2069,6 +2163,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2078,6 +2173,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
   made 80004002
 - Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
@@ -2090,6 +2186,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -2100,6 +2197,7 @@ Part 8
     table fog, render states 0 to 1: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 0 to 250: 9CD3 3186 2945 10A2 0000
     table fog, render states 175 to 245: FFFF D6BA 8C71 8430 0000
+    table fog, render states 0 to 1 again: FFFF FFFF FFFF FFFF FFFF
 - MMX Emulation through IDirect3DDevice1
   made 00000000
   SetViewport 00000000
@@ -2110,6 +2208,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice2
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2119,6 +2218,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2128,6 +2228,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice7
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2137,6 +2238,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2146,6 +2248,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice3, made as IDirect3DDevice2
   made 80004002
 - MMX Emulation through IDirect3DDevice1, made as IDirect3DDevice2
@@ -2158,6 +2261,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - MMX Emulation through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -2168,6 +2272,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice1
   made 00000000
   SetViewport 00000000
@@ -2178,6 +2283,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice2
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2187,6 +2293,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2196,6 +2303,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: 9CD3 31A6 2945 10A2 0000
     table fog, render states 175 to 245: FFFF A514 8410 39A7 0000
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice7
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2205,6 +2313,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: 9CD3 31A6 2945 10A2 0000
     table fog, render states 175 to 245: FFFF A514 8410 39A7 0000
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
    new: table mode 00000000, start 00000000, end 3F800000, density 3F800000
@@ -2214,6 +2323,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: 9CD3 31A6 2945 10A2 0000
     table fog, render states 175 to 245: FFFF A514 8410 39A7 0000
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice3, made as IDirect3DDevice2
   made 80004002
 - Reference Rasterizer through IDirect3DDevice1, made as IDirect3DDevice2
@@ -2226,6 +2336,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: FFFF FFFF FFFF FFFF FFFF
     table fog, render states 175 to 245: FFFF FFFF FFFF FFFF FFFF
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 - Reference Rasterizer through IDirect3DDevice1, made as IDirect3DDevice3
   made 00000000
   SetViewport 00000000
@@ -2236,6 +2347,7 @@ Part 8
     table fog, render states 0 to 1: 0000 0000 0000 0000 0000
     table fog, render states 0 to 250: 9CD3 31A6 2945 10A2 0000
     table fog, render states 175 to 245: FFFF A514 8410 39A7 0000
+    table fog, render states 0 to 1 again: 0000 0000 0000 0000 0000
 Part 9
 - RGB Emulation through IDirect3DDevice1
   made 00000000

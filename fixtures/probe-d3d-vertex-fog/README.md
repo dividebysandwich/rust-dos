@@ -106,13 +106,14 @@ Voodoo3's.
   shows the large ones.
 - Before `IDirect3DDevice7`, a device that fogs by z takes 0 for every
   vertex's z until a program sets the world or the view matrix, whichever
-  comes first, with SetTransform or MultiplyTransform. So fog from 175 to 245
-  shows none, and fog from -100 to 100 is half of it everywhere.
+  comes first, with SetTransform or MultiplyTransform. RANGEFOGENABLE's
+  distance is 0 there too. So fog from 175 to 245 shows none, and fog from
+  -100 to 100 is half of it everywhere.
 - Before `IDirect3DDevice7`, vertex fog has its range from SetLightState. The
   render states FOGSTART and FOGEND are table fog's, 0 and 1 on a new device,
   and neither pair changes the other. Table fog from 0 to 1 is full at every
-  distance on the software devices. The HAL draws it full or not at all,
-  which differs between the rounds and the versions of DirectX.
+  distance on the software devices. The HAL draws no fog with it, but for
+  the fourth round with DirectX 6.1, where it is full.
 - The fog takes the place of a vertex's own specular alpha.
 - Before `IDirect3DDevice7`, D3DFOG_EXP and D3DFOG_EXP2 fog as
   D3DFOG_LINEAR does, from the start to the end. `IDirect3DDevice7` has
@@ -138,6 +139,9 @@ but for these, which are the same with and without vertex fog's rule
   rasterizer has a third colour. Execute buffers run with
   D3DEXECUTE_UNCLIPPED, and DrawPrimitive with D3DDP_DONOTCLIP, don't show
   the slope, and rust-dos draws it.
+- Table fog from 0 to 1, which a program has that gives the range only to
+  SetLightState, is full on rust-dos's HAL. On Windows' it is none in most of
+  the runs.
 - A device made through `IDirect3D2` starts with TEXTUREPERSPECTIVE 0, and in
   rust-dos with 1. It has no `IDirect3DDevice3`, and rust-dos gives one.
 - `ProcessVertices` writes the fog's factor as the specular alpha, by z with

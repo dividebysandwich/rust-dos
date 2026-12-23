@@ -258,11 +258,11 @@ fn lights(
 /// goes by z after the world and view matrices: IDirect3DDevice2 of the
 /// software devices, and all interfaces of a device made through IDirect3D3
 /// or IDirect3D7, and before Direct3D 7 that z counts as 0 until the
-/// program sets a world or view matrix, here with RANGEFOGENABLE too, which
-/// no probe covers. TEXTUREPERSPECTIVE and whether the vertices are clipped
-/// change nothing. The probe's HAL is a Voodoo3's, and every other card's
-/// does the same here. Direct3D 8 and OpenGL, which come here as version 8,
-/// weren't in the probe, and nor was a Ramp device's fog.
+/// program sets a world or view matrix, and the distance of RANGEFOGENABLE
+/// too. TEXTUREPERSPECTIVE and whether the vertices are clipped change
+/// nothing. The probe's HAL is a Voodoo3's, and every other card's does the
+/// same here. Direct3D 8 and OpenGL, which come here as version 8, weren't
+/// in the probe, and nor was a Ramp device's fog.
 fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
     if d.version <= 2 && (version == 1 || version == 2 && d.model == 0) {
         FogBy::W
