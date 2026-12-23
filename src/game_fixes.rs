@@ -1953,6 +1953,59 @@ const INVENTOR_LABS_BULB_BUTTONS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Pajama Sam (the 1996 CD): the script in `PAJAMA.HE1` that hides the
+/// socks of a new game before it draws the places of twenty of them. It
+/// makes each sock's object unclickable (class 160), one after another,
+/// and the draw makes the chosen ones clickable again and shows them. The
+/// list leaves out object 228, the sock on the branch at the top right of
+/// the forest path (room 10). Unless the draw picks it, that sock isn't
+/// shown but can be clicked: the laundry room opens with no sock in the
+/// hand, since the path has no sock's number, and a click there stops the
+/// game with "Error: [65,203] GetGlobAddr Illegal Glob images 0".
+///
+/// The list has object 406 twice. The patch makes its second entry
+/// object 228's, so the script keeps its length and still hides 406. The
+/// file is XORed with 0x69; an entry is, decoded:
+///
+/// ```text
+/// 01 96 01   push word 406
+/// 00 A0      push byte 160
+/// 00 01      push byte 1
+/// 6E         setClass
+/// ```
+///
+/// The 2002 release's list has both 406 twice and 228. For the 1996 CD:
+/// PAJAMA.HE1 of 124,416,431 bytes, SHA-256
+/// 350f43138ff6d1a5035f0075c1d60222b3bcedbf5b993617c0e383005df95e2c.
+const PAJAMA_SAM_BRANCH_SOCK: CodePatch = CodePatch {
+    checks: &[
+        // Object 406's first entry.
+        Bytes {
+            at: 0x737A82B,
+            bytes: &[0x68, 0xFF, 0x68, 0x69, 0xC9, 0x69, 0x68, 0x07],
+        },
+        // Object 227's entry, with 632's after it and none of 228's.
+        Bytes {
+            at: 0x737A872,
+            bytes: &[
+                0x69, 0x8A, 0x69, 0xC9, 0x69, 0x68, 0x07, 0x68, 0x11, 0x6B, 0x69, 0xC9, 0x69, 0x68,
+                0x07,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // Object 406's second entry.
+        Bytes {
+            at: 0x737A919,
+            bytes: &[0x68, 0xFF, 0x68, 0x69, 0xC9, 0x69, 0x68, 0x07],
+        },
+        // push word 228, and the rest as it was.
+        &[0x68, 0x8D, 0x69, 0x69, 0xC9, 0x69, 0x68, 0x07],
+    )],
+    data: &[],
+};
+
 /// Ishar 3: The Seven Gates of Infinity's disk-speed benchmark in
 /// `START.EXE` (GOG `1.00 GOG v2`, 110,467 bytes, SHA-256
 /// `640db4e99841b7786c34e611193bca4327881218103667876f3274b3e1d7f393`).
@@ -2421,6 +2474,17 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "pajama-sam-branch-sock",
+        game: "Pajama Sam: No Need to Hide When It's Dark Outside (1996)",
+        reason: "in many games the forest path has a sock that can't be seen, and picking it up \
+                 crashes the game",
+        kind: Kind::FileAtRead {
+            program: "PAJAMA.HE1",
+            size: 124_416_431,
+            code: &PAJAMA_SAM_BRANCH_SOCK,
+        },
+    },
+    Fix {
         name: "nfl-football-coin-toss-flag",
         game: "NFL Football (Konami, for Windows)",
         reason: "File > New at the coin toss leaves its flag waving over the next screens: \
@@ -2740,7 +2804,7 @@ pub fn patch_at_load(
 
 /// The path of a file of `size` bytes that a fix of [`Kind::FileAtRead`]
 /// could be for, going by its size and name alone: only such a file is
-/// worth reading whole for `read_fix`. DOS reads every file through this
+/// worth checking with `read_fix`. DOS reads every file through this
 /// check, so `path` is only asked for when the size is a fix's.
 pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Option<String> {
     let reads = move || {
@@ -2760,19 +2824,25 @@ pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Optio
         .then_some(path)
 }
 
-/// The fix of [`Kind::FileAtRead`] for the file `bytes` at `path`, whether
-/// or not it is enabled: None when no fix is for the file, or the file
-/// isn't as the game shipped it.
-pub fn read_fix(path: &str, bytes: &[u8]) -> Option<&'static Fix> {
+/// The fix of [`Kind::FileAtRead`] for the file of `size` bytes at `path`,
+/// whether or not it is enabled: None when no fix is for the file, or the
+/// file isn't as the game shipped it. `read` fills a buffer from an offset
+/// in the file, and says whether it could. It is asked only for the bytes
+/// the fix compares, since a game's data file can have over 100 MB.
+pub fn read_fix(
+    path: &str,
+    size: usize,
+    mut read: impl FnMut(usize, &mut [u8]) -> bool,
+) -> Option<&'static Fix> {
     FIXES.iter().find(|fix| match fix.kind {
         Kind::FileAtRead {
             program,
-            size,
+            size: wanted,
             code,
         } => {
-            bytes.len() == size
+            size == wanted
                 && is_program(path, program, None, &|_| false)
-                && matches(bytes, 0, code)
+                && code_is_shipped(code, &mut read)
         }
         _ => false,
     })
@@ -2885,7 +2955,7 @@ pub fn library_misses(
 /// of `size` bytes that the built-in Windows loads from `path`, with its
 /// code: `enabled` says whether a fix applies. None when no fix is for a
 /// program of that name and size. Its code is checked later, in memory
-/// (`decrypted_code_is_shipped`).
+/// (`code_is_shipped`).
 pub fn decrypted_fix(
     path: &str,
     size: usize,
@@ -2906,8 +2976,9 @@ pub fn decrypted_fix(
 
 /// Whether every piece of `code`, its checks and the bytes its patches
 /// replace, is there as the game shipped it: `read` fills a buffer from
-/// an RVA, and says whether it could.
-pub fn decrypted_code_is_shipped(
+/// an RVA, or an offset in the file for [`Kind::FileAtRead`], and says
+/// whether it could.
+pub fn code_is_shipped(
     code: &CodePatch,
     mut read: impl FnMut(usize, &mut [u8]) -> bool,
 ) -> bool {
@@ -3637,13 +3708,14 @@ mod tests {
             .collect();
         assert!(!read.is_empty());
         for (fix, program, size, code) in read {
-            let bytes = placed(code, 0, size);
+            let mut bytes = placed(code, 0, size);
             let path = format!("D:\\LAUNCH\\{}", program.to_ascii_lowercase());
             let candidate = |path: &str, size: usize| {
                 read_candidate(size as u64, || Some(path.to_string())).is_some()
             };
+            let found = |path: &str, bytes: &[u8]| read_fix(path, bytes.len(), read(bytes));
             assert!(candidate(&path, size), "{}", fix.name);
-            assert_eq!(read_fix(&path, &bytes).map(|f| f.name), Some(fix.name));
+            assert_eq!(found(&path, &bytes).map(|f| f.name), Some(fix.name));
             // Read whole, and in pieces that cut through the patches, the
             // file comes out patched in the same places.
             let mut whole = bytes.clone();
@@ -3651,41 +3723,73 @@ mod tests {
             for (old, new) in code.patches {
                 assert_eq!(&whole[old.at..old.at + new.len()], *new, "{}", fix.name);
             }
-            let mut pieces_read = Vec::new();
-            for (i, chunk) in bytes.chunks(4093).enumerate() {
-                let mut chunk = chunk.to_vec();
-                assert!(
-                    read_unchanged(fix, (i * 4093) as u64, &chunk),
-                    "{}",
-                    fix.name
-                );
-                patch_read(fix, (i * 4093) as u64, &mut chunk);
-                pieces_read.extend(chunk);
+            let start = pieces(code).map(|b| b.at).min().unwrap();
+            let end = pieces(code).map(|b| b.at + b.bytes.len()).max().unwrap();
+            for step in [3, 4093] {
+                let mut pieces_read = Vec::new();
+                for (i, chunk) in bytes[start..end].chunks(step).enumerate() {
+                    let at = (start + i * step) as u64;
+                    let mut chunk = chunk.to_vec();
+                    assert!(read_unchanged(fix, at, &chunk), "{}", fix.name);
+                    patch_read(fix, at, &mut chunk);
+                    pieces_read.extend(chunk);
+                }
+                assert_eq!(pieces_read, whole[start..end], "{}", fix.name);
             }
-            assert_eq!(pieces_read, whole, "{}", fix.name);
             // Patched once: the result isn't the file as the game shipped it.
-            assert!(read_fix(&path, &whole).is_none());
+            assert!(found(&path, &whole).is_none());
+            drop(whole);
             // Not under another name, or of another size, which doesn't
             // ask for the path.
             assert!(!candidate("D:\\LAUNCH\\OTHER.EXE", size));
-            assert!(read_fix("D:\\LAUNCH\\OTHER.EXE", &bytes).is_none());
+            assert!(found("D:\\LAUNCH\\OTHER.EXE", &bytes).is_none());
             assert!(read_candidate(size as u64 + 1, || panic!("asked for the path")).is_none());
-            let mut longer = bytes.clone();
-            longer.push(0);
-            assert!(read_fix(&path, &longer).is_none());
+            assert!(read_fix(&path, size + 1, read(&bytes)).is_none());
+            // Not when a piece can't be read.
+            assert!(read_fix(&path, size, |_, _| false).is_none());
             // Not when any piece differs, and a read that covers the
             // changed byte shows the file was written since its check.
             for b in pieces(code) {
-                let mut changed = bytes.clone();
-                changed[b.at] ^= 1;
-                assert!(read_fix(&path, &changed).is_none(), "{}", fix.name);
-                assert!(!read_unchanged(fix, b.at as u64, &changed[b.at..b.at + 1]));
-                assert!(read_unchanged(fix, 0, &changed[..b.at]), "{}", fix.name);
+                bytes[b.at] ^= 1;
+                assert!(found(&path, &bytes).is_none(), "{}", fix.name);
+                assert!(!read_unchanged(fix, b.at as u64, &bytes[b.at..b.at + 1]));
+                assert!(read_unchanged(fix, 0, &bytes[..b.at]), "{}", fix.name);
+                bytes[b.at] ^= 1;
             }
         }
     }
 
-    /// Reads of `image` by RVA, for `decrypted_code_is_shipped`.
+    /// The socks a new game hides, by object: `PAJAMA_SAM_BRANCH_SOCK`
+    /// adds 228 to them and leaves out none.
+    #[test]
+    fn pajama_sam_hides_the_sock_on_the_branch() {
+        let hidden = |entries: &[u8]| -> Vec<u16> {
+            let decoded: Vec<u8> = entries.iter().map(|b| b ^ 0x69).collect();
+            let mut at = 0;
+            let mut objects = Vec::new();
+            while at < decoded.len() {
+                let (object, len) = match decoded[at] {
+                    0 => (decoded[at + 1] as u16, 2),
+                    1 => (u16::from_le_bytes([decoded[at + 1], decoded[at + 2]]), 3),
+                    op => panic!("not a push: {op:#x}"),
+                };
+                assert_eq!(decoded[at + len..at + len + 5], [0, 160, 0, 1, 0x6E]);
+                objects.push(object);
+                at += len + 5;
+            }
+            objects
+        };
+        let code = &PAJAMA_SAM_BRANCH_SOCK;
+        let kept: Vec<u16> = code.checks.iter().flat_map(|b| hidden(b.bytes)).collect();
+        assert_eq!(kept, [406, 227, 632]);
+        let [(old, new)] = code.patches else {
+            panic!("one patch")
+        };
+        assert_eq!(hidden(old.bytes), [406]);
+        assert_eq!(hidden(new), [228]);
+    }
+
+    /// Reads of `image` by RVA, for `code_is_shipped`.
     fn read(image: &[u8]) -> impl FnMut(usize, &mut [u8]) -> bool + '_ {
         move |at, buf| match image.get(at..at + buf.len()) {
             Some(bytes) => {
@@ -3724,20 +3828,20 @@ mod tests {
             // The code as it shipped, by RVA, over the span of its pieces.
             let span = code_span(code);
             let image = placed(code, 0, span.end);
-            assert!(decrypted_code_is_shipped(code, read(&image)));
+            assert!(code_is_shipped(code, read(&image)));
             // Not when any piece differs, as it does while it is still
             // encrypted, nor once it is patched, nor where it can't be read.
             for b in pieces(code) {
                 let mut changed = image.clone();
                 changed[b.at] ^= 1;
-                assert!(!decrypted_code_is_shipped(code, read(&changed)));
+                assert!(!code_is_shipped(code, read(&changed)));
             }
             let mut patched = image.clone();
             for (at, byte) in writes(code, 0) {
                 patched[at] = byte;
             }
-            assert!(!decrypted_code_is_shipped(code, read(&patched)));
-            assert!(!decrypted_code_is_shipped(
+            assert!(!code_is_shipped(code, read(&patched)));
+            assert!(!code_is_shipped(
                 code,
                 read(&image[..span.end - 1])
             ));
