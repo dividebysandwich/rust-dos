@@ -2,31 +2,31 @@ plain window, BS_RADIOBUTTON in a group box
   up, focus B
     B: WM_GETDLGCODE 26
     box: WM_GETDLGCODE 26
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     box: WM_GETDLGCODE 25
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     box: WM_GETDLGCODE 27
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     box: WM_GETDLGCODE 0
@@ -35,11 +35,11 @@ plain window, BS_RADIOBUTTON in a group box
     box: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus box, checked 0 1 0 0
+    -> 1, focus box, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
 plain window, BS_RADIOBUTTON in a control parent
   up, focus B
     B: WM_GETDLGCODE 26
@@ -51,7 +51,7 @@ plain window, BS_RADIOBUTTON in a control parent
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -62,7 +62,7 @@ plain window, BS_RADIOBUTTON in a control parent
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -73,7 +73,7 @@ plain window, BS_RADIOBUTTON in a control parent
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -84,13 +84,13 @@ plain window, BS_RADIOBUTTON in a control parent
     A: WM_GETDLGCODE 0
     C: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -101,11 +101,11 @@ plain window, BS_RADIOBUTTON in a control parent
     A: WM_GETDLGCODE 0
     top: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -115,7 +115,7 @@ plain window, BS_RADIOBUTTON in a control parent
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -126,7 +126,7 @@ plain window, BS_RADIOBUTTON in a control parent
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
 plain window, BS_RADIOBUTTON
   up, focus B
     B: WM_GETDLGCODE 26
@@ -138,7 +138,7 @@ plain window, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -149,7 +149,7 @@ plain window, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -160,7 +160,7 @@ plain window, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -171,13 +171,13 @@ plain window, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     C: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -188,11 +188,11 @@ plain window, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     top: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -202,7 +202,7 @@ plain window, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -213,7 +213,7 @@ plain window, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
 plain window, BS_AUTORADIOBUTTON
   up, focus B
     B: WM_GETDLGCODE 26
@@ -233,7 +233,7 @@ plain window, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     C: BM_SETCHECK 0
     top: WM_COMMAND A, code 0
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -252,7 +252,7 @@ plain window, BS_AUTORADIOBUTTON
     B: WM_GETDLGCODE 0
     B: BM_SETCHECK 0
     top: WM_COMMAND C, code 0
-    -> 1, focus C, checked 0 0 1 0
+    -> 1, focus C, checked 0 0 1 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -262,7 +262,7 @@ plain window, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 0 1 0
+    -> 1, focus C, checked 0 0 1 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -281,7 +281,7 @@ plain window, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     C: BM_SETCHECK 0
     top: WM_COMMAND A, code 0
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -291,7 +291,7 @@ plain window, BS_AUTORADIOBUTTON
     D: WM_GETDLGCODE 0
     D: BM_SETCHECK 1
     top: WM_COMMAND D, code 0
-    -> 1, focus D, checked 1 0 0 1
+    -> 1, focus D, checked 1 0 0 1, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -301,11 +301,11 @@ plain window, BS_AUTORADIOBUTTON
     A: WM_GETDLGCODE 0
     top: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 1 0 0 1
+    -> 1, focus top, checked 1 0 0 1, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     D: WM_GETDLGCODE 0
@@ -314,7 +314,7 @@ plain window, BS_AUTORADIOBUTTON
     D: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus D, checked 1 0 0 1
+    -> 1, focus D, checked 1 0 0 1, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -324,36 +324,36 @@ plain window, BS_AUTORADIOBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
 plain window, BS_AUTORADIOBUTTON in a group box
   up, focus B
     B: WM_GETDLGCODE 26
     box: WM_GETDLGCODE 26
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     box: WM_GETDLGCODE 25
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     box: WM_GETDLGCODE 27
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     box: WM_GETDLGCODE 0
@@ -362,11 +362,11 @@ plain window, BS_AUTORADIOBUTTON in a group box
     box: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus box, checked 0 1 0 0
+    -> 1, focus box, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
 plain window, BS_PUSHBUTTON
   up, focus B
     B: WM_GETDLGCODE 26
@@ -381,7 +381,7 @@ plain window, BS_PUSHBUTTON
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -396,7 +396,7 @@ plain window, BS_PUSHBUTTON
     A: BM_SETSTYLE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -411,7 +411,7 @@ plain window, BS_PUSHBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -425,7 +425,7 @@ plain window, BS_PUSHBUTTON
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -433,7 +433,7 @@ plain window, BS_PUSHBUTTON
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default AD
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -449,11 +449,11 @@ plain window, BS_PUSHBUTTON
     D: WM_GETDLGCODE 0
     D: BM_SETSTYLE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 0 0 0
+    -> 1, focus top, checked 0 0 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -466,7 +466,7 @@ plain window, BS_PUSHBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -481,7 +481,7 @@ plain window, BS_PUSHBUTTON
     C: BM_SETSTYLE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
 plain window, BS_AUTOCHECKBOX
   up, focus B
     B: WM_GETDLGCODE 26
@@ -492,17 +492,18 @@ plain window, BS_AUTOCHECKBOX
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
-  down, focus B
-    B: WM_GETDLGCODE 28
-    C: WM_GETDLGCODE 28
-    C: WM_GETDLGCODE 0
-    B: WM_KILLFOCUS 0
-    C: WM_SETFOCUS 0
-    C: WM_GETDLGCODE 0
-    B: WM_GETDLGCODE 0
+    -> 1, focus A, checked 0 1 0 0, default -
+  down, focus none
+    top: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 0
+    top: WM_SETFOCUS 0
+    top: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    top: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -512,7 +513,7 @@ plain window, BS_AUTOCHECKBOX
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -522,13 +523,13 @@ plain window, BS_AUTOCHECKBOX
     A: WM_GETDLGCODE 0
     C: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -538,11 +539,11 @@ plain window, BS_AUTOCHECKBOX
     A: WM_GETDLGCODE 0
     top: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 1 0 0
+    -> 1, focus top, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -551,7 +552,7 @@ plain window, BS_AUTOCHECKBOX
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -561,36 +562,36 @@ plain window, BS_AUTOCHECKBOX
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
 dialog, BS_RADIOBUTTON in a group box
   up, focus B
     B: WM_GETDLGCODE 26
     box: WM_GETDLGCODE 26
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     box: WM_GETDLGCODE 25
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     box: WM_GETDLGCODE 27
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus box
     box: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus box, checked 0 1 0 0
+    -> 1, focus box, checked 0 1 0 0, default -
   up on the window, focus box
     box: WM_GETDLGCODE 26
     box: WM_GETDLGCODE 26
-    -> 1, focus box, checked 0 1 0 0
+    -> 1, focus box, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     box: WM_GETDLGCODE 0
@@ -599,11 +600,11 @@ dialog, BS_RADIOBUTTON in a group box
     box: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus box, checked 0 1 0 0
+    -> 1, focus box, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     box: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
 dialog, BS_RADIOBUTTON
   up, focus B
     B: WM_GETDLGCODE 26
@@ -615,7 +616,7 @@ dialog, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -626,7 +627,7 @@ dialog, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -637,7 +638,7 @@ dialog, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -648,13 +649,13 @@ dialog, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     C: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
-    -> 1, focus D, checked 0 1 0 0
+    -> 1, focus D, checked 0 1 0 0, default -
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
@@ -664,7 +665,7 @@ dialog, BS_RADIOBUTTON
     B: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus B, checked 0 1 0 0
+    -> 1, focus B, checked 0 1 0 0, default -
   up on the window, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
@@ -675,7 +676,7 @@ dialog, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -685,7 +686,7 @@ dialog, BS_RADIOBUTTON
     C: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 1 0 0
+    -> 1, focus C, checked 0 1 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -696,7 +697,7 @@ dialog, BS_RADIOBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 1 0 0
+    -> 1, focus A, checked 0 1 0 0, default -
 dialog, BS_AUTORADIOBUTTON
   up, focus B
     B: WM_GETDLGCODE 26
@@ -716,7 +717,7 @@ dialog, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     C: BM_SETCHECK 0
     top: WM_COMMAND A, code 0
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -735,7 +736,7 @@ dialog, BS_AUTORADIOBUTTON
     B: WM_GETDLGCODE 0
     B: BM_SETCHECK 0
     top: WM_COMMAND C, code 0
-    -> 1, focus C, checked 0 0 1 0
+    -> 1, focus C, checked 0 0 1 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -745,7 +746,7 @@ dialog, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     A: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 0 1 0
+    -> 1, focus C, checked 0 0 1 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -764,7 +765,7 @@ dialog, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     C: BM_SETCHECK 0
     top: WM_COMMAND A, code 0
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -774,7 +775,7 @@ dialog, BS_AUTORADIOBUTTON
     D: WM_GETDLGCODE 0
     D: BM_SETCHECK 1
     top: WM_COMMAND D, code 0
-    -> 1, focus D, checked 1 0 0 1
+    -> 1, focus D, checked 1 0 0 1, default -
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
@@ -793,7 +794,7 @@ dialog, BS_AUTORADIOBUTTON
     A: WM_GETDLGCODE 0
     A: BM_SETCHECK 0
     top: WM_COMMAND B, code 0
-    -> 1, focus B, checked 0 1 0 1
+    -> 1, focus B, checked 0 1 0 1, default -
   up on the window, focus B
     B: WM_GETDLGCODE 26
     A: WM_GETDLGCODE 26
@@ -812,7 +813,7 @@ dialog, BS_AUTORADIOBUTTON
     C: WM_GETDLGCODE 0
     C: BM_SETCHECK 0
     top: WM_COMMAND A, code 0
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     D: WM_GETDLGCODE 0
@@ -821,7 +822,7 @@ dialog, BS_AUTORADIOBUTTON
     D: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus D, checked 1 0 0 1
+    -> 1, focus D, checked 1 0 0 1, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -831,7 +832,7 @@ dialog, BS_AUTORADIOBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
 dialog, BS_PUSHBUTTON
   up, focus B
     B: WM_GETDLGCODE 26
@@ -846,7 +847,7 @@ dialog, BS_PUSHBUTTON
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -861,7 +862,7 @@ dialog, BS_PUSHBUTTON
     A: BM_SETSTYLE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -876,7 +877,7 @@ dialog, BS_PUSHBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -890,7 +891,7 @@ dialog, BS_PUSHBUTTON
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -898,7 +899,7 @@ dialog, BS_PUSHBUTTON
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default AD
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
@@ -914,7 +915,7 @@ dialog, BS_PUSHBUTTON
     A: WM_GETDLGCODE 0
     A: BM_SETSTYLE 0
     B: BM_SETSTYLE 1
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default B
   up on the window, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
@@ -929,7 +930,7 @@ dialog, BS_PUSHBUTTON
     B: WM_GETDLGCODE 0
     B: BM_SETSTYLE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -943,7 +944,7 @@ dialog, BS_PUSHBUTTON
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -957,7 +958,7 @@ dialog, BS_PUSHBUTTON
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
 dialog, BS_PUSHBUTTON, A the default
   up, focus B
     B: WM_GETDLGCODE 26
@@ -972,7 +973,7 @@ dialog, BS_PUSHBUTTON, A the default
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
@@ -987,7 +988,7 @@ dialog, BS_PUSHBUTTON, A the default
     A: BM_SETSTYLE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -1004,7 +1005,7 @@ dialog, BS_PUSHBUTTON, A the default
     top: DM_GETDEFID 0
     A: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default A
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -1021,7 +1022,7 @@ dialog, BS_PUSHBUTTON, A the default
     top: DM_GETDEFID 0
     A: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -1035,7 +1036,7 @@ dialog, BS_PUSHBUTTON, A the default
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default D
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
@@ -1050,7 +1051,7 @@ dialog, BS_PUSHBUTTON, A the default
     D: BM_SETSTYLE 0
     A: WM_GETDLGCODE 0
     B: BM_SETSTYLE 1
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default B
   up on the window, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
@@ -1065,7 +1066,7 @@ dialog, BS_PUSHBUTTON, A the default
     B: WM_GETDLGCODE 0
     B: BM_SETSTYLE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -1081,7 +1082,7 @@ dialog, BS_PUSHBUTTON, A the default
     top: DM_GETDEFID 0
     A: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default A
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -1098,16 +1099,16 @@ dialog, BS_PUSHBUTTON, A the default
     top: DM_GETDEFID 0
     A: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
 dialog, BS_PUSHBUTTON, B an edit control
   up, focus B
     B: WM_GETDLGCODE 26
     B: WM_KEYDOWN 26
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     B: WM_KEYDOWN 28
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -1121,7 +1122,7 @@ dialog, BS_PUSHBUTTON, B an edit control
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -1136,7 +1137,7 @@ dialog, BS_PUSHBUTTON, B an edit control
     C: BM_SETSTYLE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -1144,12 +1145,12 @@ dialog, BS_PUSHBUTTON, B an edit control
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default AD
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 0
-    B: EM_SETSEL 0
+    B: EM_SETSEL 0, -2
     A: WM_KILLFOCUS 0
     B: WM_SETFOCUS 0
     top: WM_COMMAND B, code 256
@@ -1162,7 +1163,7 @@ dialog, BS_PUSHBUTTON, B an edit control
     A: WM_GETDLGCODE 0
     A: BM_SETSTYLE 0
     top: DM_GETDEFID 0
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
   up on the window, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
@@ -1176,7 +1177,7 @@ dialog, BS_PUSHBUTTON, B an edit control
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -1191,20 +1192,35 @@ dialog, BS_PUSHBUTTON, B an edit control
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default -
+  tab to the edit control, focus A
+    A: WM_GETDLGCODE 9
+    B: WM_GETDLGCODE 0
+    B: EM_SETSEL 0, -2
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 256
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus B, checked 0 0 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     B: WM_KEYDOWN 28
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
 plain window, BS_PUSHBUTTON, B an edit control
   up, focus B
     B: WM_GETDLGCODE 26
     B: WM_KEYDOWN 26
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     B: WM_KEYDOWN 28
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
@@ -1218,7 +1234,7 @@ plain window, BS_PUSHBUTTON, B an edit control
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -1233,7 +1249,7 @@ plain window, BS_PUSHBUTTON, B an edit control
     C: BM_SETSTYLE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -1241,7 +1257,7 @@ plain window, BS_PUSHBUTTON, B an edit control
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default AD
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -1257,11 +1273,11 @@ plain window, BS_PUSHBUTTON, B an edit control
     D: WM_GETDLGCODE 0
     D: BM_SETSTYLE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 0 0 0 0
+    -> 1, focus top, checked 0 0 0 0, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     C: WM_GETDLGCODE 0
@@ -1275,11 +1291,27 @@ plain window, BS_PUSHBUTTON, B an edit control
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     C: BM_SETSTYLE 1
-    -> 1, focus C, checked 0 0 0 0
+    -> 1, focus C, checked 0 0 0 0, default C
+  tab to the edit control, focus A
+    A: WM_GETDLGCODE 9
+    B: WM_GETDLGCODE 0
+    B: EM_SETSEL 0, -2
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 256
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    C: BM_SETSTYLE 0
+    D: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus B, checked 0 0 0 0, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     B: WM_KEYDOWN 28
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default -
 dialog, BS_PUSHBUTTON, C a label
   up, focus B
     B: WM_GETDLGCODE 26
@@ -1294,15 +1326,15 @@ dialog, BS_PUSHBUTTON, C a label
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default A
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -1317,7 +1349,7 @@ dialog, BS_PUSHBUTTON, C a label
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -1325,7 +1357,7 @@ dialog, BS_PUSHBUTTON, C a label
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default D
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
@@ -1340,11 +1372,11 @@ dialog, BS_PUSHBUTTON, C a label
     D: BM_SETSTYLE 0
     A: WM_GETDLGCODE 0
     B: BM_SETSTYLE 1
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default B
   up on the window, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default B
   tab, focus B
     B: WM_GETDLGCODE 9
     D: WM_GETDLGCODE 0
@@ -1358,11 +1390,11 @@ dialog, BS_PUSHBUTTON, C a label
     B: BM_SETSTYLE 0
     C: WM_GETDLGCODE 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default D
   up, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default D
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -1377,7 +1409,7 @@ dialog, BS_PUSHBUTTON, C a label
     D: WM_GETDLGCODE 0
     D: BM_SETSTYLE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
 plain window, BS_AUTORADIOBUTTON, C a label
   up, focus B
     B: WM_GETDLGCODE 26
@@ -1396,15 +1428,15 @@ plain window, BS_AUTORADIOBUTTON, C a label
     B: BM_SETCHECK 0
     C: WM_GETDLGCODE 0
     top: WM_COMMAND A, code 0
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
-    -> 1, focus B, checked 1 0 0 0
+    -> 1, focus B, checked 1 0 0 0, default -
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -1414,7 +1446,7 @@ plain window, BS_AUTORADIOBUTTON, C a label
     A: WM_GETDLGCODE 0
     C: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 1 0 0 0
+    -> 1, focus A, checked 1 0 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -1424,7 +1456,7 @@ plain window, BS_AUTORADIOBUTTON, C a label
     D: WM_GETDLGCODE 0
     D: BM_SETCHECK 1
     top: WM_COMMAND D, code 0
-    -> 1, focus D, checked 1 0 0 1
+    -> 1, focus D, checked 1 0 0 1, default -
   down on the window, focus top
     top: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -1434,11 +1466,11 @@ plain window, BS_AUTORADIOBUTTON, C a label
     A: WM_GETDLGCODE 0
     top: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
   up on the window, focus top
     top: WM_GETDLGCODE 26
     top: WM_KEYDOWN 26
-    -> 1, focus top, checked 1 0 0 1
+    -> 1, focus top, checked 1 0 0 1, default -
   tab, focus B
     B: WM_GETDLGCODE 9
     D: WM_GETDLGCODE 0
@@ -1447,11 +1479,11 @@ plain window, BS_AUTORADIOBUTTON, C a label
     D: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus D, checked 1 0 0 1
+    -> 1, focus D, checked 1 0 0 1, default -
   up, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -1461,7 +1493,7 @@ plain window, BS_AUTORADIOBUTTON, C a label
     A: WM_GETDLGCODE 0
     B: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 1 0 0 1
+    -> 1, focus A, checked 1 0 0 1, default -
 dialog, BS_PUSHBUTTON, C a group box
   up, focus B
     B: WM_GETDLGCODE 26
@@ -1476,15 +1508,15 @@ dialog, BS_PUSHBUTTON, C a group box
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   down, focus B
     B: WM_GETDLGCODE 28
     C: WM_GETDLGCODE 28
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default A
   left, focus A
     A: WM_GETDLGCODE 25
     C: WM_GETDLGCODE 25
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
   right, focus C
     C: WM_GETDLGCODE 27
     A: WM_GETDLGCODE 27
@@ -1499,7 +1531,7 @@ dialog, BS_PUSHBUTTON, C a group box
     C: WM_GETDLGCODE 0
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default -
   down in a group of one, focus D
     D: WM_GETDLGCODE 28
     D: WM_GETDLGCODE 28
@@ -1507,7 +1539,7 @@ dialog, BS_PUSHBUTTON, C a group box
     D: WM_GETDLGCODE 0
     top: DM_GETDEFID 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default D
   down on the window, focus A
     A: WM_GETDLGCODE 28
     B: WM_GETDLGCODE 28
@@ -1522,11 +1554,11 @@ dialog, BS_PUSHBUTTON, C a group box
     D: BM_SETSTYLE 0
     A: WM_GETDLGCODE 0
     B: BM_SETSTYLE 1
-    -> 1, focus B, checked 0 0 0 0
+    -> 1, focus B, checked 0 0 0 0, default B
   up on the window, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default B
   tab, focus B
     B: WM_GETDLGCODE 9
     D: WM_GETDLGCODE 0
@@ -1540,11 +1572,11 @@ dialog, BS_PUSHBUTTON, C a group box
     B: BM_SETSTYLE 0
     C: WM_GETDLGCODE 0
     D: BM_SETSTYLE 1
-    -> 1, focus D, checked 0 0 0 0
+    -> 1, focus D, checked 0 0 0 0, default D
   up, focus A
     A: WM_GETDLGCODE 26
     C: WM_GETDLGCODE 26
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default D
   down, C disabled, focus B
     B: WM_GETDLGCODE 28
     A: WM_GETDLGCODE 28
@@ -1559,5 +1591,1295 @@ dialog, BS_PUSHBUTTON, C a group box
     D: WM_GETDLGCODE 0
     D: BM_SETSTYLE 0
     A: BM_SETSTYLE 1
-    -> 1, focus A, checked 0 0 0 0
+    -> 1, focus A, checked 0 0 0 0, default A
+plain window, BS_RADIOBUTTON in a group box, E after the box
+  up, focus B
+    B: WM_GETDLGCODE 26
+    E: WM_GETDLGCODE 26
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down, focus B
+    B: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  left, focus A
+    A: WM_GETDLGCODE 25
+    E: WM_GETDLGCODE 25
+    E: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  right, focus C
+    C: WM_GETDLGCODE 27
+    E: WM_GETDLGCODE 27
+    E: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down on the window, focus top
+    top: WM_GETDLGCODE 28
+    box: WM_GETDLGCODE 28
+    -> 1, focus top, checked 0 1 0 0, default -
+  up on the window, focus top
+    top: WM_GETDLGCODE 26
+    top: WM_KEYDOWN 26
+    -> 1, focus top, checked 0 1 0 0, default -
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    box: WM_GETDLGCODE 28
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+dialog, BS_RADIOBUTTON in a group box, E after the box
+  up, focus B
+    B: WM_GETDLGCODE 26
+    E: WM_GETDLGCODE 26
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down, focus B
+    B: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  left, focus A
+    A: WM_GETDLGCODE 25
+    E: WM_GETDLGCODE 25
+    E: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  right, focus C
+    C: WM_GETDLGCODE 27
+    E: WM_GETDLGCODE 27
+    E: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down on the window, focus E
+    E: WM_GETDLGCODE 28
+    box: WM_GETDLGCODE 28
+    -> 1, focus E, checked 0 1 0 0, default -
+  up on the window, focus E
+    E: WM_GETDLGCODE 26
+    box: WM_GETDLGCODE 26
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    box: WM_GETDLGCODE 28
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    top: WM_COMMAND E, code 0
+    E: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus E, checked 0 1 0 0, default -
+plain window, BS_PUSHBUTTON
+  down on the window, A hidden, focus top
+    top: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    top: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    top: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: BM_SETSTYLE 1
+    -> 1, focus B, checked 0 0 0 0, default B
+  down on the window, A disabled, focus top
+    top: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    top: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    top: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    B: BM_SETSTYLE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus B, checked 0 0 0 0, default -
+plain window, BS_PUSHBUTTON in a control parent
+  down on the window, A hidden, focus top
+    top: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    top: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    top: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: BM_SETSTYLE 1
+    -> 1, focus B, checked 0 0 0 0, default B
+  down on the window, A disabled, focus top
+    top: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    top: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    top: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    B: BM_SETSTYLE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus B, checked 0 0 0 0, default -
+dialog, BS_RADIOBUTTON, D the default
+  up, focus B
+    B: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus A, checked 0 1 0 0, default D
+  down, focus B
+    B: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default D
+  left, focus A
+    A: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default D
+  right, focus C
+    C: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus A, checked 0 1 0 0, default D
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 1 0 0, default E
+  down on the window, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus B, checked 0 1 0 0, default DE
+  up on the window, focus A
+    A: WM_GETDLGCODE 26
+    C: WM_GETDLGCODE 26
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default DE
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default DE
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 1 0 0, default D
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    D: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 1 0 0, default D
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 1 0 0, default E
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    A: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus A, checked 0 1 0 0, default D
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus B, checked 0 1 0 0, default D
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus A, checked 0 1 0 0, default D
+dialog, BS_AUTORADIOBUTTON, D the default
+  up, focus B
+    B: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    A: BM_CLICK 1
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 1
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 0
+    C: WM_GETDLGCODE 0
+    C: BM_SETCHECK 0
+    top: WM_COMMAND A, code 0
+    -> 1, focus A, checked 1 0 0 0, default D
+  down, focus B
+    B: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    C: BM_CLICK 1
+    C: WM_GETDLGCODE 0
+    C: BM_SETCHECK 1
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 0
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 0
+    top: WM_COMMAND C, code 0
+    -> 1, focus C, checked 0 0 1 0, default D
+  left, focus A
+    A: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 0 1 0, default D
+  right, focus C
+    C: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    A: BM_CLICK 1
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 1
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 0
+    C: WM_GETDLGCODE 0
+    C: BM_SETCHECK 0
+    top: WM_COMMAND A, code 0
+    -> 1, focus A, checked 1 0 0 0, default D
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 1 0 0 0, default E
+  down on the window, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    B: BM_CLICK 1
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 1
+    C: WM_GETDLGCODE 0
+    C: BM_SETCHECK 0
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 0
+    top: WM_COMMAND B, code 0
+    -> 1, focus B, checked 0 1 0 0, default DE
+  up on the window, focus B
+    B: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    A: BM_CLICK 1
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 1
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 0
+    C: WM_GETDLGCODE 0
+    C: BM_SETCHECK 0
+    top: WM_COMMAND A, code 0
+    -> 1, focus A, checked 1 0 0 0, default DE
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    D: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 1 0 0 0, default D
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 1 0 0 0, default D
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    D: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 1 0 0 0, default D
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 1 0 0 0, default E
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    A: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus A, checked 1 0 0 0, default D
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    B: BM_CLICK 1
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 1
+    C: WM_GETDLGCODE 0
+    C: BM_SETCHECK 0
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 0
+    top: WM_COMMAND B, code 0
+    -> 1, focus B, checked 0 1 0 0, default D
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    A: BM_CLICK 1
+    A: WM_GETDLGCODE 0
+    A: BM_SETCHECK 1
+    B: WM_GETDLGCODE 0
+    B: BM_SETCHECK 0
+    top: WM_COMMAND A, code 0
+    -> 1, focus A, checked 1 0 0 0, default D
+dialog, BS_AUTOCHECKBOX, D the default
+  up, focus B
+    B: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus A, checked 0 1 0 0, default D
+  down, focus B
+    B: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default D
+  left, focus A
+    A: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default D
+  right, focus C
+    C: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus A, checked 0 1 0 0, default D
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 1 0 0, default E
+  down on the window, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus B, checked 0 1 0 0, default DE
+  up on the window, focus A
+    A: WM_GETDLGCODE 26
+    C: WM_GETDLGCODE 26
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default DE
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 1 0 0, default DE
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 1 0 0, default D
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    D: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 1 0 0, default D
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 1 0 0, default E
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    A: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus A, checked 0 1 0 0, default D
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus B, checked 0 1 0 0, default D
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus A, checked 0 1 0 0, default D
+plain window, BS_RADIOBUTTON, D the default
+  up, focus B
+    B: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 26
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus A, checked 0 1 0 0, default D
+  down, focus B
+    B: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 28
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus C, checked 0 1 0 0, default D
+  left, focus A
+    A: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus C, checked 0 1 0 0, default D
+  right, focus C
+    C: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus A, checked 0 1 0 0, default D
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 1 0 0, default E
+  down on the window, focus top
+    top: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 0
+    top: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    top: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus A, checked 0 1 0 0, default E
+  up on the window, focus top
+    top: WM_GETDLGCODE 26
+    top: WM_KEYDOWN 26
+    -> 1, focus top, checked 0 1 0 0, default E
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    top: WM_COMMAND C, code 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus C, checked 0 1 0 0, default E
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 1 0 0, default D
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    D: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus D, checked 0 1 0 0, default -
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 1 0 0, default E
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    A: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    top: DM_GETDEFID 0
+    -> 1, focus A, checked 0 1 0 0, default -
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus B, checked 0 1 0 0, default -
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 28
+    A: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    top: WM_COMMAND A, code 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    -> 1, focus A, checked 0 1 0 0, default -
+dialog, BS_AUTOCHECKBOX, B an edit control, D the default
+  up, focus B
+    B: WM_GETDLGCODE 26
+    B: WM_KEYDOWN 26
+    -> 1, focus B, checked 0 0 0 0, default -
+  down, focus B
+    B: WM_GETDLGCODE 28
+    B: WM_KEYDOWN 28
+    -> 1, focus B, checked 0 0 0 0, default -
+  left, focus A
+    A: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 25
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus C, checked 0 0 0 0, default D
+  right, focus C
+    C: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 27
+    A: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus A, checked 0 0 0 0, default D
+  down in a group of one, focus D
+    D: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 28
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 0 0 0, default E
+  down on the window, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    B: EM_SETSEL 0, -2
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 256
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus B, checked 0 0 0 0, default DE
+  up on the window, focus A
+    A: WM_GETDLGCODE 26
+    C: WM_GETDLGCODE 26
+    C: WM_GETDLGCODE 0
+    A: WM_KILLFOCUS 0
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 0 0 0, default DE
+  tab, focus B
+    B: WM_GETDLGCODE 9
+    C: WM_GETDLGCODE 0
+    B: WM_KILLFOCUS 0
+    top: WM_COMMAND B, code 512
+    C: WM_SETFOCUS 0
+    C: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus C, checked 0 0 0 0, default DE
+  tab to the edit control, focus A
+    A: WM_GETDLGCODE 9
+    B: WM_GETDLGCODE 0
+    B: EM_SETSEL 0, -2
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 256
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus B, checked 0 0 0 0, default DE
+  down from the fifth, focus E
+    E: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 28
+    D: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 0 0 0, default D
+  tab from C, focus C
+    C: WM_GETDLGCODE 9
+    D: WM_GETDLGCODE 0
+    C: WM_KILLFOCUS 0
+    D: WM_SETFOCUS 0
+    D: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus D, checked 0 0 0 0, default D
+  tab from the default button, focus D
+    D: WM_GETDLGCODE 9
+    E: WM_GETDLGCODE 0
+    D: WM_KILLFOCUS 0
+    E: WM_SETFOCUS 0
+    E: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 0
+    E: BM_SETSTYLE 1
+    -> 1, focus E, checked 0 0 0 0, default E
+  tab from the fifth, focus E
+    E: WM_GETDLGCODE 9
+    A: WM_GETDLGCODE 0
+    E: WM_KILLFOCUS 0
+    A: WM_SETFOCUS 0
+    A: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    B: WM_GETDLGCODE 0
+    C: WM_GETDLGCODE 0
+    D: WM_GETDLGCODE 0
+    E: WM_GETDLGCODE 0
+    E: BM_SETSTYLE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    D: BM_SETSTYLE 1
+    -> 1, focus A, checked 0 0 0 0, default D
+  down to the next again, focus A
+    A: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 28
+    B: WM_GETDLGCODE 0
+    B: EM_SETSEL 0, -2
+    A: WM_KILLFOCUS 0
+    B: WM_SETFOCUS 0
+    top: WM_COMMAND B, code 256
+    B: WM_GETDLGCODE 0
+    A: WM_GETDLGCODE 0
+    top: DM_GETDEFID 0
+    D: WM_GETDLGCODE 0
+    -> 1, focus B, checked 0 0 0 0, default D
+  down, C disabled, focus B
+    B: WM_GETDLGCODE 28
+    B: WM_KEYDOWN 28
+    -> 1, focus B, checked 0 0 0 0, default D
 done

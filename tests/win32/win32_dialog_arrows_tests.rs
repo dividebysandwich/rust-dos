@@ -15,33 +15,39 @@ const BASE: u32 = 0x40_0000;
 const BM_GETCHECK: i32 = 0xF0;
 const BM_SETCHECK: i32 = 0xF1;
 const WM_KEYDOWN: i32 = 0x100;
+const VK_TAB: i32 = 9;
 const VK_UP: i32 = 0x26;
 const VK_DOWN: i32 = 0x28;
 const WS_EX_CONTROLPARENT: i32 = 0x1_0000;
 const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
 const WS_CHILD_VISIBLE: i32 = 0x5000_0000;
 const WS_GROUP: i32 = 0x2_0000;
+const WS_TABSTOP: i32 = 0x1_0000;
+const BS_DEFPUSHBUTTON: i32 = 1;
 const BS_GROUPBOX: i32 = 7;
 const BS_AUTOCHECKBOX: i32 = 3;
 const BS_RADIOBUTTON: i32 = 4;
 const BS_AUTORADIOBUTTON: i32 = 9;
 const GWL_WNDPROC: i32 = -4;
+const GWL_STYLE: i32 = -16;
 const WM_COMMAND: i32 = 0x111;
 const WM_LBUTTONDOWN: i32 = 0x201;
 const MK_LBUTTON: i32 = 1;
 
 /// Where the handles and the MSG are, after the class's name.
 const HANDLES: u32 = 0x10;
-const MSG: u32 = 0x30;
+const MSG: u32 = 0x40;
 
 /// Two automatic radio buttons (0 and 1) in the window, and two (3 and 4)
 /// in a group box (2) without WS_EX_CONTROLPARENT. The up key goes to 1,
 /// which is checked, then to 4. The down key goes to a window (5) whose
-/// first child (6) has WS_EX_CONTROLPARENT and holds a check box (7). The
-/// exit code's bits: the focus went to 0, 0 is checked, 1 isn't, the focus
-/// stayed on 4, and went from 5 to 7.
+/// first child (6) has WS_EX_CONTROLPARENT and holds a check box (7).
+/// After the box comes a default push button (8). The exit code's bits:
+/// the focus went to 0, 0 is checked, 1 isn't, the focus stayed on 4, and
+/// went from 5 to 7, 8 kept the default button's look, and Tab went from 3
+/// to 8, past 4, which has WS_TABSTOP too but is in the box.
 fn program() -> Vec<u8> {
-    let mut data = vec![0u8; 0x60];
+    let mut data = vec![0u8; 0x80];
     data[..7].copy_from_slice(b"Button\0");
     let mut b = Builder::exe(BASE);
     let user = [
@@ -50,6 +56,7 @@ fn program() -> Vec<u8> {
         "SetFocus",
         "GetFocus",
         "IsDialogMessageA",
+        "GetWindowLongA",
     ];
     let iat = b
         .imports(&[
@@ -57,8 +64,8 @@ fn program() -> Vec<u8> {
             ("USER32.DLL", &user.map(Imp::Name)),
         ])
         .concat();
-    let [exit, create, send, set_focus, get_focus, dialog] =
-        [0, 1, 2, 3, 4, 5].map(|i| dword_ptr(iat[i] as u64));
+    let [exit, create, send, set_focus, get_focus, dialog, get_long] =
+        [0, 1, 2, 3, 4, 5, 6].map(|i| dword_ptr(iat[i] as u64));
     let at = BASE
         + b.section(
             ".data",
@@ -82,10 +89,11 @@ fn program() -> Vec<u8> {
         BS_AUTORADIOBUTTON,
         WS_GROUP | BS_GROUPBOX,
         WS_GROUP | BS_AUTORADIOBUTTON,
-        BS_AUTORADIOBUTTON,
+        WS_TABSTOP | BS_AUTORADIOBUTTON,
         WS_GROUP | BS_GROUPBOX,
         WS_GROUP | BS_GROUPBOX,
         WS_GROUP | BS_AUTOCHECKBOX,
+        WS_GROUP | WS_TABSTOP | BS_DEFPUSHBUTTON,
     ];
     for (i, kind) in (0..).zip(kinds) {
         for v in [0, 0, 101 + i as i32] {
@@ -155,6 +163,17 @@ fn program() -> Vec<u8> {
     a.call(get_focus).unwrap();
     a.cmp(eax, handle(7)).unwrap();
     bit(&mut a, 4);
+    a.push(GWL_STYLE).unwrap();
+    a.push(handle(8)).unwrap();
+    a.call(get_long).unwrap();
+    a.and(eax, 0xF).unwrap();
+    a.cmp(eax, BS_DEFPUSHBUTTON).unwrap();
+    bit(&mut a, 5);
+    a.mov(edi, esi).unwrap();
+    press(&mut a, 3, VK_TAB);
+    a.call(get_focus).unwrap();
+    a.cmp(eax, handle(8)).unwrap();
+    bit(&mut a, 6);
     a.push(ebx).unwrap();
     a.call(exit).unwrap();
 
@@ -193,7 +212,7 @@ fn run(name: &str, program: Vec<u8>) -> u8 {
 #[test]
 fn an_arrow_key_moves_the_focus_in_a_window_that_is_no_dialog() {
     let code = run("dialog_arrows", program());
-    assert_eq!(code, 0b1_1111, "{code:05b}");
+    assert_eq!(code, 0b111_1111, "{code:07b}");
 }
 
 /// How many WM_COMMANDs the parent of `radio_program` has got.

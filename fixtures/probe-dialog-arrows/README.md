@@ -7,8 +7,11 @@ each arrow key, and Tab, to IsDialogMessageA for four controls (A, B and C
 in one group, D in another) and logs the messages that the window and the
 controls get, the focus and the checks. It does so in a window of its own
 class and in a real dialog, with radio buttons, push buttons, check boxes
-and an edit control, with the controls in a group box, and with a label or
-a group box in place of C.
+and an edit control, with the controls in a group box, with a label or a
+group box in place of C, with D as the default push button and a push
+button E after it, and with the first control hidden or disabled. The last
+line of each case also has the push buttons that look like the default
+one.
 
 `radio.c` shows when a radio button sends its parent BN_CLICKED. It gives
 the button the focus with SetFocus, a mouse press and BM_CLICK, checked and
@@ -25,11 +28,17 @@ focus.
 `results-win98se-86box.txt` is from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`.
 
-- No window gets WM_NEXTDLGCTL. IsDialogMessage moves the focus itself, in
-  a dialog too.
-- The next control gets WM_GETDLGCODE with the key, then with 0. An edit
-  control then gets EM_SETSEL. After the focus the default button follows,
-  as for Tab.
+- No window gets WM_NEXTDLGCTL, for Tab either. IsDialogMessage moves the
+  focus itself, in a dialog too.
+- For an arrow key the next control gets WM_GETDLGCODE with the key, then
+  with 0. An edit control then gets EM_SETSEL 0, -2, and the focus moves.
+- The default button's look follows. If a push button gets or loses the
+  focus, every push button that looks like the default one loses that look,
+  and then the focused button gets it, or else the one that DM_GETDEFID
+  gives. With the focus going from one other control to another, none loses
+  it, and the one that DM_GETDEFID gives gets it if it doesn't have it.
+- Where the focus stays on a push button that is alone in its group and
+  there is no default button, the others keep their look.
 - An automatic radio button that isn't checked gets BM_CLICK at the end.
 - A radio button of either kind that isn't checked sends BN_CLICKED when it
   gets WM_SETFOCUS (`radio-win98se-86box.txt`), also when it is hidden or
@@ -40,13 +49,15 @@ standard machine of `docs/guest-probes.md`.
 - The focus rectangle stays through BM_SETCHECK, BM_SETSTATE, a full
   repaint and a mouse press, and goes with the focus
   (`focusr-win98se-86box.txt`).
-- With the controls in a group box without WS_EX_CONTROLPARENT the next
-  control is the box, and the focus stays. In one with that style the
-  focus moves.
+- In a group box without WS_EX_CONTROLPARENT, Tab and the arrow keys go on
+  from the box: to E after it, past the box's other controls. Where nothing
+  follows, an arrow key leaves the focus, and Tab gives it to the box. In a
+  box with that style the focus moves inside.
 - Where the next control is a label or a group box, which take no focus,
   the focus stays. The key doesn't go on to the control after it.
 - With the focus on the window itself, up has no next control and the key
-  goes to the window. Down goes to the first control.
+  goes to the window. Down goes to the first control, inside a control
+  parent too, or to the next one if that is hidden or disabled.
 
 ## What rust-dos does
 

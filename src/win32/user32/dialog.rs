@@ -401,10 +401,10 @@ fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
 /// How far a walk of the tree goes before it gives up on a loop.
 const MAX_WALK: usize = 0x4000;
 
-/// The control that an arrow key goes on from with the focus on `ctrl`:
-/// the child of the dialog or of a WS_EX_CONTROLPARENT window that holds
-/// it. In a group box without that style this is the box, and the focus
-/// stays (`fixtures/probe-dialog-arrows`).
+/// The control that Tab or an arrow key goes on from with the focus on
+/// `ctrl`: the child of the dialog or of a WS_EX_CONTROLPARENT window
+/// that holds it. In a group box without that style this is the box, and
+/// the key goes to what follows the box (`fixtures/probe-dialog-arrows`).
 fn navigated_from(state: &State, dlg: u32, ctrl: u32) -> u32 {
     if !state.is_descendant(dlg, ctrl) {
         return ctrl;
@@ -1083,6 +1083,8 @@ const I_NEXT: usize = 7;
 const I_I: usize = 8;
 /// The radio button an arrow key goes to, or 0.
 const I_RADIO: usize = 9;
+/// The window that had the focus before the key.
+const I_OLD: usize = 10;
 
 // The subroutines' variables.
 const S_CTRL: usize = 30;
@@ -2344,18 +2346,13 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     let shift = super::input::get_key_state(cpu, &[VK_SHIFT]).unwrap_or(0) & 0x8000;
                     let state = user(cpu);
-                    if info(state, dlg).is_some() {
-                        return send(cpu, dlg, WM_NEXTDLGCTL, shift, 0, 599);
-                    }
-                    // Not a dialog: the focus moves here.
-                    let focus = state.focus_of(dlg);
-                    let from = if focus == dlg { 0 } else { focus };
+                    let from = navigated_from(state, dlg, state.focus_of(dlg));
                     let next = next_tab(state, dlg, from, shift != 0);
                     if next == 0 {
-                        return Next::Done(FALSE);
+                        return Next::Done(info(state, dlg).is_some() as u32);
                     }
                     t.set(I_NEXT, next);
-                    send(cpu, next, WM_GETDLGCODE, wp, at, 512)
+                    send(cpu, next, WM_GETDLGCODE, 0, 0, 512)
                 }
                 VK_RIGHT | VK_DOWN | VK_LEFT | VK_UP => {
                     if code & DLGC_WANTARROWS != 0 {
@@ -2367,6 +2364,9 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     let mut next = next_group_item(state, dlg, from, prev);
                     if from == dlg {
                         next = first_inside(state, next);
+                        if next != 0 && !usable(state, next) {
+                            next = next_group_item(state, dlg, next, false);
+                        }
                     }
                     if next == 0 {
                         return goto(590);
@@ -2387,11 +2387,11 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 _ => goto(590),
             }
         }
-        // An arrow key moves the focus here, in a dialog too: Windows 98
-        // SE sends no WM_NEXTDLGCTL for it, which a window that isn't a
-        // dialog, such as Windows Installer's, wouldn't follow. A static
-        // control or a group box doesn't take the focus
-        // (`fixtures/probe-dialog-arrows`).
+        // Tab and the arrow keys move the focus here, in a dialog too:
+        // Windows 98 SE sends no WM_NEXTDLGCTL for them, which a window
+        // that isn't a dialog, such as Windows Installer's, wouldn't
+        // follow. A static control or a group box doesn't take the focus
+        // from an arrow key (`fixtures/probe-dialog-arrows`).
         511 => {
             if value & DLGC_STATIC != 0 {
                 return Next::Done(TRUE);
@@ -2402,22 +2402,59 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             send(cpu, next, WM_GETDLGCODE, 0, 0, 512)
         }
-        // An arrow key, or Tab outside a dialog: an edit control's text is
-        // selected, the focus moves, the default button follows.
+        // An edit control's text is selected, the focus moves, the default
+        // button follows.
         512 => {
             if value & DLGC_HASSETSEL != 0 {
                 return send(cpu, t.var(I_NEXT), EM_SETSEL, 0, -2i32 as u32, 514);
             }
             goto(514)
         }
-        514 => call_api(cpu, "SetFocus", &[t.var(I_NEXT)], 515),
+        514 => {
+            t.set(I_OLD, user(cpu).focus_of(dlg));
+            call_api(cpu, "SetFocus", &[t.var(I_NEXT)], 515)
+        }
+        // The default button follows the focus
+        // (`fixtures/probe-dialog-arrows`). If a push button gets or loses
+        // it, all controls lose the default button's look, and then the
+        // focused push button gets it, or else the dialog's default. With
+        // the focus going from one other control to another, the dialog's
+        // default button only gets its look back if it lost it.
         515 => send(cpu, t.var(I_NEXT), WM_GETDLGCODE, 0, 0, 516),
-        // DIALOG_FixChildrenOnChangeFocus: no control is the default
-        // push button.
         516 => {
             t.set(I_CODE, value);
+            let old = t.var(I_OLD);
+            if old != t.var(I_NEXT) {
+                return send(cpu, old, WM_GETDLGCODE, 0, 0, 523);
+            }
+            // The focus stays where it was.
+            if value & DLGC_UNDEFPUSHBUTTON == 0 {
+                return goto(522);
+            }
+            send(cpu, dlg, DM_GETDEFID, 0, 0, 524)
+        }
+        523 => {
+            const PUSH: u32 = DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON;
+            if (value | t.var(I_CODE)) & PUSH == 0 {
+                return send(cpu, dlg, DM_GETDEFID, 0, 0, 520);
+            }
+            goto(529)
+        }
+        // Without a default button of the dialog's the others keep their
+        // look.
+        524 => {
+            if value >> 16 == DC_HASDEFID && dlg_item(user(cpu), dlg, value & 0xFFFF) != 0 {
+                return goto(529);
+            }
+            goto(519)
+        }
+        529 => {
             let mut list = Vec::new();
             descendants(user(cpu), dlg, &mut list);
+            // From the focused control around to it.
+            let next = t.var(I_NEXT);
+            let at = list.iter().position(|&w| w == next).unwrap_or(0);
+            list.rotate_left(at);
             set_list(t, &list);
             t.set(I_I, 0);
             goto(517)
@@ -2436,13 +2473,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         519 => {
             let code = t.var(I_CODE);
-            if code & DLGC_DEFPUSHBUTTON != 0 {
-                return send(cpu, dlg, DM_GETDEFID, 0, 0, 520);
-            }
             if code & DLGC_BUTTON != 0 && code & DLGC_UNDEFPUSHBUTTON != 0 {
                 return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 522);
             }
-            goto(522)
+            send(cpu, dlg, DM_GETDEFID, 0, 0, 520)
         }
         520 => {
             if value >> 16 == DC_HASDEFID {
