@@ -59,6 +59,7 @@ mod win32_d3d9_tests;
 mod win32_d3d_tests;
 mod win32_dde_tests;
 mod win32_ddraw_tests;
+mod win32_dialog_arrows_tests;
 mod win32_dinput_tests;
 mod win32_dinput_unicode_tests;
 mod win32_dispdib_tests;

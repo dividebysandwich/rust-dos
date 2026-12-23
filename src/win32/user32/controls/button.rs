@@ -380,6 +380,11 @@ fn state_of(w: &window::Window) -> u32 {
     }
 }
 
+/// Whether the button `w` is checked, as BM_GETCHECK says.
+pub fn is_checked(w: &window::Window) -> bool {
+    state_of(w) & 3 != 0
+}
+
 fn button(cpu: &mut Cpu, hwnd: u32) -> Button {
     user(cpu)
         .window(hwnd)

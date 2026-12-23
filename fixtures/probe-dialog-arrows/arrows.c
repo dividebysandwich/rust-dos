@@ -1,0 +1,228 @@
+/* The arrow keys through IsDialogMessageA, in a window of the program's
+ * own class and in a real dialog, on Windows 98 SE. Windows Installer's
+ * pages are such windows: their procedure hands WM_NEXTDLGCTL to
+ * DefWindowProc, and their radio buttons are children of a group box.
+ * Each case puts the focus on a control, passes one key and logs what the
+ * window and the controls get, and the focus and the checks after it. */
+#include <windows.h>
+
+static const char file[] = "C:\\PRB\\ARROWS.TXT";
+static HWND top, box, item[4];
+static WNDPROC button_proc, edit_proc, box_proc;
+static int logging;
+/* For the next window: B is an edit control, and A is its dialog's
+ * default push button. */
+static int edit_b, default_a;
+
+#pragma function(memset)
+void *memset(void *p, int c, size_t n)
+{
+    char *d = p;
+    while (n--)
+        *d++ = (char)c;
+    return p;
+}
+
+static void line(const char *text)
+{
+    DWORD n;
+    HANDLE h = CreateFileA(file, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+    SetFilePointer(h, 0, NULL, FILE_END);
+    WriteFile(h, text, lstrlenA(text), &n, NULL);
+    WriteFile(h, "\r\n", 2, &n, NULL);
+    CloseHandle(h);
+}
+
+static const char *who(HWND w)
+{
+    static const char *const names[] = {"A", "B", "C", "D"};
+    int i;
+    if (!w)
+        return "none";
+    if (w == top)
+        return "top";
+    if (w == box)
+        return "box";
+    for (i = 0; i < 4; i++)
+        if (w == item[i])
+            return names[i];
+    return "other";
+}
+
+static void note(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    char buf[120];
+    const char *name = 0;
+    if (!logging)
+        return;
+    switch (m) {
+    case WM_NEXTDLGCTL:
+        wsprintfA(buf, "    %s: WM_NEXTDLGCTL %s, %d", who(w),
+            LOWORD(lp) ? who((HWND)wp) : (wp ? "previous" : "next"), LOWORD(lp));
+        line(buf);
+        return;
+    case WM_COMMAND:
+        wsprintfA(buf, "    %s: WM_COMMAND %s, code %d", who(w), who((HWND)lp), HIWORD(wp));
+        line(buf);
+        return;
+    case WM_GETDLGCODE: name = "WM_GETDLGCODE"; break;
+    case WM_SETFOCUS: name = "WM_SETFOCUS"; break;
+    case WM_KILLFOCUS: name = "WM_KILLFOCUS"; break;
+    case WM_KEYDOWN: name = "WM_KEYDOWN"; break;
+    case DM_GETDEFID: name = "DM_GETDEFID"; break;
+    case DM_SETDEFID: name = "DM_SETDEFID"; break;
+    case BM_CLICK: name = "BM_CLICK"; break;
+    case BM_SETCHECK: name = "BM_SETCHECK"; break;
+    case BM_SETSTYLE: name = "BM_SETSTYLE"; break;
+    case EM_SETSEL: name = "EM_SETSEL"; break;
+    case WM_GETTEXTLENGTH: name = "WM_GETTEXTLENGTH"; break;
+    }
+    if (name) {
+        wsprintfA(buf, "    %s: %s %X", who(w), name, m == WM_SETFOCUS || m == WM_KILLFOCUS ? 0 : (UINT)wp);
+        line(buf);
+    }
+}
+
+static LRESULT CALLBACK button(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    note(w, m, wp, lp);
+    return CallWindowProcA(w == item[1] && edit_b ? edit_proc : button_proc, w, m, wp, lp);
+}
+
+static LRESULT CALLBACK group(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    note(w, m, wp, lp);
+    return CallWindowProcA(box_proc, w, m, wp, lp);
+}
+
+static LRESULT CALLBACK plain(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    note(w, m, wp, lp);
+    return DefWindowProcA(w, m, wp, lp);
+}
+
+static INT_PTR CALLBACK dialog(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    note(w, m, wp, lp);
+    return FALSE;
+}
+
+/* A window with four controls: `style` for each, the last one starting a
+ * new group. `nest` puts them into a group box, with WS_EX_CONTROLPARENT
+ * for 2. */
+static void make(int is_dialog, DWORD style, int nest)
+{
+    static struct { DLGTEMPLATE t; WORD menu, cls, title; } tpl;
+    int i;
+    HWND parent;
+    if (is_dialog) {
+        tpl.t.style = WS_POPUP | WS_VISIBLE | WS_CAPTION;
+        tpl.t.cx = 200;
+        tpl.t.cy = 120;
+        top = CreateDialogIndirectParamA(GetModuleHandleA(0), &tpl.t, 0, dialog, 0);
+    } else {
+        top = CreateWindowExA(0, "ArrowsTop", "", WS_POPUP | WS_VISIBLE | WS_CAPTION, 20, 20, 400,
+            240, 0, 0, GetModuleHandleA(0), 0);
+    }
+    parent = top;
+    box = 0;
+    if (nest) {
+        box = CreateWindowExA(nest == 2 ? WS_EX_CONTROLPARENT : 0, "BUTTON", "",
+            WS_CHILD | WS_VISIBLE | WS_GROUP | BS_GROUPBOX, 5, 5, 300, 180, top, (HMENU)50,
+            GetModuleHandleA(0), 0);
+        box_proc = (WNDPROC)SetWindowLongA(box, GWL_WNDPROC, (LONG)group);
+        parent = box;
+    }
+    for (i = 0; i < 4; i++) {
+        int edit = i == 1 && edit_b;
+        WNDPROC old;
+        DWORD own = edit ? 0 : i == 0 && default_a ? BS_DEFPUSHBUTTON : style;
+        item[i] = CreateWindowExA(0, edit ? "EDIT" : "BUTTON", "x",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | own | (i == 0 || i == 3 ? WS_GROUP : 0), 10,
+            20 + 30 * i, 100, 24, parent, (HMENU)(100 + i), GetModuleHandleA(0), 0);
+        old = (WNDPROC)SetWindowLongA(item[i], GWL_WNDPROC, (LONG)button);
+        if (edit)
+            edit_proc = old;
+        else
+            button_proc = old;
+    }
+    if (default_a)
+        SendMessageA(top, DM_SETDEFID, 100, 0);
+    SetForegroundWindow(top);
+}
+
+static void key(const char *title, HWND focus, UINT vk)
+{
+    char buf[200];
+    MSG m;
+    BOOL r;
+    HWND to;
+    SetFocus(focus);
+    while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE))
+        DispatchMessageA(&m);
+    to = GetFocus();
+    memset(&m, 0, sizeof m);
+    m.hwnd = to ? to : top;
+    m.message = WM_KEYDOWN;
+    m.wParam = vk;
+    m.lParam = 1;
+    wsprintfA(buf, "  %s, focus %s", title, who(to));
+    line(buf);
+    logging = 1;
+    r = IsDialogMessageA(top, &m);
+    logging = 0;
+    wsprintfA(buf, "    -> %d, focus %s, checked %d %d %d %d", r, who(GetFocus()),
+        (int)SendMessageA(item[0], BM_GETCHECK, 0, 0), (int)SendMessageA(item[1], BM_GETCHECK, 0, 0),
+        (int)SendMessageA(item[2], BM_GETCHECK, 0, 0), (int)SendMessageA(item[3], BM_GETCHECK, 0, 0));
+    line(buf);
+}
+
+static void cases(const char *title, int is_dialog, DWORD style, int nest)
+{
+    line(title);
+    make(is_dialog, style, nest);
+    SendMessageA(item[1], BM_SETCHECK, 1, 0);
+    key("up", item[1], VK_UP);
+    key("down", item[1], VK_DOWN);
+    key("left", item[0], VK_LEFT);
+    key("right", item[2], VK_RIGHT);
+    key("down in a group of one", item[3], VK_DOWN);
+    key("down on the window", top, VK_DOWN);
+    key("up on the window", top, VK_UP);
+    key("tab", item[1], VK_TAB);
+    EnableWindow(item[2], FALSE);
+    key("down, C disabled", item[1], VK_DOWN);
+    DestroyWindow(top);
+}
+
+void start(void)
+{
+    WNDCLASSA wc;
+    DeleteFileA(file);
+    memset(&wc, 0, sizeof wc);
+    wc.lpfnWndProc = plain;
+    wc.hInstance = GetModuleHandleA(0);
+    wc.hCursor = LoadCursorA(0, (LPCSTR)IDC_ARROW);
+    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.lpszClassName = "ArrowsTop";
+    RegisterClassA(&wc);
+    cases("plain window, BS_RADIOBUTTON in a group box", 0, BS_RADIOBUTTON, 1);
+    cases("plain window, BS_RADIOBUTTON in a control parent", 0, BS_RADIOBUTTON, 2);
+    cases("plain window, BS_RADIOBUTTON", 0, BS_RADIOBUTTON, 0);
+    cases("plain window, BS_AUTORADIOBUTTON", 0, BS_AUTORADIOBUTTON, 0);
+    cases("plain window, BS_AUTORADIOBUTTON in a group box", 0, BS_AUTORADIOBUTTON, 1);
+    cases("plain window, BS_PUSHBUTTON", 0, BS_PUSHBUTTON, 0);
+    cases("plain window, BS_AUTOCHECKBOX", 0, BS_AUTOCHECKBOX, 0);
+    cases("dialog, BS_RADIOBUTTON in a group box", 1, BS_RADIOBUTTON, 1);
+    cases("dialog, BS_RADIOBUTTON", 1, BS_RADIOBUTTON, 0);
+    cases("dialog, BS_AUTORADIOBUTTON", 1, BS_AUTORADIOBUTTON, 0);
+    cases("dialog, BS_PUSHBUTTON", 1, BS_PUSHBUTTON, 0);
+    default_a = 1;
+    cases("dialog, BS_PUSHBUTTON, A the default", 1, BS_PUSHBUTTON, 0);
+    default_a = 0;
+    edit_b = 1;
+    cases("dialog, BS_PUSHBUTTON, B an edit control", 1, BS_PUSHBUTTON, 0);
+    cases("plain window, BS_PUSHBUTTON, B an edit control", 0, BS_PUSHBUTTON, 0);
+    line("done");
+    ExitProcess(0);
+}

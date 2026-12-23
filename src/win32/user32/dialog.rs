@@ -19,7 +19,7 @@
 use super::message::{
     WM_ACTIVATE, WM_CHAR, WM_CHARTOITEM, WM_CLOSE, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR,
     WM_CTLCOLORDLG, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, WM_ENTERIDLE, WM_ENTERMENULOOP,
-    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_GETTEXTLENGTH, WM_INITDIALOG,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_INITDIALOG,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL,
     WM_QUERYDRAGICON, WM_QUIT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR,
     WM_TIMER, WM_USER, WM_VKEYTOITEM,
@@ -65,6 +65,7 @@ const DLGC_DEFPUSHBUTTON: u32 = 0x0010;
 const DLGC_UNDEFPUSHBUTTON: u32 = 0x0020;
 const DLGC_WANTCHARS: u32 = 0x0080;
 const DLGC_STATIC: u32 = 0x0100;
+const DLGC_RADIOBUTTON: u32 = 0x0040;
 const DLGC_BUTTON: u32 = 0x2000;
 
 // Messages and styles of the controls.
@@ -75,6 +76,7 @@ const BM_CLICK: u32 = 0x00F5;
 const BS_PUSHBUTTON: u32 = 0;
 const BS_DEFPUSHBUTTON: u32 = 1;
 const BS_GROUPBOX: u32 = 7;
+const BS_AUTORADIOBUTTON: u32 = 9;
 const EM_SETSEL: u32 = 0x00B1;
 const CB_SHOWDROPDOWN: u32 = 0x014F;
 const STM_SETICON: u32 = 0x0170;
@@ -1044,6 +1046,8 @@ const I_WP: usize = 5;
 const I_CODE: usize = 6;
 const I_NEXT: usize = 7;
 const I_I: usize = 8;
+/// The radio button an arrow key goes to, or 0.
+const I_RADIO: usize = 9;
 
 // The subroutines' variables.
 const S_CTRL: usize = 30;
@@ -2325,7 +2329,11 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     let prev = wp == VK_LEFT || wp == VK_UP;
                     let state = user(cpu);
                     let next = next_group_item(state, dlg, state.focus_of(dlg), prev);
-                    send(cpu, dlg, WM_NEXTDLGCTL, next, 1, 599)
+                    if next == 0 {
+                        return goto(590);
+                    }
+                    t.set(I_NEXT, next);
+                    send(cpu, next, WM_GETDLGCODE, wp, at, 511)
                 }
                 VK_CANCEL | VK_ESCAPE => {
                     let cancel = dlg_item(user(cpu), dlg, IDCANCEL);
@@ -2340,15 +2348,29 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 _ => goto(590),
             }
         }
-        // Tab outside a dialog: an edit control's text is selected, the
-        // focus moves, the default button follows.
+        // An arrow key moves the focus here, in a dialog too: Windows 98
+        // SE sends no WM_NEXTDLGCTL for it, which a window that isn't a
+        // dialog, such as Windows Installer's, wouldn't follow. A static
+        // control or a group box doesn't take the focus
+        // (`fixtures/probe-dialog-arrows`).
+        511 => {
+            if value & DLGC_STATIC != 0 {
+                return Next::Done(TRUE);
+            }
+            let next = t.var(I_NEXT);
+            if value & DLGC_RADIOBUTTON != 0 {
+                t.set(I_RADIO, next);
+            }
+            send(cpu, next, WM_GETDLGCODE, 0, 0, 512)
+        }
+        // An arrow key, or Tab outside a dialog: an edit control's text is
+        // selected, the focus moves, the default button follows.
         512 => {
             if value & DLGC_HASSETSEL != 0 {
-                return send(cpu, t.var(I_NEXT), WM_GETTEXTLENGTH, 0, 0, 513);
+                return send(cpu, t.var(I_NEXT), EM_SETSEL, 0, -2i32 as u32, 514);
             }
             goto(514)
         }
-        513 => send(cpu, t.var(I_NEXT), EM_SETSEL, 0, value, 514),
         514 => call_api(cpu, "SetFocus", &[t.var(I_NEXT)], 515),
         515 => send(cpu, t.var(I_NEXT), WM_GETDLGCODE, 0, 0, 516),
         // DIALOG_FixChildrenOnChangeFocus: no control is the default
@@ -2379,9 +2401,9 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return send(cpu, dlg, DM_GETDEFID, 0, 0, 520);
             }
             if code & DLGC_BUTTON != 0 && code & DLGC_UNDEFPUSHBUTTON != 0 {
-                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 599);
+                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 522);
             }
-            Next::Done(TRUE)
+            goto(522)
         }
         520 => {
             if value >> 16 == DC_HASDEFID {
@@ -2391,11 +2413,24 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return send(cpu, def, WM_GETDLGCODE, 0, 0, 521);
                 }
             }
-            Next::Done(TRUE)
+            goto(522)
         }
         521 => {
             if value & DLGC_BUTTON != 0 && value & DLGC_UNDEFPUSHBUTTON != 0 {
-                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 599);
+                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 522);
+            }
+            goto(522)
+        }
+        // After an arrow key, an automatic radio button that isn't checked
+        // is clicked.
+        522 => {
+            let radio = t.var(I_RADIO);
+            let state = user(cpu);
+            if let Some(w) = state.window(radio)
+                && w.style & 0x0F == BS_AUTORADIOBUTTON
+                && !super::controls::button::is_checked(w)
+            {
+                return send(cpu, radio, BM_CLICK, 1, 0, 599);
             }
             Next::Done(TRUE)
         }
