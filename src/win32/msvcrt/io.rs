@@ -49,6 +49,7 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 pub(super) const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_BUFFER_OVERFLOW: u32 = 111;
+const ERROR_BAD_NETPATH: u32 = 53;
 const ERROR_BAD_PATHNAME: u32 = 161;
 
 /// Whether `handle` of `process` is a device (the console, NUL), for the
@@ -931,12 +932,13 @@ fn entry_stat(entry: &DosDirEntry, drive: u32, name: &str) -> Stat {
 }
 
 /// _stat(path, buffer): 0, or -1 with errno ENOENT and the last error
-/// that FindFirstFileA left. Only a root may end with a slash, and a drive
-/// alone ("C:") names nothing.
+/// that FindFirstFileA left. Only a root and a path up from a folder
+/// ("SUB\..\") may end with a slash, and a drive alone ("C:") names
+/// nothing.
 fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
-    // A root has other spellings ("C:\\", "SUB\..\"): its full path tells.
+    // A root has other spellings (".", "SUB\..\"): its full path tells.
     let full = kernel32::full_path(cpu, &path);
     let root = path.contains(['.', '\\']) && full.len() == 3 && full.ends_with(":\\");
     let found = if path.contains(['*', '?']) || matches!(path.as_bytes(), [_, b':']) {
@@ -944,8 +946,16 @@ fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         Err(None)
     } else if path.is_empty() {
         Err(Some(ERROR_BAD_PATHNAME))
-    } else if root {
-        find_entry(cpu, &full).map_err(Some)
+    } else if path == "\\\\" {
+        Err(Some(ERROR_BAD_PATHNAME))
+    } else if matches!(path.as_bytes(), [_, b':', b'\\', b'\\']) {
+        Err(Some(ERROR_BAD_NETPATH))
+    } else if root || path.ends_with("..\\") {
+        let folder = match root {
+            true => full.as_str(),
+            false => full.trim_end_matches('\\'),
+        };
+        find_entry(cpu, folder).map_err(Some)
     } else if path.ends_with('\\') {
         Err(Some(ERROR_PATH_NOT_FOUND))
     } else {

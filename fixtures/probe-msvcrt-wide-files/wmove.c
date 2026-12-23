@@ -117,6 +117,53 @@ static void floppy(void)
     move("to a full floppy", "C:\\WMOVEDIR\\BIG.TXT", "A:\\BIG.TXT");
 }
 
+/* Between two disks again: a name that is there, a folder that isn't, a
+   file that is loaded or shared with nobody, and CopyFileA. */
+static void onto(const char *what, const char *from, const char *to)
+{
+    call2 ren = (call2)GetProcAddress(crt, "rename");
+    int i, r;
+    for (i = 0; i < 2; ++i) {
+        DWORD last;
+        *err = 0;
+        SetLastError(0);
+        r = i ? ren(from, to) : MoveFileA(from, to);
+        last = GetLastError();
+        fprintf(out, "%s, %s %s to %s: %d last %lu errno %d; attributes: source %lX, target %lX\n",
+                what, i ? "rename" : "MoveFileA", from, to, r, last, *err, GetFileAttributesA(from),
+                GetFileAttributesA(to));
+        fflush(out);
+    }
+}
+
+static void more(void)
+{
+    HANDLE h;
+    HMODULE m;
+    int r;
+    SetLastError(0);
+    r = CopyFileA("C:\\WMOVEDIR\\BIG.TXT", "A:\\BIG.TXT", FALSE);
+    fprintf(out, "CopyFileA to a full floppy: %d last %lu, target %lX\n", r, GetLastError(),
+            GetFileAttributesA("A:\\BIG.TXT"));
+    DeleteFileA("A:\\FILL.TXT");
+    make("C:\\WMOVEDIR\\A.TXT", FILE_ATTRIBUTE_NORMAL);
+    make("A:\\THERE.TXT", FILE_ATTRIBUTE_NORMAL);
+    onto("name there", "C:\\WMOVEDIR\\A.TXT", "A:\\THERE.TXT");
+    make("A:\\THERE.TXT", FILE_ATTRIBUTE_READONLY);
+    onto("read-only name there", "C:\\WMOVEDIR\\A.TXT", "A:\\THERE.TXT");
+    onto("folder there", "C:\\WMOVEDIR\\A.TXT", "A:\\SUB");
+    onto("no folder", "C:\\WMOVEDIR\\A.TXT", "A:\\NODIR\\A.TXT");
+    fprintf(out, "A:\\NODIR: %lX\n", GetFileAttributesA("A:\\NODIR"));
+    h = CreateFileA("A:\\OPEN.TXT", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+    move("floppy, not shared", "A:\\OPEN.TXT", "C:\\MOVED.TXT");
+    CloseHandle(h);
+    r = CopyFileA("C:\\WINDOWS\\SYSTEM\\LZ32.DLL", "A:\\LOADED.DLL", FALSE);
+    m = LoadLibraryA("A:\\LOADED.DLL");
+    fprintf(out, "copied %d, loaded %d\n", r, m != 0);
+    move("floppy, loaded", "A:\\LOADED.DLL", "C:\\MOVED.DLL");
+    FreeLibrary(m);
+}
+
 static void environment(const char *what)
 {
     char a[64];
@@ -201,6 +248,7 @@ int main(void)
         move("to the disc", "C:\\WMOVEDIR\\A.TXT", path);
     }
     floppy();
+    more();
     move("wildcard", "C:\\WMOVEDIR\\A.TXT", "C:\\WMOVEDIR\\B*.TXT");
     move("no name", "", "C:\\MOVED.TXT");
     move("to no name", "C:\\WMOVEDIR\\A.TXT", "");
@@ -229,6 +277,16 @@ int main(void)
     stat_of("C:\\WMOVEDIR", "SUB\\..");
     stat_of("C:\\WMOVEDIR", "SUB\\..\\");
     stat_of("C:\\WMOVEDIR", ".");
+    CreateDirectoryA("C:\\WMOVEDIR\\SUB\\DEEP", 0);
+    stat_of("C:\\WMOVEDIR", ".\\");
+    stat_of("C:\\WMOVEDIR\\SUB", "..\\");
+    stat_of("C:\\WMOVEDIR\\SUB", "..");
+    stat_of("C:\\WMOVEDIR\\SUB", "DEEP\\..\\");
+    stat_of("C:\\", "C:\\WMOVEDIR\\SUB\\DEEP\\..\\");
+    stat_of("C:\\", "C:\\WMOVEDIR\\SUB\\.\\");
+    stat_of("C:\\", "C:\\WMOVEDIR\\SUB\\");
+    stat_of("C:\\", "C:\\WMOVEDIR\\SUB\\\\");
+    stat_of("C:\\", "C:\\WMOVEDIR\\\\A.TXT");
     environment("before");
     crt1("_putenv", "WMV=narrow");
     environment("_putenv");

@@ -66,7 +66,7 @@ const RECORD: usize = 80;
 fn run(test: &str, files: &[(&str, &[u8])], calls: &[(&str, Vec<Arg>)]) -> Vec<Left> {
     let dir = PathBuf::from("target/test_win32_msvcrt_files").join(test);
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join("SUB")).unwrap();
+    fs::create_dir_all(dir.join("SUB/DEEP")).unwrap();
     for (name, bytes) in files {
         fs::write(dir.join(name), bytes).unwrap();
     }
@@ -227,8 +227,8 @@ const BAD_PATHNAME: u32 = 161;
 
 /// The fields of _stat's 36 bytes and _stati64's 48, and what lies between
 /// them, which stays as it was. A read-only file has no write bits, open
-/// or not. A name that ends with a slash isn't found, but for a root,
-/// however that is spelled. A name that isn't found leaves the last error
+/// or not. A name that ends with a slash isn't found, but for a root and
+/// a path up from a folder, and one that ends with two isn't either. A name that isn't found leaves the last error
 /// of FindFirstFileA, unless it isn't asked, as for "C:".
 #[test]
 fn the_stat_calls_fill_the_fields_of_their_structures() {
@@ -251,9 +251,11 @@ fn the_stat_calls_fill_the_fields_of_their_structures() {
             ("_stati64", vec![Ansi("NODIR\\X"), Buffer]),
             ("_stati64", vec![Ansi(""), Buffer]),
             ("_stati64", vec![Ansi("*.TXT"), Buffer]),
+            ("_stat", vec![Ansi("C:\\SUB\\DEEP\\..\\"), Buffer]),
+            ("_stat", vec![Ansi("\\\\"), Buffer]),
         ],
     );
-    for i in [0, 1, 2, 3, 7, 8, 9, 10] {
+    for i in [0, 1, 2, 3, 7, 8, 10, 15] {
         assert_eq!((left[i].result, left[i].errno), (0, 0), "call {i}");
     }
     const KEPT: u32 = 0xCCCC_CCCC;
@@ -270,10 +272,20 @@ fn the_stat_calls_fill_the_fields_of_their_structures() {
     assert_eq!((long.word(28), long.word(44)), (0, KEPT));
     assert_eq!(long.buffer[32..44], short.buffer[24..36]);
     assert_eq!(left[2].word(4), 0x8124_0000);
-    for i in [3, 9, 10] {
+    for i in [3, 10, 15] {
         assert_eq!(left[i].word(4), 0x41FF_0000, "call {i}");
     }
-    for (i, last) in [(4, 3), (5, 0), (11, 2), (12, 3), (13, 161), (14, 0)] {
+    let missing = [
+        (4, 3),
+        (5, 0),
+        (9, 53),
+        (11, 2),
+        (12, 3),
+        (13, 161),
+        (14, 0),
+        (16, 161),
+    ];
+    for (i, last) in missing {
         let failed = (left[i].result, left[i].errno, left[i].last);
         assert_eq!(failed, (FAILED, ENOENT, last), "call {i}");
     }
@@ -351,6 +363,9 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
             ("_access", vec![Ansi("*.TXT"), Value(0)]),
             ("_access", vec![Ansi("A.TXT"), Value(1)]),
             ("_access", vec![Ansi("A.TXT"), Value(8)]),
+            // Onto a read-only name there, and into a folder that isn't.
+            ("rename", vec![Ansi("A.TXT"), Ansi("E:\\RO.TXT")]),
+            ("rename", vec![Ansi("A.TXT"), Ansi("E:\\NODIR\\A.TXT")]),
         ],
     );
     let results: Vec<_> = left.iter().map(|l| (l.result, l.errno, l.last)).collect();
@@ -360,7 +375,8 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
     assert_eq!(results[12], (FAILED, ENOENT, 2));
     assert_eq!((results[13].0, results[13].1), (FAILED, EACCES));
     assert_eq!(results[14..16], [(FAILED, ENOENT, 2); 2]);
-    assert_eq!(results[16..], [(0, 0, 0); 2]);
+    assert_eq!(results[16..18], [(0, 0, 0); 2]);
+    assert_eq!(results[18..], [(FAILED, EACCES, 5), (FAILED, ENOENT, 3)]);
     assert_eq!(
         results[..5],
         [

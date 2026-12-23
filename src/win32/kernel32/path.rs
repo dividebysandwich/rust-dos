@@ -1175,7 +1175,7 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     }
     // A file another program made under the new name since a read that
     // lacked it is there (`look_again`), so `name_taken` finds it and the
-    // move fails with ERROR_ALREADY_EXISTS, from another drive too.
+    // move fails, from another drive too.
     cpu.bus.disk.look_again();
     let disk = &mut cpu.bus.disk;
     // So does another of the file's own names: Windows 98 renames "Third
@@ -1184,7 +1184,13 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     // A shown system file doesn't take the name (`name_taken`): the move
     // puts the file in its place, as a copy over it does.
     if disk.name_taken(to) && !itself {
-        return Err(ERROR_ALREADY_EXISTS);
+        // To another drive it is a copy that fails if the name is there.
+        let kept = disk.is_directory(to) || disk.get_file_attribute(to).is_ok_and(|a| a & 1 != 0);
+        return Err(match (same_drive, kept) {
+            (true, _) => ERROR_ALREADY_EXISTS,
+            (false, true) => ERROR_ACCESS_DENIED,
+            (false, false) => ERROR_FILE_EXISTS,
+        });
     }
     if same_drive {
         disk.long_name_call(|disk| disk.rename_file(from_full, to_full))
@@ -1194,6 +1200,12 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
         // isn't there (Windows 98 SE, WMOVE.EXE of
         // fixtures/probe-msvcrt-wide-files, as for the rest here).
         Err(ERROR_ACCESS_DENIED)
+    } else if to_full
+        .rsplit_once('\\')
+        .is_some_and(|(folder, _)| folder.len() > 2 && !disk.is_directory(folder))
+    {
+        // The write would make the folder on a disk image.
+        Err(ERROR_PATH_NOT_FOUND)
     } else {
         copy(cpu, from_full, to_full)?;
         // A read-only file is deleted too, but the first try leaves this
@@ -1201,7 +1213,7 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
         // all the same.
         if in_use {
             set_error(cpu, ERROR_ACCESS_DENIED);
-        } else if cpu.bus.disk.delete_file(from_full).is_err() {
+        } else if delete(cpu, from_full).is_err() {
             set_error(cpu, ERROR_ACCESS_DENIED);
             let disk = &mut cpu.bus.disk;
             if disk.set_file_attribute(from_full, 0).is_ok() {
