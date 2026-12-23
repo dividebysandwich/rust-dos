@@ -389,9 +389,10 @@ fn put_font(cpu: &mut Cpu, hwnd: u32, new: Font) -> u32 {
 /// Delete the fonts that no run has, leaving their places free.
 fn drop_unused(cpu: &mut Cpu, hwnd: u32) {
     let Some(e) = edit_of(cpu, hwnd) else { return };
+    let Formats { fonts, runs, .. } = &mut *e.formats;
     let mut gone = Vec::new();
-    for (i, f) in e.formats.fonts.iter_mut().enumerate() {
-        if !e.formats.runs.iter().any(|r| r.font as usize == i) {
+    for (i, f) in fonts.iter_mut().enumerate() {
+        if !runs.iter().any(|r| r.font as usize == i) {
             if f.made != 0 {
                 gone.push(f.handle);
             }
