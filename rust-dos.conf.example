@@ -196,6 +196,11 @@
 # is read, or exact, the card's own pixels, which the software rasterizer
 # draws as well. exact costs the host's CPU more.
 #voodoo_readback=gpu
+# What a DOS game gets whose own GLIDE2X.OVL is for the other 3dfx card,
+# the Voodoo Graphics' with a Voodoo2 or the reverse: ask (the default), a
+# box that lets you choose as the game opens it, card, the file for the
+# card in the machine, or game, its own.
+#voodoo_glide_file=ask
 # Texture anisotropy for the OpenGL Voodoo renderer: off, 2, 4, 8 or 16.
 #voodoo_anisotropy=off
 # The gamma Glide applies to the 3dfx picture, as the environment variables
@@ -243,7 +248,8 @@
 # machine has what one with its CPU came with: 16 MB up to a Pentium,
 # 32 MB with a Pentium MMX, K6-2 or Pentium Pro, 64 MB with a Pentium II
 # and 128 MB with a Pentium III, or with a ToadForce (machine) and any
-# CPU.
+# CPU. With builtin_windows=true, or windows=builtin in a game's profile,
+# it has 64 MB at least, for DOS programs too.
 #memsize=16
 # Expanded memory (EMS 4.0), which many games of the early 1990s need: 16 KB
 # pages of extended memory, shown through a page frame at E000h, as

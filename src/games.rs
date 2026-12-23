@@ -1841,6 +1841,7 @@ mod tests {
         );
         let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
         assert_eq!(prepared.settings.win32, config::Win32Mode::On, "windows=builtin turns it on");
+        assert!(prepared.settings.memory_mb() >= 64, "and gives it memory for Windows games");
         let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
         assert_eq!(letters, [2, 3]);
         assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());

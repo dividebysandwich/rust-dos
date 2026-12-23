@@ -204,11 +204,12 @@ fn find_loaded(cpu: &Cpu, name: &str) -> (Option<usize>, Option<usize>) {
     });
     let by_file = |m: &Module16| file_name.contains('.') && loaded_from(m, file_name);
     // A loaded module is found by the name of the file asked for, with
-    // or without a path, as KERNEL finds it (Wine's
-    // NE_GetModuleByFilename): the base name of a loaded module's file, or
-    // the base name without its extension as a module name. The name
-    // inside the file asked for is never compared, so another file whose
-    // module has a loaded module's name loads as a module of its own.
+    // or without a path, as Windows 98 SE's KERNEL finds it
+    // (fixtures/probe-win16-gdi-bitmap): the base name of a loaded
+    // module's file, its extension included, or the base name without its
+    // extension as a module name. The name inside the file asked for is
+    // never compared, so another file whose module has a loaded module's
+    // name loads as a module of its own.
     // Sierra's setup copies itself to _SETUP.EXE and its resources to
     // SETUPL.DLL, whose modules are all named SETUP, and runs the copy
     // while it waits for it to end.
@@ -234,15 +235,15 @@ fn find_loaded(cpu: &Cpu, name: &str) -> (Option<usize>, Option<usize>) {
 /// without it calls IncExeUsage and returns MyGetInstance, which is the
 /// segment table's DGROUP entry for a SINGLEDATA module and the module's
 /// handle for one without automatic data.) None when the module isn't
-/// loaded, is a library or a system module, or is MULTIPLEDATA, which
-/// `task::create_task` loads, refuses or starts as a new task.
+/// loaded or is MULTIPLEDATA, which `task::create_task` loads or starts
+/// as a new task, and for a library or a system module, which
+/// `loaded_library` takes.
 pub fn loaded_single_instance(cpu: &mut Cpu, path: &str) -> Option<u16> {
     let index = find_loaded(cpu, path).0?;
     let m = &cpu.bus.win32.win16.modules[index];
     // The built-in KERNEL, USER and GDI are programs by their flags, but
     // Windows 98's KRNL386.EXE, USER.EXE and GDI.EXE are libraries (flags
-    // 8301h), which this path doesn't take: `task::create_task` refuses
-    // them, as it does a library (#1987).
+    // 8301h).
     if m.flags & (ne::LIBMODULE | ne::MULTIPLEDATA) != 0 || m.builtin.is_some() {
         return None;
     }
@@ -254,6 +255,31 @@ pub fn loaded_single_instance(cpu: &mut Cpu, path: &str) -> Option<u16> {
     };
     add_user(cpu, handle);
     Some(instance)
+}
+
+/// What LoadModule and WinExec give for the library or system module
+/// `name` that is loaded already: its module counts one user more
+/// (`add_user`), and its instance is given, the handle of its data
+/// segment, with no task started, as Windows 98 SE and Windows for
+/// Workgroups 3.11 do (fixtures/probe-win16-gdi-bitmap), whatever file
+/// the name's folder and extension are of. GDI's segment then has its
+/// bitmaps (`gdi_heap::fill_gdi`). None when no library is loaded by that
+/// name.
+pub fn loaded_library(cpu: &mut Cpu, name: &str) -> Option<u16> {
+    let index = find_loaded(cpu, name).0?;
+    let m = &cpu.bus.win32.win16.modules[index];
+    if m.flags & ne::LIBMODULE == 0 && m.builtin.is_none() {
+        return None;
+    }
+    let (handle, dgroup) = (m.handle, m.dgroup);
+    // A state saved by a build whose GDI had no data segment: a program
+    // that got its module's handle would look for its bitmaps there.
+    if m.builtin.is_some() && m.name == "GDI" && dgroup == 0 {
+        return None;
+    }
+    add_user(cpu, handle);
+    crate::win32::shims::win31::gdi_heap::reached(cpu, dgroup);
+    Some(instance_of(cpu, index))
 }
 
 /// Where Windows 95 and 98 keep the 16-bit DLLs they look for in the

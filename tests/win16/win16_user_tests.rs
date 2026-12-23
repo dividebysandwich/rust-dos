@@ -30,6 +30,8 @@ const SET_WINDOWS_HOOK_EX: u16 = 291;
 const POST_QUIT_MESSAGE: u16 = 6;
 const GET_DLG_ITEM_INT: u16 = 95;
 const GET_SYSTEM_DEBUG_STATE: u16 = 231;
+const GET_SYS_COLOR: u16 = 180;
+const SET_SYS_COLORS: u16 = 181;
 const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
@@ -69,6 +71,52 @@ fn get_system_debug_state_ordinal_returns_zero_when_idle() {
         cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
     });
     assert_eq!(exit, 1, "{log}");
+}
+
+/// SetSysColors takes 16-bit indices, and ignores one past the last color.
+/// A palette's color becomes the default palette's (Windows for Workgroups
+/// 3.11 keeps the COLORREF). Iron Helix gives the 20 system colors values
+/// of its own this way, so that its dialogs can be read in its palette. The
+/// colors are Windows 98 SE's (fixtures/probe-win16-sys-colors).
+#[test]
+fn set_sys_colors_changes_the_colors_it_names() {
+    let mut code = Code::new();
+    code.push(5);
+    let indices_at = code.here() + 2;
+    code.push_far(0);
+    let colors_at = code.here() + 2;
+    code.push_far(0).call("USER", SET_SYS_COLORS);
+    // It returns 1, and GetSysColor gives each color: BL counts the ones
+    // that aren't as expected.
+    code.emit(&[0x48, 0x8B, 0xD8]); // dec ax; mov bx,ax
+    for (index, color) in [(15, 0x80_u32), (5, 0x12_3456), (2, 0x8080), (18, 0)] {
+        code.emit(&[0x53]) // push bx
+            .push(index)
+            .call("USER", GET_SYS_COLOR)
+            .emit(&[0x5B]); // pop bx
+        let [a, b, c, d] = color.to_le_bytes();
+        code.emit(&[
+            0x3D, a, b, // cmp ax,low
+            0x75, 0x06, // jne count
+            0x81, 0xFA, c, d, // cmp dx,high
+            0x74, 0x02, // je next
+            0xFE, 0xC3, // count: inc bl
+        ]);
+    }
+    code.emit(&[0x8A, 0xC3]).exit_al(); // mov al,bl
+    let indices = code.here();
+    for index in [15u16, 60, 5, 2, 18] {
+        code.emit(&index.to_le_bytes());
+    }
+    code.patch(indices_at, indices);
+    let colors = code.here();
+    // The last two are PALETTEINDEX(3) and PALETTERGB(1, 2, 3).
+    for color in [0x80_u32, 0x01_0203, 0x12_3456, 0x0100_0003, 0x0203_0201] {
+        code.emit(&color.to_le_bytes());
+    }
+    code.patch(colors_at, colors);
+    let (exit, log) = run("user_set_sys_colors", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
 }
 
 /// A program's code, and the strings that go after it.

@@ -351,8 +351,7 @@ fn vwin32_gives_the_drive_map_windows_98_gives() {
 
 #[test]
 fn vwin32_finds_the_windows_swap_file() {
-    // Twice 129 MiB in 4 KiB pages puts a nonzero word in both CX and BX.
-    const MEMORY_MB: usize = 129;
+    // The file starts with 1C00h pages of 4 KB, 28 MB.
     let exe = program(&data(), |a, l| {
         open_vwin32(a, l, 1)?;
         let path = b"C:\\WINDOWS\\WIN386.SWP\0";
@@ -374,8 +373,8 @@ fn vwin32_finds_the_windows_swap_file() {
             expect_error(a, l, 0x5A5A, exit + 1)?;
             expect_dword(a, l, RETURNED, 28, exit + 2)?;
             expect_dword(a, l, REG_EAX, 3, exit + 3)?;
-            expect_dword(a, l, REG_EBX, 0x0200, exit + 4)?;
-            expect_dword(a, l, REG_ECX, 0x0001, exit + 5)?;
+            expect_dword(a, l, REG_EBX, 0x1C00, exit + 4)?;
+            expect_dword(a, l, REG_ECX, 0, exit + 5)?;
             expect_dword(a, l, REG_FLAGS, 0x0246, exit + 6)?;
             for (offset, &byte) in path.iter().enumerate() {
                 expect_byte(a, l, INFO + offset as u32, byte, exit + 7)?;
@@ -389,7 +388,7 @@ fn vwin32_finds_the_windows_swap_file() {
         call_handle_close(a, l, 22)?;
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
-    let (code, text) = run("vwin32_swap_file", exe, MEMORY_MB);
+    let (code, text) = run("vwin32_swap_file", exe, DEFAULT_MEMORY_MB);
     assert_eq!(code, PASSED, "{text}");
 }
 

@@ -288,6 +288,12 @@ Save states hold the whole machine, as the program's do, and the frontend
 keeps them; rewind works through them. Files on the host and in disk images
 aren't part of a state.
 
+A state loads only into a machine with the memory it was saved with. The
+core refuses any other, and its message names both sizes: set the core
+option **Memory (restart)** to the state's size and start the content
+again. An older state of a Windows game with no memory size set can have 16
+or 32 MB, where the game now gets 64 MB.
+
 RetroAchievements are the frontend's: the core gives it the MS-DOS memory
 map the DOS achievement sets read, with the game's memory at address 0. The frontend knows DOS games by
 their `.zip` or `.dosz` archive, so load them that way for their

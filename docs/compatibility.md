@@ -405,8 +405,11 @@ that names the game, its settings and what happened.
   options (`Acceleration_Toggle=On` in `OPTIONS.INI`). It loads 3dfx's
   `GLIDE2X.OVL`, which the settings window's Emulator page downloads
   onto Z: for the card picked. On a Voodoo2 (`voodoo_model=voodoo2`) it
-  takes the Voodoo2's overlay: a Voodoo Graphics `GLIDE2X.OVL` beside
-  the game finds no card, and the game stops with a page fault.
+  takes the Voodoo2's overlay: with a Voodoo Graphics `GLIDE2X.OVL`
+  beside the game, rust-dos asks which one the game gets
+  ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)). Pick the
+  Voodoo2's: the other finds no card, and the game stops with a page
+  fault.
 * **King's Quest, Ultima and other early CGA games**: their composite
   colours need `machine=cga`; `composite` and `composite_era` keep their
   defaults, `auto` and `old`
