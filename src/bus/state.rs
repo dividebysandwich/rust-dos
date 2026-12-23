@@ -1357,6 +1357,8 @@ impl Bus {
         // DOS's Ctrl+C code in the ROM, which a state of an older build
         // lacks.
         crate::bios::write_break_code(self);
+        // The DPMI host's entry points there, of which it may lack some.
+        crate::dpmi::install_rom(self);
     }
 
     /// `after_load` for a state loaded into the machine that saved it,
