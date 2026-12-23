@@ -25,7 +25,21 @@ What `results-win98se-86box.txt` shows:
   diffuse color's red, green and blue are 0, and the specular color is
   010101 with `SPECULARENABLE` on too.
 
-The run made a HAL device and then an RGB device, whose 448 lines were the
+`results-more-win98se-86box.txt` is the log of
+[pvmore.c](../probe-d3d7-process-vertices/pvmore.c), built with `-dD3D6`. It
+differs from Direct3D 7's in these:
+
+- Every fog mode gives linear fog. Table fog on too changes nothing.
+- The specular color of a lit vertex is 010101 where no light gives it a
+  highlight, and 0 where the material has no specular color. The light's own
+  alpha doesn't matter.
+- A material whose power is 0.001 or less gives no highlight, whatever came
+  before.
+- The texture coordinates are those of the source, whatever the stages'
+  `TEXCOORDINDEX` and `TEXTURETRANSFORMFLAGS` say.
+- State 137, Direct3D 7's `LIGHTING`, doesn't matter.
+
+The run of `pv6.c` made a HAL device and then an RGB device, whose 448 lines were the
 same as the HAL's. The file keeps the HAL's.
 
 `pv6.c` is built and run as `pv7.c` is, and the machine was the same:

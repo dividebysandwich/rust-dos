@@ -492,6 +492,9 @@ pub struct Fog {
     pub density: f32,
     /// The distance from the eye, instead of the depth.
     pub range: bool,
+    /// The depth as it is, below 0 behind the eye, instead of its size:
+    /// ProcessVertices (fixtures/probe-d3d7-process-vertices).
+    pub signed: bool,
 }
 
 /// How much of a color is left after fog of `mode` at `depth`: 1 none
@@ -1105,7 +1108,11 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
                 }
             }
             if let Some(f) = &setup.fog {
-                let depth = if f.range { length(eye) } else { eye[2].abs() };
+                let depth = match f {
+                    Fog { range: true, .. } => length(eye),
+                    Fog { signed: true, .. } => eye[2],
+                    _ => eye[2].abs(),
+                };
                 out.specular[3] = fog_factor(f.mode, f.start, f.end, f.density, depth);
             }
             out.code = codes(setup, &out);
@@ -2429,6 +2436,29 @@ mod tests {
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    /// A vertex 8 behind the eye, with linear fog from 2 to 12: a draw
+    /// goes by the size of its depth, and ProcessVertices by the depth, so
+    /// it isn't fogged there (fixtures/probe-d3d7-process-vertices).
+    #[test]
+    fn process_vertices_fogs_nothing_behind_the_eye() {
+        let layout = Layout::of(FVF_XYZ).unwrap();
+        let factor = |signed: bool| {
+            let setup = Setup {
+                fog: Some(Fog {
+                    mode: FOG_LINEAR,
+                    start: 2.0,
+                    end: 12.0,
+                    signed,
+                    ..Fog::default()
+                }),
+                ..Setup::default()
+            };
+            process(&setup, &[vertex(0.0, 0.0, -8.0)], &layout)[0].specular[3]
+        };
+        assert!(near(factor(false), 0.4), "{}", factor(false));
+        assert_eq!(factor(true), 1.0);
     }
 
     #[test]

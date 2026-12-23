@@ -169,7 +169,6 @@ pub fn optimize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // D3DVOP_ and D3DPV_ flags.
 const D3DVOP_LIGHT: u32 = 0x400;
-const D3DVOP_TRANSFORM: u32 = 0x1;
 const D3DVOP_CLIP: u32 = 0x4;
 const D3DVOP_EXTENTS: u32 = 0x8;
 const D3DPV_DONOTCOPYDATA: u32 = 0x1;
@@ -250,28 +249,23 @@ fn process(
         return Some(DDERR_INVALIDPARAMS);
     }
     let version = hr!(device_version(cpu, device));
+    let light = op & D3DVOP_LIGHT != 0;
+    let (did, setup) = hr!(device_setup(cpu, device, layout, light));
     // Direct3D 6 and 7 transform the x, y and z of a vertex that has an rhw
     // too (fixtures/probe-d3d7-process-vertices).
     let layout = &Layout {
         rhw: false,
         ..*layout
     };
-    let light = op & D3DVOP_LIGHT != 0;
-    let (did, setup) = hr!(device_setup(cpu, device, layout, light));
     let shines = super::device::get(cpu, did).is_some_and(|d| d.state(RS_SPECULARENABLE) != 0);
     let processed = pipeline::process(&setup, vertices, layout);
     let end = d.memory + d.count * dl.size;
-    let clip = op & (D3DVOP_CLIP | D3DVOP_TRANSFORM) == D3DVOP_CLIP | D3DVOP_TRANSFORM
-        && d.caps & DONOTCLIP == 0
-        && dl.rhw;
+    // The vertices are transformed without D3DVOP_TRANSFORM too.
+    let clip = op & D3DVOP_CLIP != 0 && d.caps & DONOTCLIP == 0 && dl.rhw;
     let copy = flags & D3DPV_DONOTCOPYDATA == 0;
     for (i, (p, v)) in processed.iter().zip(vertices).enumerate() {
         let base = d.memory + (index + i as u32) * dl.size;
-        let screen = if op & D3DVOP_TRANSFORM == 0 {
-            [p.clip[0], p.clip[1], p.clip[2], 1.0]
-        } else {
-            setup.view_map.screen(p.clip)
-        };
+        let screen = setup.view_map.screen(p.clip);
         let room = (end - base).min(16) / 4;
         write_dwords(cpu, base, &screen.map(f32::to_bits)[..room as usize]);
         let (diffuse, specular) = if version == 7 {
@@ -375,9 +369,10 @@ fn specular_source(l: &pipeline::Lighting, v: &Vertex) -> u32 {
 
 /// The same as `colors7` for Direct3D 6, which writes both whatever
 /// D3DPV_DONOTCOPYDATA says. Where it has no color it writes FFFFFFFE and
-/// 00010101, the second for a lit vertex too unless it `shines`:
-/// SPECULARENABLE is on and it has a normal. A lit vertex without vertex
-/// fog has an alpha of 0 (fixtures/probe-d3d6-process-vertices).
+/// 00010101, the second for a lit vertex that no light gives a highlight
+/// too, though not if its material just has no specular color. A lit vertex
+/// without vertex fog has an alpha of 0
+/// (fixtures/probe-d3d6-process-vertices).
 fn colors6(
     setup: &pipeline::Setup,
     p: &Processed,
@@ -385,9 +380,12 @@ fn colors6(
     shines: bool,
 ) -> (Option<u32>, Option<u32>) {
     const NO_SPECULAR: u32 = 0x0001_0101;
+    let black = |l: &pipeline::Lighting| l.material.specular[..3] == [0.0; 3];
     let made = pipeline::color(p.specular);
     let (diffuse, specular) = match &setup.lighting {
-        Some(_) if shines => (pipeline::color(p.diffuse), made & 0x00FF_FFFF),
+        Some(l) if shines && (made & 0x00FF_FFFF != 0 || black(l)) => {
+            (pipeline::color(p.diffuse), made & 0x00FF_FFFF)
+        }
         Some(_) => (pipeline::color(p.diffuse), NO_SPECULAR),
         None => (
             v.diffuse.unwrap_or(0xFFFF_FFFE),
@@ -502,5 +500,14 @@ mod tests {
         let (p, v) = vertex(None, None, [0x4080_8000, 0xFF00_00FF]);
         let colors = colors6(&lit(), &p, &v, true);
         assert_eq!(colors, (Some(0x4080_8000), Some(0x0000_00FF)));
+        // No light reaches the vertex, and a material without a specular
+        // color ("normal turned away" and "no specular color").
+        let (p, v) = vertex(None, None, [0x4000_0000, 0xFF00_0000]);
+        let mut setup = lit();
+        let colors = colors6(&setup, &p, &v, true);
+        assert_eq!(colors, (Some(0x4000_0000), Some(0x0001_0101)));
+        setup.lighting.as_mut().unwrap().material.specular = [0.0; 4];
+        let colors = colors6(&setup, &p, &v, true);
+        assert_eq!(colors, (Some(0x4000_0000), Some(0)));
     }
 }

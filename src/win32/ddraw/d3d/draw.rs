@@ -266,6 +266,7 @@ fn vertex_fog(d: &Device) -> Option<Fog> {
         end: d.state_f(RS_FOGEND),
         density: d.state_f(RS_FOGDENSITY),
         range: d.state(48) != 0,
+        signed: false,
     })
 }
 
@@ -292,7 +293,7 @@ fn setup_of(
     }
     let handle = d.light_states[LIGHTSTATE_MATERIAL];
     let ramp = d.model == D3DCOLOR_MONO;
-    let lighting = s(RS_LIGHTING) != 0 || version == 7 && flags & LIGHT_ALWAYS != 0;
+    let lighting = s(RS_LIGHTING) != 0 || flags & LIGHT_ALWAYS != 0;
     let lit = lights(version, layout, flags, lighting, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
@@ -382,12 +383,14 @@ fn setup_of(
 
 /// Whether a lit draw through an interface of Direct3D `version` with
 /// D3DRENDERSTATE_SPECULARENABLE `enable` and a material of `power`
-/// has highlights. Direct3D 7 gives a material whose power is 0.001 or
-/// less none (measured on its vertex pipeline), where Direct3D 8
-/// raises to the power as it is, and a power of 0 gives the whole
-/// highlight.
+/// has highlights. Direct3D 6 and 7 give a material whose power is 0.001
+/// or less none, in draws and in ProcessVertices
+/// (fixtures/probe-d3d7-process-vertices), where Direct3D 8 raises to the
+/// power as it is, and a power of 0 gives the whole highlight. Once
+/// Direct3D 7 has lit with a higher power it goes on with that one for
+/// such a material, which isn't done here.
 fn highlights(version: u32, enable: u32, power: f32) -> bool {
-    enable != 0 && !(version == 7 && power <= 0.001)
+    enable != 0 && (version >= 8 || power > 0.001)
 }
 
 /// D3DRENDERSTATE_VERTEXBLEND.
@@ -1474,8 +1477,10 @@ pub fn device_version(cpu: &mut Cpu, device_iface: u32) -> Result<u32, u32> {
 
 /// The device whose state ProcessVertices uses, by its interface: its id
 /// and the setup, with lighting if `lit`. With table fog on too, Direct3D
-/// still writes the vertex fog's factor (docs/toadforce-spec.md, "Fog"),
-/// which a later draw without table fog takes.
+/// still writes the vertex fog's factor, which a later draw without table
+/// fog takes (fixtures/probe-d3d7-process-vertices and
+/// probe-d3d6-process-vertices, as for the other rules here).
+/// Transforms and lights a vertex with an rhw as one without.
 pub fn device_setup(
     cpu: &mut Cpu,
     device_iface: u32,
@@ -1484,16 +1489,31 @@ pub fn device_setup(
 ) -> Result<(u32, Setup), u32> {
     let (vtable, id) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
     let flags = if lit { LIGHT_ALWAYS } else { D3DDP_DONOTLIGHT };
+    let rhw = layout.rhw;
+    let layout = &Layout {
+        rhw: false,
+        ..*layout
+    };
     let mut setup =
         setup(cpu, Pass::Process, id, version(vtable), layout, flags).ok_or(DDERR_INVALIDPARAMS)?;
-    let shines = get(cpu, id).is_some_and(|d| d.state(RS_SPECULARENABLE) != 0);
-    // Unlike a draw (`highlights`), it gives a Direct3D 7 material with a
-    // power of 0 the whole highlight.
-    setup.lighting = setup.lighting.filter(|_| lit).map(|l| pipeline::Lighting {
-        specular: shines,
-        ..l
+    setup.lighting = setup.lighting.filter(|_| lit);
+    // Direct3D 3 to 6 write a linear fog's factor in every mode.
+    let old = version(vtable) < 7;
+    setup.fog = get(cpu, id).and_then(|d| vertex_fog(d)).map(|f| Fog {
+        mode: if old { pipeline::FOG_LINEAR } else { f.mode },
+        signed: true,
+        ..f
     });
-    setup.fog = get(cpu, id).and_then(|d| vertex_fog(d));
+    for (set, c) in setup.coords.iter_mut().enumerate() {
+        if old {
+            // They keep the sets whatever the stages' states say.
+            *c = pipeline::Coord::set(set);
+        } else if rhw {
+            // A vertex with an rhw has none made for it, but its sets go
+            // through the texture matrices.
+            c.generate = 0;
+        }
+    }
     Ok((id, setup.for_sets()))
 }
 
@@ -1537,7 +1557,8 @@ mod tests {
         assert!(!highlights(7, 1, 0.0));
         assert!(!highlights(7, 1, -2.0));
         assert!(highlights(8, 1, 0.0));
-        assert!(highlights(6, 1, 0.0));
+        assert!(!highlights(3, 1, 0.0));
+        assert!(highlights(3, 1, 0.5));
         assert!(!highlights(8, 0, 10.0));
     }
 
