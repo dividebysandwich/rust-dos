@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 223;
+const WIN32_VERSION: u16 = 224;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -136,7 +136,7 @@ const WIN32_VERSION: u16 = 223;
 /// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
 /// PSM_CANCELTOCLOSE through 220
 /// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Whether the caret
-/// blinked away and SetCaretBlinkTime's time are missing through 222
+/// blinked away and SetCaretBlinkTime's time are missing through 223
 /// (`user32::input::CARET_BLINK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
@@ -1641,7 +1641,7 @@ mod tests {
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
         (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
-        (223, 0), // the caret's blinking
+        (224, 0xD801_DEFE_D371_5802), // the caret's blinking
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

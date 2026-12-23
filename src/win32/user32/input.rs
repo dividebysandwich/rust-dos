@@ -4409,7 +4409,7 @@ crate::state_fields!(Activation {
     active,
     focus
 });
-pub const CARET_BLINK_SAVED: u16 = 223;
+pub const CARET_BLINK_SAVED: u16 = 224;
 
 crate::state_fields!(Caret {
     hwnd,

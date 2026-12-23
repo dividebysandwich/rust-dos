@@ -41,7 +41,16 @@ machine of `docs/guest-probes.md`.
 
 ## What rust-dos does
 
-@RD@
+`results-rust-dos.txt` is from the branch that fixes #5099. The caret goes
+and comes in the same cases as on Windows 98 SE. Still different:
+
+- The messages come 500 ms apart, and 10 ms apart for a time of 0 or 1,
+  since rust-dos's timers don't wait for the PC's ticks.
+- lParam is 0. A message 118h that a program makes with an lParam of 0 and
+  dispatches inverts the caret. Windows ignores it.
+
+On main the caret never blinks, GetCaretBlinkTime gives 530, and CreateCaret
+puts the caret at (0, 0).
 
 ## Running it
 
