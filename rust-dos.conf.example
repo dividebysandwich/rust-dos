@@ -196,6 +196,11 @@
 # is read, or exact, the card's own pixels, which the software rasterizer
 # draws as well. exact costs the host's CPU more.
 #voodoo_readback=gpu
+# What a DOS game gets whose own GLIDE2X.OVL is for the other 3dfx card,
+# the Voodoo Graphics' with a Voodoo2 or the reverse: ask (the default), a
+# box that lets you choose as the game opens it, card, the file for the
+# card in the machine, or game, its own.
+#voodoo_glide_file=ask
 # Texture anisotropy for the OpenGL Voodoo renderer: off, 2, 4, 8 or 16.
 #voodoo_anisotropy=off
 # The gamma Glide applies to the 3dfx picture, as the environment variables

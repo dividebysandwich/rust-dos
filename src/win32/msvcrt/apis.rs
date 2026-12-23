@@ -773,4 +773,13 @@ pub static APIS: &[Api] = &[
         1,
         iostream::ostream_withassign_delete,
     ),
+    cdecl("_stati64", 444, 2, io::stati64),
+    cdecl("_fstati64", 240, 2, io::fstati64),
+    cdecl("_wstati64", 551, 2, io::wstat),
+    cdecl("_waccess", 484, 2, io::wide_path_call),
+    cdecl("_wrename", 535, 2, io::wide_path_call),
+    cdecl("_wfullpath", 519, 3, io::wfullpath),
+    cdecl("_wgetdcwd", 521, 3, io::wgetdcwd),
+    cdecl("_wgetenv", 522, 1, startup::wgetenv),
+    cdecl("_wputenv", 533, 1, startup::wputenv),
 ];

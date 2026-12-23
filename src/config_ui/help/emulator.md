@@ -225,6 +225,16 @@ variables **SST_RGAMMA**, **SST_GGAMMA** and **SST_BGAMMA**: **Off**
 leaves it to the game. A variable you set yourself, with **SET**, is
 yours and stays as you set it. Takes effect at the DOS prompt.
 
+# Another card's GLIDE2X.OVL {#voodoo-glide-file}
+
+Some DOS games bring 3dfx's GLIDE2X.OVL in their folder, and it works with
+one card only: with the Voodoo Graphics' file, a game finds no Voodoo2 and
+usually crashes. **Ask** (the default) stops the game as it opens the wrong
+one and lets you choose. **Use the card's** gives it the right file without
+asking, from Z:, and leaves the game's folder as it is. **Use the game's**
+always lets it have its own. What you choose when asked is kept here for a
+game started from its profile.
+
 # Glide's DOS overlay {#voodoo-overlay}
 
 Games made for the Voodoo Rush and later 3dfx boards, such as Tomb

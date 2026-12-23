@@ -1616,6 +1616,10 @@ pub fn exec32_ending(cpu: &mut Cpu, pid: u32) {
 /// does: KERNEL's WinExec or LoadModule, or DOS's EXEC.
 pub const EXEC_BY_KERNEL: u32 = 0;
 pub const EXEC_BY_DOS: u32 = 1;
+/// WinExec. For it and for DOS's EXEC a DOS program's file comes before a
+/// loaded library of its name. `then_exec_booted` answers it as
+/// `EXEC_BY_KERNEL`.
+pub const EXEC_BY_WIN_EXEC: u32 = 2;
 
 /// `exec`'s answer when the program's loader runs first, in the calling
 /// task: the caller's context goes on later, from `then_exec_booted`,
@@ -1625,7 +1629,8 @@ pub const EXEC_BOOTING: u16 = 0xFFFF;
 /// WinExec and EXEC from the running task: the program at `path`, or
 /// found where LoadModule looks for it (`module::find_program`), as a new
 /// task, unless it is loaded already and not MULTIPLEDATA
-/// (`module::loaded_single_instance`). What it started, or the error
+/// (`module::loaded_single_instance`) or a library
+/// (`module::loaded_library`). What it started, or the error
 /// below 32 Windows gives (2 when no file is found). The caller then
 /// lets a new task run first (`after_exec`).
 ///
@@ -1645,6 +1650,23 @@ pub fn exec(
 ) -> Result<Started, u16> {
     let parent = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
     let environment = super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
+    // A library that is loaded already is found by its name alone, even
+    // for the path of another file: nothing starts then, whatever that file
+    // is. Only WinExec and EXEC of a file that DOS runs by its extension start
+    // it, LoadModule doesn't (fixtures/probe-win16-gdi-bitmap).
+    let dos_file = caller != EXEC_BY_KERNEL && crate::win32::dosvm::is_by_extension(path);
+    let library = if dos_file { None } else { module::loaded_library(cpu, path) };
+    if let Some(instance) = library {
+        cpu.bus.log_string(&format!(
+            "[W16] {} is a loaded library's name: its instance {:04X}, no new task",
+            path, instance
+        ));
+        return Ok(Started {
+            instance,
+            thread: None,
+            process: None,
+        });
+    }
     let (path, file) = module::find_program(cpu, path).ok_or(2u16)?;
     // The module's path as Windows keeps it, whatever form the caller
     // gave: full, with backslashes (D:/METAL.EXE is D:\METAL.EXE), which

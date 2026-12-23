@@ -6,7 +6,7 @@
 //! and at the display while the program is still there.
 
 use iced_x86::code_asm::*;
-use rust_dos::config::DesktopSize;
+use rust_dos::config::{DesktopSize, WindowsVersion};
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -3123,8 +3123,9 @@ fn a_window_minimized_from_maximized_is_restored_maximized() {
 /// SW_SHOWMINIMIZED with no flags and restored with SW_RESTORE;
 /// maximized, minimized and restored with SW_SHOWNOACTIVATE. IsZoomed
 /// after each restore. Then, back at its normal size, maximized by
-/// SetWindowPlacement with another normal rectangle, and restored with
-/// SW_RESTORE: its rectangle.
+/// SetWindowPlacement with another normal rectangle and no flags, and
+/// restored with SW_RESTORE: its rectangle, and GetWindowPlacement before
+/// and after, to MODE and MODE + 0x40.
 fn placement_restore_program() -> (Vec<u8>, u32) {
     const SW_SHOWMINIMIZED: u32 = 2;
     const SW_MAXIMIZE: u32 = 3;
@@ -3136,6 +3137,7 @@ fn placement_restore_program() -> (Vec<u8>, u32) {
     const M_IS_ZOOMED: usize = 2;
     const M_SET_WINDOW_PLACEMENT: usize = 3;
     const M_GET_WINDOW_RECT: usize = 4;
+    const M_GET_WINDOW_PLACEMENT: usize = 5;
     let user32: (&str, &[&str]) = (
         "USER32.DLL",
         &[
@@ -3144,6 +3146,7 @@ fn placement_restore_program() -> (Vec<u8>, u32) {
             "IsZoomed",
             "SetWindowPlacement",
             "GetWindowRect",
+            "GetWindowPlacement",
         ],
     );
     let mut d = screen_data();
@@ -3180,9 +3183,11 @@ fn placement_restore_program() -> (Vec<u8>, u32) {
         c.api(a, l, M_IS_ZOOMED, &hwnd)?;
         c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
         c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE2))?;
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &place(MODE))?;
         c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
         let rect = [Arg::Val(HWND), Arg::At(RECT)];
         c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &place(MODE + 0x40))?;
         finish(a, l)
     })
 }
@@ -3195,12 +3200,15 @@ fn set_window_placement_says_whether_a_restore_maximizes() {
     // maximized, as SW_RESTORE does (fixtures/probe-restore-maximized).
     // A window that SetWindowPlacement maximizes is restored to the
     // placement's rcNormalPosition, which WINDOWPLACEMENT's
-    // documentation defines as its restored position.
+    // documentation defines as its restored position. GetWindowPlacement
+    // gives WPF_RESTORETOMAXIMIZED while it is maximized, and not after
+    // that, as SetWindowPlacement's flags didn't have it
+    // (fixtures/probe-set-window-placement).
     let (program, data) = placement_restore_program();
     let mut cpu = machine("placement_restore", program);
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 16);
-    assert!(r[0] != 0, "{r:?}");
+    let r = results(&mut cpu, data, 18);
+    assert!(r[0] != 0 && r[14] != 0 && r[17] != 0, "{r:?}");
     assert_eq!([r[1], r[5], r[13]], [1, 1, 1], "SetWindowPlacement succeeds");
     assert_eq!(r[3], 1, "WPF_RESTORETOMAXIMIZED: maximized by SW_RESTORE");
     assert_eq!(r[7], 0, "no flags: SW_RESTORE gives the normal size");
@@ -3209,6 +3217,186 @@ fn set_window_placement_says_whether_a_restore_maximizes() {
         .map(|i| peek(&cpu, data + RECT + 4 * i) as i32)
         .collect();
     assert_eq!(rect, [10, 20, 110, 70], "the placement's normal rectangle");
+    // GetWindowPlacement's flags and showCmd.
+    let placement = |at: u32| [4, 8].map(|i| peek(&cpu, data + at + i));
+    assert_eq!(placement(MODE), [2, 3], "maximized");
+    assert_eq!(placement(MODE + 0x40), [0, 1], "restored");
+}
+
+/// `screen_window`'s window, given up to four WINDOWPLACEMENTs (length,
+/// show command and normal rectangle) by SetWindowPlacement, each followed
+/// by GetWindowRect to `PIXELS` on.
+fn placement_moves_program(placements: &[(u32, u32, [u32; 4])]) -> (Vec<u8>, u32) {
+    const M_SET_WINDOW_PLACEMENT: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &["CreateWindowExA", "SetWindowPlacement", "GetWindowRect"],
+    );
+    assert!(placements.len() <= 4, "SEEN comes after the fourth");
+    let mut d = screen_data();
+    for (n, &(length, cmd, normal)) in (0..).zip(placements) {
+        let words = [length, 0, cmd, !0, !0, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, MODE + 0x40 * n + 4 * i, v);
+        }
+    }
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        for i in 0..placements.len() as u32 {
+            let place = [Arg::Val(HWND), Arg::At(MODE + 0x40 * i)];
+            c.api(a, l, M_SET_WINDOW_PLACEMENT, &place)?;
+            let rect = [Arg::Val(HWND), Arg::At(PIXELS + 16 * i)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        }
+        finish(a, l)
+    })
+}
+
+#[test]
+fn set_window_placement_moves_the_window_with_any_show_command() {
+    // Windows 98 SE moves the window with SW_SHOWDEFAULT too, brings one
+    // that is wholly off the work area back onto it, and refuses a
+    // structure of another length (fixtures/probe-set-window-placement).
+    // Flight Simulator 2000 places its window with SW_SHOWDEFAULT.
+    const SW_SHOWNORMAL: u32 = 1;
+    const SW_SHOWDEFAULT: u32 = 10;
+    let (program, data) = placement_moves_program(&[
+        (44, SW_SHOWDEFAULT, [10, 20, 110, 70]),
+        (44, SW_SHOWNORMAL, [20000, 20000, 20100, 20050]),
+        (0, SW_SHOWNORMAL, [30, 40, 130, 90]),
+    ]);
+    let mut cpu = machine("placement_moves", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 7);
+    assert!(r[0] != 0, "{r:?}");
+    assert_eq!([r[1], r[3], r[5]], [1, 1, 0], "what it returns");
+    let rect = |n: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + PIXELS + 16 * n + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(0), [10, 20, 110, 70], "SW_SHOWDEFAULT");
+    let (w, h) = (640, 480);
+    assert_eq!(rect(1), [w - 100, h - 50, w, h], "back on the screen");
+    assert_eq!(rect(2), rect(1), "a refused structure moves nothing");
+}
+
+#[test]
+fn set_window_placement_takes_signed_words_and_only_known_show_commands() {
+    // Windows 98 SE takes each edge of 65531, 65515, 95, 29 by its signed
+    // low word, so the window isn't one to bring back onto the work area.
+    // With the show commands 11 and 12 it only moves a
+    // window (fixtures/probe-set-window-placement); ShowWindow's 11 would
+    // minimize this one.
+    const SW_SHOWNORMAL: u32 = 1;
+    let (program, data) = placement_moves_program(&[
+        (44, SW_SHOWNORMAL, [65531, 65515, 95, 29]),
+        (44, 11, [30, 40, 130, 90]),
+        (44, 12, [50, 60, 150, 110]),
+    ]);
+    let mut cpu = machine_made("placement_signed", program, |base| {
+        let mut cpu = Cpu::new(base);
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+        cpu
+    });
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 7);
+    assert!(r.iter().all(|&v| v != 0), "{r:?}");
+    let rect = |n: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + PIXELS + 16 * n + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(0), [-5, -21, 95, 29], "signed words");
+    assert_eq!(rect(1), [30, 40, 130, 90], "show command 11");
+    assert_eq!(rect(2), [50, 60, 150, 110], "show command 12");
+}
+
+/// A child window, minimized by SetWindowPlacement with a ptMinPosition
+/// but without WPF_SETMINPOSITION and then with it, and its top-level
+/// parent, with one below the screen and the flag. Each call is followed
+/// by GetWindowRect to `PIXELS` on, the child restored between its. Last,
+/// GetWindowPlacement of the parent, to MODE2.
+fn minimized_place_program() -> (Vec<u8>, u32) {
+    const SW_SHOWMINIMIZED: u32 = 2;
+    const M_SET_WINDOW_PLACEMENT: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_GET_WINDOW_PLACEMENT: usize = 3;
+    const M_SHOW_WINDOW: usize = 4;
+    const SW_SHOWNORMAL: u32 = 1;
+    // The second call's result.
+    const CHILD: u32 = RESULTS + 4;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "SetWindowPlacement",
+            "GetWindowRect",
+            "GetWindowPlacement",
+            "ShowWindow",
+        ],
+    );
+    let mut d = screen_data();
+    let placements = [
+        (MODE, 0, [30, 40], [5, 6, 55, 46]),
+        (MODE + 0x40, 1, [30, 40], [5, 6, 55, 46]),
+        (MODE + 0x80, 1, [0, 600], [0, 0, 400, 300]),
+    ];
+    for (at, flags, [x, y], normal) in placements {
+        let words = [44, flags, SW_SHOWMINIMIZED, x, y, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, at + 4 * i, v);
+        }
+    }
+    put32(&mut d, MODE2, 44);
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (400, 300))?;
+        let i = Arg::I;
+        let (class, style) = (Arg::At(CLASS), i(WS_CHILD | WS_VISIBLE));
+        let place = [i(5), i(6), i(50), i(40)];
+        let owner = [Arg::Val(HWND), i(0), i(BASE), i(0)];
+        let child = [&[i(0), class, class, style], &place[..], &owner[..]].concat();
+        c.api(a, l, S_CREATE_WINDOW, &child)?;
+        for (n, hwnd) in [(0, CHILD), (1, CHILD), (2, HWND)] {
+            let place = [Arg::Val(hwnd), Arg::At(MODE + 0x40 * n)];
+            c.api(a, l, M_SET_WINDOW_PLACEMENT, &place)?;
+            let rect = [Arg::Val(hwnd), Arg::At(PIXELS + 16 * n)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+            c.api(a, l, M_SHOW_WINDOW, &[Arg::Val(CHILD), i(SW_SHOWNORMAL)])?;
+        }
+        let placement = [Arg::Val(HWND), Arg::At(MODE2)];
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &placement)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimum_position_places_a_minimized_child_and_no_top_level_window() {
+    // Windows 98 SE minimizes a window with a taskbar button to its own
+    // place whatever ptMinPosition says, and GetWindowPlacement gives that
+    // place (fixtures/probe-set-window-placement). The built-in Windows
+    // shows the caption there, so a program can't put it below the screen
+    // (#3257). A child goes where its ptMinPosition says, in its parent,
+    // but only with WPF_SETMINPOSITION, else to the bottom of the parent.
+    let (program, data) = minimized_place_program();
+    let mut cpu = machine("minimized_place", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 12);
+    for i in [0, 1, 2, 3, 5, 6, 8, 9, 11] {
+        assert!(r[i] != 0, "{r:?}");
+    }
+    let words = |at: u32, n: u32| -> Vec<i32> {
+        (0..n)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(words(PIXELS, 4), [0, 276, 160, 300], "the child");
+    assert_eq!(words(PIXELS + 16, 4), [30, 40, 190, 64], "with the flag");
+    assert_eq!(words(PIXELS + 32, 4), [0, 456, 160, 480], "the parent");
+    assert_eq!(words(MODE2 + 12, 2), [0, 456], "ptMinPosition");
 }
 
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets

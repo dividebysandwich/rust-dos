@@ -1197,6 +1197,8 @@ impl Cpu {
         // sockets.
         crate::dpmi::process_ended(self, psp);
         crate::win32::process_ended(self, psp);
+        crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
+        crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);
         }
@@ -1871,6 +1873,8 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        self.bus.glide.forget_programs();
+        self.bus.file_trouble.forget_programs();
         // The shell's program has ended: COMMAND.COM reloads its
         // transient part if the program wrote over it.
         crate::shell::transient_ended(self);
@@ -2214,6 +2218,8 @@ impl Cpu {
         };
         self.bus.log_string(&format!("[BATCH] Starting {} ({} bytes)", filename, bytes.len()));
         self.batch.start_file(name, &bytes, args, call);
+        let path = self.bus.disk.qualify_path(filename);
+        self.batch.started_from(path.unwrap_or_default());
         true
     }
 

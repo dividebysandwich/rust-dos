@@ -235,6 +235,9 @@ pub struct Config {
     /// Whether reads of the buffers get OpenGL's pictures of them
     /// (`voodoo_readback`).
     pub voodoo_readback_gpu: Option<bool>,
+    /// What a GLIDE2X.OVL of the game's for another board gives
+    /// (`voodoo_glide_file`).
+    pub voodoo_glide_file: Option<crate::voodoo::overlay::GlideFile>,
     pub voodoo_msaa: Option<u32>,
     pub voodoo_anisotropy: Option<u32>,
     /// The gamma Glide applies to the guest, or off.

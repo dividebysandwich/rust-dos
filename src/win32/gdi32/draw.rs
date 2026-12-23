@@ -204,10 +204,14 @@ impl Canvas {
 }
 
 /// The colors black and white, which BLACKNESS and R2_WHITE draw, as a
-/// surface's values.
+/// surface's values. On a palette device they are the first and the last
+/// entry, though a palette has white or black at another one too
+/// (fixtures/probe-mono-mask-palette).
 fn black_white(s: &Surface) -> (u32, u32) {
     if s.mono {
         (0, 1)
+    } else if s.device {
+        (0, 255)
     } else {
         (s.value_of(0), s.value_of(0xFFFFFF))
     }
@@ -2167,6 +2171,7 @@ fn blit_blank(
     let source = Source {
         surface,
         bk_color: 0xFF_FFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn: None,
     };
@@ -2181,6 +2186,10 @@ pub struct Source {
     /// The source DC's background color, for a blit from color to
     /// monochrome.
     pub bk_color: u32,
+    /// On a palette device, that color as the program set it, and the
+    /// source DC's palette: they give the pixels that match
+    /// (`bk_value`).
+    pub bk_through: Option<(u32, u32)>,
     /// Where its device origin is.
     pub origin: (i32, i32),
     /// For an RLE DIB, which of the surface's pixels its codes set, a row
@@ -2376,10 +2385,14 @@ pub fn blit(
                 return false;
             };
             let bk_color = dc::resolve_color(cpu, &sdc, sdc.attrs.bk_color);
+            let bk_through = surface
+                .device
+                .then_some((sdc.attrs.bk_color, sdc.attrs.palette));
             Some((
                 Source {
                     surface,
                     bk_color,
+                    bk_through,
                     origin: (ox, oy),
                     drawn: None,
                 },
@@ -3230,7 +3243,8 @@ pub fn blit_with(
     let mut xlat = source
         .as_ref()
         .map(|(src, _)| {
-            Translate::kept(cpu, &src.surface, &c.surface, map, src.bk_color, text, bk)
+            let src_bk = bk_value(cpu, &src.surface, &c.surface, src.bk_color, src.bk_through);
+            Translate::kept(cpu, &src.surface, &c.surface, map, src_bk, text, bk)
         });
     let (ox, oy) = c.origin;
     let rects = std::mem::take(&mut c.rects);
@@ -3601,8 +3615,8 @@ pub struct Translate {
 impl Translate {
     /// The translation from `src` into `dst`, `map` the destination DC's
     /// if the destination is a palette device: `src_bk` the source DC's
-    /// background color (a COLORREF), `text` and `bk` the destination
-    /// DC's colors as its values.
+    /// background color as the source's value (`bk_value`), `text` and `bk`
+    /// the destination DC's colors as its values.
     pub fn new(
         src: &Surface,
         dst: &Surface,
@@ -3656,7 +3670,7 @@ impl Translate {
             cache,
             rare,
             map,
-            src_bk: bk_value(src, src_bk),
+            src_bk,
             text,
             bk,
             key: None,
@@ -3913,16 +3927,34 @@ pub struct KeptTable {
     table: Vec<Option<u32>>,
 }
 
-/// The source DC's background color `color` as a value of `src`, which
-/// a blit from color to monochrome compares the pixels with: Windows
-/// turns the color into the source's format first, as a pixel drawn in
-/// it would be stored. On a bitmap of 16 bits RGB(255, 252, 255) is
-/// white, and white pixels match it (Chaos Overlords' transparent
-/// blits); with a color table it is the index of the nearest color, and
-/// other entries of the same color don't match. A monochrome source
-/// doesn't use it.
-pub fn bk_value(src: &Surface, color: u32) -> u32 {
-    if src.mono { 0 } else { src.value_of(color) }
+/// The source DC's background color `color` as a value of `src`, which a
+/// blit to a monochrome bitmap `dst` compares the pixels with: Windows
+/// turns the color into the source's format first, as a pixel drawn in it
+/// would be stored. On a bitmap of 16 bits RGB(255, 252, 255) is white,
+/// and white pixels match it (Chaos Overlords' transparent blits). With a
+/// color table it is the index of the nearest color, and other entries of
+/// the same color don't match. On a palette device it is the entry that
+/// the DC's palette gives the color the program set, both in `through`,
+/// though another entry may show the same color (Hell Cab's masks). A
+/// monochrome source or a color destination doesn't use it.
+pub fn bk_value(
+    cpu: &mut Cpu,
+    src: &Surface,
+    dst: &Surface,
+    color: u32,
+    through: Option<(u32, u32)>,
+) -> u32 {
+    if src.mono || !dst.mono {
+        return 0;
+    }
+    match through {
+        Some((set, palette)) => {
+            // Only PALETTEINDEX and PALETTERGB need the palette's entries.
+            let palette = if matches!(set >> 24, 1 | 2) { palette } else { 0 };
+            device_value(&super::palette::DeviceMap::new(cpu, palette), set)
+        }
+        None => src.value_of(color),
+    }
 }
 
 /// A source pixel's value `v` as the destination's: a monochrome

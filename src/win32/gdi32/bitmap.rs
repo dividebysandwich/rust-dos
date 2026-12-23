@@ -308,6 +308,8 @@ fn new_ddb_in(
 /// `height` white pixels of 32 bits, 0 if it is too big.
 pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
+    // No program gets a page's handle, and the printer reads `bits`.
+    gdi_heap::bitmap_freed(cpu, page);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
         b.fresh.clear();
@@ -2088,6 +2090,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let source = Source {
         surface,
         bk_color: 0xFFFFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn,
     };
@@ -2370,6 +2373,7 @@ fn stretch(
             Source {
                 surface: src,
                 bk_color: 0xFFFFFF,
+                bk_through: None,
                 origin: (0, 0),
                 drawn,
             },
@@ -2504,12 +2508,16 @@ pub fn pattern_of(cpu: &mut Cpu, handle: u32) -> Option<Pattern> {
     })
 }
 
-/// A DIB pattern brush's pattern from the packed DIB at `at`.
+/// A DIB pattern brush's pattern from the packed DIB at `at`: none for
+/// one without pixels.
 pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Pattern> {
     let info = read_info(cpu, at, usage, 0)?;
     let bits = at + info.header_size + table_bytes(&info, usage);
     let s = read_dib(cpu, &info, bits, 0, info.abs_height() as u32)?;
     let (w, h) = (info.width.min(8), info.abs_height().min(8));
+    if w < 1 || h < 1 {
+        return None;
+    }
     let mut pixels = Vec::with_capacity((w * h) as usize);
     for y in 0..h {
         // The pattern's rows from the image's top.
@@ -2519,8 +2527,8 @@ pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Patte
         }
     }
     Some(Pattern {
-        width: w.max(1),
-        height: h.max(1),
+        width: w,
+        height: h,
         pixels,
         mono: false,
     })
