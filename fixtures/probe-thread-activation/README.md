@@ -86,9 +86,11 @@ focus. Build it like `activation.c`. It writes `C:\PRB\JOINS.TXT`, and
   in front, and the threads stay joined.
 - When the thread whose window is in front ends, `own` isn't activated.
 - A thread's unowned window opened behind `own`, active in its own queue,
-  after the thread had been joined, had shown a dialog, or had done neither. It came in front if another thread was started after
-  `own` was put in front, or if the thread had closed a window that was in
-  front. The probe doesn't say what decides that. An owned window of a
+  in most cases: after the thread had been joined, had destroyed a child
+  window, had shown a dialog, or had done none of that. It came in front
+  after the thread had destroyed an owned window that was in front, and in
+  the cases with a third thread the first such window did and the second
+  didn't. The probe doesn't say what decides that. An owned window of a
   thread that AttachThreadInput parted opened behind too.
 
 What rust-dos does differently:
@@ -99,7 +101,8 @@ What rust-dos does differently:
 - A thread's unowned window comes in front, unless the thread has shown a
   message box that another thread's window owns
   (`fixtures/probe-thread-msgbox`), or parted from a queue that stayed in
-  front as an owned window went. An owned window always comes in front.
+  front as a window that joined it to that queue went. A window owned by
+  one of another thread in front comes in front.
 - The threads part when the owner is destroyed.
 - When the thread whose window is in front ends, another window of the
   program is activated.

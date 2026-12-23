@@ -116,7 +116,7 @@ pub struct Input {
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The queues, with their processes, whose thread has ended a message
     /// box owned by a window of another thread of its process, or parted
-    /// from such a thread's queue that stayed in front (`part_owner`). Their
+    /// from such a thread's queue that stayed in front (`part_window`). Their
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
@@ -2235,26 +2235,13 @@ pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
 /// The window `hwnd` goes, or is about to lose or change its owner or
 /// parent: its thread no longer shares that one's input queue on its
 /// account.
-///
-/// If the queue was in front and stays so with the other thread, and the
-/// window isn't a child, this thread's next unowned windows open behind
-/// (`Input::boxed`), as they do after a message box. After a child window
-/// Windows 98 SE opened one in front and one behind
-/// (fixtures/probe-thread-activation).
 pub(super) fn part_owner(state: &mut State, hwnd: u32) {
     let shares = |w: &window::Window| w.flags & window::SHARES_INPUT != 0;
     if !state.window(hwnd).is_some_and(shares) {
         return;
     }
     if let Some((from, to)) = state.owner_pair(hwnd) {
-        let window = state.window(hwnd);
-        let owned = window.is_some_and(|w| !window::is_child_style(w.style));
-        let pid = window.map_or(0, |w| w.pid);
-        let in_front = state.input.group_key(from) == state.input.foreground;
         state.part(from, to);
-        if owned && in_front && state.input.group_key(from) != state.input.foreground {
-            state.opens_behind(pid, from);
-        }
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.flags &= !window::SHARES_INPUT;
@@ -2263,6 +2250,12 @@ pub(super) fn part_owner(state: &mut State, hwnd: u32) {
 
 /// The windows `gone` go: they, those they own and their children share no
 /// queue on their account any more.
+///
+/// If a window's queue was in front and stays so with the other thread, its
+/// thread's next unowned windows open behind (`Input::boxed`), as they do
+/// after a message box, and on Windows 98 SE after an owned or a child
+/// window too (fixtures/probe-thread-activation). Not where the window
+/// stays and its owner goes, which doesn't part the threads there.
 pub(super) fn part_window(state: &mut State, gone: &[u32]) {
     if state.input.attached.is_empty() {
         return;
@@ -2270,8 +2263,19 @@ pub(super) fn part_window(state: &mut State, gone: &[u32]) {
     for i in 1..state.windows.len() {
         let hwnd = super::handle(i);
         let goes = |w: &window::Window| [hwnd, w.owner, w.parent].iter().any(|h| gone.contains(h));
-        if state.window(hwnd).is_some_and(goes) {
-            part_owner(state, hwnd);
+        if !state.window(hwnd).is_some_and(goes) {
+            continue;
+        }
+        let pair = state.owner_pair(hwnd).filter(|_| gone.contains(&hwnd));
+        let front = state.input.foreground;
+        let was_in_front = pair.is_some_and(|(from, _)| state.input.group_key(from) == front);
+        part_owner(state, hwnd);
+        if let Some((from, _)) = pair
+            && was_in_front
+            && state.input.group_key(from) != state.input.foreground
+        {
+            let pid = state.window(hwnd).map_or(0, |w| w.pid);
+            state.opens_behind(pid, from);
         }
     }
 }
@@ -2649,8 +2653,9 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
 /// On Windows 98 SE a second thread of the program in front shows its
 /// unowned windows so, whether they are made visible or shown with
 /// ShowWindow, once it has ended a message box owned by a window of
-/// another thread of its process (`message_box_ended`), or an owned window
-/// that joined it to such a thread went (`part_owner`). Before that, they
+/// another thread of its process (`message_box_ended`), or a window that
+/// joined it to such a thread went while that thread's queue stayed in
+/// front (`part_window`). Before that, they
 /// come in front in one probe (fixtures/probe-thread-msgbox) and open behind
 /// in most cases of another (fixtures/probe-thread-activation, `joins.c`).
 /// Here they come in front. A newly started program's windows come in
@@ -6011,7 +6016,12 @@ mod tests {
             assert_eq!(state.queue_key(1, 11), state.queue_key(1, 10));
             let front = if owned_in_front { owned } else { main };
             assert_eq!(state.foreground_window(), front);
+            // Losing the owner alone doesn't count.
             part_owner(state, owned);
+            assert!(state.input.boxed.is_empty());
+            join_owner(&mut cpu, owned);
+            let state = user(&mut cpu);
+            part_window(state, &[owned]);
             assert_eq!(state.queue_key(1, 11), 11);
             assert_eq!(state.foreground_window(), front);
             assert_eq!(state.input.boxed.contains(&(1, 11)), !owned_in_front);
