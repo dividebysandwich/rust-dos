@@ -1,0 +1,29 @@
+# The colors Direct3D 6's `ProcessVertices` writes (Windows 98 SE)
+
+`pv6.c` does with `IDirect3DDevice3` what
+[probe-d3d7-process-vertices](../probe-d3d7-process-vertices/README.md)
+does with Direct3D 7: vertices 5, 15 and 25 deep go into a `D3DTLVERTEX`
+buffer filled with 11223344 and 55667788, for each source format,
+`FOGENABLE` (fog), `D3DLIGHTSTATE_FOGMODE` (mode), operation,
+`D3DLIGHTSTATE_MATERIAL` with a handle or 0, `SPECULARENABLE` and flag (1 is
+`D3DPV_DONOTCOPYDATA`).
+
+What `results-win98se-86box.txt` shows:
+
+- Both colors are written with `D3DPV_DONOTCOPYDATA` too.
+- With `D3DVOP_LIGHT` and a material, the diffuse color is the lit one. The
+  specular one's red, green and blue are the highlight with
+  `SPECULARENABLE` on, else 010101 even where the source has a specular
+  color, and its alpha is 0.
+- Otherwise the source's colors are written, or FFFFFFFE and 00010101 where
+  it has none.
+- With fog and mode both on, the specular color's alpha is the fog's factor
+  (FF, 80 and 00), lit or not.
+- A source with an rhw (1C4) is taken as one without, so its rhw is read as
+  the diffuse color and its diffuse color as the specular one.
+
+The run made a HAL device and then an RGB device, whose 320 lines were the
+same as the HAL's. The file keeps the HAL's.
+
+`pv6.c` is built and run as `pv7.c` is, and the machine was the same:
+Windows 98 SE with DirectX 7 in 86Box with a Voodoo3.
