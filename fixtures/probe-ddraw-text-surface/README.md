@@ -94,10 +94,11 @@ isn't 4 bytes after a multiple of 8 in rust-dos, and GetDC. Windows fails it
 with 88760249h for a surface of 8 bits in a mode of 16 or 32, and rust-dos
 doesn't.
 
-`setdesc-rust-dos-branch.txt` is the branch's log of `ddgive.c`. 32 of the
-288 lines that it shares with the Voodoo3's differ: rust-dos fails for a
-pitch shorter than a row, with DDERR_INVALIDPARAMS, and takes other formats
-for surfaces with rows of 4 (#4479).
+`setdesc-rust-dos-branch.txt` is the branch's log of `ddgive.c`. 12 of the
+288 lines that it shares with the Voodoo3's differ, all for a pitch shorter
+than a row, which Windows takes and rust-dos doesn't (#5115). Eight give one
+to SetSurfaceDesc, and rust-dos fails. Four give a wider format without a
+pitch, for which Windows keeps the old pitch and rust-dos makes a new one.
 
 ## Running it
 

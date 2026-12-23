@@ -934,8 +934,9 @@ const CHOSEN_PITCH_ALIGN: u32 = 8;
 const UNNAMED_PITCH_ALIGN: u32 = 4;
 
 /// The caps that the probe found with `UNNAMED_PITCH_ALIGN`: 3DDEVICE and
-/// OWNDC, alone or both, and BACKBUFFER, alone or with one of them. Other
-/// caps without OFFSCREENPLAIN, TEXTURE or ZBUFFER haven't been probed.
+/// OWNDC, alone or both, and BACKBUFFER, alone or with one of them. The
+/// three together, and other caps without OFFSCREENPLAIN, TEXTURE or
+/// ZBUFFER, haven't been probed.
 const UNNAMED_CAPS: u32 =
     DDSCAPS_SYSTEMMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_OWNDC | DDSCAPS_BACKBUFFER;
 
@@ -3251,7 +3252,14 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDCAPS);
     }
     let format = if desc.flags & DDSD_PIXELFORMAT != 0 {
-        hr!(check_format(&desc.format, &s.caps))
+        let format = hr!(check_format(&desc.format, &s.caps));
+        // The formats CreateSurface refuses for such a surface are refused
+        // here too (DDGIVE.EXE of `fixtures/probe-ddraw-text-surface`, in
+        // a 16-bit mode).
+        if !plain_takes(&format, &s.caps, display::current(cpu).2) {
+            return Some(DDERR_INVALIDPIXELFORMAT);
+        }
+        format
     } else {
         s.format
     };
@@ -3301,26 +3309,31 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // keeps its own, another format or height given or not. The probe
     // (`fixtures/probe-ddraw-text-surface`, DDGIVE.EXE) has no compressed
     // surfaces.
+    // Windows lets rows overlap when the pitch is shorter than them. The
+    // blits here copy whole rows, so a pitch given like that is refused,
+    // and one kept, which another format made too short, is chosen anew.
     let given = |flag| desc.flags & flag != 0;
     let aligned = !given(DDSD_PITCH) || desc.pitch.is_multiple_of(PITCH_ALIGN);
     if dxt.is_none() && (given(DDSD_WIDTH) != given(DDSD_PITCH) || !aligned) {
         return Some(DDERR_INVALIDPARAMS);
     }
+    let least = (width * format.bits).div_ceil(8);
     let pitch = if let Some(dxt) = dxt {
         dxt.size(width, height) as u32
     } else if desc.flags & DDSD_PITCH != 0 {
         desc.pitch
-    } else {
+    } else if dxt_format(&s.format).is_none() && s.pitch >= least {
         s.pitch
+    } else {
+        pitch_of(width, format.bits, system_align(s.caps[0]))
     };
     // The program's memory has to hold the pixels: blits copy them whole.
-    // Windows takes a pitch shorter than the row, whose rows overlap.
     let size = if dxt.is_some() {
         pitch as u64
     } else {
         pitch as u64 * height as u64
     };
-    if pitch < (width * format.bits).div_ceil(8)
+    if pitch < least
         || size > MAX_GIVEN_BITS
         || !cpu.bus.guest_probe(desc.surface, size as usize, false)
     {

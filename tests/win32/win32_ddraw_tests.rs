@@ -7027,7 +7027,8 @@ fn set_surface_desc_takes_a_width_and_a_pitch_only_together() {
             c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
             let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
             c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
-            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &[Arg::At(KEY), Arg::At(QUERIED)])?;
+            let query = [Arg::At(KEY), Arg::At(QUERIED)];
+            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &query)?;
             let set = [Arg::At(SET_WIDER), Arg::I(0)];
             c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
             let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
@@ -7052,6 +7053,71 @@ fn set_surface_desc_takes_a_width_and_a_pitch_only_together() {
         assert_eq!(at == data + PIXELS, result == 0, "{what}");
         assert_eq!(peek(&cpu, data + DESC + 0x10), pitch, "{what}, then memory");
         assert_eq!(peek(&cpu, data + DESC + 0x24), data + PIXELS, "{what}");
+    }
+}
+
+/// SetSurfaceDesc with another format and no pitch keeps the rows, and a
+/// surface takes only the formats that CreateSurface gives it: Windows 98
+/// SE's in a 16-bit mode (DDGIVE.EXE of fixtures/probe-ddraw-text-surface).
+/// Windows also keeps rows that are too short for the format, which get
+/// their own length here.
+#[test]
+fn set_surface_desc_keeps_the_pitch_for_another_format() {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    // DDERR_INVALIDPIXELFORMAT.
+    const REFUSED: u32 = 0x8876_0091;
+    let offscreen = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
+    let wide: (u32, [u32; 3]) = (32, [0xFF_0000, 0xFF00, 0xFF]);
+    let x555 = (16, [0x7C00, 0x03E0, 0x1F]);
+    let cases = [
+        // 10 pixels of 16 bits take 24 bytes a row, or 20 with the memory's
+        // cap alone; of 8 bits they would take 16.
+        (offscreen, (8, [0; 3]), 0, 24),
+        (offscreen, wide, 0, 40),
+        (DDSCAPS_SYSTEMMEMORY, x555, 0, 20),
+        (DDSCAPS_SYSTEMMEMORY, wide, REFUSED, 20),
+        (DDSCAPS_SYSTEMMEMORY, (8, [0; 3]), REFUSED, 20),
+    ];
+    for (caps, (bits, masks), result, pitch) in cases {
+        let what = format!("caps {caps:X}, {bits} bits");
+        let mut d = data();
+        let made = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        desc(&mut d, DESC, made, caps, 10, 2, 0);
+        put32(&mut d, SET_WIDER, 124);
+        put32(&mut d, SET_WIDER + 0x04, DDSD_LPSURFACE | DDSD_PIXELFORMAT);
+        put32(&mut d, SET_WIDER + 0x48, 32);
+        let palette = if bits == 8 { DDPF_PALETTEINDEXED8 } else { 0 };
+        put32(&mut d, SET_WIDER + 0x4C, DDPF_RGB | palette);
+        put32(&mut d, SET_WIDER + 0x54, bits);
+        for (at, mask) in [0x58, 0x5C, 0x60].into_iter().zip(masks) {
+            put32(&mut d, SET_WIDER + at, mask);
+        }
+        put32(&mut d, LOCKED, 124);
+        put(&mut d, KEY, &IID_IDIRECTDRAWSURFACE4);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x24)), l.at(PIXELS) as u32)?;
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 64, 64))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let size = [Arg::I(640), Arg::I(480), Arg::I(16)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+            let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let query = [Arg::At(KEY), Arg::At(QUERIED)];
+            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &query)?;
+            let set = [Arg::At(SET_WIDER), Arg::I(0)];
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("set_format_{caps:x}_{bits}"), program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 9);
+        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0], "{what}");
+        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "{what}");
     }
 }
 
