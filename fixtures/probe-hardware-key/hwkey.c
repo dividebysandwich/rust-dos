@@ -87,6 +87,15 @@ static void open_path(const char *path)
         RegCloseKey(key);
 }
 
+/* What the processor's key holds after two more minutes, with nothing
+   opened: whether the start itself still writes to it. */
+static void wait_still(void)
+{
+    Sleep(120000);
+    put("two minutes later, nothing opened\r\n");
+    tree(HKEY_LOCAL_MACHINE, PATH, 0);
+}
+
 /* System Properties, whose first page names the processor, and what the
    processor's key holds once the window has been there for five seconds. */
 static void system_properties(void)
@@ -141,7 +150,10 @@ void start(void)
         put(line);
     }
     tree(HKEY_LOCAL_MACHINE, "Hardware", 0);
-    system_properties();
+    if (GetFileAttributesA("C:\\PRB\\STILL.TXT") != 0xFFFFFFFF)
+        wait_still();
+    else
+        system_properties();
     put("done\r\n");
     CloseHandle(out);
     ExitProcess(0);

@@ -729,19 +729,20 @@ impl Registry {
         self.changed();
     }
 
-    /// The processor's key, as Windows 98 SE leaves it at each start
+    /// The processor's key, as a start of Windows 98 SE leaves it
     /// (`fixtures/probe-hardware-key`, in 86Box). On a processor with
     /// CPUID it writes `VendorIdentifier`, CPUID's vendor, over what is
     /// there, and keeps `Identifier` and the values it doesn't know. On a
     /// 486 without CPUID it doesn't make the key, and one that is there
-    /// keeps the vendor it has. The same goes for a 386 here, which has no
-    /// CPUID either. `Update Status`, which Windows writes only where the
-    /// key has it already, is left as it is.
+    /// keeps the vendor it has. A 386, which has no CPUID either, is taken
+    /// to be the same.
     ///
-    /// No start writes `Identifier`, the processor's name: System
-    /// Properties does when it opens. The built-in Windows has no System
-    /// Properties, so its key has no name. There is no `~MHz`, which is
-    /// Windows NT's.
+    /// Two values that an installed system can have are left out.
+    /// `Identifier`, the processor's name, comes from System Properties as
+    /// it opens, which the built-in Windows doesn't have. `Update Status`
+    /// comes with the second start, or with any start that finds the key,
+    /// and its value goes by the processor (7 on a Pentium II, 1 on a
+    /// 486DX2). There is no `~MHz`.
     ///
     /// Impossible Creatures' ICConfig.exe looks for `~MHz` here. It
     /// doesn't check that the key opened, and without the key it asks
@@ -1942,8 +1943,8 @@ mod tests {
     }
 
     /// The processor's key as `fixtures/probe-hardware-key` found it on
-    /// Windows 98 SE after a start: the vendor alone, and no key at all
-    /// without CPUID. Without the key, Impossible Creatures' ICConfig.exe
+    /// Windows 98 SE after the start that makes it: the vendor alone, and
+    /// no key at all without CPUID. Without the key, Impossible Creatures' ICConfig.exe
     /// never shows its window (#5062). It opens the key by a path with a
     /// backslash at its end.
     #[test]
