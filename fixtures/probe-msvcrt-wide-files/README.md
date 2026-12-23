@@ -45,8 +45,9 @@ What Windows 98 SE does:
 - **`struct _stati64` has 48 bytes**: the size is 64 bits at 24, and the
   times follow at 32. Neither call writes the bytes between the fields,
   12 bytes in all for `_stati64`.
-- **A path that ends with a backslash isn't found**, unless it is a root,
-  and neither is `C:`.
+- **A path that ends with a backslash isn't found** by `_stat`, unless it
+  is a root or goes up from a folder (`..\`, `SUB\..\`), and neither are
+  `C:` and `C:\\`.
 - **`_fstat` of a read-only file** says 8124h, no write bits, and 0 as the
   device.
 - **`rename` onto a name that is there** gives EEXIST (183), and an empty
@@ -55,9 +56,12 @@ What Windows 98 SE does:
 - **Moves between two disks** copy the file and then delete it, and succeed
   even if the delete doesn't: a file on a CD and one that a program has
   open stay. A read-only file is deleted. All three leave 5 as the last
-  error. A folder isn't moved (5), and nothing to a CD (5). A move to a full
-  floppy leaves nothing there (112, ENOSPC). S: and C: are one disk, where
-  a folder moves and an open file doesn't.
+  error, and a loaded DLL moves as an open file does. A file open with no
+  sharing isn't moved (32), nor is a folder (5), nor anything to a CD (5).
+  A move to a full floppy leaves nothing there (112, ENOSPC), and
+  `CopyFileA` gives 112 too. A name that is there gives 80, or 5 if it is a
+  folder or read-only, and a folder that isn't there 3. S: and C: are one
+  disk, where a folder moves and an open file doesn't.
 - **`MoveFileA` to a name with wildcards** gives 2, as `GetFileAttributesA`
   does for one, and an empty name gives 161 in both.
 - **`_access`** takes any mode, and only its bit 1 (2) asks for more than
@@ -71,7 +75,7 @@ leave the last error 2 on success, and here as it was. st_atime is the date
 the file was last read, at midnight, and st_ctime the time it was made,
 where rust-dos gives the time of the last write for all three, as its drives
 keep only that one. `NUL` has a `_stat` on Windows, with a size of 201.
-Windows also finds a folder that isn't the root as `SUB\..\`, and not the
-root as `C:\\`. Here it is the other way round. `DefineDosDeviceA` isn't
-there, so the program stops at it on the built-in Windows. Without that
-line, all but its lines for S: can be compared.
+A drive that rust-dos's `SUBST` makes counts as a disk of its own here, so
+`MoveFileA` copies an open file from it and refuses a folder.
+`DefineDosDeviceA` isn't there, so `WMOVE.EXE` stops at it on the built-in
+Windows. Without that line, all but its lines for S: can be compared.

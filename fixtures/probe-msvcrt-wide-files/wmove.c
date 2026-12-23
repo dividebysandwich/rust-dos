@@ -140,10 +140,12 @@ static void more(void)
 {
     HANDLE h;
     HMODULE m;
+    DWORD last;
     int r;
     SetLastError(0);
     r = CopyFileA("C:\\WMOVEDIR\\BIG.TXT", "A:\\BIG.TXT", FALSE);
-    fprintf(out, "CopyFileA to a full floppy: %d last %lu, target %lX\n", r, GetLastError(),
+    last = GetLastError();
+    fprintf(out, "CopyFileA to a full floppy: %d last %lu, target %lX\n", r, last,
             GetFileAttributesA("A:\\BIG.TXT"));
     DeleteFileA("A:\\FILL.TXT");
     make("C:\\WMOVEDIR\\A.TXT", FILE_ATTRIBUTE_NORMAL);

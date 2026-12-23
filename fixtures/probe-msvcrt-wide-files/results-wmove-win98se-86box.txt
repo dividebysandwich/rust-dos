@@ -32,6 +32,21 @@ directory to the floppy, rename C:\WMOVEDIR\NEWSUB to A:\NEWSUB: -1 last 5 errno
 10 sectors free on the floppy
 to a full floppy, MoveFileA C:\WMOVEDIR\BIG.TXT to A:\BIG.TXT: 0 last 112 errno 0; attributes: source 20, target FFFFFFFF
 to a full floppy, rename C:\WMOVEDIR\BIG.TXT to A:\BIG.TXT: -1 last 112 errno 28; attributes: source 20, target FFFFFFFF
+CopyFileA to a full floppy: 0 last 112, target FFFFFFFF
+name there, MoveFileA C:\WMOVEDIR\A.TXT to A:\THERE.TXT: 0 last 80 errno 0; attributes: source 80, target 80
+name there, rename C:\WMOVEDIR\A.TXT to A:\THERE.TXT: -1 last 80 errno 17; attributes: source 80, target 80
+read-only name there, MoveFileA C:\WMOVEDIR\A.TXT to A:\THERE.TXT: 0 last 5 errno 0; attributes: source 80, target 1
+read-only name there, rename C:\WMOVEDIR\A.TXT to A:\THERE.TXT: -1 last 5 errno 13; attributes: source 80, target 1
+folder there, MoveFileA C:\WMOVEDIR\A.TXT to A:\SUB: 0 last 5 errno 0; attributes: source 80, target 10
+folder there, rename C:\WMOVEDIR\A.TXT to A:\SUB: -1 last 5 errno 13; attributes: source 80, target 10
+no folder, MoveFileA C:\WMOVEDIR\A.TXT to A:\NODIR\A.TXT: 0 last 3 errno 0; attributes: source 80, target FFFFFFFF
+no folder, rename C:\WMOVEDIR\A.TXT to A:\NODIR\A.TXT: -1 last 3 errno 2; attributes: source 80, target FFFFFFFF
+A:\NODIR: FFFFFFFF
+floppy, not shared, MoveFileA A:\OPEN.TXT to C:\MOVED.TXT: 0 last 32 errno 0; attributes: source 80, target FFFFFFFF
+floppy, not shared, rename A:\OPEN.TXT to C:\MOVED.TXT: -1 last 32 errno 13; attributes: source 80, target FFFFFFFF
+copied 1, loaded 1
+floppy, loaded, MoveFileA A:\LOADED.DLL to C:\MOVED.DLL: 1 last 5 errno 0; attributes: source 80, target 20
+floppy, loaded, rename A:\LOADED.DLL to C:\MOVED.DLL: 0 last 5 errno 0; attributes: source 80, target 80
 wildcard, MoveFileA C:\WMOVEDIR\A.TXT to C:\WMOVEDIR\B*.TXT: 0 last 2 errno 0; attributes: source 80, target FFFFFFFF
 wildcard, rename C:\WMOVEDIR\A.TXT to C:\WMOVEDIR\B*.TXT: -1 last 2 errno 2; attributes: source 80, target FFFFFFFF
 no name, MoveFileA  to C:\MOVED.TXT: 0 last 161 errno 0; attributes: source FFFFFFFF, target FFFFFFFF
@@ -59,6 +74,15 @@ in C:\WMOVEDIR, _stat '..\': 0 errno 0 last 2
 in C:\WMOVEDIR, _stat 'SUB\..': 0 errno 0 last 0
 in C:\WMOVEDIR, _stat 'SUB\..\': 0 errno 0 last 0
 in C:\WMOVEDIR, _stat '.': 0 errno 0 last 0
+in C:\WMOVEDIR, _stat '.\': -1 errno 2 last 3
+in C:\WMOVEDIR\SUB, _stat '..\': 0 errno 0 last 0
+in C:\WMOVEDIR\SUB, _stat '..': 0 errno 0 last 0
+in C:\WMOVEDIR\SUB, _stat 'DEEP\..\': 0 errno 0 last 0
+in C:\, _stat 'C:\WMOVEDIR\SUB\DEEP\..\': 0 errno 0 last 0
+in C:\, _stat 'C:\WMOVEDIR\SUB\.\': -1 errno 2 last 3
+in C:\, _stat 'C:\WMOVEDIR\SUB\': -1 errno 2 last 3
+in C:\, _stat 'C:\WMOVEDIR\SUB\\': -1 errno 2 last 3
+in C:\, _stat 'C:\WMOVEDIR\\A.TXT': 0 errno 0 last 0
 before: GetEnvironmentVariableA none, getenv none, _wgetenv none
 _putenv: GetEnvironmentVariableA narrow, getenv narrow, _wgetenv 006E 0061 0072 0072 006F 0077
 _wputenv 0 errno 0 last 120
