@@ -2,7 +2,7 @@
 //! (SetMetaFileBitsEx), and PlayMetaFile drawing its records into a DC.
 //! Wise's installer keeps the pictures of its dialogs as metafiles.
 
-use super::{Kind, add, gdi, set_error};
+use super::{Kind, Region, add, gdi, set_error};
 use crate::cpu::Cpu;
 
 const ERROR_INVALID_HANDLE: u32 = 6;
@@ -10,6 +10,8 @@ const ERROR_INVALID_DATA: u32 = 13;
 
 /// A metafile header's size: 9 words.
 const HEADER: usize = 18;
+/// What GetObjectType says of a region.
+const OBJ_REGION: u32 = 8;
 
 /// The records of `data`, a metafile with its header, as (function,
 /// parameters); they stop at the end record or where one would run past
@@ -46,13 +48,13 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
 
 /// Whether `data` starts with a metafile header: in memory (1) or on
 /// disk (2), 9 words long.
-fn is_metafile(data: &[u8]) -> bool {
+pub(super) fn is_metafile(data: &[u8]) -> bool {
     data.len() >= HEADER
         && matches!(u16::from_le_bytes([data[0], data[1]]), 1 | 2)
         && u16::from_le_bytes([data[2], data[3]]) == 9
 }
 
-fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+pub(super) fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     match &gdi(cpu).get(handle)?.kind {
         Kind::MetaFile { data } => Some(data.clone()),
         _ => None,
@@ -123,10 +125,14 @@ pub fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// PlayMetaFile(hdc, metafile): draws the metafile's records into the DC
-/// through GDI's own functions. The pens, brushes and fonts its records
-/// make are deleted at the end, and the DC gets back the ones it had
-/// selected. Records this doesn't know, palettes and regions among them,
-/// are left out.
+/// through GDI's own functions. The objects its records make are deleted
+/// at the end, and the DC gets back the pen, brush, font, palette and clip
+/// region it had, as on Windows 98 SE (fixtures/probe-metafile-record,
+/// "each call played"). Its other settings stay as the records left them.
+/// Records this doesn't know are left out: escapes, changes to a palette's
+/// entries, and bitmaps of a device's own format. The bitmap of a BitBlt
+/// or StretchBlt is drawn, which Windows didn't do with the probe's of one
+/// bit a pixel.
 pub fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, handle] = args else { unreachable!() };
     let Some(data) = metafile(cpu, handle) else {
@@ -149,12 +155,21 @@ pub fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         scratch,
         objects: Vec::new(),
         selected: Vec::new(),
+        palette: 0,
+        saves: MOST_SAVED,
     };
+    let clip = gdi(cpu).dc(hdc).map(|d| d.attrs.clip.clone());
     for (function, p) in &records {
         player.play(cpu, *function, p);
     }
+    if let (Some(clip), Some(dc)) = (clip, gdi(cpu).dc_mut(hdc)) {
+        dc.attrs.clip = clip;
+    }
     for (_, original) in std::mem::take(&mut player.selected) {
         super::dc::select_object(cpu, &[hdc, original]);
+    }
+    if player.palette != 0 {
+        super::palette::select_palette(cpu, &[hdc, player.palette, 1]);
     }
     for object in player.objects.into_iter().flatten() {
         if object != 0 {
@@ -180,12 +195,21 @@ struct Player {
     /// Guest memory big enough for any record's parameters, widened.
     scratch: u32,
     /// The metafile's object table: the handles its records made, by
-    /// index; Some(0) for an object this doesn't make (a palette).
+    /// index; Some(0) for an object this doesn't make (a brush of a
+    /// device's bitmap).
     objects: Vec<Option<u32>>,
     /// The objects the DC had selected before a record selected one of
     /// that type: (type, handle).
     selected: Vec<(u32, u32)>,
+    /// The palette the DC had before a record selected one, 0 for none.
+    palette: u32,
+    /// How many more rectangles of clip regions SaveDC may keep.
+    saves: usize,
 }
+
+/// A malformed metafile could have SaveDC keep copies of a large clip
+/// region until the host's memory is gone.
+const MOST_SAVED: usize = 0x10_0000;
 
 impl Player {
     /// Put `bytes` in the scratch memory, from its start plus `offset`.
@@ -214,7 +238,8 @@ impl Player {
 
     /// A DIB that starts at `p[from]`: its BITMAPINFO and its bits, put
     /// in the scratch memory.
-    fn dib(&self, cpu: &mut Cpu, p: &[u16], from: usize) -> Option<(u32, u32)> {
+    /// `usage` says whether its colors are palette indices.
+    fn dib(&self, cpu: &mut Cpu, p: &[u16], from: usize, usage: u32) -> Option<(u32, u32)> {
         let dib = bytes(p.get(from..)?);
         let word = |at: usize| {
             dib.get(at..at + 2)
@@ -240,7 +265,11 @@ impl Player {
         } else {
             0
         };
-        let entry = if header == 12 { 3 } else { 4 };
+        let entry = match (usage, header) {
+            (1, _) => 2,
+            (_, 12) => 3,
+            _ => 4,
+        };
         let bits = header.checked_add(entries.checked_mul(entry)?)?;
         if bits as usize > dib.len() {
             return None;
@@ -254,10 +283,18 @@ impl Player {
         let w = |i: usize| p.get(i).copied().unwrap_or(0);
         let s = |i: usize| signed(w(i));
         let dword = |i: usize| w(i) as u32 | (w(i + 1) as u32) << 16;
-        use super::{bitmap, dc, draw, font};
+        // The arguments of a call whose record has the last one first.
+        let call =
+            |n: usize| -> Vec<u32> { std::iter::once(hdc).chain((0..n).rev().map(s)).collect() };
+        use super::{bitmap, dc, draw, font, palette, rgn};
         match function {
             0x001E => {
-                dc::save_dc(cpu, &[hdc]);
+                let clip = gdi(cpu).dc(hdc).and_then(|d| d.attrs.clip.as_ref());
+                let rects = 1 + clip.map_or(0, |c| c.rects.len());
+                if let Some(left) = self.saves.checked_sub(rects) {
+                    self.saves = left;
+                    dc::save_dc(cpu, &[hdc]);
+                }
             }
             0x0127 => {
                 dc::restore_dc(cpu, &[hdc, s(0)]);
@@ -322,11 +359,116 @@ impl Player {
                     draw::polyline(cpu, &[hdc, at, count as u32]);
                 }
             }
+            0x061C => {
+                draw::round_rect(cpu, &call(6));
+            }
+            0x0817 => {
+                draw::arc(cpu, &call(8));
+            }
+            0x0830 => {
+                draw::chord(cpu, &call(8));
+            }
+            0x081A => {
+                draw::pie(cpu, &call(8));
+            }
+            0x0538 => {
+                let figures = w(0) as usize;
+                let Some(counts) = p.get(1..1 + figures) else {
+                    return;
+                };
+                let total: usize = counts.iter().map(|&c| c as usize).sum();
+                let from = 1 + figures;
+                let Some(xy) = p.get(from..from + total * 2) else {
+                    return;
+                };
+                let at = self.points(cpu, xy);
+                let counts: Vec<u8> = counts
+                    .iter()
+                    .flat_map(|&c| (c as u32).to_le_bytes())
+                    .collect();
+                let counts = self.put(cpu, 8 * total as u32, &counts);
+                draw::poly_polygon(cpu, &[hdc, at, counts, figures as u32]);
+            }
+            0x041F => {
+                draw::set_pixel(cpu, &[hdc, s(3), s(2), dword(0)]);
+            }
+            0x0419 => {
+                draw::flood_fill(cpu, &[hdc, s(3), s(2), dword(0)]);
+            }
+            0x0548 => {
+                draw::ext_flood_fill(cpu, &[hdc, s(4), s(3), dword(1), w(0) as u32]);
+            }
+            0x0416 => {
+                dc::intersect_clip_rect(cpu, &call(4));
+            }
+            0x0415 => {
+                dc::exclude_clip_rect(cpu, &call(4));
+            }
+            0x0220 => {
+                dc::offset_clip_rgn(cpu, &call(2));
+            }
+            0x020F => {
+                dc::offset_window_org_16(cpu, &[hdc, s(1), s(0), 0]);
+            }
+            0x0211 => {
+                dc::offset_viewport_org_16(cpu, &[hdc, s(1), s(0), 0]);
+            }
+            0x0410 => {
+                dc::scale_window_ext_16(cpu, &[hdc, s(3), s(2), s(1), s(0), 0]);
+            }
+            0x0412 => {
+                dc::scale_viewport_ext_16(cpu, &[hdc, s(3), s(2), s(1), s(0), 0]);
+            }
+            0x0108 => {
+                dc::set_text_character_extra(cpu, &call(1));
+            }
+            0x020A => {
+                dc::set_text_justification(cpu, &call(2));
+            }
+            0x0231 => {
+                dc::set_mapper_flags(cpu, &[hdc, dword(0)]);
+            }
+            0x0228 | 0x0429 | 0x012A | 0x012B => {
+                let object = |i: usize| self.objects.get(w(i) as usize).copied().flatten();
+                let Some(region) = object(0).filter(|&h| h != 0) else {
+                    return;
+                };
+                match function {
+                    0x012A => draw::invert_rgn(cpu, &[hdc, region]),
+                    0x012B => draw::paint_rgn(cpu, &[hdc, region]),
+                    _ => {
+                        let Some(brush) = object(1) else {
+                            return;
+                        };
+                        if function == 0x0228 {
+                            draw::fill_rgn(cpu, &[hdc, region, brush])
+                        } else {
+                            draw::frame_rgn(cpu, &[hdc, region, brush, s(3), s(2)])
+                        }
+                    }
+                };
+            }
+            // BitBlt and StretchBlt without a source.
+            0x0940 if p.len() == 9 => {
+                draw::pat_blt(cpu, &[hdc, s(8), s(7), s(6), s(5), dword(0)]);
+            }
+            0x0B41 if p.len() == 11 => {
+                draw::pat_blt(cpu, &[hdc, s(10), s(9), s(8), s(7), dword(0)]);
+            }
+            0x0D33 => {
+                let usage = w(0) as u32;
+                if let Some((info, bits)) = self.dib(cpu, p, 9, usage) {
+                    let mut args = vec![hdc];
+                    args.extend((1..9).rev().map(s));
+                    args.extend([bits, info, usage]);
+                    bitmap::set_di_bits_to_device(cpu, &args);
+                }
+            }
             0x061D => {
                 draw::pat_blt(cpu, &[hdc, s(5), s(4), s(3), s(2), dword(0)]);
             }
             0x0F43 => {
-                if let Some((info, bits)) = self.dib(cpu, p, 11) {
+                if let Some((info, bits)) = self.dib(cpu, p, 11, w(2) as u32) {
                     bitmap::play_di_bits(
                         cpu,
                         &[
@@ -348,7 +490,7 @@ impl Player {
                 }
             }
             0x0B41 => {
-                if let Some((info, bits)) = self.dib(cpu, p, 10) {
+                if let Some((info, bits)) = self.dib(cpu, p, 10, 0) {
                     bitmap::play_di_bits(
                         cpu,
                         &[
@@ -370,7 +512,7 @@ impl Player {
                 }
             }
             0x0940 => {
-                if let Some((info, bits)) = self.dib(cpu, p, 8) {
+                if let Some((info, bits)) = self.dib(cpu, p, 8, 0) {
                     bitmap::play_di_bits(
                         cpu,
                         &[
@@ -410,10 +552,19 @@ impl Player {
                 }
                 let words = count.div_ceil(2);
                 let text = bytes(p.get(at..at + words).unwrap_or(&[]));
+                // The advances, if the record has them, after the text.
+                let dx = match p.get(at + words..at + words + count) {
+                    Some(dx) if count != 0 => {
+                        let wide: Vec<u8> =
+                            dx.iter().flat_map(|&d| signed(d).to_le_bytes()).collect();
+                        self.put(cpu, 16 + 2 * words as u32, &wide)
+                    }
+                    _ => 0,
+                };
                 let text = self.put(cpu, 16, &text[..count.min(text.len())]);
                 font::ext_text_out(
                     cpu,
-                    &[hdc, s(1), s(0), options, rect, text, count as u32, 0],
+                    &[hdc, s(1), s(0), options, rect, text, count as u32, dx],
                 );
             }
             0x02FA => {
@@ -448,7 +599,49 @@ impl Player {
                 let handle = font::create_font_indirect(cpu, &[at]).unwrap_or(0);
                 self.keep(handle);
             }
-            0x00F7 | 0x01F9 | 0x0142 | 0x06FF => self.keep(0),
+            0x00F7 => {
+                // The record's parameters are a LOGPALETTE.
+                let entries = 2 * w(1) as usize;
+                let handle = match p.get(..2 + entries) {
+                    Some(log) => {
+                        let at = self.put(cpu, 0, &bytes(log));
+                        palette::create_palette(cpu, &[at]).unwrap_or(0)
+                    }
+                    None => 0,
+                };
+                self.keep(handle);
+            }
+            0x0142 => {
+                let usage = w(1) as u32;
+                let handle = match self.dib(cpu, p, 2, usage) {
+                    Some((info, _)) => {
+                        super::create_dib_pattern_brush_pt(cpu, &[info, usage]).unwrap_or(0)
+                    }
+                    None => 0,
+                };
+                self.keep(handle);
+            }
+            0x06FF => {
+                let rects = super::convert::region_rects(p);
+                let handle = rgn::new_region(cpu, Region { rects });
+                self.keep(handle);
+            }
+            0x01F9 => self.keep(0),
+            0x0234 => {
+                let Some(&Some(handle)) = self.objects.get(w(0) as usize) else {
+                    return;
+                };
+                if handle == 0 {
+                    return;
+                }
+                let old = palette::select_palette(cpu, &[hdc, handle, 1]).unwrap_or(0);
+                if self.palette == 0 {
+                    self.palette = old;
+                }
+            }
+            0x0035 => {
+                palette::realize_palette(cpu, &[hdc]);
+            }
             0x012D => {
                 let Some(&Some(handle)) = self.objects.get(w(0) as usize) else {
                     return;
@@ -458,7 +651,7 @@ impl Player {
                 }
                 let kind = super::gdi(cpu).get(handle).map(|o| o.type_of());
                 let old = dc::select_object(cpu, &[hdc, handle]).unwrap_or(0);
-                if let Some(kind) = kind
+                if let Some(kind) = kind.filter(|&k| k != OBJ_REGION)
                     && !self.selected.iter().any(|&(k, _)| k == kind)
                 {
                     self.selected.push((kind, old));
