@@ -1137,3 +1137,137 @@ fn ishar3_disk_speed_benchmark_divides_by_zero_without_the_fix() {
     let (vec, _, _, _) = run_ishar3_bench(unpatched, 3, 3, 60);
     assert_eq!(vec, 0x00);
 }
+
+/// The code `inventor-labs-bulb-buttons` patches SHARED.DIR with as DOS
+/// reads it.
+fn inventor_labs_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("inventor-labs-bulb-buttons").unwrap().kind
+    else {
+        panic!("inventor-labs-bulb-buttons patches SHARED.DIR as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The pieces of InventorLabs' script, from the test of
+/// gActiveFunctionObj to the next button's.
+const INVENTOR_LABS_PART: (usize, usize) = (0x1FC45, 0x1FC7A);
+
+/// What a program reads of a synthetic SHARED.DIR, in two reads that cut
+/// the patch in half.
+fn read_inventor_labs(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let (from, to) = INVENTOR_LABS_PART;
+    let path = 0x0F00u32;
+    let first = (0x1FC5A - from) as u32;
+    let rest = (to - from) as u32 - first;
+    let mut reader = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, path)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (from >> 16) as u32)?;
+        a.mov(dx, (from & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, READ_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    reader.resize(path as usize - 0x100, 0);
+    reader.extend(b"SHARED.DIR\0");
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("SHARED.DIR"), file).unwrap();
+    std::fs::write(dir.join("READ.COM"), reader).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
+    read(&mut cpu, at, to - from)
+}
+
+/// Runs the Lingo of `part` for a button whose number isn't the Quit
+/// button's: whether gActiveFunctionObj still names an object at the next
+/// button's test, and the functions called on the way.
+fn run_inventor_labs(part: &[u8], mut open: bool) -> (bool, Vec<u8>) {
+    let (mut at, mut calls, mut stack) = (0, Vec::new(), Vec::new());
+    let next = part.len() - 2;
+    while at != next {
+        let op = part[at];
+        let (operand, len) = match op {
+            0x00..=0x3F => (0, 1),
+            0x40..=0x7F => (part[at + 1] as usize, 2),
+            _ => (u16::from_be_bytes([part[at + 1], part[at + 2]]) as usize, 3),
+        };
+        let mut to = at + len;
+        match (op, operand) {
+            (0x03, _) => stack.push(false),
+            // =: whichBtn isn't the Quit button.
+            (0x0F, _) => {
+                stack.truncate(stack.len() - 2);
+                stack.push(false);
+            }
+            // The arguments: the calls here take none off the stack.
+            (0x42 | 0x43, _) => {}
+            // The name of the credits' movie, a parameter, a property.
+            (0x44 | 0x4B | 0x8A, _) => stack.push(true),
+            (0x89, 0x0399) => stack.push(open),
+            (0x8F, 0x0399) => open = stack.pop().unwrap(),
+            // objectp leaves its answer.
+            (0x97, 0x01DB) => {}
+            (0x56 | 0x57 | 0x97, name) => {
+                calls.push(name as u8);
+                stack.clear();
+            }
+            (0x93, by) => to = at + by,
+            (0x95, by) if !stack.pop().unwrap() => to = at + by,
+            (0x95, _) => {}
+            _ => panic!("{op:02X} {operand:X} at {at:X}"),
+        }
+        at = to;
+    }
+    (open, calls)
+}
+
+/// InventorLabs' button forgets the experiment it closes. On the CD's
+/// bytes the light bulb's stays in gActiveFunctionObj, and the next button
+/// closes it again, which stops the game's scripts with an error.
+#[test]
+fn inventor_labs_buttons_forget_the_experiment_they_close() {
+    let (_, size, code) = inventor_labs_code();
+    let mut file = vec![0u8; size];
+    let pieces = code.checks.iter();
+    for b in pieces.chain(code.patches.iter().map(|(old, _)| old)) {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    let shipped = &file[INVENTOR_LABS_PART.0..INVENTOR_LABS_PART.1];
+    // mClose, puppetSprite and mClearText.
+    let (closes, others) = ([0x77, 0xE1, 0x1B], [0xE1, 0x1B]);
+    assert_eq!(run_inventor_labs(shipped, true), (true, closes.to_vec()));
+
+    let patched = read_inventor_labs("inventor_labs", &file, |_| {});
+    assert_eq!(run_inventor_labs(&patched, true), (false, closes.to_vec()));
+    assert_eq!(run_inventor_labs(&patched, false), (false, others.to_vec()));
+
+    let off = |cpu: &mut Cpu| {
+        cpu.bus.game_fixes_off = vec!["inventor-labs-bulb-buttons".to_string()];
+    };
+    assert_eq!(read_inventor_labs("inventor_labs_off", &file, off), shipped);
+}

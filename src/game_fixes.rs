@@ -1904,6 +1904,73 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// InventorLabs' buttons for the investigations, the labs and the other
+/// parts, in SHARED.DIR, whose compiled Lingo Director 4 reads from the
+/// file. Each button first closes what is open:
+///
+/// ```text
+/// if objectp(gActiveInvObj) then mClose(gActiveInvObj)
+/// if objectp(gActiveFunctionObj) then mClose(gActiveFunctionObj)
+/// puppetSprite pPictSprite, 0
+/// me.mClearText()
+/// if whichBtn = pGlobalBtnRelFirstCast then
+///   go "credits.dir"
+/// ```
+///
+/// gActiveFunctionObj is the experiment last opened in a lab. The
+/// phonograph's and its like set it to "" when they close, but the light
+/// bulb's in Edison's lab doesn't. So the first button after it closes it
+/// a second time, in INVEST.DIR, where its `set the movieRate of sprite
+/// 20 to 0` stops with "Not a digital video sprite". The buttons are off
+/// by then, and none works after Continue. The scripts do that on any
+/// machine; Windows 98 SE shows the message too.
+///
+/// The patch puts `set gActiveFunctionObj = 0` before the puppetSprite.
+/// The room for it is the branch to the credits, which never ran: the
+/// Quit button, whose number it compares with, has a handler of its own
+/// (mQuitBtnHit), and this one isn't called for it. For the 1996 CD:
+/// SHARED.DIR of 3519122 bytes, SHA-256
+/// d33443ae0d74901d3fde67b9902f243b0c5e49dcfb6ab34297751a5fc699401e.
+const INVENTOR_LABS_BULB_BUTTONS: CodePatch = CodePatch {
+    checks: &[
+        // if objectp(gActiveFunctionObj) / then mClose(gActiveFunctionObj).
+        Bytes {
+            at: 0x1FC45,
+            bytes: &[
+                0x89, 0x03, 0x99, 0x43, 0x01, 0x97, 0x01, 0xDB, 0x95, 0x00, 0x0B, 0x89, 0x03, 0x99,
+                0x42, 0x01, 0x97, 0x01, 0x77,
+            ],
+        },
+        // The rest of the branch to the credits, which the patch jumps
+        // over, and the next button's comparison (whichBtn).
+        Bytes {
+            at: 0x1FC6D,
+            bytes: &[
+                0x00, 0x0C, 0x44, 0xD2, 0x42, 0x01, 0x57, 0x30, 0x93, 0x00, 0x9F, 0x4B, 0x06,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // pPictSprite, 0: puppetSprite / me: mClearText / whichBtn =
+        // pGlobalBtnRelFirstCast / jump if not to the next button.
+        Bytes {
+            at: 0x1FC58,
+            bytes: &[
+                0x8A, 0x01, 0xE4, 0x03, 0x42, 0x02, 0x57, 0xE1, 0x4B, 0x00, 0x42, 0x01, 0x56, 0x1B,
+                0x4B, 0x06, 0x8A, 0x01, 0x1B, 0x0F, 0x95,
+            ],
+        },
+        // gActiveFunctionObj = 0 / the first two as they were / jump to
+        // the next button.
+        &[
+            0x03, 0x8F, 0x03, 0x99, 0x8A, 0x01, 0xE4, 0x03, 0x42, 0x02, 0x57, 0xE1, 0x4B, 0x00,
+            0x42, 0x01, 0x56, 0x1B, 0x93, 0x00, 0x0E,
+        ],
+    )],
+    data: &[],
+};
+
 /// Ishar 3: The Seven Gates of Infinity's disk-speed benchmark in
 /// `START.EXE` (GOG `1.00 GOG v2`, 110,467 bytes, SHA-256
 /// `640db4e99841b7786c34e611193bca4327881218103667876f3274b3e1d7f393`).
@@ -2358,6 +2425,17 @@ pub const FIXES: &[Fix] = &[
             program: "START.EXE",
             size: 110_467,
             code: &ISHAR3_DISK_SPEED_DIV_ZERO,
+        },
+    },
+    Fix {
+        name: "inventor-labs-bulb-buttons",
+        game: "InventorLabs",
+        reason: "after the light bulb experiment, leaving an investigation shows a script error \
+                 and the buttons stop working",
+        kind: Kind::FileAtRead {
+            program: "SHARED.DIR",
+            size: 3_519_122,
+            code: &INVENTOR_LABS_BULB_BUTTONS,
         },
     },
     Fix {
