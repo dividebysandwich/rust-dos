@@ -11,21 +11,27 @@ What `results-win98se-86box.txt` shows:
   So does Run right after Pause (`0PR0`), and Pause right after Run
   (`0RP0`), and the same call twice right away (`RR0`, `PP0`, `WW0`).
 - GetState then answers `VFW_S_STATE_INTERMEDIATE` (00040237) with the
-  state the graph moves to. With a timeout a pause is over, 1 ms included;
-  a run isn't, not even with `INFINITE`, in a program that dispatches no
-  messages meanwhile. Half a second of messages later, GetState answers
-  `S_OK`.
+  state the graph moves to. With a timeout, 1 ms included, a pause is
+  over. After Run and StopWhenReady it answers the same as without one,
+  within a millisecond or two, even with `INFINITE`. Half a second later,
+  asleep or with messages, GetState answers `S_OK`.
+- After Run and a GetState with a timeout, another Run or Pause answers
+  `S_OK` (`R1R0`, `R20P0`).
 - A paused graph runs, and a running one pauses, with `S_OK`. So does one
   whose film reached its end, and Stop always.
 - A graph without filters answers `E_NOINTERFACE` (80004002) to Run, Pause
   and StopWhenReady, and stays stopped.
 
-GetState right after Run varies between `S_OK` and the intermediate state
-where the film was shown before (`0P2R2S0R0`).
+GetState right after Run of a graph that ran and was stopped depends on
+what it plays: `S_OK` for a film, the intermediate state for a sound, and
+either for a film with sound (`0P2R2S0R0`, `0R2cS0R0`). rust-dos answers
+the intermediate state for all.
 
 Each line's name says the steps: `R` Run, `P` Pause, `S` Stop, `W`
 StopWhenReady, `0` GetState without a wait, `1` with 1 ms, `2` with two
-seconds and `i` with `INFINITE`, `p` half a second of messages, `c` WaitForCompletion, `E` the events.
+seconds and `i` with `INFINITE`, `p` half a second of messages, `s` half a
+second of sleep, `e` the position set to the end, `c` WaitForCompletion, `E`
+the events.
 
 ## Building and running
 

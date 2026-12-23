@@ -583,10 +583,13 @@ fn a_stopped_graph_answers_that_it_gets_ready() {
             a.call(l.import(SLEEP))?;
             method(a, l, fail, step, (CONTROL, CONTROL_PAUSE), &[], answer)?;
         }
-        // A run isn't over, however long the wait.
+        // Another Run right away, and one after a GetState with a timeout,
+        // which doesn't wait for a run.
         method(a, l, fail, 54, (CONTROL, CONTROL_STOP), &[], S_OK)?;
         method(a, l, fail, 55, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
+        method(a, l, fail, 55, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         state(a, 56, u32::MAX, VFW_S_STATE_INTERMEDIATE, 2)?;
+        method(a, l, fail, 58, (CONTROL, CONTROL_RUN), &[], S_OK)?;
         // A pause is over within the shortest timeout.
         method(a, l, fail, 60, (CONTROL, CONTROL_STOP), &[], S_OK)?;
         method(a, l, fail, 61, (CONTROL, CONTROL_PAUSE), &[], S_FALSE)?;
@@ -595,6 +598,7 @@ fn a_stopped_graph_answers_that_it_gets_ready() {
         method(a, l, fail, 70, (CONTROL, CONTROL_STOP), &[], S_OK)?;
         method(a, l, fail, 71, stop_when_ready, &[], S_FALSE)?;
         state(a, 72, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
+        state(a, 72, 2000, VFW_S_STATE_INTERMEDIATE, 0)?;
         method(a, l, fail, 74, (CONTROL, CONTROL_STOP), &[], S_OK)?;
         state(a, 75, 0, S_OK, 0)?;
         // The same for a graph whose pause isn't over.

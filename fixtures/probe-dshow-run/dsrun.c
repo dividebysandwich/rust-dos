@@ -218,6 +218,22 @@ static const GUID graph_id = {0xe436ebb3, 0x524f, 0x11ce, {0x9f, 0x53, 0, 0x20, 
 static const GUID control_id = {0x56a868b1, 0x0ad4, 0x11ce, {0xb0, 0x3a, 0, 0x20, 0xaf, 0x0b, 0xa7, 0x70}};
 static const GUID event_id = {0x56a868b6, 0x0ad4, 0x11ce, {0xb0, 0x3a, 0, 0x20, 0xaf, 0x0b, 0xa7, 0x70}};
 
+static const GUID position_id = {0x56a868b2, 0x0ad4, 0x11ce, {0xb0, 0x3a, 0, 0x20, 0xaf, 0x0b, 0xa7, 0x70}};
+
+/* IMediaPosition, up to what the probe calls. */
+typedef struct Position Position;
+typedef struct {
+    HRESULT(STDMETHODCALLTYPE *QueryInterface)(Position *, REFIID, void **);
+    ULONG(STDMETHODCALLTYPE *AddRef)(Position *);
+    ULONG(STDMETHODCALLTYPE *Release)(Position *);
+    void *dispatch[4];
+    HRESULT(STDMETHODCALLTYPE *get_Duration)(Position *, double *);
+    HRESULT(STDMETHODCALLTYPE *put_CurrentPosition)(Position *, double);
+} PositionVtbl;
+struct Position {
+    PositionVtbl *v;
+};
+
 static Control *c;
 static Event *e;
 
@@ -234,8 +250,10 @@ static void pump(DWORD ms)
 
 /* Each step: R run, P pause, S stop, W stop when ready, 0 the state now,
    2 the state after up to 2 seconds, 1 after up to a millisecond, i when
-   it is over, however long that takes, p half a second passes, c waits
-   for the end, E runs to 5 events. */
+   it is over, however long that takes, p half a second of messages, s
+   half a second of sleep, e the position set to the end, c waits for the
+   end, E runs to 5 events. A state with a wait has the milliseconds that
+   the call took. */
 static void steps(const char *name, const char *file, const char *what)
 {
     WCHAR w[64];
@@ -260,6 +278,19 @@ static void steps(const char *name, const char *file, const char *what)
         case 'S': fprintf(out, ", stop %08lX", c->v->Stop(c)); break;
         case 'W': fprintf(out, ", stop when ready %08lX", c->v->StopWhenReady(c)); break;
         case 'p': pump(500); fprintf(out, ", 0.5 s"); break;
+        case 's': Sleep(500); fprintf(out, ", slept"); break;
+        case 'e': {
+            Position *p;
+            double d = 0;
+            hr = c->v->QueryInterface(c, &position_id, (void **)&p);
+            if (!hr) {
+                p->v->get_Duration(p, &d);
+                hr = p->v->put_CurrentPosition(p, d);
+                p->v->Release(p);
+            }
+            fprintf(out, ", to the end %08lX", hr);
+            break;
+        }
         case 'c':
             hr = e->v->WaitForCompletion(e, 8000, &code);
             fprintf(out, ", end %08lX %ld", hr, code);
@@ -270,9 +301,13 @@ static void steps(const char *name, const char *file, const char *what)
             fprintf(out, ", no event %08lX", hr);
             break;
         default:
+            p1 = GetTickCount();
             hr = c->v->GetState(c, *what == '0' ? 0 : *what == '1' ? 1 : *what == 'i' ? INFINITE : 2000,
                                 &state);
+            p2 = GetTickCount();
             fprintf(out, ", state %08lX %ld", hr, state);
+            if (*what != '0')
+                fprintf(out, " (%ld ms)", p2 - p1);
         }
         fflush(out);
     }
@@ -298,7 +333,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
     static const char *plans[] = {
         "0R0", "0R2", "0R2R", "0R2p0P0P2R0", "0P0", "0P2P0R0", "0P2pR0S0", "0P2R2S0R0", "0PR0", "0RP0",
         "0RS0", "0PS02", "0W0", "0R2pW0", "0R2c0R0", "0R2c0P0R0", "0RE", "0R2cS0R0", "0PpR", "0Pp0R",
-        "RR0", "PP0", "PW0", "RW0", "WW0", "P1", "R1", "P2W0", "P0PP0PP0PP2", "Pi0", "Ri0"};
+        "RR0", "PP0", "PW0", "RW0", "WW0", "P1", "R1", "P2W0", "P0PP0PP0PP2", "Pi0", "Ri0",
+        "Rs0P0", "Ps0R0", "R2P0", "R20P0", "R1R0", "W20", "W1", "Wp0", "WR0", "RsR0", "eR0E", "eR0pP0",
+        "0P2R2S0R0", "0P2R2S0R0", "0R2cS0R0", "0R2cS0R0"};
     static const char *files[][2] = {{"film", "C:\\FILM.AVI"}, {"film with sound", "C:\\SOUNDFLM.AVI"},
                                      {"sound", "C:\\TONE.WAV"}, {"no file", 0}};
     DWORD f;
@@ -312,7 +349,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
     make_wav("C:\\TONE.WAV");
     for (f = 0; f < 4; ++f)
         for (i = 0; i < sizeof plans / sizeof *plans; ++i) {
-            if (!files[f][1] && strpbrk(plans[i], "cE"))
+            if (!files[f][1] && strpbrk(plans[i], "ceE"))
                 continue;
             sprintf(name, "%s %s", files[f][0], plans[i]);
             steps(name, files[f][1], plans[i]);

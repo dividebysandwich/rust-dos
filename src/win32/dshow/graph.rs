@@ -199,6 +199,9 @@ pub struct Graph {
     /// filter of the program's answered that it isn't ready (filter.rs
     /// `then`).
     pub ready_at: Since<READY_SAVED, u64>,
+    /// GetState with a timeout was called since: another Run or Pause
+    /// then answers as if they were ready.
+    pub cued: Since<READY_SAVED, bool>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -518,7 +521,8 @@ fn moved(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
         gets_ready(cpu, id);
     }
     set_state(cpu, id, state);
-    if ready_later(cpu, id).is_some() {
+    let cued = !stopped && graph(cpu, id).is_some_and(|g| *g.cued);
+    if !cued && ready_later(cpu, id).is_some() {
         S_FALSE
     } else {
         S_OK
@@ -537,6 +541,7 @@ pub(super) fn gets_ready(cpu: &mut Cpu, id: u32) {
     let at = cpu.bus.clock.now_micros() + GETS_READY;
     if let Some(g) = graph(cpu, id) {
         *g.ready_at = at;
+        *g.cued = false;
     }
 }
 
@@ -560,7 +565,7 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let id = graph_of(cpu, this)?;
         let player = graph_player(cpu, id)?;
         if graph(cpu, id).is_some_and(|g| g.state == STATE_RUNNING) {
-            return Ok(S_OK);
+            return Ok(moved(cpu, id, STATE_RUNNING));
         }
         let Some(i) = player else {
             return Ok(moved(cpu, id, STATE_RUNNING));
@@ -719,7 +724,8 @@ pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !stream && let Err(hr) = graph_player(cpu, id) {
         return Some(hr);
     }
-    let waits = was == STATE_STOPPED || ready_later(cpu, id).is_some();
+    let starts = was == STATE_STOPPED && own_renderer(cpu, id);
+    let waits = starts || ready_later(cpu, id).is_some();
     let hr = stop(cpu, args)?;
     if hr != S_OK || !waits || mci::graph_device(cpu, id).is_none() {
         return Some(hr);
@@ -744,11 +750,8 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
 /// or moves to, with VFW_S_STATE_INTERMEDIATE while its renderers aren't
 /// ready. With a timeout, the thread waits for those of a pause, and a
 /// timeout of 1 ms is enough on Windows 98 SE (fixtures/probe-dshow-run),
-/// so the wait lasts until they are ready whatever the timeout.
-///
-/// A run isn't over within a timeout there, not even without a limit, for
-/// a program that dispatches no messages meanwhile. Here the film plays
-/// already, so the answer comes at once.
+/// so the wait lasts until they are ready whatever the timeout. A run or a
+/// stop when ready is answered at once there, whatever the timeout.
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, timeout, out] = args else {
         return Some(E_INVALIDARG);
@@ -759,7 +762,12 @@ pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(ready) = ready_later(cpu, id) else {
         return Some(S_OK);
     };
-    if timeout == 0 || state == STATE_RUNNING {
+    if timeout != 0
+        && let Some(g) = graph(cpu, id)
+    {
+        *g.cued = true;
+    }
+    if timeout == 0 || state != STATE_PAUSED {
         return Some(VFW_S_STATE_INTERMEDIATE);
     }
     answer_at(cpu, Some(ready), S_OK)
@@ -803,6 +811,10 @@ fn queue(cpu: &mut Cpu, id: u32, code: u32, p1: u32, p2: u32) {
 /// unless a wait has taken it already. When the pictures go to the
 /// program's filter, the device is the sound's renderer, one of two.
 pub fn play_ended(cpu: &mut Cpu, id: u32) {
+    // What played to its end was ready.
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = 0;
+    }
     if filter::linked(cpu, id) {
         if sound_renders(cpu, id) {
             complete(cpu, id, S_OK, 0);
@@ -2656,7 +2668,8 @@ crate::state_fields!(Graph {
     waits,
     shown,
     frame_format,
-    ready_at
+    ready_at,
+    cued
 });
 
 crate::state_fields!(FullScreen {
