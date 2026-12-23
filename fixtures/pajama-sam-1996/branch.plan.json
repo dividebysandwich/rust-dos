@@ -1,0 +1,166 @@
+{
+ "cycles": 157000,
+ "start_time": "2002-11-01 05:41:07",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "c",
+   "how": "copy"
+  },
+  "D": {
+   "arg": "cd",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98se": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 16000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 27000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 43000,
+   "shot": "bedroom",
+   "input": [
+    {
+     "type": "key",
+     "key": "g",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 47000,
+   "shot": "picker",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 532,
+     "y": 396
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "shot": "path",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 588,
+     "y": 24
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "branch",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 300,
+     "y": 300
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "basket"
+  }
+ ]
+}
