@@ -42,7 +42,20 @@ Both clients get the same:
 
 ## What rust-dos does
 
-@RD@
+`results-rust-dos-main.txt` is from the built-in DOS of rust-dos
+d9c010841. It took the selector for a real-mode segment and called the
+handler there at the first motion, so the log ends at that step.
+
+`results-rust-dos-branch.txt` is from the build that calls the handler in
+protected mode. Both clients are called as on Windows 98 SE. What still
+differs:
+
+- the driver has 3 buttons, where 86Box's mouse has 2;
+- real mode's AX=0014h gives the address of a real-mode entry, which
+  real-mode code can call, and none after a reset;
+- the 32-bit client's handler gets another ES than its DS at the first
+  event too;
+- AX=0018h and 0019h are missing (#5061).
 
 ## Running it
 
@@ -56,3 +69,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --run 'C:\PRB\MOVER.EXE' --log 'C:\PRB\DPMOUSE.TXT' --done done \
     --out fixtures/probe-dpmi-mouse/results-win98se-86box.txt
 ```
+
+On the built-in DOS, run `DPMOUSE` and then `DPMOUSE 32` themselves, and
+move the mouse and click through the debug server until the log ends
+with the second `done`.
