@@ -965,10 +965,25 @@ fn flip_status_says_a_locked_chain_cant_flip() {
 /// the surface at the desktop's depth.
 #[test]
 fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
+    check_system_memory_pitches(DDSCAPS_OFFSCREENPLAIN, 8);
+}
+
+/// With DDSCAPS_SYSTEMMEMORY alone the rows are rounded up to 4 bytes
+/// (fixtures/probe-ddraw-text-surface): 350 pixels of 16 bits take 700.
+/// Midtown Madness reads its race's texts from such a surface with rows
+/// of the width times two bytes, so padding slants them.
+#[test]
+fn a_system_memory_surface_without_a_use_has_rows_of_a_multiple_of_4_bytes() {
+    check_system_memory_pitches(0, 4);
+}
+
+/// Make system memory surfaces with the caps `kind` added, and check
+/// that Lock gives rows of the width rounded up to `align` bytes.
+fn check_system_memory_pitches(kind: u32, align: u32) {
     for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (13, 24)] {
         let mut d = data();
         let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
-        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+        let caps = kind | DDSCAPS_SYSTEMMEMORY;
         if format == 0 {
             desc(&mut d, DESC, flags, caps, width, 4, 0);
         } else {
@@ -999,7 +1014,7 @@ fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
             c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
             finish(a, l)
         });
-        let mut cpu = machine(&format!("sysmem_pitch_{width}_{format}"), program);
+        let mut cpu = machine(&format!("sysmem_pitch_{kind}_{width}_{format}"), program);
         run_until_done(&mut cpu, data);
         assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4], "{width} pixels, format {format}");
         // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
@@ -1009,7 +1024,11 @@ fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
         }
         let pitch = peek(&cpu, data + LOCKED + 0x10);
         let row = (width * bits).div_ceil(8);
-        assert_eq!(pitch, row.next_multiple_of(8), "{width} pixels of {bits} bits");
+        assert_eq!(
+            pitch,
+            row.next_multiple_of(align),
+            "{width} pixels of {bits} bits"
+        );
     }
 }
 

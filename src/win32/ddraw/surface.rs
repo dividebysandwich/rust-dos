@@ -917,13 +917,19 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
 const PITCH_ALIGN: u32 = 4;
 
 /// What the pitch DirectDraw chooses is a multiple of: Windows 98 SE
-/// rounds a surface's rows in system memory up to 8 bytes at every
-/// depth, and those of an 8-bit surface in the S3 ViRGE's video memory
-/// too, the only video memory surfaces the probe could make
-/// (`fixtures/probe-ddraw-sysmem-pitch`). Cabela's Big Game Hunter 4
-/// copies a sprite surface into a buffer whose rows it takes to be that
-/// long.
+/// rounds the rows of an offscreen plain surface, a texture or a z-buffer
+/// in system memory up to 8 bytes at every depth, and those of a surface
+/// in the S3 ViRGE's video memory too (`fixtures/probe-ddraw-sysmem-pitch`,
+/// `fixtures/probe-ddraw-text-surface`). Cabela's Big Game Hunter 4 copies
+/// a sprite surface into a buffer whose rows it takes to be that long.
 const CHOSEN_PITCH_ALIGN: u32 = 8;
+
+/// What the rows of a system memory surface are rounded up to when its
+/// caps don't say what it is (`fixtures/probe-ddraw-text-surface`).
+/// Midtown Madness makes one with DDSCAPS_SYSTEMMEMORY alone for each of
+/// its race's texts, of an even width at 16 bits, and reads its rows as if
+/// they had no padding.
+const UNNAMED_PITCH_ALIGN: u32 = 4;
 
 /// What the rows of a texture in a 3dfx card's memory are rounded up to:
 /// 4, as before `CHOSEN_PITCH_ALIGN`. What 3dfx's driver gives there
@@ -1010,16 +1016,21 @@ fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
 /// What DirectDraw rounds the rows of a surface with `caps` up to when it
 /// chooses the pitch: `THREEDFX_TEXTURE_PITCH_ALIGN` for a texture headed
 /// for the 3dfx device's (`card`) texture memory or a Banshee's or
-/// Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`. The Banshee's test
-/// is `card_memory`'s, which decides whether `in_place` sees the
-/// texture. A managed texture is in system memory. A texture put in
-/// system memory because the card's memory is full keeps the rows it was
-/// given.
+/// Voodoo3's video memory, `UNNAMED_PITCH_ALIGN` for a system memory
+/// surface that no cap says the use of, else `CHOSEN_PITCH_ALIGN`. The
+/// Banshee's test is `card_memory`'s, which decides whether `in_place`
+/// sees the texture. A managed texture is in system memory. A texture put
+/// in system memory because the card's memory is full keeps the rows it
+/// was given.
 fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
     let video_texture =
         caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
     if video_texture && (card || screen::is_card(cpu)) {
         THREEDFX_TEXTURE_PITCH_ALIGN
+    } else if caps[0] & DDSCAPS_SYSTEMMEMORY != 0
+        && caps[0] & (DDSCAPS_OFFSCREENPLAIN | DDSCAPS_TEXTURE | DDSCAPS_ZBUFFER) == 0
+    {
+        UNNAMED_PITCH_ALIGN
     } else {
         CHOSEN_PITCH_ALIGN
     }
