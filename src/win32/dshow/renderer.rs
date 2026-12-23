@@ -470,7 +470,8 @@ pub fn overlay_get_color_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IOverlay::GetWindowHandle(this, out): the film's window. The Windows
 /// Media Player control shows its film by it: it turns AutoShow off, finds
 /// the window here and shows it itself with SetWindowPos
-/// (fixtures/probe-dshow-enum-filters).
+/// (fixtures/probe-dshow-enum-filters). Windows' renderer keeps its window
+/// when it leaves the graph; this one's goes with the graph's device.
 pub fn overlay_get_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, _, filter) = hr!(owner(cpu, args[0]));
     if args[1] == 0 {

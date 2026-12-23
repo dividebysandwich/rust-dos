@@ -133,19 +133,17 @@ pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     add_refs(cpu, &theirs, if n == count { S_OK } else { S_FALSE })
 }
 
-/// IEnumFilters::Skip(this, count): E_INVALIDARG with none left.
+/// IEnumFilters::Skip(this, count): E_INVALIDARG with none left. One past
+/// the last goes to the end.
 pub fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, mut e) = hr!(in_sync(cpu, args[0]));
     let left = (e.filters.len() as u32).saturating_sub(e.next);
     if left == 0 {
         return Some(E_INVALIDARG);
     }
-    if args[1] > left {
-        return Some(S_FALSE);
-    }
-    e.next += args[1];
+    e.next += args[1].min(left);
     keep(cpu, id, e);
-    Some(S_OK)
+    Some(if args[1] > left { S_FALSE } else { S_OK })
 }
 
 /// IEnumFilters::Reset(this): the graph's filters as they are now, from

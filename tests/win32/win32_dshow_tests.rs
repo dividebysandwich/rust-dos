@@ -3884,6 +3884,11 @@ fn a_films_window_is_found_through_the_graphs_filters() {
         method(a, l, fail, 26, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
         method(a, l, fail, 27, (W_FILTERS, ENUM_SKIP), &[Imm(1)], E_INVALIDARG)?;
 
+        // A skip past the last goes to the end.
+        method(a, l, fail, 40, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        method(a, l, fail, 41, (W_FILTERS, ENUM_SKIP), &[Imm(3)], S_FALSE)?;
+        method(a, l, fail, 42, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+
         // With a filter gone, the enumerator fails until it is reset; a
         // copy made of it fails too.
         method(a, l, fail, 28, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
