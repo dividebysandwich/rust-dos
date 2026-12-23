@@ -38,6 +38,7 @@ mod notify;
 pub(crate) mod module;
 mod ole2;
 mod ole2disp;
+mod olesvr;
 pub(crate) mod resource;
 mod setupx;
 mod storage;
@@ -155,6 +156,12 @@ pub struct State {
     /// The loaders of self-loading modules that run, and the imports
     /// that wait for them (module.rs).
     pub loaders: crate::savestate::Since<{ module::LOADERS_SAVED }, module::Loaders>,
+    /// The 16-bit OLESVR's servers and documents, whose objects are 16:16
+    /// pointers (olesvr.rs).
+    pub olesvr: crate::savestate::Since<
+        { olesvr::OLESVR16_SAVED },
+        crate::win32::olesvr32::Servers,
+    >,
     /// The Universal Thunks and their selectors (universal.rs).
     pub universal: crate::savestate::Since<{ universal::UT_SAVED }, universal::Universal>,
     /// SETUPX's open INF files, LDIDs and copy queue (setupx.rs).
@@ -810,6 +817,7 @@ crate::state_fields!(State {
     comm,
     ole,
     loaders,
+    olesvr,
     universal,
     setupx,
     notifications,

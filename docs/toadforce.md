@@ -674,8 +674,11 @@ section covers names that section.
   than on a card that dithers after it. Direct3D's two cubic
   magnification filters are the linear one. Vertex fog goes by the
   size of the camera-space z under any projection, which is
-  Direct3D 8's rule. "What is frozen" in the specification lists where
-  level 1 differs from what Direct3D was measured to do, and why.
+  Direct3D 8's rule. Direct3D 3's and 5's goes by the projected w: the
+  card gets its range in z where w is so many times z, and the pipeline
+  transforms the device's draws where it isn't, as with the camera in
+  the projection matrix. "What is frozen" in the specification lists
+  where level 1 differs from what Direct3D was measured to do, and why.
 
 ### What costs speed
 

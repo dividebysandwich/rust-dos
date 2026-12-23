@@ -154,7 +154,11 @@ fn find_or_load(
     }
     // The built-in DISPDIB supplies the raw VGA calls. Keep the existing
     // search for a native DLL, which can also display supplied bitmaps.
-    let file = if builtin.is_none_or(|i| builtin::MODULES[i].name == "DISPDIB") {
+    // A program's own OLESVR has the conversation with clients that the
+    // built-in one lacks. It is taken wherever `search_paths` finds it,
+    // the system folder included, where Windows has its own.
+    let own_first = |i: usize| ["DISPDIB", "OLESVR"].contains(&builtin::MODULES[i].name);
+    let file = if builtin.is_none_or(own_first) {
         let expanded = (!literal).then(|| with_extension(name, "DLL"));
         find_file(cpu, expanded.as_deref().unwrap_or(name), dir, builtin)
     } else {
@@ -1342,6 +1346,9 @@ fn unload(cpu: &mut Cpu, index: usize) {
     }
     if m.builtin.is_some() && m.name == "DISPDIB" {
         super::dispdib::unload(cpu);
+    }
+    if m.builtin.is_some() && m.name == "OLESVR" {
+        super::olesvr::unload(cpu);
     }
     if m.builtin.is_some() && m.name == "WIN87EM" {
         *cpu.bus.win32.win16.em_control = None;
