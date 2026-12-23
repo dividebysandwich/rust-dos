@@ -41,7 +41,7 @@ log. 150000 cycles, from 1999-06-01 12:00:00.
 
 ## Results
 
-On Windows with `52b20a49528a14e1c5e00656864d1f0aeb790876`:
+On Windows with `5f6c6928d07ebd073d4c62fe75e6bb315b89fa9e`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|

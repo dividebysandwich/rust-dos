@@ -17,8 +17,8 @@ static int how, button, refuse_create, quiet;
 /* What the page does before it ends the sheet, and what it refuses once. */
 static HWND activate_first, destroy_first;
 static int cancel_to_close, refuse_finish, refuse_cancel;
-/* Whether the sheet is a wizard. */
-static int wizard;
+/* Whether the sheet is a wizard, and whether its parent is the desktop. */
+static int wizard, desktop_parent;
 
 static void put(const char *fmt, ...)
 {
@@ -134,8 +134,16 @@ static void watch(const char *who, UINT m, WPARAM w, LPARAM l)
     event(who, t);
 }
 
+/* Whether Alt's release is under test: the command that opens the menu is
+   logged, and goes no further. */
+static int alt_test;
+
 static LRESULT CALLBACK main_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (alt_test && m == WM_SYSCOMMAND) {
+        put("  %s WM_SYSCOMMAND %04X\r\n", name(h), (int)w);
+        return 0;
+    }
     if (h == owner || h == child || h == field || h == popup || h == inner || h == other)
         watch(name(h), m, w, l);
     return DefWindowProcA(h, m, w, l);
@@ -176,6 +184,9 @@ static int CALLBACK sheet_callback(HWND h, UINT m, LPARAM l)
         sheet = h;
         sheet_proc = (WNDPROC)SetWindowLongA(h, GWL_WNDPROC, (LONG)sheet_sub);
         event("callback", "PSCB_INITIALIZED");
+        if (desktop_parent)
+            put("  the desktop window is %s\r\n",
+                IsWindowEnabled(GetDesktopWindow()) ? "enabled" : "disabled");
     }
     return 0;
 }
@@ -254,6 +265,11 @@ static BOOL CALLBACK page_proc(HWND h, UINT m, WPARAM w, LPARAM l)
             SendMessageA(sheet, PSM_CANCELTOCLOSE, 0, 0);
             event("page", "sent PSM_CANCELTOCLOSE");
             /* What follows may do nothing: OK ends the sheet then. */
+            PostMessageA(h, WM_GO, 0, 0);
+            cancel_to_close = 2;
+        } else if (cancel_to_close == 3) {
+            EnableWindow(GetDlgItem(sheet, IDCANCEL), FALSE);
+            event("page", "disabled Cancel");
             PostMessageA(h, WM_GO, 0, 0);
             cancel_to_close = 2;
         } else if (cancel_to_close == 2) {
@@ -349,7 +365,8 @@ static int pump(int ms)
     return quit;
 }
 
-/* Whether the next case sends PSM_CANCELTOCLOSE first. */
+/* 1 if the next case sends PSM_CANCELTOCLOSE first, 3 if it disables the
+   Cancel button itself. */
 static int to_close;
 
 static void run(const char *what, HWND parent, DWORD flags, int how_, int button_)
@@ -366,6 +383,7 @@ static void run(const char *what, HWND parent, DWORD flags, int how_, int button
     button = button_;
     cancel_to_close = to_close;
     wizard = (flags & PSH_WIZARD) != 0;
+    desktop_parent = parent == GetDesktopWindow();
     sheet = page = 0;
     p.dwSize = PROPSHEETPAGEA_V1_SIZE;
     p.dwFlags = PSP_DLGINDIRECT;
@@ -451,6 +469,45 @@ static void single(const char *what, int disabled, int call)
     sheet = 0;
     EnableWindow(owner, TRUE);
     SetActiveWindow(owner);
+    SetFocus(owner);
+    pump(200);
+    quiet = 0;
+}
+
+/* Whether Alt's release still asks for the menu after what comes between
+   the press and the release. The messages are sent to the window with the
+   focus: the owner, or its enabled child. The child is disabled in the
+   cases where the owner has the focus. */
+static void alt(const char *what, int child_focus, int between)
+{
+    HWND f = child_focus ? child : owner;
+    int f10 = between == 4;
+    quiet = 1;
+    EnableWindow(child, child_focus);
+    SetFocus(f);
+    pump(200);
+    quiet = 0;
+    put("%s\r\n", what);
+    event("before", "Alt");
+    alt_test = 1;
+    if (f10)
+        SendMessageA(f, WM_SYSKEYDOWN, VK_F10, 0x00440001);
+    else
+        SendMessageA(f, WM_SYSKEYDOWN, VK_MENU, 0x20380001);
+    if (between == 1)
+        EnableWindow(child, FALSE);
+    else if (between == 2 || f10)
+        SendMessageA(owner, WM_CANCELMODE, 0, 0);
+    else if (between == 3)
+        SendMessageA(child, WM_CANCELMODE, 0, 0);
+    if (f10)
+        SendMessageA(f, WM_SYSKEYUP, VK_F10, 0xC0440001);
+    else
+        SendMessageA(f, WM_SYSKEYUP, VK_MENU, 0xC0380001);
+    alt_test = 0;
+    event("after", "Alt");
+    quiet = 1;
+    EnableWindow(child, TRUE);
     SetFocus(owner);
     pump(200);
     quiet = 0;
@@ -626,6 +683,9 @@ void start(void)
 
     to_close = 1;
     run("39: the sheet's own close box after PSM_CANCELTOCLOSE", owner, 0, BY_SC_CLOSE, 0);
+    to_close = 3;
+    run("42: the sheet's own close box, Cancel disabled by the program", owner, 0, BY_SC_CLOSE,
+        0);
     run("40: modeless, its close box", owner, PSH_MODELESS, BY_SC_CLOSE, 0);
     run("41: OK, the desktop window as hwndParent", GetDesktopWindow(), 0, BY_CLICK, IDOK);
 
@@ -667,6 +727,12 @@ void start(void)
     single("S8: SetForegroundWindow(owner), the owner disabled", 1, 4);
     single("S9: SetActiveWindow(0)", 0, 5);
     single("S12: EnableWindow(owner, FALSE), the owner disabled and with the focus", 1, 6);
+    alt("S13: Alt", 0, 0);
+    alt("S14: Alt, a disabled child disabled again before its release", 0, 1);
+    alt("S15: Alt, WM_CANCELMODE to the window with the focus", 0, 2);
+    alt("S16: Alt, WM_CANCELMODE to a child, its parent with the focus", 0, 3);
+    alt("S17: Alt, WM_CANCELMODE to the parent of the window with the focus", 1, 2);
+    alt("S18: F10, WM_CANCELMODE to the window with the focus", 0, 4);
     quiet = 1;
     dialog_close("S10: WM_CLOSE to a dialog", 0);
     dialog_close("S11: WM_CLOSE to a dialog whose Cancel is disabled", 1);

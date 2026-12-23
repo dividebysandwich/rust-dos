@@ -1679,6 +1679,50 @@ start: foreground owner
   PropertySheet returned 1
   after PropertySheet | active owner, focus owner, owner enabled, no sheet
   after the queue is empty | active owner, focus owner, owner enabled, no sheet
+42: the sheet's own close box, Cancel disabled by the program
+  before PropertySheet | active owner, focus owner, owner enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner enabled, no sheet
+  hook gives the focus to 0
+  owner WM_KILLFOCUS to 0 | active owner, focus 0, owner enabled, no sheet
+  owner WM_ENABLE 0 | active owner, focus 0, owner disabled, no sheet
+  callback PSCB_PRECREATE | active owner, focus 0, owner disabled, no sheet
+  callback PSCB_INITIALIZED | active owner, focus 0, owner disabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0014 | active owner, focus 0, owner disabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 001C | active owner, focus 0, owner disabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0015 | active owner, focus 0, owner disabled, sheet hidden
+  hook activates sheet
+  owner WM_NCACTIVATE 0 | active owner, focus 0, owner disabled, sheet hidden
+  owner WM_ACTIVATE 0 sheet | active owner, focus 0, owner disabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0003 | active sheet, focus 0, owner disabled, sheet hidden
+  owner WM_WINDOWPOSCHANGING 0013 | active sheet, focus 0, owner disabled, sheet hidden
+  sheet WM_NCACTIVATE 1 | active sheet, focus 0, owner disabled, sheet hidden
+  sheet WM_ACTIVATE 1 owner | active sheet, focus 0, owner disabled, sheet hidden
+  hook gives the focus to the page's button
+  sheet WM_SHOWWINDOW 1 0 | active sheet, focus the page's button, owner disabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGING 0057 | active sheet, focus the page's button, owner disabled, sheet hidden
+  sheet WM_WINDOWPOSCHANGED 1857 | active sheet, focus the page's button, owner disabled, sheet visible
+  page disabled Cancel | active sheet, focus the page's button, owner disabled, sheet visible
+  page closes the sheet | active sheet, focus the page's button, owner disabled, sheet visible
+  page PSN_QUERYCANCEL | active sheet, focus the page's button, owner disabled, sheet visible
+  page PSN_RESET 1 | active sheet, focus the page's button, owner disabled, sheet visible
+  hook activates owner
+  sheet WM_NCACTIVATE 0 | active sheet, focus the page's button, owner disabled, sheet visible
+  sheet WM_ACTIVATE 0 owner | active sheet, focus the page's button, owner disabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0013 | active owner, focus the page's button, owner disabled, sheet visible
+  owner WM_WINDOWPOSCHANGING 0003 | active owner, focus the page's button, owner disabled, sheet visible
+  owner WM_NCACTIVATE 1 | active owner, focus the page's button, owner disabled, sheet visible
+  owner WM_ACTIVATE 1 sheet | active owner, focus the page's button, owner disabled, sheet visible
+  owner WM_SETFOCUS from the page's button | active owner, focus owner, owner disabled, sheet visible
+  owner WM_ENABLE 1 | active owner, focus owner, owner enabled, sheet visible
+  hook DestroyWindow(sheet) | active owner, focus owner, owner enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGING 0097 | active owner, focus owner, owner enabled, sheet visible
+  sheet WM_WINDOWPOSCHANGED 1897 | active owner, focus owner, owner enabled, sheet hidden
+  sheet WM_DESTROY | active owner, focus owner, owner enabled, sheet hidden
+  page WM_DESTROY | active owner, focus owner, owner enabled, sheet hidden
+  sheet WM_NCDESTROY | active owner, focus owner, owner enabled, sheet hidden
+  PropertySheet returned 0
+  after PropertySheet | active owner, focus owner, owner enabled, no sheet
+  after the queue is empty | active owner, focus owner, owner enabled, no sheet
 40: modeless, its close box
   before PropertySheet | active owner, focus owner, owner enabled, no sheet
   callback PSCB_PRECREATE | active owner, focus owner, owner enabled, no sheet
@@ -1712,6 +1756,7 @@ start: foreground owner
   before PropertySheet | active owner, focus owner, owner enabled, no sheet
   callback PSCB_PRECREATE | active owner, focus owner, owner enabled, no sheet
   callback PSCB_INITIALIZED | active owner, focus owner, owner enabled, sheet hidden
+  the desktop window is enabled
   sheet WM_WINDOWPOSCHANGING 0014 | active owner, focus owner, owner enabled, sheet hidden
   sheet WM_WINDOWPOSCHANGED 001C | active owner, focus owner, owner enabled, sheet hidden
   sheet WM_WINDOWPOSCHANGING 0015 | active owner, focus owner, owner enabled, sheet hidden
@@ -1945,6 +1990,35 @@ S12: EnableWindow(owner, FALSE), the owner disabled and with the focus
   hook gives the focus to 0
   owner WM_KILLFOCUS to 0 | active owner, focus 0, owner disabled, child enabled, sheet visible
   returned owner | active owner, focus 0, owner disabled, child enabled, sheet visible
+S13: Alt
+  before Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+S14: Alt, a disabled child disabled again before its release
+  before Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+  child WM_CANCELMODE | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+S15: Alt, WM_CANCELMODE to the window with the focus
+  before Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+S16: Alt, WM_CANCELMODE to a child, its parent with the focus
+  before Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+  child WM_CANCELMODE | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+S17: Alt, WM_CANCELMODE to the parent of the window with the focus
+  before Alt | active owner, focus child, owner enabled, child enabled, no sheet
+  owner WM_CANCELMODE | active owner, focus child, owner enabled, child enabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus child, owner enabled, child enabled, no sheet
+S18: F10, WM_CANCELMODE to the window with the focus
+  before Alt | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_CANCELMODE | active owner, focus owner, owner enabled, child disabled, no sheet
+  owner WM_SYSCOMMAND F100
+  after Alt | active owner, focus owner, owner enabled, child disabled, no sheet
 S10: WM_CLOSE to a dialog
   button made
   posted WM_COMMAND 2

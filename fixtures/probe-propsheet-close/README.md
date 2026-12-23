@@ -45,11 +45,17 @@ The cases:
 - 33 to 36, 40: modeless sheets.
 - 37 and 38: a dialog as the owner, enabled and disabled.
 - 41: the desktop window as hwndParent.
+- 42: the close box while the program has disabled Cancel itself.
 - S1 to S9 and S12: the single calls that PropertySheetA could be making,
   made by the probe with a popup of the owner active, to tell them apart
   in the log. The popup is named "sheet" there.
 - S10 and S11: WM_CLOSE to a dialog of its own, with its Cancel enabled
   and disabled.
+- S13 to S18: whether Alt's release (F10's in S18) still asks for the
+  menu with WM_SYSCOMMAND after WM_CANCELMODE came between the press and
+  the release: none (S13), to a disabled child that is disabled again
+  (S14), to the window with the focus (S15, S18), to its child (S16) and
+  to its parent (S17).
 
 After each case the probe sets its windows back without logging.
 
@@ -85,7 +91,8 @@ As a modal sheet opens:
   26, 27), before `PSCB_PRECREATE`. A child window given as hwndParent is
   left as it is. If the window is disabled already, it still gets
   WM_CANCELMODE and loses the focus, without WM_ENABLE (9, 38): that is
-  what `EnableWindow(FALSE)` does to such a window (S12).
+  what `EnableWindow(FALSE)` does to such a window (S12, and S14 for a
+  child). The desktop window as the parent isn't disabled (41).
 
 As it closes, in this order (1 to 7, 16, 18, 23):
 
@@ -124,21 +131,29 @@ How each way to close a sheet gets there:
 - The close box: PSN_QUERYCANCEL and PSN_RESET with lParam 1, without
   WM_CLOSE or WM_COMMAND (30, 40). After PSM_CANCELTOCLOSE it is OK:
   PSN_KILLACTIVE and PSN_APPLY with lParam 1, and PropertySheetA returns
-  1 (39).
+  1 (39). It still cancels if the program disabled Cancel itself (42).
 
 Activating a disabled window gives it the focus (S1), which `SetFocus`
 refuses it (S4).
 
+WM_CANCELMODE doesn't make `DefWindowProc` forget an Alt or F10 that is
+down: its release asks for the menu, whichever window got the message
+(S14 to S18).
+
 ## Main and the branch
 
 Main destroyed the sheet first and enabled its parent after that, so
-cases 1 to 7 end with no active window. The branch does what Windows 98 SE
-does as each sheet closes. These differences stay:
+cases 1 to 7 end with no active window. It also disabled the desktop
+window (41), and lost the menu in S15 to S18. The branch does what
+Windows 98 SE does as each sheet closes. These differences stay:
 
 - Before `PSCB_INITIALIZED` a wizard of the built-in Windows is active
   and has the focus already, and PSM_SETWIZBUTTONS leaves the focus on
   the page's control, which Windows 98 SE moves to a button of the sheet
   (5, 6, 28, 29, 35, 36).
+- As a sheet opens, Windows 98 SE gives the focus to the sheet itself for
+  a moment, and then to OK (11, 18, 23, 40, 41). The built-in Windows
+  gives it to the page's control at once.
 - `SetFocus` that activates a window sends it only one WM_SETFOCUS, and
   `SetActiveWindow(NULL)` (S9) leaves no window active: both are in
   [probe-cbt-activate](../probe-cbt-activate/README.md), with the
