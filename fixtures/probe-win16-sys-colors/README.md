@@ -1,0 +1,44 @@
+# SetSysColors, 16-bit and 32-bit
+
+What SetSysColors changes. Iron Helix (1993) gives the system's colors
+values of its own for its palette, and its animations' player gives them
+black and white and puts them back.
+
+`syscolor.c`, a 16-bit program, sets some colors, reads them with
+GetSysColor and counts the WM_SYSCOLORCHANGE its window gets. The logs are
+from Windows 98 SE (`results-win98se.txt`) and Windows for Workgroups 3.11
+(`results-wfw311.txt`). `sys32.c`, a 32-bit one, starts the 16-bit
+`sysset.c`, which sets two colors and ends, and then calls SetSysColors
+itself (`sys32-win98se.txt`). All are from 86Box, on a desktop of 256
+colors:
+
+- The colors named by the indices change, with their brushes
+  (GetSysColorBrush), and the program's window is painted again. An index
+  past the last color, or of -1, is ignored.
+- The colors are the whole system's. The 32-bit program sees those the
+  16-bit one set, and still does after that one has ended without putting
+  them back.
+- The calling program's top-level window gets WM_SYSCOLORCHANGE once a
+  call, before SetSysColors returns, even if nothing changes or the count is
+  0. A child window doesn't. The 32-bit window got the 16-bit program's one
+  only with its own next call. In rust-dos it comes when the window's thread
+  next looks for messages, as another program's always do there.
+- It returns 1. The 16-bit function does too, though it is declared to give
+  nothing.
+- On Windows 98 SE a palette's COLORREF becomes a color of the default
+  palette: PALETTEINDEX(3) its fourth, PALETTEINDEX(200), past its end, the
+  first, and PALETTERGB the nearest. Windows for Workgroups 3.11 keeps the
+  COLORREF as it is.
+
+The tests `set_sys_colors_changes_the_colors_it_names`
+(`tests/win16/win16_user_tests.rs`) and
+`set_sys_colors_changes_the_brushes_too` (`src/win32/user32/sysparams.rs`)
+check the colors.
+
+## Running it
+
+`build.sh` needs OpenWatcom, and MinGW-w64 for `sys32.exe` (its compiler in
+`MINGW`, else `i686-w64-mingw32-gcc`). The programs run as the ones of
+`fixtures/probe-win16-gdi-bitmap` do. `syscolor.exe` writes
+`C:\SYSCOLOR.TXT`, and `sys32.exe`, which needs `sysset.exe` as
+`C:\SYSSET.EXE`, writes `C:\SYS32.TXT`. Both end with `done`.
