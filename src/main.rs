@@ -331,6 +331,8 @@ fn main() -> Result<ExitCode, String> {
     if args.vr_probe {
         headset.mode = rust_dos::vr::VrMode::Headset;
     }
+    // Before anything of OpenGL's is loaded (`soundwatch::Helper`).
+    let sound_helper = if args.deterministic { None } else { Helper::start() };
     display::before_headset(&headset);
     let sdl_context = sdl3::init().map_err(|e| e.to_string())?;
     let video_subsystem = sdl_context.video().map_err(|e| e.to_string())?;
@@ -404,6 +406,9 @@ fn main() -> Result<ExitCode, String> {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
+    if let Some(helper) = &sound_helper {
+        helper.serve(&mut cpu.bus.audio_feed.looks);
+    }
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;
@@ -916,7 +921,6 @@ fn main() -> Result<ExitCode, String> {
     // the journal told last.
     let mut shutdown = debug::ShutdownReason::Window;
     let mut told_cycles = settings.cycles;
-    let mut sound_helper = None;
 
     // The monitor's power effects: it comes on now, and again at each
     // reset, and syncs anew at each change of frequency.
@@ -2555,9 +2559,10 @@ fn main() -> Result<ExitCode, String> {
         cpu.bus.host_frames.lap(Phase::Other);
         // At `cycles=auto`, a batch that takes the host long hands over its
         // sound in between, and slows down if the device would run dry.
-        let watched = det.is_none() && !waiting && pacer.guards_sound(&cpu);
-        let looks = &cpu.bus.audio_feed.looks;
-        let watched = Helper::keep(&mut sound_helper, looks, pacer.at_auto(), watched);
+        let watched = sound_helper.is_some() && !waiting && pacer.guards_sound(&cpu);
+        if let Some(helper) = &sound_helper {
+            helper.watch(watched);
+        }
         if !waiting {
             pacer.watch_sound(&mut cpu.bus, watched, batch_start);
         }

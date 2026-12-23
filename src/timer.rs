@@ -1180,11 +1180,6 @@ impl Pacer {
         self.auto.set_busy_os(on);
     }
 
-    /// Whether the speed is `Auto`'s to pick.
-    pub fn at_auto(&self) -> bool {
-        matches!(self.speed, CpuSpeed::Auto(_))
-    }
-
     /// Whether the machine's sound is to keep up with the wall clock
     /// through the next batch (`SoundGuard`): at `Auto`, whose speed is the
     /// emulator's to pick, while there is sound to keep going, and in
@@ -1193,7 +1188,7 @@ impl Pacer {
     /// one is interrupted by the next until its stack is full.
     pub fn guards_sound(&self, cpu: &crate::cpu::Cpu) -> bool {
         let bus = &cpu.bus;
-        self.at_auto()
+        matches!(self.speed, CpuSpeed::Auto(_))
             && !(self.fast_forward || self.unpaced.is_some() || bus.mixer.unpaced)
             && cpu.pm_latched
             && bus.audio_device.as_ref().is_some_and(|device| device.name() != "null")

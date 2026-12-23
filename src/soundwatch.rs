@@ -57,6 +57,19 @@ struct Shared {
     stop: AtomicBool,
 }
 
+impl Default for Shared {
+    fn default() -> Self {
+        Self {
+            start: Instant::now(),
+            from: AtomicU64::new(NONE),
+            wanted: AtomicU64::new(0),
+            late: AtomicU64::new(0),
+            active: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        }
+    }
+}
+
 impl Shared {
     fn ns(&self, at: Instant) -> u64 {
         at.saturating_duration_since(self.start).as_nanos() as u64
@@ -122,14 +135,7 @@ struct Watching {
 impl Default for Looks {
     fn default() -> Self {
         Self {
-            shared: Arc::new(Shared {
-                start: Instant::now(),
-                from: AtomicU64::new(NONE),
-                wanted: AtomicU64::new(0),
-                late: AtomicU64::new(0),
-                active: AtomicBool::new(false),
-                stop: AtomicBool::new(false),
-            }),
+            shared: Arc::default(),
             from: NONE,
             last: 0,
             longest: LongestWait::default(),
@@ -235,46 +241,46 @@ pub fn look(cpu: &mut Cpu) {
 }
 
 /// The thread that asks for the looks. It ends when this is dropped.
+///
+/// It is there from the program's start, before OpenGL's driver is loaded,
+/// and sleeps while no batch is watched. NVIDIA's driver holds a swap of
+/// the picture for 45 to 90 ms soon after a thread starts while it draws,
+/// even one that only sleeps, and Quake's sound broke off at that.
 pub struct Helper {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Helper {
-    fn new(looks: &Looks) -> std::io::Result<Self> {
-        let shared = looks.shared.clone();
-        shared.stop.store(false, Ordering::Release);
+    /// The helper, asleep. None if the host gives no thread: the batches
+    /// run as without one.
+    pub fn start() -> Option<Self> {
+        let shared = Arc::new(Shared::default());
         let help = shared.clone();
         let thread = std::thread::Builder::new()
             .name("sound watch".into())
-            .spawn(move || help.help())?;
-        Ok(Self {
+            .spawn(move || help.help())
+            .ok()?;
+        Some(Self {
             shared,
             thread: Some(thread),
         })
     }
 
-    /// Have `slot`'s helper awake if a batch is to be `watched`, asleep
-    /// until the next one that is if not, and gone when the speed is no
-    /// longer `Auto`'s to pick (`at_auto`). False if none can watch: the
-    /// host gives no thread, and the batches run as without one.
-    pub fn keep(slot: &mut Option<Self>, looks: &Looks, at_auto: bool, watched: bool) -> bool {
-        if !at_auto {
-            *slot = None;
-        }
-        if watched && slot.is_none() {
-            *slot = Self::new(looks).ok();
-        }
-        let Some(helper) = slot else {
-            return false;
-        };
-        if helper.shared.active.swap(watched, Ordering::AcqRel) != watched
+    /// Ask for the looks of `looks` from now on.
+    pub fn serve(&self, looks: &mut Looks) {
+        looks.shared = self.shared.clone();
+    }
+
+    /// Be awake if a batch is to be `watched`, asleep until the next one
+    /// that is if not.
+    pub fn watch(&self, watched: bool) {
+        if self.shared.active.swap(watched, Ordering::AcqRel) != watched
             && watched
-            && let Some(thread) = &helper.thread
+            && let Some(thread) = &self.thread
         {
             thread.thread().unpark();
         }
-        watched
     }
 }
 
@@ -402,27 +408,25 @@ mod tests {
         assert_eq!(cpu.bus.clock.cycles_per_ms(), 177_000);
     }
 
-    /// The thread runs only at `Auto`, ends when the speed is no longer
-    /// `Auto`'s and with the program, and is there again when it is.
+    /// One thread asks for the looks all along, through every change
+    /// between watched batches and others: starting one while a game draws
+    /// makes NVIDIA's driver hold a picture up. It ends with its owner.
     #[test]
-    fn the_helper_ends_with_auto_and_with_its_owner() {
-        let looks = Looks::default();
-        // The helper and its thread hold one each while it is there.
-        let held = || Arc::strong_count(&looks.shared) - 1;
-        let mut slot = None;
-        assert!(!Helper::keep(&mut slot, &looks, true, false));
-        assert_eq!(held(), 0, "no thread before a batch is watched");
+    fn the_helper_is_one_thread_until_its_owner_ends() {
+        let mut looks = Looks::default();
+        let helper = Helper::start().unwrap();
+        helper.serve(&mut looks);
+        let thread = |h: &Helper| h.thread.as_ref().map(|t| t.thread().id());
+        let first = thread(&helper);
+        // The looks, the helper and its thread hold one each.
         for _ in 0..3 {
-            assert!(Helper::keep(&mut slot, &looks, true, true));
-            assert_eq!(held(), 2);
-            assert!(!Helper::keep(&mut slot, &looks, true, false));
-            assert_eq!(held(), 2, "asleep");
-            assert!(!Helper::keep(&mut slot, &looks, false, false));
-            assert_eq!(held(), 0, "gone once `keep` is back");
+            helper.watch(true);
+            helper.watch(false);
+            assert_eq!(Arc::strong_count(&looks.shared), 3);
         }
-        assert!(Helper::keep(&mut slot, &looks, true, true));
-        drop(slot);
-        assert_eq!(held(), 0);
+        assert_eq!(thread(&helper), first);
+        drop(helper);
+        assert_eq!(Arc::strong_count(&looks.shared), 1);
     }
 
     /// Batches start and end while the helper sleeps, and it finds the one
@@ -430,13 +434,9 @@ mod tests {
     #[test]
     fn the_helper_asks_for_a_long_batchs_look() {
         let mut cpu = cpu();
-        let mut slot = None;
-        assert!(Helper::keep(
-            &mut slot,
-            &cpu.bus.audio_feed.looks,
-            true,
-            true
-        ));
+        let helper = Helper::start().unwrap();
+        helper.serve(&mut cpu.bus.audio_feed.looks);
+        helper.watch(true);
         for _ in 0..1000 {
             begin(&mut cpu.bus, Instant::now());
             cpu.bus.audio_feed.looks.end(Instant::now(), 0);
