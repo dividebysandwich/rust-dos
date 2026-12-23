@@ -42,7 +42,7 @@ use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
     S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
     VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED,
-    VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32, put64,
+    VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, VFW_S_STATE_INTERMEDIATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -119,6 +119,14 @@ const SW_SHOW: u32 = 5;
 /// IMediaSeeking is in TIME_FORMAT_FRAME (`Graph::frame_format`).
 pub const FRAME_FORMAT_SAVED: u16 = 196;
 
+/// The W32 save-state version from which a filter graph keeps when its
+/// renderers are ready (`Graph::ready_at`).
+pub const READY_SAVED: u16 = 222;
+
+/// How long after a stopped graph pauses or runs its renderers have the
+/// first of what they show or play, in emulated microseconds.
+const GETS_READY: u64 = 50_000;
+
 /// A filter graph's state, in its `Kind::Graph`.
 #[derive(Clone, Debug, Default)]
 pub struct Graph {
@@ -186,6 +194,9 @@ pub struct Graph {
     /// Whether IMediaSeeking uses TIME_FORMAT_FRAME rather than
     /// TIME_FORMAT_MEDIA_TIME.
     pub frame_format: Since<FRAME_FORMAT_SAVED, bool>,
+    /// When the renderers are ready, in emulated microseconds, after a
+    /// method that moved the graph from its stop (`moved`).
+    pub ready_at: Since<READY_SAVED, u64>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -476,6 +487,43 @@ pub fn get_type_info_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // IMediaControl.
 
+/// The device the graph `id` plays through, for Run and Pause, or None for
+/// one that only has the program's filters. A graph without any filter
+/// answers E_NOINTERFACE and stays stopped (Windows 98 SE,
+/// fixtures/probe-dshow-run).
+fn graph_player(cpu: &mut Cpu, id: u32) -> Result<Option<usize>, u32> {
+    let player = mci::graph_device(cpu, id);
+    if player.is_none() && !filter::has_filters(cpu, id) {
+        return Err(E_NOINTERFACE);
+    }
+    Ok(player)
+}
+
+/// The graph `id` moves to `state`, paused or running: what the method
+/// answers. From a stop it is S_FALSE, as the renderers wait for what they
+/// show and play first, and so is another move before they have it. Once
+/// they do, a paused graph runs and a running one pauses with S_OK
+/// (Windows 98 SE, fixtures/probe-dshow-run). Flying Heroes plays its films
+/// only when Run answers S_FALSE.
+fn moved(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
+    let now = cpu.bus.clock.now_micros();
+    let ready = graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED && now >= *g.ready_at);
+    set_state(cpu, id, state);
+    if ready {
+        return S_OK;
+    }
+    gets_ready(cpu, id);
+    S_FALSE
+}
+
+/// The renderers of the graph `id` start to get ready.
+fn gets_ready(cpu: &mut Cpu, id: u32) {
+    let at = cpu.bus.clock.now_micros() + GETS_READY;
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = at;
+    }
+}
+
 /// IMediaControl::Run(this): the play goes on from where it is, to the
 /// stop position. One there already completes at once.
 pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -486,7 +534,7 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_RUNNING)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        let Some(i) = mci::graph_device(cpu, id) else {
+        let Some(i) = graph_player(cpu, id)? else {
             set_state(cpu, id, STATE_RUNNING);
             return Ok(S_OK);
         };
@@ -495,7 +543,7 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let (pos, to) = positions(cpu, i);
         if pos >= to {
-            set_state(cpu, id, STATE_RUNNING);
+            let answer = moved(cpu, id, STATE_RUNNING);
             // The program's renderer tells its own end, after the
             // stream's; the sound's, already at its end, counts now, as
             // this Run counts the renderers again.
@@ -504,11 +552,10 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             } else if sound_renders(cpu, id) {
                 complete(cpu, id, S_OK, 0);
             }
-            return Ok(S_OK);
+            return Ok(answer);
         }
         command(cpu, i, MCI_PLAY, MCI_FROM | MCI_TO, pos, to)?;
-        set_state(cpu, id, STATE_RUNNING);
-        Ok(S_OK)
+        Ok(moved(cpu, id, STATE_RUNNING))
     });
     filters_done(cpu, this, done)
 }
@@ -593,17 +640,18 @@ pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_PAUSED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        if let Some(i) = mci::graph_device(cpu, id) {
-            if mci::device(cpu, i).video.started.is_some() {
-                command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
-            } else {
-                show(cpu, id, i)?;
-                let (pos, _) = positions(cpu, i);
-                command(cpu, i, MCI_SEEK, MCI_TO, 0, pos)?;
-            }
+        let Some(i) = graph_player(cpu, id)? else {
+            set_state(cpu, id, STATE_PAUSED);
+            return Ok(S_OK);
+        };
+        if mci::device(cpu, i).video.started.is_some() {
+            command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
+        } else {
+            show(cpu, id, i)?;
+            let (pos, _) = positions(cpu, i);
+            command(cpu, i, MCI_SEEK, MCI_TO, 0, pos)?;
         }
-        set_state(cpu, id, STATE_PAUSED);
-        Ok(S_OK)
+        Ok(moved(cpu, id, STATE_PAUSED))
     });
     filters_done(cpu, this, done)
 }
@@ -638,9 +686,21 @@ pub fn stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_done(cpu, this, done)
 }
 
-/// IMediaControl::StopWhenReady(this): paused, then stopped.
+/// IMediaControl::StopWhenReady(this): paused, then stopped. A stopped
+/// graph answers as Pause does (`moved`).
 pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stop(cpu, args)
+    let id = hr!(graph_of(cpu, args[0]));
+    let stream = stream_of(cpu, id).is_some();
+    let was = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    if !stream && let Err(hr) = graph_player(cpu, id) {
+        return Some(hr);
+    }
+    let hr = stop(cpu, args)?;
+    if hr != S_OK || was != STATE_STOPPED || mci::graph_device(cpu, id).is_none() {
+        return Some(hr);
+    }
+    gets_ready(cpu, id);
+    Some(S_FALSE)
 }
 
 fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
@@ -649,14 +709,35 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
         if state != STATE_RUNNING {
             g.complete_taken = false;
         }
+        if state == STATE_STOPPED {
+            *g.ready_at = 0;
+        }
     }
 }
 
-/// IMediaControl::GetState(this, timeout, out).
+/// IMediaControl::GetState(this, timeout, out): the state the graph is in
+/// or moves to, with VFW_S_STATE_INTERMEDIATE until its renderers are
+/// ready. A pause is over within the timeout. A run isn't, as on Windows
+/// 98 SE for a program that dispatches no messages meanwhile
+/// (fixtures/probe-dshow-run).
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let id = hr!(graph_of(cpu, args[0]));
-    let state = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
-    Some(put32(cpu, args[2], state).map_or_else(|e| e, |_| S_OK))
+    let &[this, timeout, out] = args else {
+        return Some(E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    let now = cpu.bus.clock.now_micros();
+    let (state, moves) = graph(cpu, id).map_or((STATE_STOPPED, false), |g| {
+        if g.state == STATE_PAUSED && timeout != 0 {
+            *g.ready_at = 0;
+        }
+        (g.state, now < *g.ready_at)
+    });
+    let answer = if moves {
+        VFW_S_STATE_INTERMEDIATE
+    } else {
+        S_OK
+    };
+    Some(put32(cpu, out, state).map_or_else(|e| e, |_| answer))
 }
 
 // IMediaEventEx.
@@ -2543,7 +2624,8 @@ crate::state_fields!(Graph {
     completes,
     waits,
     shown,
-    frame_format
+    frame_format,
+    ready_at
 });
 
 crate::state_fields!(FullScreen {
