@@ -196,6 +196,9 @@ pub const SCROLL_CONTROL: u32 = 0x400;
 /// state, a maximized window's too, for which GetWindowPlacement gives it
 /// all the same (fixtures/probe-set-window-placement).
 pub const RESTORE_MAX: u32 = 0x800;
+/// SetWindowPos gave it the place of a minimized window: it is all
+/// caption, until SetWindowPos gives it another.
+pub const ALL_CAPTION: u32 = 0x2000;
 
 /// A child window's flag: SetWindowPlacement gave it a ptMinPosition with
 /// WPF_SETMINPOSITION, so it is minimized there (`minimize`).
@@ -2865,6 +2868,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 };
                 w.rect = new;
                 w.client = client;
+                if w.style & WS_MINIMIZE != 0 {
+                    w.flags |= ALL_CAPTION;
+                } else {
+                    w.flags &= !ALL_CAPTION;
+                }
                 if w.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
                     w.normal = new;
                 }
@@ -4359,7 +4367,14 @@ fn child_at_in(state: &State, children: &[u32], x: i32, y: i32, queued: bool) ->
         let Some(c) = state.window(child) else {
             continue;
         };
-        if c.style & WS_VISIBLE == 0 || !state.screen_rect(child).contains(x, y) {
+        let at = state.screen_rect(child);
+        // A window with a region isn't where the region doesn't reach, and
+        // nor are its children (fixtures/probe-window-region).
+        let cut = |r: &Region| !r.contains(x - at.left, y - at.top);
+        if c.style & WS_VISIBLE == 0
+            || !at.contains(x, y)
+            || super::paint::cut_to(c).is_some_and(cut)
+        {
             continue;
         }
         let is_child = is_child_style(c.style);
@@ -4458,6 +4473,13 @@ pub fn child_window_from_point_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !client.contains(x, y) {
         return Some(0);
     }
+    // Within its region, and the child's, if they have one
+    // (fixtures/probe-window-region).
+    let cut = |w: &Window, x: i32, y: i32| w.region.as_ref().is_some_and(|r| !r.contains(x, y));
+    let (left, top) = (w.client.left - w.rect.left, w.client.top - w.rect.top);
+    if cut(&w, x + left, y + top) {
+        return Some(0);
+    }
     let state = user(cpu);
     for &child in &w.children.clone() {
         let Some(c) = state.window(child) else {
@@ -4472,7 +4494,7 @@ pub fn child_window_from_point_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if flags & 4 != 0 && c.ex_style & WS_EX_TRANSPARENT != 0 {
             continue;
         }
-        if c.rect.contains(x, y) {
+        if c.rect.contains(x, y) && !cut(c, x - c.rect.left, y - c.rect.top) {
             return Some(child);
         }
     }
@@ -4838,11 +4860,13 @@ pub fn defer_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
 }
 
 /// SetWindowRgn(hwnd, region, redraw): the window takes the region,
-/// which the program mustn't use any more.
+/// which the program mustn't use any more. With `redraw` what it uncovers
+/// and what it shows now are painted.
 pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
+    let old_shown = super::paint::shown_region(user(cpu), args[0]);
     let region = if args[1] == 0 {
         None
     } else {
@@ -4854,6 +4878,14 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.region = region;
     }
     super::paint::tree_changed(cpu);
+    if args[2] != 0 && user(cpu).is_visible(args[0]) {
+        super::paint::region_changed(cpu, args[0], &old_shown);
+    }
+    // The window under the cursor gets a mouse move after every call, for a
+    // hidden window or one elsewhere too (Windows 98 SE, RGNMOVE.EXE of
+    // fixtures/probe-window-region).
+    let under = super::input::under_cursor(user(cpu));
+    super::input::window_moved(cpu, under, under, true);
     Some(TRUE)
 }
 
