@@ -53,7 +53,8 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
 - `StretchDIBits`, `SetDIBitsToDevice` and `SetDIBits` with
   `DIB_PAL_COLORS` take the first entry for such an index, at both depths.
   An explicit entry is the system palette's entry at 8 bits, and at 16 its
-  VGA color without the blue: 40, gray in a section, gives 3DE0.
+  VGA color without the blue: 40, gray in a section, gives 3DE0. Other
+  entries keep their blue (`colors 50 with blue`).
 - In a blit to a monochrome bitmap the background color matches the value
   that drawing it stores, `DIBINDEX` included, from sections of 4 to 32
   bits (`to mono`).
@@ -65,10 +66,10 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
 
 `results-rust-dos.txt` differs in two things.
 
-- `GetNearestColor` of an explicit entry's `PALETTEINDEX`, or of a
-  `DIBINDEX`, takes the bytes of the entry or of the index as a color.
-  Windows 98 SE gives `694D`, which is in neither the palette nor the
-  table.
+- `GetNearestColor` of an explicit entry's `PALETTEINDEX` gives the
+  table's color nearest to the entry's VGA color, and that of a `DIBINDEX`
+  the one nearest to the index's bytes as a color. Windows 98 SE gives
+  `694D`, which is in neither the palette nor the table.
 - A solid brush of a dark color (`PALETTEINDEX(1)`, `(2)` and `(3)` of the
   default palette) stores 1 at the pixel read in the 1-bit section of black
   and white, where the pixel and the text of that color are 0. That fits a
@@ -79,6 +80,9 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
 - The screen holds 5:6:5 pixels, and 86Box's card 5:5:5. The entries 10 to
   245 of rust-dos's system palette are black before a program sets them,
   and 86Box's have the colors of the desktop.
+- The second palette of new colors (`colors 50 with blue`) gets the entries
+  after those of the one before on Windows 98 SE, and the same ones as that
+  on rust-dos.
 - A blit from a 1-bit section to a monochrome bitmap: Windows 98 SE doesn't
   look at the background color and gives 0 for both of the section's two
   dark colors. rust-dos compares with the background there too.
@@ -91,3 +95,5 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
   bits, and dithers some colors at 8 bits. rust-dos goes by the sum of the
   three channels. At 8 bits an explicit entry there is the system
   palette's color (9 is white), and rust-dos takes the VGA color.
+  `GetNearestColor` there gives the palette's own color, and rust-dos
+  black or white.

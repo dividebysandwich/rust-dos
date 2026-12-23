@@ -179,7 +179,8 @@ fn read_info_for(
                 // a DIB given to SetDIBits and the like that color without
                 // its blue. An index past the palette's end is black in a
                 // section and else the first entry
-                // (fixtures/probe-dib-explicit-palette).
+                // (fixtures/probe-dib-explicit-palette, on 8 and 16-bit
+                // displays; deeper ones are taken to be as the 16-bit one).
                 let system = super::palette::palette_device(cpu)
                     .then(|| super::palette::system_colors(cpu));
                 let colors = indices

@@ -542,7 +542,7 @@ fn an_explicit_entry_is_a_vga_color_without_a_color_table() {
 /// The table of a DIB given to SetDIBits and the like with
 /// DIB_PAL_COLORS: an index past the palette's end is the first entry,
 /// where a section has black, and an explicit entry's VGA color has no
-/// blue on a deeper desktop, as on Windows 98 SE.
+/// blue on a 16-bit desktop, as on Windows 98 SE.
 #[test]
 fn an_index_past_the_palette_in_a_given_dib_is_its_first_entry() {
     let (mut cpu, screen) = machine(DesktopDepth::HighColor, &screen_colors());

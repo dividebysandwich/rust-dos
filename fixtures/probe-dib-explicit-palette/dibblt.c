@@ -25,7 +25,7 @@ static void put(const char *fmt, ...)
     CloseHandle(f);
 }
 
-static HPALETTE palette(int n, int explicit_ones)
+static HPALETTE palette_blue(int n, int explicit_ones, int blue)
 {
     struct {
         WORD v, n;
@@ -37,10 +37,15 @@ static HPALETTE palette(int n, int explicit_ones)
     for (i = 0; i < n; i++) {
         p.e[i].peRed = explicit_ones ? i : i * 5;
         p.e[i].peGreen = explicit_ones ? 0 : 255 - i;
-        p.e[i].peBlue = 0;
+        p.e[i].peBlue = blue ? 255 - i * 2 : 0;
         p.e[i].peFlags = explicit_ones ? PC_EXPLICIT : 0;
     }
     return CreatePalette((LOGPALETTE *)&p);
+}
+
+static HPALETTE palette(int n, int explicit_ones)
+{
+    return palette_blue(n, explicit_ones, 0);
 }
 
 static HBITMAP section(HDC dc, int bpp, int usage, BYTE **bits)
@@ -248,7 +253,8 @@ static void blits(HDC dc, HPALETTE pal, HPALETTE onto, const char *what)
 static void all(HWND w)
 {
     HDC dc = GetDC(w), m = CreateCompatibleDC(dc);
-    HPALETTE x256 = palette(256, 1), x2 = palette(2, 1), c50 = palette(50, 0);
+    HPALETTE x256 = palette(256, 1), x2 = palette(2, 1), c50 = palette(50, 0),
+             b50 = palette_blue(50, 0, 1);
     HPALETTE pals[3];
     int counts[3] = {256, 2, 50}, i, b;
     static const int depths[] = {16, 24, 32};
@@ -295,6 +301,7 @@ static void all(HWND w)
     given(dc, x256, "explicit 256");
     given(dc, x2, "explicit 2");
     given(dc, c50, "colors 50");
+    given(dc, b50, "colors 50 with blue");
     DeleteDC(m);
     ReleaseDC(w, dc);
     DeleteObject(x256);
