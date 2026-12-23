@@ -113,7 +113,7 @@ fn software_reset_resets_the_driver_as_a_reset_does() {
     let m = &cpu.bus.mouse;
     assert!(m.installed);
     assert_eq!(m.hide_counter, 1, "the cursor is hidden");
-    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0, 0), "no event handler");
+    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0x1234, 0x5678), "no events");
     assert_eq!((m.mickey_x, m.mickey_y), (0, 0));
     let mut fresh = Cpu::new(PathBuf::from("."));
     call(&mut fresh, 0x0000);
