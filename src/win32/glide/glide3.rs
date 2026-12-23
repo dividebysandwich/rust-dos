@@ -28,7 +28,7 @@
 use super::api::{self, TexInfo, TmuVertex, Vertex};
 use super::exports as x;
 use super::file3df;
-use super::{hw, state};
+use super::{hw, state, window};
 use crate::cpu::Cpu;
 use crate::win32::stubs::{Api, Conv, Handler, Var};
 
@@ -546,9 +546,17 @@ fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     {
         refresh = Some(hz);
     }
-    if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6]) {
-        return Some(0);
-    }
+    window::opening(cpu, a[0], |cpu| {
+        if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6]) {
+            return 0;
+        }
+        opened(cpu);
+        context()
+    })
+}
+
+/// Glide 3's own state of a display that has just opened.
+fn opened(cpu: &mut Cpu) {
     let (w, h) = api::screen_size(cpu);
     let (layout, depth_range) = (g3(cpu).layout, g3(cpu).depth_range);
     *g3(cpu) = State {
@@ -561,7 +569,6 @@ fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     // Glide 3 opens with grDitherMode(GR_DITHER_4x4) too (gsst.c), which
     // on a Banshee or Voodoo3 is its own.
     api::glide3_dither_mode(cpu, api::DITHER_4X4);
-    Some(context())
 }
 
 /// grDitherMode, as Glide 3 sets it (`api::glide3_dither_mode`).
@@ -570,9 +577,8 @@ fn gr_dither_mode(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-fn gr_sst_win_close(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    x::gr_sst_win_close(cpu, a)?;
-    Some(TRUE)
+fn gr_sst_win_close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    x::close(cpu, TRUE)
 }
 
 /// grSelectContext: the one context there is.

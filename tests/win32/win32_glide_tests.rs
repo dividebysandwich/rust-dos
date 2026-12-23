@@ -39,6 +39,9 @@ impl Layout {
     }
 }
 
+/// The functions of USER32.DLL a program imports, after CreateThread.
+const USER: [&str; 3] = ["CreateWindowExA", "GetWindowRect", "GetSystemMetrics"];
+
 /// A program importing GLIDE2X.DLL's `GLIDE`, KERNEL32.DLL's ExitProcess
 /// and CreateThread and DDRAW.DLL's DirectDrawCreate, with `data` and the
 /// code `f` makes, and where its data is.
@@ -62,12 +65,14 @@ fn program_of(
     let kernel = [Imp::Name("ExitProcess")];
     let ddraw = [Imp::Name("DirectDrawCreate")];
     let threads = [Imp::Name("CreateThread")];
+    let user = USER.map(Imp::Name);
     let iat = b
         .imports(&[
             (dll, &glide),
             ("KERNEL32.DLL", &kernel),
             ("DDRAW.DLL", &ddraw),
             ("KERNEL32.DLL", &threads),
+            ("USER32.DLL", &user),
         ])
         .concat();
     let data_rva = b.section(
@@ -961,6 +966,86 @@ fn directdraw_mode(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
     a.push(eax)?;
     a.mov(eax, dword_ptr(eax))?;
     a.call(dword_ptr(eax + 4 * SET_DISPLAY_MODE))
+}
+
+/// Call the USER32 function `index` of `USER` with `args`.
+fn user_call(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    index: usize,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(dword_ptr(l.iat[GLIDE.len() + 3 + index] as u64))
+}
+
+/// Where `window_program` keeps its window's class name, and its
+/// rectangle and the screen's width at each step.
+const CLASS: u32 = 0x800;
+const RECTS: u32 = 0x820;
+const WIDTHS: u32 = 0x860;
+
+/// A program with a popup window at 10,20 of `size`, which logs the
+/// window's rectangle and SM_CXSCREEN, opens the card at 640x480, logs,
+/// closes it and logs again.
+fn window_program(size: (i32, i32)) -> (Vec<u8>, u32) {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
+    let mut d = vec![0u8; DATA_SIZE];
+    put(&mut d, CLASS, b"STATIC\0");
+    program(&d, |a, l| {
+        let log = |a: &mut CodeAssembler, step: u32| {
+            a.push(l.at(RECTS + 16 * step) as i32)?;
+            a.push(ebx)?;
+            a.call(dword_ptr(l.iat[GLIDE.len() + 4] as u64))?;
+            user_call(a, l, 2, &[0])?;
+            a.mov(dword_ptr(l.at(WIDTHS + 4 * step)), eax)
+        };
+        let (class, style) = (l.at(CLASS) as i32, WS_POPUP_VISIBLE);
+        let (w, h) = size;
+        let args = [0, class, class, style, 10, 20, w, h, 0, 0, 0, 0];
+        user_call(a, l, 0, &args)?;
+        a.mov(ebx, eax)?;
+        log(a, 0)?;
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        log(a, 1)?;
+        c.call(a, l, "_grSstWinClose@0", &[])?;
+        log(a, 2)?;
+        stay(a, l)
+    })
+}
+
+/// Glide on a Voodoo3 makes the program's window as large as its mode
+/// before grSstWinOpen returns, and grSstWinClose gives a larger one its
+/// size back (fixtures/probe-glide-screen). On a Voodoo2 the window and
+/// Windows' screen stay as they are.
+#[test]
+fn glide_makes_the_window_as_large_as_a_voodoo3s_mode() {
+    let steps = |test: &str, board: Board, size: (i32, i32)| {
+        let (program, data) = window_program(size);
+        let mut cpu = machine(test, Some(board), program);
+        run_until_done(&mut cpu, data);
+        [0, 1, 2].map(|step| {
+            let rect = [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 16 * step + 4 * i));
+            (rect, peek(&cpu, data + WIDTHS + 4 * step))
+        })
+    };
+    let [first, open, closed] = steps("window_v3", Board::Voodoo3, (700, 500));
+    let desktop = first.1;
+    assert_ne!(desktop, 0);
+    assert_eq!(first.0, [10, 20, 710, 520]);
+    assert_eq!(open, ([0, 0, 640, 480], 640));
+    assert_eq!(closed, first);
+
+    let [_, open, closed] = steps("window_v3_small", Board::Voodoo3, (300, 200));
+    assert_eq!(open, ([0, 0, 640, 480], 640));
+    assert_eq!(closed, ([0, 0, 640, 480], desktop));
+
+    let [first, open, closed] = steps("window_v2", Board::Voodoo2, (700, 500));
+    assert_eq!(open, first);
+    assert_eq!(closed, first);
 }
 
 /// The end of a grSstControl program: DONE set, and it stays, with the

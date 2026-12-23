@@ -7,7 +7,7 @@
 use super::api::{self, LfbInfo, TexInfo, Vertex};
 use super::file3df;
 use super::gu::{self, MipMap};
-use super::{hw, state};
+use super::{hw, state, window};
 use crate::cpu::Cpu;
 use crate::win32::stubs::{Api, Conv, Handler};
 
@@ -244,16 +244,22 @@ pub(super) fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     let Some((w, h)) = api::resolution_size(a[1]) else {
         return Some(FALSE);
     };
-    let ok = api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]);
-    Some(ok as u32)
+    window::opening(cpu, a[0], |cpu| {
+        api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]) as u32
+    })
 }
 
 pub(super) fn gr_sst_win_close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    close(cpu, 0)
+}
+
+/// grSstWinClose, which returns `value`: Glide 3's returns TRUE.
+pub(super) fn close(cpu: &mut Cpu, value: u32) -> Option<u32> {
     let pid = crate::win32::user32::current_pid(cpu);
-    if state(cpu).owner == pid {
-        api::close(cpu);
+    if state(cpu).owner != pid {
+        return Some(value);
     }
-    Some(0)
+    window::closing(cpu, value, api::close)
 }
 
 pub(super) fn gr_sst_screen_width(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -275,12 +281,11 @@ pub(super) fn gr_sst_control(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     if state(cpu).owner != pid {
         return Some(TRUE);
     }
-    let done = match a[0] {
-        ACTIVATE => hw::set_active(cpu, true),
-        DEACTIVATE => hw::set_active(cpu, false),
-        _ => true,
-    };
-    Some(if done { TRUE } else { FALSE })
+    match a[0] {
+        ACTIVATE => window::changing(cpu, |cpu| hw::set_active(cpu, true) as u32),
+        DEACTIVATE => window::changing(cpu, |cpu| hw::set_active(cpu, false) as u32),
+        _ => Some(TRUE),
+    }
 }
 
 pub(super) fn gr_sst_idle(_: &mut Cpu, _: &[u32]) -> Option<u32> {
