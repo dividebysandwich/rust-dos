@@ -176,6 +176,7 @@ fn run_to_exit(cpu: &mut Cpu) {
     for _ in 0..600 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }

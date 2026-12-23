@@ -273,6 +273,7 @@ fn run(test: &str, exe: Vec<u8>, memory_mb: usize) -> (u8, String) {
     text.extend(&console.stderr);
     let text = String::from_utf8_lossy(&text).into_owned();
     assert!(ended, "the program didn't end: {text:?}");
+    crate::assert_ended_by_itself(&cpu);
     (cpu.errorlevel, text)
 }
 

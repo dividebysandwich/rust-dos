@@ -1408,7 +1408,6 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
         put(cpu, app.wrapping_add(offset), value);
     }
-    put(cpu, state() + 0x1110, 0);
     put(cpu, state() + 12, args[0]);
     put(cpu, state() + 8, args[0]);
     thread::watch_messages(cpu);
@@ -1417,9 +1416,14 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn init_application(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
 }
+/// CWinApp::ExitInstance: m_msgCur's wParam, which a message loop of the
+/// program's own may have put there (fixtures/probe-mfc42-application).
 fn exit_instance(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(get(cpu, state() + 0x1110))
+    let thread = cpu.ecx();
+    Some(get(cpu, thread.wrapping_add(LAST_MESSAGE + 8)))
 }
+/// CWinThread's m_msgCur, an MSG.
+const LAST_MESSAGE: u32 = 52;
 fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     init_window(cpu, this);
@@ -1618,18 +1622,27 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if created_node(cpu, window).is_some() && get(cpu, table.wrapping_add(12 * 4)) != 0 {
         return Some(0);
     }
-    keep_exit_code(cpu, window);
+    keep_message(cpu, window);
     let id = wp & 0xffff;
     if wp >> 16 == 0 {
         return task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0);
     }
     Some(0)
 }
-// The main thread exits with the wParam of the message it pumped. A
-// posted command and a button click differ here.
-fn keep_exit_code(cpu: &mut Cpu, window: u32) {
-    let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
-    put(cpu, state() + 0x1110, last);
+/// Keep the message that a modal dialog's loop pumped where MFC's own loop
+/// has it, in the thread's m_msgCur: a program that ends after the dialog
+/// exits with its wParam. A command that was sent while the dialog was made
+/// leaves m_msgCur alone (fixtures/probe-mfc42-dialog).
+fn keep_message(cpu: &mut Cpu, window: u32) {
+    let thread = messages::thread_object(cpu);
+    if thread == 0 {
+        return;
+    }
+    if let Some(msg) = user32::dialog::pumped_message(cpu, window) {
+        for (word, offset) in msg.into_iter().zip((LAST_MESSAGE..).step_by(4)) {
+            put(cpu, thread.wrapping_add(offset), word);
+        }
+    }
 }
 /// CWnd::UpdateData(save). The mark in the last variable keeps the
 /// dialog open, where OnOK's exchange ends it.
@@ -1746,7 +1759,7 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if let Some(vars) = windows::window_proc(cpu, args) {
         if args[0] == user32::message::WM_COMMAND && modal_dialog(cpu, window).is_some() {
-            keep_exit_code(cpu, window);
+            keep_message(cpu, window);
         }
         return task::start(cpu, task::MFC42, vars, 4);
     }
@@ -1760,7 +1773,7 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, table.wrapping_add(12 * 4)) != 0 && created_node(cpu, window).is_some() {
         if args[0] == user32::message::WM_COMMAND {
             if modal_dialog(cpu, window).is_some() {
-                keep_exit_code(cpu, window);
+                keep_message(cpu, window);
             }
             if let Some(vars) = messages::command_proc(cpu, old, window, args) {
                 return task::start(cpu, task::MFC42, vars, 0);
@@ -4392,11 +4405,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &[obj.wrapping_add(52), 0, 0, 0],
             1,
         ),
-        (PUMP, 1) if value == 0 => {
-            let code = get(cpu, obj.wrapping_add(60));
-            put(cpu, state() + 0x1110, code);
-            Next::Done(0)
-        }
+        (PUMP, 1) if value == 0 => Next::Done(0),
         (PUMP, 1) => member(cpu, obj, 24, &[obj.wrapping_add(52)], 2),
         (PUMP, 2) if value != 0 => Next::Done(1),
         (PUMP, 2) => Next::call(

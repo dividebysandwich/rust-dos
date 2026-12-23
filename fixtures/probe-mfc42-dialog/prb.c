@@ -2,6 +2,8 @@
 static HANDLE file;
 static HMODULE mfc;
 static int cancel, attempts, imbalance, failing, invoked;
+static int bare; /* 1: OnInitDialog posts Cancel, 2: it sends it */
+static HWND bare_window;
 static DWORD lv[48], spare[64];
 static HWND spare_window;
 static WNDPROC original;
@@ -54,6 +56,7 @@ static DWORD invoke(DWORD target, void *self, DWORD a, DWORD b, DWORD c) {
   return result;
 }
 static DWORD __fastcall exchange(DWORD *self, DWORD unused, DWORD *dx) {
+  if (bare) return 0;
   line("DDX owner=%d save=%u", dx[1] == (DWORD)self, dx[0]);
   invoke(fn(2302), NULL, (DWORD)dx, 1000, (DWORD)list);
   line("control attached=%d", !!IsWindow((HWND)list[8]));
@@ -116,12 +119,22 @@ static DWORD __fastcall click_ok(DWORD *self) {
   return 0;
 }
 static DWORD __fastcall click_cancel(DWORD *self) {
-  check_position(self);
-  line("cancel callback");
+  if (!bare) {
+    check_position(self);
+    line("cancel callback");
+  }
   return invoke(fn(4376), self, 0, 0, 0);
 }
 static DWORD __fastcall init_dialog(DWORD *self) {
   DWORD i, r, text = 0, menu, wrapper;
+  if (bare) {
+    bare_window = (HWND)self[8];
+    if (bare == 1)
+      PostMessage(bare_window, WM_COMMAND, IDCANCEL, 0x1234);
+    else
+      SendMessage(bare_window, WM_COMMAND, IDCANCEL, 0x1234);
+    return TRUE;
+  }
   line("init has hwnd=%d", !!IsWindow((HWND)self[8]));
   GetWindowRect((HWND)self[8], &before);
   if (!cancel)
@@ -172,6 +185,16 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   if (!cancel) SetDlgItemText((HWND)self[8], 1001, "no");
   PostMessage((HWND)self[8], WM_COMMAND, cancel ? IDCANCEL : IDOK, 0);
   return TRUE;
+}
+/* What a modal dialog leaves in the application's m_msgCur (bytes 52 to 79). */
+static void last_message(char *name) {
+  DWORD i, r;
+  for (i = 13; i < 20; ++i) app[i] = 0x7700 + i;
+  r = invoke(fn(2514), dlg, 0, 0, 0);
+  line("%s: result=%u window=%d message=%x wParam=%x lParam=%x", name, r,
+       app[13] == (DWORD)bare_window, app[14], app[15], app[16]);
+  line("  window kept=%d time kept=%d point kept=%d,%d", app[13] == 0x770d,
+       app[17] == 0x7711, app[18] == 0x7712, app[19] == 0x7713);
 }
 static DWORD __fastcall init_instance(DWORD *self) {
   HMODULE other;
@@ -236,6 +259,13 @@ static DWORD __fastcall init_instance(DWORD *self) {
   s[3] = (DWORD)GetModuleHandleA(NULL);
   FreeLibrary(other);
   invoke(fn(641), dlg, 0, 0, 0);
+  for (bare = 2; bare; --bare) {
+    invoke(fn(324), dlg, 102, 0, 0);
+    dlg[0] = (DWORD)dv;
+    app[8] = (DWORD)dlg;
+    last_message(bare == 1 ? "posted Cancel" : "sent Cancel");
+    invoke(fn(641), dlg, 0, 0, 0);
+  }
   return FALSE;
 }
 static DWORD __fastcall init_app(DWORD *self) {
