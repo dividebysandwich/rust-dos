@@ -29,6 +29,7 @@ pub(super) const ERROR_INVALID_NAME: u32 = 123;
 const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
+const FILE_ATTRIBUTE_READONLY: u32 = 0x01;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
@@ -774,9 +775,10 @@ fn directory_name(cpu: &mut Cpu, path: &str, of: NameOf) -> Result<String, u32> 
 fn template_attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
     let full = directory_name(cpu, path, NameOf::Template)?;
     let attr = attributes(cpu, &full)?;
-    // Windows gives a CD's files read-only alone, and its folders nothing.
+    // On a CD, Windows' files don't have the archive attribute, and its
+    // folders aren't read-only either.
     let not_on_cd = if attr & FILE_ATTRIBUTE_DIRECTORY != 0 {
-        SETTABLE_ATTRIBUTES
+        FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_READONLY
     } else {
         FILE_ATTRIBUTE_ARCHIVE
     };
