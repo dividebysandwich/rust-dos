@@ -1,6 +1,6 @@
 {
  "cycles": 157000,
- "start_time": "2002-11-01 05:41:07",
+ "start_time": "2002-11-01 05:42:30",
  "click_settle_ms": 50,
  "drives": {
   "C": {
@@ -28,12 +28,70 @@
      "video.height"
     ]
    }
+  },
+  "fixoff": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height"
+    ]
+   }
   }
  },
  "stops": [
   {
-   "ms": 16000,
+   "ms": 1000,
    "input": [
+    {
+     "type": "wait_frame",
+     "hash": "223eeceff02014e3588aff9a",
+     "label": "dialog",
+     "timeout_ms": 20000
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 440
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    },
+    {
+     "type": "wait",
+     "ms": 9000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    },
+    {
+     "type": "wait",
+     "ms": 3000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
     {
      "type": "key",
      "key": "esc",
@@ -42,48 +100,50 @@
    ]
   },
   {
-   "ms": 24000,
-   "input": [
-    {
-     "type": "key",
-     "key": "esc",
-     "hold_ms": 120
-    }
-   ]
-  },
-  {
-   "ms": 27000,
-   "input": [
-    {
-     "type": "key",
-     "key": "esc",
-     "hold_ms": 120
-    }
-   ]
-  },
-  {
-   "ms": 33000,
-   "input": [
-    {
-     "type": "key",
-     "key": "esc",
-     "hold_ms": 120
-    }
-   ]
-  },
-  {
-   "ms": 43000,
+   "after": {
+    "wait": "dialog",
+    "ms": 24000,
+    "limit_ms": 60000
+   },
    "shot": "bedroom",
    "input": [
     {
      "type": "key",
      "key": "g",
      "hold_ms": 120
+    },
+    {
+     "type": "wait",
+     "ms": 3000
+    },
+    {
+     "type": "key",
+     "key": "g",
+     "hold_ms": 120
+    },
+    {
+     "type": "wait",
+     "ms": 3000
+    },
+    {
+     "type": "key",
+     "key": "g",
+     "hold_ms": 120
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ec752139e80bb31fbf8cdfa1",
+     "label": "picker",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 47000,
+   "after": {
+    "wait": "picker",
+    "ms": 500,
+    "limit_ms": 180000
+   },
    "shot": "picker",
    "input": [
     {
@@ -101,21 +161,21 @@
      "type": "mouse",
      "action": "up",
      "button": "left"
-    }
-   ]
-  },
-  {
-   "ms": 55000,
-   "input": [
+    },
     {
-     "type": "key",
-     "key": "esc",
-     "hold_ms": 120
+     "type": "wait_frame",
+     "hash": "e06d505efe4988fb1c634ecf",
+     "label": "path",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 57000,
+   "after": {
+    "wait": "path",
+    "ms": 1000,
+    "limit_ms": 200000
+   },
    "shot": "path",
    "input": [
     {
@@ -137,7 +197,11 @@
    ]
   },
   {
-   "ms": 66000,
+   "after": {
+    "wait": "path",
+    "ms": 10000,
+    "limit_ms": 210000
+   },
    "shot": "branch",
    "input": [
     {
@@ -159,7 +223,11 @@
    ]
   },
   {
-   "ms": 72000,
+   "after": {
+    "wait": "path",
+    "ms": 16000,
+    "limit_ms": 216000
+   },
    "shot": "basket"
   }
  ]
