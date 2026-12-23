@@ -1,0 +1,12 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Ubisoft/HellCopter/HCopter.exe": "09d344f31ca0f139eb28507a02b5b661",
+   "REGISTRY.REG": "99dedf930bfa5375c5a6f7a38be31fbb"
+  },
+  "disc": {
+   ".": "5b327d1511b635ac4fd1edae7fe41c13",
+   "Hell-Copter.img": "60c72fdfdf2bd03607188009e8a08d5d"
+  }
+ }
+}
