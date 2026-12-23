@@ -194,26 +194,49 @@ fn a_typed_batch_file_gets_its_arguments() {
     assert!(screen(&cpu).contains("[hello]"), "{}", screen(&cpu));
 }
 
-/// `win game` in a batch file runs GAME.EXE or GAME.COM, and the batch
-/// file goes on after it. Without one it is a bad command: GAME.BAT itself
-/// would start for ever.
+/// `win game` in a batch file finds what WIN.COM of Windows for Workgroups
+/// 3.11 does (fixtures/probe-win-program): a GAME.COM, one of the PATH's
+/// too, before a GAME.EXE and then a GAME.BAT. The batch file goes on after
+/// it. A GAME.BAT that runs already isn't started again, which would go on
+/// for ever, and the message for that stays on the screen when the output
+/// is redirected.
 #[test]
-fn win_in_a_batch_file_runs_a_program_and_never_the_batch_file() {
-    let file: &[u8] = b"@echo off\r\nwin game\r\nif errorlevel 3 echo after\r\n";
-    let program = exits_with(3);
-    for there in [true, false] {
-        let mut files = vec![("GAME.BAT", file)];
-        if there {
-            files.push(("GAME.COM", &program));
+fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
+    let calls: &[u8] = b"@echo off\r\nwin game\r\nif errorlevel 4 echo four\r\necho after\r\n";
+    let (three, four) = (exits_with(3), exits_with(4));
+    let bat: &[u8] = b"@echo inside\r\n";
+    let last: &[u8] = b"@win game";
+    let redirected: &[u8] = b"@win game >out.txt\r\n";
+    type Files<'a> = &'a [(&'a str, &'a [u8])];
+    // The files, whether P in the PATH has a GAME.COM, the batch file to
+    // start and what shows up on the screen.
+    let cases: [(Files, bool, &str, &[&str]); 7] = [
+        (&[("GAME.BAT", calls), ("GAME.EXE", &four)], false, "GAME.BAT", &["four", "after"]),
+        (&[("GAME.BAT", calls), ("GAME.EXE", &four)], true, "GAME.BAT", &["after"]),
+        (&[("GO.BAT", calls), ("GAME.EXE", &four), ("GAME.BAT", bat)], false, "GO.BAT", &[
+            "four", "after",
+        ]),
+        (&[("GO.BAT", calls), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "after"]),
+        (&[("GAME.BAT", calls)], false, "GAME.BAT", &["Bad command", "after"]),
+        (&[("GAME.BAT", last)], false, "GAME.BAT", &["Bad command"]),
+        (&[("GAME.BAT", redirected)], false, "GAME.BAT", &["Bad command"]),
+    ];
+    for (i, (files, in_path, start, expected)) in cases.into_iter().enumerate() {
+        let dir = scratch(&format!("win_game_{i}"), files);
+        std::fs::create_dir_all(dir.join("P")).unwrap();
+        if in_path {
+            std::fs::write(dir.join("P").join("GAME.COM"), &three).unwrap();
         }
-        let dir = scratch(if there { "win_game" } else { "win_no_game" }, &files);
         let mut cpu = machine(&dir);
+        cpu.set_env("PATH", "C:\\P");
         cpu.bus.win32.enabled = true;
-        cpu.pending_command = Some("GAME.BAT".into());
+        cpu.pending_command = Some(start.into());
         run_batch_files(&mut cpu);
         let screen = screen(&cpu);
-        assert_eq!(screen.contains("after"), there, "{screen}");
-        assert_eq!(screen.matches("Bad command").count(), !there as usize, "{screen}");
+        for text in ["four", "after", "inside", "Bad command"] {
+            let times = expected.contains(&text) as usize;
+            assert_eq!(screen.matches(text).count(), times, "case {i}, {text}: {screen}");
+        }
     }
 }
 

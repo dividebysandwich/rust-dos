@@ -830,23 +830,39 @@ impl ShellCommand for WinCommand {
     }
 }
 
-/// Run the command line `line` that WIN got. A name without an extension
-/// is a program's, never a batch file's: a GAME.BAT that runs `win game`
-/// with no GAME.EXE there would start itself for ever.
+/// Run the command line `line` that WIN got, as WIN.COM of Windows for
+/// Workgroups 3.11 does (fixtures/probe-win-program): a name without an
+/// extension is a .COM file's, in the current folder or one of the PATH,
+/// else an .EXE file's and then a .BAT file's, and the batch file that
+/// called WIN goes on afterwards. A batch file that runs already isn't
+/// started again. There WIN says that Windows runs already, and here a
+/// GAME.BAT with `win game` and no GAME.EXE would go on for ever.
 fn run_from_win(cpu: &mut Cpu, line: &str) {
     let (command, args) = split_command(line);
-    let name = unquote(command);
+    let name = unquote(command).into_owned();
     let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(&name);
-    if name.is_empty() || file.contains('.') {
-        return crate::exec::run_command_line(cpu, line);
-    }
-    let program = [".COM", ".EXE"]
+    let extensions: &[&str] = match file.contains('.') {
+        true => &[""],
+        false => &[".COM", ".EXE", ".BAT"],
+    };
+    let found = extensions
         .iter()
         .map(|extension| format!("{name}{extension}"))
         .find(|name| crate::exec::find_program(cpu, name).is_some());
-    match program {
-        Some(name) => crate::exec::run_command_line(cpu, &format!("\"{name}\"{args}")),
-        None => crate::exec::bad_command(cpu),
+    let running = found.as_ref().is_some_and(|found| {
+        found.to_ascii_uppercase().ends_with(".BAT") && cpu.batch.may_be_running(found)
+    });
+    // A command of rust-dos's own that is a program on a PC (EDIT).
+    let ours = builtin(command).is_some() || z_program(cpu, command, args).is_some();
+    match found {
+        Some(found) if !running => crate::exec::call(cpu, &format!("\"{found}\"{args}")),
+        None if ours => crate::exec::call(cpu, line),
+        _ => {
+            // The message stays on the screen, whatever WIN's output was
+            // redirected to.
+            cpu.stdout_capture = None;
+            crate::exec::bad_command(cpu);
+        }
     }
 }
 

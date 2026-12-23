@@ -732,13 +732,6 @@ pub fn module_index(cpu: &Cpu, handle: u16) -> Option<usize> {
             })
         })
         .or_else(|| {
-            // GDI's segment with Windows 3.1's heap, which LoadModule gives
-            // as its instance.
-            let gdi = crate::win32::shims::win31::gdi_heap::is_view(cpu, sel);
-            let find = || win16.modules.iter().position(|m| m.builtin.is_some() && m.name == "GDI");
-            gdi.then(find).flatten()
-        })
-        .or_else(|| {
             // A task's instance.
             let task = win16.tasks.iter().find(|t| t.instance | 1 == sel)?;
             win16.modules.iter().position(|m| m.handle == task.module)

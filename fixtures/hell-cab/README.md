@@ -28,35 +28,33 @@ program and the instruction count, and each stop saves the sound's peak.
   drive letter ("setup", 15 s), and START and PLAY INTRO start its
   opening (from 48 s): Times Square at sunset, with the title's film on
   the big screen from 88 s.
-- **What it reaches:** `WIN` in a batch file, LoadModule of GDI, the game
-  fix `hell-cab-win31-heap` with Windows 3.1's GDI heap, PACOPLAY.DLL's
-  animations, and masks made by a blit from 256 colors to a monochrome
-  bitmap.
+- **What it reaches:** `WIN` in a batch file, LoadModule of GDI,
+  PACOPLAY.DLL's animations, which it draws into a bitmap it finds in
+  GDI's data segment, and masks made by a blit from 256 colors to a
+  monochrome bitmap.
 - **Limits:** the opening only. It doesn't play the game itself.
-- **Results** (`compare.py --table`), of the commit that adds this scene.
+- **Results** (`compare.py --table`), of the code this table came with.
   Two runs were identical. At 407b0836c every stop is the DOS prompt with
-  "Bad command or file name.". With `game_fixes_off=hell-cab-win31-heap`
-  the game ends with a general protection fault as the opening starts, and
-  every stop from "intro-4" on is the DOS prompt. The white picture in the
-  stops up to "intro-36" is a fault of the masks (#5057).
+  "Bad command or file name.". The white picture in the stops up to
+  "intro-36" is a fault of the masks that the game makes for its pictures.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 15000 | 15000001666 | 683431996 | `3e7dcea49d9f853c12e21ceba6783bcd` | `eb51bb36753afeec17c865941bcb249c` | 0 |
-| 25000 | 25000000000 | 1216040098 | `4a0cf1310d1d93d826a2086777be5405` | `ccd05e4f7e8ab8d4762871b001c5d851` | 0 |
-| 48000 | 48000000000 | 2568831389 | `ca2e795e3574c1f1e83e31bd41bb3846` | `384fcae6cd50e42d1e92cec14ca7ac21` | 28672 |
-| 52000 | 52000000000 | 2790485269 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `631b40017f44e6282a0a8180c1e25826` | 10760 |
-| 56000 | 56000000000 | 3030416212 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `bd002dd7fc85f66e428f911f086b51cb` | 19026 |
-| 60000 | 60000000000 | 3270347155 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `f904106f3003b9f2d76d772405fa97b4` | 11419 |
-| 64000 | 64000000000 | 3510278098 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `7f78764cfc679e7f7b9c5b3b6bf2b417` | 28672 |
-| 68000 | 68000000000 | 3750209419 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `34540b314ea635a5b2fa251beeb95c96` | 28672 |
-| 72000 | 72000000000 | 3990140407 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `fe7340eee6359d3ec39406f8eaeb4aed` | 28672 |
-| 76000 | 76000000000 | 4230071350 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `a6a30241eb91ffb1f8643f1632cc9e78` | 28672 |
-| 80000 | 80000000000 | 4470001241 | `9f02db81c27bf0b7fcb0a67361bcdad6` | `9f5bf261da4a6c8dfa7761cd6bfc442d` | 28672 |
-| 84000 | 84000000000 | 4709932184 | `9f02db81c27bf0b7fcb0a67361bcdad6` | `9003bc6e6fe9c415beffc998645e7b91` | 28672 |
-| 88000 | 88000000000 | 4947454707 | `7b3c041472d675c10d808b920c552c39` | `c06b742cc92220e7c10071f9549a2e74` | 14560 |
-| 92000 | 92000000000 | 5186436909 | `973450ad76f208084c6ad4dd9d848ce1` | `de7fe26f5c57a2ad48ae648dd5ead6a9` | 28559 |
-| 96000 | 96000000000 | 5425419507 | `98e291f33e349316ef42821e62188b4a` | `d914f8bd0b48d48b71176d774b1fa471` | 28559 |
-| 100000 | 100000000000 | 5664380241 | `2d86fa8b361ff5fa77f4a9442b2ec194` | `15596eeda5d207ef8bcc05637f4067af` | 28762 |
-| 104000 | 104000000000 | 5903340912 | `8a24b3ef97624c6ae954deb1abc883ca` | `38157b8a61f1a6da2063d066d084a279` | 28784 |
-| 108000 | 108000000000 | 6142301646 | `43114a38aaa484842c7b3a22cf53da0f` | `1a749eefaae26c8c52a9f55fc26db127` | 28784 |
+| 15000 | 15000001400 | 683431989 | `3e7dcea49d9f853c12e21ceba6783bcd` | `91d925c8c87e53e7dfd3973ab2fa7e75` | 0 |
+| 25000 | 25000000000 | 1216040105 | `4a0cf1310d1d93d826a2086777be5405` | `54724883a761e16fd913e6d6752455ce` | 0 |
+| 48000 | 48000000000 | 2568831396 | `ca2e795e3574c1f1e83e31bd41bb3846` | `dd356cd9c76191934328abeb2dacceca` | 28672 |
+| 52000 | 52000000000 | 2790485275 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `aacb5680cdc5d05e8e652fc002383307` | 10760 |
+| 56000 | 56000000000 | 3030416218 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `286943248ee522fb05a910824afde0e2` | 19026 |
+| 60000 | 60000000000 | 3270347161 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `ac56c8e509d7fb229466ba81942648d6` | 11419 |
+| 64000 | 64000000000 | 3510278104 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `a17ca94b108baf994fa44299f9256c6c` | 28672 |
+| 68000 | 68000000000 | 3750209425 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `256ac0f92cc4fcbec0f9574565b2eb54` | 28672 |
+| 72000 | 72000000000 | 3990140413 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `ba7187fb8f0b18cd85ee99b3dff97ce5` | 28672 |
+| 76000 | 76000000000 | 4230071356 | `fa1f2f48dfb4ed75eede76d8663d3f08` | `de5104200933106b76b33b8e0fcb45e8` | 28672 |
+| 80000 | 80000000000 | 4470001247 | `9f02db81c27bf0b7fcb0a67361bcdad6` | `e1633b6d9a56c45ca861e0be7800b1a4` | 28672 |
+| 84000 | 84000000000 | 4709932190 | `9f02db81c27bf0b7fcb0a67361bcdad6` | `03bd1faae64014d5c0143409718f86ea` | 28672 |
+| 88000 | 88000000000 | 4947454712 | `7b3c041472d675c10d808b920c552c39` | `9bb7202cbcdeccf8be9353d28d1d2353` | 14560 |
+| 92000 | 92000000000 | 5186436914 | `973450ad76f208084c6ad4dd9d848ce1` | `ea6aa5fc724daf9085dec81698c760ac` | 28559 |
+| 96000 | 96000000000 | 5425419512 | `98e291f33e349316ef42821e62188b4a` | `6846342b45a7aa26124e116b20878c3c` | 28559 |
+| 100000 | 100000000000 | 5664380246 | `2d86fa8b361ff5fa77f4a9442b2ec194` | `9791f9a32c6b1c4f6a844713636681d3` | 28760 |
+| 104000 | 104000000000 | 5903340917 | `8a24b3ef97624c6ae954deb1abc883ca` | `f99abc9ce90a13554668822ae6a35cb0` | 28784 |
+| 108000 | 108000000000 | 6142301651 | `43114a38aaa484842c7b3a22cf53da0f` | `865f581136b5367f23bed8933522f46d` | 28784 |

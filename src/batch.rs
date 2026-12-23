@@ -266,6 +266,20 @@ impl Batch {
         }
     }
 
+    /// Whether the batch file `path` runs, as its base name tells. As a
+    /// batch file's last line runs, its frame is gone and any could be.
+    pub fn may_be_running(&self, path: &str) -> bool {
+        let base = |path: &str| {
+            let file = path.trim_matches('"').rsplit(['\\', '/', ':']).next().unwrap_or("");
+            file.split('.').next().unwrap_or("").to_ascii_uppercase()
+        };
+        let runs = |frame: &Frame| {
+            frame.kind == FrameKind::File
+                && frame.params.first().is_some_and(|name| base(name) == base(path))
+        };
+        (self.dispatching && self.frames.is_empty()) || self.frames.iter().any(runs)
+    }
+
     /// Run these lines next, before the rest of what is queued.
     pub fn push_lines(&mut self, lines: &[String]) {
         let lines = lines.iter().map(|l| dosstr::to_bytes(l)).collect();

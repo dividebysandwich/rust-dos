@@ -261,9 +261,9 @@ pub fn loaded_single_instance(cpu: &mut Cpu, path: &str) -> Option<u16> {
 /// (`add_user`), and its instance is given, the handle of its data
 /// segment, with no task started, as Windows 98 SE and Windows for
 /// Workgroups 3.11 do (fixtures/probe-win16-gdi-bitmap), whatever file
-/// the name's folder and extension are of. For a program with Windows
-/// 3.1's GDI heap (`Shim::Win31GdiHeap`), GDI's segment is the one that
-/// has it. None when no library is loaded by that name.
+/// the name's folder and extension are of. GDI's segment then has its
+/// bitmaps (`gdi_heap::fill_gdi`). None when no library is loaded by that
+/// name.
 pub fn loaded_library(cpu: &mut Cpu, name: &str) -> Option<u16> {
     let index = find_loaded(cpu, name).0?;
     let m = &cpu.bus.win32.win16.modules[index];
@@ -272,12 +272,10 @@ pub fn loaded_library(cpu: &mut Cpu, name: &str) -> Option<u16> {
     }
     let (handle, gdi) = (m.handle, m.builtin.is_some() && m.name == "GDI");
     add_user(cpu, handle);
-    let heap = if gdi {
-        crate::win32::shims::win31::gdi_heap::loaded_gdi(cpu)
-    } else {
-        None
-    };
-    Some(heap.unwrap_or_else(|| instance_of(cpu, index)))
+    if gdi {
+        crate::win32::shims::win31::gdi_heap::fill_gdi(cpu);
+    }
+    Some(instance_of(cpu, index))
 }
 
 /// Where Windows 95 and 98 keep the 16-bit DLLs they look for in the

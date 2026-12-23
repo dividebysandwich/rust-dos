@@ -2350,19 +2350,6 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
-        name: "hell-cab-win31-heap",
-        game: "Hell Cab",
-        reason: "the game ends with a general protection fault as its first animation, the \
-                 opening's, starts: PACOPLAY.DLL draws it straight into the bits of a \
-                 bitmap, which it looks for in GDI's data segment, where Windows 3.1 kept \
-                 its bitmaps",
-        kind: Kind::Shims {
-            program: "HELLCAB.EXE",
-            size: 375_246,
-            shims: Shims::of(&[Shim::Win31GdiHeap]),
-        },
-    },
-    Fix {
         name: "ishar3-disk-speed-div-zero",
         game: "Ishar 3: The Seven Gates of Infinity",
         reason: "its startup disk-speed benchmark divides by zero and exits with code 1 \

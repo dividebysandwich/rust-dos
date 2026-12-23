@@ -19,16 +19,19 @@ static void line(char *fmt, ...) {
   file = _lopen("C:\\GDIBITS.TXT", OF_WRITE);
   _llseek(file, 0, 2);
 }
-WORD limit(WORD);
-#pragma aux limit = ".286p" "xor ax,ax" "lsl ax,dx" "jz ok" "xor ax,ax" "ok:" parm[dx] value[ax];
+/* The whole limit: a 16-bit LSL gives its low half alone, 021Fh of Windows
+   98 SE's GDI segment's 1021Fh. */
+DWORD limit(WORD);
+#pragma aux limit = ".386p" "movzx edx,dx" "xor eax,eax" "lsl eax,edx" "jz ok" "xor eax,eax" "ok:" "mov edx,eax" "shr edx,16" parm[dx] value[dx ax];
 WORD rights(WORD);
 #pragma aux rights = ".286p" "xor ax,ax" "lar ax,dx" parm[dx] value[ax];
 static void dump(char *what, WORD sel, WORD off, WORD bytes) {
   char text[200];
-  WORD i, top = limit(sel);
+  WORD i;
+  DWORD top = limit(sel);
   BYTE far *p = (BYTE far *)MAKELP(sel, off);
   if (!top || off > top) {
-    line("%s: %04x:%04x can't be read (limit %04x)", (LPSTR)what, sel, off, top);
+    line("%s: %04x:%04x can't be read (limit %05lx)", (LPSTR)what, sel, off, top);
     return;
   }
   for (i = 0; i < bytes && off + i <= top; i++) {
@@ -50,6 +53,7 @@ static void load(char *name) {
   line("LoadModule %s: %s %04x, locked %04x:%04x, module %s, usage grew by %d", (LPSTR)name,
        (LPSTR)(h > (HINSTANCE)32 ? "handle" : "error"), h, HIWORD(at), LOWORD(at),
        (LPSTR)(m ? "there" : "not there"), m ? GetModuleUsage(m) - uses : 0);
+  if (at) line("  its limit is %05lx", limit(HIWORD(at)));
   if (at && !gdi) gdi = HIWORD(at);
 }
 static void way(char *what, HBITMAP b, int width, int height) {
@@ -72,7 +76,7 @@ static void way(char *what, HBITMAP b, int width, int height) {
     di = *(WORD far *)MAKELP(gdi, (WORD)b);
     dump("table", gdi, (WORD)b, 4);
     dump("object", gdi, di, 28);
-    if (di + 11 > limit(gdi)) continue;
+    if ((DWORD)di + 11 > limit(gdi)) continue;
     h = *(WORD far *)MAKELP(gdi, di + 10);
     if (!h) { line("no header"); continue; }
     line("header: handle %s, size %ld, flags %04x", (LPSTR)((h & 1) ? "odd" : "even"),
@@ -83,7 +87,7 @@ static void way(char *what, HBITMAP b, int width, int height) {
     dump("header", SELECTOROF(head), OFFSETOF(head), 32);
     where = (DWORD far *)(head + 10);
     bits = (BYTE far *)*where;
-    line("bits: selector %s the header's, offset %04x, limit %04x, rights %04x",
+    line("bits: selector %s the header's, offset %04x, limit %05lx, rights %04x",
          (LPSTR)(SELECTOROF(bits) == SELECTOROF(head) ? "is" : "isn't"), OFFSETOF(bits),
          limit(SELECTOROF(bits)), rights(SELECTOROF(bits)));
     if (selected && limit(SELECTOROF(bits))) {
@@ -113,9 +117,9 @@ static void way(char *what, HBITMAP b, int width, int height) {
         SetPixel(dc, 0, y, RGB(255, 255, 255));
         line("the last line is white at 0: %lx", GetPixel(dc, 0, y));
         for (top = 0; top < 8; top++) {
-          WORD s = SELECTOROF(bits) + top * 8, o, n = limit(s);
+          DWORD n = limit(SELECTOROF(bits) + top * 8);
           if (!n) { line("tile %d can't be read", top); break; }
-          line("tile %d limit %04x", top, n);
+          line("tile %d limit %05lx", top, n);
         }
         {
           DWORD lin = (DWORD)y * info.bmWidthBytes; DWORD k;
