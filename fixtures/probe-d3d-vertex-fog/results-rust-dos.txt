@@ -74,17 +74,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: AD55 0000 0000 0000 0000
     parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
    linear, with linear table fog, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    linear table fog alone, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF E73C DEFB CE59 8C51
@@ -140,8 +140,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 39C7 0000
     camera at 0, world and view set: FFFF A534 8410 39C7 0000
    no fog
@@ -201,17 +201,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    linear table fog alone, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2965 0000
@@ -267,8 +267,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 39C7 0000
     camera at 0, world and view set: FFFF A534 8410 39C7 0000
    no fog
@@ -328,17 +328,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    linear table fog alone, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2965 0000
@@ -521,8 +521,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 39C7 0000
     camera at 0, world and view set: FFFF A534 8410 39C7 0000
    no fog
@@ -582,17 +582,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    linear table fog alone, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2965 0000
@@ -616,8 +616,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 39C7 0000
     camera at 0, world and view set: FFFF A534 8410 39C7 0000
    no fog
@@ -677,17 +677,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    linear table fog alone, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2965 0000
@@ -773,17 +773,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: AD55 0000 0000 0000 0000
     parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
    linear, with linear table fog, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    linear table fog alone, 00000000
-    camera at 0: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
-    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
-    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C618 B596
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF E73C DEFB CE59 8C51
@@ -869,17 +869,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: AD55 0000 0000 0000 0000
     parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
    linear, with linear table fog, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    linear table fog alone, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF E73C DEFB CE59 8C51
@@ -996,17 +996,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: AD55 0000 0000 0000 0000
     parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
    linear, with linear table fog, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    linear table fog alone, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF E73C DEFB CE59 8C51
@@ -1062,8 +1062,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 31A6 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 31A6 0000
     camera at 0, world and view set: FFFF A534 8410 31A6 0000
    no fog
@@ -1123,17 +1123,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    linear table fog alone, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2945 0000
@@ -1316,8 +1316,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 31A6 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 31A6 0000
     camera at 0, world and view set: FFFF A534 8410 31A6 0000
    no fog
@@ -1377,17 +1377,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    linear table fog alone, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2945 0000
@@ -1411,8 +1411,8 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
   made 00000000
   D3DLVERTEX
    linear, 175 to 245, no world or view set
-    camera at 1000, projection: 0000 0000 0000 0000 0000
-    camera at 0: FFFF A534 8410 31A6 0000
+    camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
     camera at 0, world set: FFFF A534 8410 31A6 0000
     camera at 0, world and view set: FFFF A534 8410 31A6 0000
    no fog
@@ -1472,17 +1472,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
     parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
    linear, with linear table fog, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    linear table fog alone, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF 5AEB 4A69 2945 0000
@@ -1568,17 +1568,17 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     projection times 2, w 2 d: AD55 0000 0000 0000 0000
     parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
    linear, with linear table fog, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    linear table fog alone, 00000000
-    camera at 0: FFFF DEDB 9492 8C51 0000
-    camera at 1000, view: FFFF DEDB 9492 8C51 0000
-    camera at 1000, projection: FFFF DEDB 9492 8C51 0000
-    projection times 2, w 2 d: DEDB 0000 0000 0000 0000
-    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 0000 0000 0000 0000 0000
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
    RANGEFOGENABLE 00000000
    linear, by range, 175 to 445, 00000000
     camera at 0: FFFF E73C DEFB CE59 8C51
@@ -1622,7 +1622,7 @@ Without a start or end, and with the whole camera in the projection
     camera at -1000, projection, backwards along z: FFFF A534 8410 39C7 0000
 - RGB Emulation through IDirect3DDevice2
   made 00000000
-  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 3F800000 (00000000), density 3F800000 (00000000)
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
     EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     linear, no start or end set: 0000 0000 0000 0000 0000
@@ -1642,7 +1642,7 @@ Without a start or end, and with the whole camera in the projection
     camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
 - RGB Emulation through IDirect3DDevice3
   made 00000000
-  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 3F800000 (00000000), density 3F800000 (00000000)
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
     EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     linear, no start or end set: 0000 0000 0000 0000 0000
@@ -1682,7 +1682,7 @@ Without a start or end, and with the whole camera in the projection
     camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
 - RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
-  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 3F800000 (00000000), density 3F800000 (00000000)
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
     EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     linear, no start or end set: 0000 0000 0000 0000 0000
@@ -1723,7 +1723,7 @@ Without a start or end, and with the whole camera in the projection
     camera at -1000, projection, backwards along z: FFFF A534 8410 31A6 0000
 - Direct3D HAL through IDirect3DDevice2
   made 00000000
-  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 3F800000 (00000000), density 3F800000 (00000000)
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
     EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     linear, no start or end set: 0000 0000 0000 0000 0000
@@ -1743,7 +1743,7 @@ Without a start or end, and with the whole camera in the projection
     camera at -1000, projection, backwards along z: FFFF A534 8410 31A6 0000
 - Direct3D HAL through IDirect3DDevice3
   made 00000000
-  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 3F800000 (00000000), density 3F800000 (00000000)
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
     EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     linear, no start or end set: 0000 0000 0000 0000 0000
@@ -1783,7 +1783,7 @@ Without a start or end, and with the whole camera in the projection
     camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
 - Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
   made 00000000
-  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 3F800000 (00000000), density 3F800000 (00000000)
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
     EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
     linear, no start or end set: 0000 0000 0000 0000 0000
