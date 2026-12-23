@@ -1588,6 +1588,7 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
     // is drawn whole at twice the size, which the codec does itself, and
     // DrawDib stretches that 8-bit picture to other sizes.
     let deep = matches!(&m.video, MediaKind::Avi(v) if v.colors().is_empty());
+    let table = matches!(&m.video, MediaKind::Avi(v) if !v.colors().is_empty());
     let cinepak = match &m.video {
         MediaKind::Avi(v) if v.cinepak() => {
             Some(v.cinepak_palette(crate::win32::gdi32::static_colors()))
@@ -1617,6 +1618,19 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
     } else if deep && shown {
         surface = crate::win32::gdi32::dither::to_halftone(&surface, src, pw, ph);
         src = (0, 0, pw, ph);
+    } else if table
+        && let (16, masks) = crate::win32::gdi32::dc::pixel_format(cpu, &dc)
+    {
+        // DrawDib draws an 8-bit movie as SetDIBitsToDevice draws its
+        // color table, where 24-bit pixels are only cut off
+        // (fixtures/probe-dib-to-16bit, `avivideo's frame of 8 bits` and
+        // `of RLE8`). MPEGVideo does the same. The codecs' 8-bit movies
+        // weren't probed and are drawn like RLE8's.
+        surface = surface.as_table_colors(masks);
+    } else if matches!(&m.video, MediaKind::Avi(v) if v.plain_555()) {
+        // Drawn as the 5:5:5 pixels they are: green's sixth bit is 0 in
+        // 5:6:5 (`avivideo's frame of 16 bits` there).
+        surface = surface.as_pixels(default_masks(16));
     }
     let source = Source {
         surface,

@@ -1374,7 +1374,8 @@ impl Player {
         let mut pattern = bitmap::pattern_of_packed_dib(cpu, to, usage)?;
         pattern.mono = true;
         for pixel in &mut pattern.pixels {
-            *pixel = (*pixel != 0) as u32;
+            // Without the marks of `Surface::marked_color`.
+            *pixel = (*pixel & 0xFF_FFFF != 0) as u32;
         }
         let brush = Brush {
             style: super::BS_PATTERN,

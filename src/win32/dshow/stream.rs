@@ -96,7 +96,7 @@ pub const GAIN_SAVED: u16 = 157;
 
 /// The save-state version from which a DirectDraw media stream keeps the
 /// size SetFormat gave it (`Video::size`).
-pub const SIZE_SAVED: u16 = 224;
+pub const SIZE_SAVED: u16 = 228;
 
 /// The size of the pictures of a DirectDraw media stream without a film,
 /// until SetFormat gives one (`fixtures/probe-amstream-no-film`).
