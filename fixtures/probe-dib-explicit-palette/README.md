@@ -1,0 +1,55 @@
+# What a color draws in a DIB section, by its table and the palette
+
+Brandish 4 draws each character of its text with `TextOutA` in a DIB
+section of 1 bit a pixel and copies the bits from there. It makes the
+section with `DIB_PAL_COLORS` and a table whose two words are 0, then
+selects a palette of two `PC_EXPLICIT` entries, 0 and 1, and draws with
+the text color `PALETTEINDEX(1)`. Both colors of the section are black.
+
+`dibpal.c` makes such a section, and others of 1, 4 and 8 bits, with a
+table of palette indices or of colors, and with palettes selected before
+or after. For each of 11 colors it writes the value that `SetPixel`,
+`TextOutA` and `FillRect` store over zeros and over ones (`EE` where no
+pixel changed), what `GetPixel` reads and `GetNearestColor`. It does all of
+it at the display's own depth, then at 16 and at 8 bits.
+
+`results-win98se-86box.txt` is its output on Windows 98 SE in 86Box 6.0
+(line ends changed to LF), at the display's own 8 bits. The passes at 16
+and at 8 bits after it wrote the same 804 lines and are left out. It was
+built with MinGW-w64:
+
+```sh
+i686-w64-mingw32-gcc-win32 -O1 -mwindows -Wall -o dibpal.exe dibpal.c
+```
+
+and run with `tools/guest_probe.py --kind windows`, with
+`--put 'dibpal.exe=C:\PRB\DIBPAL.EXE'`, `--run 'C:\PRB\DIBPAL.EXE'` and
+`--log 'C:\PRB\DIBPAL.TXT'`.
+
+## Results
+
+- `PALETTEINDEX(n)` of a `PC_EXPLICIT` entry stores the number the entry
+  names, at 1, 4 and 8 bits, whatever the section's table has: with the
+  entries 1 and 0, index 0 stores 1 and index 1 stores 0.
+- That of an entry without flags stores the nearest color's place in the
+  table, as an RGB color does.
+- An index past the palette's end is the palette's first entry: 2, 3 and
+  255 store what 0 does with every palette of two entries.
+- `GetNearestColor` gives the nearest color of the section's table.
+- The section's table gets its colors as it is made. A palette selected
+  later doesn't change them. A `PC_EXPLICIT` entry in it is the system
+  palette's color (`identity ... explicit 1,0 before: table 2 800000
+  000000`, as RGBQUADs).
+
+## What rust-dos does differently
+
+`results-rust-dos.txt` differs in two things.
+
+- `GetNearestColor` of an explicit entry's `PALETTEINDEX`, or of a
+  `DIBINDEX`, takes the bytes of the entry or of the index as a color.
+  Windows 98 SE gives `694D`, which is in neither the palette nor the
+  table.
+- A solid brush of a dark color (`PALETTEINDEX(1)`, `(2)` and `(3)` of the
+  default palette) stores 1 at the pixel read in the 1-bit section of black
+  and white, where the pixel and the text of that color are 0. That fits a
+  dithered brush. rust-dos stores 0.

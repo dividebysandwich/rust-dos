@@ -207,16 +207,6 @@ fn program(images: &[(u8, Vec<u8>)]) -> Vec<u8> {
     b.build()
 }
 
-/// `rows` with only the bits that a pixel of `bits` has. GetPixel fills the
-/// others in one way in the log's drivers and in another in rust-dos.
-fn levels(rows: &[String], bits: u32) -> Vec<String> {
-    let kept = if bits == 16 { 0xF8_FCF8 } else { 0xFF_FFFF };
-    let level = |c| format!("{:06x}", u32::from_str_radix(c, 16).unwrap() & kept);
-    rows.iter()
-        .map(|row| row.split(' ').map(level).collect::<Vec<_>>().join(" "))
-        .collect()
-}
-
 /// The rows the program sees, as the probe's log has them.
 fn seen(name: &str, exe: &[u8], version: WindowsVersion, depth: DesktopDepth) -> Vec<String> {
     let dir = PathBuf::from("target/test_win32_small_icon").join(name);
@@ -287,7 +277,7 @@ fn a_caption_averages_a_class_icon_without_a_small_image() {
             let name = format!("average_{version:?}_{bits}_{icon}");
             let expected = windows(version, bits, icon);
             let got = seen(&name, exe, version, depth);
-            assert_eq!(levels(&got, bits), levels(&expected, bits), "{name}");
+            assert_eq!(got, expected, "{name}");
         }
     }
 }
@@ -302,7 +292,7 @@ fn a_caption_shows_a_class_icons_own_small_image() {
         let name = format!("small_{version:?}_{bits}");
         let expected = windows(version, bits, 5);
         let got = seen(&name, &exe, version, depth);
-        assert_eq!(levels(&got, bits), levels(&expected, bits), "{name}");
+        assert_eq!(got, expected, "{name}");
     }
 }
 
@@ -326,7 +316,33 @@ fn a_shifted_colour_inverts_a_transparent_pixel() {
                 .for_each(|row| *row = row.replace("9fdfbf", "000000"));
         }
         let got = seen(&format!("blocks_{bits}"), &exe, version, depth);
-        assert_eq!(levels(&got, bits), levels(&expected, bits), "{bits} bits");
+        assert_eq!(got, expected, "{bits} bits");
+    }
+}
+
+/// A colour under the mask inverts the caption's bar. At 16 bits that is
+/// an XOR of the pixels' values, which GetPixel gives a level higher: white
+/// on 000080 is ffff88. On main at 1c4523500, whose GDI had the screen's
+/// pixels in 32 bits, it was ffff7b (#5025).
+#[test]
+fn a_colour_under_the_mask_inverts_the_caption() {
+    let opaque = |_, _| false;
+    let under = |x, y| y % 4 == 1 || x >= 28;
+    // The colours of one image and the mask of the other.
+    let mut icon = image(32, pairs, opaque);
+    let masked = image(32, pairs, under);
+    let mask = icon.len() - 32 * 32 / 8;
+    icon[mask..].copy_from_slice(&masked[mask..]);
+    let exe = program(&[(32, icon)]);
+    for (bits, depth) in [
+        (16, DesktopDepth::HighColor),
+        (24, DesktopDepth::TrueColor24),
+        (32, DesktopDepth::TrueColor32),
+    ] {
+        let version = WindowsVersion::Win98Se;
+        let expected = windows(version, bits, 8);
+        let got = seen(&format!("under_{bits}"), &exe, version, depth);
+        assert_eq!(got, expected, "{bits} bits");
     }
 }
 
@@ -340,9 +356,9 @@ fn a_caption_shows_the_small_image_for_the_desktops_depth() {
         (16, image(16, blue, opaque)),
         (16, image_with(&ramp(), 16, |x, y| x + 16 * y, opaque)),
     ]);
-    // At 16 bits Windows rounds the 256 colours in another way.
     for (bits, depth) in [
         (8, DesktopDepth::Palette),
+        (16, DesktopDepth::HighColor),
         (24, DesktopDepth::TrueColor24),
         (32, DesktopDepth::TrueColor32),
     ] {

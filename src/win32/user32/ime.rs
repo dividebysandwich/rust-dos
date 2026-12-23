@@ -12,7 +12,7 @@ use crate::cpu::Cpu;
 use crate::win32::nls;
 
 /// The W32 section's version that saves `State::ime_disabled`.
-pub const IME_SAVED: u16 = 228;
+pub const IME_SAVED: u16 = 227;
 
 /// Whether the flag is on for the running thread and the window `hwnd`:
 /// it is until the thread turns it off, and never for a thread without a

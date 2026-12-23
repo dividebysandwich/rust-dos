@@ -66,6 +66,12 @@ impl Video {
         crate::win32::vfw::cinepak::palette_8(statics, self.format.bits == 8)
     }
 
+    /// Whether its frames are uncompressed 5:5:5 pixels, which `frame`
+    /// widens.
+    pub fn plain_555(&self) -> bool {
+        self.compression == 0 && self.bits == 16
+    }
+
     /// An 8-bit picture's colours, as COLORREFs; none for a picture of
     /// more bits.
     pub fn colors(&self) -> Vec<u32> {
