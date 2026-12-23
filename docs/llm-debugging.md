@@ -783,7 +783,11 @@ curl -s "$H/api/log?limit=50&format=text"
     model.
   - `[BIOS] Unhandled INT xx AH=yy`: a BIOS function the emulator doesn't
     implement.
-  - `[DOS] ...`: file operations and program loading.
+  - `[DOS] ...`: file operations and program loading. `Couldn't create`,
+    `Couldn't open` and the like, from `[W32]` too, have the full path, the
+    error and the reason where it is known (`src/file_trouble.rs`).
+  - `[HINT] ...`: the hint shown to the player when a program that couldn't
+    write a file then gives up.
   - Filter with `?grep=Unhandled` or `?grep=TRIPWIRE`.
 
 ### Stop a program at a specific point

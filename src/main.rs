@@ -960,7 +960,10 @@ fn main() -> Result<ExitCode, String> {
             format!("{}\n{}\n{how}", hint.problem(), hint.answer())
         };
         let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
-        osd.set_hint(lacks.map(hint_text));
+        // Or while its error box is open after it couldn't write a file.
+        let file = rust_dos::file_trouble::shown(&cpu).filter(|_| !ui.is_open());
+        let file = file.map(str::to_string);
+        osd.set_hint(lacks.map(hint_text).or(file));
         osd.hold_remark(ui.is_open());
         if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
             osd.remark(hint_text(hint));
@@ -2882,7 +2885,8 @@ fn main() -> Result<ExitCode, String> {
             // The program that waited is gone.
             toggle_ui!();
         }
-        if let Some(hint) = cpu.bus.glide.hint.take() {
+        let ended = [cpu.bus.glide.hint.take(), cpu.bus.file_trouble.ended.take()];
+        for hint in ended.into_iter().flatten() {
             osd.show_until_key(hint);
         }
         // A game launched with ways to start it: the window offers them.

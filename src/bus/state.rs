@@ -283,6 +283,7 @@ impl Bus {
             frame_cap,
             notices: _,
             glide: _,
+            file_trouble: _,
             ide,
             fdc,
             net,
@@ -739,6 +740,7 @@ impl Bus {
             frame_cap,
             notices: _,
             glide,
+            file_trouble,
             ide,
             fdc,
             net,
@@ -906,6 +908,7 @@ impl Bus {
         // It doesn't have the programs' Glide files: one that waited for
         // the player's choice asks again.
         glide.forget_programs();
+        file_trouble.forget_programs();
         let mut section = r.section(b"RAM ", RAM_VERSION)?;
         let len = section.count()?;
         if len != ram.len() {

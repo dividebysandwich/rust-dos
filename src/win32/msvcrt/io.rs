@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::disk::{CharDevice, DosDirEntry};
+use crate::file_trouble::{self, Asked};
 use crate::win32::kernel32;
 use crate::win32::object::{self, FindEntry, Kind};
 
@@ -1039,6 +1040,7 @@ pub fn unlink(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return dos_result(cpu, Err(5));
     }
     let result = cpu.bus.disk.delete_file(&path);
+    let result = file_trouble::note_dos(cpu, Asked::Delete, &path, result);
     dos_result(cpu, result)
 }
 
@@ -1058,6 +1060,7 @@ pub fn rename(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return dos_result(cpu, Err(5));
     }
     let result = disk.long_name_call(|disk| disk.rename_file(&from, &to));
+    kernel32::files::note_move(cpu, &from, &to, result.map_err(u32::from));
     dos_result(cpu, result)
 }
 

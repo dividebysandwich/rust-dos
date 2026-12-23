@@ -15,6 +15,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::disk::{NameFilter, char_device};
+use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
@@ -650,6 +651,7 @@ pub(super) fn create_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let path = dos_path(&string_at(cpu, args[0])?);
     let done = make_directory(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::MakeFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -663,6 +665,7 @@ pub(super) fn create_directory_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let template = dos_path(&string_at(cpu, args[0])?);
     let path = dos_path(&string_at(cpu, args[1])?);
     let done = make_directory_like(cpu, &template, &path);
+    let done = file_trouble::note(cpu, Asked::MakeFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -837,6 +840,7 @@ pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, args[0])?;
     let path = dos_path(&name);
     let done = unmake_directory(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::RemoveFolder, &path, done);
     Some(result(cpu, done))
 }
 
@@ -895,6 +899,7 @@ pub(super) fn delete_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = delete(cpu, &path);
+    let done = file_trouble::note(cpu, Asked::Delete, &path, done);
     Some(result(cpu, done))
 }
 
@@ -1046,7 +1051,32 @@ pub(super) fn copy_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = copy_path(cpu, &from, &to, args[2] != 0);
+    note_copy(cpu, &from, &to, done);
     Some(result(cpu, done))
+}
+
+/// Note a copy of `from` to `to` that failed: the file that wasn't there,
+/// or the one that couldn't be made.
+pub(super) fn note_copy(cpu: &mut Cpu, from: &str, to: &str, done: Result<(), u32>) {
+    if let Err(code) = done {
+        let (asked, path) = match cpu.bus.disk.is_file(from) {
+            true => (Asked::Create, to),
+            false => (Asked::Copy, from),
+        };
+        file_trouble::failed(cpu, asked, path, code);
+    }
+}
+
+/// Note a rename of `from` to `to` that failed, by the name that is in its
+/// way.
+pub(crate) fn note_move(cpu: &mut Cpu, from: &str, to: &str, done: Result<(), u32>) {
+    if let Err(code) = done {
+        let (asked, path) = match cpu.bus.disk.exists(from) {
+            true => (Asked::RenameTo, to),
+            false => (Asked::Rename, from),
+        };
+        file_trouble::failed(cpu, asked, path, code);
+    }
 }
 
 /// Copy the file `from` to `to` (as `dos_path` gives them) as CopyFileA
@@ -1099,6 +1129,7 @@ pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let done = move_path(cpu, &from, &to);
+    note_move(cpu, &from, &to, done);
     Some(result(cpu, done))
 }
 

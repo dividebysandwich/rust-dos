@@ -412,6 +412,8 @@ pub struct Bus {
     pub notices: Vec<(String, String)>,
     /// What a DOS program's Glide overlay was found to be (`overlay`).
     pub glide: crate::voodoo::overlay::Glide,
+    /// The files that programs couldn't make or write (`file_trouble`).
+    pub file_trouble: crate::file_trouble::FileTrouble,
     /// A booted system's IDE channels, primary and secondary, with its
     /// hard disks and CD-ROM drive.
     pub ide: [Option<crate::ide::Channel>; 2],

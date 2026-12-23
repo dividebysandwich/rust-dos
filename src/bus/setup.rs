@@ -126,6 +126,7 @@ impl Bus {
             frame_cap: Default::default(),
             notices: Vec::new(),
             glide: Default::default(),
+            file_trouble: Default::default(),
             ide: [None, None],
             fdc: None,
             faked_io: false,
