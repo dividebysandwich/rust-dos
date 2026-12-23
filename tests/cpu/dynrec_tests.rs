@@ -9846,7 +9846,7 @@ fn memory_operands_take_little_host_code() {
     // RAM, 36 bytes for a dword, which spares a software renderer's
     // stores into the VESA frame buffer a call each. With paging on, an
     // operand that shares another's page lookup has one of its own out of
-    // line too, for where the TLB may have lost the page (some 40 bytes).
+    // line too, for where the TLB may have lost the page.
     if !AVAILABLE || !cfg!(target_arch = "x86_64") {
         return;
     }
@@ -9855,7 +9855,7 @@ fn memory_operands_take_little_host_code() {
         let store = host_bytes(paging, |a| a.mov(dword_ptr(edi + 4), eax));
         let both = host_bytes(paging, |a| a.add(dword_ptr(edi + 8), eax));
         assert!(
-            load < 240 && store < 325 && both < 495,
+            load < 230 && store < 310 && both < 480,
             "paging {paging}: {load}, {store}, {both} bytes"
         );
     }
@@ -10133,6 +10133,9 @@ fn a_shared_page_lookup_ends_where_a_walk_pushes_the_page_out() {
             a.mov(dword_ptr(table + 4 * 0x300), 0x50007u32)?;
             a.mov(eax, cr3)?;
             a.mov(cr3, eax)?;
+            // (By its address, so that the TLB holds the page for the
+            // first read off ESI, whose lookup the others share.)
+            a.mov(eax, dword_ptr(0x30_0010))?;
             a.mov(eax, dword_ptr(esi + 0x10))?;
             a.mov(dword_ptr(table + 4 * 0x300), 0x58007u32)?;
             a.mov(ebx, dword_ptr(esi + 0x20))?;
