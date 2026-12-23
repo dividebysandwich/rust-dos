@@ -659,14 +659,19 @@ pub(super) fn create_directory_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let template = dos_path(&string_at(cpu, args[0])?);
     let path = dos_path(&string_at(cpu, args[1])?);
-    let done = template_attributes(cpu, &template).and_then(|attr| {
-        make_directory(cpu, &path)?;
-        match attr & SETTABLE_ATTRIBUTES {
-            0 => Ok(()),
-            attr => set_attributes(cpu, &path, attr),
-        }
-    });
+    let done = make_directory_like(cpu, &template, &path);
     Some(result(cpu, done))
+}
+
+/// Make the directory `path` with the attributes of `template`, both as
+/// `dos_path` gives them.
+fn make_directory_like(cpu: &mut Cpu, template: &str, path: &str) -> Result<(), u32> {
+    let attr = template_attributes(cpu, template)?;
+    make_directory(cpu, path)?;
+    match attr & SETTABLE_ATTRIBUTES {
+        0 => Ok(()),
+        attr => set_attributes(cpu, path, attr),
+    }
 }
 
 /// Whether the names at `names` and the security attributes of a call
@@ -716,6 +721,7 @@ fn template_attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
 
 /// The full path without a last part of only dots and spaces. Windows
 /// drops them at a name's end, so such a name is the folder it is in.
+/// (`dos_path` leaves such a part as it is.)
 fn without_empty_leaf(full: &str) -> &str {
     match full.rsplit_once('\\') {
         Some((parent, leaf))
@@ -748,7 +754,8 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
         return Err(ERROR_PATH_NOT_FOUND);
     }
     let full = full_path(cpu, path);
-    if full.len() >= MAX_PATH {
+    // A char is one of the program's bytes.
+    if full.chars().count() >= MAX_PATH {
         return Err(ERROR_FILENAME_EXCED_RANGE);
     }
     let full = trim_slash(&full);
@@ -760,7 +767,13 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
             ERROR_PATH_NOT_FOUND
         });
     }
-    if char_device(path).is_some() {
+    // "... ", dots and spaces together, is refused as a device is.
+    let dots_and_spaces = without_empty_leaf(full) != full
+        && full
+            .rsplit('\\')
+            .next()
+            .is_some_and(|leaf| leaf.contains(' ') && leaf.contains('.'));
+    if char_device(path).is_some() || dots_and_spaces {
         return Err(ERROR_ACCESS_DENIED);
     }
     // A folder another program made since a read that lacked it is there
@@ -1361,4 +1374,54 @@ pub(super) fn find_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     object::close(cpu, args[0]);
     Some(TRUE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A FAT volume keeps the hidden, system and archive attributes too,
+    /// which a folder of the host doesn't, so the ones CreateDirectoryExA
+    /// copies show there.
+    #[test]
+    fn a_new_directory_takes_its_templates_attributes() {
+        let dir = crate::test_dir::path("create-directory-ex-fat");
+        std::fs::create_dir(&dir).unwrap();
+        let image = dir.join("d.img");
+        crate::diskimage::DiskImage::blank_hard_disk("d.img", 8 << 20, Some("D"))
+            .unwrap()
+            .copy_to(&image)
+            .unwrap();
+        let mut cpu = Cpu::new(dir);
+        let options = crate::disk::MountOptions::default();
+        cpu.bus
+            .disk
+            .mount(crate::disk::DRIVE_D, &image, options, false)
+            .unwrap();
+        for attr in [0, 0x01, 0x02, 0x04, 0x20, 0x27] {
+            let (template, new) = (format!("D:\\T{attr}"), format!("D:\\A new one {attr}"));
+            make_directory(&mut cpu, &template).unwrap();
+            set_attributes(&mut cpu, &template, attr).unwrap();
+            make_directory_like(&mut cpu, &template, &new).unwrap();
+            assert_eq!(attributes(&mut cpu, &new), Ok(0x10 | attr));
+        }
+    }
+
+    /// The limit is on the program's bytes: those from 80h up take two
+    /// each in a `String` here.
+    #[test]
+    fn a_name_of_high_bytes_can_be_as_long_as_one_of_letters() {
+        let dir = crate::test_dir::path("create-directory-high");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        let long = |bytes: &[u8]| format!("C:\\{}", crate::dosstr::from_bytes(bytes));
+        let outer = long(&[0xE9; 70]);
+        assert_eq!(make_directory(&mut cpu, &outer), Ok(()));
+        let inner = crate::dosstr::from_bytes(&[0xE9; 70]);
+        let full = format!("{outer}\\{inner}");
+        assert!(full.len() > MAX_PATH);
+        assert_eq!(make_directory(&mut cpu, &full), Ok(()));
+        let over = make_directory(&mut cpu, &long(&[b'L'; 260]));
+        assert_eq!(over, Err(ERROR_FILENAME_EXCED_RANGE));
+    }
 }

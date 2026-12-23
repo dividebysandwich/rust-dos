@@ -37,6 +37,32 @@ static void make(char *name, DWORD attributes) {
 static void put(char *name) {
   CloseHandle(CreateFileA(name, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
 }
+/* MSVCRT's _mkdir: its result, errno, _doserrno and the last error. */
+static void crt(char *to) {
+  static int(__cdecl *mkdir)(char *);
+  static int *(__cdecl *error)(void);
+  static DWORD *(__cdecl *dos)(void);
+  int r;
+  DWORD e;
+  if (!mkdir) {
+    HMODULE m = LoadLibraryA("MSVCRT.DLL");
+    mkdir = (void *)GetProcAddress(m, "_mkdir");
+    error = (void *)GetProcAddress(m, "_errno");
+    dos = (void *)GetProcAddress(m, "__doserrno");
+  }
+  *error() = 0;
+  *dos() = 0;
+  SetLastError(0x1234);
+  r = mkdir(to);
+  e = GetLastError();
+  line("_mkdir %s: %d error %lu errno %d doserrno %lu", show(to), r, e, *error(), *dos());
+}
+static void secured(char *what, char *from, char *to) {
+  int r;
+  SetLastError(0x1234);
+  r = from ? CreateDirectoryExA(from, to, (void *)1) : CreateDirectoryA(to, (void *)1);
+  line("%s: %d error %lu", what, r, GetLastError());
+}
 void start(void) {
   static char *bad[] = {"C:\\CDX\\T",   "C:\\CDX\\F",  "C:\\CDX\\NONE\\X",
                         "C:\\CDX\\A*B", "",            NULL,
@@ -133,6 +159,24 @@ void start(void) {
     i = CreateDirectoryExA("C:\\CDX\\TH", "C:\\CDX\\N31", (void *)1);
     line("bad security: %d error %lu", i, GetLastError());
   }
+  secured("bad security, no template", "C:\\CDX\\MISSING", "C:\\CDX\\N32");
+  secured("bad security, a name that is there", "C:\\CDX\\TH", "C:\\CDX\\T");
+  secured("plain bad security, a name that is there", NULL, "C:\\CDX\\T");
+  secured("plain bad security, an empty name", NULL, "");
+  line("== relative names of dots and spaces");
+  plain("...");
+  plain(" ");
+  plain("... ");
+  copy("...", "C:\\CDX\\N50");
+  copy(" ", "C:\\CDX\\N51");
+  h = CreateFileA("C:\\CDX\\TR\\NEW.TXT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+  line("a file in the read-only directory: %s", h == INVALID_HANDLE_VALUE ? "not made" : "made");
+  CloseHandle(h);
+  line("== _mkdir");
+  crt("C:\\CDX\\K1");
+  crt("C:\\CDX\\K2\\");
+  for (j = 0; j < 12; j++) crt(bad[j]);
+  for (j = 0; j < 13; j++) crt(more[j]);
   line("done");
   CloseHandle(file);
   ExitProcess(0);

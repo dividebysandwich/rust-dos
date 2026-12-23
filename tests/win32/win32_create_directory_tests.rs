@@ -1,4 +1,4 @@
-//! CreateDirectoryA and CreateDirectoryExA against the log of
+//! CreateDirectoryA, CreateDirectoryExA and msvcrt's _mkdir against the log of
 //! `fixtures/probe-create-directory-ex` on Windows 98 SE.
 //!
 //! Blade Runner makes its folder for saved games with CreateDirectoryExA
@@ -24,52 +24,87 @@ const KERNEL32: &[&str] = &[
     "CloseHandle",
     "ExitProcess",
 ];
-/// The attributes that a host drive keeps: directory and read-only.
-const KEPT: u32 = 0x11;
+const MSVCRT: &[&str] = &["_mkdir", "_errno", "__doserrno"];
+/// The attributes that a host drive keeps: directory and, on Windows,
+/// read-only.
+const KEPT: u32 = if cfg!(unix) { 0x10 } else { 0x11 };
 
-/// One call of the log: its names, its security argument, and what
-/// Windows gave: the result, the last error, and the new directory's
-/// attributes if CreateDirectoryExA made one.
+#[derive(Clone, Copy, PartialEq)]
+enum Function {
+    CreateDirectory,
+    /// With its template.
+    CreateDirectoryEx(&'static str),
+    Mkdir,
+}
+
+/// The security attributes of a call.
+#[derive(Clone, Copy)]
+enum Security {
+    None,
+    Unreadable,
+    Given,
+}
+
+/// One call of the log, and what Windows gave: the result, the last
+/// error, and the new directory's attributes if CreateDirectoryExA made
+/// one, or _mkdir's errno and _doserrno (times 256).
 struct Call {
     line: &'static str,
-    template: Option<&'static str>,
+    function: Function,
     path: &'static str,
-    security: i32,
+    security: Security,
     expected: [u32; 3],
 }
 
 fn calls() -> Vec<Call> {
     let mut calls = Vec::new();
     for line in LOG.lines() {
-        let (names, security) = match line.split_once(": ") {
-            Some(("bad security", _)) => ("ex C:\\CDX\\TH -> C:\\CDX\\N31", 1),
-            Some(("plain bad security", _)) => ("plain C:\\CDX\\N40", 1),
-            _ => match line.rsplit_once(": ") {
-                Some((names, _)) => (names, 0),
-                None => continue,
-            },
+        let Some((names, answer)) = line.rsplit_once(": ") else {
+            continue;
         };
-        let (template, path) = if let Some(names) = names.strip_prefix("ex ") {
+        let (names, security) = match names {
+            "security" => ("ex C:\\CDX\\TH -> C:\\CDX\\N30", Security::Given),
+            "bad security" => ("ex C:\\CDX\\TH -> C:\\CDX\\N31", Security::Unreadable),
+            "bad security, no template" => {
+                ("ex C:\\CDX\\MISSING -> C:\\CDX\\N32", Security::Unreadable)
+            }
+            "bad security, a name that is there" => {
+                ("ex C:\\CDX\\TH -> C:\\CDX\\T", Security::Unreadable)
+            }
+            "plain bad security" => ("plain C:\\CDX\\N40", Security::Unreadable),
+            "plain bad security, a name that is there" => {
+                ("plain C:\\CDX\\T", Security::Unreadable)
+            }
+            "plain bad security, an empty name" => ("plain ", Security::Unreadable),
+            names => (names, Security::None),
+        };
+        let (function, path) = if let Some(names) = names.strip_prefix("ex ") {
             let (template, path) = names.split_once(" -> ").unwrap();
-            (Some(template), path)
+            (Function::CreateDirectoryEx(template), path)
         } else if let Some(path) = names.strip_prefix("plain ") {
-            (None, path)
+            (Function::CreateDirectory, path)
+        } else if let Some(path) = names.strip_prefix("_mkdir ") {
+            (Function::Mkdir, path)
         } else {
             continue;
         };
-        let mut words = line.rsplit_once(": ").unwrap().1.split(' ');
-        let made = words.next().unwrap().parse().unwrap();
-        let error = words.nth(1).unwrap().parse().unwrap();
-        let attributes = words
-            .nth(1)
-            .map_or(0, |a| u32::from_str_radix(a, 16).unwrap());
-        let kept = if made == 1 { attributes & KEPT } else { 0 };
+        // The numbers after "error", "attributes", "errno" and "doserrno".
+        let words: Vec<_> = answer.split(' ').collect();
+        let number = |i: usize| words[i].parse::<i32>().unwrap() as u32;
+        let made = number(0);
+        let more = match function {
+            Function::Mkdir => number(4) | number(6) << 8,
+            Function::CreateDirectoryEx(_) if made == 1 => {
+                u32::from_str_radix(words[4], 16).unwrap() & KEPT
+            }
+            _ => 0,
+        };
         calls.push(Call {
             line,
-            template,
+            function,
             path,
             security,
-            expected: [made, error, kept],
+            expected: [made, number(2), more],
         });
     }
     calls
@@ -101,12 +136,17 @@ fn create_directory_matches_win98se_probe() {
     assert!(calls.len() > 100, "{} calls read from the log", calls.len());
     let mut b = Builder::exe(BASE);
     b.subsystem(pe::SUBSYSTEM_CONSOLE);
-    let imports: Vec<Imp> = KERNEL32.iter().map(|n| Imp::Name(n)).collect();
-    let iat = b.imports(&[("KERNEL32.DLL", &imports)]).concat();
+    let kernel32: Vec<Imp> = KERNEL32.iter().map(|n| Imp::Name(n)).collect();
+    let msvcrt: Vec<Imp> = MSVCRT.iter().map(|n| Imp::Name(n)).collect();
+    let iat = b.imports(&[("KERNEL32.DLL", &kernel32), ("MSVCRT.DLL", &msvcrt)]);
 
-    // The written count, then three dwords for each call.
-    const RESULTS: usize = 4;
+    // The written count and a SECURITY_ATTRIBUTES without a descriptor,
+    // then three dwords for each call.
+    const SECURITY: usize = 4;
+    const RESULTS: usize = SECURITY + 12;
     let mut data = vec![0u8; RESULTS + calls.len() * 12];
+    data[SECURITY] = 12;
+    data[SECURITY + 8] = 1;
     let out = put_str(&mut data, "C:\\OUT.BIN");
     let root = put_str(&mut data, "C:\\CDX");
     let data_rva = b.next_rva();
@@ -117,7 +157,10 @@ fn create_directory_matches_win98se_probe() {
     };
     let names: Vec<_> = calls
         .iter()
-        .map(|call| (call.template.map(&mut name), name(call.path)))
+        .map(|call| match call.function {
+            Function::CreateDirectoryEx(template) => (name(template), name(call.path)),
+            _ => (0, name(call.path)),
+        })
         .collect();
     b.section(
         ".data",
@@ -126,8 +169,12 @@ fn create_directory_matches_win98se_probe() {
     );
     let at = |offset: u32| (BASE + data_rva + offset) as i32;
     let f = |name: &str| {
-        let i = KERNEL32.iter().position(|n| *n == name).unwrap();
-        dword_ptr(iat[i] as u64)
+        let place = |list: &[&str]| list.iter().position(|n| *n == name);
+        let at = match place(KERNEL32) {
+            Some(i) => iat[0][i],
+            None => iat[1][place(MSVCRT).unwrap()],
+        };
+        dword_ptr(at as u64)
     };
 
     let mut a = CodeAssembler::new(32).unwrap();
@@ -135,25 +182,54 @@ fn create_directory_matches_win98se_probe() {
     a.call(f("SetCurrentDirectoryA")).unwrap();
     for (i, (call, &(template, path))) in calls.iter().zip(&names).enumerate() {
         let result = at((RESULTS + i * 12) as u32);
+        if call.function == Function::Mkdir {
+            for error in ["_errno", "__doserrno"] {
+                a.call(f(error)).unwrap();
+                a.mov(dword_ptr(eax), 0).unwrap();
+            }
+        }
         a.push(0x1234).unwrap();
         a.call(f("SetLastError")).unwrap();
-        a.push(call.security).unwrap();
+        if call.function != Function::Mkdir {
+            let security = match call.security {
+                Security::None => 0,
+                Security::Unreadable => 1,
+                Security::Given => at(SECURITY as u32),
+            };
+            a.push(security).unwrap();
+        }
         a.push(path).unwrap();
-        match template {
-            Some(template) => {
+        match call.function {
+            Function::CreateDirectoryEx(_) => {
                 a.push(template).unwrap();
                 a.call(f("CreateDirectoryExA")).unwrap();
             }
-            None => a.call(f("CreateDirectoryA")).unwrap(),
+            Function::CreateDirectory => a.call(f("CreateDirectoryA")).unwrap(),
+            Function::Mkdir => {
+                a.call(f("_mkdir")).unwrap();
+                a.add(esp, 4).unwrap();
+            }
         }
         a.mov(dword_ptr(result), eax).unwrap();
         a.call(f("GetLastError")).unwrap();
         a.mov(dword_ptr(result + 4), eax).unwrap();
-        if template.is_some() && call.expected[0] == 1 {
-            a.push(path).unwrap();
-            a.call(f("GetFileAttributesA")).unwrap();
-            a.and(eax, KEPT as i32).unwrap();
-            a.mov(dword_ptr(result + 8), eax).unwrap();
+        match call.function {
+            Function::CreateDirectoryEx(_) if call.expected[0] == 1 => {
+                a.push(path).unwrap();
+                a.call(f("GetFileAttributesA")).unwrap();
+                a.and(eax, KEPT as i32).unwrap();
+                a.mov(dword_ptr(result + 8), eax).unwrap();
+            }
+            Function::Mkdir => {
+                a.call(f("_errno")).unwrap();
+                a.mov(eax, dword_ptr(eax)).unwrap();
+                a.mov(dword_ptr(result + 8), eax).unwrap();
+                a.call(f("__doserrno")).unwrap();
+                a.mov(eax, dword_ptr(eax)).unwrap();
+                a.shl(eax, 8).unwrap();
+                a.or(dword_ptr(result + 8), eax).unwrap();
+            }
+            _ => {}
         }
     }
     emit_write_and_exit(

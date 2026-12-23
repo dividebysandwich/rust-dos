@@ -126,4 +126,43 @@ ex NULL -> 1: 0 error 87 attributes 0
 wide: 0 error 120
 security: 1 error 4660 attributes 12
 bad security: 0 error 87
+bad security, no template: 0 error 87
+bad security, a name that is there: 0 error 87
+plain bad security, a name that is there: 0 error 87
+plain bad security, an empty name: 0 error 87
+== relative names of dots and spaces
+plain ...: 0 error 183
+plain  : 0 error 183
+plain ... : 0 error 5
+ex ... -> C:\CDX\N50: 1 error 4660 attributes 10
+ex   -> C:\CDX\N51: 1 error 4660 attributes 10
+a file in the read-only directory: made
+== _mkdir
+_mkdir C:\CDX\K1: 0 error 4660 errno 0 doserrno 0
+_mkdir C:\CDX\K2\: 0 error 4660 errno 0 doserrno 0
+_mkdir C:\CDX\T: -1 error 183 errno 17 doserrno 183
+_mkdir C:\CDX\F: -1 error 183 errno 17 doserrno 183
+_mkdir C:\CDX\NONE\X: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\A*B: -1 error 3 errno 2 doserrno 3
+_mkdir : -1 error 161 errno 2 doserrno 161
+_mkdir NULL: -1 error 87 errno 22 doserrno 87
+_mkdir C:\: -1 error 183 errno 17 doserrno 183
+_mkdir C:\CDX\.: -1 error 183 errno 17 doserrno 183
+_mkdir Q:\X: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\A|B: -1 error 161 errno 2 doserrno 161
+_mkdir NUL: -1 error 5 errno 13 doserrno 5
+_mkdir 1: -1 error 87 errno 22 doserrno 87
+_mkdir C:: -1 error 183 errno 17 doserrno 183
+_mkdir Q:: -1 error 3 errno 2 doserrno 3
+_mkdir Q:\: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\F\X: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\N?: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\*: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\A<B: -1 error 161 errno 2 doserrno 161
+_mkdir C:\CDX\A"B: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\A:B: -1 error 3 errno 2 doserrno 3
+_mkdir C:\CDX\CON: -1 error 5 errno 13 doserrno 5
+_mkdir C:\CDX\...: -1 error 183 errno 17 doserrno 183
+_mkdir C:\CDX\ : -1 error 183 errno 17 doserrno 183
+_mkdir C:\CDX\N\..: -1 error 183 errno 17 doserrno 183
 done
