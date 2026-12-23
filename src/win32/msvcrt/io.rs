@@ -48,6 +48,7 @@ const EOF: u32 = u32::MAX;
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 pub(super) const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
+const ERROR_BUFFER_OVERFLOW: u32 = 111;
 const ERROR_BAD_PATHNAME: u32 = 161;
 
 /// Whether `handle` of `process` is a device (the console, NUL), for the
@@ -1095,9 +1096,10 @@ pub fn fstati64(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn access(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
-    // GetFileAttributesA("") fails with ERROR_BAD_PATHNAME.
     let found = if path.is_empty() {
         Err(ERROR_BAD_PATHNAME)
+    } else if path.contains(['*', '?']) {
+        Err(ERROR_FILE_NOT_FOUND)
     } else {
         kernel32::files::attributes(cpu, &path)
     };
@@ -1109,10 +1111,8 @@ pub fn access(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(EOF);
         }
     };
-    if args[1] & !6 != 0 {
-        set_errno(cpu, EINVAL);
-        return Some(EOF);
-    }
+    // The other bits don't count (fixtures/probe-msvcrt-wide-files, modes
+    // 1 and 8).
     if args[1] & 2 != 0 && attributes & 1 != 0 {
         set_errno(cpu, EACCES);
         set_doserrno(cpu, 5);
@@ -1263,7 +1263,12 @@ pub fn getcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn drive_directory(cpu: &mut Cpu, drive: u32) -> Option<String> {
     let dir = match drive {
         0 => current_directory(cpu, cpu.bus.disk.get_current_drive()),
-        1..=26 => current_directory(cpu, (drive - 1) as u8),
+        // Without rust-dos's own drives, such as Z:.
+        1..=26 => {
+            let drive = (drive - 1) as u8;
+            let seen = cpu.bus.disk.windows_drive_kind(drive).is_some();
+            seen.then(|| current_directory(cpu, drive)).flatten()
+        }
         _ => {
             crate::win32::set_last_error(cpu, ERROR_BAD_PATHNAME);
             None
@@ -1340,22 +1345,23 @@ pub fn fullpath(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cstr(cpu, path)?
     };
     // The current directory, or the path made absolute from it as
-    // GetFullPathName makes it, in the case it was written in.
-    let drive = match name.as_slice() {
-        [d, b':', ..] if d.is_ascii_alphabetic() => d.to_ascii_uppercase() - b'A',
-        _ => cpu.bus.disk.get_current_drive(),
-    };
-    let Some(current) = current_directory(cpu, drive) else {
-        set_errno(cpu, ENOENT);
-        return Some(0);
-    };
-    let full = if name.is_empty() {
-        current
+    // GetFullPathName makes it, in the case it was written in. The drive
+    // needn't be there, and one alone ("C:") gives its directory with a
+    // backslash (fixtures/probe-msvcrt-wide-files).
+    let mut full = if name.is_empty() {
+        kernel32::current_directory(cpu, cpu.bus.disk.get_current_drive())
     } else {
-        crate::win32::kernel32::full_path(cpu, &dos_path(&name))
+        kernel32::full_path(cpu, &dos_path(&name))
     };
+    if matches!(name.as_slice(), [_, b':']) && !full.ends_with('\\') {
+        full.push('\\');
+    }
     let size = if buffer == 0 { 260 } else { size };
-    give_string(cpu, &crate::dosstr::to_bytes(&full), buffer, size)
+    let text = crate::dosstr::to_bytes(&full);
+    if buffer != 0 && text.len() as u32 >= size {
+        crate::win32::set_last_error(cpu, ERROR_BUFFER_OVERFLOW);
+    }
+    give_string(cpu, &text, buffer, size)
 }
 
 /// `_finddata_t`'s size, as the search's results are written.

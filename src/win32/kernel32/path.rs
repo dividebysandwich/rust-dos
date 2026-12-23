@@ -1172,7 +1172,7 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if drive_of(from_full) == drive_of(to_full) {
         disk.long_name_call(|disk| disk.rename_file(from_full, to_full))
             .map_err(|e| e as u32)
-    } else if !disk.is_mounted(drive_of(to_full)) {
+    } else if disk.windows_drive_kind(drive_of(to_full)).is_none() {
         // For a file and for a folder (Windows 98 SE, WMOVE.EXE of
         // fixtures/probe-msvcrt-wide-files).
         Err(ERROR_ACCESS_DENIED)

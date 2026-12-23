@@ -333,11 +333,18 @@ fn rename_and_access_give_the_errors_of_the_calls_they_make() {
             ("rename", vec![Ansi("A.TXT"), Ansi("a.txt")]),
             ("rename", vec![Ansi("A.TXT"), Ansi("Q:\\A")]),
             ("rename", vec![Ansi("SUB2"), Ansi("Q:\\SUB")]),
+            // Z: is rust-dos's own.
+            ("rename", vec![Ansi("A.TXT"), Ansi("Z:\\A")]),
+            ("_access", vec![Ansi("*.TXT"), Value(0)]),
+            ("_access", vec![Ansi("A.TXT"), Value(1)]),
+            ("_access", vec![Ansi("A.TXT"), Value(8)]),
         ],
     );
     let results: Vec<_> = left.iter().map(|l| (l.result, l.errno, l.last)).collect();
     // A drive that isn't there, for a file and a folder.
-    assert_eq!(results[7..], [(FAILED, EACCES, 5); 2]);
+    assert_eq!(results[7..10], [(FAILED, EACCES, 5); 3]);
+    assert_eq!(results[10], (FAILED, ENOENT, 2));
+    assert_eq!(results[11..], [(0, 0, 0); 2]);
     assert_eq!(
         results[..5],
         [
@@ -390,7 +397,7 @@ fn the_wide_environment_follows_the_ansi_one() {
     }
 }
 
-/// _fullpath and _getdcwd, whose drive must be there.
+/// _fullpath, whose drive needn't be there, and _getdcwd, whose must.
 #[test]
 fn the_ansi_path_calls_give_whole_paths() {
     let left = run(
@@ -401,11 +408,19 @@ fn the_ansi_path_calls_give_whole_paths() {
             ("_fullpath", vec![Buffer, Ansi("A.TXT"), Value(8)]),
             ("_getdcwd", vec![Value(3), Buffer, Value(64)]),
             ("_getdcwd", vec![Value(27), Buffer, Value(64)]),
+            ("_getdcwd", vec![Value(26), Buffer, Value(64)]),
+            ("_fullpath", vec![Buffer, Ansi("D:Q"), Value(64)]),
+            ("_fullpath", vec![Buffer, Ansi("Z:Q"), Value(64)]),
+            ("_fullpath", vec![Buffer, Ansi("C:"), Value(64)]),
         ],
     );
     assert_eq!(left[0].text(), "C:\\sub\\z");
-    assert_eq!((left[1].result, left[1].errno), (0, ERANGE));
+    assert_eq!((left[1].result, left[1].errno, left[1].last), (0, ERANGE, 111));
     assert_eq!(left[2].text(), "C:\\");
     let failed = (left[3].result, left[3].errno, left[3].last);
     assert_eq!(failed, (0, EACCES, BAD_PATHNAME));
+    assert_eq!((left[4].result, left[4].errno), (0, EACCES));
+    assert_eq!(left[5].text(), "D:\\Q");
+    assert_eq!(left[6].text(), "Z:\\Q");
+    assert_eq!(left[7].text(), "C:\\");
 }
