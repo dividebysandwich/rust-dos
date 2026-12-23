@@ -36,6 +36,7 @@ use super::{
     DDERR_WRONGMODE, Format, Object, V_SURFACE1, V_SURFACE3, V_SURFACE4, V_SURFACE7, display,
     palette, state, voodoo,
 };
+use super::system_lock;
 use crate::cpu::Cpu;
 use crate::video::dxt;
 use crate::win32::TRAP;
@@ -853,9 +854,11 @@ pub fn orphan(cpu: &mut Cpu, id: u32) {
     set_lost(cpu, id, true);
 }
 
-/// A card surface that goes while locked lets go of Glide's lock on
-/// its buffer, which would keep every card surface busy after it.
+/// A surface that goes while locked lets go of the system's lock, and a
+/// card surface of Glide's lock on its buffer, which would keep every
+/// card surface busy after it.
 fn end_lock(cpu: &mut Cpu, id: u32) {
+    system_lock::release(cpu, id);
     let Some(s) = surface(cpu, id) else {
         return;
     };
@@ -1997,7 +2000,7 @@ pub fn restore_all_surfaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Lock(this, rect, desc, flags, event).
 pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, rect_at, desc_at, _flags, _] = args[..] else {
+    let [this, rect_at, desc_at, flags, _] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
     let (_, id) = hr!(surface_of(cpu, this));
@@ -2056,6 +2059,7 @@ pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(s) = surface(cpu, id) {
         s.locked = true;
     }
+    system_lock::hold(cpu, id, flags);
     Some(DD_OK)
 }
 
@@ -2070,6 +2074,7 @@ pub fn unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     s.locked = false;
     let (memory, role) = (s.memory, s.bits);
+    system_lock::release(cpu, id);
     if memory == MEM_CARD {
         voodoo::unlock(cpu, role);
     }
@@ -3097,6 +3102,7 @@ pub fn get_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         s.dc_bitmap = handle;
         s.dc_old = old;
     }
+    system_lock::hold(cpu, id, 0);
     cpu.bus.guest_write_32(out, hdc);
     Some(DD_OK)
 }
@@ -3122,6 +3128,7 @@ fn end_dc(cpu: &mut Cpu, id: u32) -> bool {
         s.dc_bitmap = 0;
         s.dc_old = 0;
     }
+    system_lock::release(cpu, id);
     true
 }
 

@@ -118,7 +118,8 @@ pub struct Wait {
     /// What it returns when it times out: WAIT_TIMEOUT, or 0 for Sleep.
     pub timeout_result: u32,
     /// The address of the critical section it waits to enter, or 0. The
-    /// thread that leaves the section hands it over.
+    /// thread that leaves the section hands it over. While it waits for
+    /// the system's lock, `ddraw::system_lock`'s mark.
     pub section: u32,
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
@@ -1509,6 +1510,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     ];
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
+    super::ddraw::system_lock::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     let objects = &mut win32.objects;
     for id in wait.into_iter().flat_map(|w| w.objects) {

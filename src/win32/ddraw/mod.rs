@@ -54,12 +54,14 @@ pub mod stamp;
 pub mod toadforce;
 pub mod picture;
 pub(super) mod surface;
+pub mod system_lock;
 pub mod voodoo;
 
 use super::com::{self, E_INVALIDARG, E_NOINTERFACE, Guid, IID_IUNKNOWN, S_OK};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use stamp::Stamped;
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 pub use display::{after_dos_program, owns_display};
 pub(crate) use surface::video_memory_to_change;
@@ -1162,6 +1164,9 @@ pub struct State {
     /// before the object that put DirectDraw's there went: (process,
     /// window, the procedure DirectDraw's passes the messages on to).
     pub chained: Vec<(u32, u32, u32)>,
+    /// The surfaces the system's lock is held for, the first taken first
+    /// (`system_lock.rs`).
+    system_lock: Since<{ system_lock::SYSTEM_LOCK_SAVED }, Vec<system_lock::Hold>>,
     /// The reasons texture Load left a level as it was that are logged
     /// so far, one bit each (`d3d::texture::Unloaded`).
     pub load_logged: u32,
@@ -1662,5 +1667,6 @@ crate::state_fields!(State {
     uniqueness,
     hal,
     hal_toadforce,
-    chained
+    chained,
+    system_lock
 } skip { hal_software, load_logged });

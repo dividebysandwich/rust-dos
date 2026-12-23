@@ -291,18 +291,33 @@ pub fn reads_clock(id: u32) -> bool {
 /// `screen::api_settles`: a bit for every id, worked out once.
 fn settles(id: u32) -> bool {
     static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
-    let bits = BITS.get_or_init(|| {
-        let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
-        for (d, dll) in DLLS.iter().enumerate() {
-            for (a, api) in dll.apis.iter().enumerate() {
-                if super::screen::api_settles(dll.name, api.name) {
-                    let id = self::id(d, a) as usize;
-                    bits[id >> 6] |= 1 << (id & 63);
-                }
+    has_bit(BITS.get_or_init(|| bits(super::screen::api_settles)), id)
+}
+
+/// Whether the function of the id `id` takes the system's lock
+/// (`ddraw::system_lock::takes`): a bit for every id, worked out once.
+fn takes_system_lock(id: u32) -> bool {
+    static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
+    has_bit(BITS.get_or_init(|| bits(super::ddraw::system_lock::takes)), id)
+}
+
+/// A bit for the id of every built-in DLL's function, on where `pick`
+/// holds for the DLL's name and the function's.
+fn bits(pick: impl Fn(&str, &str) -> bool) -> Vec<u64> {
+    let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
+    for (d, dll) in DLLS.iter().enumerate() {
+        for (a, api) in dll.apis.iter().enumerate() {
+            if pick(dll.name, api.name) {
+                let id = self::id(d, a) as usize;
+                bits[id >> 6] |= 1 << (id & 63);
             }
         }
-        bits
-    });
+    }
+    bits
+}
+
+/// Whether the bit of the id `id` is on in `bits`.
+fn has_bit(bits: &[u64], id: u32) -> bool {
     bits.get(id as usize >> 6)
         .is_some_and(|word| word >> (id & 63) & 1 != 0)
 }
@@ -767,6 +782,10 @@ pub fn call(cpu: &mut Cpu, id: u32) {
         super::fatal(cpu, &unknown_message(id, module.as_deref()), None);
         return;
     };
+    if super::ddraw::system_lock::held_by_another(cpu) && takes_system_lock(id) {
+        super::ddraw::system_lock::wait(cpu);
+        return;
+    }
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
     // A game fix waiting for code a copy protection decrypts
