@@ -2504,7 +2504,7 @@ pub fn pattern_of(cpu: &mut Cpu, handle: u32) -> Option<Pattern> {
     for y in 0..h {
         for x in 0..w {
             let v = s.get(x, y);
-            pixels.push(if mono { v } else { s.pattern_color(v) });
+            pixels.push(if mono { v } else { s.marked_color(v) });
         }
     }
     Some(Pattern {
@@ -2526,7 +2526,7 @@ pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Patte
         // The pattern's rows from the image's top.
         let row = s.height - h + y;
         for x in 0..w {
-            pixels.push(s.pattern_color(s.get(x, row.max(0))));
+            pixels.push(s.marked_color(s.get(x, row.max(0))));
         }
     }
     Some(Pattern {

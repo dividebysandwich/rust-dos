@@ -484,7 +484,7 @@ fn brush_fill_through(
                     } else if let Some(map) = map {
                         Some(map.blit_color(p & 0xFF_FFFF, None))
                     } else {
-                        Some(c.surface.value_of_pattern(p))
+                        Some(c.surface.value_of_marked(p))
                     }
                 })
                 .collect();
@@ -3064,8 +3064,8 @@ impl Blit {
 /// stretched one no more: only blits to the window were measured so.
 pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, blit: Blit) {
     let target = surface.target;
-    // The screen's surface is 32 bits a pixel whatever the mode's depth
-    // is: the bytes moved are the mode's.
+    // The screen's surface is 32 bits a pixel in a mode of 24: the bytes
+    // moved are the mode's.
     // A copy from the window reads the screen's bytes, the model's
     // choice where the bitmap's depth differs (#4712).
     let bpp = match (target, blit.work) {

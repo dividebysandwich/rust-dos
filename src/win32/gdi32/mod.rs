@@ -196,7 +196,7 @@ impl Pen {
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
 /// 0 and 1, which the DC's text and background colors draw. The colors
-/// are `Surface::pattern_color`'s.
+/// are `Surface::marked_color`'s.
 #[derive(Clone, Debug, Default)]
 pub struct Pattern {
     pub width: i32,

@@ -163,13 +163,13 @@ fn deeper_pixels_repeat_the_lowest_bit() {
 }
 
 /// A pattern brush's colors: a color table's a shade darker, a deeper
-/// bitmap's as they are.
+/// bitmap's as they are, with green's sixth bit 0 for 5:5:5 ones.
 #[test]
 fn pattern_brushes_take_their_bits_rule() {
     const PATCOPY: u32 = 0x00F0_0021;
     let (mut cpu, screen) = machine();
     let (hdc, ddb) = sheet(&mut cpu, screen, 1, 1);
-    for (bpp, want) in [(8, 0x2B3C), (24, 0x333D), (32, 0x333D)] {
+    for (bpp, want) in [(8, 0x2B3C), (16, 0xCDCA), (24, 0x333D), (32, 0x333D)] {
         header(&mut cpu, 8, bpp);
         cpu.bus.guest_write_32(INFO + 8, 8);
         let bits = INFO + 40 + if bpp == 8 { 1024 } else { 0 };
@@ -192,8 +192,31 @@ fn pattern_brushes_take_their_bits_rule() {
     }
 }
 
-/// GetBitmapBits and SetBitmapBits copy part of a row (main copied whole
-/// rows only, and none of a buffer smaller than one).
+/// A 16-bit pattern's colors in deeper pixels have a channel's lowest bit
+/// in the new ones, as a blit's have, so its white is white.
+#[test]
+fn a_16_bit_patterns_white_is_white_in_32_bits() {
+    const PATCOPY: u32 = 0x00F0_0021;
+    let (mut cpu, screen) = machine();
+    let hdc = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    header(&mut cpu, 1, 32);
+    let section = bitmap::create_dib_section(&mut cpu, &[screen, INFO, 0, 0, 0, 0]).unwrap();
+    assert_ne!(section, 0);
+    dc::select_object(&mut cpu, &[hdc, section]);
+    header(&mut cpu, 8, 16);
+    cpu.bus.guest_write_32(INFO + 8, 8);
+    for i in 0..64 {
+        cpu.bus.guest_write_16(INFO + 40 + 2 * i, 0x7FFF);
+    }
+    let brush = super::create_dib_pattern_brush_pt(&mut cpu, &[INFO, 0]).unwrap();
+    dc::select_object(&mut cpu, &[hdc, brush]);
+    draw::pat_blt(&mut cpu, &[hdc, 0, 0, 1, 1, PATCOPY]);
+    let got = draw::get_pixel(&mut cpu, &[hdc, 0, 0]);
+    assert_eq!(got, Some(0xFF_FFFF));
+}
+
+/// GetBitmapBits copies part of a row (main copied whole rows only, and
+/// none into a buffer smaller than one).
 #[test]
 fn bitmap_bits_stop_within_a_row() {
     let (mut cpu, _) = machine();

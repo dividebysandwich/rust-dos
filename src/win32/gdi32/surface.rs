@@ -78,16 +78,13 @@ pub struct Surface {
 }
 
 /// The size of the screen GDI draws on (`screen::gdi_mode`), and the
-/// depth and pitch of its rows as GDI works on them: 32 bits a pixel,
-/// or 8 in a mode of 256 colours.
+/// depth and pitch of its rows as GDI works on them
+/// (`screen::load_area`): the mode's, but 32 bits a pixel for 24.
 pub fn screen(cpu: &Cpu) -> (i32, i32, u32, usize) {
     let m = screen_mode(cpu);
     let (w, h) = (m.width as i32, m.height as i32);
-    if m.bpp == 8 {
-        (w, h, 8, w as usize)
-    } else {
-        (w, h, 32, w as usize * 4)
-    }
+    let bytes = crate::win32::screen::gdi_pixel_bytes(m.bpp);
+    (w, h, bytes * 8, w as usize * bytes as usize)
 }
 
 /// The mode of the screen GDI draws on: the desktop's while Glide has
@@ -133,10 +130,15 @@ pub fn ddb_stride(width: i32, bpp: u32) -> usize {
     (width.max(0) as usize * bpp as usize).div_ceil(16) * 2
 }
 
-/// Marks a pattern's color that came from a pixel of more than 8 bits,
-/// which Windows doesn't darken at 16 bits a pixel (`Surface::value_of`):
-/// a bit that a COLORREF of three channels has clear.
-pub const PATTERN_DEEP: u32 = 0x8000_0000;
+/// Marks a color that came from a pixel of more than 8 bits
+/// (`Surface::marked_color`), which Windows doesn't darken at 16 bits a
+/// pixel (`Surface::value_of`): a bit that a COLORREF of three channels
+/// has clear.
+const DEEP_COLOR: u32 = 0x8000_0000;
+
+/// Marks one of those whose green had 5 bits, which leaves 5-6-5's sixth
+/// bit 0 (`Surface::value_from`).
+const GREEN_OF_5: u32 = 0x4000_0000;
 
 const MASKS_16: [u32; 3] = [0x7C00, 0x03E0, 0x001F];
 const MASKS_32: [u32; 3] = [0xFF_0000, 0x00_FF00, 0x00_00FF];
@@ -234,7 +236,6 @@ impl Surface {
         match target {
             Target::Memory => None,
             Target::Screen => {
-                // 8 or 32 bits a pixel (`screen`).
                 let pitch = width as usize * bpp as usize / 8;
                 let data = match crate::win32::screen::gdi_mode(cpu) {
                     Some(m) => crate::win32::screen::load_area(
@@ -268,7 +269,7 @@ impl Surface {
                     cols,
                     pitch,
                     colors,
-                    masks: MASKS_32,
+                    masks: ddb_masks(cpu, bpp),
                     mono: false,
                     device,
                     pal_indices: None,
@@ -777,29 +778,32 @@ impl Surface {
         to
     }
 
-    /// The color of the pixel `v` for a brush's pattern
-    /// (`Pattern::pixels`), marked as `PATTERN_DEEP` if this has no color
-    /// table.
-    pub fn pattern_color(&self, v: u32) -> u32 {
-        match self.bpp {
-            1 | 4 | 8 => self.color_of(v),
-            // Without `color_of`'s low bits: green's sixth of a 5-5-5
-            // pixel is 0, as in `value_from`.
-            16 => {
-                let channel = |mask: u32| -> u32 { ((v & mask) << mask.leading_zeros()) >> 24 };
-                let [r, g, b] = self.masks.map(|m| if m == 0 { 0 } else { channel(m) });
-                PATTERN_DEEP | r | g << 8 | b << 16
-            }
-            _ => PATTERN_DEEP | self.color_of(v),
+    /// The color of the pixel `v`, with marks above its three channels
+    /// that tell `value_of_marked` which bits it came from: for a brush's
+    /// pattern (`Pattern::pixels`) and an icon's image, which are turned
+    /// into pixels without this surface.
+    pub fn marked_color(&self, v: u32) -> u32 {
+        let color = self.color_of(v) & 0xFF_FFFF;
+        if self.bpp <= 8 {
+            color
+        } else if self.bpp == 16 && self.masks[1].count_ones() == 5 {
+            DEEP_COLOR | GREEN_OF_5 | color
+        } else {
+            DEEP_COLOR | color
         }
     }
 
-    /// The value of a pattern's pixel, a color of `pattern_color`.
-    pub fn value_of_pattern(&self, color: u32) -> u32 {
-        if color & PATTERN_DEEP != 0 {
-            self.value_of_deep(color & 0xFF_FFFF)
+    /// The value of a color of `marked_color`, or of a COLORREF, as
+    /// `value_from` gives the pixel's that it came from.
+    pub fn value_of_marked(&self, color: u32) -> u32 {
+        let rgb = color & 0xFF_FFFF;
+        if color & DEEP_COLOR == 0 {
+            self.value_of(rgb)
+        } else if color & GREEN_OF_5 != 0 && self.bpp == 16 {
+            // Without the low bits that `color_of` gave green.
+            self.value_of_deep(rgb & 0xFF_F8FF)
         } else {
-            self.value_of(color)
+            self.value_of_deep(rgb)
         }
     }
 

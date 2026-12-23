@@ -1,6 +1,6 @@
 # Colours at 16 bits a pixel on Windows 98 SE
 
-Two programs log the pixels that GDI makes of colours on a 16-bit
+Three programs log the pixels that GDI makes of colours on a 16-bit
 display, and the colours it gives back for pixels. They make their
 bitmaps from numbers.
 
@@ -17,6 +17,11 @@ bitmaps from numbers.
   and four heights are drawn, which pixels `TransparentBlt` leaves out
   for a colour, and which ones a blit to a monochrome bitmap makes 1 for
   a background colour.
+- `screen16.c` (`SCREEN16.EXE`) draws 20 colours through a window's DC and
+  in a compatible bitmap, by `SetPixel`, a pen, text, and pictures of 8,
+  16, 24 and 32 bits. It logs the pixels, `GetPixel` and
+  `GetNearestColor` of both, and what a blit from the screen to 32 bits
+  and an XOR on it give. Its result is the Voodoo 3's.
 
 Build them with `build.sh`. Each result is from Windows 98 SE (English)
 on 86Box 6.0, run with `tools/guest_probe.py`:
@@ -28,6 +33,9 @@ on 86Box 6.0, run with `tools/guest_probe.py`:
   are 5:5:5.
 
 ## What they show
+
+The screen and a compatible bitmap get the same pixels and give the same
+colours back, in every line of `results-screen16-voodoo3.txt`.
 
 For a channel of n bits, with c the colour's 8 bits and v the pixel's:
 
