@@ -135,7 +135,7 @@ pub const PROJECTION_SET_SAVED: u16 = 199;
 /// The W32 save-state version from which a device has a fog range of its
 /// light states' own (`LIGHT_FOG`) and knows whether its world or view
 /// matrix was set (`Drawn::view_set`).
-pub const LIGHT_FOG_SAVED: u16 = 225;
+pub const LIGHT_FOG_SAVED: u16 = 226;
 
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.
