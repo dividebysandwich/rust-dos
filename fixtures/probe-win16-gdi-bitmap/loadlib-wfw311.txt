@@ -59,6 +59,12 @@ WinExec C:\LM\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0
   after FreeLibrary the usage is 0 more
 AH=4Bh C:\LM\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
   after FreeLibrary the usage is 0 more
+LoadModule C:\WINDOWS\SYSTEM\USER.EXE: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 8, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+WinExec C:\WINDOWS\SYSTEM\USER.EXE: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 8, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\WINDOWS\SYSTEM\USER.EXE: a handle, usage of USER grew by 1, 0 more tasks, not started; its usage 8, file C:\WINDOWS\SYSTEM\USER.EXE
+  after FreeLibrary the usage is 0 more
 == a file that isn't there
 LoadModule C:\LM\D\LMDLL.DLL: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
   after FreeLibrary the usage is 0 more
@@ -103,32 +109,53 @@ WinExec C:\LM\N\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not sta
   after FreeLibrary the usage is 0 more
 AH=4Bh C:\LM\N\GDI.EXE: a handle, usage of GDI grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\GDI.EXE
   after FreeLibrary the usage is 0 more
+== a Win32 program
+LoadModule C:\LM\P\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\P\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\P\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 9, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
+LoadModule C:\LM\P\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+WinExec C:\LM\P\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\P\LMDLL.EXE: a handle, its data segment, usage of LMDLL grew by 1, 0 more tasks, not started; its usage 2, file C:\LM\LMDLL.DLL
+  after FreeLibrary the usage is 0 more
 == the instances of the system's libraries
-LoadLibrary KERNEL: a segment, limit 80h or more
-LoadLibrary USER: a segment, limit 80h or more
-LoadLibrary GDI: a segment, limit 80h or more
-LoadLibrary KEYBOARD: a segment, limit 80h or more
-LoadLibrary SOUND: a segment, limit 80h or more
-LoadLibrary SYSTEM: the module's handle, limit 80h or more
-LoadLibrary WIN87EM.DLL: the module's handle, limit 80h or more
-LoadLibrary TOOLHELP.DLL: a segment, limit 80h or more
-LoadLibrary SHELL.DLL: a segment, limit 80h or more
-LoadLibrary COMMDLG.DLL: a segment, limit 80h or more
-LoadLibrary MMSYSTEM.DLL: a segment, limit 80h or more
-LoadLibrary LZEXPAND.DLL: a segment, limit 80h or more
-LoadLibrary VER.DLL: a segment, limit 80h or more
-LoadLibrary DISPLAY: a segment, limit 80h or more
-LoadLibrary DDEML.DLL: a segment, limit 80h or more
-LoadLibrary COMPOBJ.DLL: error 2
-LoadLibrary STORAGE.DLL: error 2
-LoadLibrary OLE2.DLL: error 2
-LoadLibrary OLE2NLS.DLL: error 2
-LoadLibrary OLE2DISP.DLL: error 2
-LoadLibrary TYPELIB.DLL: error 2
-LoadLibrary AVIFILE.DLL: error 2
-LoadLibrary MSVIDEO.DLL: error 2
-LoadLibrary DISPDIB.DLL: error 2
-LoadLibrary SETUPX.DLL: error 2
+KERNEL, in use: LoadLibrary gives a segment, limit 00EBF, LoadModule the same and with a block the same
+USER, in use: LoadLibrary gives a segment, limit 0203F, LoadModule the same and with a block the same
+GDI, in use: LoadLibrary gives a segment, limit 0317F, LoadModule the same and with a block the same
+KEYBOARD, in use: LoadLibrary gives a segment, limit 0015F, LoadModule the same and with a block the same
+SOUND, in use: LoadLibrary gives a segment, limit 000BF, LoadModule the same and with a block the same
+SYSTEM, in use: LoadLibrary gives the module's handle, limit 0013F, LoadModule the same and with a block the same
+WIN87EM.DLL, not in use: LoadLibrary gives the module's handle, limit 0013F, LoadModule the same and with a block the same
+TOOLHELP.DLL, not in use: LoadLibrary gives a segment, limit 0033F, LoadModule the same and with a block the same
+SHELL.DLL, in use: LoadLibrary gives a segment, limit 004BF, LoadModule the same and with a block the same
+COMMDLG.DLL, not in use: LoadLibrary gives a segment, limit 0145F, LoadModule the same and with a block the same
+MMSYSTEM.DLL, in use: LoadLibrary gives a segment, limit 003FF, LoadModule the same and with a block the same
+LZEXPAND.DLL, not in use: LoadLibrary gives a segment, limit 009DF, LoadModule the same and with a block the same
+VER.DLL, not in use: LoadLibrary gives a segment, limit 0037F, LoadModule the same and with a block the same
+DISPLAY, in use: LoadLibrary gives a segment, limit 0921F, LoadModule the same and with a block the same
+DDEML.DLL, not in use: LoadLibrary gives a segment, limit 0225F, LoadModule the same and with a block the same
+COMPOBJ.DLL: LoadLibrary gives error 2
+STORAGE.DLL: LoadLibrary gives error 2
+OLE2.DLL: LoadLibrary gives error 2
+OLE2NLS.DLL: LoadLibrary gives error 2
+OLE2DISP.DLL: LoadLibrary gives error 2
+TYPELIB.DLL: LoadLibrary gives error 2
+AVIFILE.DLL: LoadLibrary gives error 2
+MSVIDEO.DLL: LoadLibrary gives error 2
+DISPDIB.DLL: LoadLibrary gives error 2
+SETUPX.DLL: LoadLibrary gives error 2
+WING.DLL: LoadLibrary gives error 2
+WIN32S16.DLL: LoadLibrary gives error 2
+MOUSE, in use: LoadLibrary gives the module's handle, limit 000BF, LoadModule the same and with a block the same
+COMM, in use: LoadLibrary gives a segment, limit 0055F, LoadModule the same and with a block the same
+CTL3D.DLL: LoadLibrary gives error 2
+OLECLI.DLL, not in use: LoadLibrary gives a segment, limit 0163F, LoadModule the same and with a block the same
+OLESVR.DLL, not in use: LoadLibrary gives a segment, limit 0231F, LoadModule the same and with a block the same
+WINASPI.DLL: LoadLibrary gives error 2
 == a DOS program
 LoadModule C:\LM\D\OTHER.EXE: error 11, usage grew by 0, 0 more tasks, not started
 WinExec C:\LM\D\OTHER.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, started; its usage 0, file 
@@ -137,12 +164,9 @@ LoadModule C:\LM\D\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, 
   after FreeLibrary the usage is 0 more
 WinExec C:\LM\D\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
   after FreeLibrary the usage is 0 more
+AH=4Bh C:\LM\D\SOUND.EXE: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
+  after FreeLibrary the usage is 0 more
 LoadModule C:\LM\D\SOUND.BAT: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 10, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
   after FreeLibrary the usage is 0 more
-WinExec C:\LM\D\SOUND.BAT: a handle, usage of SOUND grew by 1, 0 more tasks, started; its usage 0, file 
+WinExec C:\LM\D\SOUND.BAT: a handle, usage of SOUND grew by 2, 1 more tasks, not started; its usage 1, file C:\WINDOWS\SYSTEM\WINOA386.MOD
   after FreeLibrary the usage is 1 more
-LoadModule C:\LM\D\SOUND.COM: a handle, usage of SOUND grew by 1, 0 more tasks, not started; its usage 11, file C:\WINDOWS\SYSTEM\MMSOUND.DRV
-  after FreeLibrary the usage is 0 more
-WinExec C:\LM\D\SOUND.COM: a handle, usage of SOUND grew by 1, 0 more tasks, started; its usage 0, file 
-  after FreeLibrary the usage is 1 more
-done

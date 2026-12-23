@@ -116,33 +116,50 @@ static void test(char *name, char *module, int calls) {
     }
   }
 }
-/* Whether a system library's instance is its module's handle or a data
-   segment, as LoadLibrary gives it. */
-static WORD limit(WORD);
-#pragma aux limit = ".286p" "xor ax,ax" "lsl ax,dx" "jz ok" "xor ax,ax" "ok:" parm[dx] value[ax];
+/* What LoadLibrary gives for a library, whether LoadModule gives the same
+   with no parameter block and with one, and the segment's limit. */
+/* The whole limit: a 16-bit LSL gives its low half alone, 021Fh of Windows
+   98 SE's GDI segment's 1021Fh. */
+static DWORD limit(WORD);
+#pragma aux limit = ".386p" "movzx edx,dx" "xor eax,eax" "lsl eax,edx" "jz ok" "xor eax,eax" "ok:" "mov edx,eax" "shr edx,16" parm[dx] value[dx ax];
 static void instance(char *name) {
-  HINSTANCE h = LoadLibrary(name);
+  struct { WORD env; LPSTR cmd; LPVOID show; LPVOID reserved; } p;
+  static WORD shown[2] = {2, SW_SHOWNOACTIVATE};
   HMODULE m = GetModuleHandle(name);
+  int uses = m ? GetModuleUsage(m) : 0;
+  HINSTANCE h = LoadLibrary(name), none, block;
+  WORD at;
   if (h <= (HINSTANCE)32) {
-    line("LoadLibrary %s: error %u", (LPSTR)name, h);
+    line("%s: LoadLibrary gives error %u", (LPSTR)name, h);
     return;
   }
-  line("LoadLibrary %s: %s, limit %s", (LPSTR)name,
-       (LPSTR)(h == (HINSTANCE)m ? "the module's handle" : "a segment"),
-       (LPSTR)(limit(HIWORD((DWORD)GlobalLock((HGLOBAL)h))) >= 0x80 ? "80h or more" : "below 80h"));
+  none = LoadModule(name, (LPVOID)-1L);
+  p.env = 0; p.cmd = "\0"; p.show = shown; p.reserved = 0;
+  block = LoadModule(name, &p);
+  m = GetModuleHandle(name);
+  at = HIWORD((DWORD)GlobalLock((HGLOBAL)h));
+  line("%s, %s: LoadLibrary gives %s, limit %05lX, LoadModule %s and with a block %s",
+       (LPSTR)name, (LPSTR)(uses ? "in use" : "not in use"),
+       (LPSTR)(h == (HINSTANCE)m ? "the module's handle" : "a segment"), limit(at),
+       (LPSTR)(none == h ? "the same" : "another"), (LPSTR)(block == h ? "the same" : "another"));
+  if (none > (HINSTANCE)32) FreeLibrary(none);
+  if (block > (HINSTANCE)32) FreeLibrary(block);
   FreeLibrary(h);
 }
 int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
-  static char self[100], windows[100], other[120];
+  static char self[100];
   static char *names[] = {"KERNEL", "USER", "GDI", "KEYBOARD", "SOUND", "SYSTEM", "WIN87EM.DLL",
                           "TOOLHELP.DLL", "SHELL.DLL", "COMMDLG.DLL", "MMSYSTEM.DLL",
                           "LZEXPAND.DLL", "VER.DLL", "DISPLAY", "DDEML.DLL", "COMPOBJ.DLL",
                           "STORAGE.DLL", "OLE2.DLL", "OLE2NLS.DLL", "OLE2DISP.DLL", "TYPELIB.DLL",
-                          "AVIFILE.DLL", "MSVIDEO.DLL", "DISPDIB.DLL", "SETUPX.DLL"};
+                          "AVIFILE.DLL", "MSVIDEO.DLL", "DISPDIB.DLL", "SETUPX.DLL",
+                          "WING.DLL", "WIN32S16.DLL", "MOUSE", "COMM", "CTL3D.DLL", "OLECLI.DLL",
+                          "OLESVR.DLL", "WINASPI.DLL"};
   static BYTE com[] = {0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x0E, 0x01, 0xCD, 0x21, 0xB8, 0x00, 0x4C, 0xCD, 0x21};
   WORD v = (WORD)GetVersion();
   int i;
   BYTE exe[32];
+  static BYTE pif[0x171];
   HINSTANCE lib;
   HFILE f;
   while (*cmd == ' ') cmd++;
@@ -151,11 +168,11 @@ int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
     _lclose(f);
     return 0;
   }
+  wait(5000);
   SetErrorMode(SEM_NOOPENFILEERRORBOX | SEM_FAILCRITICALERRORS);
   file = _lcreat("C:\\LOADLIB.TXT", 0);
   line("Windows %d.%d", LOBYTE(v), HIBYTE(v));
   GetModuleFileName(app, self, sizeof self);
-  GetWindowsDirectory(windows, sizeof windows);
   folder("C:\\LM");
   folder("C:\\LM\\N");
   folder("C:\\LM\\D");
@@ -182,6 +199,18 @@ int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
   f = _lcreat("C:\\LM\\D\\SOUND.BAT", 0);
   _lwrite(f, "echo x>C:\\LM\\STARTED.TXT\r\n", 26);
   _lclose(f);
+  /* A PIF of the first format that starts SOUND.COM. */
+  _fmemset(pif, 0, sizeof pif);
+  pif[0] = 0x00; pif[1] = 0x78;
+  _fmemset(pif + 2, ' ', 30);
+  pif[2] = 'S';
+  pif[0x20] = 0x80; pif[0x21] = 0x02; pif[0x22] = 0x80;
+  lstrcpy((LPSTR)pif + 0x24, "C:\\LM\\D\\SOUND.COM");
+  pif[0x63] = 0x10;
+  lstrcpy((LPSTR)pif + 0x65, "C:\\LM\\D");
+  f = _lcreat("C:\\LM\\D\\SOUND.PIF", 0);
+  _lwrite(f, pif, sizeof pif);
+  _lclose(f);
   lib = LoadLibrary("C:\\LM\\LMDLL.DLL");
   line("LMDLL loaded: %s", (LPSTR)(lib > (HINSTANCE)32 ? "yes" : "no"));
   line("== a program with a name of its own");
@@ -197,6 +226,7 @@ int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
   test("LMDLL.EXE", "LMDLL", 3);
   line("== the library's own path");
   test("C:\\LM\\LMDLL.DLL", "LMDLL", 3);
+  test("C:\\WINDOWS\\SYSTEM\\USER.EXE", "USER", 3);
   line("== a file that isn't there");
   test("C:\\LM\\D\\LMDLL.DLL", "LMDLL", 3);
   test("C:\\LM\\D\\LMDLL.EXE", "LMDLL", 3);
@@ -206,21 +236,23 @@ int PASCAL WinMain(HINSTANCE app, HINSTANCE before, LPSTR cmd, int show) {
   test("C:\\LM\\N\\LMDLL.EXE", "LMDLL", 3);
   test("C:\\LM\\N\\SOUND.EXE", "SOUND", 3);
   test("C:\\LM\\N\\GDI.EXE", "GDI", 3);
-  if (LOBYTE(v) == 4 || HIBYTE(v) >= 90) {
-    wsprintf(other, "%s\\NOTEPAD.EXE", (LPSTR)windows);
-    copy(other, "C:\\LM\\P\\SOUND.EXE");
-    copy(other, "C:\\LM\\P\\LMDLL.EXE");
-    line("== a Win32 program");
-    test("C:\\LM\\P\\SOUND.EXE", "SOUND", 2);
-    test("C:\\LM\\P\\LMDLL.EXE", "LMDLL", 2);
-  }
+  copy("C:\\LMPE.EXE", "C:\\LM\\P\\SOUND.EXE");
+  copy("C:\\LMPE.EXE", "C:\\LM\\P\\LMDLL.EXE");
+  line("== a Win32 program");
+  test("C:\\LM\\P\\SOUND.EXE", "SOUND", 3);
+  test("C:\\LM\\P\\LMDLL.EXE", "LMDLL", 3);
   line("== the instances of the system's libraries");
   for (i = 0; i < sizeof names / sizeof names[0]; i++) instance(names[i]);
   line("== a DOS program");
   test("C:\\LM\\D\\OTHER.EXE", "SOUND", 2);
-  test("C:\\LM\\D\\SOUND.EXE", "SOUND", 2);
-  test("C:\\LM\\D\\SOUND.BAT", "SOUND", 2);
-  test("C:\\LM\\D\\SOUND.COM", "SOUND", 2);
+  test("C:\\LM\\D\\SOUND.EXE", "SOUND", 3);
+  test("C:\\LM\\D\\SOUND.BAT", "SOUND", 3);
+  test("C:\\LM\\D\\SOUND.COM", "SOUND", 3);
+  test("C:\\LM\\D\\SOUND.PIF", "SOUND", 3);
+  line("== a DOS program that isn't there");
+  test("C:\\LM\\N\\SOUND.COM", "SOUND", 3);
+  test("C:\\LM\\N\\SOUND.BAT", "SOUND", 3);
+  test("C:\\LM\\N\\SOUND.PIF", "SOUND", 3);
   line("done");
   _lclose(file);
   return 0;

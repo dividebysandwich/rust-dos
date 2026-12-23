@@ -42,9 +42,9 @@ pub enum Shim {
     /// GlobalFlags gives every block a lock count of 0, as Win32s's did
     /// ([`win32s`]); GlobalLock and GlobalUnlock still count.
     GlobalFlagsWithoutLockCount = 0,
-    /// TOOLHELP's SystemHeapInfo, and LoadModule of GDI, give GDI's heap,
-    /// where each bitmap's object leads to its device BITMAP, which BitBlt
-    /// then draws from, as Windows 3.1's did ([`win31`]).
+    /// TOOLHELP's SystemHeapInfo gives GDI's heap, where each bitmap's
+    /// object leads to its device BITMAP, which BitBlt then draws from,
+    /// as Windows 3.1's did ([`win31`]).
     Win31GdiHeap = 1,
     /// UTLinearToSelectorOffset gives an address in a region of the
     /// program's memory a selector of the region's own tiled ones, as
@@ -132,12 +132,6 @@ impl Shim {
                 | Shim::Win31DibCosts
                 | Shim::Win31ResourceCosts
         )
-    }
-
-    /// Whether the shim is checked on a Win16 task, alone or besides its
-    /// process.
-    pub fn is_for_tasks(self) -> bool {
-        self.is_task_only() || self == Shim::Win31GdiHeap
     }
 
     const fn bit(self) -> u32 {
@@ -273,8 +267,6 @@ mod tests {
             assert!(n >= 5, "the row of {name} has five cells");
             let checked = if shim.is_task_only() {
                 "`task`"
-            } else if shim.is_for_tasks() {
-                "`process` and `task`"
             } else {
                 "`process`"
             };

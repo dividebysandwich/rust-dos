@@ -3,8 +3,9 @@
 //! on Windows 3.1, and BitBlt draws from the device BITMAP it changed, as
 //! Lunicus's LUNIFX.DLL does. GDI's drawing into that bitmap goes where
 //! the BITMAP's bmBits points, as Windows 3.1's display driver put it. A
-//! program without the shim finds no GDI heap, and the log says once
-//! which shim it may need. The programs are made byte by byte
+//! program without the shim finds no GDI heap through TOOLHELP, and the
+//! log says once which shim it may need. It finds it in GDI's data segment,
+//! which LoadModule and LoadLibrary give. The programs are made byte by byte
 //! (tests/common/win16) and end with the number of the first check that
 //! failed, 0 when all held. They call InitTask first, as a program's C
 //! startup code does, and run on real Windows for Workgroups 3.11 too,
@@ -14,7 +15,7 @@ use crate::win16;
 
 use rust_dos::config::DesktopDepth;
 use rust_dos::win32::shims;
-use win16::{CODE, Code, program, program_named, run, run_command, run_with};
+use win16::{CODE, Code, program, run, run_with};
 
 /// KERNEL's, GDI's and TOOLHELP's ordinals the programs call.
 const GLOBAL_LOCK: u16 = 18;
@@ -543,16 +544,25 @@ fn knows_the_segment_as_gdi(code: &mut Code) {
 }
 
 /// What Hell Cab's PACOPLAY.DLL does to draw its animations: it gets
-/// GDI's data segment from LoadModule, and there the handle table entry
-/// of its bitmap, the bitmap's object, its device BITMAP and bmBits, and
-/// reads and writes the pixels through that.
-fn draws_through_load_modules_segment() -> Code {
+/// GDI's data segment from LoadModule (or here from LoadLibrary, with
+/// `library`), and there the handle table entry of its bitmap, the
+/// bitmap's object, its device BITMAP and bmBits, and reads and writes the
+/// pixels through that.
+fn draws_through_gdis_segment(library: bool) -> Code {
     let mut code = Code::new();
     code.call("KERNEL", INIT_TASK);
     set(&mut code, OWN, 0x2211);
     set(&mut code, OWN + 2, 0x4433);
     bitmap_in_dc(&mut code, 4, 1, OWN, BITMAP, DC);
-    load_gdi(&mut code, FIRST, 1);
+    if library {
+        set(&mut code, TEXT, 0x4447); // "GD"
+        set(&mut code, TEXT + 2, 0x0049); // "I", 0
+        push_data(&mut code, TEXT);
+        code.call("KERNEL", LOAD_LIBRARY);
+        store_ax(&mut code, FIRST);
+    } else {
+        load_gdi(&mut code, FIRST, 1);
+    }
     push_word(&mut code, FIRST);
     code.call("KERNEL", GLOBAL_LOCK);
     code.emit(&[0x8E, 0xC2]) // mov es,dx
@@ -608,28 +618,46 @@ fn loads_gdi_twice() -> Code {
     code
 }
 
-/// Hell Cab's program, by its file's name and size, gets Windows 3.1's
-/// GDI heap from its game fix, and finds it with LoadModule. On main
-/// LoadModule gave error 11, and the game a message for each animation.
+/// A program finds its bitmaps in GDI's data segment, on Windows 98 SE as
+/// on Windows 3.1, whether LoadModule or LoadLibrary gave the segment's
+/// handle (fixtures/probe-win16-gdi-bitmap). Hell Cab draws its films that
+/// way.
 #[test]
-fn hell_cab_draws_into_a_bitmap_through_load_modules_segment() {
-    const HELL_CAB_SIZE: usize = 375_246;
-    let mut file = program_named("PROJECTR", &draws_through_load_modules_segment(), CODE);
-    assert!(file.len() <= HELL_CAB_SIZE);
-    file.resize(HELL_CAB_SIZE, 0);
-    let (code, log) = run_command(
-        "gdi_heap_hell_cab",
-        file.clone(),
-        "HELLCAB.EXE",
-        "",
-        |cpu, base| {
-            cpu.bus.game_fixes = true;
+fn a_program_draws_into_a_bitmap_through_gdis_segment() {
+    for (test, library) in [("gdi_segment_module", false), ("gdi_segment_library", true)] {
+        let file = program(&draws_through_gdis_segment(library), CODE);
+        let (code, log) = run_with(test, file, |cpu, _| {
             cpu.bus.win32.depth = DesktopDepth::Palette;
-            std::fs::write(base.join("HELLCAB.EXE"), file).unwrap();
-        },
-    );
+        });
+        assert_eq!(code, 0, "{test}: {log}");
+    }
+}
+
+/// A program that has GDI's data segment and makes 3000 bitmaps, more than
+/// it has room for: ends with 2 if one can't be made.
+fn fills_gdis_segment() -> Code {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    load_gdi(&mut code, FIRST, 1);
+    code.emit(&[0xBE, lo(3000), hi(3000)]); // mov si,3000
+    let next = code.here();
+    code.push(8).push(8).push(1).push(1).push(0).push(0);
+    code.call("GDI", CREATE_BITMAP);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the exit
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x4E]); // dec si
+    let back = next.wrapping_sub(code.here() + 2);
+    code.emit(&[0x75, back as u8]); // jnz next
+    code.emit(&[0xB0, 0x00]).exit_al();
+    code
+}
+
+/// A bitmap that GDI's data segment has no room for is made all the same:
+/// a program that has looked at the segment can make as many as another.
+#[test]
+fn a_full_gdi_segment_doesnt_stop_a_program_making_bitmaps() {
+    let (code, log) = run("gdi_segment_full", program(&fills_gdis_segment(), CODE));
     assert_eq!(code, 0, "{log}");
-    assert!(log.contains("[game fix] hell-cab-win31-heap"), "{log}");
 }
 
 /// LoadModule with a parameter block of a library that is loaded already

@@ -354,11 +354,14 @@ pub fn of_file(file: &[u8]) -> Option<usize> {
 /// every 16-bit HWND is an offset inside it.
 const USER_DGROUP: u32 = 0x1_0000;
 
+/// The size of GDI's automatic data segment, where a program can find its
+/// bitmaps at their handles (`shims::win31::gdi_heap`).
+const GDI_DGROUP: u32 = 0x1_0000;
+
 /// The size of the other system modules' automatic data segments, zeros
 /// here. Windows 98 SE gives each a data segment, whose handle is the
-/// module's instance, but WIN87EM (fixtures/probe-win16-gdi-bitmap). A
-/// bitmap's handle is past the end of GDI's, as it is there.
-const DGROUP: u32 = 0x80;
+/// module's instance, but WIN87EM (fixtures/probe-win16-gdi-bitmap).
+const DGROUP: u32 = 0x1000;
 
 /// The NE image of the system module `index`, to build, the values of its
 /// constants from `constant`.
@@ -401,6 +404,7 @@ fn builder(index: usize, constant: impl Fn(fn(&Cpu) -> u16) -> u16) -> ne::Build
     let dgroup = match def.name {
         "WIN87EM" => 0,
         "USER" => USER_DGROUP,
+        "GDI" => GDI_DGROUP,
         _ => DGROUP,
     };
     if !data.is_empty() || dgroup != 0 {

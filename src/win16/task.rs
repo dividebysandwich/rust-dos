@@ -1616,8 +1616,9 @@ pub fn exec32_ending(cpu: &mut Cpu, pid: u32) {
 /// does: KERNEL's WinExec or LoadModule, or DOS's EXEC.
 pub const EXEC_BY_KERNEL: u32 = 0;
 pub const EXEC_BY_DOS: u32 = 1;
-/// WinExec, for which a DOS program's file comes before a loaded library
-/// of its name. `then_exec_booted` answers it as `EXEC_BY_KERNEL`.
+/// WinExec. For it and for DOS's EXEC a DOS program's file comes before a
+/// loaded library of its name. `then_exec_booted` answers it as
+/// `EXEC_BY_KERNEL`.
 pub const EXEC_BY_WIN_EXEC: u32 = 2;
 
 /// `exec`'s answer when the program's loader runs first, in the calling
@@ -1651,9 +1652,9 @@ pub fn exec(
     let environment = super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
     // A library that is loaded already is found by its name alone, even
     // for the path of another file: nothing starts then, whatever that file
-    // is. Only WinExec of a file that DOS runs by its extension starts it
-    // (fixtures/probe-win16-gdi-bitmap).
-    let dos_file = caller == EXEC_BY_WIN_EXEC && crate::win32::dosvm::is_by_extension(path);
+    // is. Only WinExec and EXEC of a file that DOS runs by its extension start
+    // it, LoadModule doesn't (fixtures/probe-win16-gdi-bitmap).
+    let dos_file = caller != EXEC_BY_KERNEL && crate::win32::dosvm::is_by_extension(path);
     let library = if dos_file { None } else { module::loaded_library(cpu, path) };
     if let Some(instance) = library {
         cpu.bus.log_string(&format!(

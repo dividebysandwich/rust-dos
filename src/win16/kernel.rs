@@ -596,6 +596,9 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. A non-discardable resource is
 /// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win32::shims::win31::gdi_heap::is_gdi_segment(cpu, args[0] as u16) {
+        crate::win32::shims::win31::gdi_heap::fill_gdi(cpu);
+    }
     let sel = resource::lock_global(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
