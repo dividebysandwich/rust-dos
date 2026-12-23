@@ -56,6 +56,23 @@ and run with `tools/guest_probe.py --kind windows`, with
   `EM_HIDESELECTION` hides or shows it, but 2.0 doesn't hide it while it
   has the focus.
 
+`stream.c`, built and run the same way (`STREAM.EXE`, `STREAM.TXT`), is
+about `EM_STREAMOUT`, with which the game reads the name of a saved game.
+`results-stream-win98se-86box.txt` is its output.
+
+- `SF_TEXT` and `SF_TEXTIZED` give the plain text with a CR and an LF for
+  each break, `SFF_SELECTION` only the selected part, and an empty text or
+  selection no call. The answer is the number of bytes taken.
+- 1.0 offers all of the text in one call. When the callback takes less it
+  offers the rest again, for ever if it takes nothing. What a call that
+  gives an error took counts, and the error goes in `dwError`.
+- 2.0 offers up to 2048 bytes a call. When the callback takes another count
+  than that, or gives an error, the call doesn't count and it ends, with
+  80030070h or the error in `dwError`.
+- With no format 1.0 sets `dwError` to 0 and 2.0 leaves it alone.
+- With all of the text selected through -1, 1.0 adds a CR and an LF for
+  the last paragraph.
+
 ## What rust-dos does differently
 
 - The text of 2.0 has a CR and an LF for each break. The real control has
@@ -66,3 +83,5 @@ and run with `tools/guest_probe.py --kind windows`, with
   controls it is the format of what is put in there next.
 - New text of 2.0 is in the control's own font, which begins at System's
   own size and not at 12 points.
+- `EM_STREAMOUT` with `SF_RTF` gives nothing, and the last paragraph's CR
+  and LF of 1.0 aren't there.

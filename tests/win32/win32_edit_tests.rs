@@ -32,6 +32,11 @@ const STREAM_TEXT: u32 = 0x800;
 /// The most the callback gives in a call, so that a text takes several.
 const STREAM_PART: i32 = 7;
 
+/// The EDITSTREAM of `take_callback`, and after it where the next bytes
+/// go: STREAM_TEXT to begin with.
+const STREAM_OUT: u32 = 0x320;
+const STREAM_TO: u32 = STREAM_OUT + 12;
+
 /// The results of the calls, in order.
 const RESULTS: u32 = 0x40;
 const MAX_CALLS: u32 = 128;
@@ -129,7 +134,11 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
     let mut p = CodeAssembler::new(32).unwrap();
     parent_proc(&mut p, at, import("DefWindowProcA"));
     let parent = p.assemble(parent_at as u64).unwrap();
-    let main_at = parent_at + parent.len() as u32;
+    let take_at = parent_at + parent.len() as u32;
+    let mut c = CodeAssembler::new(32).unwrap();
+    take_callback(&mut c);
+    let take = c.assemble(take_at as u64).unwrap();
+    let main_at = take_at + take.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     a.mov(dword_ptr((at + PARENT_CLASS + 4) as u64), parent_at)
         .unwrap();
@@ -138,6 +147,12 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
     a.mov(dword_ptr((at + PARENT_NAME) as u64), u32::from(b'P'))
         .unwrap();
     a.mov(dword_ptr((at + STREAM + 8) as u64), callback_at)
+        .unwrap();
+    a.mov(dword_ptr((at + STREAM_OUT) as u64), at + STREAM_TO)
+        .unwrap();
+    a.mov(dword_ptr((at + STREAM_OUT + 8) as u64), take_at)
+        .unwrap();
+    a.mov(dword_ptr((at + STREAM_TO) as u64), at + STREAM_TEXT)
         .unwrap();
     a.mov(dword_ptr((at + STREAM) as u64), at + STREAM_LEFT)
         .unwrap();
@@ -164,6 +179,7 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
     let code = [
         callback.clone(),
         parent.clone(),
+        take.clone(),
         a.assemble(main_at as u64).unwrap(),
     ]
     .concat();
@@ -175,7 +191,7 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
         ),
         code_rva
     );
-    b.entry(code_rva + (callback.len() + parent.len()) as u32);
+    b.entry(code_rva + (main_at - callback_at));
     (b.build(), at)
 }
 
@@ -204,6 +220,31 @@ fn stream_callback(a: &mut CodeAssembler) {
     a.sub(dword_ptr(edx + 4), ecx).unwrap();
     a.mov(edi, dword_ptr(esp + 16)).unwrap();
     a.rep().movsb().unwrap();
+    a.xor(eax, eax).unwrap();
+    a.pop(edi).unwrap();
+    a.pop(esi).unwrap();
+    a.ret_1(16).unwrap();
+}
+
+/// EM_STREAMOUT's callback, (cookie, buffer, bytes, taken): it copies up
+/// to STREAM_PART of the bytes to where the cookie points, moves that
+/// on, and returns 0.
+fn take_callback(a: &mut CodeAssembler) {
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    let mut fits = a.create_label();
+    a.mov(ecx, dword_ptr(esp + 20)).unwrap();
+    a.cmp(ecx, STREAM_PART).unwrap();
+    a.jbe(fits).unwrap();
+    a.mov(ecx, STREAM_PART).unwrap();
+    a.set_label(&mut fits).unwrap();
+    a.mov(eax, dword_ptr(esp + 24)).unwrap();
+    a.mov(dword_ptr(eax), ecx).unwrap();
+    a.mov(edx, dword_ptr(esp + 12)).unwrap();
+    a.mov(edi, dword_ptr(edx)).unwrap();
+    a.mov(esi, dword_ptr(esp + 16)).unwrap();
+    a.rep().movsb().unwrap();
+    a.mov(dword_ptr(edx), edi).unwrap();
     a.xor(eax, eax).unwrap();
     a.pop(edi).unwrap();
     a.pop(esi).unwrap();
@@ -709,6 +750,62 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     assert_eq!(shown, text, "the text");
     assert_eq!(peek(&cpu, data + STREAM + 4), 0, "dwError");
     assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
+}
+
+/// EM_STREAMOUT gives a rich edit's text to the program's callback, what
+/// is left of it again until all is taken, and the selection alone with
+/// SFF_SELECTION, as fixtures/probe-rich-edit shows Windows 98 SE doing.
+/// Dark Side of the Moon reads a saved game's name with it, and saved
+/// nothing without it.
+#[test]
+fn a_rich_edit_gives_its_text_through_the_callback() {
+    use Arg::*;
+    const EM_STREAMOUT: u32 = 0x044A;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_TEXT: u32 = FREE + 0x20;
+    let text = b"END-USER\r\nLICENSE";
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    put(&mut d, S_TEXT, text);
+    put(&mut d, STREAM_OUT + 4, &99u32.to_le_bytes());
+    let window = [
+        I(0),
+        At(S_CLASS),
+        At(S_TEXT),
+        I(WS_POPUP | WS_VISIBLE | ES_MULTILINE),
+        I(0),
+        I(0),
+        I(300),
+        I(200),
+        I(0),
+        I(0),
+        I(0),
+        I(0),
+    ];
+    let stream = |format| {
+        let args = [Res(1), I(EM_STREAMOUT), I(format), At(STREAM_OUT)];
+        call("SendMessageA", &args)
+    };
+    let calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call("CreateWindowExA", &window),
+        stream(1),      // SF_TEXT
+        stream(0x8001), // SFF_SELECTION: nothing is selected
+        send(EM_SETSEL, 4, 8),
+        stream(0x8001),
+    ];
+    let (r, cpu, data) = run("rich_edit_stream_out", &d, &calls);
+    assert_eq!([r[2], r[3], r[5]], [text.len() as u32, 0, 4]);
+    let given: Vec<u8> = (0..text.len() as u32 + 4)
+        .map(|i| (peek(&cpu, data + STREAM_TEXT + (i & !3)) >> (8 * (i & 3))) as u8)
+        .collect();
+    assert_eq!(given, [&text[..], b"USER"].concat());
+    assert_eq!(peek(&cpu, data + STREAM_OUT + 4), 0, "dwError");
 }
 
 /// RICHED20.DLL, Rich Edit 2.0, which Windows 98 has: loading it

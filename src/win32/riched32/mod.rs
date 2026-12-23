@@ -19,6 +19,9 @@
 //!   as RTF (`rtf`, which keeps the text and its character formats and
 //!   drops those of its paragraphs) or as plain text, in place of all of
 //!   it or of the selection.
+//! - EM_STREAMOUT gives the program's callback the plain text, all of it or
+//!   the selection. Dark Side of the Moon reads a saved game's name with
+//!   it. RTF isn't written: SF_RTF gives nothing.
 //! - EM_SETBKGNDCOLOR sets the background color. A rich edit control
 //!   paints its background itself and sends no WM_CTLCOLOR* message.
 //! - EM_EXLIMITTEXT sets the text limit, 32767 characters at first.
@@ -127,10 +130,14 @@ const EM_SETCHARFORMAT: u32 = 0x0444;
 const EM_SETEVENTMASK: u32 = 0x0445;
 const EM_SETPARAFORMAT: u32 = 0x0447;
 const EM_STREAMIN: u32 = 0x0449;
+const EM_STREAMOUT: u32 = 0x044A;
 
-/// EM_STREAMIN's formats and its flag to replace only the selection.
+/// The formats of EM_STREAMIN and EM_STREAMOUT, and their flag for only
+/// the selection. SF_TEXTIZED is text with a description in place of
+/// each object.
 const SF_TEXT: u32 = 0x0001;
 const SF_RTF: u32 = 0x0002;
+const SF_TEXTIZED: u32 = 0x0004;
 const SFF_SELECTION: u32 = 0x8000;
 
 /// EM_SETCHARFORMAT's ranges: the selection and all the text. With
@@ -325,6 +332,7 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
         EM_SETEVENTMASK => Some(controls::edit::set_event_mask(cpu, hwnd, lp)),
         EM_GETEVENTMASK => Some(controls::edit::event_mask(cpu, hwnd)),
         EM_STREAMIN => stream_in(cpu, hwnd, wp, lp, rich_10),
+        EM_STREAMOUT => stream_out(cpu, hwnd, wp, lp, rich_10),
         _ => controls::edit_proc(cpu, args),
     }
 }
@@ -516,6 +524,13 @@ const V_RUNS: usize = 9;
 const V_RICH_10: usize = 8;
 const STEP_READ: u16 = 1;
 const STEP_SET: u16 = 2;
+const STEP_TAKEN: u16 = 3;
+/// `V_FORMAT`'s bit for EM_STREAMOUT, whose block has the text: its
+/// length is in `V_CAPACITY`, and what the callback took in `V_READ`.
+const STREAM_OUT: u32 = 0x8000_0000;
+/// The most Rich Edit 2.0 offers EM_STREAMOUT's callback in a call.
+const CHUNK20: u32 = 2048;
+const STG_E_MEDIUMFULL: u32 = 0x8003_0070;
 /// The count the callback writes.
 const SCRATCH: u32 = 4;
 /// What the callback is asked for at first; the block doubles when full.
@@ -534,16 +549,88 @@ fn stream_in(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32, rich_10: bool) 
     task::start(cpu, task::RICHED32_STREAM, vars, SCRATCH)
 }
 
+/// EM_STREAMOUT(format, stream): the number of bytes the callback took.
+/// With no format Rich Edit 2.0 leaves dwError alone.
+fn stream_out(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32, rich_10: bool) -> Option<u32> {
+    let format_given = format & (SF_TEXT | SF_RTF | SF_TEXTIZED) != 0;
+    if stream != 0 && (rich_10 || format_given) {
+        cpu.bus.guest_write_32(stream + ES_ERROR, 0);
+    }
+    if stream == 0 || !format_given || format & SF_RTF != 0 {
+        return Some(0);
+    }
+    let vars = vec![hwnd, format | STREAM_OUT, stream, 0, 0, 0, 0, 0, rich_10 as u32];
+    task::start(cpu, task::RICHED32_STREAM, vars, SCRATCH)
+}
+
+/// The start of EM_STREAMOUT's task: the text goes into the block.
+fn write_first(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let hwnd = t.var(V_HWND);
+    let range = if t.var(V_FORMAT) & SFF_SELECTION != 0 {
+        rich::selection(cpu, hwnd)
+    } else {
+        (0, u32::MAX)
+    };
+    let text = rich::text_between(cpu, hwnd, range);
+    if text.is_empty() {
+        return Next::Done(0);
+    }
+    let block = crate::win32::ole32::task_alloc(cpu, text.len() as u32);
+    if block == 0 {
+        return Next::Done(0);
+    }
+    cpu.bus.guest_write_bytes(block, &text);
+    t.set(V_BLOCK, block);
+    t.set(V_CAPACITY, text.len() as u32);
+    write_more(cpu, t)
+}
+
+/// Offer the callback the text it hasn't taken:
+/// pfnCallback(dwCookie, buffer, bytes, &taken). Rich Edit 1.0 offers all
+/// of it, and again what is left when it takes less, or nothing. 2.0
+/// offers up to 2048 bytes a call. Both stop at an error and once all is
+/// taken (fixtures/probe-rich-edit, stream.c).
+fn write_more(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let stream = t.var(V_STREAM);
+    let cookie = cpu.bus.guest_read_32(stream + ES_COOKIE);
+    let callback = cpu.bus.guest_read_32(stream + ES_CALLBACK);
+    let (block, taken, len) = (t.var(V_BLOCK), t.var(V_READ), t.var(V_CAPACITY));
+    if callback == 0 || taken >= len {
+        crate::win32::ole32::task_free(cpu, block);
+        return Next::Done(taken);
+    }
+    cpu.bus.guest_write_32(t.scratch, 0);
+    let bytes = offered(t);
+    Next::call(
+        callback,
+        &[cookie, block + taken, bytes, t.scratch],
+        STEP_TAKEN,
+    )
+}
+
+/// How many bytes `write_more` offers next.
+fn offered(t: &Task) -> u32 {
+    let left = t.var(V_CAPACITY) - t.var(V_READ);
+    if t.var(V_RICH_10) != 0 {
+        left
+    } else {
+        left.min(CHUNK20)
+    }
+}
+
 /// EM_STREAMIN's task: the callback is called for the next part of the
 /// text until it gives no bytes or returns an error, which goes in
 /// dwError; what it gave goes into the control, through WM_SETTEXT or,
-/// with SFF_SELECTION, EM_REPLACESEL.
+/// with SFF_SELECTION, EM_REPLACESEL. EM_STREAMOUT's too (`write_more`).
 pub fn stream_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let stream = t.var(V_STREAM);
     let count = t.scratch;
     match t.step {
         0 => {
             cpu.bus.guest_write_32(stream + ES_ERROR, 0);
+            if t.var(V_FORMAT) & STREAM_OUT != 0 {
+                return write_first(cpu, t);
+            }
             let block = crate::win32::ole32::task_alloc(cpu, CHUNK);
             if block == 0 {
                 return Next::Done(0);
@@ -580,6 +667,30 @@ pub fn stream_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.set(V_CAPACITY, bigger);
             }
             read_more(cpu, t)
+        }
+        STEP_TAKEN => {
+            let took = cpu.bus.guest_read_32(count);
+            let before = t.var(V_READ);
+            let mut error = value;
+            // Rich Edit 2.0 takes a callback that took another count than
+            // it was offered for a full medium, and counts only the calls
+            // before a failed one.
+            let rich_10 = t.var(V_RICH_10) != 0;
+            if !rich_10 && error == 0 && took != offered(t) {
+                error = STG_E_MEDIUMFULL;
+            }
+            let taken = if rich_10 || error == 0 {
+                before.saturating_add(took)
+            } else {
+                before
+            };
+            t.set(V_READ, taken);
+            if error != 0 {
+                cpu.bus.guest_write_32(stream + ES_ERROR, error);
+                crate::win32::ole32::task_free(cpu, t.var(V_BLOCK));
+                return Next::Done(taken);
+            }
+            write_more(cpu, t)
         }
         _ => {
             crate::win32::ole32::task_free(cpu, t.var(V_BLOCK));
