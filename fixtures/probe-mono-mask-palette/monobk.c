@@ -144,6 +144,31 @@ static void window(HDC dc, char *what, COLORREF c) {
   DeleteObject(copy);
   DeleteDC(m);
 }
+/* What else draws with the color in the window: a pen, the text color of a
+   monochrome bitmap, and GetNearestColor. */
+static void others(HDC dc, char *what, COLORREF c) {
+  static BYTE values[32];
+  HDC m = CreateCompatibleDC(dc);
+  HBITMAP copy = CreateCompatibleBitmap(dc, 32, 1), old = SelectObject(m, copy);
+  HPEN pen = CreatePen(PS_SOLID, 1, c), was = SelectObject(dc, pen);
+  MoveTo(dc, 0, 0);
+  LineTo(dc, 8, 0);
+  SelectObject(dc, was);
+  DeleteObject(pen);
+  SetTextColor(dc, c);
+  PatBlt(dst, 0, 0, 256, 1, BLACKNESS);
+  BitBlt(dc, 8, 0, 8, 1, dst, 0, 0, SRCCOPY);
+  SetTextColor(dc, 0);
+  PatBlt(dc, 16, 0, 8, 1, WHITENESS);
+  PatBlt(dc, 24, 0, 8, 1, BLACKNESS);
+  BitBlt(m, 0, 0, 32, 1, dc, 0, 0, SRCCOPY);
+  GetBitmapBits(copy, 32, values);
+  line("window, %s: pen %d, text color %d, WHITENESS %d, BLACKNESS %d; GetNearestColor %08lx", (LPSTR)what,
+       values[0], values[8], values[16], values[24], GetNearestColor(dc, c));
+  SelectObject(m, old);
+  DeleteObject(copy);
+  DeleteDC(m);
+}
 static void windows(HDC dc, char *what) {
   line("== %s", (LPSTR)what);
   window(dc, "index 20", PALETTEINDEX(20));
@@ -152,6 +177,12 @@ static void windows(HDC dc, char *what) {
   window(dc, "rgb white", RGB(255, 255, 255));
   window(dc, "rgb own", RGB(10, 200, 77));
   window(dc, "palettergb own", PALETTERGB(10, 200, 77));
+  others(dc, "index 100", PALETTEINDEX(100));
+  others(dc, "rgb white", RGB(255, 255, 255));
+  others(dc, "rgb magenta", RGB(255, 0, 255));
+  others(dc, "rgb gray", RGB(192, 192, 192));
+  others(dc, "rgb own", RGB(10, 200, 77));
+  others(dc, "palettergb own", PALETTERGB(10, 200, 77));
 }
 static void more(HWND w) {
   HPALETTE pal, front;
@@ -246,6 +277,8 @@ static void small(HWND w) {
   test("index 200", PALETTEINDEX(200));
   window(dc, "index 3", PALETTEINDEX(3));
   window(dc, "index 19", PALETTEINDEX(19));
+  others(dc, "index 3", PALETTEINDEX(3));
+  others(dc, "index 19", PALETTEINDEX(19));
   SelectPalette(src, GetStockObject(DEFAULT_PALETTE), FALSE);
   SelectPalette(dc, GetStockObject(DEFAULT_PALETTE), FALSE);
   DeleteObject(pal);

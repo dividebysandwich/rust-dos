@@ -45,9 +45,17 @@ What they show, the same on both:
   the palette's entry n, which can be another one than n (below).
 - PALETTEINDEX past the palette's end is its first entry: 16, 19 and 200
   store 10 with the palette of 16 entries, as 0 does. Only 8-bit bitmaps
-  of GDI's and a window were measured. In DIB sections, on deeper desktops
-  and in DIB_PAL_COLORS tables the built-in Windows wraps the index around
-  the palette's end.
+  of GDI's and a window were measured. In DIB sections, monochrome bitmaps
+  and DIB_PAL_COLORS tables, and on deeper desktops, the built-in Windows
+  wraps the index around the palette's end.
+- In a window, pens and the text color of a blit from a monochrome bitmap
+  draw with the same entries, and WHITENESS and BLACKNESS store 255 and 0.
+  Only the pen of RGB(10, 200, 77) with SYSPAL_NOSTATIC draws 7 on Windows
+  98 SE, where the text color, SetPixel and the built-in Windows give 6.
+- GetNearestColor of a plain RGB with SYSPAL_NOSTATIC is its nearest static
+  color on Windows 98 SE, though the entry it draws with has another color.
+  On Windows for Workgroups it is the color of that entry. The built-in
+  Windows does what Windows 98 SE does.
 - WHITENESS and R2_WHITE store 255, BLACKNESS and R2_BLACK 0, though the
   palette has a white at 20 and a black at 30. So the mask of a picture
   cleared with WHITENESS has its background.
@@ -62,7 +70,7 @@ What they show, the same on both:
 - A DIBINDEX background (10FFxxxxh) is taken for an RGB, 252 on Windows 98
   SE and 0 on Windows for Workgroups, and SetPixel stores the same. The
   built-in Windows takes the background for one too, but its SetPixel
-  stores the index (#5106).
+  stores the index (#5057).
 
 `ilmask.c`, a Win32 program, adds a bitmap to an image list with
 ImageList_AddMasked and the same palette, and writes what is left of the
@@ -80,4 +88,4 @@ gives both the same entries. With colors that a palette has twice it
 doesn't: Windows maps "index 255" of the PC_NOCOLLAPSE palette, the second
 white, to 20, and the built-in Windows to 255. Without flags Windows maps
 20, 40, 41 and 255 to 20, 40, 40 and 20, and the built-in Windows to 255,
-38, 39 and 255 (#5106). SetPixel and the mask still agree in each.
+38, 39 and 255 (#5057). SetPixel and the mask still agree in each.

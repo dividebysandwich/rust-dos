@@ -370,8 +370,8 @@ impl DeviceMap {
         self
     }
 
-    /// PALETTEINDEX(`i`): the logical palette's entry, wrapping around
-    /// its end.
+    /// The index `i` of a DIB_PAL_COLORS table: the logical palette's
+    /// entry, wrapping around its end.
     pub fn index(&self, i: usize) -> u32 {
         match self.map.len() {
             0 => 0,
@@ -1602,7 +1602,7 @@ mod tests {
     /// pictures' masks with PALETTEINDEX(255), a white its palette has at
     /// two entries. The values are Windows 98 SE's and 3.11's
     /// (fixtures/probe-mono-mask-palette), but for PALETTEINDEX(255) here,
-    /// whose entry RealizePalette shares with 20 there (#5106).
+    /// whose entry RealizePalette shares with 20 there (#5057).
     #[test]
     fn a_mask_blit_matches_the_entry_the_background_color_draws_with() {
         use crate::win32::gdi32::{bitmap, draw};
@@ -1696,6 +1696,16 @@ mod tests {
             (0x024D_C80A, 40),
         ] {
             assert_eq!(matches(cpu, bk), [value], "SYSPAL_NOSTATIC, background {bk:08X}");
+        }
+        // GetNearestColor still gives the static color, whatever color the
+        // entry has.
+        gdi(cpu).system_palette[253] = entry_of(0x63_02FD);
+        for (color, near) in [
+            (0xFF_00FF, 0xFF_00FF),
+            (0x4D_C80A, 0x80_8000),
+            (0x024D_C80A, 0x4D_C80A),
+        ] {
+            assert_eq!(dc::get_nearest_color(cpu, &[src, color]), Some(near));
         }
         gdi(cpu).system_use = static_uses(SYSPAL_STATIC);
         // The default palette has 20 entries.

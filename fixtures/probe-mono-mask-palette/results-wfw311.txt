@@ -150,6 +150,12 @@ window, index 100 01000064: SetPixel 100, brush 100, gray 200; the mask ff ff 00
 window, rgb white 00ffffff: SetPixel 255, brush 255, gray 200; the mask ff ff 00
 window, rgb own 004dc80a: SetPixel 6, brush 6, gray 200; the mask ff aa 00
 window, palettergb own 024dc80a: SetPixel 40, brush 40, gray 200; the mask ff ff 00
+window, index 100: pen 100, text color 100, WHITENESS 255, BLACKNESS 0; GetNearestColor 009b6e64
+window, rgb white: pen 255, text color 255, WHITENESS 255, BLACKNESS 0; GetNearestColor 00ffffff
+window, rgb magenta: pen 253, text color 253, WHITENESS 255, BLACKNESS 0; GetNearestColor 00ff00ff
+window, rgb gray: pen 7, text color 7, WHITENESS 255, BLACKNESS 0; GetNearestColor 00c0c0c0
+window, rgb own: pen 6, text color 6, WHITENESS 255, BLACKNESS 0; GetNearestColor 00808000
+window, palettergb own: pen 40, text color 40, WHITENESS 255, BLACKNESS 0; GetNearestColor 004dc80a
 another palette in front: realized 256
 this one in the background: realized 237
 system palette, white, black or own color at 0=000000 255=ffffff
@@ -160,6 +166,12 @@ window, index 100 01000064: SetPixel 0, brush 0, gray 0; the mask ff ff 00
 window, rgb white 00ffffff: SetPixel 255, brush 255, gray 0; the mask ff ff 00
 window, rgb own 004dc80a: SetPixel 64, brush 64, gray 0; the mask ff aa 00
 window, palettergb own 024dc80a: SetPixel 0, brush 0, gray 0; the mask ff ff 00
+window, index 100: pen 0, text color 0, WHITENESS 255, BLACKNESS 30; GetNearestColor 00808080
+window, rgb white: pen 255, text color 255, WHITENESS 255, BLACKNESS 30; GetNearestColor 00ffffff
+window, rgb magenta: pen 253, text color 253, WHITENESS 255, BLACKNESS 30; GetNearestColor 00ff00ff
+window, rgb gray: pen 7, text color 7, WHITENESS 255, BLACKNESS 30; GetNearestColor 00c0c0c0
+window, rgb own: pen 64, text color 64, WHITENESS 255, BLACKNESS 30; GetNearestColor 00808000
+window, palettergb own: pen 0, text color 0, WHITENESS 255, BLACKNESS 30; GetNearestColor 004ade21
 WHITENESS stores 255, BLACKNESS 0, R2_WHITE 255, R2_BLACK 0
 == a bitmap with the palette in the background
 index 0 01000000 (reads 01000000): SRCCOPY 1 at 0; NOTSRCCOPY 0 at 0; SetPixel stores 0
@@ -200,6 +212,12 @@ window, index 100 01000064: SetPixel 100, brush 100, gray 200; the mask ff ff 00
 window, rgb white 00ffffff: SetPixel 255, brush 255, gray 200; the mask ff ff 00
 window, rgb own 004dc80a: SetPixel 6, brush 6, gray 200; the mask ff aa 00
 window, palettergb own 024dc80a: SetPixel 40, brush 40, gray 200; the mask ff ff 00
+window, index 100: pen 100, text color 100, WHITENESS 255, BLACKNESS 0; GetNearestColor 009b6e64
+window, rgb white: pen 255, text color 255, WHITENESS 255, BLACKNESS 0; GetNearestColor 00ffffff
+window, rgb magenta: pen 253, text color 253, WHITENESS 255, BLACKNESS 0; GetNearestColor 006302fd
+window, rgb gray: pen 7, text color 7, WHITENESS 255, BLACKNESS 0; GetNearestColor 0063f807
+window, rgb own: pen 6, text color 6, WHITENESS 255, BLACKNESS 0; GetNearestColor 0063f906
+window, palettergb own: pen 40, text color 40, WHITENESS 255, BLACKNESS 0; GetNearestColor 004dc80a
 == SYSPAL_NOSTATIC, the default palette in the source DC
 index 0 01000000 (reads 01000000): SRCCOPY 1 at 0; NOTSRCCOPY 0 at 0; SetPixel stores 0
 index 20 01000014 (reads 01000014): SRCCOPY 1 at 0; NOTSRCCOPY 0 at 0; SetPixel stores 0
@@ -222,4 +240,6 @@ index 19 01000013 (reads 01000013): SRCCOPY 1 at 10; NOTSRCCOPY 0 at 10; SetPixe
 index 200 010000c8 (reads 010000c8): SRCCOPY 1 at 10; NOTSRCCOPY 0 at 10; SetPixel stores 10
 window, index 3 01000003: SetPixel 13, brush 13, gray 10; the mask ff ff 00
 window, index 19 01000013: SetPixel 10, brush 10, gray 10; the mask ff ff ff
+window, index 3: pen 13, text color 13, WHITENESS 255, BLACKNESS 0; GetNearestColor 004db343
+window, index 19: pen 10, text color 10, WHITENESS 255, BLACKNESS 0; GetNearestColor 004dc828
 done

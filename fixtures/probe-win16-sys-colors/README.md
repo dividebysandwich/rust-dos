@@ -21,8 +21,10 @@ of 256 colors:
 - The calling program's top-level window gets WM_SYSCOLORCHANGE once a
   call, before SetSysColors returns, even if nothing changes or the count is
   0. A child window doesn't. The 32-bit window got the 16-bit program's one
-  only with its own next call. In rust-dos it comes when the window's thread
-  next looks for messages, as another program's always do there.
+  only with its own next SetSysColors, after reading messages for 4 s: that
+  call brought two, and one in a run without `sysset.exe`
+  (`sys32-alone-win98se.txt`). In rust-dos it comes when the window's
+  thread next looks for messages, as another program's always do there.
 - It returns 1. The 16-bit function does too, though it is declared to give
   nothing.
 - On Windows 98 SE a palette's COLORREF becomes a color of the default
@@ -30,14 +32,16 @@ of 256 colors:
   first, which is black, and PALETTERGB the nearest. Windows for Workgroups
   3.11 keeps the COLORREF as it is.
 
-The built-in Windows does the same, on Windows 3.1's setting too, apart from
-these (#5105): it lacks Windows 98 SE's colors 25 to 28 and the 16-bit
+The built-in Windows does what Windows 98 SE does, for 16-bit programs too,
+though Windows for Workgroups has only the colors 0 to 20. These differ
+(#5105): it lacks Windows 98 SE's colors 25 to 28 and the 16-bit
 GetSysColorBrush, and it keeps every color as it was given. At 256 colors
 Windows makes some of them the nearest color the system palette keeps: the
 window's in `sys32-win98se.txt`, and ten of them in "all 70,80,90" on Windows
 for Workgroups. On Windows 98 SE, PALETTERGB(70, 80, 90) is also found
-exactly once the system colors have been changed, where the built-in Windows
-gives the nearest of the standard ones, 808080.
+exactly once the system colors have been changed, and the colors 1, 10, 11,
+12 and 24 keep the COLORREF, where the built-in Windows gives the nearest of
+the standard ones, 808080.
 
 The tests `set_sys_colors_changes_the_colors_it_names`
 (`tests/win16/win16_user_tests.rs`) and
