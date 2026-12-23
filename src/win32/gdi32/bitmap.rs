@@ -95,6 +95,18 @@ fn color_to_quad(c: u32) -> u32 {
 /// GDI draws, or no BITMAPINFO is given: SetDIBits then returns 0 with
 /// error 87 (gapse-*.txt).
 pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo> {
+    read_info_for(cpu, at, usage, hdc, false)
+}
+
+/// `read_info`, for a new DIB section with `section`, whose table takes
+/// other colors for some indices of DIB_PAL_COLORS.
+fn read_info_for(
+    cpu: &mut Cpu,
+    at: u32,
+    usage: u32,
+    hdc: u32,
+    section: bool,
+) -> Option<DibInfo> {
     if at == 0 {
         return None;
     }
@@ -162,14 +174,30 @@ pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo
                 let indices: Vec<u16> = (0..n)
                     .map(|i| cpu.bus.guest_read_16(colors_at + 2 * i))
                     .collect();
+                // A PC_EXPLICIT entry is the system palette's color, on a
+                // palette device. Elsewhere a section gets a VGA color, and
+                // a DIB given to SetDIBits and the like that color without
+                // its blue. An index past the palette's end is black in a
+                // section and else the first entry
+                // (fixtures/probe-dib-explicit-palette, on 8 and 16-bit
+                // displays; deeper ones are taken to be as the 16-bit one).
+                let system = super::palette::palette_device(cpu)
+                    .then(|| super::palette::system_colors(cpu));
                 let colors = indices
                     .iter()
                     .map(|&index| {
-                        // An index past the palette's end wraps around it.
-                        let e = match palette.len() {
-                            0 => [0; 4],
-                            n => palette[index as usize % n],
-                        };
+                        let past = if section { None } else { palette.first() };
+                        let e = palette.get(index as usize).or(past);
+                        let e = e.copied().unwrap_or([0; 4]);
+                        if e[3] & super::palette::PC_EXPLICIT != 0 {
+                            return match &system {
+                                Some(system) => system[e[0] as usize],
+                                None => {
+                                    let color = super::palette::explicit_color(e[0] as u32);
+                                    if section { color } else { color & 0xFFFF }
+                                }
+                            };
+                        }
                         e[0] as u32 | (e[1] as u32) << 8 | (e[2] as u32) << 16
                     })
                     .collect();
@@ -614,7 +642,7 @@ pub fn create_dib_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    let Some(info) = read_info(cpu, at, usage, hdc) else {
+    let Some(info) = read_info_for(cpu, at, usage, hdc, true) else {
         if cpu.bus.guest_faulted() {
             return None;
         }
