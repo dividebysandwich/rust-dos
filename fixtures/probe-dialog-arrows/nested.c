@@ -1,10 +1,10 @@
 /* What `arrows.c` leaves out of Tab, the arrow keys and the default push
- * button on Windows 98 SE: a push button with the default one's look in a
- * child window, also a hidden or disabled one, hidden or disabled itself,
- * or with the focus in a child window, DM_SETDEFID on a button that has the look already, a key
- * that leaves the focus on its push button, Shift+Tab, Tab from the window
- * and without a tab stop, and the arrow keys in message boxes, with their
- * controls' styles. */
+ * button on Windows 98 SE: a push button with the default one's look in
+ * a child window, also a hidden or disabled one, hidden or disabled
+ * itself, or with the focus in a child window, DM_SETDEFID on a button
+ * that has the look already, a key that leaves the focus on its push
+ * button, Shift+Tab, Tab from the window and without a tab stop, and the
+ * arrow keys in message boxes, with their controls' styles. */
 #include <windows.h>
 
 static const char file[] = "C:\\PRB\\NESTED.TXT";

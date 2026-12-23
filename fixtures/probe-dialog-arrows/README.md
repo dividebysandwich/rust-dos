@@ -95,8 +95,8 @@ look are as on Windows 98 SE, but for three:
 The messages are the same in all but six other cases. Five have a
 BM_SETSTYLE or a DM_GETDEFID more or less. In "dialog, BS_PUSHBUTTON, A the
 default", with the focus on D, which is alone in its group, Windows 98 SE
-asks the buttons from the first one on, and rust-dos from D on. In
-`nested.c` differ:
+asks A twice and then B, C and D for their kind, and rust-dos asks D, A, B
+and C. In `nested.c` differ:
 
 - DM_SETDEFID for a button that has the look leaves it, and neither it nor
   WM_NEXTDLGCTL takes the look from a button in a child window with

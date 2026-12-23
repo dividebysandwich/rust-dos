@@ -84,6 +84,26 @@ dialog, groups of one
   DM_SETDEFID A -> 0, focus A, default A
   new window, B has the look -> 0, focus top, default B
   DM_SETDEFID B, which has the look -> 0, focus top, default B
+plain window, out of reach
+  tab from A, X in a hidden control parent -> 1, focus B, default B
+  tab from A, X in a disabled control parent -> 1, focus B, default -
+  tab from A, X hidden in a control parent -> 1, focus B, default B
+  tab from A, B hidden -> 1, focus C, default -
+  tab from A, B disabled -> 1, focus C, default -
+  tab from X in a group box -> 1, focus A, default AX
+  down from X in a group box -> 1, focus X, default AX
+  tab from X in a window -> 1, focus A, default AX
+  down from X in a window -> 1, focus inner, default X
+dialog, out of reach
+  tab from A, X in a hidden control parent -> 1, focus B, default B
+  tab from A, X in a disabled control parent -> 1, focus B, default -
+  tab from A, X hidden in a control parent -> 1, focus B, default B
+  tab from A, B hidden -> 1, focus C, default -
+  tab from A, B disabled -> 1, focus C, default -
+  tab from X in a group box -> 1, focus A, default AX
+  down from X in a group box -> 1, focus X, default AX
+  tab from X in a window -> 1, focus A, default AX
+  down from X in a window -> 1, focus inner, default X
 message box, OK
   Button id 1 style 50030001
   Static id 65535 style 50020080
@@ -112,9 +132,9 @@ message box, Yes and No
   left -> 1, focus on 6
   tab -> 1, focus on 7
 message box, Yes, No and Cancel with an icon
-  Button id 2 style 50030000
-  Button id 6 style 50010001
+  Button id 6 style 50030001
   Button id 7 style 50010000
+  Button id 2 style 50010000
   Static id 1088 style 50020003
   Static id 65535 style 50020080
   focus on 6
@@ -141,6 +161,66 @@ message box, OK and Cancel, the second the default
   left -> 1, focus on 1
   left -> 1, focus on 2
   tab -> 1, focus on 1
+message box, Retry and Cancel
+  Button id 4 style 50030001
+  Button id 2 style 50010000
+  Static id 65535 style 50020080
+  focus on 4
+  right -> 1, focus on 2
+  right -> 1, focus on 4
+  right -> 1, focus on 2
+  right -> 1, focus on 4
+  left -> 1, focus on 2
+  left -> 1, focus on 4
+  left -> 1, focus on 2
+  left -> 1, focus on 4
+  tab -> 1, focus on 2
+message box, Retry, Cancel and Help
+  Button id 4 style 50030001
+  Button id 2 style 50010000
+  Button id 9 style 50010000
+  Static id 65535 style 50020080
+  focus on 4
+  right -> 1, focus on 2
+  right -> 1, focus on 9
+  right -> 1, focus on 4
+  right -> 1, focus on 2
+  left -> 1, focus on 4
+  left -> 1, focus on 9
+  left -> 1, focus on 2
+  left -> 1, focus on 4
+  tab -> 1, focus on 2
+message box, Yes, No, Cancel and Help
+  Button id 6 style 50030001
+  Button id 7 style 50010000
+  Button id 2 style 50010000
+  Button id 9 style 50010000
+  Static id 65535 style 50020080
+  focus on 6
+  right -> 1, focus on 7
+  right -> 1, focus on 2
+  right -> 1, focus on 9
+  right -> 1, focus on 6
+  left -> 1, focus on 9
+  left -> 1, focus on 2
+  left -> 1, focus on 7
+  left -> 1, focus on 6
+  tab -> 1, focus on 7
+message box, Abort, Retry and Ignore
+  Button id 3 style 50030001
+  Button id 4 style 50010000
+  Button id 5 style 50010000
+  Static id 65535 style 50020080
+  focus on 3
+  right -> 1, focus on 4
+  right -> 1, focus on 5
+  right -> 1, focus on 3
+  right -> 1, focus on 4
+  left -> 1, focus on 3
+  left -> 1, focus on 5
+  left -> 1, focus on 4
+  left -> 1, focus on 3
+  tab -> 1, focus on 4
 plain window, tab
   tab from C -> 1, focus A, default A
   tab on the window -> 1, focus A, default -
