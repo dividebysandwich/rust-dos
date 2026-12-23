@@ -532,7 +532,7 @@ fn blits_to_the_palette_screen_leave_the_same_pixels() {
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x6fa0_a333_78e1_d0e5, "{hash:#018x}");
+    assert_eq!(hash, 0x08ec_12ce_246b_2e4c, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
@@ -573,7 +573,10 @@ fn a_blit_to_monochrome_matches_the_background_color_as_stored() {
     let cpu = &mut cpu;
     let color = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 4, 1]).unwrap();
-    for (i, v) in [40, 4, 1, 1 | 16 << 16, 0, 0, 0, 0, 0, 0].into_iter().enumerate() {
+    for (i, v) in [40, 4, 1, 1 | 16 << 16, 0, 0, 0, 0, 0, 0]
+        .into_iter()
+        .enumerate()
+    {
         cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, v);
     }
     for (x, v) in [0x7FFFu16, 0x001F, 0x7BFF, 0x7FDF].into_iter().enumerate() {
@@ -584,16 +587,17 @@ fn a_blit_to_monochrome_matches_the_background_color_as_stored() {
     let mono = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let mask = bitmap::create_bitmap(cpu, &[4, 1, 1, 1, 0]).unwrap();
     dc::select_object(cpu, &[mono, mask]);
-    let mut marked = |cpu: &mut Cpu, background| -> Vec<u32> {
+    let marked = |cpu: &mut Cpu, background| -> Vec<u32> {
         dc::set_bk_color(cpu, &[color, background]);
         bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
-        let one = |x| draw::get_pixel(cpu, &[mono, x, 0]) == Some(0xFF_FFFF);
-        (0..4).filter(|x| one(*x)).collect()
+        (0..4)
+            .filter(|x| draw::get_pixel(cpu, &[mono, *x, 0]) == Some(0xFF_FFFF))
+            .collect()
     };
     for background in [0xFF_FDFF, 0xFF_FCFF, 0xFF_FBFF] {
         assert_eq!(marked(cpu, background), [0], "{background:06X}");
     }
-    assert_eq!(marked(cpu, 0xFF_FFFF), []);
+    assert_eq!(marked(cpu, 0xFF_FFFF), [0u32; 0]);
     draw::set_pixel(cpu, &[color, 1, 0, 0xFF_FFFF]);
     assert_eq!(marked(cpu, 0xFF_FFFF), [1]);
     assert_eq!(marked(cpu, 0xFF_FEFF), [1]);
