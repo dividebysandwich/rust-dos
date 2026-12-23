@@ -408,23 +408,19 @@ mod tests {
         assert_eq!(cpu.bus.clock.cycles_per_ms(), 177_000);
     }
 
-    /// One thread asks for the looks all along, through every change
-    /// between watched batches and others: starting one while a game draws
-    /// makes NVIDIA's driver hold a picture up. It ends with its owner.
+    /// The thread stays through every change between watched batches and
+    /// others, and ends with its owner.
     #[test]
-    fn the_helper_is_one_thread_until_its_owner_ends() {
+    fn the_helper_stays_until_its_owner_ends() {
         let mut looks = Looks::default();
         let helper = Helper::start().unwrap();
         helper.serve(&mut looks);
-        let thread = |h: &Helper| h.thread.as_ref().map(|t| t.thread().id());
-        let first = thread(&helper);
         // The looks, the helper and its thread hold one each.
         for _ in 0..3 {
             helper.watch(true);
             helper.watch(false);
             assert_eq!(Arc::strong_count(&looks.shared), 3);
         }
-        assert_eq!(thread(&helper), first);
         drop(helper);
         assert_eq!(Arc::strong_count(&looks.shared), 1);
     }

@@ -331,9 +331,9 @@ fn main() -> Result<ExitCode, String> {
     if args.vr_probe {
         headset.mode = rust_dos::vr::VrMode::Headset;
     }
+    display::before_headset(&headset);
     // Before anything of OpenGL's is loaded (`soundwatch::Helper`).
     let sound_helper = if args.deterministic { None } else { Helper::start() };
-    display::before_headset(&headset);
     let sdl_context = sdl3::init().map_err(|e| e.to_string())?;
     let video_subsystem = sdl_context.video().map_err(|e| e.to_string())?;
     // Without a desktop session (started over SSH, say) SDL draws on the
