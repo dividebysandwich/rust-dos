@@ -50,6 +50,10 @@ static void pump(const char *what, int settle)
                 ++seen;
             }
             DispatchMessage(&m);
+            if (answers && GetTickCount() - start >= 1000) {
+                fprintf(out, " and still more");
+                break;
+            }
         }
         Sleep(5);
     } while (settle ? GetTickCount() - last < 2000 && GetTickCount() - start < 30000

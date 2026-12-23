@@ -45,6 +45,24 @@ a region of the hidden window: below WM_NCHITTEST below WM_SETCURSOR below WM_MO
   control: = 0 moves
 none for the hidden window: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
 shown: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+a child under the cursor: child WM_NCHITTEST child WM_SETCURSOR above WM_SETCURSOR child WM_MOUSEMOVE 30,30 = 1 moves
+  control: = 0 moves
+a region of the child without the cursor: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+  control: = 0 moves
+a region of the child with it: child WM_NCHITTEST child WM_SETCURSOR above WM_SETCURSOR child WM_MOUSEMOVE 30,30 = 1 moves
+  control: = 0 moves
+none: child WM_NCHITTEST child WM_SETCURSOR above WM_SETCURSOR child WM_MOUSEMOVE 30,30 = 1 moves
+the window beside has the capture: above WM_NCHITTEST beside WM_MOUSEMOVE 65386,200 = 1 moves
+  control: = 0 moves
+a region without the cursor: below WM_NCHITTEST beside WM_MOUSEMOVE 65386,200 = 1 moves
+  control: = 0 moves
+none: above WM_NCHITTEST beside WM_MOUSEMOVE 65386,200 = 1 moves
+released: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
+a window that answers a move with SetWindowRgn, no redraw, a second: and still more = 20520 moves
+  over 20 moves, not painted
+a window that answers a move with SetWindowRgn, a second: and still more = 8058 moves
+  over 20 moves, not painted
+then: above WM_NCHITTEST above WM_SETCURSOR above WM_MOUSEMOVE 150,150 = 1 moves
   control: = 0 moves
 the window moved away: below WM_NCHITTEST below WM_SETCURSOR below WM_MOUSEMOVE 200,200 = 1 moves
 done

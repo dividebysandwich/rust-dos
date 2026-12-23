@@ -28,6 +28,12 @@ window that is then under the cursor WM_NCHITTEST, WM_SETCURSOR and
 WM_MOUSEMOVE once: also when it was under it before, and when the call is
 for a hidden window or one elsewhere.
 
+A child is found by its own region in the same way. While another window
+has the capture, that window gets the WM_MOUSEMOVE. A window that answers
+each WM_MOUSEMOVE with SetWindowRgn gets the next one at once: the probe
+stops such a loop after a second, with thousands of moves handled and no
+WM_PAINT.
+
 `rgnpaint.c` logs what `SetWindowRgn` invalidates, before any message is
 taken, and the messages in the call and after it, for windows with and
 without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
