@@ -11,7 +11,8 @@ static HWND win;
 static LPDIRECTDRAW dd;
 static LPDIRECTDRAWSURFACE front, back;
 static const char *step;
-static int count;
+static int count, ticks;
+static BOOL gdi_in_box;
 
 static void line(const char *fmt, ...) {
     va_list args;
@@ -22,14 +23,15 @@ static void line(const char *fmt, ...) {
     fflush(out);
 }
 
-/* The color at x, y of a surface, in its own format. */
+/* The color at x, y of a surface, in its own format, or what Lock
+ * returned. */
 static long pixel(LPDIRECTDRAWSURFACE s, int x, int y) {
     DDSURFACEDESC d;
     long color;
     ZeroMemory(&d, sizeof d);
     d.dwSize = sizeof d;
-    if (IDirectDrawSurface_Lock(s, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL) != DD_OK)
-        return -1;
+    color = IDirectDrawSurface_Lock(s, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL);
+    if (color != DD_OK) return color;
     color = *(WORD *)((BYTE *)d.lpSurface + y * d.lPitch + x * 2);
     IDirectDrawSurface_Unlock(s, NULL);
     return color;
@@ -75,7 +77,10 @@ static void look(const char *when, HWND box) {
         x = 320;
         y = 240;
     }
-    line("  foreground: %s", fg == win ? "the program's window" : fg == box ? "the box" : "another");
+    line("  foreground: %s", !fg          ? "none"
+                             : fg == win ? "the program's window"
+                             : fg == box ? "the box"
+                                         : "another");
     count = 0;
     EnumWindows(order, 0);
     dc = GetDC(NULL);
@@ -83,7 +88,8 @@ static void look(const char *when, HWND box) {
     ReleaseDC(NULL, dc);
     line("  front surface: %04lX, back: %04lX", pixel(front, x, y), pixel(back, x, y));
     IDirectDraw_GetGDISurface(dd, &gdi);
-    line("  GDI's surface: %s, screen %dx%d", gdi == front ? "front" : gdi == back ? "back" : "other",
+    line("  GDI's surface: %s, screen %dx%d",
+         !gdi ? "none" : gdi == front ? "front" : gdi == back ? "back" : "other",
          GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
     if (gdi) IDirectDrawSurface_Release(gdi);
 }
@@ -91,8 +97,13 @@ static void look(const char *when, HWND box) {
 static VOID CALLBACK tick(HWND h, UINT m, UINT id, DWORD t) {
     HWND box = FindWindow("#32770", "Box");
     (void)h; (void)m; (void)t;
+    if ((!box || !IsWindowVisible(box)) && ++ticks < 10) return;
     KillTimer(NULL, id);
     look(step, box);
+    if (gdi_in_box) {
+        line("  FlipToGDISurface %08lX", IDirectDraw_FlipToGDISurface(dd));
+        look("after FlipToGDISurface", box);
+    }
     if (box) EndDialog(box, 1);
 }
 
@@ -113,10 +124,17 @@ static void pump(DWORD ms) {
     }
 }
 
+/* A box after `flips` flips from GDI's surface in front, with
+ * FlipToGDISurface called while it is open if `gdi`. */
 static void box(const char *name, HWND owner, UINT flags, int flips, BOOL gdi) {
     int i, result;
-    line("%s, %d flips%s", name, flips, gdi ? ", then FlipToGDISurface" : "");
+    LPDIRECTDRAWSURFACE shown = NULL;
+    line("%s, %d flips%s", name, flips, gdi ? ", FlipToGDISurface in the box" : "");
     SetForegroundWindow(win);
+    IDirectDraw_GetGDISurface(dd, &shown);
+    if (shown == back) IDirectDrawSurface_Flip(front, NULL, DDFLIP_WAIT);
+    if (shown) IDirectDrawSurface_Release(shown);
+    pump(50);
     fill(front, 0xF800);
     fill(back, 0x001F);
     for (i = 0; i < flips; i++) {
@@ -124,10 +142,11 @@ static void box(const char *name, HWND owner, UINT flags, int flips, BOOL gdi) {
         if (hr != DD_OK) line("  Flip %08lX", hr);
         pump(50);
     }
-    if (gdi) line("  FlipToGDISurface %08lX", IDirectDraw_FlipToGDISurface(dd));
     look("before", NULL);
+    ticks = 0;
+    gdi_in_box = gdi;
     step = "with the box";
-    SetTimer(NULL, 0, 800, (TIMERPROC)tick);
+    SetTimer(NULL, 0, 500, (TIMERPROC)tick);
     result = MessageBox(owner, "Cannot create save game.", "Box", flags);
     line("  MessageBox %d", result);
     pump(200);
@@ -139,6 +158,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     DDSURFACEDESC d;
     DDSCAPS caps;
     HRESULT hr;
+    int i;
     (void)prev; (void)cmd; (void)show;
     out = fopen("C:\\FSBOX.TXT", "w");
     line("GetVersion %08lX", GetVersion());
@@ -169,16 +189,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     line("GetAttachedSurface %08lX", hr);
     if (hr == DD_OK) {
         pump(500);
-        box("no owner, MB_ICONHAND", NULL, MB_ICONHAND, 0, FALSE);
-        box("no owner, MB_ICONHAND", NULL, MB_ICONHAND, 1, FALSE);
+        for (i = 0; i < 2; i++) {
+            box("no owner, MB_ICONHAND", NULL, MB_ICONHAND, i, FALSE);
+            box("owned, MB_ICONHAND", win, MB_ICONHAND, i, FALSE);
+            box("no owner, MB_TOPMOST", NULL, MB_ICONHAND | MB_TOPMOST, i, FALSE);
+            box("no owner, MB_SETFOREGROUND", NULL, MB_ICONHAND | MB_SETFOREGROUND, i, FALSE);
+            box("no owner, MB_SYSTEMMODAL", NULL, MB_ICONHAND | MB_SYSTEMMODAL, i, FALSE);
+        }
         box("no owner, MB_ICONHAND", NULL, MB_ICONHAND, 1, TRUE);
-        box("owned", win, MB_ICONHAND, 0, FALSE);
-        box("owned", win, MB_ICONHAND, 1, FALSE);
-        box("no owner, MB_TOPMOST", NULL, MB_ICONHAND | MB_TOPMOST, 0, FALSE);
-        box("no owner, MB_SETFOREGROUND", NULL, MB_ICONHAND | MB_SETFOREGROUND, 0, FALSE);
-        box("no owner, MB_SYSTEMMODAL", NULL, MB_ICONHAND | MB_SYSTEMMODAL, 0, FALSE);
-        /* Last: the program's window loses the activation, and the
-         * mode goes. */
+        box("owned, MB_ICONHAND", win, MB_ICONHAND, 1, TRUE);
+        /* Last: the surfaces can't be locked after it. */
         box("no owner, MB_TASKMODAL", NULL, MB_ICONHAND | MB_TASKMODAL, 0, FALSE);
     }
     line("done");
