@@ -14,8 +14,9 @@ bitmaps from numbers.
 - `colour16.c` (`COLOUR16.EXE`) sets the mode with
   `ChangeDisplaySettings`. It logs the system's colours and grays by
   each call, solid brushes, pattern brushes, how pictures of each width
-  and four heights are drawn, and which pixels `TransparentBlt` leaves
-  out for a colour.
+  and four heights are drawn, which pixels `TransparentBlt` leaves out
+  for a colour, and which ones a blit to a monochrome bitmap makes 1 for
+  a background colour.
 
 Build them with `build.sh`. Each result is from Windows 98 SE (English)
 on 86Box 6.0, run with `tools/guest_probe.py`:
@@ -44,6 +45,11 @@ For a channel of n bits, with c the colour's 8 bits and v the pixel's:
 - `TransparentBlt` leaves out the pixel of max(0, c - 1) with its low bits
   cut off. The ViRGE's lines for a second channel are empty because their
   source has 5:6:5 pixels.
+- A blit to a monochrome bitmap makes 1 of the pixel that `SetPixel` of
+  the source DC's background colour would store. The white of 5:5:5 bits
+  is 0xFFDF in a 5:6:5 bitmap, which the background 255, 252, 255 names
+  and 255, 255, 255 doesn't. The ViRGE's bitmaps are 5:5:5, so bit 15 of
+  the values in its lines doesn't count.
 - A pattern brush's pixels follow the rule of the bits it came from.
 - A solid brush is dithered over 8x8 pixels, each channel by itself, unless
   the display can show its colour. The built-in GDI doesn't do this

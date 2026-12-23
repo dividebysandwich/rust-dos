@@ -280,4 +280,128 @@ TransparentBlt of 348400 leaves out
 TransparentBlt of 358400 leaves out
 TransparentBlt of 368400 leaves out
 TransparentBlt of 378400 leaves out
+bitmap to 1 bit, background FFFFFF, is 1 for FFFF
+bitmap to 1 bit, background FFFEFF, is 1 for FFFF
+bitmap to 1 bit, background FFFDFF, is 1 for FFFF
+bitmap to 1 bit, background FFFCFF, is 1 for FFFF
+bitmap to 1 bit, background FFFBFF, is 1 for FFDF
+bitmap to 1 bit, background FFF8FF, is 1 for FFDF
+bitmap to 1 bit, background FEFEFE, is 1 for FFFF
+bitmap to 1 bit, background FBFDFB, is 1 for
+bitmap to 1 bit, background F8FCF8, is 1 for
+bitmap to 1 bit, background F8F8F8, is 1 for
+bitmap to 1 bit, background F7FBF7, is 1 for
+bitmap to 1 bit, background 000000, is 1 for 0000
+bitmap to 1 bit, background 010101, is 1 for 0000
+bitmap to 1 bit, background 040404, is 1 for 0000
+bitmap to 1 bit, background 002000, is 1 for 0060
+bitmap to 1 bit, background 002100, is 1 for 0060
+bitmap to 1 bit, background 002200, is 1 for 0060
+bitmap to 1 bit, background 002300, is 1 for 0060
+bitmap to 1 bit, background 002400, is 1 for 0080
+bitmap to 1 bit, background 002500, is 1 for 0080
+bitmap to 1 bit, background 002600, is 1 for 0080
+bitmap to 1 bit, background 002700, is 1 for 0080
+bitmap to 1 bit, background 002800, is 1 for 0080
+bitmap to 1 bit, background 002900, is 1 for 0080
+bitmap to 1 bit, background 002A00, is 1 for 0080
+bitmap to 1 bit, background 002B00, is 1 for 0080
+bitmap to 1 bit, background 002C00, is 1 for 00A0
+bitmap to 1 bit, background 002D00, is 1 for 00A0
+bitmap to 1 bit, background 002E00, is 1 for 00A0
+bitmap to 1 bit, background 002F00, is 1 for 00A0
+bitmap to 1 bit, background 003000, is 1 for 00A0
+bitmap to 1 bit, background 003100, is 1 for 00A0
+bitmap to 1 bit, background 003200, is 1 for 00A0
+bitmap to 1 bit, background 003300, is 1 for 00A0
+bitmap to 1 bit, background 003400, is 1 for 00C0
+bitmap to 1 bit, background 003500, is 1 for 00C0
+bitmap to 1 bit, background 003600, is 1 for 00C0
+bitmap to 1 bit, background 003700, is 1 for 00C0
+bitmap to 1 bit, background 204200, is 1 for
+bitmap to 1 bit, background 214200, is 1 for
+bitmap to 1 bit, background 224200, is 1 for
+bitmap to 1 bit, background 234200, is 1 for
+bitmap to 1 bit, background 244200, is 1 for
+bitmap to 1 bit, background 254200, is 1 for
+bitmap to 1 bit, background 264200, is 1 for
+bitmap to 1 bit, background 274200, is 1 for
+bitmap to 1 bit, background 284200, is 1 for
+bitmap to 1 bit, background 294200, is 1 for
+bitmap to 1 bit, background 2A4200, is 1 for
+bitmap to 1 bit, background 2B4200, is 1 for
+bitmap to 1 bit, background 2C4200, is 1 for
+bitmap to 1 bit, background 2D4200, is 1 for
+bitmap to 1 bit, background 2E4200, is 1 for
+bitmap to 1 bit, background 2F4200, is 1 for
+bitmap to 1 bit, background 304200, is 1 for
+bitmap to 1 bit, background 314200, is 1 for
+bitmap to 1 bit, background 324200, is 1 for
+bitmap to 1 bit, background 334200, is 1 for
+bitmap to 1 bit, background 344200, is 1 for
+bitmap to 1 bit, background 354200, is 1 for
+bitmap to 1 bit, background 364200, is 1 for
+bitmap to 1 bit, background 374200, is 1 for
+section to 1 bit, background FFFFFF, is 1 for 7FFF
+section to 1 bit, background FFFEFF, is 1 for 7FFF
+section to 1 bit, background FFFDFF, is 1 for 7FFF
+section to 1 bit, background FFFCFF, is 1 for 7FFF
+section to 1 bit, background FFFBFF, is 1 for 7FDF
+section to 1 bit, background FFF8FF, is 1 for 7FDF
+section to 1 bit, background FEFEFE, is 1 for 7FFF
+section to 1 bit, background FBFDFB, is 1 for 7BFE
+section to 1 bit, background F8FCF8, is 1 for 7BFE
+section to 1 bit, background F8F8F8, is 1 for 7BDE
+section to 1 bit, background F7FBF7, is 1 for 7BDE
+section to 1 bit, background 000000, is 1 for 0000 0000
+section to 1 bit, background 010101, is 1 for 0000 0000
+section to 1 bit, background 040404, is 1 for 0000 0000
+section to 1 bit, background 002000, is 1 for 0060 0060
+section to 1 bit, background 002100, is 1 for 0060 0060
+section to 1 bit, background 002200, is 1 for 0060 0060
+section to 1 bit, background 002300, is 1 for 0060 0060
+section to 1 bit, background 002400, is 1 for 0080 0080
+section to 1 bit, background 002500, is 1 for 0080 0080
+section to 1 bit, background 002600, is 1 for 0080 0080
+section to 1 bit, background 002700, is 1 for 0080 0080
+section to 1 bit, background 002800, is 1 for 0080 0080
+section to 1 bit, background 002900, is 1 for 0080 0080
+section to 1 bit, background 002A00, is 1 for 0080 0080
+section to 1 bit, background 002B00, is 1 for 0080 0080
+section to 1 bit, background 002C00, is 1 for 00A0 00A0
+section to 1 bit, background 002D00, is 1 for 00A0 00A0
+section to 1 bit, background 002E00, is 1 for 00A0 00A0
+section to 1 bit, background 002F00, is 1 for 00A0 00A0
+section to 1 bit, background 003000, is 1 for 00A0 00A0
+section to 1 bit, background 003100, is 1 for 00A0 00A0
+section to 1 bit, background 003200, is 1 for 00A0 00A0
+section to 1 bit, background 003300, is 1 for 00A0 00A0
+section to 1 bit, background 003400, is 1 for 00C0 00C0
+section to 1 bit, background 003500, is 1 for 00C0 00C0
+section to 1 bit, background 003600, is 1 for 00C0 00C0
+section to 1 bit, background 003700, is 1 for 00C0 00C0
+section to 1 bit, background 208400, is 1 for 0E00 0E00
+section to 1 bit, background 218400, is 1 for 0E00 0E00
+section to 1 bit, background 228400, is 1 for 0E00 0E00
+section to 1 bit, background 238400, is 1 for 0E00 0E00
+section to 1 bit, background 248400, is 1 for 1200 1200
+section to 1 bit, background 258400, is 1 for 1200 1200
+section to 1 bit, background 268400, is 1 for 1200 1200
+section to 1 bit, background 278400, is 1 for 1200 1200
+section to 1 bit, background 288400, is 1 for 1200 1200
+section to 1 bit, background 298400, is 1 for 1200 1200
+section to 1 bit, background 2A8400, is 1 for 1200 1200
+section to 1 bit, background 2B8400, is 1 for 1200 1200
+section to 1 bit, background 2C8400, is 1 for 1600 1600
+section to 1 bit, background 2D8400, is 1 for 1600 1600
+section to 1 bit, background 2E8400, is 1 for 1600 1600
+section to 1 bit, background 2F8400, is 1 for 1600 1600
+section to 1 bit, background 308400, is 1 for 1600 1600
+section to 1 bit, background 318400, is 1 for 1600 1600
+section to 1 bit, background 328400, is 1 for 1600 1600
+section to 1 bit, background 338400, is 1 for 1600 1600
+section to 1 bit, background 348400, is 1 for 1A00 1A00
+section to 1 bit, background 358400, is 1 for 1A00 1A00
+section to 1 bit, background 368400, is 1 for 1A00 1A00
+section to 1 bit, background 378400, is 1 for 1A00 1A00
 done
