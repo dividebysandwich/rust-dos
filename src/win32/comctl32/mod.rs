@@ -265,6 +265,15 @@ static APIS: &[Api] = &[
     stdcall("MonthCalWndProc", 0, 4, monthcal::proc_),
 ];
 
+/// The window `hwnd` is gone: a procedure of COMCTL32's in its chain goes
+/// with it, as its handle can be another window's soon.
+pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
+    let state = state(cpu);
+    state.tooltips.subclassed.remove(&hwnd);
+    state.treeview.edits.remove(&hwnd);
+    state.buddies.remove(&hwnd);
+}
+
 /// COMCTL32's place in `stubs::DLLS`.
 fn dll_index() -> usize {
     super::stubs::DLLS

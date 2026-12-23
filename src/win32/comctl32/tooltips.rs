@@ -28,7 +28,7 @@ use crate::win32::gdi32::Rect;
 use crate::win32::nls;
 use crate::win32::user32::message::{
     WM_CREATE, WM_DESTROY, WM_ERASEBKGND, WM_GETFONT, WM_GETTEXT, WM_GETTEXTLENGTH, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY,
+    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
     WM_NCHITTEST, WM_NOTIFY, WM_NOTIFYFORMAT, WM_PAINT, WM_PRINTCLIENT, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_SETFONT, WM_TIMER,
 };
@@ -229,8 +229,9 @@ crate::state_fields!(Tooltip {
     tools
 });
 
-/// A window a tooltip subclassed (TTF_SUBCLASS): the tooltip, and the
-/// window's own procedure.
+/// A window that tooltips subclassed (TTF_SUBCLASS): the tooltip that did
+/// it first, and the window's procedure before. The tooltips that get its
+/// messages are those with such a tool of it (`subclassers`).
 #[derive(Clone, Debug, Default)]
 pub struct Subclass {
     pub tooltip: u32,
@@ -936,37 +937,58 @@ fn add_tool_msg(cpu: &mut Cpu, hwnd: u32, mut t: Tooltip, ti: u32, wide: bool) -
     script::run(cpu, TOOLTIPS, s)
 }
 
-/// Subclass `target` for the tooltip `tip`.
+/// The tooltips with a tool that subclasses `target`.
+fn subclassers(cpu: &mut Cpu, target: u32) -> Vec<u32> {
+    let on = |tool: &Tool| {
+        tool.flags & TTF_SUBCLASS != 0
+            && subclass_target(tool.flags, tool.hwnd, tool.id) == target
+    };
+    let tips = state(cpu).tooltips.tips.iter();
+    tips.filter(|(_, t)| t.tools.iter().any(on))
+        .map(|(&tip, _)| tip)
+        .collect()
+}
+
+/// Subclass `target` for the tooltip `tip`, once: the program can have put
+/// a procedure of its own over it since, which calls this one, as on
+/// Windows 98 SE (fixtures/probe-comctl32-subclass). A second place in the
+/// chain made the two call each other until the stack was gone.
 fn subclass(cpu: &mut Cpu, target: u32, tip: u32) {
     let ours = super::address_of("TooltipsSubclassProc");
     let Some(w) = user32::user(cpu).window_mut(target) else {
         return;
     };
-    if w.proc == ours {
-        if let Some(sc) = state(cpu).tooltips.subclassed.get_mut(&target) {
-            sc.tooltip = tip;
-        }
+    let before = w.proc;
+    let subclassed = &mut state(cpu).tooltips.subclassed;
+    if before == ours || subclassed.contains_key(&target) {
         return;
     }
-    let proc = std::mem::replace(&mut w.proc, ours);
-    let sc = Subclass { tooltip: tip, proc };
-    state(cpu).tooltips.subclassed.insert(target, sc);
+    let sc = Subclass {
+        tooltip: tip,
+        proc: before,
+    };
+    subclassed.insert(target, sc);
+    if let Some(w) = user32::user(cpu).window_mut(target) {
+        w.proc = ours;
+    }
 }
 
-/// Give `target` its own procedure back, if `tip` subclassed it.
-fn unsubclass(cpu: &mut Cpu, target: u32, tip: u32) {
-    let subclassed = &mut state(cpu).tooltips.subclassed;
-    if subclassed.get(&target).is_none_or(|sc| sc.tooltip != tip) {
+/// Give `target` its own procedure back once no tool subclasses it. With
+/// a procedure of the program's over it, it stays in the chain and passes
+/// the messages on.
+fn unsubclass(cpu: &mut Cpu, target: u32) {
+    if !subclassers(cpu, target).is_empty() {
         return;
     }
-    let Some(sc) = subclassed.remove(&target) else {
+    let ours = super::address_of("TooltipsSubclassProc");
+    let Some(sc) = state(cpu).tooltips.subclassed.get(&target).cloned() else {
         return;
     };
-    let ours = super::address_of("TooltipsSubclassProc");
     if let Some(w) = user32::user(cpu).window_mut(target)
         && w.proc == ours
     {
         w.proc = sc.proc;
+        state(cpu).tooltips.subclassed.remove(&target);
     }
 }
 
@@ -980,14 +1002,11 @@ pub fn subclass_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(sc) = state(cpu).tooltips.subclassed.get(&hwnd).cloned() else {
         return defwnd::def_window_proc(cpu, args);
     };
-    let mut s = new_script(sc.tooltip);
-    if exists(cpu, sc.tooltip) {
-        relay_into(cpu, sc.tooltip, hwnd, msg, lp, &mut s);
-    }
-    if msg == WM_NCDESTROY {
-        state(cpu).tooltips.subclassed.remove(&hwnd);
-        if let Some(w) = user32::user(cpu).window_mut(hwnd) {
-            w.proc = sc.proc;
+    let tips = subclassers(cpu, hwnd);
+    let mut s = new_script(tips.first().copied().unwrap_or(hwnd));
+    for tip in tips {
+        if exists(cpu, tip) {
+            relay_into(cpu, tip, hwnd, msg, lp, &mut s);
         }
     }
     let f = user32::address_of(cpu, "CallWindowProcA");
@@ -1095,11 +1114,11 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return Some(0);
             };
             let tool = t.tools.remove(n as usize);
-            if tool.flags & TTF_SUBCLASS != 0 {
-                unsubclass(cpu, subclass_target(tool.flags, tool.hwnd, tool.id), hwnd);
-            }
             forget_index(&mut t, n);
             put(cpu, hwnd, t);
+            if tool.flags & TTF_SUBCLASS != 0 {
+                unsubclass(cpu, subclass_target(tool.flags, tool.hwnd, tool.id));
+            }
             0
         }
         TTM_ENUMTOOLSA | TTM_ENUMTOOLSW => {
@@ -1135,17 +1154,20 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             (cx as u32 & 0xFFFF) | (cy as u32) << 16
         }
         TTM_GETCURRENTTOOLA | TTM_GETCURRENTTOOLW => {
+            // The tool that the mouse is on counts before its tip shows
+            // (fixtures/probe-comctl32-subclass).
+            let current = if t.current != -1 { t.current } else { t.tool };
             if lp == 0 {
-                return Some((t.current != -1) as u32);
+                return Some((current != -1) as u32);
             }
             let size = cpu.bus.guest_read_32(lp);
             if cpu.bus.guest_faulted() {
                 return None;
             }
-            if size < V1_SIZE || t.current == -1 {
+            if size < V1_SIZE || current == -1 {
                 return Some(0);
             }
-            let Some(tool) = t.tools.get(t.current as usize).cloned() else {
+            let Some(tool) = t.tools.get(current as usize).cloned() else {
                 return Some(0);
             };
             write_tool(cpu, lp, size, &tool, true);
@@ -1383,12 +1405,12 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             user32::window::window_from_point(cpu, &p).unwrap_or(0)
         }
         WM_DESTROY => {
+            state(cpu).tooltips.tips.remove(&hwnd);
             for tool in &t.tools {
                 if tool.flags & TTF_SUBCLASS != 0 {
-                    unsubclass(cpu, subclass_target(tool.flags, tool.hwnd, tool.id), hwnd);
+                    unsubclass(cpu, subclass_target(tool.flags, tool.hwnd, tool.id));
                 }
             }
-            state(cpu).tooltips.tips.remove(&hwnd);
             0
         }
         WM_ERASEBKGND => 0,

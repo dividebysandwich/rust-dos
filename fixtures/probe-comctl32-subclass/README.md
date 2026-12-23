@@ -1,0 +1,51 @@
+# COMCTL32's subclassing below a program's procedure
+
+A tooltip subclasses its tool's window (TTF_SUBCLASS), an up-down control
+its buddy, and a list view and a tree view the edit control of a label.
+`tipsub.c` shows what Windows 98 SE does when the program puts a procedure
+of its own over COMCTL32's, and COMCTL32 is then asked again.
+
+LEGO Creator: Knights' Kingdom needs it: a control of its first screen adds
+a tool to a tooltip, MFC puts its procedure over the window, and the next
+tool subclassed the window once more. The two procedures called each other
+until the stack was gone.
+
+A step logs whose procedure GetWindowLong gives, which of the program's
+procedures a message reaches (A is the one put over the window's own, W),
+and then:
+
+- for tooltips, whether each has a current tool (TTM_GETCURRENTTOOL) after
+  the mouse moved onto the tool, or -1 for one that is gone;
+- for up-down controls, their positions after the buddy got the up key;
+- for a label, whether A gets WM_DESTROY (D) and WM_NCDESTROY (N).
+
+A stops passing messages on when it is nested 20 times.
+
+## What Windows 98 SE does
+
+`results-win98se-86box.txt` is from Windows 98 SE in 86Box, on the standard
+machine of `docs/guest-probes.md`.
+
+- COMCTL32 takes a place in the window's chain once. With A over it, more
+  tools, another tooltip or the same buddy again change nothing in the
+  chain.
+- It leaves the chain when the last tool, tooltip or buddy goes and its
+  procedure is the window's. With A over it, it stays below A and passes
+  the messages on. Adding a tool twice takes two deletions.
+- Every tooltip with a tool of the window gets the mouse's messages.
+- With two up-down controls the last one gets the keys. When it goes, the
+  first doesn't get them back, and COMCTL32's procedure stays.
+- A over the edit control of a label gets WM_DESTROY and WM_NCDESTROY.
+- TTM_GETCURRENTTOOL gives the tool that the mouse is on at once, before
+  its tip shows.
+
+## What rust-dos does
+
+`results-rust-dos-main.txt` is from main at fd6b7484f, and
+`results-rust-dos-branch.txt` from the branch.
+
+## Running it
+
+`build.cmd` builds TIPSUB.EXE in an x86 Visual Studio developer prompt. Run
+it with `tools/guest_probe.py` as in `docs/guest-probes.md`: put it at
+`C:\PRB\TIPSUB.EXE`, read `C:\PRB\TIPSUB.TXT` and wait for `done`.

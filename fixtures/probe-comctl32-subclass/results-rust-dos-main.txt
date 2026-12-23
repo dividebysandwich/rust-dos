@@ -1,0 +1,51 @@
+one tooltip
+  no tool: procedure W, message to W, current tool 0 -1
+  a tool: procedure COMCTL32's, message to W, current tool 0 -1
+  a second tool: procedure COMCTL32's, message to W, current tool 0 -1
+  the first tool again: procedure COMCTL32's, message to W, current tool 0 -1
+  the first tool deleted: procedure W, message to W, current tool 0 -1
+  the second tool deleted: procedure W, message to W, current tool 0 -1
+  the first tool deleted again: procedure W, message to W, current tool 0 -1
+the program's procedure over it
+  a tool, then A: procedure A, message to AW, current tool 0 -1
+  a second tool: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, current tool 0 -1
+  the first tool deleted: procedure A, message to A, current tool 0 -1
+  the second tool deleted: procedure A, message to A, current tool 0 -1
+  a third tool: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, current tool 0 -1
+  the tooltip destroyed: procedure A, message to A, current tool -1 -1
+A taken away before the tools
+  A taken away: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, current tool 0 -1
+  the tooltip destroyed: procedure A, message to A, current tool -1 -1
+the tooltip destroyed under A
+  the tooltip destroyed: procedure A, message to A, current tool -1 -1
+  a new tooltip's tool: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, current tool 0 -1
+  A taken away: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, current tool 0 -1
+two tooltips
+  a tool of each: procedure COMCTL32's, message to W, current tool 0 0
+  the first destroyed: procedure COMCTL32's, message to W, current tool -1 0
+  the second destroyed: procedure W, message to W, current tool -1 -1
+two tooltips, A between them
+  a tool of each: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, current tool 0 0
+  the second destroyed: procedure A, message to A, current tool 0 -1
+  the first destroyed: procedure A, message to A, current tool -1 -1
+an up-down control's buddy
+  the buddy: procedure COMCTL32's, message to W, positions 1 -1
+  the buddy again: procedure COMCTL32's, message to W, positions 2 -1
+  no buddy: procedure W, message to W, positions 2 -1
+the program's procedure over the buddy
+  the buddy, then A: procedure A, message to AW, positions 1 -1
+  the buddy again: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, positions 2 -1
+  no buddy: procedure A, message to A, positions 2 -1
+  the buddy again: procedure COMCTL32's, message to AAAAAAAAAAAAAAAAAAAAA, positions 3 -1
+  the control destroyed: procedure A, message to A, positions -1 -1
+  A taken away: procedure COMCTL32's, message to , positions -1 -1
+a buddy of two controls
+  the buddy of each: procedure COMCTL32's, message to W, positions 0 1
+  the second destroyed: procedure W, message to W, positions 0 -1
+  the first destroyed: procedure W, message to W, positions -1 -1
+the edit control of a label
+  a list view's, Esc: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
+  a list view's, Enter: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
+  a tree view's, Esc: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
+  a tree view's, Enter: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
+done

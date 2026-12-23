@@ -21,7 +21,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::Rect;
 use crate::win32::user32::message::{
     WM_CREATE, WM_DESTROY, WM_ENABLE, WM_HSCROLL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_TIMER, WM_VSCROLL,
+    WM_MOUSEMOVE, WM_NOTIFY, WM_PAINT, WM_TIMER, WM_VSCROLL,
 };
 use crate::win32::user32::window::{
     SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOZORDER, WS_BORDER,
@@ -655,7 +655,7 @@ fn cancel_mode(cpu: &mut Cpu, hwnd: u32, s: &mut Script) -> bool {
 fn set_buddy(cpu: &mut Cpu, hwnd: u32, u: &mut UpDown, bud: u32, s: &mut Script) -> u32 {
     let old = u.buddy;
     if old != 0 {
-        unsubclass(cpu, old);
+        unsubclass(cpu, old, hwnd);
     }
     let bud = if is_window(cpu, bud) { bud } else { 0 };
     u.buddy = bud;
@@ -741,32 +741,50 @@ fn set_buddy(cpu: &mut Cpu, hwnd: u32, u: &mut UpDown, bud: u32, s: &mut Script)
     old
 }
 
-/// Subclass the buddy for the arrow keys.
+/// Subclass the buddy for the arrow keys, once: the program can have put a
+/// procedure of its own over it since, which calls this one, as on Windows
+/// 98 SE (fixtures/probe-comctl32-subclass). With two controls the last one
+/// gets the keys.
 fn subclass(cpu: &mut Cpu, bud: u32, updown: u32) {
     let ours = super::address_of("UpDownBuddyProc");
     let Some(w) = user32::user(cpu).window_mut(bud) else {
         return;
     };
-    if w.proc == ours {
-        if let Some(b) = state(cpu).buddies.get_mut(&bud) {
-            b.updown = updown;
-        }
+    let proc = w.proc;
+    let buddies = &mut state(cpu).buddies;
+    if let Some(b) = buddies.get_mut(&bud) {
+        b.updown = updown;
         return;
     }
-    let proc = std::mem::replace(&mut w.proc, ours);
-    state(cpu).buddies.insert(bud, Buddy { updown, proc });
+    buddies.insert(bud, Buddy { updown, proc });
+    if let Some(w) = user32::user(cpu).window_mut(bud) {
+        w.proc = ours;
+    }
 }
 
-/// Give the buddy its own procedure back.
-fn unsubclass(cpu: &mut Cpu, bud: u32) {
-    let Some(b) = state(cpu).buddies.remove(&bud) else {
+/// The control `updown` leaves the buddy, which gets its own procedure
+/// back. With the program's procedure over it, or with another control
+/// that has this buddy, it stays in the chain and passes the messages on.
+fn unsubclass(cpu: &mut Cpu, bud: u32, updown: u32) {
+    let shared = state(cpu)
+        .updown
+        .iter()
+        .any(|(&hwnd, u)| hwnd != updown && u.buddy == bud);
+    let Some(b) = state(cpu).buddies.get_mut(&bud) else {
         return;
     };
+    if b.updown != updown {
+        return;
+    }
+    b.updown = 0;
+    let proc = b.proc;
     let ours = super::address_of("UpDownBuddyProc");
     if let Some(w) = user32::user(cpu).window_mut(bud)
         && w.proc == ours
+        && !shared
     {
-        w.proc = b.proc;
+        w.proc = proc;
+        state(cpu).buddies.remove(&bud);
     }
 }
 
@@ -779,18 +797,12 @@ pub fn buddy_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(b) = state(cpu).buddies.get(&hwnd).cloned() else {
         return defwnd::def_window_proc(cpu, args);
     };
-    let mut s = Script::new(b.updown);
+    let mut s = Script::new(if b.updown != 0 { b.updown } else { hwnd });
     s.alloc(S_SIZE);
     let mut swallow = false;
-    if msg == WM_KEYDOWN {
+    if msg == WM_KEYDOWN && b.updown != 0 {
         key_pressed(cpu, b.updown, wp, &mut s);
         swallow = wp == VK_UP || wp == VK_DOWN;
-    }
-    if msg == WM_NCDESTROY {
-        state(cpu).buddies.remove(&hwnd);
-        if let Some(w) = user32::user(cpu).window_mut(hwnd) {
-            w.proc = b.proc;
-        }
     }
     if swallow {
         s.ret(0);
@@ -827,7 +839,7 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let result = match msg {
         WM_DESTROY => {
             if u.buddy != 0 {
-                unsubclass(cpu, u.buddy);
+                unsubclass(cpu, u.buddy, hwnd);
             }
             state(cpu).updown.remove(&hwnd);
             0
