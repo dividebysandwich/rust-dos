@@ -2958,6 +2958,9 @@ impl AutoSpeed {
         let slowed_much = slowed as f64 > ns as f64 * SLOWED;
         self.left_out = slowed_much && kept_up && !self.left_out;
         if self.left_out {
+            // Still a load for the measurement after it: the host's
+            // estimate is low from it (see `have` in `search`).
+            self.loaded = now.since(&mark).1 >= LOADS;
             if trace() {
                 eprintln!(
                     "[auto] no measurement: {:.1}ms of {:.1}ms lost in slowed batches",
@@ -6579,6 +6582,27 @@ mod tests {
         assert!(auto.left_out);
         auto.start_over();
         assert!(!auto.left_out);
+    }
+
+    /// A load whose measurement is left out for its slowed batches still
+    /// was one: GLQuake after it, at the speed the host keeps up with,
+    /// isn't cut to the estimate the load left behind (#1530).
+    #[test]
+    fn a_load_left_out_for_its_slowed_batches_was_a_load() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(161_000);
+        let mut auto = AutoSpeed::new(3000, None);
+        assert_eq!(auto.update(bus, true, 45_000, 0), None);
+        bus.clock.icount += 161_000 * 501;
+        bus.activity.io_bytes += 1 << 20;
+        bus.audio_feed.held.time += std::time::Duration::from_millis(100);
+        assert_eq!(auto.update(bus, true, 45_000, 0), None);
+        assert!(auto.left_out);
+        bus.clock.icount += 161_000 * 501;
+        bus.activity.swapped(30);
+        let next = auto.update(bus, true, 45_000, 0);
+        assert!(next.is_none_or(|speed| speed >= 161_000), "{next:?}");
     }
 
     #[test]
