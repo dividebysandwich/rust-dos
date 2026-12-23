@@ -2,11 +2,12 @@
 
 ## Release and setup
 
-The English Windows release by Argonaut and Fox Interactive (1999), from
-its CD, of an unknown version and without a patch. The CD's setup installed it on the emulator's built-in Windows
-98 SE, into `C:\Program Files\Fox\Croc 2`. `files.json` has the XXH3-128
-of `Croc2.exe`, of `ads.dll`, of the built-in Windows' registry file with
-the game's settings, and of the CD image.
+The English Windows release by Argonaut and Fox Interactive (1999), from its
+CD, of an unknown version and without a patch. The CD's setup installed it
+on the emulator's built-in Windows 98 SE, into `C:\Program Files\Fox\Croc
+2`. `files.json` has the XXH3-128 of `Croc2.exe`, of `ads.dll`, of the
+built-in Windows' registry file with the game's settings, and of the CD
+image.
 
 - `--arg game=DIR` is that C: drive. The run puts an overlay on it.
 - `--arg disc=FILE` is the CD image, which is D:.
