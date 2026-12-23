@@ -1,0 +1,259 @@
+GetVersion C0000A04
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+CreateSurface 00000000
+GetAttachedSurface 00000000
+no owner, MB_ICONHAND, 0 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: F800, back: 001F
+  GDI's surface: front, screen 640x480
+ with the box
+  box: style 94C801C5, ex style 00010101, owner none, visible
+  foreground: the box
+  0: the program's window, topmost
+  1: #32770
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: 0000FF
+  front surface: F800, back: 001F
+  GDI's surface: front, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: F800, back: 001F
+  GDI's surface: front, screen 640x480
+no owner, MB_ICONHAND, 1 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: 001F, back: F800
+  GDI's surface: back, screen 640x480
+ with the box
+  box: style 94C801C5, ex style 00010101, owner none, visible
+  foreground: the box
+  0: the program's window, topmost
+  1: #32770
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: 0000FF
+  front surface: 001F, back: F800
+  GDI's surface: back, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: 001F, back: F800
+  GDI's surface: back, screen 640x480
+no owner, MB_ICONHAND, 1 flips, then FlipToGDISurface
+  FlipToGDISurface 00000000
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: 001F, back: F800
+  GDI's surface: front, screen 640x480
+ with the box
+  box: style 94C801C5, ex style 00010101, owner none, visible
+  foreground: the box
+  0: the program's window, topmost
+  1: #32770
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: FF0000
+  front surface: 001F, back: F800
+  GDI's surface: front, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: 001F, back: F800
+  GDI's surface: front, screen 640x480
+owned, 0 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: F800, back: 001F
+  GDI's surface: front, screen 640x480
+ with the box
+  box: style 94C801C5, ex style 00010109, owner the program's window, visible
+  foreground: the box
+  0: #32770, topmost
+  1: the program's window, topmost
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: C0C0C0
+  front surface: BDF7, back: 001F
+  GDI's surface: front, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: F800, back: 001F
+  GDI's surface: front, screen 640x480
+owned, 1 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: 001F, back: F800
+  GDI's surface: back, screen 640x480
+ with the box
+  box: style 94C801C5, ex style 00010109, owner the program's window, visible
+  foreground: the box
+  0: #32770, topmost
+  1: the program's window, topmost
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: C0C0C0
+  front surface: 001F, back: BDF7
+  GDI's surface: back, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: 0000FF
+  front surface: 001F, back: F800
+  GDI's surface: back, screen 640x480
+no owner, MB_TOPMOST, 0 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+ with the box
+  box: style 84C801C5, ex style 00010109, owner none, not visible
+  foreground: the box
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+no owner, MB_SETFOREGROUND, 0 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+ with the box
+  box: style 94C803C5, ex style 00010101, owner none, visible
+  foreground: the box
+  0: the program's window, topmost
+  1: #32770
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+no owner, MB_SYSTEMMODAL, 0 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+ with the box
+  box: style 94C80345, ex style 00010108, owner none, visible
+  foreground: the box
+  0: #32770, topmost
+  1: the program's window, topmost
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: C0C0C0
+  front surface: F800, back: BDF7
+  GDI's surface: back, screen 640x480
+  MessageBox 1
+ after
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+no owner, MB_TASKMODAL, 0 flips
+ before
+  foreground: the program's window
+  0: the program's window, topmost
+  1: Shell_TrayWnd
+  2: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+ with the box
+  box: style 94C801C5, ex style 00010101, owner none, visible
+  foreground: the box
+  0: the program's window, topmost
+  1: #32770
+  2: Shell_TrayWnd
+  3: Progman
+  GetPixel of the screen: FF0000
+  front surface: F800, back: 001F
+  GDI's surface: back, screen 640x480
+  MessageBox 1
+ after
+  foreground: another
+  0: Shell_TrayWnd, topmost
+  1: the program's window, topmost
+  2: Progman
+  GetPixel of the screen: 808000
+  front surface: FFFFFFFF, back: FFFFFFFF
+  GDI's surface: front, screen 640x480
+done
