@@ -532,8 +532,130 @@ static void first(void)
     draw("camera at 0, world and view set", 0, ALONG_Z, 0);
 }
 
+/* A camera in the projection that looks down at an angle and back along
+   z, `away` from the origin, with a w of 0.45 for each unit of depth, as a
+   game with its whole camera there has it. The quads' distances are their
+   w. */
+static void tilted(int from)
+{
+    float away = (float)from;
+    static const float fwd[3] = { 0, -.6f, -.8f }, up[3] = { 0, .8f, -.6f };
+    D3DMATRIX p, m;
+    D3DLVERTEX v[4];
+    HRESULT hr = 0;
+    WORD c[5];
+    int i, k;
+    identity(&m);
+    placed = set(D3DTRANSFORMSTATE_WORLD, &m) | set(D3DTRANSFORMSTATE_VIEW, &m);
+    for (i = 0; i < 3; i++) {
+        AT(&m, i, 1) = up[i];
+        AT(&m, i, 2) = fwd[i];
+    }
+    /* The eye is at -away * fwd. */
+    AT(&m, 3, 2) = away;
+    perspective(&p);
+    multiply(&m, &m, &p);
+    for (k = 0; k < 16; k++)
+        ((float *)&m)[k] *= .45f;
+    placed |= set(D3DTRANSFORMSTATE_PROJECTION, &m);
+    for (i = 0; i < 5; i++) {
+        float d = distance[i] / .45f;
+        zero(v, sizeof v);
+        for (k = 0; k < 4; k++) {
+            float x = k & 1 ? d : -d, y = k >> 1 ? -d : d;
+            v[k].x = x;
+            v[k].y = up[1] * y + fwd[1] * (d - away);
+            v[k].z = up[2] * y + fwd[2] * (d - away);
+            v[k].color = 0xFFFFFFFF;
+            v[k].specular = 0xFF000000;
+        }
+        c[i] = show(v, &hr);
+    }
+    put("    w 0.45 a unit, eye %d from the origin: %04X %04X %04X %04X %04X", from, c[0], c[1], c[2], c[3], c[4]);
+    if (hr || placed)
+        put(", matrices %08lX, draw %08lX", placed, hr);
+    put("\r\n");
+}
+
+/* A slope from 300 behind the eye to 300 in front of it, 10 away in the
+   middle of the target: with a fog that ends before 300, black where a
+   vertex behind the eye is fogged like one in front. */
+static void slope(void)
+{
+    D3DLVERTEX v[4];
+    HRESULT hr = 0;
+    WORD c;
+    int k;
+    zero(v, sizeof v);
+    for (k = 0; k < 4; k++) {
+        v[k].x = k & 1 ? 300.0f : -300.0f;
+        v[k].y = k >> 1 ? -310.0f : 290.0f;
+        v[k].z = k >> 1 ? -300.0f : 300.0f;
+        v[k].color = 0xFFFFFFFF;
+        v[k].specular = 0xFF000000;
+    }
+    c = show(v, &hr);
+    put("    slope past the eye: %04X, draw %08lX\r\n", c, hr);
+}
+
+/* What a new device has for the fog's light states, exponential fog
+   before anything sets a start and an end, and cameras in the projection
+   that look the other way. */
+static void unset(void)
+{
+    static const D3DLIGHTSTATETYPE lights[4] = { D3DLIGHTSTATE_FOGMODE, D3DLIGHTSTATE_FOGSTART,
+        D3DLIGHTSTATE_FOGEND, D3DLIGHTSTATE_FOGDENSITY };
+    static const D3DRENDERSTATETYPE renders[4] = { D3DRENDERSTATE_FOGVERTEXMODE,
+        D3DRENDERSTATE_FOGSTART, D3DRENDERSTATE_FOGEND, D3DRENDERSTATE_FOGDENSITY };
+    D3DMATRIX p, m;
+    DWORD v[4], hr[4];
+    int i;
+    for (i = 0; i < 4; i++) {
+        v[i] = 0xCCCCCCCC;
+        hr[i] = d7 ? IDirect3DDevice7_GetRenderState(d7, renders[i], &v[i])
+            : d3   ? IDirect3DDevice3_GetLightState(d3, lights[i], &v[i])
+            : d2   ? IDirect3DDevice2_GetLightState(d2, lights[i], &v[i])
+                   : E_NOTIMPL;
+    }
+    put("  new: fog mode %08lX (%08lX), start %08lX (%08lX), end %08lX (%08lX), density %08lX (%08lX)\r\n",
+        v[0], hr[0], v[1], hr[1], v[2], hr[2], v[3], hr[3]);
+    perspective(&p);
+    place(0, 0, 0, &p);
+    state(D3DRENDERSTATE_FOGENABLE, 1);
+    light(D3DLIGHTSTATE_FOGDENSITY, D3DRENDERSTATE_FOGDENSITY, bits(.004f));
+    light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_EXP);
+    draw("EXP, density 0.004, no start or end set", 0, ALONG_Z, 0);
+    light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_EXP2);
+    draw("EXP2, density 0.004, no start or end set", 0, ALONG_Z, 0);
+    light(D3DLIGHTSTATE_FOGMODE, D3DRENDERSTATE_FOGVERTEXMODE, D3DFOG_LINEAR);
+    draw("linear, no start or end set", 0, ALONG_Z, 0);
+    for (i = 0; i < 2; i++) {
+        if (i) {
+            light(D3DLIGHTSTATE_FOGSTART, D3DRENDERSTATE_FOGSTART, bits(175));
+            light(D3DLIGHTSTATE_FOGEND, D3DRENDERSTATE_FOGEND, bits(245));
+        } else
+            state(D3DRENDERSTATE_FOGENABLE, 0);
+        put(i ? "   linear, 175 to 245\r\n" : "   no fog\r\n");
+        if (i)
+            state(D3DRENDERSTATE_FOGENABLE, 1);
+        place(0, 0, 0, &p);
+        slope();
+        tilted(100);
+        tilted(975);
+        tilted(2000);
+        m = p;
+        m._33 = -m._33;
+        m._34 = -1;
+        place(0, 0, 1000, &m);
+        draw("camera at 1000, projection, backwards along z", 1000, BACK_Z, 0);
+        place(0, 0, -1000, &m);
+        draw("camera at -1000, projection, backwards along z", -1000, BACK_Z, 0);
+    }
+}
+
 /* Make a device through one interface, `version`, and draw through
-   another, `by`, of the same device. */
+   another, `by`, of the same device: the first cases, or `unset`'s. */
+static int second;
 static void one(int version, int by, const GUID *id, const char *name, int hal)
 {
     DDSURFACEDESC2 sd;
@@ -678,6 +800,10 @@ static void one(int version, int by, const GUID *id, const char *name, int hal)
     state(D3DRENDERSTATE_FOGCOLOR, 0);
     if (d7)
         state(D3DRENDERSTATE_LIGHTING, 0);
+    if (second) {
+        unset();
+        goto out;
+    }
     put("  D3DLVERTEX\r\n");
     first();
     fog();
@@ -784,10 +910,14 @@ void start(void)
     put("Each line has the colours of white quads at 100, 200, 210, 230 and 300 from the\r\n"
         "camera. The fog is black, and 07E0 is a quad that isn't drawn.\r\n");
     /* Ramp Emulation draws to 8 bits. */
-    for (i = 0; i < found; i++)
-        if (names[i][0] != 'R' || names[i][1] != 'a')
-            for (v = 0; v < 7; v++)
-                one(versions[v][0], versions[v][1], &ids[i], names[i], hals[i]);
+    for (second = 0; second < 2; second++) {
+        if (second)
+            put("Without a start or end, and with the whole camera in the projection\r\n");
+        for (i = 0; i < found; i++)
+            if (names[i][0] != 'R' || names[i][1] != 'a')
+                for (v = 0; v < (second ? 5 : 7); v++)
+                    one(versions[v][0], versions[v][1], &ids[i], names[i], hals[i]);
+    }
     put("done\r\n");
     ExitProcess(0);
 }

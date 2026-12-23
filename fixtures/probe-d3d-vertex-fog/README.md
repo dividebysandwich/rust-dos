@@ -15,6 +15,12 @@ specular alpha. With fewer cameras it also draws exponential fog, vertex
 fog with table fog, table fog alone, RANGEFOGENABLE, and an end before the
 start.
 
+A second round gives each device the fog's light states as it has them
+when it is new, then draws exponential and linear fog without a start or
+an end, a slope that runs past the eye, and cameras that are wholly in the
+projection: one that looks down and back, with a w of 0.45 for each unit
+of depth, and one that looks back along z.
+
 It draws through `IDirect3DDevice` with execute buffers, and through
 `IDirect3DDevice2`, `IDirect3DDevice3` and `IDirect3DDevice7` with
 DrawPrimitive, on each device Direct3D lists but the Ramp one. It also
@@ -63,10 +69,13 @@ Voodoo3 fogs by w, so the capability doesn't decide it.
   RANGEFOGENABLE changes nothing.
 - By z, the projection changes nothing. The sign of z counts: a quad in
   front of the camera with a z below 0 after the view matrix has no fog.
-  RANGEFOGENABLE takes the distance from the eye.
+  RANGEFOGENABLE takes the distance from the eye. On a slope past the eye,
+  the end behind it counts as having no fog: the slope isn't black in the
+  middle, as it is where z's size counts.
 - Before `IDirect3DDevice7`, D3DFOG_EXP and D3DFOG_EXP2 fog as
   D3DFOG_LINEAR does, from the start to the end. `IDirect3DDevice7` has
-  the exponential curves.
+  the exponential curves. The start and the end are 0 on a new device of
+  the others, so an exponential fog without them is full at any distance.
 - Lit vertices fog as those with their own colour.
 - A D3DTLVERTEX is fogged by its own specular alpha, whatever the vertex
   fog's mode.
@@ -80,11 +89,18 @@ rule (#5107):
 - Before `IDirect3DDevice7`, Windows draws nothing (07E0) where the
   projection moves the camera by the quad's distance from it or more. With
   the camera at 100, only the quads from 200 on show. rust-dos draws them.
+  That goes for a camera that looks forward along z: all the quads of the
+  cameras that look back show, 2000 from the origin as well.
 - A device that fogs by z fogs nothing until a program sets the world or
   the view matrix, except `IDirect3DDevice7`.
 - Before `IDirect3DDevice7`, the start and end set with SetLightState
   aren't table fog's: the table fog here has the range a new device has.
-  In rust-dos the two are one state.
+  In rust-dos the two are one state, and a new device's end and density are
+  1 before `IDirect3DDevice7` too, where Windows has 0.
+- On the slope past the eye, the HAL's middle is lighter (39E7) than the
+  software devices' (0841), and rust-dos has the software devices' on both.
+  Execute buffers run with D3DEXECUTE_UNCLIPPED don't show the slope, and
+  rust-dos draws it.
 
 The ToadForce transforms and fogs vertices itself in Direct3D 7, and no
 real card like it was measured. There z's size counts, not its sign, as

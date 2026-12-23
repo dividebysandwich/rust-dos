@@ -29,14 +29,16 @@
 //! The pipeline keeps the draws the card can't take (`can_transform`):
 //! blended and tweened vertices, clip status and extents the program
 //! reads back, a depth range outside 0 to 1, lights and values the
-//! card's commands lack, and screen vertices, which need no transform.
-//! Execute buffers and ProcessVertices are the pipeline's too. For
-//! those the pipeline has transformed, lit, clipped and culled the
-//! vertices, so the card gets screen vertices with the sets of texture
-//! coordinates the pipeline works out, one for each of the card's four
-//! stages up to the last with a texture (`Card::layout`). `Raster`
-//! collects them into `DRAW` commands and hands the card all of a
-//! batch's at once, which the card draws on its threads.
+//! card's commands lack, vertex fog by a w that isn't so many times z
+//! (Direct3D 5's, with the camera in the projection matrix), and screen
+//! vertices, which need no transform. Execute buffers and
+//! ProcessVertices are the pipeline's too. For those the pipeline has
+//! transformed, lit, clipped and culled the vertices, so the card gets
+//! screen vertices with the sets of texture coordinates the pipeline
+//! works out, one for each of the card's four stages up to the last with
+//! a texture (`Card::layout`). `Raster` collects them into `DRAW`
+//! commands and hands the card all of a batch's at once, which the card
+//! draws on its threads.
 //!
 //! A texture surface in video memory whose format and size the card
 //! takes is sampled where it is: `DEFINE_TEXTURE` names the surface's
@@ -1071,6 +1073,9 @@ fn render_value(
         RS_EMISSIVEMATERIALSOURCE => source(3),
         RS_FOGVERTEXMODE => setup.fog.map_or(0, |f| f.mode),
         RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.by == FogBy::Range) as u32,
+        // The setup has the range in z of a device that fogs by w.
+        RS_FOGSTART if lit => setup.fog.map_or(d.state(def.id), |f| f.start.to_bits()),
+        RS_FOGEND if lit => setup.fog.map_or(d.state(def.id), |f| f.end.to_bits()),
         RS_CLIPPLANEENABLE => (1 << setup.planes.len().min(CLIP_PLANES)) - 1,
         // As many weights as the card's vertices have (`card_layout`).
         RS_VERTEXBLEND => blended(setup).map_or(0, |matrices| matrices.len() as u32 - 1),
@@ -2358,8 +2363,18 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
                 def.is_some_and(|def| def.kind.takes(d.stage(stage, id)))
             })
     });
+    // The card can't fog by the w of a device of Direct3D 3 or 5 where it
+    // isn't so many times z. The draws of such a device that have no fog
+    // stay with the pipeline too: the OpenGL renderer gives a surface the
+    // same depths twice only where both draws go the same way (#1132),
+    // and a decal or a second pass is often drawn without fog.
+    let fogs_by_w = d.version <= 2
+        && d.state(states::RS_FOGVERTEXMODE) != 0
+        && d.state(states::RS_FOGTABLEMODE) == 0
+        && pipeline::w_of_depth(&setup.projection).is_none();
     let modes = (1..=3).contains(&setup.cull)
         && (1..=3).contains(&setup.fill)
+        && !fogs_by_w
         && setup
             .fog
             .is_none_or(|f| f.mode <= 3 && matches!(f.by, FogBy::Depth | FogBy::Range))
@@ -2840,6 +2855,29 @@ mod tests {
     /// The `start`s of the copies of `surface`, by `Copies::of`.
     fn starts(copies: &Copies, surface: u32) -> Vec<u32> {
         copies.of(surface).iter().map(|&place| copies.list[place].start).collect()
+    }
+
+    /// A device of Direct3D 5 whose fog goes by a w with the camera in it
+    /// leaves the pipeline all its draws, the ones without fog too, so that
+    /// a second pass over a surface meets the depths of the first (#1132).
+    /// The setups here have no fog.
+    #[test]
+    fn a_device_that_fogs_by_w_has_all_its_draws_in_the_pipeline() {
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let takes = |version: u32, mode: u32, camera: f32| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            d.set_state(states::RS_FOGVERTEXMODE, mode);
+            let mut setup = Setup::default();
+            (setup.projection[11], setup.projection[15]) = (0.5, camera);
+            can_transform(&d, &setup, &layout)
+        };
+        let linear = pipeline::FOG_LINEAR;
+        assert!(takes(2, linear, 0.0));
+        assert!(!takes(2, linear, -50.0));
+        assert!(takes(2, pipeline::FOG_NONE, -50.0));
+        // Direct3D 6 and 7 fog by z.
+        assert!(takes(3, linear, -50.0));
+        assert!(takes(7, linear, -50.0));
     }
 
     #[test]

@@ -211,7 +211,7 @@ pub fn setup_in(
                 cpu, pass, version, layout.fvf, render, stages, &textures, lights,
             );
         }
-        setup_of(cpu, d, version, layout, flags, viewport)
+        setup_of(cpu, d, pass, version, layout, flags, viewport)
     })
 }
 
@@ -249,8 +249,7 @@ fn lights(
 }
 
 /// What vertex fog goes by in a draw of the device `d` through an
-/// interface of `version`, with RANGEFOGENABLE as `range` says, on a card
-/// that transforms vertices itself or not (`card`).
+/// interface of `version`, with RANGEFOGENABLE as `range` says.
 ///
 /// On Windows 98 SE with DirectX 6.1 and 7.0
 /// (fixtures/probe-d3d-vertex-fog), execute buffers fog by w, and so does
@@ -259,23 +258,53 @@ fn lights(
 /// the world and view matrices, its IDirect3DDevice2 too, and so do
 /// IDirect3DDevice2 of the software devices and IDirect3DDevice7. The
 /// reference rasterizer has D3DPRASTERCAPS_WFOG and does as the others, so
-/// it isn't the capability that decides.
-///
-/// A card that transforms vertices takes the size of z. No probe says what
-/// one does with a z below 0, and where w is that z in front of the eye,
-/// the card's own way gives the same fog there. Direct3D 8 and OpenGL,
-/// which come here as version 8, weren't in the probe either.
-fn fog_by(d: &Device, version: u32, range: bool, card: bool) -> FogBy {
-    let w = version == 1 || version == 2 && d.version <= 2 && d.model == 0;
-    let p = &d.transforms[3];
-    if w && !(card && [p[3], p[7], p[11], p[15]] == [0.0, 0.0, 1.0, 0.0]) {
+/// it isn't the capability that decides. Direct3D 8 and OpenGL, which
+/// come here as version 8, weren't in the probe.
+fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
+    if version == 1 || version == 2 && d.version <= 2 && d.model == 0 {
         FogBy::W
-    } else if range && !w {
+    } else if range {
         FogBy::Range
-    } else if card || version >= 8 {
+    } else if version >= 8 {
         FogBy::Depth
     } else {
         FogBy::SignedDepth
+    }
+}
+
+/// `fog` as a card that transforms vertices itself works it out, which
+/// goes by the size of a vertex's z in camera space, or by its distance
+/// from the eye with RANGEFOGENABLE (`docs/toadforce-spec.md`). Fog by w
+/// is fog by z with another start and end where the `projection` makes w
+/// so many times z. By any other w, such as one with the camera in it, it
+/// stays `FogBy::W`, which the card doesn't have.
+///
+/// No probe says what such a card does behind the eye. This one fogs a
+/// vertex there as it does one in front, where Windows leaves a z below 0
+/// without fog. A w below 0 is behind the eye and never on the screen, so
+/// the probe doesn't show its factor.
+fn on_card(fog: Fog, projection: &pipeline::Matrix) -> Fog {
+    match fog.by {
+        FogBy::Depth | FogBy::Range => fog,
+        FogBy::SignedDepth => Fog {
+            by: FogBy::Depth,
+            ..fog
+        },
+        FogBy::W => {
+            let Some(w) = pipeline::w_of_depth(projection) else {
+                return fog;
+            };
+            let (start, end) = (fog.start / w, fog.end / w);
+            if !(start.is_finite() && end.is_finite()) {
+                return fog;
+            }
+            Fog {
+                by: FogBy::Depth,
+                start,
+                end,
+                ..fog
+            }
+        }
     }
 }
 
@@ -283,6 +312,7 @@ fn fog_by(d: &Device, version: u32, range: bool, card: bool) -> FogBy {
 fn setup_of(
     cpu: &mut Cpu,
     d: &Device,
+    pass: Pass,
     version: u32,
     layout: &Layout,
     flags: u32,
@@ -335,6 +365,8 @@ fn setup_of(
     } else {
         None
     };
+    // Execute buffers and ProcessVertices never go to the card.
+    let card = pass == Pass::Draw && super::hal::transforms(kind);
     let fog = (!layout.rhw
         && s(RS_FOGENABLE) != 0
         && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
@@ -350,7 +382,14 @@ fn setup_of(
             start: d.state_f(RS_FOGSTART),
             end: d.state_f(RS_FOGEND),
             density: d.state_f(RS_FOGDENSITY),
-            by: fog_by(d, version, s(48) != 0, super::hal::transforms(kind)),
+            by: fog_by(d, version, s(48) != 0),
+        })
+        .map(|fog| {
+            if card {
+                on_card(fog, &d.transforms[3])
+            } else {
+                fog
+            }
         });
     Setup {
         world: d.transforms[1],
@@ -1533,16 +1572,14 @@ mod tests {
     }
 
     /// What vertex fog goes by, as Windows 98 SE has it for each device
-    /// and interface (fixtures/probe-d3d-vertex-fog), and on a card that
-    /// transforms vertices, whose own way serves where w is z.
+    /// and interface (fixtures/probe-d3d-vertex-fog).
     #[test]
     fn vertex_fog_goes_by_w_for_execute_buffers_and_direct3d_5s_hal() {
-        let device = |made: u32, model: u32| {
+        let by = |made: u32, model: u32, version: u32, range: bool| {
             let mut d = Device::new(made, 0, 0, 0, 2);
             d.model = model;
-            d
+            fog_by(&d, version, range)
         };
-        let by = |made, model, version, range| fog_by(&device(made, model), version, range, false);
         let (hal, rgb) = (0, 2);
         for (made, model, version) in [
             (1, hal, 1),
@@ -1571,14 +1608,47 @@ mod tests {
         }
         // Direct3D 8 and OpenGL.
         assert_eq!(by(8, hal, 8, false), FogBy::Depth);
-        let mut d = device(2, hal);
-        d.transforms[3] = pipeline::IDENTITY;
-        assert_eq!(fog_by(&d, 2, false, true), FogBy::W);
-        (d.transforms[3][11], d.transforms[3][15]) = (1.0, 0.0);
-        assert_eq!(fog_by(&d, 2, true, true), FogBy::Depth);
-        d.transforms[3][15] = -50.0;
-        assert_eq!(fog_by(&d, 2, false, true), FogBy::W, "the camera in it");
-        assert_eq!(fog_by(&device(7, hal), 7, false, true), FogBy::Depth);
+    }
+
+    /// A ToadForce fogs the draws it transforms by the size of z. Fog by w
+    /// is that with another range where w is so many times z, and stays
+    /// fog by w with the camera in the projection. Execute buffers and
+    /// ProcessVertices never go to the card, and fog as they do with every
+    /// other card.
+    #[test]
+    fn a_toadforce_fogs_by_the_size_of_z_only_what_it_draws_itself() {
+        use crate::video::adapter::{Adapter, VideoSetup};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let setup = VideoSetup {
+            adapter: Adapter::ToadForce,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        // The projection's w is `z` times the depth, and `camera`.
+        let mut fog = |pass: Pass, version: u32, [z, camera]: [f32; 2]| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            d.set_state(RS_FOGENABLE, 1);
+            d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_LINEAR);
+            d.set_state(RS_FOGSTART, 100f32.to_bits());
+            d.set_state(RS_FOGEND, 200f32.to_bits());
+            (d.transforms[3][11], d.transforms[3][15]) = (z, camera);
+            let setup = setup_of(&mut cpu, &d, pass, version, &layout, 0, 0);
+            let f = setup.fog.unwrap();
+            (f.by, f.start, f.end)
+        };
+        let (draw, process) = (Pass::Draw, Pass::Process);
+        assert_eq!(fog(draw, 2, [1.0, 0.0]), (FogBy::Depth, 100.0, 200.0));
+        assert_eq!(fog(draw, 2, [0.5, 0.0]), (FogBy::Depth, 200.0, 400.0));
+        assert_eq!(fog(draw, 2, [-0.5, 0.0]), (FogBy::Depth, 200.0, 400.0));
+        assert_eq!(fog(draw, 2, [1.0, -50.0]), (FogBy::W, 100.0, 200.0));
+        assert_eq!(fog(draw, 2, [0.0, 1.0]), (FogBy::W, 100.0, 200.0));
+        assert_eq!(fog(draw, 7, [0.5, 0.0]), (FogBy::Depth, 100.0, 200.0));
+        assert_eq!(fog(process, 1, [1.0, 0.0]), (FogBy::W, 100.0, 200.0));
+        assert_eq!(
+            fog(process, 7, [1.0, 0.0]),
+            (FogBy::SignedDepth, 100.0, 200.0)
+        );
     }
 
     /// Direct3D 7 has no highlight for a power of 0.001 or less;

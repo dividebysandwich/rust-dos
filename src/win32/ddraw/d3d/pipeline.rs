@@ -507,6 +507,16 @@ pub enum FogBy {
     W,
 }
 
+/// The size of the w that `projection` gives a vertex for each unit of
+/// the size of its z in camera space. None where w takes in more than z,
+/// or nothing of it.
+pub fn w_of_depth(projection: &Matrix) -> Option<f32> {
+    let p = projection;
+    let w = p[11].abs();
+    let only_z = [p[3], p[7], p[15]] == [0.0; 3];
+    (only_z && w > 0.0 && w.is_finite()).then_some(w)
+}
+
 /// How much of a color is left after fog of `mode` at `depth`: 1 none
 /// of it fogged, 0 all fog. Table fog uses it for each pixel.
 ///

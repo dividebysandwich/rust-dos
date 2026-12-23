@@ -2318,4 +2318,337 @@ camera. The fog is black, and 07E0 is a quad that isn't drawn.
     camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
     projection times 2, w 2 d: FFFF 0000 0000 0000 0000
     parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+Without a start or end, and with the whole camera in the projection
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice7
+  no DirectDrawCreateEx
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 39E7, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 39E7, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Direct3D HAL through IDirect3DDevice7
+  no DirectDrawCreateEx
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 39E7, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- MMX Emulation through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice7
+  no DirectDrawCreateEx
+- MMX Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A534 8410 39C7 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A534 8410 39C7 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A534 8410 39C7 0000
+    camera at 1000, projection, backwards along z: FFFF A534 8410 39C7 0000
+    camera at -1000, projection, backwards along z: FFFF A534 8410 39C7 0000
+- Reference Rasterizer through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0861, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 8410 8410 8410 8410
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 7BCF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 8410 8410 8410 8410
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice7
+  no DirectDrawCreateEx
+- Reference Rasterizer through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 7BCF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 8410 8410 8410 8410
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
 done

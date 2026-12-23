@@ -2163,6 +2163,16 @@ struct SceneRun {
 /// that drew it with `toadforce`, once every call but its Clear and
 /// ViewportClear steps succeeded.
 fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
+    let run = run_scene_anyhow(test, scene, toadforce);
+    if toadforce {
+        drew_on_the_card(&run.cpu, scene);
+    }
+    run
+}
+
+/// The same, whether the ToadForce or the pipeline transformed the
+/// vertices.
+fn run_scene_anyhow(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
     let mut checked = Vec::new();
     let (exe, data) = scene_program_with(scene, 16, false, &mut checked);
     let mut cpu = if toadforce {
@@ -2171,9 +2181,6 @@ fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
         machine_with(test, scene.card, exe)
     };
     run_until_done(&mut cpu, data);
-    if toadforce {
-        drew_on_the_card(&cpu, scene);
-    }
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);
     let mut others = (1..n).filter(|i| !checked.contains(i));
@@ -4676,7 +4683,8 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
 /// IDirect3DDevice7 fog by z after the world and view matrices, and leave
 /// a z below 0 without fog. Before Direct3D 7 an exponential fog is a
 /// linear one. The colours are those of Windows 98 SE on a Voodoo3
-/// (`fixtures/probe-d3d-vertex-fog/`).
+/// (`fixtures/probe-d3d-vertex-fog/`). A ToadForce, which no probe
+/// covers, has them too, but for a z below 0 where fog goes by z.
 #[test]
 fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
     const LINEAR: u32 = 3;
@@ -4774,10 +4782,26 @@ fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
             api,
             ..toadforce_scene(steps)
         };
-        let p = draw_scene(test, &scene);
-        for (column, want) in want.into_iter().chain([255]).enumerate() {
-            let got = rgb(&p, 16 * column + 8, 32);
-            assert!(near(got, [want; 3], 12), "{test}, quad {column}: {got:?}");
+        let check = |p: &[u16], on: &str| {
+            for (column, want) in want.into_iter().chain([255]).enumerate() {
+                let got = rgb(p, 16 * column + 8, 32);
+                assert!(
+                    near(got, [want; 3], 12),
+                    "{test} on {on}, quad {column}: {got:?}"
+                );
+            }
+        };
+        check(&draw_scene(test, &scene), "a Voodoo3");
+        // The ToadForce goes by the size of z where Windows' z has a sign.
+        if api == Api::D3D5 || !back {
+            let run = run_scene_anyhow(&format!("{test}_toadforce"), &scene, true);
+            check(&run.pixels, "a ToadForce");
+            // With the camera in the projection the pipeline transforms
+            // all of a Direct3D 5 device's draws, the one without fog too.
+            let kept = api == Api::D3D5 && at != 0.0;
+            let counts = run.cpu.bus.toadforce.as_ref().unwrap().counts();
+            assert_eq!(counts.rejected, 0, "{test}");
+            assert_eq!(counts.transformed, if kept { 0 } else { 4 }, "{test}");
         }
     }
 }
