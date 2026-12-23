@@ -551,7 +551,7 @@ fn a_stopped_graph_answers_that_it_gets_ready() {
             }
             Ok::<_, IcedError>(())
         };
-        let control = |a: &mut CodeAssembler, step: u32, call: u32, answer: u32| {
+        let control = |a: &mut CodeAssembler, step: u32, call: i32, answer: u32| {
             method(a, l, fail, step, (CONTROL, call), &[], answer)
         };
         // GetState with the timeout `wait`: its answer and the state.
