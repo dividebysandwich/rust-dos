@@ -296,6 +296,12 @@ pub struct Caret {
     pub hidden: i32,
     /// Whether it is drawn now.
     pub on: bool,
+    /// The blinking has it out of view: ShowCaret doesn't draw it, and the
+    /// next blink does.
+    pub dark: Since<CARET_BLINK_SAVED, bool>,
+    /// The milliseconds between blinks that SetCaretBlinkTime gave, the
+    /// whole system's. Without a call they are `BLINK_TIME`.
+    pub blink: Since<CARET_BLINK_SAVED, Option<u32>>,
 }
 
 impl Caret {
@@ -304,6 +310,7 @@ impl Caret {
     pub fn go(&mut self) {
         *self = Self {
             pos: self.pos,
+            blink: self.blink.clone(),
             ..Self::default()
         };
     }
@@ -3967,6 +3974,52 @@ pub fn get_double_click_time(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // The caret.
 
+/// The id of the caret's system timer: Wine's SYSTEM_TIMER_CARET.
+pub const ID_CARET: u32 = 0xFFFF;
+
+/// The milliseconds between two blinks where no program set them, as the
+/// Windows 98 SE of fixtures/probe-caret-blink has them.
+const BLINK_TIME: u32 = 500;
+
+/// SetCaretBlinkTime(INFINITE): GetCaretBlinkTime gives FFFFh, and the
+/// caret stays as it is.
+const NO_BLINKING: u32 = 0xFFFF;
+
+/// Count the time to the caret's next blink from now. The blinks are a
+/// system timer's messages in the queue of the window's thread
+/// (`ID_CARET`), and DispatchMessage inverts the caret (`blink`): a
+/// thread that takes no messages, or takes them without dispatching them,
+/// has a caret that stays (fixtures/probe-caret-blink).
+fn start_blinking(cpu: &mut Cpu) {
+    let hwnd = user(cpu).caret.hwnd;
+    if hwnd == 0 {
+        return;
+    }
+    let time = blink_time(cpu);
+    if time == NO_BLINKING {
+        super::message::kill_system_timer(cpu, &[hwnd, ID_CARET]);
+    } else {
+        super::message::set_system_timer(cpu, &[hwnd, ID_CARET, time, 0]);
+    }
+}
+
+fn blink_time(cpu: &mut Cpu) -> u32 {
+    user(cpu).caret.blink.0.unwrap_or(BLINK_TIME)
+}
+
+/// DispatchMessage of the caret's timer for the window `hwnd`: the caret
+/// goes, or comes back. One that HideCaret hides blinks on unseen.
+pub fn blink(cpu: &mut Cpu, hwnd: u32) {
+    let caret = &mut user(cpu).caret;
+    if caret.hwnd != hwnd {
+        return;
+    }
+    caret.dark.0 = !caret.dark.0;
+    if caret.hidden == 0 && caret.on == caret.dark.0 {
+        toggle_caret(cpu);
+    }
+}
+
 /// Draw or take away the caret: it inverts what is under it, a grey one
 /// (CreateCaret with the bitmap 1) every second pixel of it.
 fn toggle_caret(cpu: &mut Cpu) {
@@ -4019,6 +4072,7 @@ pub fn create_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     destroy_caret(cpu, &[]);
+    let blink = user(cpu).caret.blink.clone();
     let (width, height) = if bitmap > 1 {
         gdi32::gdi(cpu)
             .bitmap(bitmap)
@@ -4037,7 +4091,10 @@ pub fn create_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         pos: (0, 0),
         hidden: 1,
         on: false,
+        dark: Since(false),
+        blink,
     };
+    start_blinking(cpu);
     Some(TRUE)
 }
 
@@ -4050,6 +4107,7 @@ pub fn destroy_caret(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if c.on {
         toggle_caret(cpu);
     }
+    super::message::kill_system_timer(cpu, &[c.hwnd, ID_CARET]);
     user(cpu).caret.go();
     Some(TRUE)
 }
@@ -4069,7 +4127,7 @@ pub fn show_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if c.hidden > 0 {
         user(cpu).caret.hidden -= 1;
-        if c.hidden == 1 && !c.on {
+        if c.hidden == 1 && !c.on && !c.dark.0 {
             toggle_caret(cpu);
         }
     }
@@ -4089,7 +4147,8 @@ pub fn hide_caret(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// SetCaretPos(x, y).
+/// SetCaretPos(x, y): at another place the caret is in view, and its next
+/// blink a whole time away.
 pub fn set_caret_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let c = user(cpu).caret.clone();
     if c.hwnd == 0 {
@@ -4103,9 +4162,11 @@ pub fn set_caret_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         toggle_caret(cpu);
     }
     user(cpu).caret.pos = pos;
-    if c.on {
+    user(cpu).caret.dark.0 = false;
+    if c.hidden == 0 {
         toggle_caret(cpu);
     }
+    start_blinking(cpu);
     Some(TRUE)
 }
 
@@ -4117,8 +4178,16 @@ pub fn get_caret_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetCaretBlinkTime.
-pub fn get_caret_blink_time(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(530)
+pub fn get_caret_blink_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(blink_time(cpu))
+}
+
+/// SetCaretBlinkTime(ms): for every caret from now on. One there is counts
+/// its next blink from now.
+pub fn set_caret_blink_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    user(cpu).caret.blink.0 = Some(args[0].min(NO_BLINKING));
+    start_blinking(cpu);
+    Some(TRUE)
 }
 
 // The clipboard.
@@ -4339,6 +4408,8 @@ crate::state_fields!(Activation {
     active,
     focus
 });
+pub const CARET_BLINK_SAVED: u16 = 222;
+
 crate::state_fields!(Caret {
     hwnd,
     bitmap,
@@ -4346,7 +4417,9 @@ crate::state_fields!(Caret {
     height,
     pos,
     hidden,
-    on
+    on,
+    dark,
+    blink
 });
 crate::state_fields!(Clipboard {
     open_tid,
@@ -4472,6 +4545,72 @@ mod tests {
         assert_eq!(hit_test(state, hwnd, 150, 468), HTCLOSE);
         assert_eq!(hit_test(state, hwnd, 150, 457), HTCAPTION);
         assert_eq!(hit_test(state, hwnd, 150, 478), HTCAPTION);
+    }
+
+    /// The caret's blinks are messages of a system timer that
+    /// DispatchMessage runs, 500 ms apart where no program set the time.
+    /// Another place shows the caret and starts the time again, the same
+    /// place and SetCaretBlinkTime don't show it, and ShowCaret leaves a
+    /// caret that blinked away as it is (fixtures/probe-caret-blink).
+    #[test]
+    fn the_caret_blinks_when_its_timer_is_dispatched() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let hwnd = user(&mut cpu)
+            .new_window(window::Window {
+                style: WS_VISIBLE,
+                rect: Rect::new(0, 0, 100, 100),
+                client: Rect::new(0, 0, 100, 100),
+                ..Default::default()
+            })
+            .expect("a window");
+        let timer = |cpu: &mut Cpu| {
+            let mut own = user(cpu).timers.iter().filter(|t| t.hwnd == hwnd && t.system);
+            let t = own.next().map(|t| (t.id, t.elapse));
+            assert!(own.next().is_none(), "one timer");
+            t
+        };
+        let dispatch = |cpu: &mut Cpu| {
+            write_words(cpu, 0x5000, &[hwnd, 0x118, ID_CARET, 0, 0, 0, 0]);
+            super::super::message::dispatch_message(cpu, &[0x5000]);
+            user(cpu).caret.on
+        };
+        assert_eq!(create_caret(&mut cpu, &[hwnd, 0, 2, 16]), Some(TRUE));
+        show_caret(&mut cpu, &[hwnd]);
+        assert_eq!(timer(&mut cpu), Some((ID_CARET, 500)));
+        assert!(user(&mut cpu).caret.on);
+        assert!(!dispatch(&mut cpu));
+        assert!(dispatch(&mut cpu));
+        assert!(!dispatch(&mut cpu));
+        // The caret starts at (0, 0).
+        set_caret_pos(&mut cpu, &[0, 0]);
+        assert!(!user(&mut cpu).caret.on, "the same place");
+        hide_caret(&mut cpu, &[hwnd]);
+        show_caret(&mut cpu, &[hwnd]);
+        assert!(!user(&mut cpu).caret.on, "hidden and shown while away");
+        hide_caret(&mut cpu, &[hwnd]);
+        assert!(!dispatch(&mut cpu));
+        show_caret(&mut cpu, &[hwnd]);
+        assert!(user(&mut cpu).caret.on, "a blink while hidden");
+        hide_caret(&mut cpu, &[hwnd]);
+        dispatch(&mut cpu);
+        show_caret(&mut cpu, &[hwnd]);
+        assert!(!user(&mut cpu).caret.on, "another blink while hidden");
+        set_caret_pos(&mut cpu, &[5, 0]);
+        assert!(user(&mut cpu).caret.on, "another place");
+        assert!(!dispatch(&mut cpu));
+        assert_eq!(set_caret_blink_time(&mut cpu, &[200]), Some(TRUE));
+        assert_eq!(timer(&mut cpu), Some((ID_CARET, 200)));
+        assert!(!user(&mut cpu).caret.on, "another time");
+        // INFINITE stops the blinking, and the time outlives the caret.
+        set_caret_blink_time(&mut cpu, &[u32::MAX]);
+        assert_eq!(timer(&mut cpu), None);
+        destroy_caret(&mut cpu, &[]);
+        assert_eq!(get_caret_blink_time(&mut cpu, &[]), Some(0xFFFF));
+        set_caret_blink_time(&mut cpu, &[300]);
+        create_caret(&mut cpu, &[hwnd, 0, 2, 16]);
+        assert_eq!(timer(&mut cpu), Some((ID_CARET, 300)));
+        destroy_caret(&mut cpu, &[]);
+        assert_eq!(timer(&mut cpu), None);
     }
 
     /// ShowCursor's count is 16 bits, as Windows 9x's USER keeps it: it

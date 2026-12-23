@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 221;
+const WIN32_VERSION: u16 = 222;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -135,13 +135,15 @@ const WIN32_VERSION: u16 = 221;
 /// Win16 program gave WIN87EM is missing through 219
 /// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
 /// PSM_CANCELTOCLOSE through 220
-/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`).
+/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Whether the caret
+/// blinked away and SetCaretBlinkTime's time are missing through 221
+/// (`user32::input::CARET_BLINK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 82] = [
+const WIN32_LOADS: [u16; 83] = [
     136,
     137,
     138,
@@ -223,6 +225,7 @@ const WIN32_LOADS: [u16; 82] = [
     218,
     219,
     220,
+    221,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1636,6 +1639,7 @@ mod tests {
         (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
         (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
         (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
+        (222, 0x6AD1_84C1_4AE1_6A64), // the caret's blinking
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

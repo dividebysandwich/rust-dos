@@ -2822,6 +2822,10 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::track::hover_timer(cpu, m.hwnd);
         return Some(0);
     }
+    if m.message == WM_SYSTIMER && m.wparam == super::input::ID_CARET {
+        super::input::blink(cpu, m.hwnd);
+        return Some(0);
+    }
     let proc = w.proc;
     if !callable(proc) {
         return Some(0);
