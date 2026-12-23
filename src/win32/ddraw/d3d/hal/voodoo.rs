@@ -745,29 +745,39 @@ fn modulates_diffuse(d: &Device) -> Option<u32> {
 /// the diffuse one, for a stage 0 on its own: with two textures its
 /// texture without alpha counts as opaque.
 ///
-/// A stage 0 that is off leaves the diffuse alpha. With two textures a
-/// stage 1 whose ALPHAOP is DISABLE or selects the diffuse alpha does so
-/// too, whatever stage 0 does, and one that modulates by the diffuse alpha
-/// takes no other from stage 0. An ALPHAOP of DISABLE on stage 0 alone
-/// leaves the texture units' alpha, without the diffuse one. 3dfx's
-/// drivers for the Voodoo3 have it so (fixtures/probe-d3d-stage-disable,
-/// "two stages").
+/// A stage 0 that is off leaves the diffuse alpha. With two textures the
+/// alpha is stage 1's alone: 3dfx's drivers for the Voodoo3 draw the same
+/// whatever stage 0's ALPHAOP is (fixtures/probe-d3d-stage-disable, "two
+/// stages"). It is the diffuse alpha when stage 1's ALPHAOP is DISABLE or
+/// selects it, or when its arguments are the diffuse alpha and the
+/// texture's, in this order. Else it is the texture units' alpha, times the
+/// diffuse one where stage 1 modulates by that. The probe has stage 1's
+/// DISABLE, SELECTARG1, SELECTARG2 and MODULATE. For its other operations,
+/// and for a stage 0 with the texture factor, stage 0's ALPHAOP counts
+/// unless it is DISABLE.
 fn stage_alpha(d: &Device, both: bool, diffuse_alpha: bool) -> (u32, u32, u32) {
     let (a1, a2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
     let op = d.stage(0, TSS_ALPHAOP);
-    let selected = match d.stage(1, TSS_ALPHAOP) {
-        TOP_DISABLE => TA_DIFFUSE,
-        TOP_SELECTARG1 => d.stage(1, TSS_ALPHAARG1) & 0xF,
-        TOP_SELECTARG2 => d.stage(1, TSS_ALPHAARG2) & 0xF,
-        _ => TA_TEXTURE,
+    let second = d.stage(1, TSS_ALPHAOP);
+    let arguments = [TSS_ALPHAARG1, TSS_ALPHAARG2].map(|state| d.stage(1, state) & 0xF);
+    let takes_diffuse = match second {
+        TOP_DISABLE => true,
+        TOP_SELECTARG1 => arguments[0] == TA_DIFFUSE,
+        TOP_SELECTARG2 => arguments[1] == TA_DIFFUSE || arguments == [TA_DIFFUSE, TA_TEXTURE],
+        TOP_MODULATE => arguments == [TA_DIFFUSE, TA_TEXTURE],
+        _ => false,
     };
-    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && selected == TA_DIFFUSE {
+    let probed = matches!(
+        second,
+        TOP_DISABLE | TOP_SELECTARG1 | TOP_SELECTARG2 | TOP_MODULATE
+    ) && ![a1, a2].iter().any(|arg| arg & 0xF == TA_TFACTOR);
+    if d.stage(0, TSS_COLOROP) == TOP_DISABLE || both && takes_diffuse {
         (TOP_DISABLE, a1, a2)
     } else if diffuse_alpha && !both {
         (TOP_SELECTARG2, a1, a2)
     } else if both && modulates_diffuse(d).is_some() {
         (TOP_MODULATE, TA_TEXTURE, TA_DIFFUSE)
-    } else if both && op == TOP_DISABLE {
+    } else if both && (op == TOP_DISABLE || probed) {
         (TOP_SELECTARG1, TA_TEXTURE, a2)
     } else {
         (op, a1, a2)
