@@ -80,6 +80,8 @@ static HWND make(HINSTANCE inst, int how)
     return h;
 }
 
+static const int lengths[] = { 1, 22, 40, 43, 45, 48, 100 };
+
 static const int places[][4] = {
     { 20000, 20000, 300, 200 }, { 600, 400, 300, 200 }, { 639, 100, 300, 200 },
     { 640, 100, 300, 200 },     { 700, 100, 300, 200 }, { -299, 100, 300, 200 },
@@ -195,6 +197,58 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
     n = SetWindowPlacement(h, &p);
     put("length 0: returned %d error %d\r\n", n, GetLastError());
     state(h);
+    /* Other lengths. */
+    for (i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+        p.length = lengths[i];
+        SetRect(&p.rcNormalPosition, 10 + i, 20, 310 + i, 220);
+        SetLastError(0);
+        n = SetWindowPlacement(h, &p);
+        put("length %d: returned %d error %d\r\n", lengths[i], n, GetLastError());
+        state(h);
+    }
+    p.length = sizeof p;
+    /* The flags of a window that ends up at its normal size, and what a
+       later minimize and restore make of a maximized one's. */
+    for (i = 0; i < 4; i++) {
+        SetRect(&p.rcNormalPosition, 10, 20, 310, 220);
+        p.flags = i & 1 ? WPF_RESTORETOMAXIMIZED : 0;
+        p.showCmd = i & 2 ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+        SetWindowPlacement(h, &p);
+        put("show command %d, flags %d\r\n", p.showCmd, p.flags);
+        state(h);
+        ShowWindow(h, SW_MINIMIZE);
+        state(h);
+        ShowWindow(h, SW_RESTORE);
+        state(h);
+        ShowWindow(h, SW_SHOWNORMAL);
+    }
+    /* A child window that is minimized. */
+    for (i = 0; i < 3; i++) {
+        SetRect(&p.rcNormalPosition, 20, 30, 90, 80);
+        p.flags = i ? WPF_SETMINPOSITION : 0;
+        p.showCmd = i == 2 ? SW_SHOWMINIMIZED : SW_SHOWNORMAL;
+        p.ptMinPosition.x = 15 + i;
+        p.ptMinPosition.y = 25;
+        SetWindowPlacement(c, &p);
+        put("child, show command %d, flags %d, minimized position %d,25\r\n", p.showCmd,
+            p.flags, 15 + i);
+        state(c);
+        ShowWindow(c, SW_SHOWMINIMIZED);
+        GetWindowRect(c, &r);
+        MapWindowPoints(0, h, (POINT *)&r, 2);
+        put("  minimized at %d,%d %dx%d\r\n", r.left, r.top, r.right - r.left,
+            r.bottom - r.top);
+        state(c);
+        ShowWindow(c, SW_SHOWNORMAL);
+    }
+    /* ShowWindow itself with the commands past SW_SHOWDEFAULT. */
+    for (i = 11; i < 13; i++) {
+        put("ShowWindow %d\r\n", i);
+        logging = 1;
+        ShowWindow(h, i);
+        logging = 0;
+        state(h);
+    }
     put("done\r\n");
     CloseHandle(out);
     return 0;

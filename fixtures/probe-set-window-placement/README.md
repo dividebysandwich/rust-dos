@@ -30,15 +30,28 @@ taskbar.
 - A window that is neither minimized nor maximized goes to
   rcNormalPosition first (SetWindowPos with SWP_NOZORDER and
   SWP_NOACTIVATE), whatever the show command, and even if it is hidden.
-  Then comes what ShowWindow does with the show command.
+  Then comes what ShowWindow does with the show command. Show commands
+  11 and 12 do nothing more in any of the four states, and nothing at all
+  in ShowWindow itself.
 - A minimized or maximized window keeps rcNormalPosition for when it is
   restored, and only does what ShowWindow does.
 - A top-level window's rectangle that lies beyond an edge of the work
   area moves the least that brings it back on: 20000, 20000 becomes
   340, 252 for 300x200. One that touches the edge or reaches over it
-  stays as given. A child window's rectangle always stays.
+  stays as given. A child window's rectangle always stays. The place is
+  its signed low words: `fixtures/probe-window-position` has 65531, 65515
+  go to -5, -21.
 - ptMinPosition is given back by GetWindowPlacement until the window is
-  minimized. The window is minimized to 3000, 3000 (the taskbar shows
-  it) with WPF_SETMINPOSITION and without, and GetWindowPlacement gives
-  that place from then on.
-- With a length other than 44 (here 0) it returns 0 and does nothing.
+  minimized. A top-level window is minimized to 3000, 3000 (the taskbar
+  shows it) with WPF_SETMINPOSITION and without, and GetWindowPlacement
+  gives that place from then on. A child window is minimized to its
+  ptMinPosition with the flag, which GetWindowPlacement then gives too,
+  and to the bottom left of its parent's client area without it.
+- Flags 0 clear WPF_RESTORETOMAXIMIZED (2) in every state:
+  GetWindowPlacement still gives 2 while the window is maximized, and 0
+  once it isn't. A window left at its normal size has 0 with the flag as
+  well. Minimized from maximized, SW_RESTORE maximizes it again whatever
+  the flags were. In `fixtures/probe-restore-maximized`, a window
+  maximized and restored by ShowWindow alone keeps 2.
+- With a length other than 44 (0, 1, 22, 40, 43, 45, 48 and 100) it
+  returns 0 and does nothing.

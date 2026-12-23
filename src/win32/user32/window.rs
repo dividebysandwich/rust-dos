@@ -101,7 +101,6 @@ pub const SW_SHOWMINNOACTIVE: u32 = 7;
 pub const SW_SHOWNA: u32 = 8;
 pub const SW_RESTORE: u32 = 9;
 pub const SW_SHOWDEFAULT: u32 = 10;
-pub const SW_FORCEMINIMIZE: u32 = 11;
 
 /// WM_SHOWWINDOW's lParam when ShowOwnedPopups hides or shows the
 /// window: its owner is minimized, or restored.
@@ -193,8 +192,14 @@ pub const SCROLL_CONTROL: u32 = 0x400;
 /// was last minimized, so SW_RESTORE maximizes it again. Windows 98 SE
 /// sets it as the window is maximized and keeps it until the window is
 /// minimized from its normal size or SetWindowPlacement clears it
-/// (fixtures/probe-restore-maximized).
+/// (fixtures/probe-restore-maximized). SetWindowPlacement clears it in any
+/// state, a maximized window's too, for which GetWindowPlacement gives it
+/// all the same (fixtures/probe-set-window-placement).
 pub const RESTORE_MAX: u32 = 0x800;
+
+/// A child window's flag: SetWindowPlacement gave it a ptMinPosition with
+/// WPF_SETMINPOSITION, so it is minimized there (`minimize`).
+const MIN_PLACED: u32 = 0x1000;
 
 /// A window.
 #[derive(Clone, Debug, Default)]
@@ -1931,6 +1936,12 @@ pub fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let was = w.style & WS_VISIBLE != 0;
+    // Windows 98 SE does nothing for the commands past SW_SHOWDEFAULT, 11
+    // and 12 in fixtures/probe-set-window-placement. Later Windows
+    // minimizes for 11, SW_FORCEMINIMIZE.
+    if cmd > SW_SHOWDEFAULT {
+        return Some(was as u32);
+    }
     let vars = vec![hwnd, cmd, was as u32, 0, 0, 0, 0, 0, 0];
     task::start(cpu, TASK_SHOW, vars, SHOW_SCRATCH)
 }
@@ -1952,7 +1963,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // fixtures/probe-showwindow-minmax).
                 let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
                 let changes = match cmd {
-                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => true,
+                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_SHOWMINIMIZED => true,
                     SW_SHOWMAXIMIZED => true,
                     SW_HIDE | SW_SHOWNA | SW_SHOW => false,
                     _ => style & (WS_MINIMIZE | WS_MAXIMIZE) != 0,
@@ -2012,7 +2023,6 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         | SW_SHOWNA
                         | SW_SHOWMINNOACTIVE
                         | SW_MINIMIZE
-                        | SW_FORCEMINIMIZE
                         | SW_SHOWMINIMIZED
                 );
                 if opens && style & WS_MINIMIZE != 0 {
@@ -2072,7 +2082,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                     }
-                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => {
+                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_SHOWMINIMIZED => {
                         // A window minimized already got only the hook's
                         // HCBT_MINMAX if it is shown. One hidden is shown
                         // where it is, with no WM_SHOWWINDOW and no frame
@@ -2362,13 +2372,28 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     if w.style & WS_MAXIMIZE == 0 {
         w.normal = w.rect;
         w.flags &= !RESTORE_MAX;
+    } else {
+        // SetWindowPlacement may have cleared it since.
+        w.flags |= RESTORE_MAX;
     }
     w.style = (w.style | WS_MINIMIZE) & !WS_MAXIMIZE;
-    // Windows 98 SE minimizes to its own place whatever ptMinPosition a
-    // program set, and GetWindowPlacement gives that place from then on
-    // (fixtures/probe-set-window-placement).
-    let (_, sh) = super::sysparams::screen_size(cpu);
-    let (x, y) = (0, sh - m(58));
+    // Windows 98 SE minimizes a top-level window to its own place whatever
+    // ptMinPosition a program set, and GetWindowPlacement gives that place
+    // from then on (fixtures/probe-set-window-placement). A child window
+    // goes to the ptMinPosition that SetWindowPlacement gave it with
+    // WPF_SETMINPOSITION, else to the bottom of its parent's client area.
+    let (child, flags, placed) = (is_child_style(w.style), w.flags, w.icon_pos);
+    let (x, y) = if child && flags & MIN_PLACED != 0 {
+        placed
+    } else {
+        let height = if child {
+            let parent = state.parent(hwnd);
+            state.screen_client(parent).height()
+        } else {
+            super::sysparams::screen_size(cpu).1
+        };
+        (0, height - m(58))
+    };
     if let Some(w) = user(cpu).window_mut(hwnd) {
         w.icon_pos = (x, y);
     }
@@ -2498,6 +2523,19 @@ const P_OLD_CLIENT: usize = 5;
 const P_WAS_VISIBLE: usize = 9;
 const P_RESTACK_ERASE: usize = P_WAS_VISIBLE + 9;
 
+/// Where Windows 98 puts a window that a 32-bit program asks for at `x`,
+/// `y`: it takes their signed low words, so 65531 is -5. Here 8000 is a
+/// position, not a request for the default
+/// (fixtures/probe-window-position).
+fn signed_place(cpu: &Cpu, x: i32, y: i32) -> (i32, i32) {
+    let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+    if !win16 && crate::win32::version::is_98(cpu) {
+        (x as i16 as i32, y as i16 as i32)
+    } else {
+        (x, y)
+    }
+}
+
 /// SetWindowPos(hwnd, after, x, y, cx, cy, flags).
 pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hwnd, after, x, y, cx, cy, flags] = args else {
@@ -2568,18 +2606,12 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     // WM_WINDOWPOSCHANGING sees the signed words even for NOMOVE.
-    // Here 8000 is a position, not a request for the default.
-    let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
-    let (x, y) = if !win16 && crate::win32::version::is_98(cpu) {
-        (x as i16 as u32, y as i16 as u32)
-    } else {
-        (x, y)
-    };
+    let (x, y) = signed_place(cpu, x as i32, y as i32);
     let words = [
         hwnd,
         after,
-        x,
-        y,
+        x as u32,
+        y as u32,
         cx as u32,
         cy as u32,
         flags | state_changed,
@@ -2670,17 +2702,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // The callback may have supplied new unsigned low
                 // words. The move and WM_WINDOWPOSCHANGED both use
                 // the signed values (fixtures/probe-window-position).
-                let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
-                if !win16 && crate::win32::version::is_98(cpu) {
-                    p[2] = p[2] as i16 as u32;
-                    p[3] = p[3] as i16 as u32;
-                }
+                let (x, y) = signed_place(cpu, p[2] as i32, p[3] as i32);
+                (p[2], p[3]) = (x as u32, y as u32);
                 // WM_WINDOWPOSCHANGING sees the requested move and
                 // size even if they are unchanged. Windows 98 also
                 // adds NOREDRAW for a hidden window only afterwards
                 // (fixtures/probe-windowpos-flags).
                 let old = rect_var(t, P_OLD);
-                let (x, y, cx, cy) = (p[2] as i32, p[3] as i32, p[4] as i32, p[5] as i32);
+                let (cx, cy) = (p[4] as i32, p[5] as i32);
                 if old.width() == cx && old.height() == cy {
                     p[6] |= SWP_NOSIZE;
                 }
@@ -3387,29 +3416,40 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             _ => Next::Done(t.var(3)),
         },
         MISC_PLACEMENT => match t.step {
-            // A window that isn't minimized or maximized goes to its place
-            // first, whatever the show command: Windows 98 SE moves a
-            // hidden one too.
-            0 if t.var(4) != 0 => {
+            // A window that isn't minimized or maximized (variable 8) goes
+            // to its place first, whatever the show command: Windows 98 SE
+            // moves a hidden one too.
+            0 if t.var(8) != 0 => {
                 let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-                let [l, top, r, b] = [5, 6, 7, 8].map(|i| t.var(i));
+                let [l, top, r, b] = [4, 5, 6, 7].map(|i| t.var(i));
                 let (w, h) = (r.wrapping_sub(l), b.wrapping_sub(top));
                 let args = [t.var(1), 0, l, top, w, h, flags];
-                Next::call(address_of(cpu, "SetWindowPos"), &args, 1)
+                Next::call(address_of(cpu, "SetWindowPos"), &args, 2)
             }
-            0 | 1 => {
+            // ShowWindow returns to step 1, as in the states older builds
+            // saved.
+            0 | 2 => {
                 let (hwnd, cmd) = (t.var(1), t.var(2));
-                Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 2)
+                Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 1)
             }
             _ => {
                 let (hwnd, flags) = (t.var(1), t.var(3));
-                // For a window that is now minimized, the flags say
-                // whether SW_RESTORE maximizes it: Windows 98 SE takes
-                // WPF_RESTORETOMAXIMIZED, and its absence, from them.
-                if let Some(w) = user(cpu).window_mut(hwnd)
-                    && w.style & WS_MINIMIZE != 0
-                {
-                    if flags & WPF_RESTORETOMAXIMIZED != 0 {
+                // A state an older rust-dos saved within ShowWindow has no
+                // variable 8: the window hasn't been to its place, and
+                // gets it here for when it is restored.
+                let older = t.vars.len() <= 8;
+                let [l, top, r, b] = [4, 5, 6, 7].map(|i| t.var(i) as i32);
+                // The flags say whether SW_RESTORE maximizes the window
+                // once it is minimized. Windows 98 SE takes
+                // WPF_RESTORETOMAXIMIZED for a window that the call leaves
+                // minimized, clears it without the flag in any state, and
+                // with it too for a window at its normal size.
+                if let Some(w) = user(cpu).window_mut(hwnd) {
+                    if older && w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
+                        w.normal = Rect::new(l, top, r, b);
+                    }
+                    let sized = w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0;
+                    if sized && flags & WPF_RESTORETOMAXIMIZED != 0 {
                         w.flags |= RESTORE_MAX;
                     } else {
                         w.flags &= !RESTORE_MAX;
@@ -4443,11 +4483,14 @@ pub fn get_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.rect
     };
     let icon = w.icon_pos;
-    let flags = if w.flags & RESTORE_MAX != 0 {
+    let mut flags = if w.flags & RESTORE_MAX != 0 || w.style & WS_MAXIMIZE != 0 {
         WPF_RESTORETOMAXIMIZED
     } else {
         0
     };
+    if w.flags & MIN_PLACED != 0 {
+        flags |= WPF_SETMINPOSITION;
+    }
     let words = [
         44,
         flags,
@@ -4464,8 +4507,7 @@ pub fn get_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SetWindowPlacement(hwnd, placement): on Windows 98 SE, SetWindowPos
 /// to rcNormalPosition, then ShowWindow with the show command. A minimized
-/// or maximized window only keeps the rectangle for when it is restored.
-/// FALSE for a structure of another length
+/// or maximized window only keeps the rectangle for when it is restored. FALSE for a structure of another length
 /// (fixtures/probe-set-window-placement). Flight Simulator 2000 creates
 /// its window at 20000, 20000 and gives it its place with SW_SHOWDEFAULT.
 pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -4479,7 +4521,11 @@ pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let sized = w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0;
     let child = is_child_style(w.style);
-    let mut normal = Rect::read(cpu, args[1] + 28);
+    // Its signed words count: at 65531, which is -5, a window isn't off
+    // the work area.
+    let asked = Rect::read(cpu, args[1] + 28);
+    let (x, y) = signed_place(cpu, asked.left, asked.top);
+    let mut normal = Rect::sized(x, y, asked.width(), asked.height());
     if !child {
         normal = onto_the_work_area(cpu, normal);
     }
@@ -4487,20 +4533,25 @@ pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if sized {
         w.normal = normal;
     }
-    // A minimized window keeps the place it was minimized to.
-    if w.style & WS_MINIMIZE == 0 {
+    // A minimized top-level window keeps the place it was minimized to.
+    if child || w.style & WS_MINIMIZE == 0 {
         w.icon_pos = (words[3] as i32, words[4] as i32);
+    }
+    if child && words[1] & WPF_SETMINPOSITION != 0 {
+        w.flags |= MIN_PLACED;
+    } else {
+        w.flags &= !MIN_PLACED;
     }
     let vars = vec![
         MISC_PLACEMENT,
         hwnd,
         words[2],
         words[1],
-        u32::from(!sized),
         normal.left as u32,
         normal.top as u32,
         normal.right as u32,
         normal.bottom as u32,
+        u32::from(!sized),
     ];
     task::start(cpu, TASK_MISC, vars, 0)
 }
@@ -4511,10 +4562,7 @@ pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// or reaches into it stays (fixtures/probe-set-window-placement).
 fn onto_the_work_area(cpu: &Cpu, r: Rect) -> Rect {
     let work = super::sysparams::work_area(cpu);
-    if r.left <= work.right
-        && r.right >= work.left
-        && r.top <= work.bottom
-        && r.bottom >= work.top
+    if r.left <= work.right && r.right >= work.left && r.top <= work.bottom && r.bottom >= work.top
     {
         return r;
     }

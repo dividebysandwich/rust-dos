@@ -17,7 +17,7 @@ hidden, show command 1
     changing 0,0 0x0 flags 43
     changing 0,0 0x0 flags 3
     activate 1
-    changed 100,120 320x220 flags 1843
+    changed 100,120 320x220 flags 1847
     size 0 312x193
     move 104,143
   returned 1 error 0
@@ -117,7 +117,7 @@ hidden, show command 8
     size 0 312x193
     showwindow 1 0
     changing 0,0 0x0 flags 53
-    changed 100,120 320x220 flags 1857
+    changed 100,120 320x220 flags 1853
     size 0 312x193
     move 104,143
   returned 1 error 0
@@ -149,7 +149,7 @@ hidden, show command 10
     changing 0,0 0x0 flags 43
     changing 0,0 0x0 flags 3
     activate 1
-    changed 100,120 320x220 flags 1843
+    changed 100,120 320x220 flags 1847
     size 0 312x193
     move 104,143
   returned 1 error 0
@@ -565,4 +565,50 @@ child placed at 20,30 70x50: 20,30 70x50
 child placed at 2000,3000 70x50: 2000,3000 70x50
 length 0: returned 0 error 0
   iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 1: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 22: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 40: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 43: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 45: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 48: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+length 100: returned 0 error 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 340,252 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 340,252 300x200
+show command 1, flags 0
+  iconic 0 zoomed 0 visible 1 active 1 rect 10,20 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 10,20 300x200
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 10,20 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 10,20 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 10,20 300x200
+show command 1, flags 2
+  iconic 0 zoomed 0 visible 1 active 1 rect 10,20 300x200 | flags 0 show 1 min 0,0 max -1,-1 normal 10,20 300x200
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 3000,3000 max -1,-1 normal 10,20 300x200
+  iconic 0 zoomed 0 visible 1 active 1 rect 10,20 300x200 | flags 0 show 1 min 3000,3000 max -1,-1 normal 10,20 300x200
+show command 3, flags 0
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 0,0 max -1,-1 normal 10,20 300x200
+  iconic 1 zoomed 0 visible 1 active 0 | flags 2 show 2 min 3000,3000 max -1,-1 normal 10,20 300x200
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 3000,3000 max -1,-1 normal 10,20 300x200
+show command 3, flags 2
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 0,0 max -1,-1 normal 10,20 300x200
+  iconic 1 zoomed 0 visible 1 active 0 | flags 2 show 2 min 3000,3000 max -1,-1 normal 10,20 300x200
+  iconic 0 zoomed 1 visible 1 active 1 rect -4,-4 648x460 | flags 2 show 3 min 3000,3000 max -1,-1 normal 10,20 300x200
+child, show command 1, flags 0, minimized position 15,25
+  iconic 0 zoomed 0 visible 1 active 0 rect 34,73 70x50 | flags 0 show 1 min 15,25 max 0,0 normal 20,30 70x50
+  minimized at 0,149 160x24
+  iconic 1 zoomed 0 visible 1 active 0 | flags 0 show 2 min 0,149 max 0,0 normal 20,30 70x50
+child, show command 1, flags 1, minimized position 16,25
+  iconic 0 zoomed 0 visible 1 active 0 rect 34,73 70x50 | flags 1 show 1 min 16,25 max 0,0 normal 20,30 70x50
+  minimized at 16,25 160x24
+  iconic 1 zoomed 0 visible 1 active 0 | flags 1 show 2 min 16,25 max 0,0 normal 20,30 70x50
+child, show command 2, flags 1, minimized position 17,25
+  iconic 1 zoomed 0 visible 1 active 0 | flags 1 show 2 min 17,25 max 0,0 normal 20,30 70x50
+  minimized at 17,25 160x24
+  iconic 1 zoomed 0 visible 1 active 0 | flags 1 show 2 min 17,25 max 0,0 normal 20,30 70x50
+ShowWindow 11
+  iconic 0 zoomed 0 visible 1 active 1 rect 10,20 300x200 | flags 2 show 1 min 3000,3000 max -1,-1 normal 10,20 300x200
+ShowWindow 12
+  iconic 0 zoomed 0 visible 1 active 1 rect 10,20 300x200 | flags 2 show 1 min 3000,3000 max -1,-1 normal 10,20 300x200
 done
