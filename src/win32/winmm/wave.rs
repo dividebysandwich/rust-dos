@@ -562,7 +562,7 @@ pub fn wave_out_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     cpu.bus.guest_write_32(out, handle);
     callback::notify(cpu, &callback, handle, WOM_OPEN, instance, 0, 0);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// The device `handle` tells the 16-bit function at the 16:16 `address`
@@ -593,7 +593,7 @@ pub fn wave_out_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let o = wave(cpu).outs.remove(i);
     callback::notify(cpu, &o.callback, o.handle, WOM_CLOSE, o.instance, 0, 0);
     o.callback.release(cpu);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// The header at `header`, of `size` bytes, can be read and written: its
@@ -770,7 +770,7 @@ pub fn wave_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     reschedule(cpu);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// waveOutPause(handle).

@@ -903,6 +903,22 @@ pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
     }
 }
 
+/// The thread with the id `tid` runs at once if it is ready and isn't the
+/// running one, and true: the caller has set its result in EAX, as for
+/// `give_way_to_higher`.
+pub fn give_way_to(cpu: &mut Cpu, tid: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    let (Some(from), Some(next)) = (current(win32), find(win32, tid)) else {
+        return false;
+    };
+    let ready = win32.processes[next.0].threads[next.1].ready();
+    if from == next || !ready || !crate::win16::task::may_run(win32, next.0, next.1) {
+        return false;
+    }
+    take_over(cpu, from, next);
+    true
+}
+
 /// The ready thread of the highest priority, if it is higher than `mine`,
 /// the first in the threads' order of those of that priority: Windows
 /// gives the processor to the highest one ready, so a thread of

@@ -632,6 +632,158 @@ fn midi_out_messages_reach_the_mpu_401s_synthesizer() {
     }
 }
 
+/// Set bit `bit` of EBX when the callback was called `count` times.
+fn check_calls(a: &mut CodeAssembler, l: &Layout, count: i32, bit: u32) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(l.at(0)))?;
+    check_eax(a, count, bit)
+}
+
+/// Calls that give the program's function CALLBACK_FUNCTION's messages,
+/// with how often it was called counted right after each returns. A bit
+/// in the exit code for each count that is right.
+fn callbacks_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const DEVICE: u32 = 0x08;
+    const FORMAT: u32 = 0x10;
+    const HEADERS: u32 = 0x40;
+    const MIDI_HEADERS: u32 = 0x100;
+    const EVENTS: u32 = 0x200;
+    const SYSEX: u32 = 0x210;
+    const SAMPLES: u32 = 0x400;
+    const FUNCTION: i32 = 0x3_0000;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    let words = |data: &mut [u8], at: u32, words: &[u32]| {
+        for (i, w) in words.iter().enumerate() {
+            put(data, at as usize + 4 * i, &w.to_le_bytes());
+        }
+    };
+    // PCM, mono, 22050 Hz, 16 bits.
+    words(&mut data, FORMAT, &[0x1_0001, 22050, 44100, 0x10_0002, 0]);
+    // A note's event in 24 ticks.
+    words(&mut data, EVENTS, &[24, 0, 0x40_3C90]);
+    words(&mut data, SYSEX, &[0x097F_7EF0, 0xF701]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+                "waveOutClose",
+                "midiStreamOpen",
+                "midiOutPrepareHeader",
+                "midiStreamOut",
+                "midiOutReset",
+                "midiStreamStop",
+                "midiStreamClose",
+                "midiOutOpen",
+                "midiOutLongMsg",
+                "midiOutClose",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let handle = dword_ptr(l.at(HANDLE));
+        let mut start = a.create_label();
+        a.xor(ebx, ebx)?;
+        // The function's address: what the call after it pushes.
+        a.call(start)?;
+        a.lock().inc(dword_ptr(l.at(0)))?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(
+            a,
+            l.import(2),
+            &[l.at(HANDLE) as i32, -1, l.at(FORMAT) as i32],
+        )?;
+        check_calls(a, l, 1, 0)?;
+        for i in 0..3 {
+            let header = HEADERS + 32 * i;
+            a.mov(dword_ptr(l.at(header)), l.at(SAMPLES) as i32)?;
+            a.mov(dword_ptr(l.at(header + 4)), 44100)?;
+            for import in [3, 4] {
+                a.push(32)?;
+                a.push(l.at(header) as i32)?;
+                a.push(handle)?;
+                a.call(l.import(import))?;
+            }
+        }
+        a.push(handle)?;
+        a.call(l.import(5))?;
+        check_calls(a, l, 4, 1)?;
+        a.push(handle)?;
+        a.call(l.import(6))?;
+        check_calls(a, l, 5, 2)?;
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(
+            a,
+            l.import(7),
+            &[l.at(HANDLE) as i32, l.at(DEVICE) as i32, 1],
+        )?;
+        check_calls(a, l, 6, 3)?;
+        // Two buffers each time that the reset, the stop and the close
+        // give back.
+        for (end, count, bit) in [(10, 8, 4), (11, 10, 5), (12, 13, 6)] {
+            for i in 0..2 {
+                let header = MIDI_HEADERS + 64 * i;
+                a.mov(dword_ptr(l.at(header)), l.at(EVENTS) as i32)?;
+                a.mov(dword_ptr(l.at(header + 4)), 12)?;
+                a.mov(dword_ptr(l.at(header + 8)), 12)?;
+                for import in [8, 9] {
+                    a.push(64)?;
+                    a.push(l.at(header) as i32)?;
+                    a.push(handle)?;
+                    a.call(l.import(import))?;
+                }
+            }
+            a.push(handle)?;
+            a.call(l.import(end))?;
+            check_calls(a, l, count, bit)?;
+        }
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(a, l.import(13), &[l.at(HANDLE) as i32, 0])?;
+        a.mov(dword_ptr(l.at(MIDI_HEADERS)), l.at(SYSEX) as i32)?;
+        a.mov(dword_ptr(l.at(MIDI_HEADERS + 4)), 6)?;
+        for import in [8, 14] {
+            a.push(64)?;
+            a.push(l.at(MIDI_HEADERS) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(import))?;
+        }
+        a.push(handle)?;
+        a.call(l.import(15))?;
+        check_calls(a, l, 16, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// WinMM's calls return after the program's function got their messages,
+/// as on Windows 98 SE (fixtures/probe-winmm-callbacks). Disney's Math
+/// Quest with Aladdin ended with "Too many sound buffers playing" when
+/// WOM_DONE came after waveOutReset, and DX-Ball crashed when MOM_DONE
+/// came after midiStreamClose.
+#[test]
+fn calls_return_after_the_function_got_their_messages() {
+    for core in CORES {
+        let files = [("T.EXE", callbacks_program())];
+        let mut cpu = machine("callbacks", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 const CD_COMMANDS: [&str; 8] = [
     "open cdaudio alias cd",
     "set cd time format tmsf",

@@ -215,6 +215,28 @@ pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: [u32; 5]) {
     set_event(cpu, wake);
 }
 
+/// End a WinMM call that may have queued calls of the program's function
+/// with `result`: they are made before it returns, as on Windows 98
+/// (fixtures/probe-winmm-callbacks). Disney's Math Quest with Aladdin
+/// counts its blocks in the function and writes the next one right after
+/// waveOutReset, and DX-Ball frees its buffers after midiStreamClose. The
+/// multimedia thread takes the processor, and the call returns once it
+/// has made the calls, or waits in one. A call from the function itself
+/// returns at once.
+pub fn returns(cpu: &mut Cpu, result: u32) -> Option<u32> {
+    let pid = crate::win32::user32::current_pid(cpu);
+    let winmm = state(cpu);
+    if winmm.queued.iter().any(|q| q.pid == pid)
+        && let Some(tid) = winmm.threads.iter().find(|t| t.pid == pid).map(|t| t.tid)
+    {
+        cpu.set_eax(result);
+        if thread::give_way_to(cpu, tid) {
+            return None;
+        }
+    }
+    Some(result)
+}
+
 /// Wake the multimedia thread of the process `pid`, if it has one, so it
 /// looks for due work (`super::poll`).
 pub fn wake_thread(cpu: &mut Cpu, pid: u32) {

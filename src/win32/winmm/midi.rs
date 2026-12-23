@@ -427,7 +427,7 @@ fn open(
     cpu.bus.guest_write_32(out, handle);
     let i = midi(cpu).outs.len() - 1;
     notify(cpu, i, MOM_OPEN, 0);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// midiOutClose(handle). A stream's queued buffers have to be done.
@@ -442,7 +442,8 @@ pub fn midi_out_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(MIDIERR_STILLPLAYING);
     }
-    Some(close(cpu, i))
+    let result = close(cpu, i);
+    callback::returns(cpu, result)
 }
 
 fn close(cpu: &mut Cpu, i: usize) -> u32 {
@@ -508,7 +509,7 @@ pub fn midi_out_long_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus
         .guest_write_32(hdr + HDR_FLAGS, (flags & !MHDR_INQUEUE) | MHDR_DONE);
     notify(cpu, i, MOM_DONE, hdr);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// midiOutPrepareHeader(handle, header, size). A stream's buffers are
@@ -562,7 +563,7 @@ pub fn midi_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         stop(cpu, i);
     }
     notes_off(cpu);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// midiOutGetVolume(id or handle, volume).
@@ -699,7 +700,8 @@ pub fn midi_stream_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     stop(cpu, i);
     notes_off(cpu);
-    Some(close(cpu, i))
+    let result = close(cpu, i);
+    callback::returns(cpu, result)
 }
 
 /// The events of the buffer of `len` bytes at `data`, or None if they
@@ -821,7 +823,7 @@ pub fn midi_stream_stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     stop(cpu, i);
     notes_off(cpu);
-    Some(MMSYSERR_NOERROR)
+    callback::returns(cpu, MMSYSERR_NOERROR)
 }
 
 /// Return the stream `i`'s buffers, done, and set it back to its start.
