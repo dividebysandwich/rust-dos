@@ -1815,8 +1815,12 @@ fn library_failed(
     while then == THEN_LIBRARY_BOOTED && rest.len() >= 2 {
         (asked, then, rest) = (rest[0] as u16, rest[1] as u16, &rest[2..]);
     }
-    let by_load = then == THEN_LIBS && rest.first() == Some(&(asked as u32));
-    if !by_load && then != THEN_EXEC_BOOTED {
+    // LoadLibrary runs the loaders of the libraries that its own imports
+    // from before that one's (`kernel::then_libs`).
+    let by_load = then == THEN_LIBS;
+    if by_load {
+        asked = rest.first().map_or(asked, |&m| m as u16);
+    } else if then != THEN_EXEC_BOOTED {
         return None;
     }
     if value != 0 {
