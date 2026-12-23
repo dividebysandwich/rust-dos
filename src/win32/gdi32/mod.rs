@@ -39,6 +39,7 @@ pub mod region;
 pub mod rgn;
 mod sans;
 mod sans8;
+mod small;
 mod system16;
 mod truetype;
 mod ttf;

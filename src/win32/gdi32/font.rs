@@ -21,18 +21,19 @@
 //! one with it. The W functions draw Unicode text in the selected font's
 //! code page.
 //!
-//! System and MS Sans Serif, the faces dialogs and window frames use, move
-//! on as far as Windows 98's own raster fonts do instead: each character
-//! has the width it has in VGASYS.FON or SSERIFE.FON, and its ROM glyph is
-//! squeezed or stretched to fit. Dialogs size themselves from these widths
-//! (GdiGetCharDimensions), so a dialog's size and the way its text wraps
-//! come out as on Windows. MS Sans Serif's 8-point size, too narrow for
-//! a squeezed ROM glyph to stay legible, has glyphs drawn for it in
-//! `sans8`, and its larger sizes are drawn from Liberation Sans's outlines
-//! (`sans`). System's 16-pixel size, VGASYS.FON's, is drawn with the
-//! glyphs of Wine's System font (`system16`), which has VGASYS.FON's
-//! widths: squeezed into them and made bold, the ROM's serifs and
-//! slashed zero ran together.
+//! System, MS Sans Serif, MS Serif and Small Fonts move on as far as
+//! Windows 98's own raster fonts do instead: each character has the width
+//! it has in VGASYS.FON, SSERIFE.FON, SERIFE.FON or SMALLE.FON, and its ROM
+//! glyph is squeezed or stretched to fit. Dialogs size themselves from
+//! these widths (GdiGetCharDimensions), so a dialog's size and the way its
+//! text wraps come out as on Windows. MS Sans Serif's 8-point size, too
+//! narrow for a squeezed ROM glyph to stay legible, has glyphs drawn for it
+//! in `sans8`, and its larger sizes and MS Serif's are drawn from the
+//! Liberation fonts' outlines (`sans`). The small sizes of MS Serif and
+//! Small Fonts have glyphs of their own too (`small`). System's 16-pixel
+//! size, VGASYS.FON's, is drawn with the glyphs of Wine's System font
+//! (`system16`), which has VGASYS.FON's widths: squeezed into them and made
+//! bold, the ROM's serifs and slashed zero ran together.
 //!
 //! Arial, Times New Roman and Courier New, the TrueType faces, take
 //! metrics and widths that roughly match the real fonts' dimensions
@@ -57,6 +58,7 @@ use super::sans;
 use super::ttf::{self, Ttf};
 use super::draw::{Canvas, Fill, value_for};
 use super::sans8;
+use super::small;
 use super::system16;
 use super::truetype;
 use super::{CB_AT, CB_LIST, CB_PARAM, CB_PROC};
@@ -144,8 +146,10 @@ const WGL4: [u8; 6] = [
 ];
 
 /// A face GDI has: its name, pitch and family, character sets, the cell
-/// height it has when no height is asked for, its weight, and for one of
-/// Windows 98's TrueType faces its family in `truetype`.
+/// height that enumerating the faces gives it, its weight, and for one of
+/// Windows 98's TrueType faces its family in `truetype`. A font with no
+/// height asked for has that cell height too, but for MS Serif and Small
+/// Fonts (`raster_of`).
 struct Face {
     name: &'static str,
     pitch_family: u8,
@@ -267,7 +271,7 @@ const FACES: &[Face] = &[
         name: "Small Fonts",
         pitch_family: FF_SWISS | VARIABLE_PITCH,
         charset: Sets::System,
-        cell: 11,
+        cell: 3,
         weight: 400,
         truetype: None,
     },
@@ -302,10 +306,12 @@ const TERMINAL_FACE: usize = 2;
 const SANS_FACE: usize = 3;
 const SERIF_FACE: usize = 4;
 const COURIER_FACE: usize = 5;
+const SMALL_FACE: usize = 6;
 
 /// A size of a face that Windows 98 has as a raster font: its metrics in
 /// pixels and how far each character from 20h to FFh moves on, as
-/// VGASYS.FON and SSERIFE.FON have them at 96 dots an inch.
+/// VGASYS.FON, SSERIFE.FON, SERIFE.FON and SMALLE.FON have them at 96 dots
+/// an inch (fixtures/probe-raster-widths has the last two's).
 struct Raster {
     face: usize,
     height: i32,
@@ -313,6 +319,8 @@ struct Raster {
     internal: i32,
     /// tmAveCharWidth.
     average: i32,
+    /// tmMaxCharWidth, where it was logged; else the widest character's.
+    max: Option<i32>,
     /// The character drawn for a byte the font doesn't have.
     default: u8,
     widths: [u8; 224],
@@ -327,6 +335,7 @@ const RASTERS: &[Raster] = &[
         ascent: 13,
         internal: 3,
         average: 7,
+        max: None,
         default: 128,
         widths: [
             4, 4, 6, 8, 8, 11, 9, 4, 4, 4, 6, 8, 4, 4, 4, 4,
@@ -352,6 +361,7 @@ const RASTERS: &[Raster] = &[
         ascent: 11,
         internal: 2,
         average: 5,
+        max: None,
         default: 129,
         widths: [
             3, 3, 5, 7, 6, 8, 6, 2, 3, 3, 4, 6, 3, 3, 3, 5,
@@ -377,6 +387,7 @@ const RASTERS: &[Raster] = &[
         ascent: 13,
         internal: 3,
         average: 7,
+        max: None,
         default: 129,
         widths: [
             3, 3, 5, 7, 7, 12, 9, 3, 4, 4, 5, 7, 3, 4, 3, 4,
@@ -402,6 +413,7 @@ const RASTERS: &[Raster] = &[
         ascent: 16,
         internal: 4,
         average: 8,
+        max: None,
         default: 129,
         widths: [
             4, 4, 6, 9, 9, 14, 11, 3, 5, 5, 6, 9, 4, 5, 4, 4,
@@ -427,6 +439,7 @@ const RASTERS: &[Raster] = &[
         ascent: 19,
         internal: 6,
         average: 9,
+        max: None,
         default: 129,
         widths: [
             5, 5, 7, 10, 10, 15, 13, 4, 6, 6, 7, 11, 5, 6, 5, 5,
@@ -452,6 +465,7 @@ const RASTERS: &[Raster] = &[
         ascent: 23,
         internal: 5,
         average: 12,
+        max: None,
         default: 129,
         widths: [
             6, 6, 8, 13, 13, 22, 16, 4, 8, 8, 10, 14, 6, 8, 6, 7,
@@ -477,6 +491,7 @@ const RASTERS: &[Raster] = &[
         ascent: 29,
         internal: 5,
         average: 16,
+        max: None,
         default: 129,
         widths: [
             9, 9, 11, 18, 18, 28, 22, 7, 11, 11, 12, 19, 9, 10, 9, 9,
@@ -495,6 +510,370 @@ const RASTERS: &[Raster] = &[
             18, 18, 18, 18, 18, 18, 18, 19, 18, 18, 18, 18, 18, 15, 18, 15,
         ],
     },
+    // MS Serif 6 (10 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 10,
+        ascent: 8,
+        internal: 2,
+        average: 4,
+        max: Some(8),
+        default: 128,
+        widths: [
+            2, 2, 4, 6, 4, 5, 5, 2, 3, 3, 3, 4, 2, 3, 2, 3,
+            5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 2, 2, 4, 4, 4, 5,
+            8, 7, 6, 6, 6, 5, 5, 6, 5, 3, 4, 6, 4, 8, 6, 6,
+            4, 6, 5, 5, 4, 6, 7, 7, 7, 7, 4, 3, 3, 3, 4, 5,
+            3, 4, 5, 4, 5, 4, 3, 5, 4, 2, 2, 4, 2, 6, 4, 5,
+            5, 5, 3, 4, 3, 4, 4, 6, 4, 4, 4, 3, 2, 3, 4, 2,
+            2, 2, 2, 5, 4, 6, 5, 5, 4, 8, 5, 4, 7, 2, 2, 2,
+            2, 2, 2, 4, 4, 3, 4, 8, 4, 7, 4, 4, 7, 2, 2, 7,
+            2, 2, 4, 5, 4, 4, 2, 4, 3, 6, 3, 5, 5, 2, 6, 4,
+            2, 4, 2, 2, 2, 5, 4, 2, 3, 2, 3, 5, 6, 6, 6, 4,
+            7, 7, 7, 7, 7, 7, 8, 5, 5, 5, 5, 5, 2, 3, 3, 3,
+            6, 6, 6, 6, 6, 6, 6, 4, 6, 6, 6, 6, 6, 7, 5, 5,
+            4, 4, 4, 4, 4, 4, 6, 4, 4, 4, 4, 4, 2, 3, 3, 3,
+            5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 4, 4,
+        ],
+    },
+    // MS Serif 7 (11 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 11,
+        ascent: 9,
+        internal: 2,
+        average: 5,
+        max: Some(9),
+        default: 128,
+        widths: [
+            2, 2, 4, 6, 6, 7, 6, 2, 3, 3, 3, 4, 2, 3, 2, 3,
+            5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 5, 5, 5, 5,
+            9, 8, 7, 6, 7, 6, 6, 7, 7, 4, 5, 7, 5, 9, 7, 7,
+            6, 7, 6, 5, 5, 6, 7, 7, 7, 7, 5, 3, 3, 3, 4, 5,
+            3, 5, 5, 5, 5, 5, 3, 5, 5, 2, 2, 5, 2, 8, 5, 5,
+            5, 5, 3, 4, 3, 5, 5, 6, 5, 5, 4, 3, 2, 3, 5, 2,
+            2, 2, 2, 5, 4, 6, 6, 6, 4, 8, 5, 5, 8, 2, 2, 2,
+            2, 3, 3, 5, 5, 3, 5, 8, 5, 8, 4, 5, 8, 2, 2, 7,
+            2, 2, 5, 5, 5, 4, 2, 5, 4, 7, 3, 5, 5, 2, 7, 5,
+            2, 4, 3, 3, 3, 5, 4, 2, 3, 2, 3, 5, 6, 6, 6, 5,
+            8, 8, 8, 8, 8, 8, 9, 6, 6, 6, 6, 6, 4, 4, 4, 4,
+            6, 7, 7, 7, 7, 7, 6, 5, 7, 6, 6, 6, 6, 6, 7, 6,
+            5, 5, 5, 5, 5, 5, 8, 5, 5, 5, 5, 5, 2, 3, 3, 3,
+            5, 5, 5, 5, 5, 5, 5, 4, 6, 5, 5, 5, 5, 5, 5, 5,
+        ],
+    },
+    // MS Serif 8 (13 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 13,
+        ascent: 11,
+        internal: 2,
+        average: 5,
+        max: Some(11),
+        default: 128,
+        widths: [
+            2, 3, 4, 6, 5, 10, 8, 2, 3, 3, 5, 6, 2, 3, 2, 3,
+            5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 6, 6, 6, 5,
+            9, 8, 7, 7, 8, 7, 6, 8, 8, 4, 5, 8, 6, 10, 8, 8,
+            6, 8, 7, 6, 6, 8, 8, 10, 8, 8, 6, 3, 3, 3, 5, 5,
+            3, 5, 5, 5, 5, 5, 3, 5, 5, 2, 2, 5, 2, 8, 5, 5,
+            5, 5, 4, 4, 3, 5, 5, 8, 5, 5, 5, 4, 2, 4, 6, 4,
+            4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+            4, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+            2, 3, 5, 5, 5, 5, 2, 5, 3, 8, 3, 5, 6, 3, 8, 5,
+            3, 6, 3, 3, 3, 6, 5, 2, 3, 3, 3, 5, 8, 8, 8, 5,
+            8, 8, 8, 8, 8, 8, 9, 7, 7, 7, 7, 7, 4, 4, 4, 4,
+            8, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 5,
+            5, 5, 5, 5, 5, 5, 8, 5, 5, 5, 5, 5, 2, 2, 2, 2,
+            5, 5, 5, 5, 5, 5, 5, 6, 5, 5, 5, 5, 5, 5, 5, 5,
+        ],
+    },
+    // MS Serif 10 (16 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 16,
+        ascent: 13,
+        internal: 3,
+        average: 6,
+        max: Some(14),
+        default: 128,
+        widths: [
+            3, 3, 5, 7, 6, 12, 10, 3, 4, 4, 7, 7, 3, 4, 3, 4,
+            6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 7, 7, 7, 6,
+            12, 9, 9, 9, 10, 8, 7, 10, 10, 5, 6, 9, 8, 11, 10, 10,
+            8, 10, 9, 7, 9, 10, 9, 13, 10, 9, 8, 4, 4, 4, 7, 6,
+            4, 6, 7, 6, 7, 7, 4, 7, 7, 3, 3, 7, 3, 9, 7, 7,
+            7, 7, 5, 5, 3, 7, 7, 9, 7, 7, 7, 5, 3, 5, 8, 4,
+            4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+            4, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+            3, 3, 6, 6, 6, 6, 3, 6, 5, 11, 4, 7, 7, 4, 11, 6,
+            4, 7, 3, 3, 4, 8, 6, 3, 4, 3, 4, 7, 9, 9, 9, 6,
+            9, 9, 9, 9, 9, 9, 12, 9, 8, 8, 8, 8, 5, 5, 5, 5,
+            10, 10, 10, 10, 10, 10, 10, 7, 10, 10, 10, 10, 10, 9, 8, 7,
+            6, 6, 6, 6, 6, 6, 9, 6, 7, 7, 7, 7, 3, 3, 3, 3,
+            7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+        ],
+    },
+    // MS Serif 12 (19 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 19,
+        ascent: 15,
+        internal: 3,
+        average: 8,
+        max: Some(18),
+        default: 128,
+        widths: [
+            4, 4, 6, 8, 8, 13, 12, 4, 5, 5, 7, 9, 4, 5, 4, 5,
+            8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4, 4, 9, 9, 9, 7,
+            15, 11, 11, 11, 12, 10, 9, 12, 12, 5, 6, 11, 10, 15, 12, 12,
+            9, 12, 10, 9, 9, 12, 11, 15, 11, 11, 10, 5, 5, 5, 7, 8,
+            5, 7, 8, 7, 8, 8, 5, 8, 8, 4, 4, 8, 4, 12, 8, 8,
+            8, 8, 5, 6, 4, 8, 8, 12, 8, 8, 7, 7, 3, 7, 9, 5,
+            5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+            5, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+            4, 4, 8, 8, 8, 8, 4, 8, 5, 13, 4, 8, 9, 5, 13, 8,
+            5, 9, 4, 4, 5, 10, 7, 4, 5, 4, 5, 8, 11, 11, 11, 7,
+            11, 11, 11, 11, 11, 11, 14, 11, 10, 10, 10, 10, 5, 5, 5, 5,
+            12, 12, 12, 12, 12, 12, 12, 9, 12, 12, 12, 12, 12, 11, 9, 8,
+            7, 7, 7, 7, 7, 7, 11, 7, 8, 8, 8, 8, 4, 4, 4, 4,
+            8, 8, 8, 8, 8, 8, 8, 9, 8, 8, 8, 8, 8, 8, 8, 8,
+        ],
+    },
+    // MS Serif 14 (21 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 21,
+        ascent: 16,
+        internal: 3,
+        average: 9,
+        max: Some(17),
+        default: 128,
+        widths: [
+            4, 4, 8, 9, 9, 15, 14, 4, 6, 6, 9, 10, 4, 6, 4, 5,
+            9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 5, 5, 10, 10, 10, 8,
+            17, 12, 13, 13, 14, 12, 11, 14, 14, 6, 7, 13, 12, 16, 14, 14,
+            11, 14, 12, 10, 12, 14, 12, 17, 12, 12, 12, 6, 5, 6, 9, 9,
+            6, 9, 10, 9, 10, 9, 5, 10, 9, 5, 5, 9, 5, 13, 9, 10,
+            10, 10, 6, 7, 5, 9, 10, 14, 9, 10, 8, 8, 4, 8, 9, 7,
+            7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+            7, 4, 4, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+            4, 4, 9, 9, 9, 9, 4, 9, 6, 14, 5, 9, 10, 6, 14, 9,
+            5, 10, 5, 5, 6, 9, 8, 4, 6, 5, 5, 9, 13, 13, 13, 8,
+            12, 12, 12, 12, 12, 12, 17, 13, 12, 12, 12, 12, 6, 6, 6, 6,
+            14, 14, 14, 14, 14, 14, 14, 10, 14, 14, 14, 14, 14, 12, 11, 10,
+            9, 9, 9, 9, 9, 9, 13, 9, 9, 9, 9, 9, 5, 5, 5, 5,
+            10, 9, 10, 10, 10, 10, 10, 10, 10, 9, 9, 9, 9, 10, 10, 10,
+        ],
+    },
+    // MS Serif 18 (27 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 27,
+        ascent: 21,
+        internal: 3,
+        average: 12,
+        max: Some(23),
+        default: 128,
+        widths: [
+            6, 7, 10, 12, 12, 20, 19, 6, 8, 8, 8, 14, 6, 8, 6, 7,
+            12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 7, 7, 14, 14, 14, 11,
+            23, 17, 16, 16, 17, 15, 13, 17, 17, 8, 9, 17, 15, 21, 17, 17,
+            13, 17, 16, 13, 14, 17, 17, 22, 17, 18, 15, 8, 7, 8, 11, 12,
+            8, 11, 12, 11, 12, 11, 7, 12, 12, 6, 6, 12, 6, 18, 12, 12,
+            12, 12, 8, 10, 7, 12, 11, 17, 12, 11, 11, 10, 6, 10, 12, 8,
+            8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+            8, 6, 6, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+            6, 7, 12, 12, 12, 12, 6, 12, 8, 18, 8, 12, 14, 8, 18, 12,
+            8, 14, 6, 6, 8, 12, 11, 6, 8, 6, 8, 12, 16, 16, 16, 11,
+            17, 17, 17, 17, 17, 17, 22, 16, 15, 15, 15, 15, 8, 8, 8, 8,
+            17, 17, 17, 17, 17, 17, 17, 14, 17, 17, 17, 17, 17, 18, 13, 12,
+            11, 11, 11, 11, 11, 11, 17, 11, 11, 11, 11, 11, 6, 6, 6, 7,
+            12, 12, 12, 12, 12, 12, 12, 14, 12, 12, 12, 12, 12, 11, 12, 11,
+        ],
+    },
+    // MS Serif 24 (35 pixels).
+    Raster {
+        face: SERIF_FACE,
+        height: 35,
+        ascent: 27,
+        internal: 3,
+        average: 16,
+        max: Some(33),
+        default: 128,
+        widths: [
+            8, 9, 12, 16, 16, 28, 25, 9, 11, 11, 16, 18, 8, 10, 8, 8,
+            16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 8, 8, 18, 18, 18, 14,
+            29, 22, 21, 21, 23, 20, 18, 23, 23, 11, 13, 22, 20, 28, 23, 23,
+            18, 23, 21, 18, 19, 23, 22, 33, 23, 22, 21, 11, 8, 11, 16, 16,
+            11, 14, 17, 14, 17, 14, 10, 16, 16, 8, 9, 16, 8, 24, 16, 17,
+            17, 17, 11, 13, 8, 16, 17, 25, 16, 17, 14, 13, 9, 13, 16, 11,
+            11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+            11, 8, 8, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+            8, 9, 16, 16, 16, 17, 9, 16, 11, 24, 9, 16, 18, 10, 24, 16,
+            11, 18, 8, 8, 11, 16, 15, 8, 11, 8, 9, 16, 22, 22, 22, 14,
+            22, 22, 22, 22, 22, 22, 29, 21, 20, 20, 20, 20, 11, 11, 11, 11,
+            23, 23, 23, 23, 23, 23, 23, 18, 23, 23, 23, 23, 23, 23, 18, 16,
+            14, 14, 14, 14, 14, 14, 21, 14, 14, 14, 14, 14, 8, 8, 8, 8,
+            17, 16, 17, 17, 17, 17, 17, 18, 16, 16, 16, 16, 16, 17, 17, 17,
+        ],
+    },
+    // Small Fonts 2 (3 pixels).
+    Raster {
+        face: SMALL_FACE,
+        height: 3,
+        ascent: 2,
+        internal: 0,
+        average: 1,
+        max: Some(2),
+        default: 128,
+        widths: [
+            0, 0, 0, 1, 2, 2, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+            1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 1, 2, 2, 2,
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 2, 2, 2, 2, 2,
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 2, 1,
+            0, 2, 2, 2, 2, 2, 0, 2, 2, 0, 0, 2, 0, 1, 2, 2,
+            2, 2, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 1, 2, 2, 2, 0, 1, 0, 1, 0, 1, 2, 0, 1, 2,
+            0, 1, 0, 0, 0, 1, 2, 0, 0, 0, 0, 1, 2, 2, 2, 2,
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0,
+            1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0,
+            1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 0, 1, 0,
+        ],
+    },
+    // Small Fonts 3 (5 pixels).
+    Raster {
+        face: SMALL_FACE,
+        height: 5,
+        ascent: 4,
+        internal: 1,
+        average: 3,
+        max: Some(4),
+        default: 128,
+        widths: [
+            1, 2, 2, 3, 3, 4, 3, 0, 2, 2, 2, 2, 2, 2, 2, 3,
+            3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 3,
+            4, 3, 3, 3, 3, 3, 2, 3, 3, 2, 2, 3, 2, 4, 3, 3,
+            3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 3, 2, 3, 2, 2, 2,
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 2, 0, 3, 3, 2,
+            2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 1,
+            1, 1, 2, 2, 2, 2, 2, 2, 2, 4, 3, 2, 4, 1, 1, 1,
+            1, 2, 2, 3, 3, 2, 2, 4, 2, 4, 2, 2, 4, 1, 1, 3,
+            1, 2, 3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 3, 2, 3, 3,
+            2, 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 3, 4, 4, 4, 3,
+            3, 3, 3, 3, 3, 3, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2,
+            4, 3, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 3, 3, 3,
+            3, 3, 3, 3, 3, 3, 4, 3, 3, 3, 3, 3, 0, 0, 0, 0,
+            3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 3, 2,
+        ],
+    },
+    // Small Fonts 4 (6 pixels).
+    Raster {
+        face: SMALL_FACE,
+        height: 6,
+        ascent: 5,
+        internal: 1,
+        average: 3,
+        max: Some(13),
+        default: 128,
+        widths: [
+            1, 2, 3, 3, 4, 4, 3, 1, 2, 2, 2, 2, 2, 2, 2, 3,
+            3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 3, 3, 3, 3,
+            5, 4, 4, 4, 4, 4, 3, 4, 4, 2, 3, 4, 3, 5, 4, 4,
+            4, 4, 4, 3, 4, 4, 4, 5, 4, 4, 3, 2, 2, 2, 3, 3,
+            2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 3, 2, 4, 3, 3,
+            3, 3, 3, 3, 2, 3, 3, 4, 3, 3, 3, 2, 1, 1, 3, 1,
+            1, 1, 2, 3, 3, 4, 3, 3, 3, 5, 3, 3, 5, 1, 1, 1,
+            1, 2, 2, 3, 3, 3, 3, 5, 3, 5, 3, 3, 5, 1, 1, 4,
+            1, 2, 3, 3, 3, 3, 0, 3, 2, 4, 2, 3, 3, 2, 4, 3,
+            2, 2, 2, 2, 1, 3, 3, 2, 2, 2, 2, 3, 4, 4, 4, 3,
+            4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 2, 2, 2, 2,
+            4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 3, 3,
+            3, 3, 3, 3, 3, 3, 5, 3, 3, 3, 3, 3, 0, 1, 2, 1,
+            3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+        ],
+    },
+    // Small Fonts 5 (8 pixels).
+    Raster {
+        face: SMALL_FACE,
+        height: 8,
+        ascent: 7,
+        internal: 1,
+        average: 4,
+        max: Some(7),
+        default: 128,
+        widths: [
+            1, 2, 3, 5, 4, 5, 5, 2, 3, 3, 3, 4, 2, 3, 2, 3,
+            4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 3, 3, 3, 3,
+            7, 5, 5, 5, 5, 4, 4, 5, 5, 2, 4, 5, 4, 6, 5, 5,
+            5, 5, 5, 5, 4, 5, 4, 6, 4, 4, 4, 3, 3, 3, 4, 4,
+            3, 4, 4, 4, 4, 4, 3, 4, 4, 2, 2, 4, 2, 6, 4, 4,
+            4, 4, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 2, 3, 4, 2,
+            2, 2, 2, 4, 3, 5, 4, 4, 4, 6, 5, 3, 6, 2, 2, 2,
+            2, 2, 2, 3, 3, 3, 4, 6, 4, 6, 3, 3, 6, 2, 2, 4,
+            1, 2, 4, 4, 4, 4, 2, 4, 3, 5, 2, 3, 4, 2, 5, 4,
+            2, 3, 2, 2, 2, 4, 3, 2, 2, 2, 2, 3, 5, 5, 5, 3,
+            4, 4, 4, 4, 4, 4, 6, 5, 4, 4, 4, 4, 2, 3, 3, 3,
+            4, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 4, 4,
+            4, 4, 4, 4, 4, 4, 6, 4, 4, 4, 4, 4, 2, 3, 3, 3,
+            3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        ],
+    },
+    // Small Fonts 6 (10 pixels).
+    Raster {
+        face: SMALL_FACE,
+        height: 10,
+        ascent: 8,
+        internal: 2,
+        average: 4,
+        max: Some(8),
+        default: 128,
+        widths: [
+            2, 2, 4, 6, 4, 5, 5, 2, 3, 3, 3, 4, 2, 3, 2, 3,
+            5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 4, 4, 4, 5,
+            8, 6, 6, 6, 6, 5, 5, 6, 5, 2, 4, 5, 4, 8, 6, 6,
+            5, 6, 6, 5, 5, 6, 6, 8, 6, 6, 5, 3, 3, 3, 4, 5,
+            3, 4, 5, 4, 5, 4, 3, 5, 4, 2, 2, 4, 2, 6, 4, 5,
+            5, 5, 3, 4, 3, 4, 4, 6, 4, 4, 4, 3, 2, 3, 4, 2,
+            2, 2, 2, 5, 4, 6, 4, 4, 4, 8, 5, 4, 8, 2, 2, 2,
+            2, 2, 2, 4, 4, 3, 4, 8, 4, 8, 4, 4, 7, 2, 2, 6,
+            2, 2, 4, 5, 4, 4, 2, 4, 3, 6, 3, 5, 5, 2, 6, 4,
+            2, 4, 2, 2, 2, 5, 4, 2, 3, 2, 3, 5, 6, 6, 6, 4,
+            6, 6, 6, 6, 6, 6, 8, 5, 5, 5, 5, 5, 2, 3, 3, 3,
+            6, 6, 6, 6, 6, 6, 6, 4, 6, 6, 6, 6, 6, 6, 5, 5,
+            4, 4, 4, 4, 4, 4, 6, 4, 4, 4, 4, 4, 2, 3, 3, 3,
+            5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 4, 4,
+        ],
+    },
+    // Small Fonts 7 (11 pixels).
+    Raster {
+        face: SMALL_FACE,
+        height: 11,
+        ascent: 9,
+        internal: 2,
+        average: 5,
+        max: Some(9),
+        default: 128,
+        widths: [
+            2, 2, 4, 6, 6, 7, 6, 2, 3, 3, 3, 4, 2, 3, 2, 3,
+            5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 5, 5, 5, 5,
+            9, 7, 7, 7, 7, 6, 6, 7, 7, 2, 5, 6, 5, 9, 7, 7,
+            7, 7, 7, 6, 6, 6, 6, 8, 6, 6, 6, 3, 3, 3, 4, 5,
+            3, 5, 5, 5, 5, 5, 3, 5, 5, 2, 2, 5, 2, 8, 5, 6,
+            5, 5, 3, 5, 3, 5, 5, 6, 4, 4, 4, 3, 2, 3, 5, 2,
+            2, 2, 2, 5, 4, 6, 6, 6, 4, 8, 6, 5, 9, 2, 2, 2,
+            2, 3, 3, 5, 5, 3, 5, 8, 5, 9, 5, 5, 8, 2, 2, 6,
+            2, 2, 5, 5, 5, 4, 2, 5, 4, 7, 3, 5, 5, 2, 7, 5,
+            2, 4, 3, 3, 3, 5, 4, 2, 3, 2, 3, 5, 6, 6, 6, 5,
+            7, 7, 7, 7, 7, 7, 9, 6, 5, 5, 5, 5, 3, 3, 3, 3,
+            6, 6, 7, 7, 7, 7, 7, 5, 7, 6, 6, 6, 6, 6, 6, 6,
+            5, 5, 5, 5, 5, 5, 8, 5, 5, 5, 5, 5, 2, 3, 3, 3,
+            5, 5, 6, 6, 6, 6, 6, 4, 6, 5, 5, 5, 5, 4, 5, 4,
+        ],
+    },
 ];
 
 /// The raster size of the face `fi` a font gets, if the face has any, and
@@ -502,9 +881,22 @@ const RASTERS: &[Raster] = &[
 /// never drawn at a height in between: the size is the highest one no
 /// higher than `device_height` (in its characters for a negative one), or
 /// else the lowest, and it is drawn a whole number of times higher when
-/// the height asked for is near enough to a multiple of it.
+/// the height asked for is near enough to a multiple of it. MS Serif and
+/// Small Fonts follow `nearest_size`, which their many sizes showed.
 fn raster_of(fi: usize, device_height: i32) -> Option<(usize, i32)> {
     let sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| RASTERS[i].face == fi).collect();
+    if matches!(fi, SERIF_FACE | SMALL_FACE) {
+        let heights = sizes
+            .iter()
+            .map(|&i| (RASTERS[i].height, RASTERS[i].internal));
+        // No height is these cells' height.
+        let height = match device_height {
+            0 if fi == SERIF_FACE => 19,
+            0 => 20,
+            h => h,
+        };
+        return nearest_size(heights, height).map(|(k, scale)| (sizes[k], scale));
+    }
     if device_height == 0 {
         let i = sizes.iter().find(|&&i| RASTERS[i].height == FACES[fi].cell);
         return i.or(sizes.first()).map(|&i| (i, 1));
@@ -514,6 +906,37 @@ fn raster_of(fi: usize, device_height: i32) -> Option<(usize, i32)> {
         .map(|&i| (RASTERS[i].height, RASTERS[i].internal))
         .collect();
     size_of(&heights, device_height).map(|(k, scale)| (sizes[k], scale))
+}
+
+/// Which of a raster face's sizes, each its height and internal leading
+/// in pixels, a font `device_height` (not 0) high gets on Windows 98 SE,
+/// and how many times higher it is drawn: the one whose height misses the
+/// one asked for by least. A pixel too high counts as much as five too few,
+/// and each time a size is drawn higher nearly as much as one, or as five
+/// from the sixth time on. A size goes up to 8 times as high, but one under
+/// 6 pixels isn't enlarged. The rule was fitted to the log in
+/// fixtures/probe-raster-widths: up to 50 pixels it gives all but 9 of the
+/// 200 heights. Beyond that a quarter of them get another size, and Small
+/// Fonts for letters over 60 pixels high gets higher than Windows' 55.
+fn nearest_size(
+    sizes: impl Iterator<Item = (i32, i32)>,
+    device_height: i32,
+) -> Option<(usize, i32)> {
+    let want = i64::from(device_height).abs();
+    let scaled = sizes.enumerate().flat_map(|(i, (height, internal))| {
+        let lead = if device_height < 0 { internal } else { 0 };
+        let h = height - lead;
+        let most = if height < 6 { 1 } else { 8 };
+        (1..=most).map(move |scale| (i, height, i64::from(h.max(1)), scale))
+    });
+    scaled
+        .min_by_key(|&(_, height, h, scale)| {
+            let over = i64::from(scale) * h - want;
+            let missed = if over > 0 { 40 + 10 * over } else { -10 * over };
+            let enlarged = 9 * (scale - 1) + 40 * (scale - 5).max(0);
+            (missed + i64::from(enlarged), scale, -height)
+        })
+        .map(|(i, _, _, scale)| (i, scale))
 }
 
 /// Which of a raster face's sizes, each its height and internal leading
@@ -554,10 +977,10 @@ fn raster_width(r: &Raster, page: CodePage, b: u8, x_scale: i32) -> i32 {
         return w(r.default);
     }
     let c = page.char(b);
-    // The US fonts give every character from 81h to 9Fh the same width,
-    // that of a character they lack, Š, Ž and Ÿ among them. Under
-    // another locale these letters get a width of their own, as the
-    // letters code page 1252 lacks do.
+    // The US System and MS Sans Serif give every character from 81h to
+    // 9Fh the same width, that of a character they lack, Š, Ž and Ÿ among
+    // them. Under another locale these letters get a width of their own,
+    // as the letters code page 1252 lacks do.
     let localized = page.number() != CodePage::WESTERN.number();
     match CodePage::WESTERN.byte(c) {
         Some(0x80..0xA0) if localized && decompose(c).is_some() => derived_width(r, c) * x_scale,
@@ -997,6 +1420,9 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
             return None;
         }
         &system16::glyph(c, w / x_scale)?
+    } else if matches!(r.face, SERIF_FACE | SMALL_FACE) {
+        let set = small::set_of(r.face == SERIF_FACE, r.height)?;
+        &set.glyph(page.char(b), w / x_scale - 1, r.height, r.ascent)?
     } else {
         return None;
     };
@@ -1023,11 +1449,15 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
 /// character; empty for the other sizes. A control character is the "?"
 /// that `byte_source` draws for it.
 fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
-    if r.face != SANS_FACE || is_sans8(r) {
-        return Vec::new();
-    }
-    // Always the bundled font: these sizes look the same on every machine.
-    let Some(o) = outlines::liberation(0) else {
+    // The regular fonts among the bundled ones, always these: the sizes
+    // look the same on every machine.
+    let serif = r.face == SERIF_FACE;
+    let style = match r.face {
+        SANS_FACE if !is_sans8(r) => 0,
+        SERIF_FACE => 4,
+        _ => return Vec::new(),
+    };
+    let Some(o) = outlines::liberation(style) else {
         return Vec::new();
     };
     let chars: Vec<(u16, i32)> = (0..=255u8)
@@ -1036,7 +1466,7 @@ fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
             (c, raster_width(r, page, b, 1))
         })
         .collect();
-    sans::glyphs(&o.ttf, r.height, r.ascent, &chars)
+    sans::glyphs(&o.ttf, serif, r.height, r.ascent, &chars)
 }
 
 /// `rows`, a word each, drawn `x_scale` times wider and `y_scale` times
@@ -1078,6 +1508,15 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
     let glyphs = (0..256usize)
         .map(|b| {
             let w = raster_width(r, page, b as u8, key.glyph_width);
+            if w == 0 {
+                // Windows' font has no column for it.
+                return Glyph {
+                    rows: vec![0; key.cell as usize],
+                    stride: 1,
+                    advance: made_bold as i32,
+                    offset: 0,
+                };
+            }
             if let Some(rows) = outlined.get_mut(b).and_then(Option::take) {
                 let y_scale = (key.cell / r.height).max(1) as usize;
                 let x_scale = key.glyph_width.max(1);
@@ -1474,7 +1913,9 @@ fn realize_with(
     // one of its sizes, stretched as Windows stretches them: by whole
     // numbers, higher as `raster_of` says, and wider by as many times its
     // average width as the width asked for holds, or with no width asked
-    // for as many times as higher.
+    // for as many times as higher. MS Serif and Small Fonts are at most 5
+    // times wider, and a width asked for only draws a size that isn't
+    // enlarged twice as wide (fixtures/probe-raster-widths).
     let raster = raster_of(fi, device_height);
     let mut ascent = None;
     let mut x_scale = 1;
@@ -1482,7 +1923,12 @@ fn realize_with(
         let r = &RASTERS[i];
         (cell, internal) = (r.height * y_scale, r.internal * y_scale);
         ascent = Some(r.ascent * y_scale);
-        x_scale = if device_width > 0 {
+        let logged = matches!(fi, SERIF_FACE | SMALL_FACE);
+        x_scale = if logged && y_scale == 1 && 3 * device_width >= 5 * r.average {
+            2
+        } else if logged {
+            y_scale.min(5)
+        } else if device_width > 0 {
             (device_width / r.average).clamp(1, 8)
         } else {
             y_scale
@@ -1517,13 +1963,17 @@ fn realize_with(
         widths: raster.map_or(Widths::Rom, |(i, _)| Widths::Raster(i)),
     };
     let glyphs = glyphs_of(key, None);
-    let average = match raster {
+    let (average, max) = match raster {
         Some((i, _)) => {
             let r = &RASTERS[i];
-            let made_bold = key.bold && face.weight < 600;
-            r.average * x_scale + made_bold as i32
+            let wider = i32::from(key.bold && face.weight < 600);
+            let max = r.max.map(|m| m * x_scale + wider);
+            (
+                r.average * x_scale + wider,
+                max.unwrap_or_else(|| widest(&glyphs)),
+            )
         }
-        None => glyphs.glyphs[b'x' as usize].advance,
+        None => (glyphs.glyphs[b'x' as usize].advance, widest(&glyphs)),
     };
     let descent = match ascent {
         Some(a) => cell - a,
@@ -1554,7 +2004,7 @@ fn realize_with(
         page,
         csb: csb_of(sys, fi),
         average,
-        max: widest(&glyphs),
+        max,
         chars,
         glyphs,
         kern: None,
@@ -4726,6 +5176,127 @@ mod tests {
         assert_eq!(stretched(&[0b101], 6, 2, 1, true), (vec![0b111_0111], 1));
         let (rows, stride) = stretched(&[1 << 20 | 1], 88, 4, 1, false);
         assert_eq!((rows, stride), (vec![0xF, 0xF << 16], 2));
+    }
+
+    /// MS Serif's and Small Fonts' sizes are Windows 98 SE's: which one each
+    /// height gets, its metrics and its widths, as the probe logged them.
+    /// They were the VGA's glyphs scaled to any height (#1336).
+    #[test]
+    fn ms_serif_and_small_fonts_have_windows_98s_sizes() {
+        let log = include_str!("../../../fixtures/probe-raster-widths/results-win98se.txt");
+        let mut others = Vec::new();
+        for face in ["MS Serif", "Small Fonts"] {
+            let part = log.split("face ").find(|p| p.starts_with(face)).unwrap();
+            let mut logged = HashMap::new();
+            let mut lines = part.lines();
+            while let Some(line) = lines.next() {
+                let words: Vec<&str> = line.split(' ').collect();
+                if words[0] != "ask" {
+                    continue;
+                }
+                let after = |name: &str| -> i32 {
+                    let at = words.iter().position(|w| *w == name).unwrap();
+                    words[at + 1].parse().unwrap()
+                };
+                let metrics = ["height", "ascent", "internal", "average", "max"].map(after);
+                let widths = lines.by_ref().take(8).flat_map(|l| l.split(' '));
+                let widths: Vec<i32> = widths.map(|w| w.parse().unwrap()).collect();
+                logged.insert(words[1].parse::<i32>().unwrap(), (metrics, widths));
+            }
+            // A height without a line has the metrics of the one before.
+            let mut now = None;
+            for height in -50..=50 {
+                now = logged.get(&height).or(now);
+                let (metrics, widths) = now.unwrap();
+                let f = realize(&Log::of(&logfont(height, 0, 400, 1, 0, face)), height, 0);
+                assert_eq!(f.face, face);
+                let got = [f.height, f.ascent, f.internal_leading, f.average, f.max];
+                if got != *metrics {
+                    others.push((face, height));
+                    continue;
+                }
+                for b in 0x20..=0xFFu8 {
+                    assert_eq!(f.advance(b), widths[b as usize], "{face} {height} {b:02X}");
+                }
+            }
+        }
+        assert!(others.len() <= 9, "{others:?}");
+        assert!(others.iter().all(|&(_, h)| h == 4 || !(-14..=28).contains(&h)));
+    }
+
+    /// MS Serif and Small Fonts are drawn up to 8 times as high but 5 times
+    /// as wide, and a width asked for at most doubles a size, as the probe
+    /// logged: the height and average width of each.
+    #[test]
+    fn ms_serif_and_small_fonts_are_stretched_as_windows_98_does() {
+        for (face, height, width, logged) in [
+            ("MS Serif", 200, 0, (210, 80)),
+            ("MS Serif", 189, 0, (189, 60)),
+            ("Small Fonts", 88, 0, (88, 25)),
+            ("MS Serif", -8, 5, (10, 4)),
+            ("MS Serif", -8, 60, (10, 8)),
+            ("MS Serif", -13, 9, (16, 6)),
+            ("MS Serif", -13, 10, (16, 12)),
+            ("MS Serif", 20, 60, (20, 8)),
+            ("Small Fonts", 20, 3, (20, 8)),
+        ] {
+            let log = Log::of(&logfont(height, width, 400, 1, 0, face));
+            let f = realize(&log, height, width);
+            assert_eq!((f.height, f.average), logged, "{face} {height} {width}");
+        }
+    }
+
+    /// MS Serif's larger sizes are drawn from Liberation Serif: each glyph
+    /// is in its cell and its width, and none lost the thin upright of its
+    /// plus sign, which left a minus sign at 16 pixels.
+    #[test]
+    fn ms_serif_sizes_are_drawn_from_outlines() {
+        for height in [16, 19, 21, 27, 35] {
+            let r = RASTERS
+                .iter()
+                .find(|r| (r.face, r.height) == (SERIF_FACE, height))
+                .unwrap();
+            let glyphs = outline_rows(r, CodePage::WESTERN);
+            for b in b'!'..=b'~' {
+                let rows = glyphs[b as usize].as_ref();
+                let rows = rows.unwrap_or_else(|| panic!("{height} {}", b as char));
+                assert_eq!(rows.len(), height as usize);
+                let all = rows.iter().fold(0, |a, r| a | r);
+                let width = i32::from(r.widths[b as usize - 0x20]);
+                assert!(
+                    all != 0 && 64 - all.leading_zeros() as i32 <= width,
+                    "{height} {}",
+                    b as char
+                );
+            }
+            let plus = glyphs[b'+' as usize].as_ref().unwrap();
+            assert!(plus.iter().filter(|&&r| r != 0).count() >= 5, "{height}");
+        }
+    }
+
+    /// The small sizes have a letter drawn for each printable ASCII
+    /// character, in its width less a column.
+    #[test]
+    fn small_sizes_draw_every_ascii_character() {
+        for (face, height) in [
+            ("Small Fonts", 8),
+            ("Small Fonts", 10),
+            ("Small Fonts", 11),
+            ("MS Serif", 10),
+            ("MS Serif", 11),
+            ("MS Serif", 13),
+        ] {
+            let serif = face == "MS Serif";
+            let set = small::set_of(serif, height).unwrap();
+            let fi = if serif { SERIF_FACE } else { SMALL_FACE };
+            let r = RASTERS.iter().find(|r| (r.face, r.height) == (fi, height)).unwrap();
+            for b in b'!'..=b'~' {
+                let body = i32::from(r.widths[b as usize - 0x20]) - 1;
+                let rows = set.glyph(b.into(), body, height, r.ascent);
+                let all = rows.expect(face).iter().fold(0, |a, r| a | r);
+                assert!(all != 0 && 64 - all.leading_zeros() as i32 <= body, "{face} {b:02X}");
+            }
+        }
     }
 
     #[test]
