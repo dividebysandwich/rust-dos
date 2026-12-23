@@ -195,6 +195,9 @@ pub const SCROLL_CONTROL: u32 = 0x400;
 /// minimized from its normal size or SetWindowPlacement clears it
 /// (fixtures/probe-restore-maximized).
 pub const RESTORE_MAX: u32 = 0x800;
+/// SetWindowPos gave it the place of a minimized window: it is all
+/// caption, until SetWindowPos gives it another.
+pub const ALL_CAPTION: u32 = 0x2000;
 
 /// A window.
 #[derive(Clone, Debug, Default)]
@@ -2802,6 +2805,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 };
                 w.rect = new;
                 w.client = client;
+                if w.style & WS_MINIMIZE != 0 {
+                    w.flags |= ALL_CAPTION;
+                } else {
+                    w.flags &= !ALL_CAPTION;
+                }
                 if w.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
                     w.normal = new;
                 }

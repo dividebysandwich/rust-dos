@@ -331,7 +331,9 @@ fn fix_flags(state: &State, hwnd: u32, flags: u32) -> u32 {
 /// window and can miss the caption, and a click there is how the player
 /// gets the window back.
 pub(super) fn cut_to(w: &Window) -> Option<&Region> {
-    let button = w.style & WS_MINIMIZE != 0 && !super::window::is_child_style(w.style);
+    // The style changes before the window's place does.
+    let button =
+        w.flags & super::window::ALL_CAPTION != 0 && !super::window::is_child_style(w.style);
     w.region.as_ref().filter(|_| !button)
 }
 
@@ -1287,7 +1289,7 @@ fn uncover_tops(cpu: &mut Cpu, hwnd: u32, gone: &Region) {
 /// screen (`shown_region`), another region or none: what is under it
 /// paints where it no longer shows, and it and its children where they
 /// didn't show before (fixtures/probe-window-region). A child's parent
-/// paints both, as it lies under the child without WS_CLIPCHILDREN.
+/// without WS_CLIPCHILDREN paints both, as it lies under the child.
 pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
     let state = user(cpu);
     let shown = shown_region(state, hwnd);
@@ -1297,7 +1299,9 @@ pub fn region_changed(cpu: &mut Cpu, hwnd: u32, old_shown: &Region) {
     stale_bits_under(state, hwnd, &changed);
     let parent = state.parent(hwnd);
     if !matches!(parent, DESKTOP | 0) {
-        invalidate_screen(state, parent, &changed);
+        let clips = state.window(parent).is_some_and(|w| w.style & WS_CLIPCHILDREN != 0);
+        let under = if clips { &gone } else { &changed };
+        invalidate_screen(state, parent, under);
     } else if !gone.is_empty() {
         uncover_tops(cpu, hwnd, &gone);
     }
@@ -3504,7 +3508,7 @@ mod tests {
     /// them, where a page reaches past the dialog's region.
     #[test]
     fn a_window_region_holds_its_children() {
-        use super::super::window::{WS_CHILD, set_window_rgn, window_at};
+        use super::super::window::{ALL_CAPTION, WS_CHILD, set_window_rgn, window_at};
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
         let state = user(&mut cpu);
@@ -3539,10 +3543,12 @@ mod tests {
         assert_eq!(get_dc_visible_region(state, child).bounds(), within);
         assert_eq!(window_at(state, 150, 150), child);
         assert_eq!(window_at(state, 115, 150), DESKTOP);
-        // Minimized, the caption takes clicks past the region too.
-        state.window_mut(parent).expect("a window").style |= WS_MINIMIZE;
+        // Minimized, the caption shows and takes clicks past the region
+        // too, until SetWindowPos gives the window another place.
+        state.window_mut(parent).expect("a window").flags |= ALL_CAPTION;
         assert_eq!(window_at(state, 115, 150), parent);
-        state.window_mut(parent).expect("a window").style &= !WS_MINIMIZE;
+        assert_eq!(shown_region(state, parent).bounds(), all);
+        state.window_mut(parent).expect("a window").flags &= !ALL_CAPTION;
         assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
         let state = user(&mut cpu);
         let update = &state.window(child).unwrap().update;
@@ -3595,6 +3601,15 @@ mod tests {
         assert!(!update(state, child).is_empty());
         validate_parents(state, child);
         assert_eq!(update(state, top), cut);
+        // The region taken away, only the child and its own child paint
+        // under a parent that keeps to the areas between its children.
+        let top_window = state.window_mut(top).expect("a window");
+        top_window.update = Region::new();
+        top_window.style |= WS_CLIPCHILDREN;
+        assert_eq!(set_window_rgn(&mut cpu, &[child, 0, 1]), Some(TRUE));
+        let state = user(&mut cpu);
+        assert!(update(state, top).is_empty());
+        assert!(!update(state, child).is_empty());
     }
 
     /// A WS_EX_TRANSPARENT window stays in the region of the windows
