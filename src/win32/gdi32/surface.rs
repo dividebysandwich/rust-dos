@@ -760,11 +760,21 @@ impl Surface {
     /// A 24-bit picture as a 16-bit one of the channels `masks`, each
     /// pixel put as a color table's color is (`value_of`).
     pub fn as_table_colors(&self, masks: [u32; 3]) -> Surface {
+        self.to_16(masks, Surface::value_of)
+    }
+
+    /// A 24-bit picture as a 16-bit one of the channels `masks`, each
+    /// pixel's low bits cut off.
+    pub fn as_pixels(&self, masks: [u32; 3]) -> Surface {
+        self.to_16(masks, Surface::value_of_deep)
+    }
+
+    fn to_16(&self, masks: [u32; 3], value: impl Fn(&Surface, u32) -> u32) -> Surface {
         let mut to = Surface::memory(self.width, self.height, 16, Vec::new(), masks);
         for y in 0..self.height {
             for x in 0..self.width {
-                let value = to.value_of(self.color_of(self.get(x, y)));
-                to.put(x, y, value);
+                let v = value(&to, self.color_of(self.get(x, y)));
+                to.put(x, y, v);
             }
         }
         to

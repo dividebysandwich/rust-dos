@@ -777,8 +777,8 @@ fn decode(cpu: &mut Cpu, id: usize, at: u32, len: u32, icon: (u32, u32)) -> u32 
     cpu.bus.guest_read_bytes(at, &mut data);
     let magic = u16::from_le_bytes([data[0], *data.get(1).unwrap_or(&0)]);
     match magic {
-        0x4947 => decode_rgba(cpu, id, decode_gif(&data)),
-        0xD8FF => decode_rgba(cpu, id, decode_jpeg(&data)),
+        0x4947 => decode_rgba(cpu, id, decode_gif(&data), true),
+        0xD8FF => decode_rgba(cpu, id, decode_jpeg(&data), false),
         0x4D42 => decode_bmp(cpu, id, at, &data),
         0xCDD7 => decode_placeable(cpu, id, at, &data),
         0x0000 => decode_icon(cpu, id, at, &data, icon),
@@ -879,15 +879,41 @@ fn packed_dib(cpu: &mut Cpu, width: u32, height: u32, bgra: &[u8]) -> u32 {
     if block == 0 {
         return 0;
     }
-    let mut header = vec![0u8; 40];
+    cpu.bus.guest_write_bytes(block, &top_down_header(width, height, 32));
+    cpu.bus.guest_write_bytes(block + 40, bgra);
+    block
+}
+
+/// The BITMAPINFOHEADER of a top-down DIB.
+fn top_down_header(width: u32, height: u32, bits: u16) -> [u8; 40] {
+    let mut header = [0u8; 40];
     header[0..4].copy_from_slice(&40u32.to_le_bytes());
     header[4..8].copy_from_slice(&width.to_le_bytes());
     header[8..12].copy_from_slice(&(-(height as i32)).to_le_bytes());
     header[12..14].copy_from_slice(&1u16.to_le_bytes());
-    header[14..16].copy_from_slice(&32u16.to_le_bytes());
-    cpu.bus.guest_write_bytes(block, &header);
-    cpu.bus.guest_write_bytes(block + 40, bgra);
-    block
+    header[14..16].copy_from_slice(&bits.to_le_bytes());
+    header
+}
+
+/// The 256 colors, as a DIB has them, and the rows of 8-bit pixels of a
+/// 32-bit picture `w` pixels wide: None when it has more colors.
+pub(super) fn table_of(bgra: &[u8], w: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut index = std::collections::HashMap::new();
+    let mut colors = Vec::new();
+    let mut rows = Vec::new();
+    for row in bgra.as_chunks::<4>().0.chunks(w) {
+        for px in row {
+            let next = index.len();
+            let i = *index.entry(*px).or_insert(next);
+            if i == next && colors.len() < 1024 {
+                colors.extend_from_slice(px);
+            }
+            rows.push(u8::try_from(i).ok()?);
+        }
+        rows.resize(rows.len().next_multiple_of(4), 0);
+    }
+    colors.resize(1024, 0);
+    Some((colors, rows))
 }
 
 /// A bitmap like the display's of the packed DIB at `header`, its bits at
@@ -906,8 +932,9 @@ fn display_bitmap(cpu: &mut Cpu, header: u32, bits: u32) -> u32 {
 }
 
 /// A decoded picture as the object's bitmap. Transparent pixels (a GIF's)
-/// make a mask and a copy with those black, as Render draws it.
-fn decode_rgba(cpu: &mut Cpu, id: usize, rgba: Result<Rgba, String>) -> u32 {
+/// make a mask and a copy with those black, as Render draws it. With
+/// `table` the file has a color table.
+fn decode_rgba(cpu: &mut Cpu, id: usize, rgba: Result<Rgba, String>, table: bool) -> u32 {
     let rgba = match rgba {
         Ok(r) if r.width > 0 && r.height > 0 => r,
         Ok(_) => return E_FAIL,
@@ -925,7 +952,7 @@ fn decode_rgba(cpu: &mut Cpu, id: usize, rgba: Result<Rgba, String>) -> u32 {
         .iter()
         .flat_map(|p| [p[2], p[1], p[0], 0])
         .collect();
-    let Some(bitmap) = bitmap_of(cpu, w, h, &bgra) else {
+    let Some(bitmap) = bitmap_of(cpu, w, h, &bgra, table) else {
         return E_OUTOFMEMORY;
     };
     set_bitmap(cpu, id, bitmap);
@@ -953,7 +980,7 @@ fn decode_rgba(cpu: &mut Cpu, id: usize, rgba: Result<Rgba, String>) -> u32 {
             .zip(&transparent)
             .flat_map(|(p, &t)| if t { [0; 4] } else { [p[0], p[1], p[2], 0] })
             .collect();
-        let xor = bitmap_of(cpu, w, h, &black).unwrap_or(0);
+        let xor = bitmap_of(cpu, w, h, &black, table).unwrap_or(0);
         let o = get(cpu, id);
         o.mask = mask;
         o.xor = xor;
@@ -961,8 +988,24 @@ fn decode_rgba(cpu: &mut Cpu, id: usize, rgba: Result<Rgba, String>) -> u32 {
     S_OK
 }
 
-/// A display bitmap of 32-bit pixels: None when memory is out.
-fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8]) -> Option<u32> {
+/// A display bitmap of 32-bit pixels: None when memory is out. With
+/// `table` they go into it as 8-bit ones with a color table do, which
+/// loses half a step more at 16 bits (fixtures/probe-dib-to-16bit, `the
+/// GIF`). Windows keeps a GIF as a bitmap with its table (`8x1 of 4
+/// bits` there), and here it is the display's.
+fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8], table: bool) -> Option<u32> {
+    if table && let Some((colors, indexes)) = table_of(bgra, w as usize) {
+        let block = task_alloc(cpu, 40 + 1024 + indexes.len() as u32);
+        if block == 0 {
+            return None;
+        }
+        cpu.bus.guest_write_bytes(block, &top_down_header(w, h, 8));
+        cpu.bus.guest_write_bytes(block + 40, &colors);
+        cpu.bus.guest_write_bytes(block + 40 + 1024, &indexes);
+        let bitmap = display_bitmap(cpu, block, block + 40 + 1024);
+        task_free(cpu, block);
+        return (bitmap != 0).then_some(bitmap);
+    }
     let block = packed_dib(cpu, w, h, bgra);
     if block == 0 {
         return None;

@@ -2220,9 +2220,30 @@ fn write_picture(cpu: &mut Cpu, slot: usize) {
     let d = dd(cpu, slot);
     d.dirty = false;
     let (buffer, width, height) = (d.buffer, d.width, d.height);
-    let Some(out) = d.codec.picture(width, height) else {
+    let (hdc, deep) = (d.hdc, d.deep);
+    let Some(mut out) = d.codec.picture(width, height) else {
         return;
     };
+    // A stream of 8 bits is decoded to 24 here. Drawn at 16 bits, its
+    // pixels go by the rule of a color table's colors, as MCI's films do
+    // (fixtures/probe-dib-to-16bit, `DrawDibDraw of RLE8`): half a step
+    // is taken off before the draw cuts them off.
+    if !deep
+        && let Some(dc) = crate::win32::gdi32::gdi(cpu).dc(hdc).cloned()
+        && let (16, masks) = crate::win32::gdi32::dc::pixel_format(cpu, &dc)
+    {
+        let half = masks.map(|m| 0x80u8 >> m.count_ones());
+        let stride = crate::win32::gdi32::surface::dib_stride(width as i32, 24);
+        for row in out.chunks_mut(stride) {
+            for px in row[..width as usize * 3].as_chunks_mut::<3>().0 {
+                *px = [
+                    px[0].saturating_sub(half[2]),
+                    px[1].saturating_sub(half[1]),
+                    px[2].saturating_sub(half[0]),
+                ];
+            }
+        }
+    }
     cpu.bus.guest_write_bytes(buffer + HEADER, &out);
 }
 

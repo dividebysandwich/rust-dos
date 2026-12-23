@@ -14,7 +14,7 @@ INCLUDE="$WATCOM\\h;$WATCOM\\h\\nt" wcl386 -q -bt=nt -l=nt_win -fe=screen16.exe 
     screen16.c gdi32.lib user32.lib
 rm screen16.obj
 INCLUDE="$WATCOM\\h;$WATCOM\\h\\nt" wcl386 -q -bt=nt -l=nt_win -fe=draw16.exe \
-    draw16.c gdi32.lib user32.lib winmm.lib
+    draw16.c gdi32.lib user32.lib winmm.lib ole32.lib oleaut32.lib uuid.lib
 INCLUDE="$WATCOM\\h;$WATCOM\\h\\win" wcl -q -bt=windows -l=windows -ml \
     -fe=bits16.exe bits16.c
 rm draw16.obj bits16.obj

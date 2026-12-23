@@ -180,11 +180,14 @@ static void transparent_few(transf f, HDC dc, const char *name)
     static const char *whats[] = {"a monochrome bitmap", "a 1-bit section", "a 4-bit section"};
     static const WORD under[] = {0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001};
     static const BYTE one[] = {0x55, 0}, four[] = {0x01, 0x23, 0x45, 0x67};
-    int k, x;
-    for (k = 0; k < 3; ++k) {
+    static const DWORD keys[] = {0x010203, 0xC0C0C0, 0xFFFFFF, 0x000000};
+    int i, k, x, r;
+    for (i = 0; i < 12; ++i) {
         HBITMAP p, old;
+        DWORD last;
         BYTE *mem;
         char what[80];
+        k = i / 4;
         if (k == 0) {
             p = CreateBitmap(8, 1, 1, 1, one);
         } else {
@@ -198,8 +201,10 @@ static void transparent_few(transf f, HDC dc, const char *name)
         SetTextColor(from, ref(quads[0]));
         SetBkColor(from, ref(quads[5]));
         put(dc, 0, 0, 8, 1, under);
-        f(dc, 0, 0, 8, 1, from, 0, 0, 8, 1, RGB(1, 2, 3));
-        sprintf(what, "TransparentBlt 010203 of %s, %s", whats[k], name);
+        SetLastError(7);
+        r = f(dc, 0, 0, 8, 1, from, 0, 0, 8, 1, ref(keys[i % 4]));
+        last = GetLastError();
+        sprintf(what, "TransparentBlt %06lX of %s, %s: %d last %lu", keys[i % 4], whats[k], name, r, last);
         show(what, dc, 0, 0, 8, 1);
         SetTextColor(from, 0);
         SetBkColor(from, 0xFFFFFF);

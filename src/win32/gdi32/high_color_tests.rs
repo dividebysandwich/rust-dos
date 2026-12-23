@@ -288,3 +288,16 @@ fn a_frame_of_a_color_table_takes_its_rule() {
         assert_eq!(drawn.get(i as i32, 0), c.1 as u32, "{:06X}", c.0);
     }
 }
+
+/// A movie's uncompressed 5:5:5 frame, which is decoded to 24 bits, goes
+/// into 5:6:5 with 0 for green's sixth bit: white is 0xFFDF.
+#[test]
+fn a_frame_of_555_pixels_leaves_the_sixth_green_bit_0() {
+    let mut frame = Surface::memory(2, 1, 24, Vec::new(), default_masks(24));
+    frame.put(0, 0, 0xFF_FFFF);
+    frame.put(1, 0, 0x84_8484);
+    let frame = frame.as_pixels(default_masks(16));
+    let screen = Surface::memory(2, 1, 16, Vec::new(), [0xF800, 0x07E0, 0x001F]);
+    let drawn = |x| screen.value_from(&frame, frame.get(x, 0));
+    assert_eq!((drawn(0), drawn(1)), (0xFFDF, 0x8410));
+}
