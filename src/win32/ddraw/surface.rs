@@ -73,6 +73,7 @@ pub const DDSCAPS_3DDEVICE: u32 = 0x2000;
 pub const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 pub const DDSCAPS_VISIBLE: u32 = 0x8000;
 pub const DDSCAPS_ZBUFFER: u32 = 0x2_0000;
+const DDSCAPS_OWNDC: u32 = 0x4_0000;
 pub const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 pub const DDSCAPS_LOCALVIDMEM: u32 = 0x1000_0000;
 const DDSCAPS2_TEXTUREMANAGE: u32 = 0x10;
@@ -925,11 +926,15 @@ const PITCH_ALIGN: u32 = 4;
 const CHOSEN_PITCH_ALIGN: u32 = 8;
 
 /// What the rows of a system memory surface are rounded up to when its
-/// caps don't say what it is (`fixtures/probe-ddraw-text-surface`).
-/// Midtown Madness makes one with DDSCAPS_SYSTEMMEMORY alone for each of
-/// its race's texts, of an even width at 16 bits, and reads its rows as if
-/// they had no padding.
+/// caps don't say what it is: `UNNAMED_CAPS` are all it has
+/// (`fixtures/probe-ddraw-text-surface`). Midtown Madness makes one with
+/// DDSCAPS_SYSTEMMEMORY alone for each of its race's texts, of an even
+/// width at 16 bits, and reads its rows as if they had no padding.
 const UNNAMED_PITCH_ALIGN: u32 = 4;
+
+/// The caps that the probe found with `UNNAMED_PITCH_ALIGN`. Other caps
+/// without OFFSCREENPLAIN, TEXTURE or ZBUFFER haven't been probed.
+const UNNAMED_CAPS: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_OWNDC;
 
 /// What the rows of a texture in a 3dfx card's memory are rounded up to:
 /// 4, as before `CHOSEN_PITCH_ALIGN`. What 3dfx's driver gives there
@@ -1027,9 +1032,7 @@ fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
         caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
     if video_texture && (card || screen::is_card(cpu)) {
         THREEDFX_TEXTURE_PITCH_ALIGN
-    } else if caps[0] & DDSCAPS_SYSTEMMEMORY != 0
-        && caps[0] & (DDSCAPS_OFFSCREENPLAIN | DDSCAPS_TEXTURE | DDSCAPS_ZBUFFER) == 0
-    {
+    } else if caps[0] & DDSCAPS_SYSTEMMEMORY != 0 && caps[0] & !UNNAMED_CAPS == 0 {
         UNNAMED_PITCH_ALIGN
     } else {
         CHOSEN_PITCH_ALIGN

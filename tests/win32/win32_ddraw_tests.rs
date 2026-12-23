@@ -966,6 +966,7 @@ fn flip_status_says_a_locked_chain_cant_flip() {
 #[test]
 fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
     check_system_memory_pitches(DDSCAPS_OFFSCREENPLAIN, 8);
+    check_system_memory_pitches(DDSCAPS_TEXTURE, 8);
 }
 
 /// With DDSCAPS_SYSTEMMEMORY alone the rows are rounded up to 4 bytes
@@ -975,6 +976,7 @@ fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
 #[test]
 fn a_system_memory_surface_without_a_use_has_rows_of_a_multiple_of_4_bytes() {
     check_system_memory_pitches(0, 4);
+    check_system_memory_pitches(DDSCAPS_3DDEVICE, 4);
 }
 
 /// Make system memory surfaces with the caps `kind` added, and check
@@ -3864,6 +3866,7 @@ fn a_windowed_identity_palette_keeps_its_indices_when_its_entries_change() {
 const S_RESTORE: u32 = 27;
 const DDSD_MIPMAPCOUNT: u32 = 0x2_0000;
 const DDSCAPS_TEXTURE: u32 = 0x1000;
+const DDSCAPS_3DDEVICE: u32 = 0x2000;
 const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 const MIPMAP_TOP: u32 = PALETTE;
