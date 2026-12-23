@@ -7,13 +7,18 @@ each arrow key, and Tab, to IsDialogMessageA for four controls (A, B and C
 in one group, D in another) and logs the messages that the window and the
 controls get, the focus and the checks. It does so in a window of its own
 class and in a real dialog, with radio buttons, push buttons, check boxes
-and an edit control, and with the controls in a group box.
+and an edit control, with the controls in a group box, and with a label or
+a group box in place of C.
 
 `radio.c` shows when a radio button sends its parent BN_CLICKED. It gives
 the button the focus with SetFocus, a mouse press and BM_CLICK, checked and
 not, and sends it WM_SETFOCUS and the space bar. It logs each WM_COMMAND
 and BM_GETSTATE, for both kinds of radio button, a check box and a push
 button.
+
+`focusr.c` shows which repaints leave a button's focus rectangle. After each
+step it counts the label's pixels that differ from the button without the
+focus.
 
 ## Results
 
@@ -32,21 +37,23 @@ standard machine of `docs/guest-probes.md`.
   that and send one BN_CLICKED at the end, and check boxes and push buttons
   send none for the focus. So a program with BS_RADIOBUTTONs, which gets no
   BM_CLICK, learns of the arrow key's choice from the focus.
+- The focus rectangle stays through BM_SETCHECK, BM_SETSTATE, a full
+  repaint and a mouse press, and goes with the focus
+  (`focusr-win98se-86box.txt`).
 - With the controls in a group box without WS_EX_CONTROLPARENT the next
   control is the box, and the focus stays. In one with that style the
   focus moves.
+- Where the next control is a label or a group box, which take no focus,
+  the focus stays. The key doesn't go on to the control after it.
 - With the focus on the window itself, up has no next control and the key
   goes to the window. Down goes to the first control.
-- In "dialog, BS_AUTORADIOBUTTON" some keys find no focus, as another
-  window came to the front during the run.
 
 ## What rust-dos does
 
 `results-rust-dos.txt` and `radio-rust-dos.txt` are from the build with the
 fix for #5065. The last line of each case of `arrows.c`, what
 IsDialogMessage returns and where the focus and the checks are, is as on
-Windows 98 SE for every arrow key. (One case, right on a push button, has
-no counterpart: on Windows 98 SE no control had the focus there.) Still different:
+Windows 98 SE for every arrow key. Still different:
 
 - Tab with the controls in a group box without WS_EX_CONTROLPARENT goes to
   the next control. On Windows 98 SE it goes to the box.
@@ -57,11 +64,17 @@ no counterpart: on Windows 98 SE no control had the focus there.) Still differen
   something, has more bits on Windows 98 SE (108 for 8, 78 for 8). What the
   buttons send, and when, is the same.
 
-On main none of this happens in a window that isn't a dialog: an arrow key
-sends it WM_NEXTDLGCTL.
+`focusr-rust-dos.txt` has the rectangle in the same steps as Windows 98 SE.
+It has 52 pixels for 55, and 91 for 89 on a push button, as the font isn't
+the same. On main each BM_SETCHECK, BM_SETSTATE and mouse press inverts it
+once more, so that every other one takes it away.
+
+On main an arrow key sends a window that isn't a dialog WM_NEXTDLGCTL,
+which it doesn't follow. In a dialog main gives a label the focus, so that
+no control has it.
 
 ## Running it
 
-`build.cmd` builds `ARROWS.EXE` in an x86 Visual Studio developer prompt.
+`build.cmd` builds the three programs in an x86 Visual Studio developer prompt.
 Run it with `tools/guest_probe.py` as in `docs/guest-probes.md`: put it at
 `C:\PRB\ARROWS.EXE`, read `C:\PRB\ARROWS.TXT` and wait for `done`.

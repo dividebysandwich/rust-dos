@@ -313,3 +313,139 @@ fn an_unchecked_radio_button_sends_a_click_on_getting_the_focus() {
     let code = run("radio_focus", radio_program());
     assert_eq!(code, 0b01_01_01_01, "{code:08b}");
 }
+
+/// A check box and a push button in a window. The exit code has a bit for
+/// each thing that holds: the focus draws on the check box's label, a
+/// check leaves the drawing as it is, and the focus going to the other one
+/// takes it away.
+fn focus_program() -> Vec<u8> {
+    let mut data = vec![0u8; 0x60];
+    data[..7].copy_from_slice(b"Button\0");
+    let mut b = Builder::exe(BASE);
+    let user = [
+        "CreateWindowExA",
+        "SendMessageA",
+        "SetFocus",
+        "UpdateWindow",
+        "GetDC",
+    ];
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &[Imp::Name("ExitProcess")]),
+            ("USER32.DLL", &user.map(Imp::Name)),
+            ("GDI32.DLL", &[Imp::Name("GetPixel")]),
+        ])
+        .concat();
+    let [exit, create, send, set_focus, update, get_dc, get_pixel] =
+        [0, 1, 2, 3, 4, 5, 6].map(|i| dword_ptr(iat[i] as u64));
+    let at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let handle = |i: u32| dword_ptr((at + HANDLES + 4 * i) as u64);
+    // The sums of the label's pixels after each step.
+    let sum = |i: u32| dword_ptr((at + COMMANDS + 4 * i) as u64);
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    for v in [0, 0, 0, 0, 200, 200, 0, 0, WS_POPUP_VISIBLE, 0] {
+        a.push(v).unwrap();
+    }
+    a.push(at as i32).unwrap();
+    a.push(0).unwrap();
+    a.call(create).unwrap();
+    a.mov(esi, eax).unwrap();
+    for (i, kind) in (0..).zip([BS_AUTOCHECKBOX, 0]) {
+        for v in [0, 0, 101 + i as i32] {
+            a.push(v).unwrap();
+        }
+        a.push(esi).unwrap();
+        for v in [24, 100, 10 + 30 * i as i32, 10] {
+            a.push(v).unwrap();
+        }
+        a.push(WS_CHILD_VISIBLE | WS_GROUP | kind).unwrap();
+        a.push(at as i32).unwrap();
+        a.push(at as i32).unwrap();
+        a.push(0).unwrap();
+        a.call(create).unwrap();
+        a.mov(handle(i), eax).unwrap();
+        a.push(eax).unwrap();
+        a.call(update).unwrap();
+    }
+    a.push(handle(0)).unwrap();
+    a.call(get_dc).unwrap();
+    a.mov(ebx, eax).unwrap();
+    for step in 0..4 {
+        match step {
+            0 | 1 | 3 => {
+                a.push(handle(1 - step % 2 + (step / 3))).unwrap();
+                a.call(set_focus).unwrap();
+            }
+            _ => {
+                for v in [0, 1, BM_SETCHECK] {
+                    a.push(v).unwrap();
+                }
+                a.push(handle(0)).unwrap();
+                a.call(send).unwrap();
+            }
+        }
+        a.push(handle(0)).unwrap();
+        a.call(update).unwrap();
+        // The pixels right of the check box, from 16 to 99 by 0 to 23.
+        a.mov(edi, 23).unwrap();
+        let mut row = a.create_label();
+        let mut pixel = a.create_label();
+        a.set_label(&mut row).unwrap();
+        a.mov(esi, 99).unwrap();
+        a.set_label(&mut pixel).unwrap();
+        for v in [edi, esi, ebx] {
+            a.push(v).unwrap();
+        }
+        a.call(get_pixel).unwrap();
+        a.add(sum(step), eax).unwrap();
+        a.dec(esi).unwrap();
+        a.cmp(esi, 16).unwrap();
+        a.jge(pixel).unwrap();
+        a.dec(edi).unwrap();
+        a.jns(row).unwrap();
+    }
+    a.xor(ebx, ebx).unwrap();
+    let mut same = a.create_label();
+    a.mov(eax, sum(1)).unwrap();
+    a.cmp(eax, sum(0)).unwrap();
+    a.je(same).unwrap();
+    a.or(ebx, 1).unwrap();
+    a.set_label(&mut same).unwrap();
+    for (bit, x, y) in [(2, 2, 1), (4, 3, 0)] {
+        let mut differs = a.create_label();
+        a.mov(eax, sum(x)).unwrap();
+        a.cmp(eax, sum(y)).unwrap();
+        a.jne(differs).unwrap();
+        a.or(ebx, bit).unwrap();
+        a.set_label(&mut differs).unwrap();
+        a.nop().unwrap();
+    }
+    a.push(ebx).unwrap();
+    a.call(exit).unwrap();
+
+    let code_rva = b.next_rva();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(code_rva);
+    b.build()
+}
+
+/// The focus rectangle of a check box or a radio button stays when its
+/// check changes, and goes with the focus (`fixtures/probe-dialog-arrows`,
+/// focusr.c). The rectangle inverts, so drawing it once too often takes it
+/// away.
+#[test]
+fn a_change_of_the_check_leaves_the_focus_rectangle() {
+    let code = run("focus_rectangle", focus_program());
+    assert_eq!(code, 0b111, "{code:03b}");
+}

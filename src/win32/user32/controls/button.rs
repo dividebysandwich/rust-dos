@@ -1304,7 +1304,10 @@ fn paint_check(
     if action == ODA_DRAWENTIRE {
         draw_label(cpu, hwnd, hdc, flags, rtext);
     }
-    if action == ODA_FOCUS || state & HASFOCUS != 0 {
+    // DrawFocusRect inverts. A change of the check leaves the label and the
+    // rectangle on it as they are (`fixtures/probe-dialog-arrows`,
+    // focusr.c).
+    if action == ODA_FOCUS || action == ODA_DRAWENTIRE && state & HASFOCUS != 0 {
         let r = Rect::new(rtext.left - 1, rtext.top, rtext.right + 1, rtext.bottom);
         focus_rect(cpu, hdc, r.intersect(&area));
     }

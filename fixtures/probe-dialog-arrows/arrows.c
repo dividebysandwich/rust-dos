@@ -83,9 +83,15 @@ static void note(HWND w, UINT m, WPARAM wp, LPARAM lp)
     }
 }
 
+/* What C is instead of a button: 1 a label, 2 a group box. */
+static int label_c;
+static WNDPROC label_proc;
+
 static LRESULT CALLBACK button(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     note(w, m, wp, lp);
+    if (w == item[2] && label_c)
+        return CallWindowProcA(label_proc, w, m, wp, lp);
     return CallWindowProcA(w == item[1] && edit_b ? edit_proc : button_proc, w, m, wp, lp);
 }
 
@@ -136,13 +142,17 @@ static void make(int is_dialog, DWORD style, int nest)
     for (i = 0; i < 4; i++) {
         int edit = i == 1 && edit_b;
         WNDPROC old;
-        DWORD own = edit ? 0 : i == 0 && default_a ? BS_DEFPUSHBUTTON : style;
-        item[i] = CreateWindowExA(0, edit ? "EDIT" : "BUTTON", "x",
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | own | (i == 0 || i == 3 ? WS_GROUP : 0), 10,
+        int label = i == 2 ? label_c : 0;
+        DWORD own = edit || label == 1 ? 0 : label == 2 ? BS_GROUPBOX
+            : i == 0 && default_a ? BS_DEFPUSHBUTTON : style;
+        item[i] = CreateWindowExA(0, edit ? "EDIT" : label == 1 ? "STATIC" : "BUTTON", "x",
+            WS_CHILD | WS_VISIBLE | (label ? 0 : WS_TABSTOP) | own | (i == 0 || i == 3 ? WS_GROUP : 0), 10,
             20 + 30 * i, 100, 24, parent, (HMENU)(100 + i), GetModuleHandleA(0), 0);
         old = (WNDPROC)SetWindowLongA(item[i], GWL_WNDPROC, (LONG)button);
         if (edit)
             edit_proc = old;
+        else if (label)
+            label_proc = old;
         else
             button_proc = old;
     }
@@ -190,6 +200,8 @@ static void cases(const char *title, int is_dialog, DWORD style, int nest)
     key("down on the window", top, VK_DOWN);
     key("up on the window", top, VK_UP);
     key("tab", item[1], VK_TAB);
+    if (label_c)
+        key("up", item[0], VK_UP);
     EnableWindow(item[2], FALSE);
     key("down, C disabled", item[1], VK_DOWN);
     DestroyWindow(top);
@@ -223,6 +235,12 @@ void start(void)
     edit_b = 1;
     cases("dialog, BS_PUSHBUTTON, B an edit control", 1, BS_PUSHBUTTON, 0);
     cases("plain window, BS_PUSHBUTTON, B an edit control", 0, BS_PUSHBUTTON, 0);
+    edit_b = 0;
+    label_c = 1;
+    cases("dialog, BS_PUSHBUTTON, C a label", 1, BS_PUSHBUTTON, 0);
+    cases("plain window, BS_AUTORADIOBUTTON, C a label", 0, BS_AUTORADIOBUTTON, 0);
+    label_c = 2;
+    cases("dialog, BS_PUSHBUTTON, C a group box", 1, BS_PUSHBUTTON, 0);
     line("done");
     ExitProcess(0);
 }
