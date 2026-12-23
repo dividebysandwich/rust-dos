@@ -3549,10 +3549,14 @@ mod tests {
         let state = user(&mut cpu);
         // Minimized, the caption shows and takes clicks past the region
         // too, until SetWindowPos gives the window another place.
-        state.window_mut(parent).expect("a window").flags |= ALL_CAPTION;
+        let w = state.window_mut(parent).expect("a window");
+        w.style |= WS_MINIMIZE;
+        w.flags |= ALL_CAPTION;
         assert_eq!(window_at(state, 115, 150), parent);
         assert_eq!(shown_region(state, parent).bounds(), all);
-        state.window_mut(parent).expect("a window").flags &= !ALL_CAPTION;
+        let w = state.window_mut(parent).expect("a window");
+        w.style &= !WS_MINIMIZE;
+        w.flags &= !ALL_CAPTION;
         assert_eq!(set_window_rgn(&mut cpu, &[parent, 0, 1]), Some(TRUE));
         let state = user(&mut cpu);
         let update = &state.window(child).unwrap().update;
