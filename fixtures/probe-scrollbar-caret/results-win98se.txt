@@ -1,0 +1,391 @@
+a vertical control
+no focus: caret 0,0 (1) pos 0 focus 0
+  .w.......#....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+focus: caret 2,18 (1) pos 0 focus 1
+  .w.......#....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+...............#
+.wwwwwwwwwwwwwg#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.gggggggggggggg#
+################
+SetScrollPos 50, redraw: caret 2,94 (1) pos 50 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollPos 70 and 30 in turn, 90 ms further into the blink each time: 124 64 124 64 124 64 124 64 124 64 124 64 124 64
+SetScrollPos 80, no redraw: caret 2,64 (1) pos 80 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+painted: caret 2,64 (1) pos 80 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.#.#.#.#.#.#.w
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.w.w.w.w.w.w.w
+SBM_SETPOS 20, redraw: caret 2,48 (1) pos 20 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollRange 0 to 40, redraw: caret 2,94 (1) pos 20 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollInfo page 20, redraw: caret 2,100 (1) pos 20 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..............................................................................g#.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.g..................................................................g#.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollInfo page 0, redraw: caret 2,94 (1) pos 20 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollRange 0 to 0, redraw: caret 2,18 (1) pos 0 focus 1
+  .w.......#....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 2,64
+a click below the thumb: caret 2,64 (1) pos 30 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 2,56
+a click on the first arrow: caret 2,56 (1) pos 25 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+a drag of the thumb by 40 pixels, and the button let go
+  scroll code 5, position 45: caret 2,86
+  scroll code 5, position 51: caret 2,86
+  scroll code 5, position 58: caret 2,86
+  scroll code 5, position 64: caret 2,86
+  scroll code 5, position 71: caret 2,86
+  scroll code 4, position 71: caret 2,86
+  scroll code 8, position 0: caret 2,86
+after the drag: caret 2,86 (1) pos 45 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 2,79
+an arrow key: caret 2,79 (1) pos 40 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .wg.g.g.g.g.g.g#
+disabled: caret 2,79 (1) pos 40 focus 0
+  .w.......g....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....g.......g# w.w.w.w.w.w.w.w.
+enabled: caret 2,79 (1) pos 40 focus 0
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+the focus again, and resized to 150: caret 2,59 (1) pos 40 focus 1
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .wg.g.g.g.g.g.g#
+focus lost after SetScrollPos 60: caret 2,79 (1) pos 60 focus 0
+  .w.......#....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+SetScrollPos 10 without the focus: caret 2,79 (1) pos 10 focus 0
+  .w.......#....g#.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# w.w.w.w.w.w.w.w.
+a horizontal control
+no focus: caret 2,79 (1) pos 0 focus 0
+  .w......#.....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+focus: caret 18,2 (1) pos 0 focus 1
+  .w......#.....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+...............#
+.wwwwwwwwwwwwwg#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.gggggggggggggg#
+################
+SetScrollPos 50, redraw: caret 94,2 (1) pos 50 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollPos 70 and 30 in turn, 90 ms further into the blink each time: 124 64 124 64 124 64 124 64 124 64 124 64 124 64
+SetScrollPos 80, no redraw: caret 64,2 (1) pos 80 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+painted: caret 64,2 (1) pos 80 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.#.#.#.#.#.#.w
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.w.w.w.w.w.w.w
+SBM_SETPOS 20, redraw: caret 48,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollRange 0 to 40, redraw: caret 94,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollInfo page 20, redraw: caret 100,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..............................................................................g#.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.g..................................................................g#.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollInfo page 0, redraw: caret 94,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollRange 0 to 0, redraw: caret 18,2 (1) pos 0 focus 1
+  .w......#.....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 64,2
+a click below the thumb: caret 64,2 (1) pos 30 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 56,2
+a click on the first arrow: caret 56,2 (1) pos 25 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+a drag of the thumb by 40 pixels, and the button let go
+  scroll code 5, position 45: caret 86,2
+  scroll code 5, position 51: caret 86,2
+  scroll code 5, position 58: caret 86,2
+  scroll code 5, position 64: caret 86,2
+  scroll code 5, position 71: caret 86,2
+  scroll code 4, position 71: caret 86,2
+  scroll code 8, position 0: caret 86,2
+after the drag: caret 86,2 (1) pos 45 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 79,2
+an arrow key: caret 79,2 (1) pos 40 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .wg.g.g.g.g.g.g#
+disabled: caret 79,2 (1) pos 40 focus 0
+  .w......g.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....g.......g# w.w.w.w.w.w.w.w.
+enabled: caret 79,2 (1) pos 40 focus 0
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+the focus again, and resized to 150: caret 59,2 (1) pos 40 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .wg.g.g.g.g.g.g#
+focus lost after SetScrollPos 60: caret 79,2 (1) pos 60 focus 0
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+SetScrollPos 10 without the focus: caret 79,2 (1) pos 10 focus 0
+  .w......#.....g#.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# w.w.w.w.w.w.w.w.
+a horizontal control, its window a pixel to the right
+no focus: caret 79,2 (1) pos 0 focus 0
+  .w......#.....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# w.w.w.w.w.w.w.w.
+focus: caret 18,2 (1) pos 0 focus 1
+  .w......#.....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+...............#
+.wwwwwwwwwwwwwg#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.w.g.g.g.g.g.gg#
+.wg.g.g.g.g.g.g#
+.gggggggggggggg#
+################
+SetScrollPos 50, redraw: caret 94,2 (1) pos 50 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollPos 70 and 30 in turn, 90 ms further into the blink each time: 124 64 124 64 124 64 124 64 124 64 124 64 124 64
+SetScrollPos 80, no redraw: caret 64,2 (1) pos 80 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+painted: caret 64,2 (1) pos 80 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.#.#.#.#.#.#.w
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.w.w.w.w.w.w.w
+SBM_SETPOS 20, redraw: caret 48,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollRange 0 to 40, redraw: caret 94,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollInfo page 20, redraw: caret 100,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..............................................................................g#.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.g..................................................................g#.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollInfo page 0, redraw: caret 94,2 (1) pos 20 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+SetScrollRange 0 to 0, redraw: caret 18,2 (1) pos 0 focus 1
+  .w......#.....g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 64,2
+a click below the thumb: caret 64,2 (1) pos 30 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#g#.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 56,2
+a click on the first arrow: caret 56,2 (1) pos 25 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+a drag of the thumb by 40 pixels, and the button let go
+  scroll code 5, position 45: caret 86,2
+  scroll code 5, position 51: caret 86,2
+  scroll code 5, position 58: caret 86,2
+  scroll code 5, position 64: caret 86,2
+  scroll code 5, position 71: caret 86,2
+  scroll code 4, position 71: caret 86,2
+  scroll code 8, position 0: caret 86,2
+after the drag: caret 86,2 (1) pos 45 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w.g.g.g.g.g.gg#
+  scroll code 8, position 0: caret 79,2
+an arrow key: caret 79,2 (1) pos 40 focus 1
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  g..............g.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .wg.g.g.g.g.g.g#
+disabled: caret 79,2 (1) pos 40 focus 0
+  .w......g.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....g.......g# w.w.w.w.w.w.w.w.
+enabled: caret 79,2 (1) pos 40 focus 0
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+the focus again, and resized to 150: caret 59,2 (1) pos 40 focus 1
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .wg.g.g.g.g.g.g#
+focus lost after SetScrollPos 60: caret 79,2 (1) pos 60 focus 0
+  .w......#.....g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# .w............g#
+SetScrollPos 10 without the focus: caret 79,2 (1) pos 10 focus 0
+  .w......#.....g#.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w....#.......g# w.w.w.w.w.w.w.w.
+CreateCaret(1) 1
+............
+............
+............
+............
+...#.#.#....
+....#.#.#...
+...#.#.#....
+....#.#.#...
+...#.#.#....
+....#.#.#...
+............
+............
+CreateCaret(1) 1
+............
+............
+............
+............
+...#.#.#....
+....#.#.#...
+...#.#.#....
+....#.#.#...
+...#.#.#....
+....#.#.#...
+............
+............
+a horizontal control 20 pixels high
+focus with a page of 5: caret 18,2 (1) pos 0 focus 1
+  .w............g#.w........................................................................g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+SetScrollInfo page 1, redraw: caret 18,2 (1) pos 0 focus 1
+  .w............g#.w...........g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.g.g.g.g.g..##.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+SetScrollPos 4, redraw: caret 79,2 (1) pos 4 focus 1
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w...........g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.ggw.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .wg.g.g.g.g.g.g.
+page 0, and the focus again: caret 33,2 (1) pos 1 focus 1
+  .w............g#.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .wg.g.g.g.g.g.g.
+a drag that the program answers with SetScrollPos
+  scroll code 5, position 1: caret 33,2
+    after SetScrollPos: caret 33,2
+    .w............g#.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 5, position 2: caret 33,2
+    after SetScrollPos: caret 48,2
+    .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 5, position 3: caret 48,2
+    after SetScrollPos: caret 64,2
+    .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 5, position 4: caret 64,2
+    after SetScrollPos: caret 79,2
+    .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 4, position 4: caret 79,2
+  scroll code 8, position 0: caret 79,2
+after the drag: caret 79,2 (1) pos 4 focus 1
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .wg.g.g.g.g.g.g.
+no thumb: page 20 with SIF_DISABLENOSCROLL: caret 18,2 (1) pos 0 focus 0
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.w.w.w.w.w.w.w
+the thumb back: caret 18,2 (1) pos 0 focus 0
+  .w............g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+EnableScrollBar, the first arrow off: caret 18,2 (1) pos 0 focus 0
+  .w............g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+resized to 30: caret 18,2 (1) pos 0 focus 0
+  .w...........g#.w...........g# .w..............
+the focus again at 30: caret 17,2 (1) pos 0 focus 1
+  .w...........g#.w...........g# .w..............
+  .w...........g#.wg.g.g.g.g.gg# .wg.g.g.g.g.g.g.
+resized to 200: caret 18,2 (1) pos 0 focus 1
+  .w............g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+SetScrollPos 5, redraw: caret 94,2 (1) pos 5 focus 1
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+a vertical control 20 pixels wide
+focus with a page of 5: caret 2,18 (1) pos 0 focus 1
+  .w............g#.w........................................................................g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+SetScrollInfo page 1, redraw: caret 2,18 (1) pos 0 focus 1
+  .w............g#.w...........g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.g.g.g.g.g..##.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+SetScrollPos 4, redraw: caret 2,79 (1) pos 4 focus 1
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w...........g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.ggw.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .wg.g.g.g.g.g.g.
+page 0, and the focus again: caret 2,33 (1) pos 1 focus 1
+  .w............g#.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .wg.g.g.g.g.g.g.
+a drag that the program answers with SetScrollPos
+  scroll code 5, position 1: caret 2,33
+    after SetScrollPos: caret 2,33
+    .w............g#.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 5, position 2: caret 2,33
+    after SetScrollPos: caret 2,48
+    .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 5, position 3: caret 2,48
+    after SetScrollPos: caret 2,64
+    .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 5, position 4: caret 2,64
+    after SetScrollPos: caret 2,79
+    .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  scroll code 4, position 4: caret 2,79
+  scroll code 8, position 0: caret 2,79
+after the drag: caret 2,79 (1) pos 4 focus 1
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..w............g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w..wg.g.g.g.g.g.g#w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .wg.g.g.g.g.g.g.
+no thumb: page 20 with SIF_DISABLENOSCROLL: caret 2,18 (1) pos 0 focus 0
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.w.w.w.w.w.w.w
+the thumb back: caret 2,18 (1) pos 0 focus 0
+  .w............g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+EnableScrollBar, the first arrow off: caret 2,18 (1) pos 0 focus 0
+  .w............g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+resized to 30: caret 2,18 (1) pos 0 focus 0
+  .w...........g#.w...........g# .w..............
+the focus again at 30: caret 2,17 (1) pos 0 focus 1
+  .w...........g#.w...........g# .w..............
+  .w...........g#.wg.g.g.g.g.gg# .wg.g.g.g.g.g.g.
+resized to 200: caret 2,18 (1) pos 0 focus 1
+  .w............g#.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+SetScrollPos 5, redraw: caret 2,94 (1) pos 5 focus 1
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w..............
+  .w............g#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.g.g.g.g.g.gg#.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w.w............g# .w.g.g.g.g.g.g.g
+a control enabled and disabled
+  range 0 to 10: enabled 1, focus 1
+  page 20 with SIF_DISABLENOSCROLL: enabled 0, focus 0
+  page 1 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  range 0 to 10: enabled 1, focus 1
+  page 20 with SIF_DISABLENOSCROLL: enabled 0, focus 0
+  page 1: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  range 0 to 10: enabled 1, focus 1
+  page 20 with SIF_DISABLENOSCROLL: enabled 0, focus 0
+  range 0 to 60: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+  range 0 to 10: enabled 1, focus 1
+  EnableScrollBar, both off: enabled 0, focus 0
+  range 0 to 60: enabled 1, focus 0
+  EnableScrollBar, the first arrow off: enabled 1, focus 0
+  EnableWindow(FALSE): enabled 0, focus 0
+  page 2 with SIF_DISABLENOSCROLL: enabled 1, focus 0
+done
