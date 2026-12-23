@@ -132,7 +132,9 @@ fn read(cpu: &mut Cpu, at: u32, count: u32) -> Option<Vec<u16>> {
     let bytes = read_bytes(cpu, at, count.checked_mul(4)?)?;
     Some(
         bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect(),
     )
@@ -418,7 +420,9 @@ fn create_record(cpu: &mut Cpu, handle: u32) -> Option<(u16, Vec<u16>)> {
             // LOGFONT16: five words, eight bytes and the face's name.
             let log = &font.log;
             let mut p: Vec<u16> = log[..20]
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|c| u16::from_le_bytes([c[0], c[1]]))
                 .collect();
             let face = &log[28..];
