@@ -13,6 +13,13 @@
 //! Nor does the loop read the clock to see whether a look is due: read
 //! around each of the built-in Windows's calls, it cost GLQuake a fifth
 //! of the processor time it used. The loop only compares two numbers.
+//!
+//! So a look waits for the loop to come round. A call into the emulator's
+//! own code is done first. And translated blocks linked to each other, and
+//! the interpreter's runs of simple instructions, go on without the loop
+//! up to the next timer event or the batch's end: a program in a loop that
+//! calls nothing, such as one that unpacks data or reads a card's memory,
+//! gets its look only there. `LongestWait` has how long that took.
 
 use crate::cpu::Cpu;
 use crate::hostframes::Phase;

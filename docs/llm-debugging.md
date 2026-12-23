@@ -364,20 +364,22 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   new gaps and drops at most once a second, and the sound overlay
   (Ctrl+Shift+A) shows the counts on the picture.
 
-  The first check of a stretch after the device played sound keeps the queue
-  10 ms longer from then on, up to 60 ms over `blocksize` and `prebuffer`,
-  and a minute without a dry check takes 10 ms of that off again.
-  `queue_growth_ms` is what it keeps on top now (in `/api/status`,
-  `audio.queue_growth_frames`), and each record's `target_ms` includes it.
+  The first dry check after a frame without one, once the device has played
+  sound, keeps the queue 10 ms longer from then on, up to 60 ms over
+  `blocksize` and `prebuffer`, and a minute without a dry check takes 10 ms
+  of that off again. `queue_growth_ms` is what it keeps on top now (in
+  `/api/status`, `audio.queue_growth_frames`), and each record's `target_ms`
+  includes it. So stalls of the host come with fewer gaps after the first,
+  and a count of dry checks over a run reads a little lower than it did with
+  a fixed queue; compare counts of runs of one build only.
+
   At `cycles=auto`, `held_batches` counts the frames that ran slower than
   the speed `auto` set, because the queue was short and the host couldn't
   run them in time (`src/soundguard.rs`), and `held_ms` the emulated time
   their programs lost to it. `look_wait_ms` is the longest one of the checks
   inside a frame waited after it was due, `look_wait_emulated_ns` when that
   was, and `look_late_ms` how much of such a wait was the helper thread's at
-  most. So stalls of the host come with fewer gaps after the first, and a
-  count of dry checks over a run reads a little lower than it did with a
-  fixed queue; compare counts of runs of one build only.
+  most.
 
   `audio_driver` says what the counts ran on. Measure underruns on a real
   sound device, muted (on Windows, `SDL_AUDIO_DRIVER=wasapi` and `--mute`),
