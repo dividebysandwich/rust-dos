@@ -2139,48 +2139,112 @@ pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let state = user(cpu);
-    let queue = state.queue_key(to_pid, to);
-    let entry = state.input.attached.iter().position(|e| e.0 == from);
     if attach != 0 {
-        match entry {
-            Some(i) if state.input.attached[i].1 == queue => state.input.attached[i].2 += 1,
-            entry => {
-                // Attached to another queue before: it leaves that one.
-                if let Some(i) = entry {
-                    let (_, before, _) = state.input.attached.remove(i);
-                    let own = state.queue_key(from_pid, from);
-                    state.leave_queue(from, own, before);
-                }
-                let own = state.queue_key(from_pid, from);
-                if state.input.foreground == own && own != queue {
-                    let mine = state.activation(own);
-                    if mine.active != 0 {
-                        let shared = state.activation_mut(queue);
-                        shared.active = mine.active;
-                        shared.focus = mine.focus;
-                    }
-                    state.input.foreground = queue;
-                }
-                state.input.attached.push((from, queue, 1));
-            }
-        }
+        state.join_queue((from_pid, from), (to_pid, to));
         return Some(1);
     }
-    let attached = &mut state.input.attached;
-    let Some(i) = entry.filter(|&i| attached[i].1 == queue) else {
+    let queue = state.queue_key(to_pid, to);
+    let shares = |e: &(u32, u32, u32)| e.0 == from && e.1 == queue;
+    if !state.input.attached.iter().any(shares) {
         return Some(0);
-    };
-    attached[i].2 -= 1;
-    if attached[i].2 > 0 {
-        return Some(1);
     }
-    attached.remove(i);
-    let own = state.queue_key(from_pid, from);
-    state.leave_queue(from, own, queue);
+    state.part_queue(from_pid, from);
     Some(1)
 }
 
+/// The new window `hwnd` has an owner or a parent of another thread: its
+/// thread shares that thread's input queue until the window goes
+/// (`part_owner`), as if AttachThreadInput had joined them. Windows 98 SE
+/// does so for a window that CreateWindowEx makes, and not for one that
+/// SetParent moves (fixtures/probe-thread-activation). Not for 16-bit
+/// tasks, which share a queue already, or for a client's task (flat.rs),
+/// which takes no messages between its calls.
+pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    let Some(w) = state.window(hwnd) else {
+        return;
+    };
+    let from = (w.pid, w.tid);
+    let of = if w.owner != 0 { w.owner } else { w.parent };
+    let Some(to) = state.window(of).map(|w| (w.pid, w.tid)) else {
+        return;
+    };
+    let win32 = &cpu.bus.win32;
+    let own_queue = |(pid, tid): (u32, u32)| {
+        pid != win32.user.input.win16
+            && !crate::win16::flat::is_client(win32, tid)
+            && crate::win32::thread::find(win32, tid).is_some()
+    };
+    if of == DESKTOP || from.1 == to.1 || !own_queue(from) || !own_queue(to) {
+        return;
+    }
+    let state = user(cpu);
+    state.join_queue(from, to);
+    if let Some(w) = state.window_mut(hwnd) {
+        w.flags |= window::SHARES_INPUT;
+    }
+}
+
+/// The window `hwnd` goes or loses its owner: its thread no longer shares
+/// the owner's input queue on its account.
+pub(super) fn part_owner(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    let Some(w) = state.window_mut(hwnd) else {
+        return;
+    };
+    if w.flags & window::SHARES_INPUT != 0 {
+        w.flags &= !window::SHARES_INPUT;
+        let (pid, tid) = (w.pid, w.tid);
+        state.part_queue(pid, tid);
+    }
+}
+
 impl State {
+    /// The thread `from` shares the input queue of the thread `to`, each
+    /// given with its process. Joins count.
+    fn join_queue(&mut self, (from_pid, from): (u32, u32), (to_pid, to): (u32, u32)) {
+        let queue = self.queue_key(to_pid, to);
+        let entry = self.input.attached.iter().position(|e| e.0 == from);
+        if let Some(i) = entry {
+            if self.input.attached[i].1 == queue {
+                self.input.attached[i].2 += 1;
+                return;
+            }
+            // Attached to another queue before: it leaves that one.
+            let (_, before, _) = self.input.attached.remove(i);
+            let own = self.queue_key(from_pid, from);
+            self.leave_queue(from, own, before);
+        }
+        let own = self.queue_key(from_pid, from);
+        if self.input.foreground == own && own != queue {
+            let mine = self.activation(own);
+            if mine.active != 0 {
+                let shared = self.activation_mut(queue);
+                shared.active = mine.active;
+                shared.focus = mine.focus;
+            }
+            self.input.foreground = queue;
+        }
+        self.input.attached.push((from, queue, 1));
+    }
+
+    /// Undoes one join of the thread `from`. After the last it has a
+    /// queue of its own again.
+    fn part_queue(&mut self, from_pid: u32, from: u32) {
+        let Some(i) = self.input.attached.iter().position(|e| e.0 == from) else {
+            return;
+        };
+        let (_, queue, count) = &mut self.input.attached[i];
+        *count -= 1;
+        if *count > 0 {
+            return;
+        }
+        let queue = *queue;
+        self.input.attached.remove(i);
+        let own = self.queue_key(from_pid, from);
+        self.leave_queue(from, own, queue);
+    }
+
     /// The thread `tid`, whose own queue is `own`, no longer shares the
     /// queue `queue` (AttachThreadInput's detach, or the end of the
     /// thread it shared it with): the shared queue's active window and
@@ -2511,25 +2575,33 @@ fn iconic(state: &State, hwnd: u32) -> u32 {
     }
 }
 
-/// An activation message for `hwnd`: sent, or to another thread's window
-/// queued without waiting for it, as that thread may be waiting for this
-/// one. Between two Win16 tasks, which share a queue, it is sent: Windows
-/// 3.1 sends a task's window its WM_NCACTIVATE, WM_ACTIVATE and
-/// WM_ACTIVATEAPP before the activation goes on, and a task that waits
-/// for a message or a reply takes a message sent to it meanwhile. Queued,
-/// the messages came after the activation and could be overtaken by the
-/// next: the Metal Marines CD's launcher handled the WM_ACTIVATE of its
-/// own activation after the Video for Windows setup's dialog had been
-/// activated, and the SetFocus to its child window that it answers with
-/// took the activation back from the dialog. A client task's window (one
-/// that 16-bit code a Win32 process called made, flat.rs) still gets them
-/// queued: between calls its thread waits in Win16Serve, which takes no
-/// message sent to it, and the activation would wait for ever.
+/// An activation message for `hwnd`: sent, or to a window of another
+/// input queue queued without waiting for it, as its thread may be
+/// waiting for this one. To a thread that shares the running one's queue
+/// (AttachThreadInput, or an owned or child window: `join_owner`) it is
+/// sent, as Windows 98 SE does (fixtures/probe-thread-activation): its
+/// window has handled the message before the activation goes on. Queued,
+/// the messages came after it and could be overtaken by the next:
+/// Disney's Simba's Pride Active Play left its window disabled for good
+/// when it heard of its print dialog's activation after the dialog had
+/// closed. Windows 3.1 sends a task's window its WM_NCACTIVATE, WM_ACTIVATE and
+/// WM_ACTIVATEAPP too, and a task that waits for a message or a reply
+/// takes a message sent to it meanwhile: the Metal Marines CD's launcher
+/// handled the WM_ACTIVATE of its own activation after the Video for
+/// Windows setup's dialog had been activated, and the SetFocus to its
+/// child window that it answers with took the activation back from the
+/// dialog. A client task's window (one that 16-bit code a Win32 process
+/// called made, flat.rs) still gets them queued: between calls its thread
+/// waits in Win16Serve, which takes no message sent to it, and the
+/// activation would wait for ever.
 fn activate_send(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32, step: u16) -> Next {
-    let tid = user(cpu).window(hwnd).map_or(0, |w| w.tid);
+    let queue = current_queue(cpu);
+    let state = user(cpu);
+    let tid = state.window(hwnd).map_or(0, |w| w.tid);
+    let shared = state.window_queue(hwnd) == queue;
     let me = current_tid(cpu);
     let win32 = &cpu.bus.win32;
-    let waits = crate::win16::task::both_tasks(win32, me, tid)
+    let waits = (shared || crate::win16::task::both_tasks(win32, me, tid))
         && !crate::win16::flat::is_client(win32, tid);
     if tid != me && !waits {
         let args = [hwnd, msg, wp, lp];

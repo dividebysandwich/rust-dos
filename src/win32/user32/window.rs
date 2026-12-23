@@ -204,6 +204,10 @@ pub const ALL_CAPTION: u32 = 0x2000;
 /// WPF_SETMINPOSITION, so it is minimized there (`minimize`).
 const MIN_PLACED: u32 = 0x1000;
 
+/// Its thread shares the input queue of its owner's or parent's thread on
+/// its account (`State::join_owner`).
+pub const SHARES_INPUT: u32 = 0x4000;
+
 /// A window.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
@@ -1093,6 +1097,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(c) = state.classes[class_index as usize].as_mut() {
         c.windows += 1;
     }
+    super::input::join_owner(cpu, hwnd);
     super::controls::init(cpu, hwnd);
     super::paint::tree_changed(cpu);
     let vars = vec![hwnd, style, parent, if signed { SIGNED_POS } else { 0 }];
@@ -1588,6 +1593,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW;
         super::paint::moved(cpu, hwnd, old, &old_shown, true, false, flags);
     }
+    super::input::part_owner(cpu, hwnd);
     let state = user(cpu);
     for &child in &w.children {
         if let Some(c) = state.window_mut(child) {
@@ -1711,6 +1717,13 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             4 => {
+                // The owner's thread gets its input queue back before the
+                // window hides, so the window after it is activated as
+                // one of another queue. A child window's thread shares
+                // the queue until the window is gone.
+                if t.var(D_CHILD) == 0 {
+                    super::input::part_owner(cpu, hwnd);
+                }
                 let state = user(cpu);
                 let Some(w) = state.window(hwnd) else {
                     return Next::Done(TRUE);
@@ -1757,6 +1770,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             if let Some(w) = state.window_mut(h) {
                                 w.owner = 0;
                             }
+                            super::input::part_owner(cpu, h);
                             continue;
                         }
                         None => {}
