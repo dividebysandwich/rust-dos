@@ -21,8 +21,8 @@ out at the `...`.
 
 - The Indeo 5, Indeo 3.1 and 3.2, Cinepak, Video 1, RLE and VDOWave
   drivers are listed, each with a description and its file's name.
-- Indeo 4 isn't: there is an `IR41_32.AX`, a DirectShow filter, but no
-  `IR41_32.DLL`, no `vidc.IV41` and no IV41 in ICInfo's list.
+- Indeo 4 isn't: there is an `IR41_32.AX`, but no `IR41_32.DLL`, no
+  `vidc.IV41` and no IV41 in ICInfo's list.
 
 rust-dos's registry has the keys of the codecs it decodes
 (`src/win32/registry.rs`). RLE and VDOWave aren't among them.
