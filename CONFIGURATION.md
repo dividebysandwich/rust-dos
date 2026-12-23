@@ -2115,21 +2115,26 @@ order.
 
   With `machine=svga_toadforce` it has 128 MB with any `cpu` (64 MB
   with a 386, which takes no more), as the games that card is for ask
-  for it. A `memsize` line sets the memory whatever the `cpu` and the
-  card are, below these sizes too, for a program that runs only with
-  less. The settings window shows `(auto)` beside a size that isn't
-  set, and saving keeps it out of the file, so it follows a later
-  change of `cpu` or `machine`. A file that an earlier version's
-  settings window saved with F2 has a `memsize` line (16, unless it was
-  changed), and that line sets the memory: delete it, or press Delete on
-  the memory's row and then F2, for the default. The log's `MB of
-  memory` line says which of the two the machine started with. Memory
-  above the first megabyte is extended memory for DOS extenders and XMS;
-  XMS 3.0's 32-bit functions and INT 15h E801h/E820h report all of it,
-  HIMEM's older calls and the CMOS at most 64 MB, as on a real machine.
-  Save states and rewind hold all of it, so they grow with it. Windows 95
-  with 512 MB may need its file cache limited (`MaxFileCache` in
-  SYSTEM.INI's `[vcache]`).
+  for it. With `builtin_windows=true`, or in a game profile with
+  `windows=builtin`, it has 64 MB at least, which most Windows 98 games
+  asked for. With `builtin_windows=auto` it doesn't, as the memory is
+  fixed before a Windows program is run. DOS programs have the 64 MB of
+  `builtin_windows=true` too: give one that fails with that much
+  `memsize=16` in its game profile. A `memsize` line sets the memory
+  whatever the `cpu` and the card are, below these sizes too, for a
+  program that runs only with less. The settings window shows `(auto)`
+  beside a size that isn't set, and saving keeps it out of the file, so
+  it follows a later change of `cpu`, `machine` or `builtin_windows`. A
+  file that an earlier version's settings window saved with F2 has a
+  `memsize` line (16, unless it was changed), and that line sets the
+  memory: delete it, or press Delete on the memory's row and then F2, for
+  the default. The log's `MB of memory` line says which of the two the
+  machine started with. Memory above the first megabyte is extended
+  memory for DOS extenders and XMS; XMS 3.0's 32-bit functions and INT
+  15h E801h/E820h report all of it, HIMEM's older calls and the CMOS at
+  most 64 MB, as on a real machine. Save states and rewind hold all of
+  it, so they grow with it. Windows 95 with 512 MB may need its file
+  cache limited (`MaxFileCache` in SYSTEM.INI's `[vcache]`).
 * `ems` gives programs expanded memory (LIM EMS 4.0, INT 67h), which
   many games of the early 1990s want: `true` (the default) or `false`.
   As with EMM386, 16 KB pages of extended memory show through a page
@@ -2725,16 +2730,17 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   soon as the key comes up. `rewind_memory` is the memory the states may
   take in MB (256 by default; 16 to 4096): each state takes only what
   changed since the one after it, so a game that changes little goes back
-  a long way. The newest state is kept whole, so the memory has to hold
-  more than one state of the machine, which grows with its memory and its
-  3D card's: when one state takes more, rewind shows a message once and
-  keeps no states until `rewind_memory` is raised or the hardware changes.
-  `rewind_interval` is the time of the game between two states, in seconds
-  (2 by default; 0.25 to 60). Taking a state holds the emulator up for a
-  moment, longer the larger the machine, so a longer interval makes those
-  moments rarer, and rewind goes back in longer steps. The states start
-  over when a game starts or ends, the hardware changes or a [save
-  state](REFERENCE.md#save-states) is loaded. Off by default.
+  a long way. The newest state is kept whole, so the memory has to hold more
+  than one state of the machine, which grows with its memory, its 3D card's
+  and what a Windows game has written out to the page file (up to 1 GB):
+  when one state takes more, rewind shows a message once and keeps no states
+  until `rewind_memory` is raised or the hardware changes. `rewind_interval`
+  is the time of the game between two states, in seconds (2 by default; 0.25
+  to 60). Taking a state holds the emulator up for a moment, longer the
+  larger the machine, so a longer interval makes those moments rarer, and
+  rewind goes back in longer steps. The states start over when a game starts
+  or ends, the hardware changes or a [save state](REFERENCE.md#save-states)
+  is loaded. Off by default.
 
 #### Startup and the rest
 
@@ -3904,7 +3910,7 @@ profile:
 |---|---|---|
 | `machine` | `svga_voodoo3` | Direct3D, OpenGL and Glide games draw on an emulated 3dfx card. The Voodoo3 has 2D and 3D on one card, so 3D shows in a window too. Of the 3dfx cards, it and the Banshee are the ones Direct3D 8 runs on and OpenGL draws on in a window: on a Voodoo2 add-on card OpenGL draws full screen, and a Voodoo Graphics has none. [docs/3dfx.md](docs/3dfx.md) has the other cards. `GLIDE2X.DLL` and `GLIDE3X.DLL` are there only with a 3dfx card. GDI and DirectDraw games run on it too. A game made for a GeForce-class card, which asks for more than a Voodoo3 has (32-bit color, large textures, hardware transform and lighting), takes `svga_toadforce` ([ToadForce](#toadforce)) |
 | `cpu` | `pentium_ii` | The default 486 has no time stamp counter (RDTSC) or MMX, which many games of the time use: such a game stops with an invalid opcode. The Pentium II has both. With `svga_toadforce` the machine has a Pentium III without the line |
-| `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
+| `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for, and so has any processor in a profile with `windows=builtin`. The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `windows_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `windows_color_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
 | `windows_resolution` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
@@ -4153,7 +4159,10 @@ last. Go through these in order:
    screen resolution of 800x600 or 1024x768, set `windows_resolution` to
    that size: the desktop starts at 800x600 unless the configuration file
    has a `windows_resolution` line, as one an earlier settings window saved.
-4. **It says there isn't enough memory:** raise `memsize`.
+4. **It says there isn't enough memory, or virtual memory:** raise
+   `memsize`, to `64` or `128`. Rust-DOS shows a hint with the size to
+   pick while a game's message box says so in English, and once when a
+   game uses more memory than the PC has.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).
@@ -6213,7 +6222,7 @@ It reads no configuration file, and the machine has the default hardware.
 |---|---|
 | `-d, --dir DIR` | The folder that is drive C: (default: the current directory) |
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
-| `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
+| `--mem MB` | The machine's memory, 1 to 256 MB (default 16, or 64 with `--builtin-windows`) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
 | `--builtin-windows` | Have the built-in Windows on from the start, as `builtin_windows=true` does; without it, it starts for the first Windows program (`builtin_windows=auto`) |
 

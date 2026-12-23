@@ -4624,6 +4624,24 @@ pub fn invert_device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) {
     fill_region(cpu, hdc, &Region::from_rect(r), black, 6);
 }
 
+/// Invert every second pixel of the device rectangle `r`, as a grey caret
+/// does, by their place in the DC: the white ones of the 50% pattern a
+/// scroll bar's shaft has (fixtures/probe-scrollbar-caret).
+pub fn grey_device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) {
+    let Some(mut c) = Canvas::open(cpu, hdc, r) else {
+        return;
+    };
+    let mask = c.surface.value_mask();
+    for y in r.top..r.bottom {
+        for x in r.left..r.right {
+            if (x + y) & 1 != 0 {
+                c.plot(x + c.origin.0, y + c.origin.1, mask, 7);
+            }
+        }
+    }
+    c.close(cpu);
+}
+
 /// Draw the device rectangle `r`'s dotted outline by XOR, as
 /// DrawFocusRect does.
 pub fn focus_device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) {

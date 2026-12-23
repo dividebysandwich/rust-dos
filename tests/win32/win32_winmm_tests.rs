@@ -133,6 +133,7 @@ fn run_to_exit(cpu: &mut Cpu, batches: usize, mut watch: impl FnMut(&Cpu)) {
         let ended = batch(cpu);
         watch(cpu);
         if ended {
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }

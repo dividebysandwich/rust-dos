@@ -298,6 +298,17 @@ pub struct Caret {
     pub on: bool,
 }
 
+impl Caret {
+    /// There is no caret any more. GetCaretPos goes on giving its place,
+    /// as on Windows 98 SE (fixtures/probe-scrollbar-caret).
+    pub fn go(&mut self) {
+        *self = Self {
+            pos: self.pos,
+            ..Self::default()
+        };
+    }
+}
+
 /// The clipboard.
 #[derive(Clone, Debug, Default)]
 pub struct Clipboard {
@@ -2454,9 +2465,10 @@ fn start_activation(cpu: &mut Cpu, hwnd: u32, flags: u32, other: u32) -> Option<
 }
 
 /// The places of the activation's variables: whether WM_QUERYNEWPALETTE
-/// was sent, the place in the list of WM_ACTIVATEAPP messages to send,
-/// the flags, the thread the foreground came from, and the list, three
-/// words a message.
+/// was sent, the place in the list of WM_ACTIVATEAPP messages to send
+/// (after them, the window a disabled one takes the focus from), the
+/// flags, the thread the foreground came from, and the list, three words
+/// a message.
 const A_PALETTE: usize = 3;
 const A_AT: usize = 4;
 const A_FLAGS: usize = 5;
@@ -2736,7 +2748,32 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     && (focus == 0 || hwnd == 0 || state.top_level(focus) != hwnd)
                     && (hwnd != 0 || focus != 0)
                 {
-                    return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 8);
+                    let style = state.window(hwnd).map_or(0, |w| w.style);
+                    if style & WS_DISABLED == 0 {
+                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 8);
+                    }
+                    // SetFocus refuses a disabled window, but activating
+                    // one gives it the focus on Windows 98 SE, without
+                    // asking the CBT hook, and takes it from every window
+                    // if the disabled one is minimized
+                    // (fixtures/probe-propsheet-close, S1, S4, S19 and
+                    // S22).
+                    let new = if style & WS_MINIMIZE != 0 { 0 } else { hwnd };
+                    t.set(A_AT, focus);
+                    state.activation_mut(queue).focus = new;
+                    if state.is_window(focus) {
+                        return activate_send(cpu, focus, WM_KILLFOCUS, new, 0, 9);
+                    }
+                    t.step = 9;
+                } else {
+                    return Next::Done(previous);
+                }
+            }
+            9 => {
+                let state = user(cpu);
+                if state.activation(queue).focus == hwnd && state.is_window(hwnd) {
+                    let from = t.var(A_AT);
+                    return activate_send(cpu, hwnd, WM_SETFOCUS, from, 0, 10);
                 }
                 return Next::Done(previous);
             }
@@ -3897,7 +3934,8 @@ pub fn get_double_click_time(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // The caret.
 
-/// Draw or take away the caret: it inverts what is under it.
+/// Draw or take away the caret: it inverts what is under it, a grey one
+/// (CreateCaret with the bitmap 1) every second pixel of it.
 fn toggle_caret(cpu: &mut Cpu) {
     let c = user(cpu).caret.clone();
     if c.hwnd == 0 || !user(cpu).is_visible(c.hwnd) {
@@ -3926,6 +3964,8 @@ fn toggle_caret(cpu: &mut Cpu) {
             gdi32::draw::bit_blt(cpu, &args);
             gdi32::dc::delete_dc(cpu, &[mem]);
         }
+    } else if c.bitmap == 1 {
+        gdi32::draw::grey_device_rect(cpu, hdc, r);
     } else {
         gdi32::draw::invert_device_rect(cpu, hdc, r);
     }
@@ -3977,14 +4017,14 @@ pub fn destroy_caret(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if c.on {
         toggle_caret(cpu);
     }
-    user(cpu).caret = Caret::default();
+    user(cpu).caret.go();
     Some(TRUE)
 }
 
 /// The window `hwnd` goes: its caret goes with it.
 pub fn destroy_caret_of(cpu: &mut Cpu, hwnd: u32) {
     if user(cpu).caret.hwnd == hwnd {
-        user(cpu).caret = Caret::default();
+        user(cpu).caret.go();
     }
 }
 

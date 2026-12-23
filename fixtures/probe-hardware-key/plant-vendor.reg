@@ -1,0 +1,7 @@
+REGEDIT4
+
+[-HKEY_LOCAL_MACHINE\Hardware\Description\System\CentralProcessor]
+
+[HKEY_LOCAL_MACHINE\Hardware\Description\System\CentralProcessor\0]
+"VendorIdentifier"="planted vendor"
+"Planted"="here"

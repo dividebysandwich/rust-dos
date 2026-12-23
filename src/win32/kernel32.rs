@@ -1073,6 +1073,7 @@ static APIS: &[Api] = &[
         conv: Conv::Cdecl,
         handler: |_, _| Some(1), // ExceptionContinueSearch
     },
+    stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1363,8 +1364,14 @@ pub mod files {
 
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::make_directory(cpu, &full)
+        let path = path::dos_path(name);
+        path::make_directory(cpu, &path)
+    }
+
+    /// CreateDirectoryA of the name at `name` in the program's memory,
+    /// with the last error set if it fails: None if a page isn't there.
+    pub fn create_directory_at(cpu: &mut Cpu, name: u32) -> Option<bool> {
+        path::create_directory(cpu, &[name, 0]).map(|done| done != 0)
     }
 
     /// RemoveDirectoryA.
@@ -1580,6 +1587,17 @@ pub fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32>
 /// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
 pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     module::find_resource_w(cpu, args)
+}
+
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in `module` (`module::resource_of_type`).
+pub fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_of_type(cpu, module, kind, name)
 }
 
 /// The data of the resource whose type and name are the names `kind`

@@ -397,9 +397,10 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             set_w(ctx, EDX, 0x0870);
         }
         0x0500 => {
-            // MemManInfo's nine fields, the rest -1, as Windows 98 SE
+            // MemManInfo's nine fields, the last of them with all the
+            // swap file may grow to, and the rest -1, as Windows 98 SE
             // gives them (fixtures/probe-win16-memmaninfo).
-            let fields = super::kernel::memory_info(cpu).fields();
+            let fields = super::kernel::memory_info(cpu).dpmi_fields();
             let at = super::lin(cpu, ctx.seg[Seg::ES as usize], w(ctx, EDI));
             let mut info = [0xFFu8; 0x30];
             for (i, v) in fields.into_iter().enumerate() {

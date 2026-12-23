@@ -565,7 +565,8 @@ impl ConfigUi {
         self.status = None;
         let memory_mb = self.settings.memory_mb();
         let memory_changed = std::mem::replace(&mut self.memory_mb, memory_mb) != memory_mb;
-        // Another CPU or display adapter while `memsize` isn't set.
+        // Another CPU or display adapter, or the built-in Windows turned on
+        // or off, while `memsize` isn't set.
         let memory = (memory_changed && self.settings.memsize.is_none()).then(|| {
             format!("memory's default is now {} MB from the next start (F2 saves it)", memory_mb)
         });

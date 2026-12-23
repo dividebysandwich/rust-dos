@@ -562,7 +562,8 @@ pub(crate) struct RunArgs {
     #[arg(long, default_value_t = 100_000)]
     pub(crate) cycles: u32,
 
-    /// The machine's memory in MB [default: 16, the 486's]
+    /// The machine's memory in MB [default: 16, the 486's, or 64 with
+    /// --builtin-windows]
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..=256))]
     pub(crate) mem: Option<u32>,
 

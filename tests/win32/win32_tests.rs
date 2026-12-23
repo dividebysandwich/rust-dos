@@ -163,8 +163,18 @@ fn machine_with(test: &str, files: &[(&str, Vec<u8>)]) -> Box<Cpu> {
 }
 
 /// Run the machine until the program ends and the shell is back, for at
-/// most `batches` batches.
+/// most `batches` batches. Panics if the program was stopped
+/// (`crate::stopped_for`).
 fn run_to_exit(cpu: &mut Cpu, batches: usize) -> bool {
+    let ended = run_to_any_end(cpu, batches);
+    if ended {
+        crate::assert_ended_by_itself(cpu);
+    }
+    ended
+}
+
+/// `run_to_exit` for a program that is stopped, or may be.
+fn run_to_any_end(cpu: &mut Cpu, batches: usize) -> bool {
     for _ in 0..batches {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
@@ -192,6 +202,29 @@ fn run(test: &str, program: Vec<u8>) -> (u8, String) {
     );
     assert!(!cpu.bus.win32.active());
     (cpu.errorlevel, printed(&cpu))
+}
+
+/// Run `program`, which has to be stopped: what it printed.
+fn run_stopped(test: &str, program: Vec<u8>) -> String {
+    run_files_stopped(test, &[("T.EXE", program)])
+}
+
+/// `run_stopped`, for T.EXE from a folder with `files`.
+fn run_files_stopped(test: &str, files: &[(&str, Vec<u8>)]) -> String {
+    let mut cpu = machine_with(test, files);
+    assert!(
+        run_to_any_end(&mut cpu, 400),
+        "the program didn't end: {:?}",
+        printed(&cpu)
+    );
+    assert!(!cpu.bus.win32.active());
+    assert!(
+        crate::stopped_for(&cpu).is_some(),
+        "the program ended with {:02X}: {:?}",
+        cpu.errorlevel,
+        printed(&cpu)
+    );
+    printed(&cpu)
 }
 
 const HELLO: &[u8] = b"Hello from Win32\r\n";
@@ -1114,13 +1147,14 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable(program, None));
-    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert!(run_to_any_end(&mut cpu, 200), "{:?}", printed(&cpu));
     match (cpu.errorlevel, run.network) {
         (0xA1, false) | (0xA2, true) => Carma2Toggle::Watched,
         (0x0A, _) => Carma2Toggle::NoCar,
         (0x0C, _) => Carma2Toggle::Unwatched,
-        (0xFF, _) => Carma2Toggle::Fault,
-        (other, _) => panic!("{run:?} ended with {other:02X}"),
+        // The read through the null pointer, and no other stop.
+        (0xFF, _) if printed(&cpu).contains("page fault") => Carma2Toggle::Fault,
+        (other, _) => panic!("{run:?} ended with {other:02X}: {}", printed(&cpu)),
     }
 }
 
@@ -2080,7 +2114,7 @@ fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable(program, None));
-    assert!(run_to_exit(&mut cpu, 100), "{:?}", printed(&cpu));
+    assert!(run_to_any_end(&mut cpu, 100), "{:?}", printed(&cpu));
     (cpu.errorlevel, printed(&cpu))
 }
 
@@ -2106,7 +2140,7 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "NoSuchFunction"])];
-    let (code, text) = run(
+    let text = run_stopped(
         "missing",
         program(BASE, false, imports, &[0], |a, l| {
             a.call(l.import(1))?;
@@ -2114,7 +2148,6 @@ fn a_function_the_built_in_windows_lacks_ends_the_program() {
             a.ret()
         }),
     );
-    assert_eq!(code, 0xFF);
     assert!(
         text.contains("T.EXE needs KERNEL32.DLL's function NoSuchFunction"),
         "{}",
@@ -2138,8 +2171,7 @@ fn a_program_importing_an_unknown_dll_is_refused() {
 
 #[test]
 fn an_exception_ends_the_program_with_a_message() {
-    let (code, text) = run("exception", program(BASE, false, &[], &[0], |a, _| a.ud2()));
-    assert_eq!(code, 0xFF);
+    let text = run_stopped("exception", program(BASE, false, &[], &[0], |a, _| a.ud2()));
     assert!(
         text.contains("T.EXE ended: invalid opcode (exception 06h)"),
         "{}",
@@ -2149,14 +2181,13 @@ fn an_exception_ends_the_program_with_a_message() {
 
 #[test]
 fn a_program_cannot_reach_the_first_megabyte() {
-    let (code, text) = run(
+    let text = run_stopped(
         "supervisor",
         program(BASE, false, &[], &[0], |a, _| {
             a.mov(eax, dword_ptr(0x46Cu64))?;
             a.ret()
         }),
     );
-    assert_eq!(code, 0xFF);
     assert!(
         text.contains("page fault (exception 0Eh, error 5, address 0000046C)"),
         "{}",
@@ -4092,6 +4123,95 @@ fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
     });
     let (code, _) = run("second_thread_behind_after_box", image);
     assert_eq!(code, 3, "bits: main still in front, the unowned window active");
+}
+
+/// Win32's GlobalCompact and LocalCompact give 0 however much is free, as
+/// on Windows 98 SE (fixtures/probe-win32-memory-status).
+#[test]
+fn global_and_local_compact_give_0() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GlobalCompact", "LocalCompact"])];
+    let image = program(BASE, false, imports, &[0; 4], |a, l| {
+        a.xor(ebx, ebx)?;
+        for (function, minimum) in [(0, 0), (0, -1), (1, 0)] {
+            a.push(minimum)?;
+            a.call(l.import(function))?;
+            a.or(ebx, eax)?;
+        }
+        a.xor(eax, eax)?;
+        a.test(ebx, ebx)?;
+        a.sete(al)?;
+        a.ret()
+    });
+    assert_eq!(run("compact_gives_0", image).0, 1);
+}
+
+/// The hint that more memory may help shows for as long as a message box
+/// about too little memory is open, and not for one about anything else.
+/// A timer's callback ends each box after 200 ms.
+#[test]
+fn a_box_about_too_little_memory_has_the_hint_while_it_is_open() {
+    use rust_dos::win32::memory_hint;
+    let names: &[&str] = &[
+        "SetTimer",
+        "KillTimer",
+        "GetActiveWindow",
+        "EndDialog",
+        "MessageBoxA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..5]), ("KERNEL32.DLL", &names[5..])];
+    // The batches of the run in which the hint showed, and those after the
+    // last of them.
+    let hinted = |test: &str, text: &str| {
+        let mut data = text.as_bytes().to_vec();
+        data.push(0);
+        let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let mut boxed = a.create_label();
+            a.call(boxed)?;
+            // The callback, whose address the call pushed.
+            a.push(dword_ptr(esp + 12))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.push(1)?;
+            a.push(eax)?;
+            a.call(f("EndDialog"))?;
+            a.ret_1(16)?;
+            a.set_label(&mut boxed)?;
+            a.pop(eax)?;
+            a.push(eax)?;
+            a.push(200)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("SetTimer"))?;
+            a.push(0)?;
+            a.push(l.at(0) as i32)?;
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("MessageBoxA"))?;
+            a.push(eax)?;
+            a.call(f("ExitProcess"))
+        });
+        let mut cpu = machine(test, image);
+        let (mut shown, mut since) = (0, 0);
+        let ended = (0..400).any(|_| {
+            let ended = run_to_exit(&mut cpu, 1);
+            if memory_hint::shown(&cpu).is_some() {
+                (shown, since) = (shown + 1, 0);
+            } else {
+                since += 1;
+            }
+            ended
+        });
+        assert!(ended, "{test}: the program didn't end");
+        assert_eq!(cpu.errorlevel, 1, "{test}: the timer ended the box");
+        (shown, since)
+    };
+    let (shown, since) = hinted("hint_memory_box", "Not enough memory to run.");
+    assert!(shown > 1, "the hint showed in {shown} batches");
+    assert!(since > 0, "the hint was gone at the end");
+    assert_eq!(hinted("hint_other_box", "Please insert the CD.").0, 0);
 }
 
 /// A thread sets a timer on a window of the main thread, which waits in
@@ -11115,6 +11235,7 @@ fn run_files_machine(
     }
     assert!(ended, "the program didn't end: {:?}", printed(&cpu));
     assert!(!cpu.bus.win32.active());
+    crate::assert_ended_by_itself(&cpu);
     (cpu, counts)
 }
 
@@ -12233,7 +12354,7 @@ fn a_full_heap_raises_an_exception_with_heap_generate_exceptions() {
     const HEAP_GENERATE_EXCEPTIONS: i32 = 4;
     let names: &[&str] = &["HeapCreate", "HeapAlloc"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    let (code, text) = run(
+    let text = run_stopped(
         "heapexception",
         program(BASE, false, imports, &[0], |a, l| {
             push_args(a, &[HEAP_GENERATE_EXCEPTIONS, 0x1000, 0x1_0000])?;
@@ -12244,7 +12365,6 @@ fn a_full_heap_raises_an_exception_with_heap_generate_exceptions() {
             a.ret()
         }),
     );
-    assert_eq!(code, 0xFF);
     assert!(text.contains("C0000017"), "{}", text);
 }
 
@@ -12253,8 +12373,8 @@ fn a_full_heap_raises_an_exception_with_heap_generate_exceptions() {
 /// memory succeeds, another one after it too, and the program can touch
 /// every page of both, more than the machine has, and read back what it
 /// wrote, pages it never wrote being zeros. GlobalMemoryStatus's page
-/// file has less room after, and a commit past the memory and the page
-/// file together fails. A bit each in the exit code.
+/// file has less left after, and a commit as large as the memory and the
+/// page file together fails. A bit each in the exit code.
 #[test]
 fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
     const GMEM_ZEROINIT: i32 = 0x40;
@@ -12346,11 +12466,10 @@ fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
             a.jae(more)?;
             a.or(ebx, 8)?;
             a.set_label(&mut more)?;
-            // The memory and the page file's room together, and a page
-            // more, can't be committed; a megabyte can.
-            a.mov(eax, dword_ptr(l.at(0x2C)))?;
-            a.add(eax, dword_ptr(l.at(0x34)))?;
-            a.add(eax, 0x1000)?;
+            // As much as the memory and the page file together can't be
+            // committed; a megabyte can.
+            a.mov(eax, dword_ptr(l.at(0x28)))?;
+            a.add(eax, dword_ptr(l.at(0x30)))?;
             a.push(PAGE_READWRITE)?;
             a.push(MEM_COMMIT_RESERVE)?;
             a.push(eax)?;
@@ -12385,7 +12504,8 @@ fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
 /// much physical memory available as before, and 8 MB less room in the
 /// page file, with a page or so more for the heap's own bytes around the
 /// block (Windows 98's header before it and end marker after it).
-/// Touching a page takes it from the physical memory. A bit each in the
+/// Touching a page takes it from the physical memory, and the page file
+/// has as much left as before, as on Windows 98 SE. A bit each in the
 /// exit code.
 #[test]
 fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
@@ -12424,8 +12544,8 @@ fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
             a.jae(more)?;
             a.or(ebx, 2)?;
             a.set_label(&mut more)?;
-            // A page of it touched: a page less physical memory, a page
-            // more room in the page file.
+            // A page of it touched: a page less physical memory, and as
+            // much left of the page file.
             a.mov(dword_ptr(esi + 0x4000), 1)?;
             a.push(l.at(0x40) as i32)?;
             a.call(l.import(0))?;
@@ -12434,8 +12554,7 @@ fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
             a.cmp(eax, 0x1000)?;
             bit_if_equal(a, 2)?;
             a.mov(eax, dword_ptr(l.at(0x54)))?;
-            a.sub(eax, dword_ptr(l.at(0x34)))?;
-            a.cmp(eax, 0x1000)?;
+            a.cmp(eax, dword_ptr(l.at(0x34)))?;
             bit_if_equal(a, 3)?;
             a.mov(eax, ebx)?;
             a.ret()
@@ -14508,16 +14627,19 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
         // FALSE from both.
         a.or(eax, esi)?;
         check(a, false, 7)?;
+        // A program that ends at a missing function has the code 0xFF, so
+        // that can't be the one for all checks passed.
         a.mov(eax, ebx)?;
+        a.xor(eax, 0x5A)?;
         a.ret()
     };
     let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
     let (code, text) = run_files("uuid_equal", &[("T.EXE", exe)]);
     assert_eq!(
         code,
-        0xFF,
+        0xFF ^ 0x5A,
         "the checks that failed: {:08b} {text}",
-        !code
+        !(code ^ 0x5A)
     );
 }
 
@@ -14966,14 +15088,11 @@ fn an_int_3_at_level_0_goes_on_as_on_windows_98() {
 /// a VxDJmp and isn't part of its number.
 #[test]
 fn a_vxd_call_at_level_0_names_the_service() {
-    let (code, text) = run_through_gate_28h(
-        "vxd_level0",
-        &[
-            0xCD, 0x20, // int 20h
-            0x02, 0x80, 0x27, 0x00, // VXDLDR's service 0002h, as a VxDJmp
-        ],
-    );
-    assert_eq!(code, 0xFF, "{}", text);
+    let level0 = [
+        0xCD, 0x20, // int 20h
+        0x02, 0x80, 0x27, 0x00, // VXDLDR's service 0002h, as a VxDJmp
+    ];
+    let text = run_stopped("vxd_level0", gate_28h_program(&level0));
     assert!(text.contains("VxD 0027h's service 0002h"), "{}", text);
     // The INT, at 30h of the data section, which starts at a page.
     let at = text
@@ -15951,8 +16070,8 @@ fn a_dll_whose_entry_point_fails_is_not_loaded() {
         a.ret()
     };
     let exe = module_image(BASE, None, imports, &[0; 4], &[("", &main)], &[]);
-    let (code, text) = run_files("dll_fails_static", &[("T.EXE", exe), ("C.DLL", dll_c())]);
-    assert_eq!(code, 0xFF);
+    let files = [("T.EXE", exe), ("C.DLL", dll_c())];
+    let text = run_files_stopped("dll_fails_static", &files);
     assert!(
         text.contains("Initialization of the dynamic link library C:\\C.DLL failed"),
         "{}",
@@ -21496,8 +21615,8 @@ fn a_catch_all_takes_a_fault_the_translator_returned_from() {
 /// numbers for the programs that use them.
 #[test]
 fn a_function_built_with_ehs_does_not_translate() {
-    let (code, _) = run("msvcrt_se_translator_ehs", translator_program(true, true));
-    assert_eq!(code, 0xFF);
+    let text = run_stopped("msvcrt_se_translator_ehs", translator_program(true, true));
+    assert!(text.contains("page fault"), "{text}");
 }
 
 /// What a translator of `nested_frames_program` does: throws (char *)0x55,
@@ -23139,9 +23258,9 @@ fn check_avi_reads_with(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]],
                 0 => (0, 0),
                 _ => (buffer as i32, size),
             };
-            // A read that gives no sample, such as a frame too large for
-            // the buffer, writes nothing there.
-            let wrote = to != 0 && bytes != 0 && read != 0;
+            // A read that fails, or gives no sample, such as a frame too
+            // large for the buffer, writes nothing there.
+            let wrote = to != 0 && result == 0 && bytes != 0 && read != 0;
             let word = if wrote {
                 ((offset + 1) << 8) | offset
             } else {
@@ -30605,8 +30724,7 @@ fn the_unhandled_exception_filter_gets_the_single_step_exception() {
 fn a_single_step_exception_nobody_takes_ends_the_program() {
     let (code, _) = after_tf(&[]);
     let (exe, _) = trace_program(&code, false, 1, |_| Ok(()));
-    let (exit, text) = run("step_unhandled", exe);
-    assert_eq!(exit, 0xFF);
+    let text = run_stopped("step_unhandled", exe);
     assert!(text.contains("debug exception"), "{}", text);
     assert!(!text.contains("its stack is gone"), "{}", text);
 }
@@ -32239,7 +32357,7 @@ fn a_call_of_an_msvfw32_ordinal_that_is_missing_ends_the_program() {
         a.int3()
     });
     let mut cpu = machine_98_se("vfw_missing_ordinal", exe);
-    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert!(run_to_any_end(&mut cpu, 200), "{}", printed(&cpu));
     let text = printed(&cpu);
     assert_eq!(cpu.errorlevel, 0xFF, "{text}");
     assert!(text.contains("MSVFW32.DLL's function #999 "), "{text}");
@@ -33491,8 +33609,7 @@ fn an_oledlg_function_not_written_ends_the_program_naming_it() {
         a.xor(eax, eax)?;
         a.ret()
     });
-    let (code, out) = run("oledlg_not_written", exe);
-    assert_eq!(code, 0xFF, "{out}");
+    let out = run_stopped("oledlg_not_written", exe);
     assert!(out.contains("OLEDLG.DLL's function OleUIBusyA"), "{out}");
 }
 
@@ -35490,7 +35607,7 @@ fn a_win16_state_from_before_a_kernel_append_still_calls_its_missing_import() {
     let mut again = vec![0u8; 0x2000];
     peek(&mut cpu, base, &mut again);
     assert!(stubs == again, "a second load changed KERNEL's stubs");
-    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert!(run_to_any_end(&mut cpu, 2000), "{}", printed(&cpu));
     assert!(printed(&cpu).contains(MISSING_CALL16), "{}", printed(&cpu));
 }
 
@@ -35586,7 +35703,7 @@ fn a_win16_state_of_now_calls_its_missing_import() {
     let mut mended = [0u8; 8];
     peek(&mut cpu, last, &mut mended);
     assert_eq!(mended, stub);
-    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert!(run_to_any_end(&mut cpu, 2000), "{}", printed(&cpu));
     assert!(printed(&cpu).contains(MISSING_CALL16), "{}", printed(&cpu));
 }
 
