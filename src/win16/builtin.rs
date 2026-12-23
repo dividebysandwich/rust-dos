@@ -217,6 +217,7 @@ pub static MODULES: &[&Def] = &[
     &super::vfw::AVIFILE,
     &super::vfw::MSVIDEO,
     &super::dispdib::MODULE,
+    &super::olesvr::MODULE,
 ];
 
 /// The place in `MODULES` of the module named `name` ("USER",
