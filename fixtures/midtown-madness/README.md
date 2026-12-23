@@ -36,8 +36,8 @@ plan runs at 200000 cycles from 1999-06-01 12:00:00.
 
 ### Results
 
-The fix for #5055 merged with main at 407b0836c and other open changes (a
-local build). The picture is the XXH3-128 of the screenshot's RGB pixels.
+From the fix for #5055 at 2f252c45d. The picture is the XXH3-128 of the
+screenshot's RGB pixels.
 
 | Card | Stop | Instructions | Picture |
 |---|---|---|---|
@@ -56,5 +56,5 @@ local build). The picture is the XXH3-128 of the screenshot's RGB pixels.
 
 At `driving` the corner reads "Place: 1/7" and "Check: 1/10" with both
 cards. On main at 407b0836c "Place" and both numbers are striped there and
-at `race-start`; the pictures before the race
-are identical.
+at `race-start`; the pictures before the race are
+identical.
