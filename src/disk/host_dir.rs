@@ -118,9 +118,10 @@ pub(super) type Usage = (u64, Rc<[PathBuf]>, u64);
 /// counting all of it would hold the machine for minutes. The limits are
 /// numbers of things and not a time, so that two runs give the same free
 /// space. The Sims 2, among the largest installed games, has 255 folders
-/// and 2,371 files.
+/// and 2,371 files. A spinning disk took 22 s to list 911 folders that the
+/// host had not read before.
 #[cfg(not(test))]
-pub(super) const COUNTED_FOLDERS: u64 = 1_000;
+pub(super) const COUNTED_FOLDERS: u64 = 400;
 #[cfg(not(test))]
 pub(super) const COUNTED_FILES: u64 = 20_000;
 #[cfg(test)]
