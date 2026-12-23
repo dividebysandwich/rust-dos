@@ -20,11 +20,11 @@ const SHOWN: Duration = Duration::from_millis(2000);
 /// How long a notification shows, and a big one.
 const NOTIFIED: Duration = Duration::from_millis(3500);
 const NOTIFIED_BIG: Duration = Duration::from_millis(6000);
-/// How long a remark shows, not counting the time it is out of sight.
+/// How long a remark shows, not counting the time something covers it.
 const REMARKED: Duration = Duration::from_millis(10_000);
 
-/// A message that has a time of its own to show, which stops while it is
-/// out of sight.
+/// A message that has a time of its own to show, which stops while
+/// something covers it. A frame drawn without messages (`pass`) counts.
 struct Remark {
     text: String,
     left: Duration,
@@ -126,6 +126,11 @@ impl Osd {
     /// message is in its place or it is held back.
     pub fn remark(&mut self, text: impl Into<String>) {
         self.remark = Some(Remark { text: text.into(), left: REMARKED, seen: None });
+    }
+
+    /// Take the remark away, if there is one.
+    pub fn clear_remark(&mut self) {
+        self.remark = None;
     }
 
     /// Hold the remark back while `held`, for what it would cover.

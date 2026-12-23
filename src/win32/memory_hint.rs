@@ -135,6 +135,13 @@ pub fn take_paging(cpu: &mut Cpu) -> Option<Hint> {
         .map(|hint| Hint { paging, ..hint })
 }
 
+/// Whether `hint`, which `take_paging` gave, still holds: the programs
+/// haven't ended, and the machine has the memory it names. Another game
+/// can start with more while the hint shows.
+pub fn paging_holds(cpu: &Cpu, hint: &Hint) -> bool {
+    cpu.bus.win32.pool.is_some() && cpu.bus.ram().len() >> 20 == hint.has
+}
+
 /// How long after the machine's memory ran out under a program an error
 /// box or a failed end of it counts as due to that, in emulated
 /// nanoseconds. Some programs try as they start how much they can get
@@ -298,6 +305,23 @@ mod tests {
         cpu.bus.win32.reset();
         assert!(!heavy(&mut cpu, 50, 0));
         assert!(!heavy(&mut cpu, 51, MANY));
+    }
+
+    /// The hint for paging holds until the last program ends or the
+    /// machine gets another size of memory.
+    #[test]
+    fn the_paging_hint_ends_with_the_programs_and_the_memory_it_names() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let has = cpu.bus.ram().len() >> 20;
+        let hint = Hint::new(has, CpuModel::Pentium).expect("a hint");
+        assert!(!paging_holds(&cpu, &hint), "no program runs");
+        cpu.bus.win32.pool = super::super::memory::Pool::take(&mut cpu.bus, 0x40_0000);
+        assert!(paging_holds(&cpu, &hint));
+        let other = Hint {
+            has: has * 2,
+            ..hint
+        };
+        assert!(!paging_holds(&cpu, &other));
     }
 
     /// The hint names a size the processor takes, a later processor where

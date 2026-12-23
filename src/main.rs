@@ -515,6 +515,8 @@ fn main() -> Result<ExitCode, String> {
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
+    // The hint about paging that the messages were given (`Osd::remark`).
+    let mut paging_hint: Option<rust_dos::win32::memory_hint::Hint> = None;
     let mut paused = false;
     // The list of the hotkeys (hotkey_help) over the paused machine while
     // it shows (`HelpPause`); the click that closed it, whose release the
@@ -961,6 +963,14 @@ fn main() -> Result<ExitCode, String> {
         osd.hold_remark(ui.is_open());
         if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
             osd.remark(hint_text(hint));
+            paging_hint = Some(hint);
+        }
+        // Another game may have more memory than the hint says.
+        if paging_hint
+            .take_if(|hint| !rust_dos::win32::memory_hint::paging_holds(&cpu, hint))
+            .is_some()
+        {
+            osd.clear_remark();
         }
         profile::set_host(Zone::Events);
         let frame_start = std::time::Instant::now();

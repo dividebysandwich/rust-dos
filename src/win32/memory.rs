@@ -426,12 +426,14 @@ impl Pool {
     }
 
     /// The memory load that GlobalMemoryStatus gives with `ram` bytes: the
-    /// pages in use as a share of twice the RAM. The probe on Windows 98
+    /// RAM that isn't free, what is outside the pool included, and the
+    /// pages in the page file as a share of twice the RAM. The probe on Windows 98
     /// SE shows how fast the load rises with committed memory, that it
     /// stops at 100 and that touching the memory hardly changes it
     /// (fixtures/probe-win32-memory-status). Windows starts higher.
     pub fn memory_load(&self, ram: u32) -> u32 {
-        let used = self.in_use() as u64 * PAGE as u64;
+        let paged = self.page_file.used as u64 * PAGE as u64;
+        let used = ram.saturating_sub(self.available()) as u64 + paged;
         (used * 50 / ram.max(1) as u64).min(100) as u32
     }
 
@@ -1875,9 +1877,9 @@ mod tests {
     }
 
     /// What is left of the page file falls as a program commits and stays
-    /// as it touches the pages, and the file's size now is 28 MB until
-    /// more than that is in use, then a multiple of 4 MB, as on Windows 98
-    /// SE (fixtures/probe-win32-memory-status).
+    /// as it touches the pages, and the file's size grows in steps of 4 MB,
+    /// as on Windows 98 SE (fixtures/probe-win32-memory-status). It is 28
+    /// MB at least, a choice (`page_file_now`).
     #[test]
     fn the_page_file_is_charged_as_memory_is_committed() {
         let (mut cpu, mut memory) = machine(16, 32);
@@ -1903,12 +1905,13 @@ mod tests {
         pool.page_file.used = 0x2000;
         assert_eq!(pool.page_file_now(), 0x2400);
 
-        // 64 MB more in use are 50 points of the load with 64 MB of RAM,
-        // and 25 with 128 MB.
-        pool.page_file.used = 0;
+        // The load counts the RAM that isn't free. 64 MB more in use are
+        // 50 points of it with 64 MB of RAM, and 25 with 128 MB.
         for (ram, points) in [(64 << 20, 50), (128 << 20, 25)] {
             pool.page_file.used = 0;
-            let before = pool.memory_load(ram);
+            let free = pool.available();
+            let before = ((ram - free) as u64 * 50 / ram as u64) as u32;
+            assert_eq!(pool.memory_load(ram), before);
             pool.page_file.used = 0x4000;
             assert_eq!(pool.memory_load(ram), before + points);
         }
