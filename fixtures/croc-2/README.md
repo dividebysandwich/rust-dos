@@ -48,9 +48,8 @@ is the same with a ToadForce. Both plans run at 200000 cycles from
 
 ## Results
 
-Main is 407b0836c. The branch is the fix for #4706 merged with main and
-other open changes, as a local build. The picture is the XXH3-128 of the
-screenshot's RGB pixels.
+Main is 407b0836c. The branch is the fix for #4706, built from its
+own head. The picture is the XXH3-128 of the screenshot's RGB pixels.
 
 | Scene | Setup | Build | Stop | Instructions | Picture |
 |---|---|---|---|---|---|

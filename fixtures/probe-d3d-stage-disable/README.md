@@ -74,20 +74,22 @@ says otherwise:
 ## What rust-dos does
 
 `results-rust-dos-main.txt` is from rust-dos 407b0836c with a Voodoo3, and
-`results-rust-dos-branch.txt` from the build with the rules above, both in
-software (`--deterministic`). On main's HAL, COLOROP DISABLE with an
-ALPHAOP that names the texture draws black (0000), the texture's red times
-the diffuse green, and ALPHAOP DISABLE blends by the texture's alpha too.
-Of the 229 combinations on the HAL, 107 that main draws off are on the
-branch within one step of rounding a channel of what one of the two drivers
-draws, and so are 101 more on both builds. The branch draws none worse than
-main. The other 21 are off on both, all in the colour, with the drivers'
-alpha on the branch:
+`results-rust-dos-branch.txt` from the build with the change, both in
+software (`--deterministic`). On main's HAL, COLOROP DISABLE with an ALPHAOP
+that names the texture draws black (0000), the texture's red times the
+diffuse green, and ALPHAOP DISABLE blends by the texture's alpha too. Of the
+229 combinations on the HAL, 88 that main draws off are on the branch within
+one step of rounding a channel of what one of the two drivers draws, and 101
+more are so on both builds. The branch draws none worse than main. The other
+40 are off on both:
 
-- 19 that both drivers' ValidateDevice refuses (#5072): the 16 with
-  COLOROP MODULATE on both stages, where rust-dos multiplies the diffuse
-  colour in, and COLOROP MODULATE2X, MODULATE4X and ADDSIGNED with ALPHAOP
-  DISABLE, which the drivers draw as if the stage were off.
+- 38 that both drivers' ValidateDevice refuses (#5072). 16 have COLOROP
+  MODULATE on both stages, where rust-dos multiplies the diffuse colour in,
+  and three have COLOROP MODULATE2X, MODULATE4X or ADDSIGNED with ALPHAOP
+  DISABLE, which the drivers draw as if the stage were off. In the other 19,
+  stage 0's ALPHAOP is SELECTARG2 or MODULATE with CURRENT as its second
+  argument. The drivers leave that out of the alpha, and rust-dos multiplies
+  the diffuse alpha in, as stage 0's operation says.
 - COLOROP BLENDDIFFUSEALPHA and BLENDCURRENTALPHA with ALPHAOP DISABLE:
   with blending the branch draws the drivers' pixel (9167) and main
   doesn't (48D2). Without blending the drivers draw 07C0, and rust-dos
