@@ -171,7 +171,7 @@ EnumFonts System
   1
 EnumFontFamilies System
     type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
-      full "pÅ" style "˜øêî¸øêî¸ø˜A˜ø\£qÅ˙⁄˜øêî¸øÈ"
+      full "pÅ" style "˜øg"
       tm h 16 asc 13 desc 3 int 3 ext 0 ave 7 max 14 weight 700 over 0
       aspect 96 96 chars 20 FF 80 20 family 21 charset 0 flags 00000000 em 0 cell 0 ave 0
   1
@@ -339,7 +339,7 @@ GetFontData
       000 18 01 00 00 1B 00 00 00 15 00 00 00 06 00 00 00 
       010 03 00 00 00 01 00 00 00 0B 00 00 00 41 00 00 00 
       020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
-      030 1F FF 1F 20 00 00 00 27 00 05 68 F9 77 02 0B 06 
+      030 1F FF 1F 20 00 00 00 27 00 05 F8 F8 78 02 0B 06 
       040 04 02 02 02 02 02 04 20 40 00 00 00 00 00 00 00 
       050 01 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 
       060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
@@ -353,9 +353,32 @@ GetFontData
       0E0 52 65 67 75 6C 61 72 00 4D 6F 6E 6F 74 79 70 65 
       0F0 3A 41 72 69 61 6C 20 52 65 67 75 6C 61 72 3A 56 
       100 65 72 73 69 6F 6E 20 32 2E 37 36 20 28 4D 69 63 
-      110 72 6F 73 6F 66 74 29 00 00 00 04 19 72 81 13 01 
+      110 72 6F 73 6F 66 74 29 00 00 00 80 1D 72 81 13 01 
     a byte short: 1 error 4242 bytes 18 01 00 00 1B 00 00 00 
     20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+    ABC widths of A to C: 1 error 4242
+      0 15 0
+      2 13 1
+      1 15 1
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 4242
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 68 error 4242
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 68 error 4242
+      box 15 17 origin 0 17 cell 15 0 bytes 03 80 00 00 03 80 00 00 06 C0 00 00 
+    glyph bitmap of 41 size 8: 68 error 4242
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 4242
+      box 0 0 origin 0 0 cell 7 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 152 error 4242
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 105 error 4242
+    3 of them: 3 error 4242
+      A0 41 -1
+      A0 54 0
+      A0 59 0
+      CCCC CCCC -858993460
   Arial charset 0 weight 700 italic 1: face Arial family 27 charset 0
     whole file: 221756
     file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 14 01 00 
@@ -388,7 +411,7 @@ GetFontData
       000 2C 01 00 00 1C 00 00 00 16 00 00 00 06 00 00 00 
       010 04 00 00 00 01 00 00 00 0B 00 00 00 29 00 00 00 
       020 BC 02 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
-      030 1F FF 1F 20 FF 00 00 27 00 05 68 F9 77 02 0B 07 
+      030 1F FF 1F 20 FF 00 00 27 00 05 F8 F8 78 02 0B 07 
       040 04 02 02 02 09 02 04 20 21 00 00 00 00 00 00 00 
       050 21 00 00 00 07 00 00 00 88 FF FF FF 00 08 00 00 
       060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
@@ -403,9 +426,32 @@ GetFontData
       0F0 20 49 74 61 6C 69 63 00 4D 6F 6E 6F 74 79 70 65 
       100 3A 41 72 69 61 6C 20 42 6F 6C 64 20 49 74 61 6C 
       110 69 63 3A 76 65 72 73 69 6F 6E 20 32 2E 37 36 20 
-      120 28 4D 69 63 72 6F 73 6F 66 74 29 00 00 00 A0 45 
+      120 28 4D 69 63 72 6F 73 6F 66 74 29 00 00 00 B0 5A 
     a byte short: 1 error 4242 bytes 2C 01 00 00 1C 00 00 00 
     20 bytes: 1 error 4242 bytes from 14 00 00 04 00 00 00 CC CC 
+    ABC widths of A to C: 1 error 4242
+      0 16 0
+      1 15 0
+      2 15 0
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 4242
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 68 error 4242
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 68 error 4242
+      box 16 17 origin 0 17 cell 16 0 bytes 00 78 00 00 00 78 00 00 00 F8 00 00 
+    glyph bitmap of 41 size 8: 68 error 4242
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 4242
+      box 0 0 origin 0 0 cell 7 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 112 error 4242
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 99 error 4242
+    3 of them: 3 error 4242
+      31 31 -2
+      A0 41 -1
+      A0 59 0
+      CCCC CCCC -858993460
   Courier New charset 0 weight 400 italic 0: face Courier New family 36 charset 0
     whole file: 297660
     file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 16 01 00 
@@ -438,7 +484,7 @@ GetFontData
       000 22 01 00 00 1B 00 00 00 14 00 00 00 07 00 00 00 
       010 03 00 00 00 00 00 00 00 0E 00 00 00 10 00 00 00 
       020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
-      030 1F FF 1F 20 00 00 00 36 00 05 68 F9 77 02 07 03 
+      030 1F FF 1F 20 00 00 00 36 00 05 F8 F8 78 02 07 03 
       040 09 02 02 05 02 04 04 20 40 00 00 00 01 00 00 00 
       050 01 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 
       060 0F 00 00 00 FB FF FF FF 00 00 00 00 0C 00 00 00 
@@ -453,9 +499,32 @@ GetFontData
       0F0 6C 61 72 00 4D 6F 6E 6F 74 79 70 65 3A 43 6F 75 
       100 72 69 65 72 20 4E 65 77 3A 76 65 72 73 69 6F 6E 
       110 20 32 2E 37 36 20 28 4D 69 63 72 6F 73 6F 66 74 
-      120 29 00 4C 23 72 81 08 00 00 00 A4 02 00 00 A0 45 
+      120 29 00 60 0F 72 81 08 00 00 00 04 02 00 00 B0 5A 
     a byte short: 1 error 4242 bytes 22 01 00 00 1B 00 00 00 
     20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+    ABC widths of A to C: 1 error 4242
+      0 14 0
+      1 11 2
+      1 11 2
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 4242
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 56 error 4242
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 56 error 4242
+      box 14 14 origin 0 14 cell 14 0 bytes 3F 00 00 00 03 00 00 00 04 80 00 00 
+    glyph bitmap of 41 size 8: 56 error 4242
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 4242
+      box 0 0 origin 0 0 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 452 error 4242
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
   Times New Roman charset 0 weight 400 italic 0: face Times New Roman family 17 charset 0
     whole file: 322824
     file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 17 01 00 
@@ -488,7 +557,7 @@ GetFontData
       000 36 01 00 00 1B 00 00 00 15 00 00 00 06 00 00 00 
       010 03 00 00 00 01 00 00 00 0A 00 00 00 3E 00 00 00 
       020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
-      030 1F FF 1F 20 00 00 00 17 00 05 68 F9 77 02 02 06 
+      030 1F FF 1F 20 00 00 00 17 00 05 F8 F8 78 02 02 06 
       040 03 05 04 05 02 03 04 20 40 00 00 00 00 00 00 00 
       050 01 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 
       060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
@@ -504,9 +573,106 @@ GetFontData
       100 74 79 70 65 3A 54 69 6D 65 73 20 4E 65 77 20 52 
       110 6F 6D 61 6E 20 52 65 67 75 6C 61 72 3A 56 65 72 
       120 73 69 6F 6E 20 32 2E 37 36 20 28 4D 69 63 72 6F 
-      130 73 6F 66 74 29 00 FD F4 F7 BF 50 FD 77 00 09 04 
+      130 73 6F 66 74 29 00 FD F4 F7 BF 50 FD 78 00 09 04 
     a byte short: 1 error 4242 bytes 36 01 00 00 1B 00 00 00 
     20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+    ABC widths of A to C: 1 error 4242
+      0 17 0
+      1 14 1
+      1 14 1
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 4242
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 64 error 4242
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 64 error 4242
+      box 17 16 origin 0 16 cell 17 0 bytes 00 80 00 00 01 80 00 00 01 C0 00 00 
+    glyph bitmap of 41 size 8: 64 error 4242
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 4242
+      box 0 0 origin 0 0 cell 6 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 320 error 4242
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 113 error 4242
+    3 of them: 3 error 4242
+      A0 41 -1
+      A0 54 0
+      A0 56 0
+      CCCC CCCC -858993460
+  Times New Roman charset 0 weight 400 italic 1: face Times New Roman family 17 charset 0
+    whole file: 241972
+    file offset 0 buffer size 12: 12 error 4242 bytes 00 01 00 00 00 14 01 00 
+    file offset 0 buffer size 0: 241972 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 241972 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 241972 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 241968 error 4242 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 4242 bytes 00 14 01 00 00 04 00 40 
+    file offset 241968 buffer size 4: 4 error 4242 bytes F9 00 00 00 CC CC CC CC 
+    file offset 241968 buffer size 8: 4 error 4242 bytes F9 00 00 00 CC CC CC CC 
+    file offset 241972 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 241972 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 241976 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    file offset 241976 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 4242 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 4242 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 4242 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 4242 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 4242 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 13377 error 4242 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 4992 error 4242 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 315 error 4242
+    all: 1 error 4242
+      000 3C 01 00 00 1B 00 00 00 15 00 00 00 06 00 00 00 
+      010 03 00 00 00 01 00 00 00 0A 00 00 00 27 00 00 00 
+      020 90 01 00 00 00 00 00 00 60 00 00 00 60 00 00 00 
+      030 1F FF 1F 20 FF 00 00 17 00 05 F8 F8 78 02 02 05 
+      040 03 05 04 05 09 03 04 20 01 00 00 00 00 00 00 00 
+      050 18 00 00 00 07 00 00 00 5C FF FF FF 00 08 00 00 
+      060 11 00 00 00 FB FF FF FF 04 00 00 00 0C 00 00 00 
+      070 06 00 00 00 F4 FF FF FF 19 00 00 00 1B 00 00 00 
+      080 F9 FF FF FF 15 00 00 00 FB FF FF FF 01 00 00 00 
+      090 09 00 00 00 11 00 00 00 10 00 00 00 01 00 00 00 
+      0A0 03 00 00 00 11 00 00 00 10 00 00 00 01 00 00 00 
+      0B0 0B 00 00 00 01 00 00 00 06 00 00 00 01 00 00 00 
+      0C0 FD FF FF FF D4 00 00 00 E4 00 00 00 FB 00 00 00 
+      0D0 02 01 00 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 
+      0E0 6D 61 6E 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 
+      0F0 6D 61 6E 20 49 74 61 6C 69 63 00 49 74 61 6C 69 
+      100 63 00 4D 6F 6E 6F 74 79 70 65 3A 54 69 6D 65 73 
+      110 20 4E 65 77 20 52 6F 6D 61 6E 20 49 74 61 6C 69 
+      120 63 3A 56 65 72 73 69 6F 6E 20 32 2E 37 36 20 28 
+      130 4D 69 63 72 6F 73 6F 66 74 29 00 FD 78 00 09 04 
+    a byte short: 1 error 4242 bytes 3C 01 00 00 1B 00 00 00 
+    20 bytes: 1 error 4242 bytes from 14 00 00 03 00 00 00 CC CC 
+    ABC widths of A to C: 1 error 4242
+      -2 15 1
+      0 14 1
+      1 15 0
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 4242
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 64 error 4242
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 64 error 4242
+      box 15 16 origin -2 16 cell 14 0 bytes 00 08 00 00 00 18 00 00 00 18 00 00 
+    glyph bitmap of 41 size 8: 64 error 4242
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 4242
+      box 0 0 origin 0 0 cell 6 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 380 error 4242
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 120 error 4242
+    3 of them: 3 error 4242
+      31 31 -2
+      41 A0 0
+      A0 41 0
+      CCCC CCCC -858993460
   Symbol charset 2 weight 400 italic 0: face Symbol family 11 charset 2
     whole file: -1
     file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
@@ -530,6 +696,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 87
     all: 0 error 87
+    ABC widths of A to C: 0 error 4242
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
   MS Sans Serif charset 0 weight 400 italic 0: face MS Sans Serif family 21 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
@@ -553,6 +739,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 87
     all: 0 error 87
+    ABC widths of A to C: 0 error 4242
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
   System charset 0 weight 400 italic 0: face System family 21 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
@@ -576,6 +782,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 87
     all: 0 error 87
+    ABC widths of A to C: 0 error 4242
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
   MS Gothic charset 128 weight 400 italic 0: face MS Serif family 11 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
@@ -599,6 +825,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 87
     all: 0 error 87
+    ABC widths of A to C: 0 error 4242
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
   MS UI Gothic charset 128 weight 400 italic 0: face MS Serif family 11 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
@@ -622,6 +868,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 87
     all: 0 error 87
+    ABC widths of A to C: 0 error 4242
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
   ÇlÇr ÉSÉVÉbÉN charset 128 weight 400 italic 0: face MS Serif family 11 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
@@ -645,6 +911,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 87
     all: 0 error 87
+    ABC widths of A to C: 0 error 4242
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 87
+      box 359 0 origin -1244 120 cell 367 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 87
+    3 of them: 0 error 87
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
+      CCCC CCCC -858993460
     no DC offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
     stock font offset 0 null size 0: -1 error 87 bytes CC CC CC CC CC CC CC CC 
 16-bit, GetVersion 070A5F03, code page 437
@@ -655,8 +941,8 @@ GetRasterizerCaps
   size 4: 1 error 0 bytes 06 00 03 00 CC CC CC CC CC CC CC CC 
   size 5: 1 error 0 bytes 06 00 03 00 09 CC CC CC CC CC CC CC 
   size 6: 1 error 0 bytes 06 00 03 00 09 04 CC CC CC CC CC CC 
-  size 8: 1 error 0 bytes 06 00 03 00 09 04 08 2B CC CC CC CC 
-  size 24: 1 error 0 bytes 06 00 03 00 09 04 08 2B FE 00 FF 21 
+  size 8: 1 error 0 bytes 06 00 03 00 09 04 98 2D CC CC CC CC 
+  size 24: 1 error 0 bytes 06 00 03 00 09 04 98 2D FE 00 DF 21 
 EnumFonts, no name
     type 1 System h 16 w 7 weight 700 italic.. 00 00 00 00 01 02 01 22 
     type 1 Fixedsys h 15 w 8 weight 400 italic.. 00 00 00 00 01 02 01 31 
@@ -867,6 +1153,29 @@ GetFontData
       0B0 73 6F 66 74 29 00 CC CC CC CC CC CC CC CC CC CC 
     a byte short: 1 error 0 bytes B6 00 1B 00 15 00 06 00 
     20 bytes: 1 error 0 bytes from 14 41 00 90 01 00 00 CC CC 
+    ABC widths of A to C: 1 error 0
+      0 15 0
+      2 13 1
+      1 15 1
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 0
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 68 error 0
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 68 error 0
+      box 15 17 origin 0 17 cell 15 0 bytes 03 80 00 00 03 80 00 00 06 C0 00 00 
+    glyph bitmap of 41 size 8: 68 error 0
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 0
+      box 0 0 origin 0 0 cell 7 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 152 error 0
+      box 15 17 origin 0 17 cell 15 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 105 error 0
+    3 of them: 3 error 0
+      A0 41 -1
+      A0 54 0
+      A0 59 0
+      CCCC CCCC -13108
   Arial charset 0 weight 700 italic 1: face Arial family 27 charset 0
     whole file: 221756
     file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 14 01 00 
@@ -911,6 +1220,29 @@ GetFontData
       0C0 69 63 72 6F 73 6F 66 74 29 00 CC CC CC CC CC CC 
     a byte short: 1 error 0 bytes CA 00 1C 00 16 00 06 00 
     20 bytes: 1 error 0 bytes from 14 29 00 BC 02 FF 00 CC CC 
+    ABC widths of A to C: 1 error 0
+      0 16 0
+      1 15 0
+      2 15 0
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 0
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 68 error 0
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 68 error 0
+      box 16 17 origin 0 17 cell 16 0 bytes 00 78 00 00 00 78 00 00 00 F8 00 00 
+    glyph bitmap of 41 size 8: 68 error 0
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 0
+      box 0 0 origin 0 0 cell 7 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 112 error 0
+      box 16 17 origin 0 17 cell 16 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 99 error 0
+    3 of them: 3 error 0
+      31 31 -2
+      A0 41 -1
+      A0 59 0
+      CCCC CCCC -13108
   Courier New charset 0 weight 400 italic 0: face Courier New family 36 charset 0
     whole file: 297660
     file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 16 01 00 
@@ -954,6 +1286,29 @@ GetFontData
       0B0 2E 37 36 20 28 4D 69 63 72 6F 73 6F 66 74 29 00 
     a byte short: 1 error 0 bytes C0 00 1B 00 14 00 07 00 
     20 bytes: 1 error 0 bytes from 14 10 00 90 01 00 00 CC CC 
+    ABC widths of A to C: 1 error 0
+      0 14 0
+      1 11 2
+      1 11 2
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 0
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 56 error 0
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 56 error 0
+      box 14 14 origin 0 14 cell 14 0 bytes 3F 00 00 00 03 00 00 00 04 80 00 00 
+    glyph bitmap of 41 size 8: 56 error 0
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 0
+      box 0 0 origin 0 0 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 452 error 0
+      box 14 14 origin 0 14 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
   Times New Roman charset 0 weight 400 italic 0: face Times New Roman family 17 charset 0
     whole file: 322824
     file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 17 01 00 
@@ -999,6 +1354,97 @@ GetFontData
       0D0 66 74 29 00 CC CC CC CC CC CC CC CC CC CC CC CC 
     a byte short: 1 error 0 bytes D4 00 1B 00 15 00 06 00 
     20 bytes: 1 error 0 bytes from 14 3E 00 90 01 00 00 CC CC 
+    ABC widths of A to C: 1 error 0
+      0 17 0
+      1 14 1
+      1 14 1
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 0
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 64 error 0
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 64 error 0
+      box 17 16 origin 0 16 cell 17 0 bytes 00 80 00 00 01 80 00 00 01 C0 00 00 
+    glyph bitmap of 41 size 8: 64 error 0
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 0
+      box 0 0 origin 0 0 cell 6 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 320 error 0
+      box 17 16 origin 0 16 cell 17 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 113 error 0
+    3 of them: 3 error 0
+      A0 41 -1
+      A0 54 0
+      A0 56 0
+      CCCC CCCC -13108
+  Times New Roman charset 0 weight 400 italic 1: face Times New Roman family 17 charset 0
+    whole file: 241972
+    file offset 0 buffer size 12: 12 error 0 bytes 00 01 00 00 00 14 01 00 
+    file offset 0 buffer size 0: 0 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size 12: 241972 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 0 null size -1: 241972 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 null size 0: 241968 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 4 buffer size 8: 8 error 0 bytes 00 14 01 00 00 04 00 40 
+    file offset 241968 buffer size 4: 4 error 0 bytes F9 00 00 00 CC CC CC CC 
+    file offset 241968 buffer size 8: 4 error 0 bytes F9 00 00 00 CC CC CC CC 
+    file offset 241972 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 241972 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 241976 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    file offset 241976 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 null size 0: 54 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 0 buffer size 54: 54 error 0 bytes 00 01 00 00 00 02 99 9A 
+    head offset 12 buffer size 4: 4 error 0 bytes 5F 0F 3C F5 CC CC CC CC 
+    head offset 12 null size 0: 42 error 0 bytes CC CC CC CC CC CC CC CC 
+    head offset 50 buffer size 16: 4 error 0 bytes 00 01 00 00 CC CC CC CC 
+    head offset 60 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    OS/2 offset 0 null size 0: 86 error 0 bytes CC CC CC CC CC CC CC CC 
+    name offset 0 null size 0: 13377 error 0 bytes CC CC CC CC CC CC CC CC 
+    kern offset 0 null size 0: 4992 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    none offset 0 buffer size 4: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 null size 0: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
+    outline metrics: null buffer 217 error 0
+    all: 1 error 0
+      000 DA 00 1B 00 15 00 06 00 03 00 01 00 0A 00 27 00 
+      010 90 01 FF 00 00 1F FF 1F 20 17 00 00 00 60 00 60 
+      020 00 FF 02 02 05 03 05 04 05 09 03 04 01 00 00 00 
+      030 18 00 07 00 5C FF 00 08 11 00 FB FF 04 00 0C 00 
+      040 06 00 F4 FF 19 00 1B 00 F9 FF 15 00 FB FF 01 00 
+      050 09 00 11 00 10 00 01 00 03 00 11 00 10 00 01 00 
+      060 0B 00 01 00 06 00 FD FF 01 00 72 00 82 00 99 00 
+      070 A0 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 6D 61 
+      080 6E 00 54 69 6D 65 73 20 4E 65 77 20 52 6F 6D 61 
+      090 6E 20 49 74 61 6C 69 63 00 49 74 61 6C 69 63 00 
+      0A0 4D 6F 6E 6F 74 79 70 65 3A 54 69 6D 65 73 20 4E 
+      0B0 65 77 20 52 6F 6D 61 6E 20 49 74 61 6C 69 63 3A 
+      0C0 56 65 72 73 69 6F 6E 20 32 2E 37 36 20 28 4D 69 
+      0D0 63 72 6F 73 6F 66 74 29 00 CC CC CC CC CC CC CC 
+    a byte short: 1 error 0 bytes DA 00 1B 00 15 00 06 00 
+    20 bytes: 1 error 0 bytes from 14 27 00 90 01 FF 00 CC CC 
+    ABC widths of A to C: 1 error 0
+      -2 15 1
+      0 14 1
+      1 15 0
+    of C to A: 0
+    glyph metrics of 41 size 0: 0 error 0
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: 64 error 0
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: 64 error 0
+      box 15 16 origin -2 16 cell 14 0 bytes 00 08 00 00 00 18 00 00 00 18 00 00 
+    glyph bitmap of 41 size 8: 64 error 0
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: 0 error 0
+      box 0 0 origin 0 0 cell 6 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: 380 error 0
+      box 15 16 origin -2 16 cell 14 0 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 120 error 0
+    3 of them: 3 error 0
+      31 31 -2
+      41 A0 0
+      A0 41 0
+      CCCC CCCC -13108
   Symbol charset 2 weight 400 italic 0: face Symbol family 11 charset 2
     whole file: -1
     file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
@@ -1022,6 +1468,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 0
     all: 0 error 0
+    ABC widths of A to C: 0 error 0
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
   MS Sans Serif charset 0 weight 400 italic 0: face MS Sans Serif family 21 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
@@ -1045,6 +1511,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 0
     all: 0 error 0
+    ABC widths of A to C: 0 error 0
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
   System charset 0 weight 400 italic 0: face System family 21 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
@@ -1068,6 +1554,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 0
     all: 0 error 0
+    ABC widths of A to C: 0 error 0
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
   MS Gothic charset 128 weight 400 italic 0: face MS Serif family 11 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
@@ -1091,6 +1597,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 0
     all: 0 error 0
+    ABC widths of A to C: 0 error 0
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
   MS UI Gothic charset 128 weight 400 italic 0: face MS Serif family 11 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
@@ -1114,6 +1640,26 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 0
     all: 0 error 0
+    ABC widths of A to C: 0 error 0
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
   ÇlÇr ÉSÉVÉbÉN charset 128 weight 400 italic 0: face MS Serif family 11 charset 0
     whole file: -1
     file offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
@@ -1137,4 +1683,24 @@ GetFontData
     ttcf offset 0 buffer size 12: -1 error 0 bytes CC CC CC CC CC CC CC CC 
     outline metrics: null buffer 0 error 0
     all: 0 error 0
+    ABC widths of A to C: 0 error 0
+    of C to A: 0
+    glyph metrics of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 256: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 41 size 8: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph bitmap of 20 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    glyph native of 41 size 0: -1 error 0
+      box 52428 52428 origin -13108 -13108 cell -13108 -13108 bytes CC CC CC CC CC CC CC CC CC CC CC CC 
+    kerning pairs: 0 error 0
+    3 of them: 0 error 0
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
+      CCCC CCCC -13108
 done

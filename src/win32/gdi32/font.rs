@@ -3761,14 +3761,15 @@ const IDENTITY_MAT2: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
 /// each row's bytes padded to a DWORD: a bit a pixel for GGO_BITMAP,
 /// leftmost in the top bit, and a byte a pixel for the grey formats,
 /// at their most for a lit pixel and 0 for another. It returns the
-/// bitmap's size, which a call without a buffer asks for, and a
-/// nonzero value for GGO_METRICS. A glyph without ink, as the space's,
-/// has a black box of one pixel and a bitmap of none. The metrics are
-/// in device units, the bitmap's pixels, the advance too, as Wine's
-/// GetGlyphOutline gives them, whatever the DC's mapping mode.
+/// bitmap's size, with a buffer too small for it as well, which it leaves
+/// alone. That size is 0 for GGO_METRICS and for a glyph without ink, as
+/// the space's, whose black box is empty. All as on Windows 98 SE
+/// (fixtures/probe-rasterizer-caps). The metrics are in device units, the
+/// bitmap's pixels, the advance too, whatever the DC's mapping mode.
 ///
-/// A raster font has no outlines and fails, as on Windows 98, and so
-/// does a format with the outlines themselves (GGO_NATIVE, GGO_BEZIER),
+/// A raster font has no outlines and fails with ERROR_INVALID_PARAMETER,
+/// as on Windows 98 SE. So
+/// does here a format with the outlines themselves (GGO_NATIVE, GGO_BEZIER),
 /// a glyph index (GGO_GLYPH_INDEX) or a transformation other than the
 /// identity, which the drawn glyphs don't have. Outpost 2 builds its
 /// own font from Arial's GGO_BITMAP glyphs.
@@ -3778,6 +3779,7 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let glyph = glyph_outline(cpu, hdc, ch, format);
     let Some((box_and_cell, bits)) = glyph.filter(|_| metrics != 0 && mat2 != 0) else {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(GDI_ERROR);
     };
     let mut m = [0u8; 16];
@@ -3795,13 +3797,10 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let gm = [width, height, x, y, advance as u16 as i32].map(|v| v as u32);
     write_words(cpu, metrics, &gm);
     if format == GGO_METRICS {
-        return Some(1);
+        return Some(0);
     }
-    if buffer == 0 || size == 0 {
+    if buffer == 0 || (size as usize) < bits.len() {
         return Some(bits.len() as u32);
-    }
-    if (size as usize) < bits.len() {
-        return Some(GDI_ERROR);
     }
     if !cpu.bus.guest_probe(buffer, bits.len(), true) {
         return None;
@@ -3826,12 +3825,9 @@ pub fn glyph_outline(cpu: &mut Cpu, hdc: u32, ch: u32, format: u32) -> Option<([
         return None;
     }
     let g = f.glyph_bitmap(ch, false);
-    let (width, height, origin) = if g.width == 0 {
-        (1, 1, (0, 0))
-    } else {
-        (g.width as i32, g.height as i32, g.origin)
-    };
-    let box_and_cell = [width, height, origin.0, origin.1, g.advance];
+    let (x, y) = if g.width == 0 { (0, 0) } else { g.origin };
+    let height = if g.width == 0 { 0 } else { g.height as i32 };
+    let box_and_cell = [g.width as i32, height, x, y, g.advance];
     Some((box_and_cell, glyph_rows(&g, levels)))
 }
 
@@ -4023,13 +4019,13 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     b
 }
 
-/// otmItalicAngle: tenths of a degree, of the 16.16 degrees of the `post`
-/// table.
+/// otmItalicAngle: tenths of a degree, rounded down, of the 16.16 degrees
+/// of the `post` table. Times New Roman Italic's -16.33 give -164.
 fn italic_angle(post: &[u8]) -> i32 {
-    let angle = post.get(4..8).map_or(0, |b| {
-        i32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i64
-    });
-    (angle * 10 / 0x1_0000) as i32
+    let angle = post
+        .get(4..8)
+        .map_or(0, |b| i32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i64);
+    (angle * 10 >> 16) as i32
 }
 
 /// The 16-bit OUTLINETEXTMETRIC of the font of the DC `hdc`, with its
@@ -4998,8 +4994,8 @@ mod tests {
         assert_eq!(name(200), "Arial Bold Italic");
         assert_eq!(name(204), "Bold Italic");
         assert_eq!(name(208), "Arial Bold Italic");
-        // At 13 pixels to the em: half and a quarter of it, and the font
-        // box around the baseline.
+        // Half and a quarter of the em, and the font box around the
+        // baseline.
         let int = |at: usize| word(at) as i32;
         let ppem = f.height - f.internal_leading;
         assert_eq!((int(108), int(112)), (ppem / 2, ppem / 4));
@@ -5009,7 +5005,8 @@ mod tests {
     /// Arial 24 pixels to the em: what Windows 98 SE gives for its own
     /// Arial (fixtures/probe-rasterizer-caps), in 32 and in 16 bits, but
     /// the font box and the names, which are the font file's own.
-    /// Liberation Sans has Arial's figures for the rest.
+    /// Liberation Sans has Arial's figures for the rest, once the
+    /// underline is moved up by its thickness.
     #[test]
     fn arials_outline_text_metrics_are_windows_98s() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -5060,7 +5057,10 @@ mod tests {
         assert_eq!(size(&mut cpu, 0, file - 4), Some(4));
         assert_eq!(size(&mut cpu, 0, file), Some(GDI_ERROR));
         assert_eq!(size(&mut cpu, head, 0), Some(54));
-        assert_eq!(size(&mut cpu, u32::from_le_bytes(*b"zzzz"), 0), Some(GDI_ERROR));
+        assert_eq!(
+            size(&mut cpu, u32::from_le_bytes(*b"zzzz"), 0),
+            Some(GDI_ERROR)
+        );
         let at = 0x5000;
         cpu.bus.guest_write_32(at + 4, 0xCCCC_CCCC);
         assert_eq!(get_font_data(&mut cpu, &[hdc, head, 12, at, 4]), Some(4));
@@ -5069,6 +5069,95 @@ mod tests {
         assert_eq!(get_font_data(&mut cpu, &[hdc, head, 50, at, 16]), Some(4));
         select_font(&mut cpu, hdc, &logfont(-13, 0, 400, 0, 0, "MS Sans Serif"));
         assert_eq!(size(&mut cpu, 0, 0), Some(GDI_ERROR));
+    }
+
+    /// Times New Roman Italic leans -16.33 degrees, which Windows 98 SE
+    /// gives as -164 tenths (fixtures/probe-rasterizer-caps).
+    #[test]
+    fn an_italic_angle_is_rounded_down() {
+        let mut post = vec![0, 3, 0, 0];
+        post.extend_from_slice(&(-1_070_399i32).to_be_bytes());
+        assert_eq!(italic_angle(&post), -164);
+        assert_eq!(italic_angle(&[]), 0);
+    }
+
+    /// Of a font in a collection, GetFontData's table 0 starts at the
+    /// font's table directory and is said to be as long as the file, and
+    /// `ttcf` is the file (MSGOTHIC.TTC on the Japanese Windows 98 SE,
+    /// fixtures/probe-rasterizer-caps).
+    #[test]
+    fn a_collections_font_starts_at_its_directory() {
+        let font = super::super::ttf::tests::ttf("Gathered", false);
+        // The header of a collection of one font, which starts at 16.
+        let mut file = b"ttcf\0\x01\0\0\0\0\0\x01\0\0\0\x10".to_vec();
+        file.extend_from_slice(&font);
+        let tables = u16::from_be_bytes([font[4], font[5]]) as usize;
+        for i in 0..tables {
+            let at = 16 + 12 + 16 * i + 8;
+            let offset = u32::from_be_bytes(file[at..at + 4].try_into().unwrap());
+            file[at..at + 4].copy_from_slice(&(offset + 16).to_be_bytes());
+        }
+        let ttf = Ttf::fonts_of_file(&file).into_iter().next().unwrap();
+        let font = KernFont::File(Rc::new(ttf));
+        assert_eq!(font.table(0), Some((&file[16..], file.len())));
+        let tag = |t: &[u8; 4]| u32::from_le_bytes(*t);
+        assert_eq!(font.table(tag(b"ttcf")), Some((&file[..], file.len())));
+        assert_eq!(font.table(tag(b"head")).map(|(_, len)| len), Some(54));
+    }
+
+    /// What an enumeration's callback gets for Arial's fonts: type 4, 32
+    /// pixels to the em, regular, bold, bold italic and italic, with 1Eh
+    /// as the first character (fixtures/probe-rasterizer-caps).
+    #[test]
+    fn arials_fonts_are_listed_as_truetype() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let fi = faces_named(Some("arial"))[0];
+        let mut vars = vec![super::super::CB_FONTS, 0x1000, 0, 0];
+        vars.extend(enum_styles(fi, true).iter().map(|&s| enum_item(fi, s, 0)));
+        let mut task = Task {
+            kind: super::super::TASK_CALLBACK,
+            step: 0,
+            scratch: 0x5000,
+            vars,
+            resume: (0, 0),
+        };
+        let mut listed = Vec::new();
+        for at in 0..4 {
+            let Next::Call { args, .. } = enum_callback(&mut cpu, &mut task, at) else {
+                panic!("no call for font {at}");
+            };
+            assert_eq!(args[2], TRUETYPE_FONTTYPE);
+            let mut b = [0; 188 + 96];
+            cpu.bus.guest_read_bytes(0x5000, &mut b);
+            assert_eq!(b[188 + 44], 0x1E);
+            let name = b[60..124].split(|&c| c == 0).next().unwrap();
+            let int = |at: usize| i32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+            listed.push((
+                int(0),
+                int(16),
+                b[20],
+                String::from_utf8_lossy(name).to_string(),
+            ));
+        }
+        assert_eq!(
+            listed,
+            [
+                (36, 400, 0, "Arial".into()),
+                (36, 700, 0, "Arial Bold".into()),
+                (36, 700, 0xFF, "Arial Bold Italic".into()),
+                (36, 400, 0xFF, "Arial Italic".into()),
+            ]
+        );
+    }
+
+    /// The Japanese Windows 98 SE lists Arial in ANSI_CHARSET first and
+    /// never in SHIFTJIS_CHARSET (fixtures/probe-rasterizer-caps).
+    #[cfg(feature = "cjk-font")]
+    #[test]
+    fn a_japanese_system_lists_arial_as_western() {
+        let sets = japanese().sets(faces_named(Some("Arial"))[0]);
+        assert_eq!(sets[0], ANSI_CHARSET);
+        assert!(!sets.contains(&nls::SHIFTJIS_CHARSET));
     }
 
     /// GetRasterizerCaps says that TrueType is there and on, and the

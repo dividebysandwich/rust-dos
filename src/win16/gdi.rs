@@ -417,7 +417,15 @@ static APIS: &[Api16] = &[
         "CreateScalableFontResourceA",
         b'b',
     ),
-    rust("GetOutlineTextMetrics", 308, "wwp", get_outline_text_metrics),
+    rust(
+        "GetOutlineTextMetrics",
+        308,
+        "wwp",
+        get_outline_text_metrics,
+    ),
+    rust("GetCharABCWidths", 307, "wwwp", get_char_abc_widths),
+    rust("GetGlyphOutline", 309, "wwwplpp", get_glyph_outline),
+    rust("GetKerningPairs", 332, "wwp", get_kerning_pairs),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -895,6 +903,65 @@ fn get_font_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let top = thunk::scratch32(cpu, 0);
     go_at(cpu, top, "GetFontData", args, vec![P_NO_DATA])
+}
+
+/// GetCharABCWidths(hdc, first, last, widths): FALSE for a raster font.
+fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(widths) = font::abc_widths(cpu, args[0], args[1], args[2]) else {
+        return Some(0);
+    };
+    if args[3] == 0 {
+        return Some(0);
+    }
+    let words = widths.into_iter().flatten();
+    let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
+    super::poke(cpu, args[3], &bytes);
+    Some(1)
+}
+
+/// GetGlyphOutline(hdc, char, format, metrics, size, buffer, matrix), as
+/// GDI32's (`font::get_glyph_outline`): the metrics in words, and only the
+/// identity matrix.
+fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const GDI_ERROR: u32 = u32::MAX;
+    const GGO_METRICS: u32 = 0;
+    const IDENTITY: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+    let &[hdc, ch, format, metrics, size, buffer, matrix] = args else {
+        unreachable!()
+    };
+    if metrics == 0 || matrix == 0 || super::peek_upto(cpu, matrix, 16) != IDENTITY {
+        return Some(GDI_ERROR);
+    }
+    let Some((box_and_cell, bits)) = font::glyph_outline(cpu, hdc, ch, format) else {
+        return Some(GDI_ERROR);
+    };
+    let words = box_and_cell.into_iter().chain([0]);
+    let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
+    super::poke(cpu, metrics, &bytes);
+    if format == GGO_METRICS {
+        return Some(0);
+    }
+    if buffer != 0 && size as usize >= bits.len() {
+        super::poke(cpu, buffer, &bits);
+    }
+    Some(bits.len() as u32)
+}
+
+/// GetKerningPairs(hdc, count, pairs): how many there are without a
+/// buffer, and with one how many it got.
+fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (all, pairs) = font::kerning_pairs16(cpu, args[0], args[1] as usize);
+    if args[2] == 0 {
+        return Some(if args[1] == 0 { all as u32 } else { 0 });
+    }
+    let bytes: Vec<u8> = (pairs.iter())
+        .flat_map(|&(l, r, amount)| {
+            let [low, high] = (amount as i16).to_le_bytes();
+            [l, 0, r, 0, low, high]
+        })
+        .collect();
+    super::poke(cpu, args[2], &bytes);
+    Some(pairs.len() as u32)
 }
 
 /// TEXTMETRICA at `tm` as the 16-bit TEXTMETRIC at `tm16`, whose fields

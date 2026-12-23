@@ -38,16 +38,31 @@ with both programs in `C:\PRB`.
 - `GetOutlineTextMetrics` gives the size without a buffer and 1 with one,
   whatever its size. The 16-bit structure has 16-bit fields, packed, and
   the underscore's position before its size. The cap and x heights are
-  the half and the quarter of the em, whatever the font.
+  the half and the quarter of the em, whatever the font. An italic angle
+  of -16.33 degrees is -164 tenths.
+- `GetGlyphOutline` gives the size of the bitmap, for a buffer that is too
+  small as well, which it leaves alone; 0 for `GGO_METRICS` and for a
+  space, whose black box is empty. `GetCharABCWidths` and
+  `GetKerningPairs` give 16-bit programs what they give Win32 ones.
 - `EnumFonts` and `EnumFontFamilies` give a TrueType font as type 4, 32
   pixels to the em. A face that is asked for by name comes in its regular,
   bold, bold italic and italic fonts, in this order. Its first character
   is 1Eh there and 1Fh in `GetTextMetrics`.
+- The Japanese Windows gives Arial, Times New Roman and Courier New in
+  `ANSI_CHARSET` first, and never in `SHIFTJIS_CHARSET`.
 
 What rust-dos does differently:
 
 - It has Arial, Times New Roman and Courier New of Windows' TrueType
   fonts, and none of the others.
+- A Japanese system whose host has no Japanese TrueType font draws MS
+  Gothic from a font of fixed sizes: `GetFontData` and
+  `GetOutlineTextMetrics` fail for it, as for any raster font, while
+  `GetRasterizerCaps` still says that TrueType is there, for Arial and the
+  others.
+- `GetGlyphOutline` gives bitmaps and metrics of the glyph upright and at
+  its size, and fails for the outlines themselves (`GGO_NATIVE`) and for
+  a matrix that turns or scales them.
 - With the Liberation fonts, `GetFontData` gives the file that
   `C:\WINDOWS\FONTS` shows, whose tables and names are Liberation's.
 - The last name of `GetOutlineTextMetrics` is the font's full name, where
