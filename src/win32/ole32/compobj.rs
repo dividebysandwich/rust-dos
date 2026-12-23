@@ -447,7 +447,7 @@ pub fn ole_reg_get_misc_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The number at the start of `text` as C's strtol reads it in base 10,
 /// clamped to an i32.
-fn strtol(text: &str) -> i32 {
+pub(super) fn strtol(text: &str) -> i32 {
     let t = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
     let (negative, digits) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),

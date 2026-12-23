@@ -14,9 +14,9 @@
 //! the target keeps the reference, as on Windows. OleUninitialize
 //! leaves the targets registered too.
 //!
-//! Nothing drags over the emulator's windows yet (DoDragDrop isn't
-//! there), so a registered target is never called but for AddRef and
-//! Release.
+//! Nothing drags over the emulator's windows yet: DoDragDrop ends at
+//! once, as if the user had cancelled, so a registered target is never
+//! called but for AddRef and Release.
 
 use super::compobj::{self, ADD_REF, RELEASE, RPC_E_WRONG_THREAD};
 use super::state;
@@ -28,6 +28,9 @@ use crate::win32::user32::{current_pid, current_tid, user};
 pub const DRAGDROP_E_NOTREGISTERED: u32 = 0x8004_0100;
 pub const DRAGDROP_E_ALREADYREGISTERED: u32 = 0x8004_0101;
 pub const DRAGDROP_E_INVALIDHWND: u32 = 0x8004_0102;
+
+/// DoDragDrop's answer when the user cancels the drag.
+const DRAGDROP_S_CANCEL: u32 = 0x0004_0101;
 
 /// The property that holds a window's drop target, as `prop_key` of
 /// USER32 stores names: in capitals.
@@ -145,6 +148,19 @@ pub fn revoke_drag_drop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(RPC_E_WRONG_THREAD);
     }
     compobj::call_each(cpu, S_OK, RELEASE, std::iter::once(drop_target))
+}
+
+/// DoDragDrop(data, source, allowed effects, effect): a stand-in that
+/// drags nothing. It gives what the documentation of DoDragDrop has for
+/// a drag that the user cancels, DRAGDROP_S_CANCEL with the effect
+/// DROPEFFECT_NONE, and calls neither object. Windows Media Player 6.4's
+/// control imports it.
+pub fn do_drag_drop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let effect = args[3];
+    if effect != 0 && !crate::win32::com::write_out(cpu, effect, 0) {
+        return Some(E_INVALIDARG);
+    }
+    Some(DRAGDROP_S_CANCEL)
 }
 
 crate::state_fields!(Registration { hwnd, tid, pid });

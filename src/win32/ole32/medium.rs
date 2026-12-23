@@ -1,4 +1,5 @@
-//! STGMEDIUMs: ReleaseStgMedium. A STGMEDIUM is 12 bytes: the type
+//! STGMEDIUMs: ReleaseStgMedium, and OleDuplicateData, which copies what
+//! one holds. A STGMEDIUM is 12 bytes: the type
 //! (TYMED_), what it holds (a global handle, a GDI object, a file name,
 //! an interface), and an object that owns that (pUnkForRelease), or 0.
 //!
@@ -95,6 +96,85 @@ pub fn release_stg_medium(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(at + 8, 0);
     }
     super::propvariant::call_all(cpu, 0, &releases)
+}
+
+/// The clipboard formats whose data OleDuplicateData doesn't copy as a
+/// block of global memory.
+const CF_BITMAP: u32 = 2;
+const CF_METAFILEPICT: u32 = 3;
+const CF_PALETTE: u32 = 9;
+const CF_ENHMETAFILE: u32 = 14;
+
+const GMEM_MOVEABLE: u32 = 2;
+/// A METAFILEPICT's size.
+const METAFILEPICT: u32 = 16;
+
+/// OleDuplicateData(handle, format, flags): a copy of the data, or 0. A
+/// bitmap, a palette and a metafile are copied as the GDI objects they
+/// are, and any other format as global memory, allocated with `flags`,
+/// or as a moveable block without them. As on Windows 98 SE
+/// (`fixtures/probe-ole-data`), which has no case for the metafiles:
+/// their copies follow the function's documentation.
+pub fn ole_duplicate_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[handle, format, flags] = args else {
+        unreachable!()
+    };
+    if handle == 0 {
+        return Some(0);
+    }
+    let copy = match format & 0xFFFF {
+        CF_BITMAP => crate::win32::user32::resource::copy_bitmap(cpu, handle),
+        CF_PALETTE | CF_ENHMETAFILE => copy_object(cpu, handle),
+        CF_METAFILEPICT => {
+            let copy = copy_global(cpu, handle, flags);
+            let picture = kernel32::global_address(cpu, copy);
+            if picture == 0 || kernel32::global_size(cpu, copy) < METAFILEPICT {
+                kernel32::global_free(cpu, copy);
+                return Some(0);
+            }
+            let metafile = cpu.bus.guest_read_32(picture + MFP_HMF);
+            let metafile = copy_object(cpu, metafile);
+            cpu.bus.guest_write_32(picture + MFP_HMF, metafile);
+            copy
+        }
+        _ => copy_global(cpu, handle, flags),
+    };
+    Some(copy)
+}
+
+/// Another GDI object with what the palette or metafile `handle` has, or
+/// 0 for any other object.
+fn copy_object(cpu: &mut Cpu, handle: u32) -> u32 {
+    use gdi32::Kind;
+    let kind = match gdi32::gdi(cpu).get(handle).map(|o| &o.kind) {
+        Some(kind @ (Kind::Palette { .. } | Kind::MetaFile { .. })) => kind.clone(),
+        // The copy is in memory, whatever file the metafile is from.
+        Some(Kind::EnhMetaFile { data, .. }) => Kind::EnhMetaFile {
+            data: data.clone(),
+            file: String::new(),
+        },
+        _ => return 0,
+    };
+    gdi32::add(cpu, kind)
+}
+
+/// Another block with what the global memory `handle` has, or 0.
+fn copy_global(cpu: &mut Cpu, handle: u32, flags: u32) -> u32 {
+    let size = kernel32::global_size(cpu, handle);
+    let from = kernel32::global_address(cpu, handle);
+    if size == 0 || from == 0 {
+        return 0;
+    }
+    let flags = if flags == 0 { GMEM_MOVEABLE } else { flags };
+    let copy = kernel32::global_alloc(cpu, flags, size);
+    let to = kernel32::global_address(cpu, copy);
+    if to == 0 {
+        return 0;
+    }
+    let mut data = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(from, &mut data);
+    cpu.bus.guest_write_bytes(to, &data);
+    copy
 }
 
 /// The file name at `at`, a Unicode string, in the ANSI code page.

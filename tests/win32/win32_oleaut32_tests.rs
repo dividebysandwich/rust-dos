@@ -983,3 +983,330 @@ fn the_ole_helpers_call_an_objects_irunnableobject() {
         assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
     }
 }
+
+/// CreateDataAdviseHolder as Windows 98 SE has it
+/// (fixtures/probe-ole-data): cookies that count up while a freed slot is
+/// used again, a reference for each sink until Unadvise or the holder's
+/// last Release, and an enumerator that gives each sink with a reference
+/// of its own. The sinks are bind contexts, whose AddRef gives their
+/// references; nothing is sent to them.
+#[test]
+fn a_data_advise_holder_keeps_sinks_and_enumerates_them() {
+    const DV_E_FORMATETC: i32 = 0x8004_0068_u32 as i32;
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+    const OLE_E_NOCONNECTION: i32 = 0x8004_0004_u32 as i32;
+    const ADD_REF: i32 = 1;
+    const RELEASE: i32 = 2;
+    const ADVISE: i32 = 3;
+    const UNADVISE: i32 = 4;
+    const ENUM: i32 = 5;
+    const SEND: i32 = 6;
+    const NEXT: i32 = 3;
+    const SKIP: i32 = 4;
+    const RESET: i32 = 5;
+    // 0x00: the holder, 0x04 and 0x08: the sinks, 0x0C: a cookie, 0x10:
+    // the enumerator, 0x14: a count, 0x20: a FORMATETC (CF_TEXT, no
+    // device, DVASPECT_CONTENT, all of it, TYMED_HGLOBAL), 0x40 and 0x60:
+    // STATDATAs.
+    let mut data = vec![0u8; 0x80];
+    for (i, v) in [1u32, 0, 1, u32::MAX, 1].into_iter().enumerate() {
+        put(&mut data, 0x20 + 4 * i, &v.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["CreateDataAdviseHolder", "CreateBindCtx"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (holder, first, second, cookie) = (l.var(0), l.var(4), l.var(8), l.var(0xC));
+        let (enumerator, count) = (l.var(0x10), l.var(0x14));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        // Advise(NULL, format, flags, the sink at `sink`, &cookie).
+        let advise = |a: &mut CodeAssembler, format: i32, flags: i32, sink: u32| {
+            a.push(l.at(0xC))?;
+            a.push(l.var(sink))?;
+            method(a, holder, ADVISE, &[0, format, flags])
+        };
+        call(a, l.import(1), &[0])?;
+        check(a, None, E_INVALIDARG)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        check(a, None, 0)?;
+        for at in [4, 8] {
+            call(a, l.import(2), &[0, l.at(at)])?;
+            check(a, None, 0)?;
+        }
+        method(a, holder, UNADVISE, &[1])?;
+        check(a, None, OLE_E_NOCONNECTION)?;
+        method(a, holder, UNADVISE, &[0])?;
+        check(a, None, 0)?;
+        advise(a, 0, 0, 4)?;
+        check(a, None, DV_E_FORMATETC)?;
+        advise(a, l.at(0x20), 0, 0x14)?;
+        check(a, None, E_INVALIDARG)?;
+        method(a, holder, SEND, &[0, 0, 0])?;
+        check(a, None, E_INVALIDARG)?;
+
+        advise(a, l.at(0x20), 0, 4)?;
+        check(a, None, 0)?;
+        check(a, Some(cookie), 1)?;
+        advise(a, l.at(0x20), 1, 8)?;
+        check(a, Some(cookie), 2)?;
+        method(a, first, ADD_REF, &[])?;
+        check(a, None, 3)?;
+        method(a, holder, UNADVISE, &[1])?;
+        check(a, None, 0)?;
+        method(a, holder, UNADVISE, &[1])?;
+        check(a, None, OLE_E_NOCONNECTION)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 1)?;
+        // The freed slot, which comes first, with a new cookie.
+        advise(a, l.at(0x20), 4, 4)?;
+        check(a, Some(cookie), 3)?;
+
+        method(a, holder, ENUM, &[l.at(0x10)])?;
+        check(a, None, 0)?;
+        method(a, enumerator, NEXT, &[2, l.at(0x40), l.at(0x14)])?;
+        check(a, None, 0)?;
+        check(a, Some(count), 2)?;
+        for (at, v) in [(0x40, 1), (0x48, 1), (0x4C, -1), (0x50, 1), (0x54, 4), (0x5C, 3)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        for (at, v) in [(0x74, 1), (0x7C, 2)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        a.mov(eax, l.var(0x58))?;
+        a.sub(eax, first)?;
+        check(a, None, 0)?;
+        // The test's own, the holder's and Next's.
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 2)?;
+        method(a, second, RELEASE, &[])?;
+        check(a, None, 2)?;
+        method(a, enumerator, NEXT, &[1, l.at(0x40), l.at(0x14)])?;
+        check(a, None, 1)?;
+        check(a, Some(count), 0)?;
+        method(a, enumerator, RESET, &[])?;
+        method(a, enumerator, SKIP, &[1])?;
+        check(a, None, 0)?;
+        method(a, enumerator, SKIP, &[9])?;
+        check(a, None, 1)?;
+        method(a, enumerator, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, holder, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, second, RELEASE, &[])?;
+        check(a, None, 0)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("data_advise_holder", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// OleRegGetUserType and OleRegEnumVerbs read a class's names and verbs
+/// from the registry as Windows 98 SE does (fixtures/probe-ole-data): the
+/// class's own name where the form asked for has none, and the verbs in
+/// the order of their numbers.
+#[test]
+fn a_classs_user_types_and_verbs_come_from_the_registry() {
+    const CLASSES: i32 = 0x8000_0000_u32 as i32;
+    const NOT_REGISTERED: i32 = 0x8004_0154_u32 as i32;
+    const NO_VERBS: i32 = 0x8004_0180_u32 as i32;
+    const RELEASE: i32 = 2;
+    const NEXT: i32 = 3;
+    const KEYS: [(&str, &str); 4] = [
+        ("", "Full name"),
+        ("\\AuxUserType\\3", "Application"),
+        ("\\Verb\\1", "&Open,0,2"),
+        ("\\Verb\\-3", "Hide,1"),
+    ];
+    // 0x00: a result, 0x04: a count, 0x10: the class, 0x20: OLEVERBs, and
+    // from 0x80 the keys and their values.
+    let mut data = vec![0u8; 0x300];
+    let class = [
+        0xB1, 0xE4, 0x1D, 0x5A, 0x2C, 0x7D, 0x7E, 0x4B, 0x91, 0x33, 0, 1, 2, 3, 4, 5,
+    ];
+    put(&mut data, 0x10, &class);
+    for (i, (key, value)) in KEYS.iter().enumerate() {
+        let key = format!("CLSID\\{{5A1DE4B1-7D2C-4B7E-9133-000102030405}}{key}\0");
+        put(&mut data, 0x80 + 0x80 * i, key.as_bytes());
+        put(&mut data, 0xE0 + 0x80 * i, value.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["OleRegGetUserType", "OleRegEnumVerbs"]),
+        ("ADVAPI32.dll", &["RegSetValueA"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (out, count) = (l.var(0), l.var(4));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        let set = |a: &mut CodeAssembler, i: usize| {
+            let at = 0x80 + 0x80 * i as u32;
+            let size = KEYS[i].1.len() as i32;
+            call(a, l.import(3), &[CLASSES, l.at(at), 1, l.at(at + 0x60), size])
+        };
+        // The first two units of the string at `out`.
+        let units = |a: &mut CodeAssembler, at: AsmMemoryOperand| {
+            a.mov(eax, at)?;
+            a.mov(eax, dword_ptr(eax))
+        };
+        let two = |text: &str| {
+            let b = text.as_bytes();
+            i32::from(b[0]) | i32::from(b[1]) << 16
+        };
+        call(a, l.import(1), &[l.at(0x10), 1, l.at(0)])?;
+        check(a, None, NOT_REGISTERED)?;
+        call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
+        check(a, None, NOT_REGISTERED)?;
+        set(a, 0)?;
+        check(a, None, 0)?;
+        set(a, 1)?;
+        for (form, text) in [(1, "Fu"), (2, "Fu"), (3, "Ap"), (0, "Fu")] {
+            call(a, l.import(1), &[l.at(0x10), form, l.at(0)])?;
+            check(a, None, 0)?;
+            units(a, out)?;
+            check(a, None, two(text))?;
+        }
+        call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
+        check(a, None, NO_VERBS)?;
+        check(a, Some(out), 0)?;
+        set(a, 2)?;
+        set(a, 3)?;
+        call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
+        check(a, None, 0)?;
+        method(a, out, NEXT, &[3, l.at(0x20), l.at(4)])?;
+        check(a, None, 1)?;
+        check(a, Some(count), 2)?;
+        for (at, v) in [(0x20, -3), (0x28, 1), (0x2C, 2), (0x30, 1), (0x38, 0), (0x3C, 2)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        units(a, l.var(0x24))?;
+        check(a, None, two("Hi"))?;
+        units(a, l.var(0x34))?;
+        check(a, None, two("&O"))?;
+        // A new enumerator has two references on Windows 98 SE.
+        method(a, out, RELEASE, &[])?;
+        check(a, None, 1)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("ole_reg_verbs", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// WriteFmtUserTypeStg names an object's type and clipboard format in a
+/// storage, and ReadFmtUserTypeStg gives them back; a storage without
+/// them fails as Windows 98 SE's does (fixtures/probe-ole-data).
+/// OleDuplicateData copies global memory, as a moveable block unless its
+/// flags say otherwise.
+#[test]
+fn a_storage_keeps_a_user_type_and_global_data_is_duplicated() {
+    const NOT_FOUND: i32 = 0x8003_0002_u32 as i32;
+    // STGM_CREATE, READWRITE, SHARE_EXCLUSIVE and DELETEONRELEASE.
+    const MODE: i32 = 0x0400_1012;
+    // 0x00: the storage, 0x04: a format, 0x08: a name, 0x0C: a block,
+    // 0x10: the name to write, 0x40: a registered format's name.
+    let mut data = vec![0u8; 0x80];
+    put(&mut data, 0x10, &wide("A user type"));
+    put(&mut data, 0x40, b"OleData Test Format");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "GlobalAlloc", "GlobalFlags"]),
+        (
+            "OLE32.dll",
+            &[
+                "StgCreateDocfile",
+                "WriteFmtUserTypeStg",
+                "ReadFmtUserTypeStg",
+                "OleDuplicateData",
+            ],
+        ),
+        ("USER32.dll", &["RegisterClipboardFormatA"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (storage, format, name, block) = (l.var(0), l.var(4), l.var(8), l.var(0xC));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        let read = |a: &mut CodeAssembler| {
+            a.push(l.at(8))?;
+            a.push(l.at(4))?;
+            a.push(storage)?;
+            a.call(l.import(5))
+        };
+        call(a, l.import(3), &[0, MODE, 0, l.at(0)])?;
+        check(a, None, 0)?;
+        a.mov(format, 0x7777)?;
+        a.mov(name, -1)?;
+        read(a)?;
+        check(a, None, NOT_FOUND)?;
+        check(a, Some(format), 0)?;
+        check(a, Some(name), 0)?;
+        call(a, l.import(7), &[l.at(0x40)])?;
+        a.mov(esi, eax)?;
+        a.push(l.at(0x10))?;
+        a.push(esi)?;
+        a.push(storage)?;
+        a.call(l.import(4))?;
+        check(a, None, 0)?;
+        read(a)?;
+        check(a, None, 0)?;
+        a.mov(eax, format)?;
+        a.sub(eax, esi)?;
+        check(a, None, 0)?;
+        a.mov(eax, name)?;
+        a.mov(eax, dword_ptr(eax + 14))?;
+        check(a, None, i32::from(b'y') << 16 | i32::from(b't'))?;
+
+        // A fixed block's handle is its address.
+        call(a, l.import(1), &[0, 8])?;
+        a.mov(block, eax)?;
+        a.mov(dword_ptr(eax), 0x1234_5678)?;
+        for (flags, given) in [(0, 2), (0x40, 0)] {
+            a.push(flags)?;
+            a.push(1)?;
+            a.push(block)?;
+            a.call(l.import(6))?;
+            a.mov(esi, eax)?;
+            a.push(esi)?;
+            a.call(l.import(2))?;
+            check(a, None, given)?;
+        }
+        a.mov(eax, dword_ptr(esi))?;
+        check(a, None, 0x1234_5678)?;
+        call(a, l.import(6), &[0, 1, 0])?;
+        check(a, None, 0)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("ole_user_type", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
