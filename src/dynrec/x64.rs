@@ -1500,6 +1500,8 @@ enum Slow {
     /// itself: the first where the group's bytes aren't in one page that
     /// the TLB holds (`clear`: the group's mark, which goes), or a later
     /// one where the mark isn't set. Its linear address is in `addr`.
+    /// `size` is 0 for a first operand whose bytes are the group's: its
+    /// lookup has just missed.
     Lookup { at: DynamicLabel, back: DynamicLabel, dev: DynamicLabel, addr: u8, size: u8, write: bool, clear: Option<i32> },
     Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8 },
     /// Where a memory reference's slow paths come back to before a load or
@@ -2269,8 +2271,12 @@ impl Gen<'_> {
                     if let Some(mark) = clear {
                         dynasm!(self.ops ; .arch x64 ; mov BYTE [r12 + mark], 0);
                     }
-                    self.lookup(addr, (0, size as i32 - 1), write, dev, None);
-                    dynasm!(self.ops ; .arch x64 ; jmp =>back);
+                    if size == 0 {
+                        dynasm!(self.ops ; .arch x64 ; jmp =>dev);
+                    } else {
+                        self.lookup(addr, (0, size as i32 - 1), write, dev, None);
+                        dynasm!(self.ops ; .arch x64 ; jmp =>back);
+                    }
                 }
                 Slow::Load { at, back, dst, m, size } => {
                     dynasm!(self.ops
@@ -4941,6 +4947,7 @@ impl Gen<'_> {
                         ; mov BYTE [r12 + mark], 1
                         ; =>found
                     );
+                    let size = if (lo, hi) == (0, size as i32) { 0 } else { size };
                     self.slow.push(Slow::Lookup { at: single, back: found, dev, addr, size, write, clear: Some(mark) });
                 }
                 Some(Role::Later { slot }) => {
@@ -5051,16 +5058,16 @@ impl Gen<'_> {
         let jit_tag = (if write { layout::TLB_JIT_WRITE } else { layout::TLB_JIT_READ }) as i32;
         let user = self.env.bits & super::ENV_USER != 0;
         let entry = if user { layout::TLB_SET as i32 * TLB_ENTRY } else { 0 };
-        if last != 0 {
-            dynasm!(self.ops ; .arch x64 ; lea ecx, [Rq(addr) + last]);
-        } else {
-            dynasm!(self.ops ; .arch x64 ; mov ecx, Rd(addr));
+        match (last, i8::try_from(last)) {
+            (0, _) => dynasm!(self.ops ; .arch x64 ; mov ecx, Rd(addr)),
+            (_, Ok(last)) => dynasm!(self.ops ; .arch x64 ; lea ecx, [BYTE Rq(addr) + last]),
+            _ => dynasm!(self.ops ; .arch x64 ; lea ecx, [DWORD Rq(addr) + last]),
         }
         dynasm!(self.ops ; .arch x64 ; and ecx, !0xFFF);
-        if lo != 0 {
-            dynasm!(self.ops ; .arch x64 ; lea edx, [Rq(addr) + lo]);
-        } else {
-            dynasm!(self.ops ; .arch x64 ; mov edx, Rd(addr));
+        match (lo, i8::try_from(lo)) {
+            (0, _) => dynasm!(self.ops ; .arch x64 ; mov edx, Rd(addr)),
+            (_, Ok(lo)) => dynasm!(self.ops ; .arch x64 ; lea edx, [BYTE Rq(addr) + lo]),
+            _ => dynasm!(self.ops ; .arch x64 ; lea edx, [DWORD Rq(addr) + lo]),
         }
         dynasm!(self.ops
             ; .arch x64
