@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::savestate::Since;
+use crate::win32::riched32::ole;
 
 /// The W32 version that saves `Edit::formats`.
 pub const FORMATS_SAVED: u16 = 230;
@@ -544,13 +545,28 @@ fn unreserve(e: &mut Edit, which: impl Fn(u32) -> bool) {
 }
 
 /// The edit `hwnd` is destroyed: its fonts and its interface go. The
-/// calls release the program's callback.
-pub(super) fn destroyed(cpu: &mut Cpu, hwnd: u32) -> Calls {
+/// calls release the program's callback, but Rich Edit 2.0 doesn't while
+/// the program holds the interface (fixtures/probe-rich-edit-ole). None,
+/// with nothing changed, when a page of theirs is missing: the message
+/// runs again.
+pub(super) fn destroyed(cpu: &mut Cpu, hwnd: u32) -> Option<Calls> {
     let mut calls = Calls::default();
     let Some(e) = edit_of(cpu, hwnd) else {
-        return calls;
+        return Some(calls);
     };
-    let host = std::mem::take(&mut *e.host);
+    let rich_10 = e.flags & EF_RICH_10 != 0;
+    let (object, callback) = (e.host.object, e.host.callback);
+    let held = ole::held(cpu, object);
+    if rich_10 || !held {
+        calls.method(cpu, callback, RELEASE);
+    }
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    ole::control_destroyed(cpu, object);
+    let Some(e) = edit_of(cpu, hwnd) else {
+        return Some(calls);
+    };
     e.formats.forget();
     unreserve(e, |_| true);
     let own = std::mem::take(&mut e.formats.own);
@@ -558,9 +574,7 @@ pub(super) fn destroyed(cpu: &mut Cpu, hwnd: u32) -> Calls {
     if own != 0 {
         gdi32::delete_object_now(cpu, own);
     }
-    crate::win32::riched32::ole::control_destroyed(cpu, host.object);
-    calls.method(cpu, host.callback, RELEASE);
-    calls
+    Some(calls)
 }
 
 /// The control's own font is `font` now: runs that have it change with
@@ -1049,7 +1063,7 @@ impl Edit {
     pub(super) fn wrap_width(&self) -> i32 {
         match self.host.wrap {
             WRAP_STYLE | WRAP_NONE | WRAP_WINDOW => self.format_width(),
-            twips => (twips as i32).wrapping_abs().saturating_mul(96) / 1440,
+            twips => (twips as i32).saturating_abs().saturating_mul(96) / 1440,
         }
     }
 }
@@ -1072,13 +1086,19 @@ pub fn set_ole_callback(cpu: &mut Cpu, hwnd: u32, callback: u32, rich_10: bool) 
     if callback == 0 && !rich_10 {
         return Some(0);
     }
-    let Some(e) = edit_of(cpu, hwnd) else {
+    let Some(before) = edit_of(cpu, hwnd).map(|e| e.host.callback) else {
         return Some(0);
     };
-    let before = std::mem::replace(&mut e.host.callback, callback);
     let mut calls = Calls::default();
     calls.method(cpu, before, RELEASE);
     calls.method(cpu, callback, ADD_REF);
+    // Where a page of theirs is missing, the message runs again.
+    if cpu.bus.guest_faulted() {
+        return Some(0);
+    }
+    if let Some(e) = edit_of(cpu, hwnd) {
+        e.host.callback = callback;
+    }
     run(cpu, EDIT, calls, 1)
 }
 

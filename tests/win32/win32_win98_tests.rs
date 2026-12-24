@@ -7050,10 +7050,22 @@ fn a_program_that_never_calls_urlmon_starts() {
 /// What MFC's CRichEditView does with a rich edit control: it calls
 /// SetHostNames of the IRichEditOle that EM_GETOLEINTERFACE gives, where a
 /// null pointer crashed Sydney 2000's readme viewer (#5252), and sends
-/// EM_SETOLECALLBACK, EM_SETOPTIONS and EM_SETTARGETDEVICE. The results
-/// are Windows 98 SE's (fixtures/probe-rich-edit-ole).
+/// EM_SETOLECALLBACK, EM_SETOPTIONS and EM_SETTARGETDEVICE. The control is
+/// destroyed while the program holds the interface: Rich Edit 1.0 then
+/// releases the callback, and 2.0 doesn't. The results are Windows 98 SE's
+/// (fixtures/probe-rich-edit-ole).
 #[test]
 fn a_rich_edit_gives_what_mfc_asks_it_for() {
+    let rich_10 = mfc_rich_edit("rich_edit_ole", b"RICHED32.DLL\0", b"RICHEDIT\0", 1);
+    assert_eq!(rich_10, 0x7F, "Rich Edit 1.0's answers that are right");
+    let rich_20 = mfc_rich_edit("rich_edit_ole_20", b"RICHED20.DLL\0", b"RichEdit20A\0", 0);
+    assert_eq!(rich_20, 0x7F, "Rich Edit 2.0's answers that are right");
+}
+
+/// Send MFC's messages to a control of `class` from `dll`: a bit for each
+/// answer that is right, with `releases` calls of the callback's Release
+/// once the control is destroyed.
+fn mfc_rich_edit(test: &str, dll: &[u8], class: &[u8], releases: i32) -> u8 {
     const EM_GETLINECOUNT: u32 = 0x00BA;
     const EM_GETOLEINTERFACE: u32 = 0x043C;
     const EM_SETOLECALLBACK: u32 = 0x0446;
@@ -7072,18 +7084,23 @@ fn a_rich_edit_gives_what_mfc_asks_it_for() {
         ("USER32.DLL", &["CreateWindowExA", "SendMessageA", "DestroyWindow"]),
     ];
     let mut data = vec![0u8; 0x80];
-    data[..13].copy_from_slice(b"RICHED32.DLL\0");
-    data[0x10..0x19].copy_from_slice(b"RICHEDIT\0");
+    data[..dll.len()].copy_from_slice(dll);
+    data[0x10..][..class.len()].copy_from_slice(class);
     let text = b"one two three four five six seven eight nine ten eleven twelve\0";
     data[TEXT as usize..][..text.len()].copy_from_slice(text);
     let viewer = program(imports, &data, |a, l| {
-        let mut add_ref = a.create_label();
-        let mut release = a.create_label();
         let word = |offset: u32| dword_ptr(l.at(offset));
-        a.lea(eax, dword_ptr(add_ref))?;
-        a.mov(word(VTABLE + 4), eax)?;
-        a.lea(eax, dword_ptr(release))?;
-        a.mov(word(VTABLE + 8), eax)?;
+        // AddRef and Release, which the call skips, their address pushed.
+        for (method, count) in [(VTABLE + 4, ADDED), (VTABLE + 8, RELEASED)] {
+            let mut over = a.create_label();
+            a.call(over)?;
+            a.inc(word(count))?;
+            a.mov(eax, 1)?;
+            a.ret_1(4)?;
+            a.set_label(&mut over)?;
+            a.pop(eax)?;
+            a.mov(word(method), eax)?;
+        }
         a.mov(word(CALLBACK), l.at(VTABLE) as i32)?;
         a.push(l.at(0) as i32)?;
         a.call(l.import(0))?;
@@ -7152,7 +7169,7 @@ fn a_rich_edit_gives_what_mfc_asks_it_for() {
         a.push(esi)?;
         a.call(l.import(3))?;
         let skip = a.create_label();
-        a.cmp(word(RELEASED), 1)?;
+        a.cmp(word(RELEASED), releases)?;
         a.jne(skip)?;
         right(a, 0x20, skip)?;
         // The program's reference was the last one.
@@ -7164,15 +7181,8 @@ fn a_rich_edit_gives_what_mfc_asks_it_for() {
         a.jne(skip)?;
         right(a, 0x40, skip)?;
         a.mov(eax, ebx)?;
-        a.ret()?;
-        for (label, count) in [(&mut add_ref, ADDED), (&mut release, RELEASED)] {
-            a.set_label(label)?;
-            a.inc(word(count))?;
-            a.mov(eax, 1)?;
-            a.ret_1(4)?;
-        }
-        Ok(())
+        a.ret()
     });
-    let base = boot_scratch("rich_edit_ole", &[("T.EXE", viewer)]);
-    assert_eq!(run_in(&base, "T.EXE"), 0x7F, "the answers that are right");
+    let base = boot_scratch(test, &[("T.EXE", viewer)]);
+    run_in(&base, "T.EXE")
 }

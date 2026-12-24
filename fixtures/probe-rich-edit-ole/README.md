@@ -22,29 +22,46 @@ standard machine of `docs/guest-probes.md`.
   objects, ActivateAs gives REGDB_E_CLASSNOTREG, and SetHostNames,
   InPlaceDeactivate and ContextSensitiveHelp succeed.
 - EM_SETOLECALLBACK releases the callback before and then takes a
-  reference to the new one. The control releases it when it is destroyed.
-  Rich Edit 2.0 answers 0 to a null pointer and keeps the one it has.
+  reference to the new one. Rich Edit 1.0 releases it when the control is
+  destroyed. 2.0 doesn't, at least while the program holds the interface,
+  as the probe does: its first control leaves the callback a reference,
+  so the second one's AddRef gives 3. 2.0 answers 0 to a null pointer and
+  keeps the one it has.
+- Rich Edit 1.0's interface stays valid after the control is gone until
+  the program releases it. The probe doesn't call 2.0's then.
+- Null pointers make InsertObject and ImportDataObject fault in 1.0. In
+  2.0 InsertObject gives E_INVALIDARG and ImportDataObject succeeds.
 - EM_SETOPTIONS answers the options after it, and they are the control's
   styles where a style has the bit. An operation that doesn't exist
   changes nothing.
 - EM_SETTARGETDEVICE with a width of 0 wraps the lines at the window's
-  width, whatever ES_AUTOHSCROLL says. A width without a device stops the
-  wrapping, and with a device the lines wrap at that many twips. Taking
-  ES_AUTOHSCROLL away with EM_SETOPTIONS doesn't make the lines wrap.
-  In these lines of the log, the number of lines is the one before the
-  message, as the compiler makes the calls from the last argument on.
+  width, also in a control made with ES_AUTOHSCROLL. A width without a
+  device stops the wrapping, and with a device the lines wrap at that many
+  twips. Taking ES_AUTOHSCROLL away with EM_SETOPTIONS doesn't make the
+  lines wrap. In these lines of the log, the number of lines is the one
+  before the message, as the compiler makes the calls from the last
+  argument on.
 
 ## Where rust-dos differs
 
-- GetClientSite, InsertObject, ImportDataObject, and GetClipboardData of
-  some text give E_NOTIMPL. Windows gives a site, an IDataObject with
-  the text, or fails for the null pointers here.
-- Rich Edit 2.0's interface has no ITextDocument, and it stays valid
-  after the control is gone while the program holds a reference.
+- GetClientSite, GetClipboardData of some text, and InsertObject and
+  ImportDataObject with an object give E_NOTIMPL. Windows gives a site and
+  an IDataObject with the text. The probe has no object to put in.
+- Where Rich Edit 1.0 faults on a null pointer, it answers as 2.0 does.
+- Rich Edit 2.0's interface has no ITextDocument.
 - The callback's methods for the clipboard, dropped data and the context
   menu aren't called.
 - ECO_SELECTIONBAR and Rich Edit 2.0's bits 40000h and 80000h are kept
   and given back, and aren't in the window's style.
+
+The probe doesn't show these, and rust-dos does what fits the rest:
+
+- EM_SETTARGETDEVICE with a width of 0 also wraps the lines while the
+  control has ES_AUTOHSCROLL. The probe had taken it away by then.
+- Rich Edit 2.0's interface stays valid after the control is gone while
+  the program holds it, as 1.0's does. The callback is released with the
+  control if the program doesn't hold the interface then, and otherwise
+  not at all.
 
 ## Running it
 

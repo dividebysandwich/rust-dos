@@ -2250,7 +2250,9 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(make_long(index, line));
         }
         WM_NCDESTROY => {
-            let calls = rich::destroyed(cpu, hwnd);
+            let Some(calls) = rich::destroyed(cpu, hwnd) else {
+                return Some(0);
+            };
             if let Some(w) = user(cpu).window_mut(hwnd) {
                 w.control.edit = Edit::default();
             }
@@ -3407,5 +3409,19 @@ mod tests {
         let mut w = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
         w.widths.truncate(256);
         assert_eq!(w.extent(0, 0, 4), 8 + 16 + 8 + 8);
+    }
+
+    /// EM_SETTARGETDEVICE's width can be any number. One that came out
+    /// negative in pixels had the lines go on past the text's end, which
+    /// ended the emulator.
+    #[test]
+    fn lines_hold_all_of_the_text_at_any_page_width() {
+        let mut e = shift_jis_edit(b"ab");
+        e.style = ES_MULTILINE;
+        for twips in [3, i32::MAX as u32, i32::MIN as u32, u32::MAX] {
+            e.host.wrap = twips;
+            let length: usize = e.lines().iter().map(|l| l.length).sum();
+            assert_eq!(length, 2, "{twips:X}");
+        }
     }
 }

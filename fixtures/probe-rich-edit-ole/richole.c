@@ -129,6 +129,38 @@ static void options(HWND w)
     }
 }
 
+static void target(HWND w, const char *name, WPARAM dc, LPARAM width)
+{
+    LRESULT r = SendMessage(w, EM_SETTARGETDEVICE, dc, width);
+    say("  EM_SETTARGETDEVICE %s: %ld, lines %ld", name, r, SendMessage(w, EM_GETLINECOUNT, 0, 0));
+}
+
+static const char words[] = "a long line of words that wraps in a narrow window, one two three four five six seven eight nine ten";
+
+/* The wrapping of a control that keeps ES_AUTOHSCROLL, and whether the
+ * callback is released with the control where the program has released
+ * the interface before, or never asked for it. */
+static void rest(const char *cls, int with_interface)
+{
+    IRichEditOle *o = 0;
+    HWND w = CreateWindow(cls, words, WS_POPUP | WS_VISIBLE | ES_MULTILINE | WS_HSCROLL | ES_AUTOHSCROLL, 10, 10, 200, 100, 0, 0, GetModuleHandle(0), 0);
+    say("%s with ES_AUTOHSCROLL, %s", cls, with_interface ? "the interface released before the control goes" : "no interface asked for");
+    pump();
+    say("  lines %ld", SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    target(w, "0, 0", 0, 0);
+    target(w, "0, 1", 0, 1);
+    target(w, "0, 0", 0, 0);
+    say("  style %08lX, EM_GETOPTIONS %08lX", GetWindowLong(w, GWL_STYLE), SendMessage(w, EM_GETOPTIONS, 0, 0));
+    if (with_interface) {
+        SendMessage(w, EM_GETOLEINTERFACE, 0, (LPARAM)&o);
+        say("  Release gives %lu", o->lpVtbl->Release(o));
+    }
+    say("  EM_SETOLECALLBACK: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback));
+    say("  DestroyWindow");
+    DestroyWindow(w);
+    say("  destroyed");
+}
+
 static void control(const char *cls, DWORD style, int rich_20)
 {
     IRichEditOle *o = 0, *again = 0;
@@ -199,19 +231,19 @@ static void control(const char *cls, DWORD style, int rich_20)
     say("  EM_SETOLECALLBACK null: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, 0));
     say("  EM_SETOLECALLBACK: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback));
     options(w);
-    SetWindowText(w, "a long line of words that wraps in a narrow window, one two three four five six seven eight nine ten");
+    SetWindowText(w, words);
     GetClientRect(w, &q);
     dc = GetDC(w);
     say("  lines %ld", SendMessage(w, EM_GETLINECOUNT, 0, 0));
-    say("  EM_SETTARGETDEVICE 0, 0: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, 0, 0), SendMessage(w, EM_GETLINECOUNT, 0, 0));
-    say("  EM_SETTARGETDEVICE 0, 1: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, 0, 1), SendMessage(w, EM_GETLINECOUNT, 0, 0));
-    say("  EM_SETTARGETDEVICE the window, 1440: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, (WPARAM)dc, 1440), SendMessage(w, EM_GETLINECOUNT, 0, 0));
-    say("  EM_SETTARGETDEVICE the window, 9000: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, (WPARAM)dc, 9000), SendMessage(w, EM_GETLINECOUNT, 0, 0));
-    say("  EM_SETTARGETDEVICE 0, 0: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, 0, 0), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    target(w, "0, 0", 0, 0);
+    target(w, "0, 1", 0, 1);
+    target(w, "the window, 1440", (WPARAM)dc, 1440);
+    target(w, "the window, 9000", (WPARAM)dc, 9000);
+    target(w, "0, 0", 0, 0);
     ReleaseDC(w, dc);
     say("  DestroyWindow");
     DestroyWindow(w);
-    /* 2.0 frees the object with the control. */
+    /* Whether 2.0's interface is still valid here isn't asked. */
     if (rich_20) return;
     TRY("the last Release", say("  Release gives %lu", o->lpVtbl->Release(o)));
 }
@@ -227,6 +259,8 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR l, int s)
     LoadLibrary("RICHED20.DLL");
     for (n = 0; n < 2; n++) control("RICHEDIT", style[n], 0);
     for (n = 0; n < 2; n++) control("RichEdit20A", style[n], 1);
+    for (n = 0; n < 2; n++) rest("RICHEDIT", n);
+    for (n = 0; n < 2; n++) rest("RichEdit20A", n);
     OleUninitialize();
     say("done");
     return 0;

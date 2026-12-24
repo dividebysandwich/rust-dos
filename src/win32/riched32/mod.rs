@@ -46,7 +46,8 @@
 //!   mask doesn't keep them.
 //! - EM_GETOLEINTERFACE gives an IRichEditOle (`ole`), for a text
 //!   without objects. EM_SETOLECALLBACK keeps the program's callback and
-//!   releases it with the control.
+//!   releases it with the control, but for Rich Edit 2.0's while the
+//!   program holds the interface.
 //! - EM_SETOPTIONS and EM_GETOPTIONS have the control's options, and
 //!   EM_SETTARGETDEVICE says where its lines wrap. MFC's CRichEditView
 //!   sends all of these to each control it makes (#5252).

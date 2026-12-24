@@ -7,7 +7,8 @@
 //! Windows 98 SE's do for a text without any
 //! (fixtures/probe-rich-edit-ole). What makes objects or takes them from
 //! elsewhere (GetClientSite, InsertObject, GetClipboardData and
-//! ImportDataObject) gives E_NOTIMPL.
+//! ImportDataObject) gives E_NOTIMPL, but for a null pointer or an empty
+//! selection.
 //!
 //! The control holds one reference to its interface until it is destroyed.
 //! The count is in the block, after `com`'s words.
@@ -49,7 +50,7 @@ macro_rules! apis {
             method("IRichEditOle_GetObjectCount", 1, ole::no_objects),
             method("IRichEditOle_GetLinkCount", 1, ole::no_objects),
             method("IRichEditOle_GetObject", 4, ole::no_such_object),
-            method("IRichEditOle_InsertObject", 2, ole::not_done),
+            method("IRichEditOle_InsertObject", 2, ole::insert_object),
             method("IRichEditOle_ConvertObject", 4, ole::no_such_object),
             method("IRichEditOle_ActivateAs", 3, ole::activate_as),
             method("IRichEditOle_SetHostNames", 3, ole::done),
@@ -60,7 +61,7 @@ macro_rules! apis {
             method("IRichEditOle_InPlaceDeactivate", 1, ole::done),
             method("IRichEditOle_ContextSensitiveHelp", 2, ole::done),
             method("IRichEditOle_GetClipboardData", 4, ole::get_clipboard_data),
-            method("IRichEditOle_ImportDataObject", 4, ole::not_done),
+            method("IRichEditOle_ImportDataObject", 4, ole::import_data_object),
         ]
     }};
 }
@@ -104,6 +105,12 @@ pub fn give(cpu: &mut Cpu, dll: usize, hwnd: u32, out: u32) -> u32 {
         };
         // The control's own reference.
         cpu.bus.guest_write_32(new + COUNT, 1);
+        // Where a page of the block was missing, the message runs again
+        // and makes another one.
+        if cpu.bus.guest_faulted() {
+            com::free_interface(cpu, new);
+            return 0;
+        }
         rich::set_ole_object(cpu, hwnd, new);
         new
     };
@@ -131,9 +138,17 @@ fn count(cpu: &mut Cpu, this: u32, by: i32) -> u32 {
     now
 }
 
+/// Whether the program holds a reference to the interface `object`,
+/// beside the control's own.
+pub fn held(cpu: &mut Cpu, object: u32) -> bool {
+    object != 0
+        && cpu.bus.guest_probe(object, COUNT as usize + 4, true)
+        && cpu.bus.guest_read_32(object + COUNT) > 1
+}
+
 /// The control whose interface `object` is has been destroyed: its
-/// reference goes. Rich Edit 2.0 frees the interface here whatever the
-/// count is; one that a program still holds stays valid instead.
+/// reference goes. An interface that the program still holds stays valid
+/// until it is released, as Rich Edit 1.0's does.
 pub fn control_destroyed(cpu: &mut Cpu, object: u32) {
     count(cpu, object, -1);
 }
@@ -183,8 +198,17 @@ pub fn activate_as(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(REGDB_E_CLASSNOTREG)
 }
 
-pub fn not_done(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(E_NOTIMPL)
+/// InsertObject(this, object).
+pub fn insert_object(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let null = args[1] == 0;
+    Some(if null { E_INVALIDARG } else { E_NOTIMPL })
+}
+
+/// ImportDataObject(this, data, format, picture), which succeeds for a
+/// null pointer in Rich Edit 2.0.
+pub fn import_data_object(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let null = args[1] == 0;
+    Some(if null { S_OK } else { E_NOTIMPL })
 }
 
 /// GetClientSite(this, out).
