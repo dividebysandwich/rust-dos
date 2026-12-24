@@ -443,6 +443,12 @@ Raster fonts a program adds from its own .FON or .FNT files with
 `AddFontResource` are drawn with their own glyphs; its TrueType fonts get a
 built-in face.
 
+A name that no font has gets the font that Windows 98 takes for it: a raster
+font where one has just the size asked for, else a TrueType one. Arial is
+drawn for Windows' Tahoma, Verdana, Arial Black, Comic Sans MS and Impact,
+and Courier New for Lucida Console (`fixtures/probe-japanese-faces`). The
+log names each such font once.
+
 ### Painting
 
 Window painting matches Windows 98 SE's message for message in what
