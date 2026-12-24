@@ -1,0 +1,89 @@
+screens=00000000
+ after the list
+  0 guid in null, as -1; text in stack, name in DDRAW.DLL, hal in null, hel in null
+   guid 00000000 still -1
+   name still 1
+create=00000000
+IDirect3D1=00000000
+ list=00000000
+ after the list
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid f2086b20 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  2 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+ again 0 in the same place=1
+ again 1 in the same place=1
+ again 2 in the same place=1
+ after its release
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid f2086b20 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  2 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+IDirect3D2=00000000
+ list=00000000
+ after the list
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid f2086b20 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  2 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+  3 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 881949a1 still 1
+   name still 1
+ again 0 in the same place=1
+ again 1 in the same place=1
+ again 2 in the same place=1
+ again 3 in the same place=1
+ after its release
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid f2086b20 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  2 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+  3 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 881949a1 still 1
+   name still 1
+IDirect3D3=00000000
+ list=00000000
+ after the list
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+ again 0 in the same place=1
+ again 1 in the same place=1
+ after its release
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+ after DirectDraw's release
+  0 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid a4665c60 still 1
+   name still 1
+  1 guid in D3DIM.DLL, as -1; text in D3DIM.DLL, name in D3DIM.DLL, hal in stack, hel in stack
+   guid 84e63de0 still 1
+   name still 1
+done

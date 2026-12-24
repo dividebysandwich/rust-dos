@@ -9392,6 +9392,7 @@ standard_filebufs 352
 
 VARS DDRAW.DLL
 IsLostCache 4096
+Direct3DDevices 384
 
 VARS DPLAYX.DLL
 providerGuids 32
