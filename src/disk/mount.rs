@@ -339,7 +339,7 @@ impl DiskController {
     /// overlay folder: `<image>.rdelta`, beside where the image would be
     /// copied up to. An image in an archive that was copied up whole
     /// before deltas is written to as it is.
-    fn delta_for(path: &Path, opts: &MountOptions) -> Option<PathBuf> {
+    pub(super) fn delta_for(path: &Path, opts: &MountOptions) -> Option<PathBuf> {
         let upper = opts.overlay.as_ref()?;
         let name = match hostfs::is_layer(path) {
             true => hostfs::layer_path(path),
