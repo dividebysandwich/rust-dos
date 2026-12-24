@@ -29,6 +29,7 @@ browser's storage for the site, inside the browser profile:
 | The files `?zip=` and dropped archives put on C: | IndexedDB, the same database |
 | An archive dropped on the page that restarted the machine | IndexedDB, the same database, until a new tab or address |
 | A C: of its own (`?disk=NAME`), its save states, its `?zip=` files and its dropped archive | IndexedDB, database `rust-dos.disk.NAME` |
+| The C: for games from another site ([Games from other sites](#games-from-other-sites)), its save states and the rest | IndexedDB, database `rust-dos.from.` and the site's origin |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -376,10 +377,18 @@ the archive's directory on C: (`C:\PQ3`), so with this in `PQ3.zip`,
 pq3
 ```
 
-A link with `?run=`, or with `?zip=`, `?conf=` or `?dir=` naming a file
-that has `[autoexec]` commands, runs those commands on your C: when it
-opens, as a program you start yourself could. Open such links only from
-sites you trust.
+These commands run on the player's C:. When the player came from a page
+of your site, by a link or in a frame, they run at once. Otherwise the
+page shows the commands of the address (`?run=`, `?launch.game=`) and of
+a `?conf=` file, and waits for a click on *Start*: after a link on
+another site, a bookmark or an address typed by hand. Reloading the page
+doesn't ask again. The commands that an archive or a directory of your
+site brings (`?zip=`, `?dir=`) run without a question, whoever wrote the
+link: they are yours. Pages of yours at another origin count as your site's once
+you list the origin under `rust-dos-parents`
+([Games from other sites](#games-from-other-sites)). A page that tells
+browsers to send no `Referer` (`Referrer-Policy: no-referrer`) looks
+like another site.
 
 ### Settings for a game
 
@@ -643,13 +652,13 @@ thread; the page needs that to wait for the file.
 Programs can write on the drive: a game that keeps its saved games or
 settings in its own directory runs from it as it is. The server's files
 stay as they are. A file a program changes is copied into the browser's
-storage first, and the copy is changed; new files and directories go
-there too, and a file deleted or renamed is hidden by its old name. The
-page keeps these changes with C: (the one `?disk=` names, or the page's
-own), by the directory's address, so the next visit to any page of the
-site that mounts the same directory has them, whatever drive letter it
-mounts it as. *Erase C:* erases them with C:, and with `?persist=0` they
-last only for the visit.
+storage first, and the copy is changed; new files and directories go there
+too, and a file deleted or renamed is hidden by its old name. The page
+keeps these changes with C: (the page's own, the one `?disk=` names or
+[another site's](#games-from-other-sites)), by the directory's address, so
+the next visit to any page of the site that mounts the same directory has
+them, whatever drive letter it mounts it as. *Erase C:* erases them with
+C:, and with `?persist=0` they last only for the visit.
 
 When the server's copy of a file changes (the index gives it another
 size or time) after a program here changed it, the copy changed here
@@ -658,6 +667,61 @@ copy back, use *Restore game files* in *Drives*
 ([Saves](#saves-export-import-and-restore)), or erase C:. *Export saves*
 takes the drive's changes along to another browser. A file the server no
 longer has stays on the drive if a program changed it here.
+
+### Games from other sites
+
+Anyone can write a link to your page that names a game somewhere else.
+So that such a game can't read or change what players keep on your site,
+a visit whose `?zip=`, `?conf=` or `?dir=` comes from another origin than
+the page's is kept apart:
+
+* It gets a C: of its own, with its own save states and game profiles,
+  by the origin the game comes from. All games from one origin share it,
+  unless the address names a disk for each with `?disk=`.
+* The page says where the game is from, and nothing is set up or kept
+  until the player clicks *Start*. The page's `ready` event comes after
+  that.
+* A `?zip=`, `?conf=` or `?dir=` from your own site in the same address
+  isn't used, with a warning.
+
+A file that your server redirects to another origin comes from there. A
+file of a `?dir=` directory that is redirected to an origin the page
+doesn't know isn't loaded. A server that sends a download on to changing
+hosts gives the game a new C: with each. A game in the address itself
+(`data:`), and one that can't be loaded after a redirect, are kept apart
+too, and C: is in memory only.
+
+If your games are on another origin of yours, such as a CDN, list it in
+the `<head>` of the page's `index.html`, and its games run as your own
+site's:
+
+```html
+<meta name="rust-dos-sources" content="https://cdn.example">
+```
+
+If pages of yours at another origin link to games here with `?run=`, or
+control this page in a frame with `?parent=` ([Embedding](#embedding)),
+list that origin too:
+
+```html
+<meta name="rust-dos-parents" content="https://games.example">
+```
+
+Each takes one origin or more, with spaces between them: a scheme, a
+host and a port if it isn't the scheme's own, without a path or a `*`.
+`http://localhost:8000` and `http://localhost:8001` are two origins. The
+page warns about a word that isn't an origin. A new version of rust-dos
+comes with an `index.html` without your lines, so add them again after
+an update.
+
+Up to version 1.11, games from other sites used the page's C:, or the
+one `?disk=` names, and their saves are still there. Once you list the
+game's origin, the game finds them again. Without that, a player can
+open the page without the game's address (with its `?disk=`, if it had
+one), choose *Drives*, *Export saves*, then open the game's link and
+choose *Import saves*. The export has everything on that C:, and the
+game can read it then, so this is for a C: with that game alone. What
+the game changed on a `?dir=` drive isn't in such an export.
 
 ## Embedding
 
@@ -669,29 +733,36 @@ page (Ctrl+F12 for the settings, Ctrl+F9 for the save states) still
 work.
 
 `?parent=ORIGIN` names the origin of a page that may send the page
-messages, such as `?parent=https://games.example`. It can be given more
-than once, for a site served from several origins. Only an origin is
-taken: a scheme, a host and a port if it isn't the scheme's own, with
-no path, and `*` isn't taken; the page warns about each value it can't
-take. Messages from other origins, and from any window but the one that
-holds the frame, are ignored without an answer.
+messages, such as `?parent=https://games.example`. The page takes its
+own origin, and those you list in its `index.html`:
 
-`?parent=` keeps other pages and frames from sending commands to the
-frame your page shows. It doesn't decide who may embed the page: the
-page that embeds it writes the frame's address, `?parent=` included, as
-any link to the page can carry `?run=` commands. To keep other sites
-from embedding your copy of the page, have the web server send a
-`Content-Security-Policy: frame-ancestors` header that names your sites.
-Browsers that keep a site's storage apart for each site that embeds it,
-as current Chrome, Edge, Firefox and Safari do, give a page embedded by
-another site a C: of its own, apart from the one the player has on your
-site. The `error` event passes on the page's warnings, which can name
-files the player dropped on the page.
+```html
+<meta name="rust-dos-parents" content="https://games.example">
+```
+
+It warns about any other, and that page can't control it ([Games from other
+sites](#games-from-other-sites)). `?parent=` can be given more than once,
+for a site served from several origins. Only an origin is taken: a scheme, a
+host and a port if it isn't the scheme's own, with no path, and `*` isn't
+taken; the page warns about each value it can't take. Messages from other
+origins, and from any window but the one that holds the frame, are ignored
+without an answer.
+
+Your list decides who can control the page. It doesn't decide who may show
+it in a frame. To keep other sites from embedding your copy of the page,
+have the web server send a `Content-Security-Policy: frame-ancestors` header
+that names your sites. Browsers that keep a site's storage apart for each
+site that embeds it, as current Chrome, Edge, Firefox and Safari do, give a
+page embedded by another site a C: of its own, apart from the one the player
+has on your site. The `error` event passes on the page's warnings, which can
+name files the player dropped on the page.
 
 `?autostart=0` makes the page wait before DOS starts: it sets up C:,
 copies the `?zip=` archives and mounts the drives, then shows a *Start*
 button. DOS starts once the button is clicked or the `start` command
-comes. Without it, DOS starts as soon as the page has loaded.
+comes. Without it, DOS starts as soon as the page has loaded, unless the
+player is asked first ([Games from other
+sites](#games-from-other-sites)).
 
 The iframe needs these permissions in its `allow` attribute:
 `fullscreen` for full screen, `gamepad` for gamepads, and `autoplay` so
@@ -699,7 +770,8 @@ the sound can start. Keys go to the frame only while it has the focus:
 the player clicks it, or the host page calls `frame.focus()`. Without
 `gamepad`, gamepads don't work in the frame.
 
-A minimal host page, with the emulator's page at `https://dos.example/`:
+A minimal host page, with the emulator's page at `https://dos.example/`
+and `https://games.example` in its `rust-dos-parents`:
 
 ```html
 <iframe id="dos" allow="fullscreen; gamepad; autoplay"
@@ -780,7 +852,7 @@ The page sends these events to the host page:
 
 | Event | Fields | When |
 | --- | --- | --- |
-| `ready` | `autostart` | The page has set up the machine, C: and the drives, and takes commands. With `autostart: false` it waits for `start`. |
+| `ready` | `autostart` | The page has set up the machine, C: and the drives, and takes commands. With `autostart: false` it waits for `start` or a click on *Start*, because of `?autostart=0` or because the player is asked first. |
 | `booted` | | The machine has started: DOS, or the system on a `-boot` drive. |
 | `program` | `name` | The program DOS runs changed: `name` is its file name as DOS started it (`KEEN4E.EXE`), or `""` back at the prompt. A batch file's programs each have their own. |
 | `saved` | | Changes to C: were saved in the browser's storage, which happens up to every two seconds while programs write C:. |

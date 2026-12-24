@@ -347,12 +347,19 @@ the CRT shaders). `?section.key=value` sets any
 as they are, and a game profile's own settings still win over them
 (`[autoexec]` and `[drives]` can't be set this way).
 
+A game that another site's address names gets a C: apart from yours, and
+starts once you click *Start*. A link found on another site shows the
+commands it runs first (`?run=`, `?conf=`). See
+[web/README.md](web/README.md#games-from-other-sites), also for a site
+whose games are on another server.
+
 For a site that shows the page in an iframe, `?embed=1` shows the screen
 alone, without the bar and the status line, `?parent=ORIGIN` (repeatable,
 an origin such as `https://games.example`, never `*`) lets the page at
-that origin drive it with `postMessage` messages, and `?autostart=0`
-waits for that page's `start` message, or a click on *Start*, before DOS
-starts. [web/README.md](web/README.md#embedding) lists the messages.
+that origin drive it with `postMessage` messages, if it is the page's
+own origin or its `index.html` lists it, and `?autostart=0` waits for
+that page's `start` message, or a click on *Start*, before DOS starts.
+[web/README.md](web/README.md#embedding) lists the messages.
 
 An archive can carry its own settings: a `rust-dos.conf` at the
 archive's root, or in the one directory that holds all its files,
