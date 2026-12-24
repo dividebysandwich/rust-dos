@@ -16,8 +16,9 @@ of Fortune II, going by a player's report.
   them: bytes that were read before, and bytes that never were. They write
   "disc B goes in" to the log and wait 25 seconds, in which the disc has to
   be changed.
-- `cdmore.c` is a second Windows probe: sharing, what
-  GetFileInformationByHandle tells, and the drive with no disc.
+- `cdmore.c` is a second Windows probe: sharing and attributes, and the
+  drive with no disc. It starts with `c.iso` (DISC_C), which has a hidden
+  file, an INI file and a folder too.
 
 ## The runs
 
@@ -30,10 +31,7 @@ ATAPI CD-ROM drive. The discs were changed through 86Box's Media menu,
 `cdwin.c` and `cdmore.c` end with a read that Windows stops with a full
 screen, so their logs have no "done" and `guest_probe.py` doesn't write
 them: they were read from the machine's disk image while that screen was
-up. `cdmore.c` ran twice. In `results-more-b-win98se-86box.txt` an earlier
-version of it put disc B in right away.
-`results-more-empty-win98se-86box.txt` is of the version here, and stopped
-at the first read with disc B in.
+up. `cdmore.c`'s is `results-more-win98se-86box.txt`.
 
 ```
 wcl386 -bt=nt -l=nt_win -fe=CDWIN.EXE cdwin.c
@@ -53,23 +51,33 @@ On Windows 98 SE:
   every seek and read succeeds, of bytes never read before too. It makes
   no difference whether another disc was in meanwhile, or whether a file
   was opened by name in between.
-- While another disc is in, a read of bytes that Windows has in its cache
-  can succeed. Any other stops the machine with a full screen, "Error
-  Reading CD-ROM in Drive D: Please Insert CD-ROM DISC_A With Serial Number
-  3091-5C86 in Drive D:", also with SEM_FAILCRITICALERRORS set. What the
-  read returns after an answer there isn't in the logs.
-- With the drive empty, a read of cached bytes succeeds, and opening a
-  file by its name fails with error 21. Other reads weren't tried.
+- While another disc is in, a read of bytes that Windows read before can
+  succeed from its cache, as in `cdwin.c`, or stop the machine, as in
+  `cdmore.c`, with a full screen, "Error Reading CD-ROM in Drive D: Please
+  Insert CD-ROM DISC_A With Serial Number 3091-5C86 in Drive D:", also with
+  SEM_FAILCRITICALERRORS set. What the read returns after an answer there
+  isn't in the logs.
+- With the drive empty, a read of bytes that were read before succeeded,
+  and opening a file by its name failed with error 21. Other reads weren't
+  tried.
 - With `a2.iso` in, the open files read that disc's bytes. Its label and
   serial number are those of disc A, and so is its whole volume
   descriptor.
-- GetFileInformationByHandle gives a file's own serial number, attributes
-  (1, read-only) and index with its disc in, with another disc in and with
-  none. The two discs' `BOTH.DAT` have the same index and other serial
-  numbers.
+- The attributes of a file are 1, of a hidden one 3 and of a folder 10h,
+  from GetFileAttributes, GetFileAttributesEx, FindFirstFile and
+  GetFileInformationByHandle.
+- GetFileInformationByHandle and MSVCRT's `_fstat` give a file's own
+  attributes, serial number and index with its disc in, with another disc
+  in and with none.
 - Sharing isn't checked on a CD. `BOTH.DAT`, open with no sharing, opens
-  again by its name with share modes 0 and 1, on the same disc and with
-  disc B in, and gives the bytes of the disc that is in.
+  again by its name with every access and share mode that opens it when it
+  isn't open, on the same disc and with disc B in, and gives the bytes of
+  the disc that is in. GetPrivateProfileString reads an INI file that is
+  open so. GENERIC_WRITE alone always fails with error 5, and with
+  GENERIC_READ it succeeds.
+- MoveFile on the CD and DeleteFile fail with error 5, whether the file is
+  open or not. The later CopyFile calls fail because the first one made a
+  read-only `C:\CDCOPY.DAT`.
 
 In DOS with MSCDEX:
 
@@ -95,7 +103,9 @@ by it, and an installation doesn't get another disc's bytes.
 `files_open_on_a_cd_image_outlive_a_change_of_the_disc` in
 `src/disk/tests.rs` checks it.
 
-Files on a CD image have no sharing checks, and GetFileInformationByHandle
-gives attributes without the archive bit, 1 with the disc out. The serial
-number is still one that rust-dos makes up from the drive, the same for
-every disc (#217), and the index is one of rust-dos's own.
+The attributes, sharing and errors of a CD's files are as above, for an
+image and for a folder mounted as a CD. Two things differ. The serial
+number is one that rust-dos makes up from the drive, the same for every
+disc (#217), and the index is one of its own. And rust-dos has no empty CD
+drive: an unmounted one is no drive, so opening a file there fails with
+the error of a drive that isn't there.
