@@ -2555,11 +2555,12 @@ mod tests {
     /// 98 SE (fixtures/probe-win16-globalunwire).
     #[test]
     fn a_blocks_locks_count_as_on_windows() {
-        let mut cpu = win16_process();
+        let mut cpu = crate::win16::flat::tests::alias_machine();
         let cpu = &mut cpu;
         for discardable in [0, global::GMEM_DISCARDABLE] {
-            let flags = (global::GMEM_MOVEABLE | discardable) as u32;
-            let h = global_alloc(cpu, &[flags, 1000]).unwrap();
+            let flags = global::GMEM_MOVEABLE | discardable;
+            let block = global::create_block(cpu, flags, 0x1_0000, 1024, 0, false, false);
+            let h = block.unwrap() as u32;
             let count = |cpu: &mut Cpu| global_flags(cpu, &[h]).unwrap() & 0xFF;
             global_wire(cpu, &[h]);
             global_fix(cpu, &[h]);
