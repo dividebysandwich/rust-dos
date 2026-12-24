@@ -23,7 +23,8 @@
 //! WRITE DELETED DATA writes normal sectors) and sectors of other sizes
 //! than 512 bytes.
 //!
-//! DOSBox-X's floppy.cpp: (C) 2012 Jonathan Campbell.
+//! Only what DOSBox-X's controller does is the model: the code here is
+//! rust-dos's own, not a port of floppy.cpp.
 
 use crate::diskimage::{DiskImage, SECTOR_SIZE, STATUS_CRC_ERROR};
 use crate::dma::Dma;

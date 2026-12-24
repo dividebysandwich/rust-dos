@@ -62,6 +62,9 @@
 //     IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
 //     OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 //     IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// DOSBox-X's voodoo_interface.cpp, voodoo.cpp and pci_bus.cpp are under the
+// GPL 2.0 or later: Copyright (C) 2002-2021 The DOSBox Team.
 
 pub mod backlog;
 pub mod banshee;
