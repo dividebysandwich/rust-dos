@@ -125,7 +125,8 @@ impl Bus {
             hold: None,
             frame_cap: Default::default(),
             notices: Vec::new(),
-            glide_hint: None,
+            glide: Default::default(),
+            file_trouble: Default::default(),
             ide: [None, None],
             fdc: None,
             faked_io: false,
@@ -315,6 +316,10 @@ impl Bus {
         self.page_gen.resize(len >> GEN_SHIFT, 0);
         self.code_blocks.resize(len >> GEN_SHIFT, 0);
         self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);
+        // A booted system's memory is its own DOS's.
+        if self.boot.is_none() {
+            crate::dos_data::memory_changed(self);
+        }
     }
 
     /// The layout text typed in from the host goes in as: the keyboard's,

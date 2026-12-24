@@ -224,6 +224,8 @@ pub static DLLS: &[&Dll] = &[
     &super::iphlpapi::DLL,
     &super::mfc42::DLL,
     &super::streamci::DLL,
+    &super::rasapi32::DLL,
+    &super::urlmon::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -374,6 +376,10 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // states saved before them point at the vtables there.
         "DINPUT.DLL" => &[(48, 4)],
         "DPLAYX.DLL" => &[(97, 13)],
+        // Through UuidFromStringA, before UuidEqual: the class objects of
+        // proxy/stub DLLs in states saved before it point at
+        // IPSFactoryBuffer's vtable there.
+        "RPCRT4.DLL" => &[(49, 1)],
         _ => &[],
     }
 }
@@ -909,13 +915,13 @@ fn unknown_message(id: u32, module: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    /// DINPUT's and DPLAYX's vtables, and their variables, stay where
-    /// they were before the functions after them came: right after the
-    /// first 48 and 97 stubs, and the data section on the page after
-    /// the first page of code.
+    /// DINPUT's, DPLAYX's and RPCRT4's vtables, and the first two's
+    /// variables, stay where they were before the functions after them
+    /// came: right after the first 48, 97 and 49 stubs, and the data
+    /// section on the page after the first page of code.
     #[test]
-    fn dinput_and_dplayx_vtables_stay_after_their_first_stubs() {
-        for (name, apis) in [("DINPUT.DLL", 48), ("DPLAYX.DLL", 97)] {
+    fn dinput_dplayx_and_rpcrt4_vtables_stay_after_their_first_stubs() {
+        for (name, apis) in [("DINPUT.DLL", 48), ("DPLAYX.DLL", 97), ("RPCRT4.DLL", 49)] {
             let dll = DLLS[find_dll(name).unwrap()];
             assert!(dll.apis.len() > apis, "{name}");
             assert_eq!(vtable_offset(dll, 0), apis as u32 * STUB, "{name}");
@@ -1002,6 +1008,8 @@ mod tests {
         "IPHLPAPI.DLL",
         "MFC42.DLL",
         "STREAMCI.DLL",
+        "RASAPI32.DLL",
+        "URLMON.DLL",
     ];
 
     #[test]

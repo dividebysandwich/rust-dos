@@ -595,7 +595,7 @@ fn set_doserrno(cpu: &mut Cpu, code: u32) {
 fn set_dos_error(cpu: &mut Cpu, code: u32) {
     set_doserrno(cpu, code);
     let errno = match code {
-        2 | 3 | 15 | 18 | 53 | 161 => ENOENT,
+        2 | 3 | 15 | 18 | 53 | 161 | 206 => ENOENT,
         4 => EMFILE,
         5 | 16 | 19 | 32 | 33 | 36 | 65 | 67 | 82 | 108 | 158 => EACCES,
         6 | 130 => EBADF,

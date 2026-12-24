@@ -179,7 +179,8 @@ fn keep(cpu: &mut Cpu, handle: u32) {
 }
 
 /// An icon or cursor of `w` by `h` from its pixels: None is transparent,
-/// a color is drawn. `mono` makes a monochrome one.
+/// a color is drawn, a COLORREF or one of `Surface::marked_color`. `mono`
+/// makes a monochrome one.
 fn icon_of(
     cpu: &mut Cpu,
     w: i32,
@@ -213,7 +214,7 @@ fn icon_of(
         for y in 0..h {
             for x in 0..w {
                 if let Some(rgb) = pixel(x, y) {
-                    let v = c.value_of(rgb);
+                    let v = c.value_of_marked(rgb);
                     c.put(x, y, v);
                 }
             }
@@ -658,7 +659,7 @@ fn from_bits(cpu: &mut Cpu, at: u32, size: u32, is_icon: bool) -> Option<Icon> {
             .is_some_and(|&c| c & 0xFF_FFFF == 0xFF_FFFF);
     let pixel = |x: i32, y: i32| {
         let transparent = and.as_ref().is_some_and(|a| a.get(x, y) != 0);
-        let c = xor.color_of(xor.get(x, y));
+        let c = xor.marked_color(xor.get(x, y));
         if transparent && c & 0xFF_FFFF == 0 {
             None
         } else {
@@ -686,6 +687,18 @@ fn from_bits(cpu: &mut Cpu, at: u32, size: u32, is_icon: bool) -> Option<Icon> {
 /// The id of the entry of the icon or cursor directory at `dir` that
 /// best fits `cx` by `cy` (0: the default size) on the screen.
 fn best_entry(cpu: &mut Cpu, dir: u32, is_icon: bool, cx: i32, cy: i32, flags: u32) -> Option<u32> {
+    let want_bpp = if flags & LR_MONOCHROME != 0 { 1 } else { 32 };
+    best_entry_of(cpu, dir, is_icon, (cx, cy), want_bpp)
+}
+
+/// `best_entry`, with the most bits a pixel that the image should have.
+fn best_entry_of(
+    cpu: &mut Cpu,
+    dir: u32,
+    is_icon: bool,
+    (cx, cy): (i32, i32),
+    want_bpp: i32,
+) -> Option<u32> {
     let head = read_words(cpu, dir, 2);
     // GRPICONDIR: reserved and type, then the count in the low half of
     // the second word.
@@ -702,7 +715,6 @@ fn best_entry(cpu: &mut Cpu, dir: u32, is_icon: bool, cx: i32, cy: i32, flags: u
     } else {
         (cx, cy)
     };
-    let want_bpp = if flags & LR_MONOCHROME != 0 { 1 } else { 32 };
     let mut best: Option<(i32, i32, u32)> = None;
     for i in 0..count {
         let e = dir + 6 + 14 * i;
@@ -868,6 +880,59 @@ fn load_from_module_said(
     ic.module = module;
     ic.name = key;
     Some((add_icon(cpu, ic), Loaded::Other))
+}
+
+/// The bits of the image of `size` by `size` in the group that `icon` came
+/// from, and how many bytes they are: the one with the most colours up to
+/// `bpp` bits. None if the group has no such size, or the icon came from no
+/// group.
+fn image_of(cpu: &mut Cpu, icon: &Icon, size: i32, bpp: i32) -> Option<(u32, u32)> {
+    if icon.module == 0 || icon.cursor || icon.name.is_empty() {
+        return None;
+    }
+    let group = RT_GROUP_ICON as u16;
+    let (dir, _) = kernel32::resource_of_type(cpu, icon.module, group, &icon.name).ok()?;
+    let id = best_entry_of(cpu, dir, true, (size, size), bpp)?;
+    let (bits, len) = kernel32::resource_data(cpu, icon.module, RT_ICON, id)?.ok()?;
+    let info = bitmap::read_info(cpu, bits, 0, 0)?;
+    ((info.width, info.abs_height()) == (size, 2 * size)).then_some((bits, len))
+}
+
+/// The 16 by 16 icon of the group that `icon` came from, if the group has
+/// that size. Windows 95 and 98 SE show it in the caption of a window whose
+/// class or WM_SETICON gave the big one alone. On a 256-colour desktop 98 SE
+/// takes the 16-colour image of two (fixtures/probe-class-icon). The process
+/// loads it once for each depth, as a shared icon under a name of its own.
+pub fn small_of(cpu: &mut Cpu, icon: &Icon) -> Option<u32> {
+    let depth = gdi32::dc::device_depth(cpu);
+    let key = format!("{}\u{1}16@{depth}", icon.name);
+    let pid = current_pid(cpu);
+    let made = user(cpu).icons.iter().position(|i| {
+        i.as_ref()
+            .is_some_and(|i| i.pid == pid && i.module == icon.module && i.name == key)
+    });
+    if let Some(i) = made {
+        return Some(ICON_BASE + STEP * i as u32);
+    }
+    let (bits, len) = image_of(cpu, icon, 16, if depth == 8 { 4 } else { 32 })?;
+    let mut small = from_bits(cpu, bits, len, true)?;
+    small.shared = true;
+    small.module = icon.module;
+    small.name = key;
+    Some(add_icon(cpu, small))
+}
+
+/// The 32 by 32 image that `icon` was loaded from, in its own colours: the
+/// icon's bitmap has the display's.
+pub fn original_colors(cpu: &mut Cpu, icon: &Icon) -> Option<Surface> {
+    let (at, _) = image_of(cpu, icon, 32, 32)?;
+    let mut info = bitmap::read_info(cpu, at, 0, 0)?;
+    info.height /= 2;
+    let table = match info.bpp {
+        1..=8 => info.table_len * if info.core { 3 } else { 4 },
+        _ => 0,
+    };
+    bitmap::read_dib(cpu, &info, at + info.header_size + table, 0, 32)
 }
 
 /// A resource name as a shared icon keeps it to be found by: "#123" for
@@ -1535,7 +1600,7 @@ pub fn copy_bitmap(cpu: &mut Cpu, handle: u32) -> u32 {
     };
     for y in 0..b.height {
         for x in 0..b.width {
-            let v = dst.value_of(src.color_of(src.get(x, y)));
+            let v = dst.value_from(&src, src.get(x, y));
             dst.put(x, y, v);
         }
     }
@@ -2075,6 +2140,43 @@ mod tests {
             *gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit,
             "the DC stays marked"
         );
+    }
+
+    /// At 16 bits a pixel the pixels of an icon's image go as SetDIBits
+    /// takes the same bits: a color table's colors a shade darker, those of
+    /// 24 and 32 bits cut off, and 5:5:5 ones as they are
+    /// (fixtures/probe-dib-to-16bit). Taken as COLORREFs, the deeper ones
+    /// would be a shade darker too.
+    #[test]
+    fn an_icons_image_takes_its_bits_rule_at_16_bits() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::HighColor;
+        super::super::paint::ensure_desktop(&mut cpu);
+        let at = 0x1_0000;
+        // 0x66EA is 5:5:5: red 25, green 23, blue 10.
+        for (bpp, want) in [(8u32, 0x2B3C), (16, 0xCDCA), (24, 0x333D), (32, 0x333D)] {
+            let entries = u32::from(bpp == 8);
+            let header = [40u32, 8, 16, 1 | bpp << 16, 0, 0, 0, 0, entries, 0];
+            for (i, &w) in header.iter().enumerate() {
+                cpu.bus.guest_write_32(at + 4 * i as u32, w);
+            }
+            // The image, then the mask, which leaves every pixel opaque.
+            let color = 0x30_66EAu32.to_le_bytes();
+            let mut bits = Vec::new();
+            if bpp == 8 {
+                // The table's one entry, which every pixel has.
+                bits.extend(color);
+                bits.extend([0; 64]);
+            } else {
+                bits.extend(color[..bpp as usize / 8].repeat(64));
+            }
+            bits.extend([0; 32]);
+            cpu.bus.guest_write_bytes(at + 40, &bits);
+            let icon = from_bits(&mut cpu, at, 40 + bits.len() as u32, true).unwrap();
+            let image = Surface::load_all(&mut cpu, Target::Bitmap(icon.color)).unwrap();
+            assert_eq!(image.bpp, 16);
+            assert_eq!(image.get(3, 4), want, "{bpp} bits");
+        }
     }
 
     /// LoadBitmap as a program's first call to USER still has the

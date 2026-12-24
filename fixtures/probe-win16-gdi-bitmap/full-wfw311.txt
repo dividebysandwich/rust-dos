@@ -1,0 +1,25 @@
+Windows 3.10
+0 bitmaps, 0 with an object in the segment, free GDI 86% USER 95% system 86%, GetFreeSpace 113082 KB
+after LoadLibrary and GlobalLock of GDI:
+0 bitmaps, 0 with an object in the segment, free GDI 86% USER 95% system 86%, GetFreeSpace 113082 KB
+== mono 8 x 8
+250 bitmaps, 250 with an object in the segment, free GDI 72% USER 95% system 72%, GetFreeSpace 113055 KB
+500 bitmaps, 500 with an object in the segment, free GDI 55% USER 95% system 55%, GetFreeSpace 113029 KB
+750 bitmaps, 750 with an object in the segment, free GDI 39% USER 95% system 39%, GetFreeSpace 113000 KB
+1000 bitmaps, 1000 with an object in the segment, free GDI 22% USER 95% system 22%, GetFreeSpace 112974 KB
+1250 bitmaps, 1250 with an object in the segment, free GDI 6% USER 95% system 6%, GetFreeSpace 112945 KB
+the next one fails
+1357 bitmaps, 1357 with an object in the segment, free GDI 0% USER 95% system 0%, GetFreeSpace 112934 KB
+1357 deleted
+0 bitmaps, 0 with an object in the segment, free GDI 77% USER 95% system 77%, GetFreeSpace 113019 KB
+== compatible 32 x 32
+250 bitmaps, 250 with an object in the segment, free GDI 63% USER 95% system 63%, GetFreeSpace 112753 KB
+500 bitmaps, 500 with an object in the segment, free GDI 49% USER 95% system 49%, GetFreeSpace 112488 KB
+750 bitmaps, 750 with an object in the segment, free GDI 34% USER 95% system 34%, GetFreeSpace 112222 KB
+1000 bitmaps, 1000 with an object in the segment, free GDI 19% USER 95% system 19%, GetFreeSpace 111956 KB
+1250 bitmaps, 1250 with an object in the segment, free GDI 6% USER 95% system 6%, GetFreeSpace 111691 KB
+the next one fails
+1364 bitmaps, 1364 with an object in the segment, free GDI 0% USER 95% system 0%, GetFreeSpace 111570 KB
+1364 deleted
+0 bitmaps, 0 with an object in the segment, free GDI 77% USER 95% system 77%, GetFreeSpace 113019 KB
+done

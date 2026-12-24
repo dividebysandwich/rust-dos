@@ -894,22 +894,10 @@ fn resume_wait(
 /// place in the process's list to a new thread, and the process's end
 /// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    // AttachThreadInput's joins end with either thread. A thread that
-    // shared this one's queue takes back its own windows' activation, as
-    // its last detach would.
-    let attached = &mut win32.user.input.attached;
-    let left: Vec<u32> = attached
-        .iter()
-        .filter(|&&(from, queue, _)| queue == tid && from != tid)
-        .map(|&(from, _, _)| from)
-        .collect();
-    attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    // Its joins with other threads' queues end, and those threads keep
+    // their own windows' activation.
+    win32.user.part_from_all(tid);
     win32.user.input.boxed.retain(|&(_, queue)| queue != tid);
-    for from in left {
-        let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
-        let own = win32.user.queue_key(pid, from);
-        win32.user.leave_queue(from, own, tid);
-    }
     let queues = &mut win32.user.queues;
     let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
@@ -2103,6 +2091,13 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     t.set(GET_LOOKED, 1);
                     look_starts(cpu, tid, f);
                 }
+                // A window that was active before its queue was joined with
+                // another hears so before what the other thread sends it.
+                if user(cpu).has_left(tid)
+                    && let Some(next) = super::input::take_activation(cpu, 4)
+                {
+                    return next;
+                }
                 // Messages other threads sent come first.
                 if let Some(next) = handle_sent(cpu, 1) {
                     return next;
@@ -2783,7 +2778,8 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    if (m.message == WM_TIMER || m.message == WM_SYSTIMER) && m.lparam != 0 {
+    let caret = m.message == WM_SYSTIMER && m.lparam == super::input::CARET_PROC;
+    if (m.message == WM_TIMER || m.message == WM_SYSTIMER) && m.lparam != 0 && !caret {
         // A timer's callback, if the timer is there.
         let state = user(cpu);
         let found = state
@@ -2821,6 +2817,11 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if m.message == WM_SYSTIMER && m.wparam == super::track::ID_TRACK_MOUSE {
         super::track::hover_timer(cpu, m.hwnd);
         return Some(0);
+    }
+    // The caret's too, with 1 for the result (fixtures/probe-caret-blink).
+    if caret {
+        super::input::blink(cpu, m.hwnd);
+        return Some(1);
     }
     let proc = w.proc;
     if !callable(proc) {
@@ -2950,6 +2951,14 @@ fn broadcast(
 pub fn notify_all(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> Option<u32> {
     let windows = user(cpu).top_levels();
     broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM, windows)
+}
+
+/// WM_SYSCOLORCHANGE to every top-level window, at the end of
+/// SetSysColors, which returns TRUE: the calling thread's windows get it
+/// before the call returns (fixtures/probe-win16-sys-colors).
+pub fn sys_colors_changed(cpu: &mut Cpu) -> Option<u32> {
+    let windows = user(cpu).top_levels();
+    broadcast(cpu, WM_SYSCOLORCHANGE, 0, 0, BROADCAST_NOTIFY, windows)
 }
 
 /// The variables of a broadcast: the message, its parameters, how the
@@ -3498,7 +3507,9 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         };
-        if w.pid != pid {
+        // The caret's timer starts again when any process sets the time.
+        let caret = system && proc == super::input::CARET_PROC;
+        if w.pid != pid && !caret {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         }

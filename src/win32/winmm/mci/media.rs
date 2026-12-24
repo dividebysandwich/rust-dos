@@ -120,7 +120,7 @@ impl Media {
 /// None if it can't be opened. Reading all of it takes a CD drive's time
 /// (`cd_speed`).
 pub fn read_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
-    read(cpu, path, Read::Whole)
+    read(cpu, path, Read::Whole).ok()
 }
 
 /// `read_file` of a media file that a player opens to play: only what
@@ -128,13 +128,18 @@ pub fn read_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
 /// (`opened_ranges`). The data it plays it reads as it plays, which
 /// takes none (#3746).
 pub fn open_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
+    try_open_file(cpu, path).ok()
+}
+
+/// `open_file`, or the Win32 error CreateFileA gives for the file.
+pub fn try_open_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Result<Vec<u8>, u32> {
     read(cpu, path, Read::Opened)
 }
 
 /// `read_file` of a media file a player has open, read again after a
 /// restore: the drive reads nothing.
 pub fn read_again(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
-    read(cpu, path, Read::Again)
+    read(cpu, path, Read::Again).ok()
 }
 
 /// Which of a file's reads take a CD drive's time (`read_file`).
@@ -145,9 +150,9 @@ enum Read {
     Again,
 }
 
-fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Option<Vec<u8>> {
+fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Result<Vec<u8>, u32> {
     use crate::win32::kernel32;
-    let handle = kernel32::open_handle(cpu, path, 0x8000_0000, 1, 3).ok()?;
+    let handle = kernel32::open_handle(cpu, path, 0x8000_0000, 1, 3)?;
     let quiet = std::mem::replace(&mut cpu.bus.disk_io.cd_quiet, kind != Read::Whole);
     let mut bytes = Vec::new();
     loop {
@@ -165,7 +170,7 @@ fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Option<Vec<u8>> {
         }
     }
     crate::win32::object::close(cpu, handle);
-    Some(bytes)
+    Ok(bytes)
 }
 
 /// How much a media file's player reads of `file` as it opens it, as

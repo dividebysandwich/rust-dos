@@ -96,6 +96,7 @@ fn run(cpu: &mut Cpu) -> u8 {
     for _ in 0..50_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return cpu.errorlevel;
         }
     }
@@ -833,7 +834,8 @@ fn a_lobbied_application_registers_a_program() {
     });
     let mut cpu = machine("lobbied", exe);
     assert_eq!(run(&mut cpu), 0);
-    let registry = fs::read_to_string(folder("lobbied").join("REGISTRY.REG")).unwrap();
+    let registry =
+        rust_dos::dosstr::from_bytes(&fs::read(folder("lobbied").join("REGISTRY.REG")).unwrap());
     let key = "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\DirectPlay8\\Applications\\Test Game]";
     assert_eq!(registry.matches(key).count(), 1, "{registry}");
     let values = registry.split(key).nth(1).unwrap();
@@ -882,7 +884,8 @@ fn a_lobbied_application_unregisters_a_program() {
     });
     let mut cpu = machine("unregister", exe);
     assert_eq!(run(&mut cpu), 0);
-    let registry = fs::read_to_string(folder("unregister").join("REGISTRY.REG")).unwrap();
+    let registry =
+        rust_dos::dosstr::from_bytes(&fs::read(folder("unregister").join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("Test Game"), "{registry}");
 }
 

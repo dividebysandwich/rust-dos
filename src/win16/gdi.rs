@@ -138,7 +138,7 @@ static APIS: &[Api16] = &[
     rust("EnumFonts", 70, "wpSl", enum_fonts),
     rust("EnumObjects", 71, "wwSl", enum_objects),
     win32("EqualRgn", 72, "ww", G, "EqualRgn", b'b'),
-    win32("GetBitmapBits", 74, "wlp", G, "GetBitmapBits", b'w'),
+    rust("GetBitmapBits", 74, "wlp", get_bitmap_bits),
     win32("GetBkColor", 75, "w", G, "GetBkColor", b'w'),
     win32("GetBkMode", 76, "w", G, "GetBkMode", b'w'),
     win32("GetClipBox", 77, "wR", G, "GetClipBox", b'w'),
@@ -167,7 +167,7 @@ static APIS: &[Api16] = &[
     win32("OffsetRgn", 101, "wss", G, "OffsetRgn", b'w'),
     win32("PtVisible", 103, "wss", G, "PtVisible", b'b'),
     win32("RectVisible", 104, "wR", G, "RectVisible", b'b'),
-    win32("SetBitmapBits", 106, "wlp", G, "SetBitmapBits", b'w'),
+    rust("SetBitmapBits", 106, "wlp", set_bitmap_bits),
     win32("AddFontResource", 119, "p", G, "AddFontResourceA", b'w'),
     rust("Death", 121, "w", zero),
     rust("Resurrection", 122, "wwwwwww", zero),
@@ -842,6 +842,25 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32) -> u32 {
         return b.len() as u32;
     }
     write_max(cpu, to, &b, max)
+}
+
+/// GetBitmapBits's and SetBitmapBits's count as GDI32's take it: a
+/// negative one means all the bits in a Win16 program, where in a Win32
+/// one it is an error (fixtures/probe-dib-to-16bit, `Win16 count -1`).
+fn bits_count(count: u32) -> u32 {
+    if (count as i32) < 0 {
+        i32::MAX as u32
+    } else {
+        count
+    }
+}
+
+fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(cpu, "GetBitmapBits", &[args[0], bits_count(args[1]), args[2]])
+}
+
+fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(cpu, "SetBitmapBits", &[args[0], bits_count(args[1]), args[2]])
 }
 
 fn get_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

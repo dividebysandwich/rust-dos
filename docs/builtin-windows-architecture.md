@@ -319,6 +319,13 @@ It writes new lines only after checking that no entry has moved:
 RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
 ```
 
+A DLL's COM vtables follow its stubs, so a function added to a DLL that
+has some moves them, while the objects of older saved states point at
+the old place. The table test doesn't see that. Such a change also adds
+the counts of functions and vtables before it to `stubs::legacy_layouts`,
+which puts the new stub after the vtables, and the DLL to the list in
+`stub_tables::mend_process` that gives older images the stub.
+
 CI runs these tests in the Linux AArch64 job's early **Check the built-in
 function tables** step. Let that step check routine changes. It names
 missing snapshot lines and misplaced, removed or resized entries in the
@@ -518,6 +525,10 @@ against that DLL's results in `undname_vc6.txt`).
   `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`, `SETUPAPI.DLL` and
   `WINTRUST.DLL` from Windows 98 on (`loader::from_windows_98`), and a DLL
   that `windows_replaced_dlls` replaces with one of the folder's not at all.
+  `URLMON.DLL`, also from Windows 98 on, has no file: the built-in one lacks
+  most functions, and a setup has to see that it should copy its own, which
+  the loader takes first (`loader::supplied_wins`), as it does an
+  `IPHLPAPI.DLL`.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI runtime
   for modal dialogs and applications with a main window. Its methods take
   the object in ECX and use the stdcall return sequence for explicit
@@ -694,26 +705,32 @@ All output goes through the emulated video hardware (`screen.rs`):
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
   with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. The System font's 16-pixel size, VGASYS.FON's, is
-  drawn with the glyphs of Wine's System font (`gdi32/system16.rs`, from
-  `tools/gen_system_glyphs.py`), which has VGASYS.FON's widths. The
-  characters code page 437 lacks (Central European, Cyrillic, Greek, Turkish
-  and Baltic letters) are drawn from FreeDOS's CPIDOS fonts in the same
-  three sizes, which `tools/gen_cpi_glyphs.py` extracts into
-  `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those of its
-  character set's code page; the raster faces have the system locale's
-  character set, Arial, Times New Roman and Courier New the six of WGL4, and
-  the font mapper weighs the character set over the face as Windows does.
-  Arial, Times New Roman and Courier New move on by Windows 98's widths
-  (`gdi32/truetype.bin`) and are drawn from the outlines of Windows' own
-  font files where the machine has them (the `windows_fonts` setting,
-  `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
-  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
-  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
-  listed with the built-in ones, a font that names one is drawn with its
-  glyphs at the nearest size, and a save state keeps their bytes. With
-  `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps a
-  system palette in the DAC as Windows does on a 256-colour display:
+  wide as its glyph there. Its sizes over 8 points are drawn from the
+  outlines of the bundled Liberation Sans, one bit a pixel, with columns
+  beside the stems dropped or doubled where Windows' width differs
+  (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.
+  MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have glyphs
+  drawn for them (`gdi32/small.rs`); which size a height gets and the widths
+  are Windows' (`fixtures/probe-raster-widths`). The System font's 16-pixel
+  size, VGASYS.FON's, is drawn with the glyphs of Wine's System font
+  (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  VGASYS.FON's widths. The characters code page 437 lacks (Central European,
+  Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
+  CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
+  extracts into `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those
+  of its character set's code page; the raster faces have the system
+  locale's character set, Arial, Times New Roman and Courier New the six of
+  WGL4, and the font mapper weighs the character set over the face as
+  Windows does. Arial, Times New Roman and Courier New move on by Windows
+  98's widths (`gdi32/truetype.bin`) and are drawn from the outlines of
+  Windows' own font files where the machine has them (the `windows_fonts`
+  setting, `gdi32/outlines.rs`), else of the Liberation fonts, which have
+  the same advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT
+  resources of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their
+  faces are listed with the built-in ones, a font that names one is drawn
+  with its glyphs at the nearest size, and a save state keeps their bytes.
+  With `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps
+  a system palette in the DAC as Windows does on a 256-colour display:
   palettes realized in the foreground or the background, `PC_RESERVED`
   entries for `AnimatePalette`, `SetSystemPaletteUse`, and
   `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE` for the windows
@@ -828,19 +845,20 @@ what `ddraw/dxt_blt.rs` and `video/dxt.rs` do:
 AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions
 decompress and draw their frames (`vfw/`). AVIStreamGetFrame decompresses
 a video stream's frames to a DIB of the program's choice, 24 bits a pixel
-by default, from the last key frame on. The codecs are four of those
-Windows 98 installs: Indeo Video 3 and 5, decoded by the `oxideav-indeo`
-crate, Indeo Video Interactive 4, and Cinepak. Indeo 5 key frames match
-FFmpeg's, but for frames that both decoders refuse as damaged, where the
-picture before stays. Indeo 5's frames that depend on earlier ones have
-not been compared with a reference. Cinepak's pictures match FFmpeg's
-exactly, every tenth frame of Wages of War's two Cinepak movies.
-ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
-before it starts, to see that it is there.
+by default, from the last key frame on. The codecs are Indeo Video 3 and
+5, decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4,
+Cinepak and Video 1. Indeo 5 key frames match FFmpeg's, but for frames
+that both decoders refuse as damaged, where the picture before stays.
+Indeo 5's frames that depend on earlier ones have not been compared with a
+reference. Cinepak's pictures match FFmpeg's exactly, every tenth frame of
+Wages of War's two Cinepak movies. ICInfo lists them as installed `vidc`
+codecs, under the drivers that Windows 98 SE's SYSTEM.INI names. It lists
+Indeo 4 too, which 98 SE's doesn't: a program that asks whether it is
+there before it plays a movie, as Age of Empires does, finds it. The
+registry has the same keys for them as 98 SE (`MediaResources\icm`), and
+none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
+handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
+Indeo 5 before it starts, to see that it is there.
 
 ## Sound and input
 
@@ -995,7 +1013,11 @@ checked with a probe program there:
   plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
   SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
   (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
-  worksheets from them. It doesn't record them yet (#4197).
+  worksheets from them. It doesn't record those yet (#4197). It does
+  record metafiles (`gdi32/record.rs`: a CreateMetaFile DC, whose drawing
+  calls each add their record) and makes an enhanced metafile of one
+  (`gdi32/convert.rs`: SetWinMetaFileBits), as Windows 98 SE does
+  (`fixtures/probe-metafile-record`).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).

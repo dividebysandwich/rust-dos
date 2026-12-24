@@ -47,7 +47,8 @@ pub trait Device {
 }
 
 /// RAM of a machine made without a size (`Bus::new`), and of one whose
-/// configuration doesn't set `memsize` with a CPU up to a Pentium
+/// configuration doesn't set `memsize` with a CPU up to a Pentium, no
+/// ToadForce and the built-in Windows not on from the start
 /// (`config::default_memsize` has the rule).
 pub const DEFAULT_MEMORY_MB: usize = 16;
 
@@ -359,8 +360,8 @@ pub struct Bus {
     /// The state of DOS last written to the SDA (`dos_data::ProcessState`),
     /// so that a DOS call can tell what a program changed there itself.
     /// None while the SDA holds nothing a program wrote: before the first
-    /// DOS call, after the DOS data segment is written afresh (the shell
-    /// clears it when it starts a program) and after a state is loaded.
+    /// DOS call, once the shell is back or the DOS data segment is written
+    /// afresh, and after a state is loaded.
     pub sda_written: Option<crate::dos_data::ProcessState>,
     /// The log file `log_string` writes to, if the emulator opened one.
     pub log_file: Option<crate::log::LogFile>,
@@ -409,8 +410,10 @@ pub struct Bus {
     /// What to tell the user on the screen, a title over details, for the
     /// frontend to show.
     pub notices: Vec<(String, String)>,
-    /// The program last told it lacks Glide's DOS overlay (`overlay`).
-    pub glide_hint: Option<u16>,
+    /// What a DOS program's Glide overlay was found to be (`overlay`).
+    pub glide: crate::voodoo::overlay::Glide,
+    /// The files that programs couldn't make or write (`file_trouble`).
+    pub file_trouble: crate::file_trouble::FileTrouble,
     /// A booted system's IDE channels, primary and secondary, with its
     /// hard disks and CD-ROM drive.
     pub ide: [Option<crate::ide::Channel>; 2],
@@ -1938,6 +1941,22 @@ impl Bus {
         self.refresh_irq();
     }
 
+    /// Go on with the batch that `start_batch` started at `speed`. It ends
+    /// at the emulated time it was to end at, and so does a stop before the
+    /// next timer event that a wait asked for (`Clock::deadline`).
+    pub fn slow_batch(&mut self, speed: u32) {
+        let clock = &self.clock;
+        let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        self.set_cycles_per_ms(speed);
+        let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
+            ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
+        };
+        self.clock.set_batch_end(count(&self.clock, end));
+        self.clock.schedule(self.next_event());
+        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+    }
+
     /// Recompute when the next timer event is due, after a device's own
     /// time for one changed outside `service_timers` (the built-in
     /// Windows's multimedia timers and sound device).
@@ -1968,6 +1987,17 @@ impl Bus {
         let Some(speed) = self.activity.work_return.take() else {
             return;
         };
+        // A batch slowed down for the sound (`SoundGuard`) goes back to this
+        // speed after it.
+        if let Some(from) = &mut self.audio_feed.held.from
+            && speed < *from
+        {
+            *from = speed;
+            if speed >= self.clock.cycles_per_ms() {
+                self.activity.work_cuts += 1;
+                return;
+            }
+        }
         if speed >= self.clock.cycles_per_ms() {
             return;
         }

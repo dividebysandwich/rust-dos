@@ -405,8 +405,11 @@ that names the game, its settings and what happened.
   options (`Acceleration_Toggle=On` in `OPTIONS.INI`). It loads 3dfx's
   `GLIDE2X.OVL`, which the settings window's Emulator page downloads
   onto Z: for the card picked. On a Voodoo2 (`voodoo_model=voodoo2`) it
-  takes the Voodoo2's overlay: a Voodoo Graphics `GLIDE2X.OVL` beside
-  the game finds no card, and the game stops with a page fault.
+  takes the Voodoo2's overlay: with a Voodoo Graphics `GLIDE2X.OVL`
+  beside the game, rust-dos asks which one the game gets
+  ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)). Pick the
+  Voodoo2's: the other finds no card, and the game stops with a page
+  fault.
 * **King's Quest, Ultima and other early CGA games**: their composite
   colours need `machine=cga`; `composite` and `composite_era` keep their
   defaults, `auto` and `old`
@@ -1315,6 +1318,33 @@ America Rock, and Smart Steps 1st to 4th Grade.
   [launch]
   game=C:\Program Files\Gremlin Interactive\Hardcore 4x4\4x4.exe
   installer=D:\SETUP.EXE
+  ```
+
+* **Impossible Creatures** (GOG release, 1.1 patch 3 hotfix): copy
+  the installed game's folder to
+  `C:\Program Files\Microsoft Games\Impossible Creatures`, where the
+  profile below starts it ([copying an installed
+  game](../CONFIGURATION.md#copying-an-installed-game)). It starts
+  without its registry keys. It draws with Direct3D 8, and its own list
+  of cards (`Drivers\spdx8_config.txt`) turns 32-bit colour off on a
+  Voodoo3, so give it a [ToadForce](../CONFIGURATION.md#toadforce):
+
+  ```ini
+  [game]
+  name=Impossible Creatures
+  windows=builtin
+
+  [emulator]
+  machine=svga_toadforce
+  cpu=pentium_iii
+  memsize=256
+  windows_version=98se
+
+  [drives]
+  C=~/game-files/impossible-creatures/installed
+
+  [launch]
+  game=C:\Program Files\Microsoft Games\Impossible Creatures\IC.exe
   ```
 
 * **Interstate '76** (Activision's two CDs): both images on D:, disc 1

@@ -960,10 +960,16 @@ mod engine {
         fn link_guarded(&mut self, p: Pending, to: u32, cpu: &Cpu, at: &At) {
             let page = at.lin_ip >> 12;
             let paging = cpu.cr0 & CR0_PG != 0;
+            // The page as the fetch found it. A return within the page the
+            // code runs in was fetched through the code window, so the TLB
+            // may have lost that page (`jit_fetch` takes such a link
+            // without it), or have it elsewhere by now: no link then.
+            let fetched = at.phys_ip as u32 & !0xFFF;
             let phys = if paging {
                 match cpu.tlb.lookup(page, cpu.cpl == 3) {
+                    Some(phys) if phys & cpu.bus.a20_mask() != fetched => return,
                     Some(phys) => phys,
-                    None => return,
+                    None => fetched,
                 }
             } else {
                 0
@@ -1219,6 +1225,11 @@ mod engine {
                         };
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: target, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        // A load translates one block after another here: the
+                        // execution loop takes the look that is due (`soundwatch`).
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1314,6 +1325,9 @@ mod engine {
                         if stats.flushes == flushes {
                             self.link(exited, ix, t);
                         }
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         code = t_code;
                         continue;
                     }
@@ -1352,6 +1366,9 @@ mod engine {
                         let t_mode = t_at.code32 as u32 | mode & 2 | (cpu.stack32() as u32) << 2 | env_bits(cpu);
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: t_at.eip, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1363,7 +1380,7 @@ mod engine {
                     EXIT_WATCHED | EXIT_NEXT_PAGE => {
                         // The interpreter runs whatever is there now (the
                         // block stays for when the bytes are back), or looks
-                        // the next page up for the instruction itself.
+                        // the pages up for the instruction itself.
                         if kind == EXIT_WATCHED {
                             stats.watched += 1;
                         }

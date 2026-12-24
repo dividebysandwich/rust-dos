@@ -1841,6 +1841,7 @@ mod tests {
         );
         let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
         assert_eq!(prepared.settings.win32, config::Win32Mode::On, "windows=builtin turns it on");
+        assert!(prepared.settings.memory_mb() >= 64, "and gives it memory for Windows games");
         let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
         assert_eq!(letters, [2, 3]);
         assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
@@ -2789,15 +2790,18 @@ ONI.EXE
 [HKEY_LOCAL_MACHINE\Software\Myth]
 "Path"="C:\\MYTH"
 "#;
+        let file = dir.join("REGISTRY.REG");
+        // The file is in the ANSI code page.
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
         let warnings = start(&mut cpu, &[], Some(reg));
         assert!(warnings.is_empty(), "{:?}", warnings);
-        let saved = std::fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+        let saved = read();
         assert!(saved.contains("[HKEY_LOCAL_MACHINE\\Software\\Myth]"), "{}", saved);
         assert!(saved.contains("\"Path\"=\"C:\\\\MYTH\""), "{}", saved);
         // The next import reads the file again and adds to it.
         let more = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Other]\r\n";
         assert!(start(&mut cpu, &[], Some(more)).is_empty());
-        let saved = std::fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+        let saved = read();
         let both = saved.contains(r"Software\Myth]") && saved.contains(r"Software\Other]");
         assert!(both, "{}", saved);
     }

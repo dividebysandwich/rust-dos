@@ -1,10 +1,11 @@
 //! Lockstep comparison of two machines: the same program runs on both in
 //! batches of emulated time, and after every batch everything a program
 //! can see or change must be equal: the registers, the system registers,
-//! the instruction count, RAM and video memory. (Not the code generations:
-//! the recompiler's code writes pages no code runs from without bumping
-//! theirs, see `Bus::page_kind`.) With
-//! one machine on the interpreter and the other on the dynamic recompiler,
+//! the instruction count, RAM, video memory and the TLB, whose old
+//! translations a program that changes its page tables without a flush can
+//! see. (Not the code generations: the recompiler's code writes pages no
+//! code runs from without bumping theirs, see `Bus::page_kind`.) With one
+//! machine on the interpreter and the other on the dynamic recompiler,
 //! this checks that the recompiler is exact.
 
 #![allow(dead_code)]
@@ -95,6 +96,24 @@ pub fn memory_difference(a: &Cpu, b: &Cpu) -> Option<String> {
         .or_else(|| first("debug console", &p.debug_console, &q.debug_console))
 }
 
+/// Where the machines' TLBs differ first, if they do.
+pub fn tlb_difference(a: &Cpu, b: &Cpu) -> Option<String> {
+    let slots = tlb_slots(a).zip(tlb_slots(b)).enumerate();
+    if let Some((slot, (x, y))) = slots.into_iter().find(|(_, (x, y))| x != y) {
+        return Some(format!(
+            "TLB slot {slot:X} (read tag, write tag, page; the recompiler's tags, delta): \
+             {x:X?} vs {y:X?}"
+        ));
+    }
+    let (x, y) = (a.tlb.holds_large(), b.tlb.holds_large());
+    (x != y).then(|| format!("the TLB holds 4 MB pages: {x} vs {y}"))
+}
+
+/// What each slot of the TLB holds (`Tlb::slot_contents`).
+fn tlb_slots(cpu: &Cpu) -> impl Iterator<Item = [u32; 6]> {
+    (0..).map_while(|slot| cpu.tlb.slot_contents(slot))
+}
+
 /// Stops a batch before a HLT (which in a batch would wait for the next
 /// timer event and go on).
 pub struct StopAtHlt;
@@ -123,6 +142,9 @@ pub struct Run {
     pub batches: usize,
     pub a_time: std::time::Duration,
     pub b_time: std::time::Duration,
+    /// The batches that ended with translations in the TLB: in a run with
+    /// none, comparing the TLBs said nothing.
+    pub paged: usize,
 }
 
 /// Run `a` and `b` side by side for `batches` batches of `len`, calling
@@ -151,12 +173,17 @@ pub fn lockstep_with(
 ) -> Result<Run, String> {
     let start = State::of(a);
     let other = State::of(b);
-    let memory = memory_difference(a, b);
+    let memory = memory_difference(a, b).or_else(|| tlb_difference(a, b));
     if start != other || memory.is_some() {
         let memory = memory.map_or(String::new(), |m| format!("\n  {}", m));
         return Err(format!("the machines differ before they start:\n{}{}", start.diff(&other), memory));
     }
-    let mut run = Run { batches, a_time: Default::default(), b_time: Default::default() };
+    let mut run = Run {
+        batches,
+        a_time: Default::default(),
+        b_time: Default::default(),
+        paged: 0,
+    };
     for n in 0..batches {
         each(n, a);
         each(n, b);
@@ -167,7 +194,7 @@ pub fn lockstep_with(
         let rb = batch(b, len, stop_at_hlt);
         run.b_time += started.elapsed();
         let (sa, sb) = (State::of(a), State::of(b));
-        let memory = memory_difference(a, b);
+        let memory = memory_difference(a, b).or_else(|| tlb_difference(a, b));
         if ra != rb || sa != sb || memory.is_some() {
             let memory = memory.map_or(String::new(), |m| format!("\n  {}", m));
             return Err(format!(
@@ -181,6 +208,7 @@ pub fn lockstep_with(
                 memory
             ));
         }
+        run.paged += tlb_slots(a).any(|slot| slot[0] != 0) as usize;
         if ra == StopReason::Exit || (stop_at_hlt && ra == StopReason::Paused) {
             run.batches = n + 1;
             return Ok(run);

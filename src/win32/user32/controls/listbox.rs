@@ -1336,7 +1336,7 @@ impl Ctx {
             self.set_caret_index(dropped, false);
             self.set_selection(cpu, dropped, false, false);
             self.put(cpu);
-            combobox::flip(cpu, combo, false, false, &mut self.out);
+            combobox::cancel(cpu, combo, &mut self.out);
             return;
         }
         let mut r = client;

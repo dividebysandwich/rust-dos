@@ -143,6 +143,37 @@ const SEED: &str = r#"REGEDIT4
 "Prefetch"=dword:000000e4
 "PrefetchTail"=dword:00000080
 
+; The video codecs built in (vfw/codec.rs), as Windows 98 SE lists its own
+; (fixtures/probe-media-resources). The other versions have them too, as
+; they have the codecs: Ancient Evil's setup looks for vidc.IV50 here.
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources]
+@=""
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm]
+@="Image Compression"
+"Installer"="C:\\WINDOWS\\SYSTEM\\mmsys.cpl"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.CVID]
+"Description"="Cinepak (TM)"
+"Driver"="iccvid.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV31]
+"Description"="Indeo (TM) R3.1"
+"Driver"="ir32_32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV32]
+"Description"="Indeo (TM) R3.2"
+"Driver"="ir32_32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.MSVC]
+"Description"="Video 1"
+"Driver"="msvidc32.dll"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaResources\icm\vidc.IV50]
+"Description"="Indeo® video 5.04"
+"Driver"="ir50_32.dll"
+"FriendlyName"="Indeo® video 5.04"
+
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
 
@@ -495,6 +526,9 @@ const IEXPLORE_SEED: &str = r#"REGEDIT4
 /// Ringe's quiz doesn't start without it (#4193).
 const INTERNET_EXPLORER: &str = "Software\\Microsoft\\Internet Explorer";
 
+/// The processor's key, which `Registry::describe_processor` fills in.
+const PROCESSOR: &str = "Hardware\\Description\\System\\CentralProcessor\\0";
+
 /// A value of Internet Explorer's key: its name, type and data.
 type IeValue = (&'static str, u32, &'static [u8]);
 
@@ -724,6 +758,37 @@ impl Registry {
         values.extend(besides);
         self.key_mut(key).values = values;
         self.changed();
+    }
+
+    /// The processor's key, as a start of Windows 98 SE leaves it
+    /// (`fixtures/probe-hardware-key`, in 86Box). On a processor with
+    /// CPUID it writes `VendorIdentifier`, CPUID's vendor, over what is
+    /// there, and keeps `Identifier` and the values it doesn't know. On a
+    /// 486 without CPUID it doesn't make the key, and one that is there
+    /// keeps the vendor it has. A 386, which has no CPUID either, is taken
+    /// to be the same.
+    ///
+    /// Two values that an installed system can have are left out.
+    /// `Identifier`, the processor's name, comes from System Properties as
+    /// it opens, which the built-in Windows doesn't have. `Update Status`
+    /// comes with the second start, and no probe has shown what decides
+    /// its value: 7 in the Pentium II runs, 1 in the 486DX2 runs. There is
+    /// no `~MHz`.
+    ///
+    /// Impossible Creatures' ICConfig.exe looks for `~MHz` here. It
+    /// doesn't check that the key opened, and without the key it asks
+    /// RegEnumValueA for the next value of a null key forever (#5062).
+    fn describe_processor(&mut self, model: crate::cpu::CpuModel) {
+        if model < crate::cpu::CpuModel::Pentium {
+            return;
+        }
+        let vendor = if model.is_amd() {
+            "AuthenticAMD"
+        } else {
+            "GenuineIntel"
+        };
+        let key = self.create(LOCAL_MACHINE, PROCESSOR).0;
+        self.keep_text(key, "VendorIdentifier", vendor);
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -1409,6 +1474,9 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
+        if version.is_98() {
+            registry.describe_processor(cpu.model);
+        }
         registry.sync_printer(printer_present);
         registry.read_or_saved();
         cpu.bus.win32.registry = registry;
@@ -1664,6 +1732,18 @@ pub fn string_value(cpu: &mut Cpu, hkey: u32, path: &str, name: &str) -> Option<
     Some(registry.value(key, name)?.text())
 }
 
+/// The data of the value `name` of the key `path` under the predefined
+/// key `hkey`, if it is there with the type `kind`.
+pub fn value_data(cpu: &mut Cpu, hkey: u32, path: &str, name: &str, kind: u32) -> Option<Vec<u8>> {
+    let registry = get(cpu);
+    let Open::Key(root) = registry.open(hkey, 0) else {
+        return None;
+    };
+    let key = registry.find(root, path)?;
+    let value = registry.value(key, name)?;
+    (value.kind == kind).then(|| value.data.clone())
+}
+
 /// Whether the key `path` is under the predefined key `hkey`.
 pub fn key_exists(cpu: &mut Cpu, hkey: u32, path: &str) -> bool {
     let registry = get(cpu);
@@ -1827,12 +1907,24 @@ pub fn delete_value_now(cpu: &mut Cpu, hkey: u32, path: &str, name: &str) -> boo
 pub fn set_string_now(cpu: &mut Cpu, hkey: u32, path: &str, name: &str, text: &str) {
     let mut data = crate::dosstr::to_bytes(text);
     data.push(0);
+    set_value_now(cpu, hkey, path, name, REG_SZ, data);
+}
+
+/// `set_string_now` for a value of any type.
+pub fn set_value_now(
+    cpu: &mut Cpu,
+    hkey: u32,
+    path: &str,
+    name: &str,
+    kind: u32,
+    data: Vec<u8>,
+) {
     let ((), saved) = change_and_save(cpu, |registry| {
         let Open::Key(root) = registry.open(hkey, 0) else {
             return;
         };
         let (key, _) = registry.create(root, path);
-        registry.set_value(key, name, REG_SZ, data);
+        registry.set_value(key, name, kind, data);
     });
     if saved.is_err() {
         cpu.bus
@@ -1903,6 +1995,57 @@ mod tests {
         assert_eq!(registry.value(config, "Default").unwrap().text(), "");
         assert!(registry.child(config, DEVICE).is_none());
         assert!(registry.child(machine, DEVICE).is_none());
+    }
+
+    /// The processor's key as `fixtures/probe-hardware-key` found it on
+    /// Windows 98 SE after the start that makes it: the vendor alone, and
+    /// no key at all without CPUID. Without the key, Impossible Creatures'
+    /// ICConfig.exe never shows its window (#5062). It opens the key by a
+    /// path with a backslash at its end.
+    #[test]
+    fn windows_98_describes_the_processor() {
+        use crate::cpu::CpuModel;
+
+        let path = format!("{PROCESSOR}\\");
+        let values = |registry: &Registry| -> Option<Vec<(String, String)>> {
+            let key = registry.find(LOCAL_MACHINE, &path)?;
+            let values = &registry.key(key).values;
+            Some(values.iter().map(|v| (v.name.clone(), v.text())).collect())
+        };
+        let named = |values: &[(&str, &str)]| -> Vec<(String, String)> {
+            let owned = |&(name, text): &(&str, &str)| (name.to_string(), text.to_string());
+            values.iter().map(owned).collect()
+        };
+        for (model, vendor) in [
+            (CpuModel::I486, None),
+            (CpuModel::K6_2, Some("AuthenticAMD")),
+            (CpuModel::PentiumII, Some("GenuineIntel")),
+        ] {
+            let mut cpu = Cpu::new(crate::test_dir::path("registry-processor"));
+            cpu.bus.win32.os = Win98Se;
+            cpu.model = model;
+            let expected = vendor.map(|vendor| named(&[("VendorIdentifier", vendor)]));
+            assert_eq!(values(get(&mut cpu)), expected, "{model:?}");
+        }
+
+        // The values that are there: a start writes the vendor again, if
+        // there is CPUID, and keeps the rest.
+        let planted = [
+            ("VendorIdentifier", "planted vendor"),
+            ("Identifier", "planted name"),
+            ("Planted", "here"),
+        ];
+        let mut started = planted;
+        started[0].1 = "GenuineIntel";
+        for (model, expected) in [(CpuModel::I486, planted), (CpuModel::PentiumII, started)] {
+            let mut registry = Registry::empty();
+            let key = registry.create(LOCAL_MACHINE, PROCESSOR).0;
+            for (name, text) in planted {
+                registry.keep_text(key, name, text);
+            }
+            registry.describe_processor(model);
+            assert_eq!(values(&registry), Some(named(&expected)), "{model:?}");
+        }
     }
 
     #[test]
@@ -2243,6 +2386,32 @@ mod tests {
             let installed = registry.value(key, "Installed").unwrap();
             assert_eq!(installed.kind, REG_SZ);
             assert_eq!(installed.data, b"1\0");
+        }
+    }
+
+    /// The codecs built in that Windows 98 SE has are where its registry
+    /// lists them. Ancient Evil's setup says that the Indeo 5 drivers
+    /// aren't installed when it can't open vidc.IV50's key. 98 SE
+    /// lists no IV41 driver.
+    #[test]
+    fn the_seed_lists_the_builtin_video_codecs() {
+        let icm = "System\\CurrentControlSet\\control\\MediaResources\\icm";
+        for windows in [Win95, Win98Se] {
+            let registry = Registry::seeded(None, windows);
+            for (fourcc, driver) in crate::win32::vfw::codec::INSTALLED {
+                let name = String::from_utf8_lossy(*fourcc).to_ascii_uppercase();
+                let key = registry.find(LOCAL_MACHINE, &format!("{icm}\\vidc.{name}"));
+                if name == "IV41" {
+                    assert!(key.is_none());
+                    continue;
+                }
+                let text = |value| registry.value(key.unwrap(), value).unwrap().text();
+                assert_eq!(text("Driver"), *driver, "{name}");
+                assert_ne!(text("Description"), "", "{name}");
+                if name == "IV50" {
+                    assert_eq!(text("Description"), "Indeo® video 5.04");
+                }
+            }
         }
     }
 
@@ -2730,7 +2899,8 @@ mod tests {
         // A folder of that name can't be replaced with a file.
         let block = || std::fs::create_dir_all(&file).unwrap();
         let unblock = || std::fs::remove_dir(&file).unwrap();
-        let saved = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
+        let saved = |text: &str| read().contains(text);
         block();
         let mut cpu = Cpu::new(dir.clone());
         set_scene(&mut cpu, "1");
@@ -2804,7 +2974,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("REGISTRY.REG");
-        let saved = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
+        let saved = |text: &str| read().contains(text);
         let mut cpu = Cpu::new(dir.clone());
         set_scene(&mut cpu, "1");
         save(&mut cpu);

@@ -1,8 +1,9 @@
 //! Glyphs drawn for MS Sans Serif's 8-point size, the 13-pixel font of
 //! Windows 98's menus, dialogs, buttons and captions.
 //!
-//! The other raster sizes squeeze the ROM font's glyphs into Windows'
-//! character widths (`raster_glyphs` in `font`). At 13 pixels most of
+//! The other raster faces squeeze the ROM font's glyphs into Windows'
+//! character widths (`raster_glyphs` in `font`), and this one's larger
+//! sizes are drawn from outlines (`sans`). At 13 pixels most of
 //! those widths leave 4 or 5 columns for a glyph drawn in 8, and the
 //! squeeze ORs the 2-pixel stems, slab serifs and slashed zero of the
 //! EGA font into blobs: "t" and "r" lose their crossbar and arm and read
@@ -1061,7 +1062,7 @@ pub(super) const GLYPHS: &[(char, usize, &[&str])] = &[
 
 /// Where a mark goes on its letter.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Place {
+pub(super) enum Place {
     Above,
     Below,
     /// Below, at the letter's right end.
@@ -1073,7 +1074,7 @@ enum Place {
 
 /// The rows of the combining mark `m` on the letter `base` and where it
 /// goes.
-fn mark(m: u16, base: u16) -> Option<(&'static [&'static str], Place)> {
+pub(super) fn mark(m: u16, base: u16) -> Option<(&'static [&'static str], Place)> {
     use Place::*;
     Some(match m {
         GRAVE => (&["#.", ".#"], Above),
@@ -1095,7 +1096,7 @@ fn mark(m: u16, base: u16) -> Option<(&'static [&'static str], Place)> {
 }
 
 /// A row of `#` and `.` as a bit mask, bit 0 the leftmost pixel.
-fn bits(row: &str) -> u64 {
+pub(super) fn bits(row: &str) -> u64 {
     row.bytes()
         .enumerate()
         .filter(|&(_, b)| b == b'#')
@@ -1103,7 +1104,7 @@ fn bits(row: &str) -> u64 {
 }
 
 /// How many columns the rows span from the left.
-fn span(rows: &[u64]) -> i32 {
+pub(super) fn span(rows: &[u64]) -> i32 {
     64 - rows.iter().fold(0, |a, &r| a | r).leading_zeros() as i32
 }
 

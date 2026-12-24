@@ -1534,11 +1534,17 @@ enum Slow {
         lazy: bool,
         join: DynamicLabel,
     },
-    /// Link `slot`'s guard (at `g` in the block) didn't find its page in the
-    /// TLB: if the link is made, `jit_fetch` looks the page up and the
-    /// guard checks again from `back`, else the link's `stub`. RDX is the
-    /// block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, stub: DynamicLabel, slot: usize, g: i32 },
+    /// Link `slot`'s guard didn't find its page in the TLB: if the link is
+    /// made, `jit_fetch` looks the page up and the guard checks again from
+    /// `back`, or a return within the page the code runs in goes on from
+    /// `go`, else the link's `stub`. RDX is the block.
+    Fetch {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        go: DynamicLabel,
+        stub: DynamicLabel,
+        slot: usize,
+    },
     /// The instruction is done and stops the block after it with `code`:
     /// EIP on `next`.
     After { at: DynamicLabel, next: u32, code: u32, fail: DynamicLabel },
@@ -1597,6 +1603,7 @@ struct Merge {
     synced: i32,
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     osfxsr_checked: bool,
     /// Set where `to` is translated: where its code starts, and the
     /// counts, cached registers and flags there.
@@ -1682,10 +1689,12 @@ struct Gen<'a> {
     /// Whether an FPU instruction of the block has checked CR0's EM and TS,
     /// which don't change within it, and the registers ST(i) (bit i) known
     /// not to be empty where the code being generated runs: those an
-    /// `FpuGuard` checked or the block pushed. A handler's call forgets
-    /// them (it may be an FPU instruction's).
+    /// `FpuGuard` checked or the block pushed. In `fpu_doubles`, those known
+    /// to hold a double and no more (`known_doubles`). A handler's call
+    /// forgets them (it may be an FPU instruction's).
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     /// Whether an SSE instruction of the block has checked CR4's OSFXSR,
     /// which doesn't change within it.
     osfxsr_checked: bool,
@@ -1713,8 +1722,9 @@ pub struct Code {
 /// read the time from it; the count of executed instructions is only
 /// brought up to date where the code returns.
 /// Blocks go on into the last 15 bytes of their page (see
-/// `BlockData::in_tail`), with paging checking the TLB holds the next page,
-/// and their last instruction may run on into it (`BlockData::crosses`).
+/// `BlockData::in_tail`), with paging checking the TLB holds their page and
+/// the next one, and their last instruction may run on into that
+/// (`BlockData::crosses`).
 pub const TAIL: bool = true;
 /// It has the operations of segment loads, port I/O and STI.
 pub const SYSTEM: bool = true;
@@ -1780,6 +1790,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         loaded_segs: 0,
         fpu_cr0_checked: false,
         fpu_known: 0,
+        fpu_doubles: 0,
         osfxsr_checked: false,
     };
     g.prologue();
@@ -1805,6 +1816,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.check_next_page();
                 g.fallback(ix as i32);
                 g.fpu_known = 0;
+                g.fpu_doubles = 0;
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
@@ -1855,6 +1867,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         g.settle_ram();
                     }
                     g.uop(uop);
+                    g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
@@ -2024,11 +2037,14 @@ impl Gen<'_> {
     }
 
     /// Leave the block before the instruction being translated if it is in
-    /// its page's last 15 bytes, paging is on and the TLB doesn't hold the
-    /// next page (the linear address of CS:EIP's page + 1000h): the
-    /// interpreter's fetch looks that up, and may walk the page tables for
-    /// it, for such an instruction. Where the TLB holds it, the lookup
-    /// changes nothing.
+    /// its page's last 15 bytes, paging is on and the TLB doesn't hold its
+    /// page (which a read before it in the block may have pushed out) and
+    /// the next one (the linear address of CS:EIP's page + 1000h): the
+    /// interpreter's fetch looks both up, and may walk the page tables for
+    /// them, for such an instruction. Where the TLB holds them, the lookups
+    /// change nothing. It also leaves where the TLB now has its page
+    /// elsewhere than the block's bytes were read from: the fetch, no
+    /// longer in the window, finds other bytes there.
     ///
     /// An instruction that runs on into the next page (`BlockData::crosses`)
     /// also leaves where the TLB maps that page elsewhere than its bytes
@@ -2048,13 +2064,22 @@ impl Gen<'_> {
             let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as i32 } else { 0 };
             let entry = set * TLB_ENTRY;
             let tag = entry + layout::TLB_READ_TAG as i32;
+            let own = (data.phys & !0xFFF) as i32;
             dynasm!(self.ops
                 ; .arch x64
                 ; mov eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_BASE)]
                 ; add eax, data.eips[self.ix] as i32
-                ; or eax, 0xFFF
-                ; inc eax
                 ; shr eax, 12
+                ; mov edx, eax
+                ; and edx, (layout::TLB_SET - 1) as i32
+                ; shl edx, TLB_ENTRY_SHIFT
+                ; inc eax
+                ; cmp eax, DWORD [rbx + rdx + TLB + tag]
+                ; jne =>at
+                ; cmp DWORD [rbx + rdx + TLB + entry + layout::TLB_PHYS as i32], own
+                ; jne =>at
+                // (EAX is the next page's number, but at the top of memory.)
+                ; and eax, 0xF_FFFF
                 ; mov edx, eax
                 ; and edx, (layout::TLB_SET - 1) as i32
                 ; shl edx, TLB_ENTRY_SHIFT
@@ -2249,7 +2274,7 @@ impl Gen<'_> {
                         ; jmp =>back
                     );
                 }
-                Slow::Fetch { at, back, stub, slot, g } => {
+                Slow::Fetch { at, back, go, stub, slot } => {
                     let off = slot as i32 * 8;
                     dynasm!(self.ops
                         ; .arch x64
@@ -2257,17 +2282,14 @@ impl Gen<'_> {
                         ; mov rax, QWORD [rdx + DATA_LINKS + off]
                         ; cmp rax, QWORD [rdx + DATA_STUBS + off]
                         ; je =>stub
+                        // (Twice, for the stack's alignment.)
+                        ; push rdx
                         ; push rdx
                     );
                     self.save_for_call();
                     dynasm!(self.ops
                         ; .arch x64
-                        ; mov ecx, DWORD [rdx + g + GUARD_EIP]
-                        ; mov eax, ecx
-                        ; and eax, 0xFFF
-                        ; mov edx, DWORD [rdx + g + GUARD_PAGE]
-                        ; shl edx, 12
-                        ; or edx, eax
+                        ; mov ecx, slot as i32
                         ; mov rdi, rbx
                         ; mov rsi, r12
                         ; call QWORD [r12 + CTX_FETCH]
@@ -2276,9 +2298,11 @@ impl Gen<'_> {
                     dynasm!(self.ops
                         ; .arch x64
                         ; pop rdx
-                        ; test eax, eax
-                        ; jz =>stub
-                        ; jmp =>back
+                        ; pop rdx
+                        ; cmp eax, FETCH_CHECK as i32
+                        ; je =>back
+                        ; ja =>go
+                        ; jmp =>stub
                     );
                 }
                 Slow::Smc {
@@ -3187,10 +3211,7 @@ impl Gen<'_> {
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops ; .arch x64 ; movsd Rx(x.0), QWORD [rbx + rax * 8 + FPU_F64]);
             }
-            Uop::FSet { i, x, canon } => {
-                if canon {
-                    self.fpu_canon(x.0);
-                }
+            Uop::FSet { i, x } => {
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops
                     ; .arch x64
@@ -3333,26 +3354,31 @@ impl Gen<'_> {
                 // as the handlers' `double_to_single_bits` does: cvtsd2ss
                 // rounds to nearest, and where that went the other way
                 // than the rounding, the next single toward it.
+                if self.fpu_doubles & 1 == 0 {
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; test WORD [rbx + FPU_CONTROL], 0xC00
+                        ; jnz >single_regs
+                        ; movq rax, Rx(x.0)
+                        ; test eax, 0x0FFF_FFFF
+                        ; jnz >single_inline
+                        ; single_regs:
+                        ; mov eax, DWORD [rbx + FPU_TOP]
+                        ; cmp BYTE [rbx + rax + FPU_STALE], 0
+                        ; jne >single_inline
+                        ; shl eax, 4
+                        ; test WORD [rbx + rax + FPU_X80], 0x7FF
+                        ; jz >single_inline
+                    );
+                    self.fpu_op(5 << 13, None);
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; mov Rd(r(t)), eax
+                        ; jmp >single_done
+                    );
+                }
                 dynasm!(self.ops
                     ; .arch x64
-                    ; test WORD [rbx + FPU_CONTROL], 0xC00
-                    ; jnz >single_regs
-                    ; movq rax, Rx(x.0)
-                    ; test eax, 0x0FFF_FFFF
-                    ; jnz >single_inline
-                    ; single_regs:
-                    ; mov eax, DWORD [rbx + FPU_TOP]
-                    ; cmp BYTE [rbx + rax + FPU_STALE], 0
-                    ; jne >single_inline
-                    ; shl eax, 4
-                    ; test WORD [rbx + rax + FPU_X80], 0x7FF
-                    ; jz >single_inline
-                );
-                self.fpu_op(5 << 13, None);
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; mov Rd(r(t)), eax
-                    ; jmp >single_done
                     ; single_inline:
                     ; cvtsd2ss xmm2, Rx(x.0)
                     ; movd Rd(r(t)), xmm2
@@ -3451,7 +3477,6 @@ impl Gen<'_> {
                     ; movsd xmm2, Rx(num.0)
                     ; divsd xmm2, Rx(den.0)
                 );
-                self.fpu_canon(2);
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops
                     ; .arch x64
@@ -3586,28 +3611,7 @@ impl Gen<'_> {
                 };
                 self.fpu_sum([a, b, 0], sub, Some((x, kind)));
             }
-            Uop::FCom { a, b } => {
-                // C0, C2 and C3 are where CF, PF and ZF are in AH's flags.
-                // C1 is cleared.
-                const C0_TO_C3: i16 = 0x4700;
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; and WORD [rbx + FPU_FLAGS], !C0_TO_C3
-                    ; ucomisd Rx(a.0), Rx(b.0)
-                    ; mov eax, 0
-                    ; mov ecx, 0
-                    ; mov edx, 0
-                    ; setb al
-                    ; setp cl
-                    ; sete dl
-                    ; shl eax, 8
-                    ; shl ecx, 10
-                    ; shl edx, 14
-                    ; or eax, ecx
-                    ; or eax, edx
-                    ; or WORD [rbx + FPU_FLAGS], ax
-                );
-            }
+            Uop::FCom { a, b, regs } => self.fpu_compare(a, b, regs),
             Uop::FStatus { t } => {
                 let t = r(t);
                 dynasm!(self.ops
@@ -4204,6 +4208,9 @@ impl Gen<'_> {
     /// holds and one of the registers in `regs` isn't stale and has
     /// significand bits below a double's 53.
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
+        if regs & !self.fpu_doubles == 0 {
+            return;
+        }
         let at = self.ops.new_dynamic_label();
         match when {
             Precise::Directed => {
@@ -4232,19 +4239,47 @@ impl Gen<'_> {
                     ; jnz >precise_done
                 );
             }
-            Precise::Compare(a, b) => {
-                // Unordered: the handler. EDX = 1 where equal.
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; ucomisd Rx(a.0), Rx(b.0)
-                    ; jp =>at
-                    ; mov edx, 0
-                    ; sete dl
-                );
-            }
         }
-        let compare = matches!(when, Precise::Compare(..));
         dynasm!(self.ops ; .arch x64 ; precise_regs:);
+        self.fpu_beyond_double(regs, None, at);
+        dynasm!(self.ops ; .arch x64 ; precise_done:);
+        self.fpu_bail(at);
+    }
+
+    /// `Uop::FCom`.
+    fn fpu_compare(&mut self, a: X, b: X, regs: u8) {
+        // C0 and C3 are where CF and ZF are in AX after LAHF. (C2 is PF's
+        // place, which is clear: the handler has the unordered.)
+        const C0_C3: i32 = 0x4100;
+        const C0_TO_C3: i32 = 0x4700;
+        let at = self.ops.new_dynamic_label();
+        dynasm!(self.ops ; .arch x64 ; ucomisd Rx(a.0), Rx(b.0) ; jp =>at);
+        if has_lahf() {
+            dynasm!(self.ops ; .arch x64 ; lahf);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; pushfq ; pop rax ; shl eax, 8);
+        }
+        dynasm!(self.ops ; .arch x64 ; and eax, C0_C3 ; mov edx, eax);
+        self.fpu_beyond_double(regs, Some(1 << 14), at);
+        dynasm!(self.ops
+            ; .arch x64
+            ; movzx eax, WORD [rbx + FPU_FLAGS]
+            ; and eax, !C0_TO_C3
+            ; or eax, edx
+            ; mov WORD [rbx + FPU_FLAGS], ax
+        );
+        self.fpu_bail(at);
+    }
+
+    /// Go to `at` where one of the registers in `regs` isn't stale and has
+    /// significand bits below a double's 53. For a compare, with the bit
+    /// of EDX that says the doubles are equal: only where it is set, but
+    /// also for a format the FPU doesn't take. EDX stays.
+    fn fpu_beyond_double(&mut self, regs: u8, equal: Option<i32>, at: DynamicLabel) {
+        let regs = regs & !self.fpu_doubles;
+        if regs == 0 {
+            return;
+        }
         dynasm!(self.ops ; .arch x64 ; mov eax, DWORD [rbx + FPU_TOP]);
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
             dynasm!(self.ops
@@ -4255,7 +4290,7 @@ impl Gen<'_> {
                 ; jne >precise_next
                 ; shl ecx, 4
             );
-            if compare {
+            if let Some(equal) = equal {
                 // A nonzero exponent with the integer bit clear: a format
                 // the FPU doesn't take. The bits below a double's only
                 // where the doubles are equal.
@@ -4266,7 +4301,7 @@ impl Gen<'_> {
                     ; test WORD [rbx + rcx + FPU_X80 + 8], 0x7FFF
                     ; jnz =>at
                     ; precise_int:
-                    ; test edx, edx
+                    ; test edx, equal
                     ; jz >precise_next
                 );
             }
@@ -4277,7 +4312,11 @@ impl Gen<'_> {
                 ; precise_next:
             );
         }
-        dynasm!(self.ops ; .arch x64 ; precise_done:);
+    }
+
+    /// At `at`, the handler runs the FPU instruction, whose operations have
+    /// changed nothing, and the block ends after it.
+    fn fpu_bail(&mut self, at: DynamicLabel) {
         let end = self.end();
         let (wb, reload) = (self.cache.dirty, self.cache.loaded);
         self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true });
@@ -4369,7 +4408,9 @@ impl Gen<'_> {
             if self.fpu_known >> i & 1 == 0 {
                 dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_TAGS], FPU_EMPTY ; je =>at);
             }
-            dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_STALE], 0 ; je =>at);
+            if self.fpu_doubles >> i & 1 == 0 {
+                dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_STALE], 0 ; je =>at);
+            }
         }
         if a == 8 {
             dynasm!(self.ops ; .arch x64 ; movapd xmm2, Rx(x));
@@ -5686,6 +5727,7 @@ impl Gen<'_> {
                 synced: self.synced[self.ix],
                 fpu_cr0_checked: self.fpu_cr0_checked,
                 fpu_known: self.fpu_known,
+                fpu_doubles: self.fpu_doubles,
                 osfxsr_checked: self.osfxsr_checked,
                 entry: None,
             });
@@ -5744,6 +5786,7 @@ impl Gen<'_> {
             m.entry = Some((entry, synced, self.cache, self.dirty));
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
             self.fpu_known &= m.fpu_known;
+            self.fpu_doubles &= m.fpu_doubles;
             self.osfxsr_checked &= m.osfxsr_checked;
         }
     }
@@ -5961,7 +6004,8 @@ impl Gen<'_> {
             let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as i32 } else { 0 };
             let entry = set * TLB_ENTRY;
             let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-            self.slow.push(Slow::Fetch { at: fetch, back, stub, slot, g });
+            let go = self.ops.new_dynamic_label();
+            self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
             dynasm!(self.ops
                 ; .arch x64
                 ; =>back
@@ -5975,6 +6019,7 @@ impl Gen<'_> {
                 ; mov eax, DWORD [rbx + rcx + TLB + entry + layout::TLB_PHYS as i32]
                 ; cmp eax, DWORD [rdx + g + GUARD_PHYS]
                 ; jne =>stub
+                ; =>go
             );
         }
         self.link_jump(slot);
