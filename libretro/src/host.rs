@@ -167,7 +167,11 @@ impl Machine {
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
         let drives = &prepared.drives;
-        let failed = games::mount_profile_drives(&mut self.cpu, drives, game_saves);
+        // A .conf loaded as content came with its game.
+        let content = self.profile.as_ref().is_some_and(|own| own.id == id);
+        let near = prepared.near.clone().or(content.then(Vec::new));
+        let failed =
+            games::mount_profile_drives(&mut self.cpu, drives, game_saves, near.as_deref());
         self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
             // A drive that can't be set up ends the start: the game would

@@ -856,6 +856,20 @@ fn rename_through(from: &Path, aside: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether `path` itself is a link.
+pub fn is_link(path: &Path) -> bool {
+    backend(path).is_none() && fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
+}
+
+/// Take away what is at `path`, a link itself, for a file of rust-dos's
+/// own to be made there.
+pub fn clear(path: &Path) -> io::Result<()> {
+    match remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Copy a file, returning the bytes copied.
 pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
     let (from, to) = (from.as_ref(), to.as_ref());

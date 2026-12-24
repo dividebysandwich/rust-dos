@@ -80,11 +80,48 @@ pub(crate) struct SavedImage {
 
 crate::state_fields!(SavedImage { drive, image, written, hash });
 
+/// A drive as a state has it.
+struct SavedDrive {
+    mount: Option<String>,
+    dir: String,
+    image: usize,
+    changed: bool,
+}
+
+impl SavedDrive {
+    /// None for a drive that the state hasn't.
+    fn read(r: &mut Reader) -> Result<Option<Self>> {
+        let mut present = false;
+        present.load(r)?;
+        if !present {
+            return Ok(None);
+        }
+        let mut saved = SavedDrive {
+            mount: None,
+            dir: String::new(),
+            image: 0,
+            changed: false,
+        };
+        saved.mount.load(r)?;
+        saved.dir.load(r)?;
+        saved.image.load(r)?;
+        saved.changed.load(r)?;
+        Ok(Some(saved))
+    }
+}
+
 /// What a load replaced (`DiskController::replaced`): a drive, or the disk
 /// in one that changes between images.
 pub(super) enum Replaced {
     Drive(u8, Option<Drive>),
-    Disk { drive: u8, storage: Storage, image: usize, label: String, read_only: bool },
+    Disk {
+        drive: u8,
+        storage: Storage,
+        image: usize,
+        label: String,
+        read_only: bool,
+        beside: Vec<PathBuf>,
+    },
     /// A drive that had no disk made of its folder, and has one now.
     Shared(u8),
     /// What the machine was given before the load.
@@ -266,7 +303,10 @@ impl DiskController {
             let drive = self.drive(file.drive)?;
             Some(drive.shown(drive.images.get(i as usize)?.clone()))
         });
-        let path = of_drive.unwrap_or_else(|| PathBuf::from(&disc.image));
+        let path = match of_drive {
+            Some(path) => path,
+            None => self.path_here(Path::new(&disc.image)).ok()?,
+        };
         let id = FileId::Disc(path.clone(), disc.name.clone());
         let data = match before.0.iter().find(|(kept, _)| *kept == id) {
             Some((_, data)) => data.clone(),
@@ -330,8 +370,21 @@ impl DiskController {
         let overlays = std::mem::take(&mut self.overlays_from_state);
         let mut current = 0u8;
         current.load(r)?;
+        let mut drives = Vec::new();
         for drive in 0..LASTDRIVE {
-            self.load_drive(drive, &folders, &overlays, r)?;
+            let saved = SavedDrive::read(r)?;
+            let by_guest = saved.as_ref().and_then(|saved| self.owner_of(drive, saved));
+            drives.push((by_guest.is_some_and(|(_, by_guest)| by_guest), drive, saved));
+        }
+        // The player's first: a batch file mounted the others from what it
+        // had with them.
+        drives.sort_by_key(|&(by_guest, drive, _)| (by_guest, drive));
+        let mut given = false;
+        for (by_guest, drive, saved) in drives {
+            if by_guest && !std::mem::replace(&mut given, true) && self.owners_are_ours() {
+                self.restore_unmounted();
+            }
+            self.load_drive(drive, saved, &folders, &overlays)?;
         }
         // Its files are opened with the rights it leaves.
         self.restore_unmounted();
@@ -414,7 +467,8 @@ impl DiskController {
                     self.unmount(drive).map_err(StateError::Mismatch)?;
                 }
             } else {
-                self.load_drive(drive, &[], &[], r)?;
+                let saved = SavedDrive::read(r)?;
+                self.load_drive(drive, saved, &[], &[])?;
             }
         }
         self.restore_unmounted();
@@ -422,6 +476,21 @@ impl DiskController {
             self.load_checkpoints(LASTDRIVE..DRIVE_SLOTS, r)?;
         }
         Ok(lost)
+    }
+
+    /// Whether this session made the state that is loaded.
+    fn owners_are_ours(&self) -> bool {
+        self.owners_from_state.as_ref().is_some_and(|owners| owners.ours)
+    }
+
+    /// For a drive that was mounted as `saved` has it, whether this session
+    /// did, and whether a batch file did.
+    fn owner_of(&self, drive: u8, saved: &SavedDrive) -> Option<(bool, bool)> {
+        let owners = self.owners_from_state.as_ref()?;
+        let text = saved.mount.as_ref()?;
+        let same = |(d, mount, _): &&(u8, String, bool)| *d == drive && mount == text;
+        let (.., by_guest) = owners.mounts.iter().find(same)?;
+        Some((owners.ours, *by_guest))
     }
 
     /// What the machine can mount besides its drives is what it could in
@@ -478,26 +547,21 @@ impl DiskController {
     fn load_drive(
         &mut self,
         drive: u8,
+        saved: Option<SavedDrive>,
         folders: &[(u8, PathBuf)],
         overlays: &[(u8, PathBuf)],
-        r: &mut Reader,
     ) -> Result<()> {
         let name = drive_name(drive);
-        let mut present = false;
-        present.load(r)?;
-        if !present {
+        // Whether this session mounted it so, and for whom.
+        let said = saved.as_ref().and_then(|saved| self.owner_of(drive, saved));
+        let Some(SavedDrive { mut mount, dir, image, changed }) = saved else {
             // Drives the machine has of itself (Z:, the Ultrasound's)
             // stay; mounted ones go.
             if drive != DRIVE_C && self.drive(drive).is_some_and(|d| d.mount.is_some()) {
                 self.unmount(drive).map_err(StateError::Mismatch)?;
             }
             return Ok(());
-        }
-        let (mut mount, mut dir, mut image, mut changed) = (None::<String>, String::new(), 0usize, false);
-        mount.load(r)?;
-        dir.load(r)?;
-        image.load(r)?;
-        changed.load(r)?;
+        };
         if drive == DRIVE_C && mount.as_deref() == Some("") {
             self.empty_drive_c();
             mount = None;
@@ -509,28 +573,18 @@ impl DiskController {
             let tokens = tokenize(text).map_err(StateError::Invalid)?;
             parse_mount_spec(drive, &tokens, &cwd, None).map_err(StateError::Invalid)
         };
-        // Whether this session mounted it so, and for whom.
-        let said = self.owners_from_state.as_ref();
-        let said = said.and_then(|owners| {
-            let same =
-                |(d, text, _): &&(u8, String, bool)| *d == drive && mount.as_ref() == Some(text);
-            owners
-                .mounts
-                .iter()
-                .find(same)
-                .map(|(.., by_guest)| (owners.ours, *by_guest))
-        });
         let mut no_view = None;
-        if let Some(text) = mount.as_ref().filter(|text| text.contains("layer")) {
-            let mut spec = spec_of(text)?;
+        if let Some(mut spec) = mount.as_ref().and_then(|text| spec_of(text).ok()) {
+            let mut views = false;
             let MountOptions { more_images, overlay, .. } = &mut spec.opts;
             for path in std::iter::once(&mut spec.path).chain(more_images).chain(overlay) {
+                views |= crate::hostfs::is_layer(path);
                 match self.path_here(path) {
                     Ok(here) => *path = here,
                     Err(shown) => no_view = no_view.or(Some(shown)),
                 }
             }
-            if no_view.is_none() {
+            if views && no_view.is_none() {
                 mount = Some(state_value(&spec));
             }
         }
@@ -844,9 +898,16 @@ impl DiskController {
                         d.shared = None;
                     }
                 }
-                Replaced::Disk { drive, storage, image, label, read_only } => {
+                Replaced::Disk {
+                    drive,
+                    storage,
+                    image,
+                    label,
+                    read_only,
+                    beside,
+                } => {
                     if let Some(d) = self.drives[drive as usize].as_mut() {
-                        (d.storage, d.image) = (storage, image);
+                        (d.storage, d.image, d.beside) = (storage, image, beside);
                         (d.label, d.read_only) = (label, read_only);
                     }
                 }

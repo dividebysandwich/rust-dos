@@ -47,7 +47,8 @@ mod settings;
 mod types;
 
 pub(crate) use confine::{
-    confine_but, game_values, is_boot, resolved, with_whole_paths, without_game_keys,
+    confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
+    without_game_keys, without_mounts,
 };
 pub use confine::{
     Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,

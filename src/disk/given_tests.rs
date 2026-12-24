@@ -723,3 +723,131 @@ fn the_guard_knows_each_change_of_a_drive() {
     cpu.bus.disk.empty_drive_c();
     check(&mut cpu, &[]);
 }
+
+/// A state names a drive's own view in no way that `MOUNT` wouldn't take.
+#[test]
+fn a_state_names_a_view_in_quotes_no_better() {
+    let base = scratch("quoted_view");
+    for folder in ["c/SUBFOLDER", "e"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let mut cpu = machine(&base, overlaid(base.join("up")));
+    guest(&mut cpu, "SUBST F: C:\\SUBFOLDER");
+    let root = cpu.bus.disk.host_root(5).unwrap().display().to_string();
+    let quoted = root.replace("layer", "lay\"\"er");
+    // As long as before.
+    let quoted = quoted.replace("SUBFOLDER", "SUBFOLD");
+    assert_eq!(quoted.len(), root.len());
+    let state = replace(&as_another_session(|| save(&cpu)), &root, &quoted);
+    let mut other = machine(&base, MountOptions::default());
+    other.bus.disk.foreign_state = true;
+    assert!(load(&mut other, &state).is_err());
+    assert!(!other.bus.disk.is_mounted(5));
+}
+
+/// While the player is at the prompt, a state counts as this session's
+/// only as it was saved: a line that waits in it runs as the player's.
+#[test]
+fn a_state_changed_at_the_prompt_is_no_longer_ours() {
+    let base = scratch("changed_state");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let mut cpu = machine(&base, MountOptions::default());
+    cpu.pending_command = Some("MOUNT E first".to_string());
+    let state = save(&cpu);
+    load(&mut cpu, &state).unwrap();
+    assert!(!cpu.guest_ran && cpu.actor == Actor::Host);
+    load(&mut cpu, &replace(&state, "MOUNT E first", "MOUNT E other")).unwrap();
+    assert!(cpu.guest_ran && cpu.actor == Actor::Guest);
+    // Once a program ran, only the list of rights has to be as it was.
+    let later = save(&cpu);
+    let changed = replace(&later, "MOUNT E other", "MOUNT E third");
+    assert!(crate::savestate::owners::find(&changed).unwrap().ours);
+}
+
+/// A floppy that a batch file mounted from C: is written after a load too,
+/// where C: was another folder until then.
+#[test]
+fn a_batch_files_floppy_comes_back_writable() {
+    let base = scratch("floppy_back");
+    for folder in ["c", "other"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let mut cpu = machine(&base, MountOptions::default());
+    guest(&mut cpu, "MAKEIMG DISK.IMG -d -t fd_1440kb");
+    guest(&mut cpu, "IMGMOUNT A C:\\DISK.IMG -t floppy");
+    assert!(makes(&mut cpu, "A:\\ONE.TXT"));
+    for ours in [true, false] {
+        let state = match ours {
+            true => save(&cpu),
+            false => as_another_session(|| save(&cpu)),
+        };
+        let mut other = Cpu::new(base.join("other"));
+        other.load_shell();
+        load(&mut other, &state).unwrap();
+        assert!(other.bus.disk.is_by_guest(0));
+        assert!(makes(&mut other, "A:\\TWO.TXT"), "ours: {ours}");
+        assert!(other.bus.disk.delete_file("A:\\TWO.TXT").is_ok());
+    }
+}
+
+/// Nor does a link in place of the list of deleted files lead anywhere.
+#[test]
+fn a_link_isnt_read_for_the_list_of_deleted_files() {
+    let base = scratch("deleted_link");
+    for folder in ["c/SUB", "outside"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    fs::write(base.join("outside/list"), "A.TXT\n").unwrap();
+    fs::write(base.join("c/SUB/A.TXT"), "a").unwrap();
+    fs::create_dir_all(base.join("up")).unwrap();
+    if !link_file(&base.join("outside/list"), &base.join("up/.rust-dos-deleted")) {
+        return;
+    }
+    let mut cpu = machine(&base, MountOptions::default());
+    cpu.bus
+        .mount_drive(5, &base.join("c/SUB"), overlaid(base.join("up")), false)
+        .unwrap();
+    assert!(cpu.bus.disk.open_file("F:\\A.TXT", 0, PSP).is_ok());
+}
+
+/// A track behind a link isn't there, in a folder of a drive's own view
+/// that nothing has listed yet too.
+#[test]
+fn a_link_in_an_unseen_folder_leads_nowhere() {
+    let base = scratch("unseen_link");
+    for folder in ["c/SUB", "outside"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    fs::write(base.join("outside/T.BIN"), vec![0; 2352]).unwrap();
+    if !link_folder(&base.join("outside"), &base.join("c/SUB/LINK")) {
+        return;
+    }
+    let track = "TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
+    let sheet = format!("FILE \"SUB/LINK/T.BIN\" BINARY\n  {track}");
+    fs::write(base.join("c/X.CUE"), sheet).unwrap();
+    let mut cpu = machine(&base, overlaid(base.join("up")));
+    guest(&mut cpu, "IMGMOUNT D C:\\X.CUE -t cdrom");
+    assert!(!cpu.bus.disk.is_mounted(3));
+}
+
+/// A disc taken off a list in an archive leaves the archive's own path.
+#[test]
+fn an_archives_list_keeps_the_archives_name() {
+    let base = scratch("archive_list");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let disc = crate::cdrom::iso9660::primary_iso_disc();
+    let files = [("1.ISO", &disc[..], false), ("2.ISO", &disc[..], false)];
+    let archive = base.join("discs.zip");
+    fs::write(&archive, rust_dos_zip::tests::zip(&files)).unwrap();
+    let mut cpu = machine(&base, MountOptions::default());
+    let opts = MountOptions {
+        more_images: vec![archive.join("2.ISO")],
+        ..cdrom()
+    };
+    cpu.bus.mount_drive(3, &archive.join("1.ISO"), opts, false).unwrap();
+    cpu.bus.disk.select_image(3, 1).unwrap();
+    cpu.bus.disk.remove_image(3, 0).unwrap();
+    let mount = cpu.bus.disk.drive_info(3).unwrap().mount.unwrap();
+    assert_eq!(mount.path, archive.join("2.ISO"));
+    assert!(mount.opts.more_images.is_empty());
+}

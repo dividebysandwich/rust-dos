@@ -173,8 +173,9 @@ fn inside(path: &Path, dir: &Path) -> bool {
 /// Copy the folder `from` into `to`, made if it isn't there, with each
 /// file's modification time and read-only attribute. A link to a folder
 /// becomes an empty folder, as `record_of` and a `check_files` record
-/// list one without going into it, so a link back up can't loop. Returns
-/// the bytes copied.
+/// list one without going into it, so a link back up can't loop. A link to
+/// a file is left out: what it leads to is no change of the drive's.
+/// Returns the bytes copied.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
     std::fs::create_dir_all(to)?;
     let mut bytes = 0;
@@ -185,7 +186,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
             bytes += copy_tree(&source, &target)?;
         } else if source.is_dir() {
             std::fs::create_dir_all(&target)?;
-        } else {
+        } else if !entry.file_type()?.is_symlink() {
             bytes += copy_file(&source, &target)?;
         }
     }

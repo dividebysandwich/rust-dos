@@ -3,8 +3,10 @@
 //!
 //! A state file goes from hand to hand, so that list counts only in the
 //! session that wrote it, which knows it by a code over it with a number
-//! that no other has. Any other state gets the rights of the drives that
-//! it mounts, and none for what it only names.
+//! that no other has and that is written nowhere. While the player is at
+//! the prompt, the code is over the whole state, as the line that waits
+//! there runs as the player's. Any other state gets the rights of the
+//! drives that it mounts, and none for what it only names.
 
 use super::{Reader, Result, State, Writer};
 use crate::cpu::Cpu;
@@ -48,26 +50,40 @@ pub(crate) fn as_another_session<T>(run: impl FnOnce() -> T) -> T {
     result
 }
 
-/// The code of this session for `data`, None on a host without random
-/// numbers: no state is this session's then.
-fn code(data: &[u8]) -> Option<[u8; 32]> {
+impl Owners {
+    /// Whether nothing in the state runs as the player's any more: a
+    /// program runs, or its line. What is typed after one is no one's.
+    fn is_guests(&self) -> bool {
+        self.guest_ran && self.guest_acts
+    }
+
+    /// The code of this session for the list as it is saved, `list`, in the
+    /// state that has `before` in front of it.
+    fn code(&self, list: &[u8], before: &[u8]) -> Option<[u8; 32]> {
+        code(if self.is_guests() { &[] } else { before }, list)
+    }
+}
+
+/// The code of this session for `state` and `list`, None on a host without
+/// random numbers: no state is this session's then.
+fn code(state: &[u8], list: &[u8]) -> Option<[u8; 32]> {
     static KEY: OnceLock<Option<[u8; 32]>> = OnceLock::new();
     let key = (*KEY.get_or_init(|| {
         let mut key = [0; 32];
         getrandom::fill(&mut key).ok().map(|()| key)
     }))?;
     // HMAC-SHA256.
-    let part = |pad: u8, data: &[u8]| -> [u8; 32] {
+    let part = |pad: u8, data: &[&[u8]]| -> [u8; 32] {
         let mut block = [pad; 64];
         block.iter_mut().zip(key).for_each(|(b, k)| *b ^= k);
-        Sha256::new()
-            .chain_update(block)
-            .chain_update(data)
-            .finalize()
-            .into()
+        let mut hash = Sha256::new().chain_update(block);
+        data.iter().for_each(|data| hash.update(data));
+        hash.finalize().into()
     };
-    let inner = part(0x36, &[&[SESSION.get()], data].concat());
-    Some(part(0x5C, &inner))
+    // The length says where the one ends and the other starts.
+    let len = (state.len() as u64).to_le_bytes();
+    let inner = part(0x36, &[&[SESSION.get()], &len, state, list]);
+    Some(part(0x5C, &[&inner]))
 }
 
 pub(super) fn save(cpu: &Cpu, w: &mut Writer) {
@@ -79,7 +95,7 @@ pub(super) fn save(cpu: &Cpu, w: &mut Writer) {
     cpu.bus.disk.save_owners(&mut owners);
     let mut data = Writer::new();
     owners.save(&mut data);
-    let code = code(&data.buf).unwrap_or_default();
+    let code = owners.code(&data.buf, &w.buf).unwrap_or_default();
     w.section(TAG, VERSION, |w| {
         w.bytes(&code);
         w.bytes(&data.buf);
@@ -88,12 +104,13 @@ pub(super) fn save(cpu: &Cpu, w: &mut Writer) {
 
 /// What the state `data` has of it, wherever its section is. None for a
 /// state from before the section, or where it can't be read.
-pub(super) fn find(data: &[u8]) -> Option<Owners> {
+pub(crate) fn find(data: &[u8]) -> Option<Owners> {
     let mut at = 0;
     loop {
         let header = data.get(at..at + 10)?;
         let len = u32::from_le_bytes(header[6..10].try_into().unwrap()) as usize;
         let body = data.get(at + 10..(at + 10).checked_add(len)?)?;
+        let before = &data[..at];
         at += 10 + len;
         if &header[..4] != TAG {
             continue;
@@ -104,7 +121,8 @@ pub(super) fn find(data: &[u8]) -> Option<Owners> {
         let (saved, body) = body.split_at_checked(32)?;
         let mut owners = Owners::default();
         owners.load(&mut Reader::new(body)).ok()?;
-        owners.ours = code(body).is_some_and(|code| code == saved);
+        let code = owners.code(body, before);
+        owners.ours = code.is_some_and(|code| code == saved);
         return Some(owners);
     }
 }

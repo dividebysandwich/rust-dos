@@ -479,7 +479,11 @@ pub fn parse_mount_tokens(tokens: &[String], paths: &PathContext) -> Result<Moun
         return Ok(MountCmd::Help);
     }
     // Only rust-dos itself names a drive's own view (`hostfs::add_layer`).
-    if let Some(own) = tokens.iter().find(|word| hostfs::is_layer(Path::new(word))) {
+    let names_view = |word: &&String| {
+        let path = expand_host_path(word, Path::new(""), None);
+        hostfs::is_layer(Path::new(word)) || hostfs::is_layer(&path)
+    };
+    if let Some(own) = tokens.iter().find(names_view) {
         return Err(format!("{own} isn't a host path"));
     }
     let mut args = parse_arguments(tokens)?;

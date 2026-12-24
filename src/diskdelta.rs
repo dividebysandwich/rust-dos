@@ -499,6 +499,8 @@ impl Delta {
         if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
             hostfs::create_dir_all(dir).map_err(|e| error(dir, e))?;
         }
+        // One left there can be a link, which the copy would go through.
+        hostfs::clear(&partial).map_err(|e| error(&partial, e))?;
         // The copy names the image as this run has it.
         let copied = hostfs::copy(snapshot, &partial)
             .and_then(|_| OpenOptions::new().write(true).open(&partial))
@@ -843,7 +845,12 @@ mod tests {
         delta.write_at(512, &[0xBB; 512]).unwrap();
         delta.write_at(3 * BLOCK as u64, &[0xCC; 512]).unwrap();
 
+        // A link at the name of the unfinished copy goes, unfollowed.
+        std::fs::write(dir.join("other"), "mine").unwrap();
+        let unfinished = with_suffix(&path, ".partial");
+        hostfs::tests::link_file(&dir.join("other"), &unfinished);
         delta.restore(&snapshot).unwrap();
+        assert_eq!(std::fs::read(dir.join("other")).unwrap(), b"mine");
         assert_eq!(read(&delta, 512, 512), vec![0xAA; 512]);
         assert_eq!(
             read(&delta, 3 * BLOCK as u64, 512),

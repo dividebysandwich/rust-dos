@@ -194,6 +194,7 @@ impl HostGuard {
         }
         let part = crate::diskdelta::with_suffix(&to, ".partial");
         let copied = hostfs::create_dir_all(dir)
+            .and_then(|()| hostfs::clear(&part))
             .and_then(|()| std::fs::copy(&beside, &part))
             .and_then(|_| hostfs::rename(&part, &to));
         let shown = crate::mount::display_host_path;
@@ -338,6 +339,12 @@ impl HostGuard {
     /// What a batch file or a program may do with `path`, there or not.
     /// None for one outside, which isn't looked at on another computer.
     pub fn access(&self, path: &Path) -> Option<Access> {
+        if hostfs::is_layer(path) {
+            // A drive's view hides a link once its folder was listed.
+            for dir in path.ancestors().skip(1).filter(|dir| hostfs::is_layer(dir)) {
+                let _ = hostfs::read_dir(dir);
+            }
+        }
         let given = self.0.borrow();
         // A drive's own view of its folder, as the machine sees it.
         if given.anywhere || hostfs::is_layer(path) {
@@ -368,12 +375,6 @@ impl HostGuard {
     }
 
     fn need(&self, path: &Path, access: Access) -> Result<Access, String> {
-        if hostfs::is_layer(path) {
-            // A drive's view hides a link once its folder was listed.
-            for dir in path.ancestors().skip(1).filter(|dir| hostfs::is_layer(dir)) {
-                let _ = hostfs::read_dir(dir);
-            }
-        }
         let shown = || crate::outside_drives::shown(&crate::mount::display_host_path(path));
         match self.access(path) {
             None => Err(format!("{} {OUTSIDE}", shown())),
@@ -554,6 +555,38 @@ fn share_behind(path: &Path) -> Option<PathBuf> {
 /// The files that the image at `path` is opened with (beside.rs): none for
 /// one that can't be.
 fn opened_with(path: &Path) -> Vec<PathBuf> {
+    let (opens, files) = opened_by(path);
+    if opens { files } else { Vec::new() }
+}
+
+/// The files of the host that the image at `path` brings along: those that
+/// it is opened with, the disks and archives that it could be over, and the
+/// file with its changes if that is a link. For who mounts an image that
+/// came from elsewhere.
+pub fn files_of(path: &Path) -> Vec<PathBuf> {
+    let (_, mut files) = opened_by(path);
+    files.extend(crate::vhd::parent_paths(path));
+    // A `.dosz` is a game's.
+    let is_game = |path: &PathBuf| {
+        let ext = path.extension();
+        ext.is_some_and(|ext| ext.eq_ignore_ascii_case("dosz"))
+    };
+    let archives = crate::archive::parent_paths(path).into_iter();
+    files.extend(archives.filter(|parent| !is_game(parent)));
+    let changes = crate::diskdelta::beside(path);
+    files.extend(Some(changes).filter(|path| hostfs::is_link(path)));
+    // What is in an archive came with it.
+    let archive = |path: &Path| crate::archive::split(path).map(|(archive, _)| archive);
+    let own = archive(path).unwrap_or(path.to_path_buf());
+    files.retain(|file| !hostfs::is_layer(file) && archive(file).is_none_or(|a| a != own));
+    let mut seen = std::collections::HashSet::new();
+    files.retain(|file| seen.insert(file.clone()));
+    files
+}
+
+/// Whether the image at `path` opens, and the files beside it that were
+/// opened for it.
+fn opened_by(path: &Path) -> (bool, Vec<PathBuf>) {
     let opening = crate::beside::Opening::as_around();
     if hostfs::is_file(path) || crate::archive::split(path).is_some() {
         let ext = path.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
@@ -562,11 +595,9 @@ fn opened_with(path: &Path) -> Vec<PathBuf> {
             true => crate::cdrom::image::CdImage::open(path).is_ok(),
             false => crate::diskimage::open_read_only(path).is_ok(),
         };
-        if opened {
-            return opening.opened();
-        }
+        return (opened, opening.opened());
     }
-    Vec::new()
+    (false, Vec::new())
 }
 
 /// Whether `path`, by the host's own name, is one of the operating systems

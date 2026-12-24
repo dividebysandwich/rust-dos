@@ -151,13 +151,14 @@ directory, and are there again when you start in the same one. If saves
 from an earlier version lie beside the file, a message says how to use
 them.
 
-A game can write to its own disk images. If one of them starts to take its
-data from an image in another folder after you imported the game, that
-drive isn't used, and a game whose C: it is doesn't start. The message
-names the image. Nor is an image of a `BOOT` line that names a file of
-your computer that you weren't asked about at the import. To allow one,
-add its path to `parents=` in `[game]` of the game's profile, with `|`
-between several.
+A game can write to its own disk images and to the sheets of its CD
+images (`.cue`). If one of them starts to use a file in another folder
+after you imported the game, Rust-DOS names the file and asks before the
+game starts. So it does if a `BOOT` line names a file of your computer that
+you weren't asked about. If you say no, the game doesn't start. A yes is
+kept in the game's profile (`parents=` in `[game]`, with `|` between
+several), and you are asked again only about other files. With `--hidden`
+nobody can answer, and the game doesn't start.
 
 A message over the picture and the log name each line that isn't used. If
 you trust the file, allow it:

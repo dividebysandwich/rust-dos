@@ -132,26 +132,13 @@ fn check(
             if !within(image, &roots) {
                 return refused(image);
             }
-            // An image can have its data in another, which is only read.
-            for parent in crate::vhd::parent_paths(image) {
-                if !within(&parent, &roots) && !within(&parent, &systems) {
+            // An image can have its data in others: the disk that it is
+            // over, the tracks that a sheet names.
+            for file in crate::host_guard::files_of(image) {
+                if !within(&file, &roots) && !within(&file, &systems) {
                     let name = mount::display_host_path(image);
-                    let parent = mount::display_host_path(&parent);
-                    let what = format!("{name}, whose data is in {parent}");
-                    return Some((what, elsewhere.clone()));
-                }
-            }
-            // An archive's files can go over those of another beside it. A
-            // `.dosz` is a game's.
-            let is_game = |path: &Path| {
-                path.extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("dosz"))
-            };
-            for parent in crate::archive::parent_paths(image) {
-                if !within(&parent, &roots) && !is_game(&parent) {
-                    let name = mount::display_host_path(image);
-                    let parent = mount::display_host_path(&parent);
-                    let what = format!("{name}, over the files of {parent}");
+                    let file = mount::display_host_path(&file);
+                    let what = format!("{name}, which uses {file}");
                     return Some((what, elsewhere.clone()));
                 }
             }
@@ -285,6 +272,22 @@ pub fn drives_outside(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// `text` with those of its lines that mount something and that `leave_out`
+/// says so of under `OUTSIDE`.
+pub(crate) fn without_mounts(text: &str, leave_out: &dyn Fn(&str) -> bool) -> String {
+    lines(text)
+        .map(|(section, raw)| match mounts(section) && leave_out(raw.trim()) {
+            true => format!("{OUTSIDE}{raw}"),
+            false => raw.to_string(),
+        })
+        .collect()
+}
+
+/// The drive that `line` of `[drives]` is for.
+pub(crate) fn drive_of_line(line: &str) -> Option<u8> {
+    key_value(line).and_then(|(key, _)| mount::parse_drive_name(key))
+}
+
 /// `text` with those of the lines under `OUTSIDE` that mount something and
 /// are in `allowed` (as `drives_outside` gives them) in use again.
 pub fn allow_drives(text: &str, allowed: &[&str]) -> String {
@@ -302,8 +305,7 @@ pub fn needed_drive(line: &str) -> Option<&'static str> {
     if is_boot(line) {
         return Some("the disk it boots");
     }
-    let drive = key_value(line).and_then(|(key, _)| mount::parse_drive_name(key));
-    (drive == Some(crate::disk::DRIVE_C)).then_some("its drive C:")
+    (drive_of_line(line) == Some(crate::disk::DRIVE_C)).then_some("its drive C:")
 }
 
 /// Whether `line` is a BOOT command.

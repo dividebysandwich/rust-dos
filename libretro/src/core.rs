@@ -235,7 +235,7 @@ impl Core {
         // rust-dos.conf's drives, those of the configuration beside the
         // content, then the content's own.
         let content_c = plan.c_root != dirs.drive_c() || plan.mounts.iter().any(|s| s.drive == DRIVE_C);
-        let mut mounts: Vec<(MountSpec, bool)> = base
+        let mounts: Vec<(MountSpec, bool)> = base
             .config()
             .drives
             .into_iter()
@@ -245,13 +245,14 @@ impl Core {
                 (s, replace)
             })
             .collect();
-        if let Some(overlay) = &plan.overlay {
-            mounts.extend(content::overlay_drives(overlay).into_iter().map(|s| (s, true)));
-        }
-        mounts.extend(plan.mounts.iter().cloned().map(|s| (s, true)));
+        let own = plan.overlay.iter().flat_map(content::overlay_drives);
+        let own: Vec<MountSpec> = own.chain(plan.mounts.iter().cloned()).collect();
+        let theirs = mounts.len();
+        let mounts = mounts.into_iter().chain(own.iter().cloned().map(|s| (s, true)));
         // A drive that can't be set up stops the start, as the program's
         // does: a game would otherwise run without its CD and end at once.
-        for (spec, replace) in mounts {
+        for (at, (spec, replace)) in mounts.enumerate() {
+            let _off = (at >= theirs).then(|| rust_dos::games::off_other_shares(&own, &[]));
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
                 let key = rust_dos::disk::drive_key(spec.drive);
                 let path = spec.path.display();

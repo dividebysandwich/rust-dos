@@ -711,14 +711,20 @@ impl DiskController {
         let image = std::mem::replace(&mut d.image, index);
         let label = std::mem::replace(&mut d.label, Self::label_for(&opts, &volume_label));
         d.set_label = None;
+        let had = d.beside.clone();
         d.beside.retain(|file| !beside.contains(file));
         d.beside.extend(beside);
         let read_only = std::mem::replace(&mut d.read_only, opts.read_only || !writable);
         // For a load that fails, as `set_drive` keeps a drive.
         if let Some(replaced) = &mut self.replaced {
-            let storage = old;
-            let disk =
-                super::state::Replaced::Disk { drive, storage, image, label, read_only };
+            let disk = super::state::Replaced::Disk {
+                drive,
+                storage: old,
+                image,
+                label,
+                read_only,
+                beside: had,
+            };
             replaced.push(disk);
         }
         let d = self.drives[drive as usize].as_mut().unwrap();
@@ -779,8 +785,13 @@ impl DiskController {
             d.image -= 1;
         }
         if let Some(mount) = d.mount.as_mut() {
-            mount.path = d.images[0].clone();
-            mount.opts.more_images = d.images[1..].to_vec();
+            // As they were given: `images` has one in an archive by a path of
+            // this run's.
+            let more = &mut mount.opts.more_images;
+            match index.checked_sub(1) {
+                Some(index) => drop(more.remove(index)),
+                None => mount.path = more.remove(0),
+            }
         }
         self.drive_changed(drive);
         Ok(())

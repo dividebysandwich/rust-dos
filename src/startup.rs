@@ -156,6 +156,13 @@ pub(crate) fn create_cpu(
     }
     cpu.shell_history.set_home(rust_dos::cmdline::default_history_file());
     rust_dos::cmdline::configure(&mut cpu, &config.shell);
+    // The configuration of the folder that rust-dos is started in.
+    let kept = config.kept_to.as_ref();
+    let off = kept.map(|dir| {
+        let c = drive_c.spec.iter().cloned();
+        let drives: Vec<_> = config.drives.iter().cloned().chain(c).collect();
+        rust_dos::games::off_other_shares(&drives, std::slice::from_ref(dir))
+    });
     if let Some(spec) = &drive_c.spec {
         // Remount C: to apply the config's drive type, label and -ro, or
         // with its disk image. One that can't be is the start's error, as
@@ -166,6 +173,7 @@ pub(crate) fn create_cpu(
             .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
     }
     mount_other_drives(&mut cpu, config)?;
+    drop(off);
     // The log has it too, but a write that doesn't reach the image should
     // be told where the user sees it.
     for drive in 0..disk::DRIVE_SLOTS {

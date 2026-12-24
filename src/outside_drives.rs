@@ -30,6 +30,9 @@ pub struct OutsideDrive {
     pub paths: Vec<String>,
     /// Whether the game could change what is there.
     pub writes: bool,
+    /// Whether its images use a file that they didn't as the player was
+    /// asked: the game starts only once the player says whether it may.
+    pub new: bool,
 }
 
 impl OutsideDrive {
@@ -46,8 +49,10 @@ impl OutsideDrive {
 impl OutsideDrives {
     /// The one among them without which the game doesn't start, as a
     /// message names it.
-    pub fn needed(&self) -> Option<&'static str> {
-        self.drives.iter().find_map(|d| config::needed_drive(&d.line))
+    pub fn needed(&self) -> Option<String> {
+        let is_needed = |d: &&OutsideDrive| d.new || config::needed_drive(&d.line).is_some();
+        let drive = self.drives.iter().find(is_needed)?;
+        Some(games::needed_for(&drive.line))
     }
 
     /// Each drive on a line, for the terminal.
@@ -72,7 +77,8 @@ impl OutsideDrive {
 pub fn find(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<OutsideDrives> {
     // Only told of, not looked at.
     let _off = hostfs::keep_off_shares(&[dir]);
-    let (text, _) = games::looked_at(text, dir, home);
+    let games::LookedAt { text, new, .. } = games::look_at(text, dir, home);
+    let is_new = |line: &str| new.iter().any(|(new, _)| new == line);
     let own = config::parse(&text, dir, home);
     let drives: Vec<OutsideDrive> = config::drives_outside(&text)
         .into_iter()
@@ -80,14 +86,16 @@ pub fn find(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<Out
             if let Some(spec) = boot_command::images_named([line.as_str()], &own.drives).first() {
                 // Nor is this one if the player gave another disk to boot.
                 let missing = !own.autoexec.iter().any(|own| config::is_boot(own));
-                return missing.then(|| outside_drive(line, spec, false));
+                let new = is_new(&line);
+                return (missing || new).then(|| outside_drive(line, spec, false, new));
             }
             let config = config::parse(&format!("[drives]\n{line}\n"), dir, home);
             // One the parser doesn't take is no drive with its mark away.
             let spec = config.drives.into_iter().next()?;
             // Nor is one whose letter the player gave another drive since.
             let missing = own.drive(spec.drive).is_none();
-            missing.then(|| outside_drive(line, &spec, own.game_overlay))
+            let new = is_new(&line);
+            missing.then(|| outside_drive(line, &spec, own.game_overlay, new))
         })
         .collect();
     let name = own.game_name.unwrap_or(id.to_string());
@@ -100,7 +108,7 @@ pub fn find(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<Out
     })
 }
 
-fn outside_drive(line: String, spec: &MountSpec, overlay: bool) -> OutsideDrive {
+fn outside_drive(line: String, spec: &MountSpec, overlay: bool, new: bool) -> OutsideDrive {
     let opts = &spec.opts;
     // As `games::set_saves_overlays` keeps the changes in the saves. An
     // image's go there too, but the game's COMMIT writes them into it.
@@ -110,24 +118,33 @@ fn outside_drive(line: String, spec: &MountSpec, overlay: bool) -> OutsideDrive 
     let read_only = opts.read_only || opts.kind == DriveKind::CdRom;
     let name_of = |path: &Path| shown(&display_host_path(&target(path)));
     let images = || std::iter::once(&spec.path).chain(&opts.more_images);
-    // The disk that an image has the changes to can be what is outside.
-    // An archive's parent has files on the drive too.
+    // The disk that an image has the changes to can be what is outside, or
+    // a track of a CD. An archive's parent has files on the drive too.
+    let changes: Vec<PathBuf> = images().map(|i| crate::diskdelta::beside(i)).collect();
     let parents = images().flat_map(|image| {
         let archives = crate::archive::parent_paths(image);
         archives.into_iter().chain(crate::vhd::parent_paths(image))
     });
+    let mut files: Vec<PathBuf> = parents.collect();
+    let far = games::far_files(spec);
+    files.extend(far.into_iter().filter(|file| !files.contains(file)).collect::<Vec<_>>());
+    let changed = !read_only && files.iter().any(|file| changes.contains(file));
     let mut paths: Vec<String> = images()
         .chain(&opts.overlay)
         .map(|path| name_of(path))
         .collect();
-    for parent in parents {
-        paths.push(format!("{} (only read)", name_of(&parent)));
+    for file in &files {
+        paths.push(match changes.contains(file) {
+            true => format!("{} (its changes go there)", name_of(file)),
+            false => format!("{} (only read)", name_of(file)),
+        });
     }
     OutsideDrive {
         line,
         name: format!("{}:", crate::disk::drive_key(spec.drive)),
         paths,
-        writes: !read_only && !kept_apart,
+        writes: !read_only && (changed || !kept_apart),
+        new,
     }
 }
 

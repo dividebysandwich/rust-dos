@@ -258,7 +258,9 @@ impl Overlay {
         let mut deleted = BTreeMap::new();
         if let Some(dir) = &upper {
             hostfs::create_dir_all(dir)?;
-            if let Ok(text) = hostfs::read_to_string(dir.join(DELETED)) {
+            // Not one that is a link: rust-dos makes none (`save_deleted`).
+            let list = dir.join(DELETED);
+            if !hostfs::is_link(&list) && let Ok(text) = hostfs::read_to_string(list) {
                 let paths = text.lines().map(str::trim).filter(|l| !l.is_empty());
                 deleted.extend(paths.map(|p| (fold(p), p.to_string())));
             }
