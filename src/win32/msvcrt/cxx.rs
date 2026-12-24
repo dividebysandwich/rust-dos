@@ -927,6 +927,100 @@ pub fn undname_allocated(cpu: &mut Cpu, value: u32, call: Call) {
     call::finish(cpu, call.resume, value);
 }
 
+/// Casts for the instruction-count benchmark: an object's `this` and the
+/// type descriptors the cast is from and to.
+#[doc(hidden)]
+pub struct CastBench {
+    cpu: Box<Cpu>,
+    args: [u32; 5],
+}
+
+/// A `CastBench` on a machine with `root` as its C:, with the program's
+/// memory behind page tables, as a Win32 program's is. The object's class
+/// has as many bases as Star Wars: Force Commander's material class, with
+/// names about as long: twelve, multiple and virtual, the target the
+/// eighth. The game casts to it at nearly every draw.
+#[doc(hidden)]
+pub fn cast_bench(root: std::path::PathBuf) -> CastBench {
+    use crate::win32::memory::{PRESENT, USER, WRITABLE};
+    const TABLES: u32 = 0x2_0000;
+    const PROGRAM: u32 = 0x3_0000;
+    const NAMES: [&str; 12] = [
+        ".?AUCardMaterial@Render3@@",
+        ".?AUSharedMaterial@Render3@@",
+        ".?AU?$SharedObject@UBaseMaterialManager@Render3@@@Render3@@",
+        ".?AUObject@Engine@@",
+        ".?AUInterfaceBase@Engine@@",
+        ".?AVCounterOfReferences@Engine@@",
+        ".?AVVirtualBase@Engine@@",
+        ".?AUBaseMaterial@Render3@@",
+        ".?AUMaterialRecord@Render3@@",
+        ".?AUInterfaceBase@Engine@@",
+        ".?AUSharedError@Render3@@",
+        ".?AVCardError@Render3@@",
+    ];
+    const TARGET: u32 = 7;
+    const SOURCE: u32 = 8;
+    let mut cpu = Cpu::new(root);
+    // Every page of the first 4 MB at its own address.
+    let flags = PRESENT | WRITABLE | USER;
+    cpu.bus.write_32(TABLES as usize, (TABLES + 0x1000) | flags);
+    for page in 0..0x400 {
+        let entry = TABLES + 0x1000 + 4 * page;
+        cpu.bus.write_32(entry as usize, page << 12 | flags);
+    }
+    let mut process = crate::win32::Process::default();
+    process.memory.cr3 = TABLES;
+    cpu.bus.win32.processes.push(process);
+    cpu.bus.guest_paging = Some(crate::cpu::paging::GuestPaging {
+        cr3: TABLES,
+        user: true,
+        write_protect: true,
+        pse: false,
+    });
+    // The program's words, each at its offset: the object, its vtable
+    // after the locator's address, the locator, the hierarchy and its
+    // array of base class descriptors, then the descriptors and the type
+    // descriptors.
+    const LOCATOR: u32 = PROGRAM + 0x20;
+    const HIERARCHY: u32 = PROGRAM + 0x40;
+    const ARRAY: u32 = PROGRAM + 0x60;
+    let bcd = |i: u32| PROGRAM + 0x100 + 0x20 * i;
+    let td = |i: u32| PROGRAM + 0x1000 + 0x60 * i;
+    let mut words = vec![
+        (PROGRAM, PROGRAM + 0x14),
+        (PROGRAM + 0x10, LOCATOR),
+        (LOCATOR + 12, td(0)),
+        (LOCATOR + 16, HIERARCHY),
+        (HIERARCHY + 4, CHD_MULTIPLE | CHD_VIRTUAL),
+        (HIERARCHY + 8, NAMES.len() as u32),
+        (HIERARCHY + 12, ARRAY),
+        (bcd(TARGET) + B_CONTAINED, 2),
+    ];
+    for (i, name) in (0..).zip(NAMES) {
+        words.push((ARRAY + 4 * i, bcd(i)));
+        words.push((bcd(i) + B_TYPE, td(i)));
+        words.push((bcd(i) + B_WHERE + 4, u32::MAX));
+        cpu.bus.guest_write_bytes(td(i) + 8, name.as_bytes());
+    }
+    for (at, word) in words {
+        cpu.bus.guest_write_32(at, word);
+    }
+    CastBench {
+        cpu,
+        args: [PROGRAM, 0, td(SOURCE), td(TARGET), 0],
+    }
+}
+
+/// 400 casts, as many as a frame of the game has: how many found the
+/// target.
+#[doc(hidden)]
+pub fn cast_bench_run(b: &mut CastBench) -> u32 {
+    (0..400)
+        .map(|_| (rt_dynamic_cast(&mut b.cpu, &b.args) == Some(b.args[0])) as u32)
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -940,5 +1034,12 @@ mod tests {
         for class in &CLASSES {
             assert_eq!(var_at(class.vtable_var), var_at(class.header_var) + 8);
         }
+    }
+
+    /// The benchmark's casts find the target, so it counts a whole search.
+    #[test]
+    fn the_benchmarks_casts_succeed() {
+        let mut b = cast_bench(std::path::PathBuf::from("."));
+        assert_eq!(cast_bench_run(&mut b), 400);
     }
 }
