@@ -111,6 +111,122 @@ static void at_once(int priority)
          priority, before, longest > 60 ? ", once after more than 60 ms" : "");
 }
 
+/* The first of two waiting threads is suspended when the section is left:
+ * who gets it, and what happens once the first is resumed. */
+static void suspended(int priority)
+{
+    HANDLE t[2];
+    DWORD id;
+    int i, at_leave, later, resumed;
+    order_at = 0;
+    for (i = 0; i < 2; i++) {
+        go[i] = CreateEventA(NULL, FALSE, FALSE, NULL);
+        t[i] = CreateThread(NULL, 0, waiter, (void *)i, 0, &id);
+        SetThreadPriority(t[i], priority);
+    }
+    EnterCriticalSection(&section);
+    for (i = 0; i < 2; i++) {
+        SetEvent(go[i]);
+        Sleep(100);
+    }
+    SuspendThread(t[0]);
+    LeaveCriticalSection(&section);
+    at_leave = order_at;
+    Sleep(300);
+    later = order_at;
+    ResumeThread(t[0]);
+    resumed = order_at;
+    WaitForMultipleObjects(2, t, TRUE, 10000);
+    line("suspended first waiter, priorities %d: in at the leave %d, 300 ms later %d, after ResumeThread %d, "
+         "at the end %d, order %d %d", priority, at_leave, later, resumed, order_at, order[0], order[1]);
+    for (i = 0; i < 2; i++) {
+        CloseHandle(t[i]);
+        CloseHandle(go[i]);
+    }
+}
+
+/* The only waiting thread is suspended when the section is left: whether
+ * another thread can enter it then, and whether the first gets in once it
+ * is resumed. */
+static void only_suspended(void)
+{
+    HANDLE t, other;
+    DWORD id;
+    int entered_other, resumed;
+    order_at = 0;
+    inside = 0;
+    go[0] = CreateEventA(NULL, FALSE, TRUE, NULL);
+    EnterCriticalSection(&section);
+    t = CreateThread(NULL, 0, waiter, (void *)0, 0, &id);
+    Sleep(100);
+    SuspendThread(t);
+    LeaveCriticalSection(&section);
+    other = CreateThread(NULL, 0, once, NULL, 0, &id);
+    Sleep(300);
+    entered_other = inside;
+    resumed = order_at;
+    ResumeThread(t);
+    WaitForSingleObject(t, 5000);
+    WaitForSingleObject(other, 5000);
+    line("only waiter suspended: another thread got in %d, the suspended one %d; after ResumeThread %d %d",
+         entered_other, resumed, inside, order_at);
+    CloseHandle(t);
+    CloseHandle(other);
+    CloseHandle(go[0]);
+}
+
+/* The first of two waiting threads is suspended and resumed before the
+ * section is left. */
+static void resumed_early(void)
+{
+    HANDLE t[2];
+    DWORD id;
+    int i;
+    order_at = 0;
+    EnterCriticalSection(&section);
+    for (i = 0; i < 2; i++) {
+        go[i] = CreateEventA(NULL, FALSE, TRUE, NULL);
+        t[i] = CreateThread(NULL, 0, waiter, (void *)i, 0, &id);
+        Sleep(100);
+    }
+    SuspendThread(t[0]);
+    Sleep(20);
+    ResumeThread(t[0]);
+    Sleep(20);
+    LeaveCriticalSection(&section);
+    WaitForMultipleObjects(2, t, TRUE, 10000);
+    line("first waiter suspended and resumed before the leave: order %d %d", order[0], order[1]);
+    for (i = 0; i < 2; i++) {
+        CloseHandle(t[i]);
+        CloseHandle(go[i]);
+    }
+}
+
+/* The main thread is in the section twice: which of its two leaves lets a
+ * waiting thread in. */
+static void nested(int priority)
+{
+    HANDLE t;
+    DWORD id;
+    int first, slept, second;
+    inside = 0;
+    EnterCriticalSection(&section);
+    EnterCriticalSection(&section);
+    t = CreateThread(NULL, 0, once, NULL, 0, &id);
+    SetThreadPriority(t, priority);
+    Sleep(50);
+    LeaveCriticalSection(&section);
+    first = inside;
+    Sleep(100);
+    slept = inside;
+    LeaveCriticalSection(&section);
+    second = inside;
+    WaitForSingleObject(t, 5000);
+    line("nested, a waiter of priority %d: in after the first leave %d, 100 ms later %d, after the second %d, "
+         "at the end %d", priority, first, slept, second, inside);
+    CloseHandle(t);
+}
+
 /* Threads that enter the section again and again while the main thread
  * spins, and one more that wants it too. */
 static DWORD WINAPI busy(void *p)
@@ -187,6 +303,12 @@ void start(void)
     at_once(1);
     at_once(2);
     at_once(15);
+    suspended(0);
+    suspended(1);
+    only_suspended();
+    resumed_early();
+    nested(0);
+    nested(1);
     crowd("with Sleep(1)", busy, 2, 15, 1);
     crowd("with Sleep(1)", busy, 0, 0, 0);
     crowd("without a pause", rebusy, 0, 0, 0);

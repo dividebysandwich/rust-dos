@@ -332,9 +332,10 @@ struct RotationThread {
     suspended: u32,
     priority: i32,
     exit_code: Option<u32>,
-    /// The wait's objects, timeout, section, place among those waiting
-    /// for the section, and whether it waits for all.
-    wait: Option<(Vec<u32>, Option<u64>, u32, u32, bool)>,
+    /// The wait's objects, timeout, section and whether it waits for all.
+    wait: Option<(Vec<u32>, Option<u64>, u32, bool)>,
+    /// Its place among those waiting for the section.
+    place: Option<u32>,
     calls: usize,
     apcs: usize,
 }
@@ -412,7 +413,8 @@ pub(crate) fn rotation(win32: &Win32) -> Rotation {
                     wait: thread
                         .wait
                         .as_ref()
-                        .map(|w| (w.objects.clone(), w.deadline, w.section, *w.place, w.all)),
+                        .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
+                    place: thread.wait.as_ref().map(|w| *w.place),
                     calls: thread.calls.len(),
                     apcs: thread.apcs.len(),
                 })

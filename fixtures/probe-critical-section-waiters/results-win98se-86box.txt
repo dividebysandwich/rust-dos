@@ -9,12 +9,18 @@ at once: a waiter of priority 0 was in before LeaveCriticalSection returned 0 of
 at once: a waiter of priority 1 was in before LeaveCriticalSection returned 20 of 20 times
 at once: a waiter of priority 2 was in before LeaveCriticalSection returned 20 of 20 times
 at once: a waiter of priority 15 was in before LeaveCriticalSection returned 20 of 20 times
+suspended first waiter, priorities 0: in at the leave 0, 300 ms later 1, after ResumeThread 1, at the end 2, order 1 0
+suspended first waiter, priorities 1: in at the leave 1, 300 ms later 1, after ResumeThread 2, at the end 2, order 1 0
+only waiter suspended: another thread got in 1, the suspended one 0; after ResumeThread 1 1
+first waiter suspended and resumed before the leave: order 0 1
+nested, a waiter of priority 0: in after the first leave 0, 100 ms later 0, after the second 0, at the end 1
+nested, a waiter of priority 1: in after the first leave 0, 100 ms later 0, after the second 1, at the end 1
 with Sleep(1), priorities 2 15 1, 2 s: entries many many many
-  counts 490 599 12080291
+  counts 437 534 11475395
 with Sleep(1), priorities 0 0 0, 2 s: entries many many many
-  counts 129 132 3905187
+  counts 115 120 3126015
 without a pause, priorities 0 0 0, 2 s: entries many many many
-  counts 2364 2277 2043
+  counts 2477 2149 2197
 without a pause, priorities 1 1 0, 2 s: entries many many many
-  counts 3724 3533 829
+  counts 3963 3961 999
 done

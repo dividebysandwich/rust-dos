@@ -5537,15 +5537,23 @@ fn a_resumed_thread_of_a_lower_priority_waits_for_its_turn() {
     assert_eq!(flag_after_resume("resume_lower", -1), 0x01);
 }
 
-/// The exit code of a program whose main thread is in a critical section
-/// while three threads of priority `priority` come to it, thread 2, then
-/// 0, then 1 (they were made 0, 1, 2), and then leaves it: the numbers of
-/// the threads in the order they got in, 2 bits each from the lowest, and
-/// 40h if one was in before LeaveCriticalSection returned.
-fn section_waiters(test: &str, priority: i32) -> u8 {
+/// The exit code of a program whose main thread runs `main`, with a
+/// critical section at 0 of its data, which it is in already, and `EDI`
+/// the thread procedure of `section_waiter`'s threads: each enters the
+/// section, adds its number to the order at 20h, 2 bits each from the
+/// lowest, adds 2 to 24h, and leaves the section.
+fn section_program(
+    test: &str,
+    main: impl FnOnce(
+        &mut CodeAssembler,
+        &Layout,
+        &dyn Fn(&str) -> AsmMemoryOperand,
+    ) -> Result<(), IcedError>,
+) -> u8 {
     let names: &[&str] = &[
         "CreateThread",
         "SetThreadPriority",
+        "SuspendThread",
         "ResumeThread",
         "WaitForMultipleObjects",
         "InitializeCriticalSection",
@@ -5554,8 +5562,7 @@ fn section_waiters(test: &str, priority: i32) -> u8 {
         "Sleep",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    // The section at 0, the order at 20h, twice how many got in at 24h,
-    // the threads' handles at 28h.
+    // The threads' handles are at 28h.
     let image = program(BASE, false, imports, &[0; 0x40], |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         let mut over = a.create_label();
@@ -5564,7 +5571,6 @@ fn section_waiters(test: &str, priority: i32) -> u8 {
         a.push(l.data)?;
         a.call(f("EnterCriticalSection"))?;
         a.call(over)?;
-        // The thread adds its number to the order.
         a.push(l.data)?;
         a.call(f("EnterCriticalSection"))?;
         a.mov(eax, dword_ptr(esp + 4))?;
@@ -5578,41 +5584,85 @@ fn section_waiters(test: &str, priority: i32) -> u8 {
         a.ret_1(4)?;
         a.set_label(&mut over)?;
         a.pop(edi)?;
-        for thread in 0..3u32 {
-            a.push(0)?;
-            a.push(4)?; // CREATE_SUSPENDED
-            a.push(thread)?;
-            a.push(edi)?;
-            a.push(0)?;
-            a.push(0)?;
-            a.call(f("CreateThread"))?;
-            a.mov(dword_ptr(l.at(0x28 + 4 * thread)), eax)?;
-            a.push(priority)?;
-            a.push(eax)?;
-            a.call(f("SetThreadPriority"))?;
+        main(a, l, &f)
+    });
+    run(test, image).0
+}
+
+/// Make thread `number` of `section_program`, suspended, with the priority
+/// `priority`.
+fn section_waiter(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: &dyn Fn(&str) -> AsmMemoryOperand,
+    number: u32,
+    priority: i32,
+) -> Result<(), IcedError> {
+    a.push(0)?;
+    a.push(4)?; // CREATE_SUSPENDED
+    a.push(number)?;
+    a.push(edi)?;
+    a.push(0)?;
+    a.push(0)?;
+    a.call(f("CreateThread"))?;
+    a.mov(dword_ptr(l.at(0x28 + 4 * number)), eax)?;
+    a.push(priority)?;
+    a.push(eax)?;
+    a.call(f("SetThreadPriority"))
+}
+
+/// Let thread `number` of `section_program` come to the section.
+fn section_waiter_comes(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: &dyn Fn(&str) -> AsmMemoryOperand,
+    number: u32,
+) -> Result<(), IcedError> {
+    a.push(dword_ptr(l.at(0x28 + 4 * number)))?;
+    a.call(f("ResumeThread"))?;
+    a.push(100)?;
+    a.call(f("Sleep"))
+}
+
+/// Wait until the threads `from` to `from + count - 1` of
+/// `section_program` have ended.
+fn section_waiters_end(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: &dyn Fn(&str) -> AsmMemoryOperand,
+    from: u32,
+    count: u32,
+) -> Result<(), IcedError> {
+    a.push(-1)?;
+    a.push(1)?;
+    a.push(l.data + 0x28 + 4 * from)?;
+    a.push(count)?;
+    a.call(f("WaitForMultipleObjects"))
+}
+
+/// Three threads of priority `priority` come to the section, thread 2,
+/// then 0, then 1 (they were made 0, 1, 2), and the main thread leaves it:
+/// the order they got in, and 40h if one was in before
+/// LeaveCriticalSection returned.
+fn section_waiters(test: &str, priority: i32) -> u8 {
+    section_program(test, |a, l, f| {
+        for number in 0..3 {
+            section_waiter(a, l, f, number, priority)?;
         }
-        for thread in [2u32, 0, 1] {
-            a.push(dword_ptr(l.at(0x28 + 4 * thread)))?;
-            a.call(f("ResumeThread"))?;
-            a.push(100)?;
-            a.call(f("Sleep"))?;
+        for number in [2, 0, 1] {
+            section_waiter_comes(a, l, f, number)?;
         }
         a.push(l.data)?;
         a.call(f("LeaveCriticalSection"))?;
         a.mov(ebx, dword_ptr(l.at(0x24)))?;
-        a.push(-1)?;
-        a.push(1)?;
-        a.push(l.at(0x28))?;
-        a.push(3)?;
-        a.call(f("WaitForMultipleObjects"))?;
+        section_waiters_end(a, l, f, 0, 3)?;
         a.mov(eax, dword_ptr(l.at(0x20)))?;
         a.neg(ebx)?;
         a.sbb(ebx, ebx)?;
         a.and(ebx, 0x40)?;
         a.or(eax, ebx)?;
         a.ret()
-    });
-    run(test, image).0
+    })
 }
 
 /// Threads that wait for a critical section get in in the order they
@@ -5633,6 +5683,87 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
 #[test]
 fn a_thread_of_a_higher_priority_let_into_a_critical_section_runs_at_once() {
     assert_eq!(section_waiters("section_higher", 1), 0x40 | 0b01_00_10);
+}
+
+/// A thread that is suspended when the section it came to first is left
+/// is passed over, as on Windows 98 SE
+/// (`fixtures/probe-critical-section-waiters`): thread 1 gets in while
+/// thread 0 is suspended (2 at 24h), and thread 0 once it is resumed.
+/// Otherwise nobody gets in until then.
+#[test]
+fn a_critical_section_passes_over_a_suspended_thread() {
+    let code = section_program("section_suspended", |a, l, f| {
+        for number in 0..2 {
+            section_waiter(a, l, f, number, 0)?;
+        }
+        for number in 0..2 {
+            section_waiter_comes(a, l, f, number)?;
+        }
+        a.push(dword_ptr(l.at(0x28)))?;
+        a.call(f("SuspendThread"))?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.mov(ebx, dword_ptr(l.at(0x24)))?;
+        a.push(dword_ptr(l.at(0x28)))?;
+        a.call(f("ResumeThread"))?;
+        section_waiters_end(a, l, f, 0, 2)?;
+        a.mov(eax, dword_ptr(l.at(0x20)))?;
+        a.shl(ebx, 4)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(code, 0x21);
+}
+
+/// A section left while its one waiting thread is suspended goes to that
+/// thread when it is resumed.
+#[test]
+fn a_thread_resumed_after_its_critical_section_was_left_gets_in() {
+    let code = section_program("section_resumed", |a, l, f| {
+        section_waiter(a, l, f, 1, 0)?;
+        section_waiter_comes(a, l, f, 1)?;
+        a.push(dword_ptr(l.at(0x2C)))?;
+        a.call(f("SuspendThread"))?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.mov(ebx, dword_ptr(l.at(0x24)))?;
+        section_waiter_comes(a, l, f, 1)?;
+        section_waiters_end(a, l, f, 1, 1)?;
+        a.mov(eax, dword_ptr(l.at(0x20)))?;
+        a.shl(ebx, 4)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(code, 0x01);
+}
+
+/// A thread that is in a critical section twice lets a waiting thread in
+/// only when it leaves it for the second time, even one of a higher
+/// priority, which is then in at once, as on Windows 98 SE
+/// (`fixtures/probe-critical-section-waiters`).
+#[test]
+fn a_nested_leave_lets_nobody_into_a_critical_section() {
+    let code = section_program("section_nested", |a, l, f| {
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        section_waiter(a, l, f, 1, 1)?;
+        section_waiter_comes(a, l, f, 1)?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.mov(ebx, dword_ptr(l.at(0x24)))?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.shl(ebx, 4)?;
+        a.or(ebx, dword_ptr(l.at(0x24)))?;
+        section_waiters_end(a, l, f, 1, 1)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(code, 0x02);
 }
 
 /// A program whose one thread waits in a Sleep(0) loop for a flag that

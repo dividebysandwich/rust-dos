@@ -3,6 +3,7 @@
 
 use super::{
     ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error,
+    sync,
 };
 use crate::bus::Bus;
 use crate::cpu::Cpu;
@@ -363,6 +364,7 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let before = thread.suspended;
     thread.suspended = before.saturating_sub(1);
     if before == 1 {
+        sync::section_for_resumed(cpu, at);
         cpu.set_eax(before);
         if thread::give_way_to_higher(cpu) {
             return None;
