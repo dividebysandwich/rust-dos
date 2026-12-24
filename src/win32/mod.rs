@@ -791,6 +791,8 @@ pub struct Win32 {
     /// The exit code of the program DOS started, which DOS gets when the
     /// last program ends.
     exit_code: u32,
+    /// Why this session's programs ended.
+    last_words: LastWords,
     /// When the running thread's turn started, by the clock's
     /// microseconds.
     pub slice_start: u64,
@@ -959,6 +961,7 @@ impl Win32 {
     /// is looked up again when it is next needed. The WebBrowser
     /// controls' frames of an older state get the keys they have now.
     pub fn after_load(&mut self) {
+        self.last_words = LastWords::default();
         self.d3d8.after_load();
         self.win16.thhook_table = 0;
         for process in &mut self.processes {
@@ -2751,6 +2754,7 @@ fn release_session(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         user32::paint::leave_desktop(cpu);
     }
+    last_words(cpu);
     if let Some(pool) = cpu.bus.win32.pool.take() {
         pool.release(&mut cpu.bus);
     }
@@ -3108,7 +3112,9 @@ fn not_written_here(
 /// is about ends. If it was the last program for the GUI subsystem, a
 /// desktop with no window on it leaves the screen first
 /// (`paint::leave_bare_desktop`), so the message is on the text screen
-/// and stays there at the prompt after the program.
+/// and stays there at the prompt after the program. A return to text mode
+/// from windows or a game's own mode later clears it, and the end of the
+/// session shows it again (`last_words`).
 fn say(cpu: &mut Cpu, message: &str) {
     let win32 = &mut cpu.bus.win32;
     let mut ending = 0;
@@ -3121,9 +3127,42 @@ fn say(cpu: &mut Cpu, message: &str) {
     }
     let mut bytes = crate::dosstr::to_bytes(message);
     bytes.extend_from_slice(b"\r\n");
-    let _ = dos(cpu, |cpu| {
-        crate::interrupts::int21::write_handle(cpu, 2, &bytes)
+    let on_screen = dos(cpu, |cpu| {
+        let on_screen = crate::interrupts::int21::on_screen(cpu, 2);
+        let _ = crate::interrupts::int21::write_handle(cpu, 2, &bytes);
+        on_screen
     });
+    if on_screen {
+        cpu.bus.win32.last_words.shown.push(bytes);
+    }
+}
+
+/// What `say` wrote on the screen in this session, a line each. No state
+/// has it: after a load, only what comes from then on is shown again.
+#[derive(Clone, Debug, Default)]
+struct LastWords {
+    /// What no return to text mode has cleared since.
+    shown: Vec<Vec<u8>>,
+    /// What one has.
+    cleared: Vec<Vec<u8>>,
+}
+
+impl LastWords {
+    /// The text screen was set up again (`screen::set_text_mode`).
+    fn cleared(&mut self) {
+        self.cleared.append(&mut self.shown);
+    }
+}
+
+/// At the session's end, with the text screen back, show again what was
+/// cleared from it. The host's console has it already.
+fn last_words(cpu: &mut Cpu) {
+    let words = std::mem::take(&mut cpu.bus.win32.last_words);
+    let console = cpu.host_console.take();
+    for line in words.cleared {
+        dos(cpu, |cpu| crate::video::print_console(cpu, &line));
+    }
+    cpu.host_console = console;
 }
 
 /// Run DOS's code for the program. DOS's tables are in the first
@@ -3201,6 +3240,7 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         if cpu.bus.win32.user.desktop {
             user32::paint::leave_desktop(cpu);
         }
+        last_words(cpu);
         cpu.bus.win32.user = user32::State::default();
         cpu.bus.win32.gdi = gdi32::State::default();
         cpu.bus.win32.ole = ole32::State::default();
@@ -3430,6 +3470,7 @@ crate::state_fields!(Win32 {
     older_images,
     mappings_due,
     call_counts,
+    last_words,
 });
 
 #[cfg(test)]
