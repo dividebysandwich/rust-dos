@@ -149,7 +149,13 @@ pub type Init = fn(&mut crate::bus::Bus, &mut super::Process) -> Option<()>;
 pub type Term = fn(&mut crate::bus::Bus, &mut super::Process);
 
 /// A DLL's `resources`: each one's type, name, language and data.
-pub type Resources = fn() -> Vec<(u16, u16, u16, Vec<u8>)>;
+pub type Resources = fn() -> Vec<(ResourceType, u16, u16, Vec<u8>)>;
+
+/// A resource type: Windows' own have numbers, others may have names.
+pub enum ResourceType {
+    Number(u16),
+    Named(&'static str),
+}
 
 /// The built-in DLLs. Append only (see the module's notes).
 pub static DLLS: &[&Dll] = &[
@@ -765,7 +771,10 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
         assert_eq!(at, RM_TEXT2);
     }
     for (kind, name, language, data) in dll.resources.map(|r| r()).unwrap_or_default() {
-        b.resource(kind, name, language, &data);
+        match kind {
+            ResourceType::Number(kind) => b.resource(kind, name, language, &data),
+            ResourceType::Named(kind) => b.named_resource(kind, name, language, &data),
+        };
     }
     b
 }
