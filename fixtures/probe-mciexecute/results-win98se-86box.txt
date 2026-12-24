@@ -1,90 +1,126 @@
 WINMM.DLL
 "open C:\PRB\NONE.MID type sequencer alias music"
+  the program's timer is called
   box: caption "C:\PRB\NONE.MID", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM275 Cannot find the specified file. Make sure the path and filename are correct."
   returned 0
 "play music"
+  the program's timer is called
   box: caption "music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "play music from 5 wait"
+  the program's timer is called
   box: caption "music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "open waveaudio"
   returned 1
 "status waveaudio mode"
+  the program's timer is called
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM274 The MCI device you are using does not support the specified command."
   returned 0
 "status waveaudio nothing"
+  the program's timer is called
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM290 The constant used is invalid for this command."
   returned 0
 "frobnicate waveaudio"
+  the program's timer is called
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM261 The command used is not a valid MCI command."
   returned 0
 "close waveaudio"
   returned 1
 "close waveaudio"
+  the program's timer is called
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "play "C:\PRB\NO NE.MID""
+  the program's timer is called
   box: caption "C:\PRB\NO NE.MID", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
+"play "C:\PRB\NO NE.MID wait"
+  the program's timer is called
+  box: caption "Error", style 94C801C5, extended 00010101, no owner
+    Button, id 2: "OK"
+    Static, id 10: ""
+      the system's icon 32513
+    Static, id 65535: "MMSYSTEM294 A closing double-quotation mark is missing from the parameter value. Please supply one."
+  returned 0
 "play waveaudio!C:\PRB\NONE.WAV"
+  the program's timer is called
   box: caption "waveaudio!C:\PRB\NONE.WAV", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM275 Cannot find the specified file. Make sure the path and filename are correct."
   returned 0
 "  STOP   Music  wait"
+  the program's timer is called
   box: caption "Music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "play music from "1"
+  the program's timer is called
   box: caption "music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "open new type waveaudio"
+  the program's timer is called
   box: caption "new", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM299 You must specify an alias when using the 'new' parameter."
   returned 0
 "nonsense"
+  the program's timer is called
   box: caption "", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM292 The specified command requires an alias, file, driver, or device name. Please supply one."
   returned 0
 ""
+  the program's timer is called
   box: caption "", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM267 The command string is empty."
   returned 0
 "close all"
@@ -196,7 +232,11 @@ mciGetErrorStringA
 513: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
 275 in 12 bytes: 1 "MMSYSTEM275 "
 275 in 0 bytes: 1 "untouched"
-9999: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+270F: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+10113: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+20203: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+10003: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+10000: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
 waveOutGetErrorTextA
 0: 0 "MMSYSTEM000 The specified command was carried out."
 1: 0 "MMSYSTEM001 Undefined external error."
@@ -311,23 +351,27 @@ midiInGetErrorTextA
 70: 0 "MMSYSTEM070 A MIDI call was made which is invalid with the current open mode. Reopen the device with the correct mode."
 71: 0 "MMSYSTEM071 Driver condition - do not callback this input event"
 9999: 9
+712 is mciExecute
 MMSYSTEM.DLL
 "open C:\PRB\NONE.MID type sequencer alias music"
   box: caption "C:\PRB\NONE.MID", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM275 Cannot find the specified file. Make sure the path and filename are correct."
   returned 0
 "play music"
   box: caption "music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "play music from 5 wait"
   box: caption "music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "open waveaudio"
@@ -336,18 +380,21 @@ MMSYSTEM.DLL
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM274 The MCI device you are using does not support the specified command."
   returned 0
 "status waveaudio nothing"
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM290 The constant used is invalid for this command."
   returned 0
 "frobnicate waveaudio"
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM261 The command used is not a valid MCI command."
   returned 0
 "close waveaudio"
@@ -356,48 +403,63 @@ MMSYSTEM.DLL
   box: caption "waveaudio", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "play "C:\PRB\NO NE.MID""
   box: caption "C:\PRB\NO NE.MID", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
+  returned 0
+"play "C:\PRB\NO NE.MID wait"
+  box: caption "Error", style 94C801C5, extended 00010101, no owner
+    Button, id 2: "OK"
+    Static, id 10: ""
+      the system's icon 32513
+    Static, id 65535: "MMSYSTEM294 A closing double-quotation mark is missing from the parameter value. Please supply one."
   returned 0
 "play waveaudio!C:\PRB\NONE.WAV"
   box: caption "waveaudio!C:\PRB\NONE.WAV", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM275 Cannot find the specified file. Make sure the path and filename are correct."
   returned 0
 "  STOP   Music  wait"
   box: caption "Music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "play music from "1"
   box: caption "music", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM263 This is not a registered MCI device."
   returned 0
 "open new type waveaudio"
   box: caption "new", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM299 You must specify an alias when using the 'new' parameter."
   returned 0
 "nonsense"
   box: caption "", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM292 The specified command requires an alias, file, driver, or device name. Please supply one."
   returned 0
 ""
   box: caption "", style 94C801C5, extended 00010101, no owner
     Button, id 2: "OK"
     Static, id 10: ""
+      the system's icon 32513
     Static, id 65535: "MMSYSTEM267 The command string is empty."
   returned 0
 "close all"
@@ -509,7 +571,11 @@ mciGetErrorString
 513: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
 275 in 12 bytes: 1 "MMSYSTEM275 "
 275 in 0 bytes: 1 "untouched"
-9999: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+270F: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+10113: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+20203: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+10003: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
+10000: 1 "MMSYSTEM278 This is a driver specific error and the driver is closed. Try the command again."
 waveOutGetErrorText
 0: 0 "MMSYSTEM000 The specified command was carried out."
 1: 0 "MMSYSTEM001 Undefined external error."

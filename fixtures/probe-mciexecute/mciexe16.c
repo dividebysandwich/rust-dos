@@ -3,6 +3,10 @@
 #include "common.h"
 
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
+    HINSTANCE mm = LoadLibrary("MMSYSTEM.DLL");
+    put(GetProcAddress(mm, MAKEINTRESOURCE(712)) == GetProcAddress(mm, "mciExecute")
+            ? "712 is mciExecute"
+            : "712 is another");
     all("MMSYSTEM.DLL");
     texts("MMSYSTEM.DLL", "mciGetErrorString");
     device_texts("MMSYSTEM.DLL", "waveOutGetErrorText");

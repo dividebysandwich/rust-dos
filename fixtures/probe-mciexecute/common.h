@@ -48,9 +48,15 @@ static void texts(LPCSTR library, LPCSTR name) {
     r = (unsigned)error_string(275, text, 0);
     wsprintf(line, "275 in 0 bytes: %u \"%s\"", r, (LPSTR)text);
     put(line);
-    r = (unsigned)error_string(9999, text, sizeof text);
-    wsprintf(line, "9999: %u \"%s\"", r, (LPSTR)text);
-    put(line);
+    {
+        static const DWORD more[5] = {9999, 0x10113, 0x20203, 0x10003, 0x10000};
+        for (e = 0; e < 5; e++) {
+            lstrcpy(text, "untouched");
+            r = (unsigned)error_string(more[e], text, sizeof text);
+            wsprintf(line, "%lX: %u \"%s\"", more[e], r, (LPSTR)text);
+            put(line);
+        }
+    }
 }
 
 /* What waveOutGetErrorText and the three like it give. */
@@ -88,6 +94,7 @@ static void all(LPCSTR library) {
     run(execute, "close waveaudio");
     run(execute, "close waveaudio");
     run(execute, "play \"C:\\PRB\\NO NE.MID\"");
+    run(execute, "play \"C:\\PRB\\NO NE.MID wait");
     run(execute, "play waveaudio!C:\\PRB\\NONE.WAV");
     run(execute, "  STOP   Music  wait");
     run(execute, "play music from \"1");

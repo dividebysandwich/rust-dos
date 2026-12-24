@@ -12,11 +12,12 @@ mciGetErrorString give (#3567)?
 MMSYSTEM.DLL. Both write to `C:\PRB\MCIEXEC.TXT`, through `common.h`:
 
 - for each of the commands, the message box that came (its caption,
-  style, owner and controls) and what mciExecute returned. A thread of
-  the 32-bit program looks for the box and closes it, since the box
-  doesn't handle the caller's messages;
+  style, owner, controls and icon), whether a timer of the program runs
+  meanwhile, and what mciExecute returned. A thread of the 32-bit program
+  looks for the box and closes it;
 - mciGetErrorString's text for each error from 0 to 513, but for those
-  that have none, and what a buffer of 12 bytes and one of 0 get;
+  that have none, for some errors with a high word, and what a buffer of
+  12 bytes and one of 0 get;
 - the texts of waveOutGetErrorText, waveInGetErrorText,
   midiOutGetErrorText and midiInGetErrorText for the errors below 200.
 
@@ -32,18 +33,21 @@ MMSYSTEM.DLL. Both write to `C:\PRB\MCIEXEC.TXT`, through `common.h`:
 ## What it shows
 
 - A command that works shows nothing, and mciExecute returns 1.
-- One that fails shows a message box with an OK button and the stop sign,
-  and mciExecute returns 0 once it is closed. The box has no owner. Its
-  caption is the command's second word, the device's, without the quotes
-  around it, and its text is mciGetErrorString's.
-- MMSYSTEM's function does the same as WINMM's.
+- One that fails shows a message box with an OK button and the stop sign
+  (IDI_HAND), and mciExecute returns 0 once it is closed. The program's
+  timers run meanwhile. The box has no owner. Its caption is the
+  command's second word, the device's, without the quotes around it, or
+  "Error" if its quote isn't closed. Its text is mciGetErrorString's.
+- MMSYSTEM's function does the same as WINMM's. Its ordinal is 712.
 - The texts of errors 1 and up start with `MMSYSTEM` and the number.
-  Errors from 512 on give 278's text.
+  Errors from 512 on give 278's text, those with a high word too.
 - mciGetErrorString returns 1 for a buffer of 0 bytes and leaves it alone.
 
 Not measured: a play that works. mciExecute of `play` with a wave file
 never returned on this machine in 86Box. That a play with `wait` returns 1
-once it has ended follows from the other commands that work.
+once it has ended follows from the other commands that work, and from the
+function's reference in the Windows SDK ("Multimedia Reference",
+mciExecute), which says TRUE if successful.
 
 ## What rust-dos does differently
 

@@ -1046,8 +1046,7 @@ pub fn mci_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if error == 0 {
         return Some(TRUE);
     }
-    // Windows' WINMM imports USER32, whose box this is: map it in a
-    // program that doesn't import it.
+    // The box is USER32's: map it in a program that doesn't import it.
     if crate::win32::loader::map_builtin_named(cpu, "USER32.DLL").is_none() {
         return Some(FALSE);
     }
@@ -1068,25 +1067,29 @@ pub fn execute_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     let command = read_string(cpu, t.var(0), 1024).unwrap_or_default();
     let text = errors::error_string(t.var(1)).unwrap_or_default();
     let (text_at, caption_at) = (t.scratch, t.scratch + BOX_TEXT);
+    let device = device_word(&command);
     let written = write_text(cpu, text_at, BOX_TEXT, &text)
-        .and_then(|_| write_text(cpu, caption_at, BOX_TEXT, device_word(&command)));
+        .and_then(|_| write_text(cpu, caption_at, BOX_TEXT, device.unwrap_or("")));
     if written.is_none() {
         return Next::Done(FALSE);
     }
+    // Without one, the box is called "Error".
+    let caption = if device.is_some() { caption_at } else { 0 };
     let message_box = crate::win32::user32::address_of(cpu, "MessageBoxA");
-    Next::call(message_box, &[0, text_at, caption_at, MB_ICONHAND], 1)
+    Next::call(message_box, &[0, text_at, caption, MB_ICONHAND], 1)
 }
 
 /// The second word of a command string, its device, as it stands there but
-/// for its quotes: the caption of `mci_execute`'s message box.
-fn device_word(command: &str) -> &str {
+/// for its quotes: the caption of `mci_execute`'s message box. None if the
+/// quote it starts with isn't closed.
+fn device_word(command: &str) -> Option<&str> {
     let space = |c: char| c.is_ascii_whitespace();
     let command = command.trim_start_matches(space);
     let rest = command.split_once(space).map_or("", |(_, rest)| rest);
     let rest = rest.trim_start_matches(space);
     match rest.strip_prefix('"') {
-        Some(quoted) => quoted.split('"').next().unwrap_or(""),
-        None => rest.split(space).next().unwrap_or(""),
+        Some(quoted) => quoted.split_once('"').map(|(device, _)| device),
+        None => rest.split(space).next(),
     }
 }
 
