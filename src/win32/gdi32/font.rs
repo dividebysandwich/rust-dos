@@ -1151,6 +1151,7 @@ fn face_bytes(name: &str) -> Cow<'_, [u8]> {
 }
 
 /// The fields of a LOGFONTA that choosing a font looks at.
+#[derive(Clone)]
 struct Log {
     height: i32,
     width: i32,
@@ -1357,7 +1358,11 @@ fn face_by_family(log: &Log) -> usize {
 /// Windows, and stays readable here (`dbcs_page`).
 fn choose(log: &Log, sys: &System) -> (usize, u8) {
     let named = face_named(&log.face).filter(|&(i, _)| sys.knows(i));
-    let asked = named.and_then(|(_, c)| c).unwrap_or(log.charset);
+    let mut asked = named.and_then(|(_, c)| c).unwrap_or(log.charset);
+    // The Macintosh's, Korean and Chinese ones, which no font there has.
+    if sys.japanese() && matches!(asked, 77 | 129 | 134 | 136) {
+        asked = DEFAULT_CHARSET;
+    }
     let face = named.map_or_else(|| face_by_family(log), |(i, _)| i);
     let has = |fi: usize, c: u8| sys.has(fi, c);
     let want = if asked == DEFAULT_CHARSET {
@@ -1380,6 +1385,9 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
         }
         // For the families from FF_SWISS on, System and Fixedsys come first
         // at the sizes near theirs.
+        if log.height == -8 && matches!(log.pitch_family, 0x20 | 0x22) {
+            return (SMALL_FACE, want);
+        }
         let near = matches!(log.height, -24..=-16 | 0 | 16..=24);
         if log.pitch_family & FF_FAMILY >= FF_SWISS
             && log.pitch_family & FF_FAMILY != FF_MODERN
@@ -2236,7 +2244,12 @@ fn realize_with(
     device_width: i32,
     outline: &mut OutlineOf,
 ) -> Realized {
-    let (fi, charset) = choose(log, sys);
+    // The sizes that raster fonts come in are in pixels.
+    let in_pixels = Log {
+        height: device_height,
+        ..log.clone()
+    };
+    let (fi, charset) = choose(&in_pixels, sys);
     let face = &FACES[fi];
     let page = sys.code_page(charset);
     if let Some(family) = face.truetype {
@@ -5487,12 +5500,23 @@ mod tests {
             (0x20, -16, "System"),
             (0x22, -24, "System"),
             (0x21, -16, "Fixedsys"),
+            (0x20, -8, "Small Fonts"),
             (0x20, -12, p_gothic),
             (0x22, -32, p_gothic),
         ] {
             let picked = at(h, 400, "MS Sans Serif", sjis, 0, pitch);
             assert_eq!(picked, own(face), "{pitch:02X} {h}");
         }
+        // Character sets that no font has.
+        for charset in [77, 129, nls::GB2312_CHARSET, nls::CHINESEBIG5_CHARSET] {
+            let picked = pick("No Such Font", charset, 0, 0);
+            assert_eq!(picked, ansi("MS Serif"));
+            let picked = pick("No Such Font", charset, OUT_TT_PRECIS, 0);
+            assert_eq!(picked, own(p_gothic));
+        }
+        // 160 logical units that are 16 pixels, a size of MS Serif.
+        let log = Log::of(&logfont(-160, 0, 400, DEFAULT_CHARSET, 0, "No Such Font"));
+        assert_eq!(super::realize(&log, &japanese(), -16, 0).face, "MS Serif");
         for face in ["System", "Fixedsys"] {
             assert_eq!(pick(face, ANSI_CHARSET, 0, 0), ansi(face));
         }

@@ -22,15 +22,18 @@ from one run to the next.
 ## A name no font has
 
 - In `DEFAULT_CHARSET`, or a character set no font has, Windows takes a
-  raster font that has just the size asked for: MS Serif, or MS Sans Serif
-  or Small Fonts where it has none, MS Sans Serif for `FF_SWISS`, MS Serif
-  alone for `FF_ROMAN`, and Courier or Fixedsys for a fixed pitch. The size
-  is the em's for a height below 0 and the cell's for one above. No height
-  gives the font of 16 pixels to the em.
+  raster font that has just the size asked for. Without a family it is MS
+  Serif for most, Small Fonts below 11 pixels, MS Sans Serif for four cell
+  heights from 20, and System at 18. It is MS Sans Serif or Small Fonts for
+  `FF_SWISS`, MS Serif alone for `FF_ROMAN`, and Courier, Fixedsys, Small
+  Fonts or Terminal for a fixed pitch. The size is the em's for a height
+  below 0 and the cell's for one above. No height gives the font of 16
+  pixels to the em.
 - Any other size, a width other than the font's own average, bold, and
   `OUT_TT_PRECIS` give a TrueType font: Tahoma, Times New Roman for
-  `FF_ROMAN` and Lucida Console for a fixed pitch. `OUT_STROKE_PRECIS`
-  gives Modern, and the other output precisions change nothing.
+  `FF_ROMAN` and Lucida Console for a fixed pitch. Bold at -13 gives System
+  for pitch 0 and `FF_SWISS`. `OUT_STROKE_PRECIS` gives Modern, and the
+  other output precisions change nothing.
 - `ANSI_CHARSET` and the character sets of the TrueType fonts (Greek,
   Turkish, Baltic, Russian and Central European) give a TrueType font at
   any height but 0: Times New Roman, Arial for `FF_SWISS`, Courier New for a
@@ -44,8 +47,9 @@ from one run to the next.
   names of fonts without the character set too, such as Arial and MS Sans
   Serif. Only for `FF_SWISS`, `FF_SCRIPT` and `FF_DECORATIVE` do System and,
   for a fixed pitch, Fixedsys come first, at heights around theirs. For
-  `FF_SWISS` without a fixed pitch these are -16 to -24, 16 to 24 and 0. The
-  others were asked for at -16 alone. `Tms Rmn` stays itself there.
+  `FF_SWISS` without a fixed pitch these are -16 to -24, 16 to 24 and 0, and
+  Small Fonts comes first at -8. The others were asked for at -16 alone.
+  `Tms Rmn` stays itself there.
 - `Helv`, `Helvetica`, `Tms Rmn` and `Times` give MS Sans Serif, Arial, MS
   Serif and Times New Roman. `MS Shell Dlg` gives MS Sans Serif on the
   English system and nothing of its own on the Japanese one.
@@ -87,10 +91,15 @@ from one run to the next.
   so on a Japanese system in `ANSI_CHARSET`. In `DEFAULT_CHARSET` a Japanese
   system takes the raster font that Windows takes at each size, but for
   Modern, Terminal at 22 pixels and a width that is the font's own average.
+- Courier and Fixedsys have a cell of any height, where Windows has them
+  13, 16 and 20 pixels and 15 pixels high. MS Sans Serif and Courier
+  without a height are 13 pixels high, where Windows gives 20 and 16.
+- `Helvetica`, `Tms Rmn`, `Times` and `Arial Bold` are MS Sans Serif without
+  a family, where Windows gives Arial, MS Serif, Times New Roman and Arial.
 - Terminal is in `OEM_CHARSET` at every size there. System is bold in both
   its character sets.
-- System, Fixedsys and Terminal have the Western sizes on a Japanese system
-  too, where Windows has them 18 pixels high.
+- System is 16 pixels high in both its character sets, where Windows has it
+  and Fixedsys 18 pixels high in `SHIFTJIS_CHARSET`.
 - `GetCharWidth32` gives what `GetCharWidth` does.
 - `EM_POSFROMCHAR` for the second byte of a character gives the place after
   it, where Windows gives one inside it for most fonts.
@@ -98,7 +107,8 @@ from one run to the next.
   that start with "@".
 - It has no Tahoma, Lucida Console, Comic Sans MS, Symbol, Webdings,
   Wingdings and Marlett. Asked for by name, they are MS Sans Serif or the
-  raster font of the pitch and family. Where Windows takes one of them for
+  raster font of the pitch and family, and a Japanese face in
+  `SHIFTJIS_CHARSET`, where Windows keeps Symbol. Where Windows takes one of them for
   an unknown name, a Japanese face or Arial stands in.
 - Its glyphs for the Japanese faces are its own: Latin letters from
   Liberation, the others from the font in `C:\WINDOWS\FONTS` or Unifont, set
@@ -109,8 +119,8 @@ from one run to the next.
 - A Japanese system draws Japanese text in the faces that have
   `ANSI_CHARSET` too, such as MS Sans Serif and Arial, where Windows gives
   accented letters.
-- Small Fonts is in `ANSI_CHARSET` at every size in `DEFAULT_CHARSET`, where
-  Windows has some sizes in `SHIFTJIS_CHARSET`, and has the Western sizes
-  in both.
+- Asked for by name in `DEFAULT_CHARSET`, Small Fonts is in `ANSI_CHARSET` at
+  every size, where Windows has some sizes in `SHIFTJIS_CHARSET`. It has the
+  Western sizes in both.
 - Bold text in the raster fonts has no overhang, so its extent is a pixel
   shorter than here.

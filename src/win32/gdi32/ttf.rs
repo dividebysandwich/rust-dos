@@ -649,7 +649,7 @@ impl Path {
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
     /// return's fourth tells. With `thin`, a part of the glyph that crosses
     /// the middle of a row without lighting a pixel there lights the one at
-    /// its middle, as a TrueType rasterizer's dropout control does.
+    /// its middle.
     fn fill(
         &self,
         stretch: f32,
