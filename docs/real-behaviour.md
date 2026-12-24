@@ -44,6 +44,14 @@ These count as evidence of what the real system does, best first:
    Brown's Interrupt List counts as documentation for what a call takes
    and returns. A side effect that no documentation lists needs a probe.
    Where the documentation and a probe disagree, the probe wins.
+4. The firmware read out of a real card or chip, for what that version of
+   it does. Each collection needs a maintainer's approval before it is
+   downloaded or cited. Its behaviour is described in our own words: none
+   of its code, listings or bytes go into the repository or a post, and
+   nothing of it is run. The Sound Blaster DSP's is approved, from
+   github.com/schlae/sb-firmware and
+   github.com/SaxxonPike/sb-dsp-firmware
+   (`fixtures/probe-dsp-identification`).
 
 These aren't evidence. They tell you what to probe:
 

@@ -162,6 +162,9 @@ struct Transfer {
     /// Started by a high-speed command (90h, 91h, 98h, 99h) on an SB 2.0
     /// or SB Pro: the DSP takes no command while it runs.
     high_speed: bool,
+    /// Started by a high-speed command on any card, the SB16 too: a reset
+    /// that ends it leaves the DSP's settings alone (`reset_dsp`).
+    high_speed_command: bool,
     /// A byte the DSP ignored in high-speed mode has been logged; the
     /// later ones of the transfer go unlogged.
     ignored_logged: bool,
@@ -315,6 +318,12 @@ fn busy_slot(slot: u64) -> bool {
     picked(slot) && !picked(slot.wrapping_sub(1))
 }
 
+/// The time constant's rate and the block size that a power-on and an
+/// ordinary reset give the DSP. The rate is that of the DSPs 2.02 and 3.02,
+/// time constant 9Ch, and holds for the SB 2.0 and SB Pro.
+const START_RATE: u32 = 10_000;
+const START_BLOCK: u32 = 0x800;
+
 /// Frames `out` keeps at most (about a second), for when nobody drains it.
 const OUT_MAX: usize = 48_000;
 
@@ -331,9 +340,13 @@ impl SoundBlaster {
             read_buf: VecDeque::new(),
             test_reg: 0,
             speaker_on: config.model.is_sb16(),
-            tc_rate: 11025,
+            tc_rate: if config.model.is_sb16() {
+                11025
+            } else {
+                START_RATE
+            },
             sb16_rate: None,
-            block_size: 0x800,
+            block_size: START_BLOCK,
             transfer: None,
             silence: None,
             irq8: false,
@@ -385,12 +398,26 @@ impl SoundBlaster {
         // A reset in high-speed mode is how a driver leaves it. Creative's
         // hardware programming guide says it restores the DSP's parameters
         // to what they were before the mode began, and the DSP took no
-        // command since, so the speaker keeps its setting here (the time
-        // constant and block size outlive any reset). The transfer, the
-        // pending IRQ and the read buffer go as on any reset, and the DSP
-        // answers AAh, as DOSBox-X does.
+        // command since, so the speaker keeps its setting here. The
+        // firmware of real cards leaves the time constant, the block size
+        // and command E2h's sequence alone too, on the SB16 as well, and
+        // gives them their start values at any other reset
+        // (fixtures/probe-dsp-identification). What the SB16 does to its
+        // rate isn't known, so it keeps it. The transfer, the pending IRQ
+        // and the read buffer go as on any reset, and the DSP answers AAh,
+        // as DOSBox-X does.
+        let sb16 = self.config.model.is_sb16();
         if !self.high_speed() {
-            self.speaker_on = self.config.model.is_sb16();
+            self.speaker_on = sb16;
+        }
+        if self.high_speed_command() {
+            self.e2_pending = None;
+        } else {
+            self.block_size = START_BLOCK;
+            if !sb16 {
+                self.tc_rate = START_RATE;
+            }
+            self.restart_dma_identification();
         }
         self.in_command = None;
         self.params.clear();
@@ -402,7 +429,6 @@ impl SoundBlaster {
         self.sb16_rate = None;
         self.pending_left = None;
         self.dac = (0, 0);
-        self.restart_dma_identification();
     }
 
     /// Write the answer of command E2h to memory once the 8-bit DMA
@@ -425,17 +451,15 @@ impl SoundBlaster {
     }
 
     /// Start command E2h's sequence over, as after a power-on. A reset of
-    /// the DSP does this (fixtures/probe-dsp-identification): Creative's
-    /// CT_VOICE.DRV resets it at each start before its two calls, and their
-    /// answers complete its function table, so every program that loads
-    /// the driver needs the answers the first one got. Without that,
-    /// Whale's Voyage crashed at the first sample on a planet. A loaded
-    /// state does it too: the sequence isn't saved, and keeping the
-    /// running machine's would make the answers depend on what ran before
-    /// the load.
-    ///
-    /// A real card's sequence goes on through a reset that ends a
-    /// high-speed transfer or a UART mode. Here it starts over (#5278).
+    /// the DSP does this, but for one that ends a high-speed command's
+    /// transfer (`reset_dsp`, fixtures/probe-dsp-identification).
+    /// Creative's CT_VOICE.DRV resets it at each start before its two
+    /// calls, and their answers complete its function table, so every
+    /// program that loads the driver needs the answers the first one got.
+    /// Without that, Whale's Voyage crashed at the first sample on a
+    /// planet. A loaded state does it too: the sequence isn't saved, and
+    /// keeping the running machine's would make the answers depend on what
+    /// ran before the load.
     pub fn restart_dma_identification(&mut self) {
         self.e2_value = 0xAA;
         self.e2_count = 0;
@@ -450,8 +474,14 @@ impl SoundBlaster {
         self.transfer.is_some_and(|t| t.high_speed)
     }
 
-    /// Put the running transfer in or out of high-speed mode, as a save
-    /// state has it (the state keeps the mode apart from the transfer).
+    /// Whether a transfer that a high-speed command started runs. On an
+    /// SB16 it is a plain one but for `reset_dsp`.
+    pub fn high_speed_command(&self) -> bool {
+        self.transfer.is_some_and(|t| t.high_speed_command)
+    }
+
+    /// Say whether a high-speed command started the running transfer, as a
+    /// save state has it (the state keeps this apart from the transfer).
     /// The SB16 has no such mode, so on one the transfer stays out of it.
     /// False when `on` asks for the mode and no transfer runs.
     pub fn set_high_speed(&mut self, on: bool) -> bool {
@@ -459,6 +489,7 @@ impl SoundBlaster {
         match &mut self.transfer {
             Some(t) => {
                 t.high_speed = on && !sb16;
+                t.high_speed_command = on;
                 t.ignored_logged = false;
                 true
             }
@@ -885,6 +916,7 @@ impl SoundBlaster {
             paused: false,
             last_block: false,
             high_speed: false,
+            high_speed_command: false,
             ignored_logged: false,
         });
     }
@@ -1054,8 +1086,9 @@ impl SoundBlaster {
 }
 
 // `high_speed` goes in a section of its own (`SBHS`, bus/state.rs), written
-// only while the mode runs, so states from before it was kept still load.
-rust_dos_savestate::state_fields!(Transfer { bits16, stereo, signed, auto_init, input, block, remaining, rate, paused, last_block } skip { high_speed, ignored_logged });
+// only while such a transfer runs, so states from before it was kept still
+// load. `high_speed_command` comes back with it.
+rust_dos_savestate::state_fields!(Transfer { bits16, stereo, signed, auto_init, input, block, remaining, rate, paused, last_block } skip { high_speed, high_speed_command, ignored_logged });
 rust_dos_savestate::state_fields!(SoundBlaster {
     reset_stage, in_command, params, params_needed, read_buf, test_reg, speaker_on, tc_rate, sb16_rate,
     block_size, transfer, silence, irq8, irq16, last_ticks, frac, dac, out, frames, out_rate,

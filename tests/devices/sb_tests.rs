@@ -715,6 +715,51 @@ fn a_dsp_reset_starts_dma_identification_over() {
     }
 }
 
+/// A reset that ends a high-speed command's transfer leaves the DSP's
+/// settings and command E2h's sequence as they were. The next one gives
+/// them their start values: blocks of 2,048 bytes, and 10,000 Hz on the
+/// SB 2.0 and SB Pro (fixtures/probe-dsp-identification). Before, E2h's
+/// sequence started over at the first reset, and the second one left the
+/// rate and the block size.
+#[test]
+fn a_reset_that_ends_a_high_speed_transfer_keeps_the_dsps_settings() {
+    for model in [SbModel::Sb2, SbModel::SbPro2, SbModel::Sb16] {
+        let config = SbConfig {
+            model,
+            ..SbConfig::default()
+        };
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(1000);
+        cpu.bus.configure_sound(Some(config), true);
+        // An auto-init transfer's length, from its first IRQ on: a block.
+        let block_ticks = |bus: &mut Bus| {
+            program_dma1(bus, 0x20000, 0x1000, true);
+            dsp_write(bus, 0x1C);
+            let start = bus.clock.now_ticks();
+            let end = bus.sb.as_ref().unwrap().next_event().unwrap();
+            end - start
+        };
+        let ticks = |units: u64, rate: u64| (units * rust_dos::timer::PIT_HZ).div_ceil(rate);
+
+        reset_dsp(&mut cpu.bus);
+        assert_eq!(identify_dma(&mut cpu, 0x76).0, 0x8A, "{model:?}");
+        program_dma1(&mut cpu.bus, 0x20000, 4000, true);
+        for byte in [0x40, 131, 0x48, 0xE7, 0x03, 0x90] {
+            dsp_write(&mut cpu.bus, byte); // 8000 Hz, blocks of 1000
+        }
+        reset_dsp(&mut cpu.bus);
+        let answer = identify_dma(&mut cpu, 0x27).0;
+        assert_eq!(answer, 0x0C, "{model:?}: the second call's answer");
+        assert_eq!(block_ticks(&mut cpu.bus), ticks(1000, 8000), "{model:?}");
+
+        reset_dsp(&mut cpu.bus);
+        let answer = identify_dma(&mut cpu, 0x76).0;
+        assert_eq!(answer, 0x8A, "{model:?}: a first call's answer");
+        let rate = if model == SbModel::Sb16 { 8000 } else { 10_000 };
+        assert_eq!(block_ticks(&mut cpu.bus), ticks(2048, rate), "{model:?}");
+    }
+}
+
 #[test]
 fn a_loaded_state_starts_dma_identification_over() {
     let mut cpu = Cpu::new(PathBuf::from("."));

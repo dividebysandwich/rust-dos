@@ -764,13 +764,13 @@ impl Bus {
         if let Some(vfx1) = vfx1 {
             w.section(b"VFX1", VFX1_VERSION, |w| vfx1.save(w));
         }
-        // The Sound Blaster's high-speed mode, an empty section that is
-        // there only while the mode runs, so states saved before rust-dos
-        // kept the mode load as they did, into a DSP out of it. It comes
+        // A high-speed command's transfer on the Sound Blaster, an empty
+        // section that is there only while one runs, so states saved before
+        // rust-dos kept this load as they did, with a plain one. It comes
         // last: rewind pairs the sections of two states by position, and a
         // section that comes and goes with each 91h block would otherwise
         // shift the ones after it (a 3dfx card's memory) out of their pairs.
-        if sb.as_ref().is_some_and(|sb| sb.high_speed()) {
+        if sb.as_ref().is_some_and(|sb| sb.high_speed_command()) {
             w.section(b"SBHS", SB_HIGH_SPEED_VERSION, |_| {});
         }
     }
