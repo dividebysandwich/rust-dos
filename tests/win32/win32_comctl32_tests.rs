@@ -4218,6 +4218,62 @@ fn a_wizards_buttons_take_the_focus_from_a_push_button() {
     assert_eq!([r[3], r[6], r[9], r[12]], [0x55, FINISH, CANCEL, NEXT]);
 }
 
+/// On a sheet with tabs, PSM_SETWIZBUTTONS makes Cancel the default button
+/// and gives it the focus from a push button, as on Windows 98 SE. If the
+/// default button stays, it gets its look back, and a page's button keeps
+/// the look that Tab gave it (fixtures/probe-dialog-default-button,
+/// sheet.c).
+#[test]
+fn a_wizards_message_leaves_a_sheets_focus_on_cancel() {
+    use Arg::*;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const BM_SETSTYLE: u32 = 0x00F4;
+    const GWL_STYLE: u32 = -16i32 as u32;
+    const CANCEL: u32 = 2;
+    const NEXT: u32 = 0x3024;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(3)]),
+    ];
+    let page = |d: &mut Vec<u8>| {
+        put(d, TEMPLATE + 8, &[1, 0]);
+        put32(d, TEMPLATE + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP);
+        put(d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, 0x55, 0]);
+        put(d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
+    };
+    let mut d = sheet_data(&calls, PSH_MODELESS);
+    page(&mut d);
+    let (cpu, at) = run("sheet_wizard_message", &d, &calls);
+    assert_eq!(results(&cpu, at, calls.len())[4], CANCEL);
+
+    // A wizard with the look on Cancel, as Tab leaves it: Next is still the
+    // default button, and has the look again.
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+        call("GetDlgItem", &[Res(1), I(CANCEL)]),
+        call("GetDlgItem", &[Res(1), I(NEXT)]),
+        send(3, BM_SETSTYLE, I(1), I(1)),
+        send(4, BM_SETSTYLE, I(0), I(1)),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+        call("GetWindowLongA", &[Res(3), I(GWL_STYLE)]),
+        call("GetWindowLongA", &[Res(4), I(GWL_STYLE)]),
+    ];
+    let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    page(&mut d);
+    let (cpu, at) = run("wizard_default_look", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!([r[8] & 0xF, r[9] & 0xF], [0, 1]);
+}
+
 /// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
 /// posts, unless Cancel is disabled, where the close box closes it at
 /// once. Finish disables the sheet (fixtures/probe-propsheet-close, cases

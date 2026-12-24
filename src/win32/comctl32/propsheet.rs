@@ -1496,8 +1496,9 @@ fn page_created(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
 /// PROPSHEET_SetWizButtons. The wizard's default button gets the focus
 /// from a push button, its own or the page's, and if nothing has it. With
 /// no flags that is Cancel, until a page that is done with its work asks
-/// for Next again (fixtures/probe-dialog-default-button, sheet.c, on
-/// Windows 98 SE).
+/// for Next again. It is Cancel too on a sheet with tabs, which has none of
+/// the others (fixtures/probe-dialog-default-button, sheet.c, on Windows
+/// 98 SE).
 fn wiz_buttons(cpu: &mut Cpu, sheet: &Sheet, flags: u32) -> Vec<Op> {
     let hwnd = sheet.hwnd;
     let back = item(cpu, hwnd, IDC_BACK_BUTTON);
@@ -1510,11 +1511,12 @@ fn wiz_buttons(cpu: &mut Cpu, sheet: &Sheet, flags: u32) -> Vec<Op> {
         user(cpu, "EnableWindow", &[finish, 0]),
     ];
     let disabled_finish = flags & PSWIZB_DISABLEDFINISH != 0;
-    let def = if (flags & PSWIZB_FINISH != 0 || sheet.has_finish) && !disabled_finish {
+    let wants_finish = flags & PSWIZB_FINISH != 0 || sheet.has_finish;
+    let def = if wants_finish && !disabled_finish && finish != 0 {
         IDC_FINISH_BUTTON
-    } else if flags & PSWIZB_NEXT != 0 {
+    } else if flags & PSWIZB_NEXT != 0 && next != 0 {
         IDC_NEXT_BUTTON
-    } else if flags & PSWIZB_BACK != 0 {
+    } else if flags & PSWIZB_BACK != 0 && back != 0 {
         IDC_BACK_BUTTON
     } else {
         IDCANCEL
@@ -1880,13 +1882,11 @@ fn page_focus_set(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
         _ if wizard(&sheet) => wizard_default(cpu, &sheet),
         _ => IDOK,
     };
-    let changes = set_default(cpu, &sheet, def);
-    if plain && !changes.is_empty() {
-        ops.extend(changes);
+    let changes = dialog::default_id(cpu, sheet.hwnd) != def;
+    ops.extend(set_default(cpu, &sheet, def));
+    if plain && changes {
         ops.push(send(cpu, control, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
-        return ops;
     }
-    ops.extend(changes);
     ops
 }
 
@@ -1914,10 +1914,27 @@ fn wizard_default(cpu: &mut Cpu, sheet: &Sheet) -> u32 {
 /// DM_SETDEFID, if `def` isn't the default button's id already. Every
 /// button loses the default one's look then, those on hidden pages too. So
 /// a button that the page's template made a default one keeps the look
-/// beside the sheet's until the default button changes.
+/// beside the sheet's until the default button changes. If it doesn't
+/// change, the sheet's own buttons have the look right again, which Tab may
+/// have moved, and a page's keeps it.
 fn set_default(cpu: &mut Cpu, sheet: &Sheet, def: u32) -> Vec<Op> {
     if dialog::default_id(cpu, sheet.hwnd) == def {
-        return Vec::new();
+        let button = item(cpu, sheet.hwnd, def);
+        let controls = dialog::controls(cpu, sheet.hwnd);
+        let state = user32::user(cpu);
+        let plain = |w: &user32::window::Window| w.style & 0xF == BS_PUSHBUTTON;
+        if !state.window(button).is_some_and(plain) {
+            return Vec::new();
+        }
+        let is_own = |&b: &u32| state.window(b).is_some_and(|w| w.parent == sheet.hwnd);
+        let own: Vec<u32> = controls.into_iter().filter(is_own).collect();
+        let mut ops = Vec::new();
+        for other in own {
+            ops.push(send(cpu, other, WM_GETDLGCODE, 0, Arg::V(0)));
+            ops.push(then_op(T_LOSE_LOOK, &[other]));
+        }
+        ops.push(send(cpu, button, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
+        return ops;
     }
     let mut ops = Vec::new();
     for button in dialog::controls(cpu, sheet.hwnd) {

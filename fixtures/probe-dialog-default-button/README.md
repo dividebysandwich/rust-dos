@@ -18,7 +18,7 @@ The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
 built, which expect Windows 4.0 and 3.0, and with the version in the header
 changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. `sheet` was run with 3.10
-too, before its last 25 cases were added, and gave the same log, which
+too, before its last 35 cases were added, and gave the same log, which
 isn't kept.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
@@ -77,6 +77,14 @@ isn't kept.
   it, the default button gets it. An edit control or a check box keeps it.
   So an installer's page that turns the buttons off while it copies files
   has the focus on Cancel, and Next gets it once it can be pressed again.
+- If PSM_SETWIZBUTTONS or a change of the page leaves the default button's
+  id as it is, that button gets the look back, which Tab may have moved. The
+  sheet's other buttons lose it, and a page's button keeps it.
+- PSM_SETFINISHTEXT makes Finish the default button and leaves the focus
+  where it is.
+- On a property sheet with tabs, which has no Back, Next or Finish,
+  PSM_SETWIZBUTTONS with any flags makes Cancel the default button, and it
+  gets the focus from a push button.
 - A program that disables the focused Next with EnableWindow leaves nothing
   with the focus.
 

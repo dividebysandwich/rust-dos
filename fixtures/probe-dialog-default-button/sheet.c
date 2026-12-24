@@ -116,7 +116,8 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
  * Right, O gives OK the focus, T presses Tab, E Enter. Those for the
  * wizard's own buttons: 0, B, N, X and D send PSM_SETWIZBUTTONS with no
  * flags, Back, Back and Next, Back and Finish, and Back and a disabled
- * Finish, b gives Back the focus, n presses Next, G disables Next's window.
+ * Finish, b gives Back the focus, n presses Next, G disables Next's window,
+ * f sends PSM_SETFINISHTEXT.
  * A and a have the next PSN_APPLY answered with 2 and 5.
  * `wizard` is 1 for a wizard whose pages each post PSM_SETWIZBUTTONS for
  * Back and Finish as they are shown, 2 for one whose pages don't, 3 for one
@@ -155,6 +156,11 @@ static const struct {
     {2, {1, -1}, {3, -1}, "0N"},    {2, {0, 3}, {3, -1}, "T0N"},
     {5, {0, -1}, {3, -1}, "21"},    {5, {3, -1}, {0, -1}, "21"},
     {5, {11, -1}, {0, -1}, "2"},
+    {2, {3, 0}, {-1, -1}, "TNE"},   {2, {11, -1}, {-1, -1}, "TN"},
+    {2, {11, -1}, {-1, -1}, "0f"},  {2, {0, -1}, {-1, -1}, "f"},
+    {2, {3, 0}, {-1, -1}, "Tf"},    {2, {3, -1}, {-1, -1}, "f"},
+    {0, {3, 0}, {3, -1}, "T2E"},    {0, {0, -1}, {-1, -1}, "NE"},
+    {0, {3, -1}, {-1, -1}, "ONE"},  {0, {3, -1}, {-1, -1}, "NE"},
 };
 static int move, pages, answer = -1;
 
@@ -231,6 +237,7 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         case 'N': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_NEXT); break;
         case 'X': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_FINISH); break;
         case 'D': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | 8); break;
+        case 'f': PostMessageA(sheet, PSM_SETFINISHTEXTA, 0, (LPARAM)"Done"); break;
         case 'b': SetFocus(GetDlgItem(sheet, 0x3023)); break;
         case 'n': PostMessageA(sheet, PSM_PRESSBUTTON, PSBTN_NEXT, 0); break;
         case 'G': EnableWindow(GetDlgItem(sheet, 0x3024), FALSE); break;
