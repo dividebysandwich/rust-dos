@@ -13,6 +13,12 @@ has again, and another 8-bit mode; and realizes and animates a palette of
 three entries, whose second can't be animated, after which the launcher
 realizes a yellow palette with most of the system palette's entries free.
 
+The next one ("e") has the colours of GDI's palettes in the DAC when it sets
+modes, takes its palette off the primary surface and releases it, lost and
+not. It then realizes palettes whose colours the system palette has
+already, each with the red palette written into the DAC through port 3C9h
+before it, in exclusive mode and after DDSCL_NORMAL.
+
 The second game ("g") runs on the desktop as it is, on one with 256 colours
 and on one with 16 bits a pixel, each of 640x480, and the third ("h") does
 its last part with GDI palettes alone. The launcher realizes its green
@@ -34,6 +40,15 @@ Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 desktop has 256 colours already. `results-rust-dos.txt` is from the
 built-in Windows with this change.
 
+`results-win98se-boot16-86box.txt` is from the same install started with 16
+bits a pixel. With `C:\PRB\START16.TXT` on the disk the probe first sets
+that in the registry and ends; the second run, on the image the first one
+left, runs the first game alone. So its log says what a game finds when no
+program has realized a palette since Windows started.
+
+All of it is from one display driver, the one Windows 98 SE has for the
+S3 ViRGE. No other card's was probed.
+
 What Windows 98 SE shows:
 
 - A realization that changes a colour of the system palette puts the whole
@@ -41,26 +56,35 @@ What Windows 98 SE shows:
   one entry. The game's own does so, and so does the launcher's in the
   background when it takes free entries ("launcher realizes yellow, most
   entries free").
-- A palette the game realizes in the foreground for the first time puts
-  the system palette in the DAC even if no colour changes ("a new palette
-  of the same colours").
-- Any other realization writes nothing, and DirectDraw's colours stay: the
-  launcher's in the background when it changes no colour, whatever it
-  returns, the game's same palette again, and an earlier one that has its
-  entries already.
+- A palette that is realized for the first time and takes entries does so
+  even if no colour changes: in the foreground ("a new palette of the same
+  colours"), and in the background if it takes free ones ("free entries
+  with its colours"). The same goes for the first realization after
+  UnrealizeObject or SetPaletteEntries.
+- Any other realization writes nothing, and DirectDraw's colours stay: one
+  that only shares entries or static colours, or whose entries are
+  PC_EXPLICIT; one in the background with no entry free, whatever it
+  returns; the same palette again; and an earlier one that has its entries
+  already.
 - AnimatePalette writes the entries from the lowest it changes to the
   highest, the one between them that it doesn't change too, and no others.
-- SetPalette(NULL) on the primary surface, and releasing the surface, put
-  the system palette in the DAC at once.
-- Setting the mode again, or another 8-bit mode, leaves the palette of the
-  primary surface in the DAC, though the surface is lost in the other mode.
-- Setting an 8-bit mode without a primary surface that has a palette puts
-  the system palette's colours in the DAC, from a high-colour desktop too,
-  and so do minimizing the game on a desktop of 256 colours and leaving
-  exclusive mode. A high-colour desktop has colours of its own there.
+- In exclusive mode, SetPalette(NULL) on the primary surface, and releasing
+  the surface, put the system palette in the DAC at once. Releasing a lost
+  surface doesn't, and neither call does after DDSCL_NORMAL.
+- Setting the mode again, or another 8-bit mode, leaves the DAC as it is,
+  with DirectDraw's colours or GDI's, though the surface is lost in the
+  other mode.
+- Setting an 8-bit mode on a high-colour desktop, or after a high-colour
+  mode, puts the system palette's colours in the DAC, even if the lost
+  primary surface has a palette still. So do minimizing the game on a
+  desktop of 256 colours and leaving exclusive mode. A high-colour desktop
+  has colours of its own there.
 - When the game comes back from being minimized, the DAC has its DirectDraw
   palette, before it restores the primary surface. A game without one finds
   the system palette there.
+- Started with 16 bits a pixel, the first 8-bit mode has the same colours
+  in the system palette as on the desktop of 256 colours, and no entry is
+  free either.
 
 The counts in "after 1.5 s" and "0.5 s on" (paints, WM_PALETTECHANGED and
 WM_QUERYNEWPALETTE, a byte each) can change from run to run.
@@ -71,10 +95,15 @@ differs:
 
 - The display is the desktop's mode when the game comes back, and Restore
   fails with DDERR_WRONGMODE (#4204). So does the SetPalette after it, with
-  DDERR_SURFACELOST, and the DAC keeps the system palette's colours.
+  DDERR_SURFACELOST, and the DAC keeps the system palette's colours. A game
+  that sets its mode again then has its palette in the DAC.
 - GetSystemPaletteEntries on a high-colour desktop gives other colours,
   and a realization in the background returns 0 (#5303).
 - Setting the mode the display has loses the primary surface (#5306).
+- The colours and the counts of some realizations in the game that has the
+  colours already, as the built-in Windows maps palettes by other rules
+  there (#5315). Where it maps from scratch and Windows 98 SE doesn't, after
+  ResizePalette and SetSystemPaletteUse, it also writes the DAC.
 - The first game's mode has the static colours and black in the system
   palette, with the rest of it free: the built-in Windows' desktop has 32
   bits a pixel, and no program has realized a palette. In 86Box the

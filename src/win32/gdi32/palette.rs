@@ -1121,6 +1121,8 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
     };
     // Which entries this realization gave one of the palette's colors.
     let mut assigned = [false; 256];
+    // Whether a palette that maps from scratch took one for its own.
+    let mut took = false;
     // The color this realization gives each entry, shown or not.
     let mut given: Vec<u32> = system.iter().map(|&e| rgb(e)).collect();
     // The entries that take an entry of their own, in order.
@@ -1195,6 +1197,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         if uses[i] != USE_STATIC {
             assigned[i] = true;
             if primary || uses[i] == USE_FREE {
+                took = true;
                 uses[i] = USE_SHARED;
                 owners[i] = hpal;
             }
@@ -1239,6 +1242,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         // A palette in the background puts its color only in a free
         // entry; in the others it shows the color they hold.
         if primary || uses[i] == USE_FREE {
+            took = true;
             uses[i] = how;
             owners[i] = hpal;
             system[i] = [e[0], e[1], e[2], 0];
@@ -1278,12 +1282,13 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
     };
     // Windows 98 SE puts the whole system palette in the DAC, over the
     // colors a DirectDraw palette put there, when a color of it changes,
-    // and when a palette in the foreground maps from scratch, even to
-    // the colors there were. A realization that does neither leaves the
+    // and when a palette that maps from scratch takes entries of it,
+    // even with the colors they had. A realization that does neither,
+    // such as one that only shares entries or static colors, leaves the
     // DAC alone, in exclusive mode or not
     // (fixtures/probe-ddraw-exclusive-palette).
     let recolored = system.iter().zip(&before).any(|(&new, &old)| rgb(new) != rgb(old));
-    let shown = recolored || primary && !kept && assigned.contains(&true);
+    let shown = recolored || took;
     let state = gdi(cpu);
     state.system_use = uses;
     state.system_owner = owners;

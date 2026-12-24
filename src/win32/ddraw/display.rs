@@ -375,23 +375,22 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 /// Set the mode `w` x `h` x `bpp` for the DirectDraw object `owner`.
 /// The surfaces in video memory are lost. A mode set while Glide has the
 /// display ends Glide's, as `give_back` does, and exclusive mode resumes
-/// as there (`resume_exclusive`). In an 8-bit mode the DAC has the
-/// palette of the object's primary surface, if it still has one from
-/// before, or else the system palette (`set`).
+/// as there (`resume_exclusive`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     let from_glide = glide_has_display(cpu);
+    let from_desktop = screen_mode(cpu).is_none();
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
         return DDERR_INVALIDMODE;
     }
     if from_glide {
         resume_exclusive(cpu);
     }
-    // A primary surface from before the mode set is lost, but keeps its
-    // palette. In exclusive mode the DAC has that one again in place of
-    // the system palette's colors `set` put there, before Restore: on
-    // Windows 98 SE it is there when a minimized game has its mode back
-    // (fixtures/probe-ddraw-exclusive-palette).
-    if bpp == 8 && state(cpu).display.exclusive == owner {
+    // On Windows 98 SE a minimized game that comes back has its mode
+    // again, with the palette of its primary surface in the DAC before
+    // it calls anything (fixtures/probe-ddraw-exclusive-palette). Here
+    // it finds the desktop's mode (#4204) and has to set its own, so
+    // the palette goes there now: Restore doesn't show it.
+    if from_desktop && bpp == 8 && state(cpu).display.exclusive == owner {
         super::directdraw::show_primary_palette(cpu, owner);
     }
     DD_OK
@@ -402,6 +401,7 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 /// Glide's, the screen takes the mode's size (`display_changed`).
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    let shown = (old.2 == 8 && bpp == 8 && !glide_has_display(cpu)).then(|| screen::colors(cpu));
     // Before the mode set, which clears the new picture's part of video
     // memory. If the adapter has no such mode, the textures stay in
     // system memory, where they work as well.
@@ -414,10 +414,13 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
-    // The DAC has the system palette's colors in a mode of 256 colours
-    // before the program sets a palette of its own, on Windows 98 SE
+    // From one mode of 256 colours to another Windows 98 SE leaves the
+    // DAC as it is, and from a mode of more colours it puts the system
+    // palette there, even if the primary surface has a palette still
     // (fixtures/probe-ddraw-exclusive-palette).
-    if owner != GLIDE {
+    if let Some(colors) = shown {
+        screen::set_colors(cpu, 0, &colors);
+    } else if owner != GLIDE {
         crate::win32::gdi32::palette::show_system_palette(cpu);
     }
     display_changed(cpu, old);

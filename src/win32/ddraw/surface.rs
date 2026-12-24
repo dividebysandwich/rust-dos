@@ -915,7 +915,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
             super::release(cpu, held);
         }
     }
-    if s.is_primary() && s.palette != 0 {
+    if s.is_primary() && s.palette != 0 && !s.lost.get() {
         palette::unshow(cpu, id);
     }
     for p in &s.private {

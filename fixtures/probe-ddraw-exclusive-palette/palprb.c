@@ -492,11 +492,222 @@ static void launch(const char *name)
     DestroyWindow(w);
 }
 
+/* DirectDraw's red palette straight into the DAC. */
+static void red_dac(void)
+{
+    int i;
+    __outbyte(0x3C8, 0);
+    for (i = 0; i < 256; ++i) {
+        __outbyte(0x3C9, (BYTE)(i >> 2));
+        __outbyte(0x3C9, 0);
+        __outbyte(0x3C9, 0);
+    }
+}
+
+/* A palette of the `count` colours at `e`, each with the flags `flags`. */
+static HPALETTE make_of(const PALETTEENTRY *e, int count, BYTE flags)
+{
+    static struct { WORD version, count; PALETTEENTRY e[256]; } p;
+    int i;
+    p.version = 0x300;
+    p.count = (WORD)count;
+    for (i = 0; i < count; ++i) {
+        p.e[i] = e[i];
+        p.e[i].peFlags = flags;
+    }
+    return CreatePalette((LOGPALETTE *)&p);
+}
+
+/* Realize `pal` in the DC of `w` over the red palette in the DAC. */
+static void over_red(HWND w, HPALETTE pal, BOOL background, const char *step)
+{
+    HDC dc = GetDC(w);
+    HPALETTE old;
+    UINT n;
+    red_dac();
+    old = SelectPalette(dc, pal, background);
+    n = RealizePalette(dc);
+    show(step, n);
+    count_red(step);
+    SelectPalette(dc, old, TRUE);
+    ReleaseDC(w, dc);
+}
+
+/* `count` colours that neither the static ones nor another palette here
+ * has. */
+static HPALETTE make_teal(int count, BYTE flags)
+{
+    static PALETTEENTRY e[236];
+    int i;
+    for (i = 0; i < count; ++i) {
+        e[i].peRed = 3;
+        e[i].peGreen = (BYTE)(i + 10);
+        e[i].peBlue = 77;
+    }
+    return make_of(e, count, flags);
+}
+
+/* The colours that the system palette has from `first` to 245. */
+static int system_colours(PALETTEENTRY *e, int first)
+{
+    HDC dc = GetDC(NULL);
+    GetSystemPaletteEntries(dc, first, 246 - first, e);
+    ReleaseDC(NULL, dc);
+    return 246 - first;
+}
+
+/* The realizations whose colours the system palette has already, over a DAC
+ * that has others. */
+static void realizations(HWND w)
+{
+    static PALETTEENTRY e[256];
+    PALETTEENTRY one = { 0, 0, 0, 0 };
+    HPALETTE blue = make(2), pal;
+    int i, n;
+    over_red(w, blue, FALSE, "foreground, new");
+    over_red(w, blue, FALSE, "the same again");
+    UnrealizeObject(blue);
+    over_red(w, blue, FALSE, "after UnrealizeObject");
+    n = GetPaletteEntries(blue, 0, 236, e);
+    SetPaletteEntries(blue, 0, n, e);
+    over_red(w, blue, FALSE, "after SetPaletteEntries, same colours");
+    ResizePalette(blue, 235);
+    over_red(w, blue, FALSE, "after ResizePalette");
+    /* Static colours: the red at 249 and the white at 255. */
+    one.peRed = 255;
+    e[0] = one;
+    one.peGreen = one.peBlue = 255;
+    e[1] = one;
+    over_red(w, make_of(e, 2, 0), FALSE, "foreground, static colours");
+    /* Entries 20 and 21 of the system palette as they are. */
+    one.peRed = 20;
+    one.peGreen = one.peBlue = 0;
+    e[0] = one;
+    one.peRed = 21;
+    e[1] = one;
+    over_red(w, make_of(e, 2, PC_EXPLICIT), FALSE, "foreground, PC_EXPLICIT");
+    over_red(w, make(2), FALSE, "foreground, new blue");
+    one.peRed = 0;
+    one.peBlue = 110;
+    over_red(w, make_of(&one, 1, 0), TRUE, "background, shares an entry");
+    over_red(w, make_teal(236, 0), FALSE, "foreground, new teal");
+    over_red(w, make_three(), FALSE, "foreground, three entries");
+    n = system_colours(e, 13);
+    over_red(w, make_of(e, n, PC_NOCOLLAPSE), TRUE, "background, free entries with its colours");
+    over_red(w, make_teal(236, 0), FALSE, "foreground, new teal");
+    over_red(w, make_teal(3, 0), FALSE, "foreground, three of them");
+    n = system_colours(e, 10);
+    pal = make_of(e, n, 0);
+    over_red(w, pal, TRUE, "background, all its colours there");
+    over_red(w, pal, TRUE, "background, that one again");
+    over_red(w, pal, FALSE, "that one in the foreground");
+    over_red(w, pal, FALSE, "that one there again");
+    over_red(w, make_three(), FALSE, "foreground, three entries");
+    pal = make(3);
+    over_red(w, pal, TRUE, "background, takes free entries");
+    over_red(w, pal, FALSE, "that one in the foreground");
+    i = SetSystemPaletteUse(GetDC(w), SYSPAL_NOSTATIC);
+    show("SetSystemPaletteUse", i);
+    over_red(w, pal, FALSE, "after SetSystemPaletteUse");
+    i = SetSystemPaletteUse(GetDC(w), i);
+    show("SetSystemPaletteUse", i);
+    over_red(w, pal, FALSE, "after SetSystemPaletteUse back");
+}
+
+/* What is left to know: a mode set, SetPalette and Release while the DAC
+ * has other colours than the primary surface's palette, and realizations
+ * that change no colour, in exclusive mode and out of it. */
+static void edges(void)
+{
+    static PALETTEENTRY red[256];
+    HWND w = CreateWindowExA(0, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
+        0, 0, 320, 200, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    Create create = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
+    IDirectDraw *dd = NULL;
+    IDirectDrawSurface *primary = NULL;
+    IDirectDrawPalette *pal = NULL;
+    DDSURFACEDESC d;
+    HRESULT hr;
+    HDC dc = NULL;
+    int i;
+    pump(500);
+    create(NULL, &dd, NULL);
+    IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    for (i = 0; i < 256; ++i)
+        red[i].peRed = (BYTE)i;
+    d.dwSize = sizeof(d);
+    d.dwFlags = DDSD_CAPS;
+    d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE;
+    IDirectDraw_CreateSurface(dd, &d, &primary, NULL);
+    IDirectDraw_CreatePalette(dd, DDPCAPS_8BIT | DDPCAPS_ALLOW256, red, &pal, NULL);
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette", hr);
+    show("game realizes", realize(w, make(2)));
+    hr = IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    show("the same mode over GDI's colours", hr);
+    show("game realizes a new one", realize(w, make(2)));
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("another 8-bit mode over GDI's colours", hr);
+    hr = IDirectDrawSurface_IsLost(primary);
+    show("lost", hr);
+    hr = IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    show("SetEntries", hr);
+    count_red("SetEntries");
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 16);
+    show("a high-colour mode", hr);
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("an 8-bit mode again", hr);
+    count_red("an 8-bit mode again");
+    red_dac();
+    count_red("red in the DAC");
+    IDirectDrawSurface_Release(primary);
+    show("lost primary released", 0);
+    count_red("lost primary released");
+    IDirectDraw_CreateSurface(dd, &d, &primary, NULL);
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette", hr);
+    hr = IDirectDrawSurface_GetDC(primary, &dc);
+    show("GetDC", hr);
+    {
+        HPALETTE old = SelectPalette(dc, make(1), FALSE);
+        i = RealizePalette(dc);
+        SelectPalette(dc, old, FALSE);
+        IDirectDrawSurface_ReleaseDC(primary, dc);
+        show("green realized on the primary's DC", i);
+        count_red("green realized on the primary's DC");
+    }
+    line("-- in exclusive mode");
+    realizations(w);
+    hr = IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
+    show("normal", hr);
+    line("-- in DDSCL_NORMAL");
+    realizations(w);
+    red_dac();
+    hr = IDirectDrawSurface_SetPalette(primary, NULL);
+    show("SetPalette(NULL)", hr);
+    count_red("SetPalette(NULL)");
+    show("game realizes", realize(w, make(2)));
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette after GDI's", hr);
+    count_red("SetPalette after GDI's");
+    red_dac();
+    IDirectDrawSurface_Release(primary);
+    show("primary released", 0);
+    count_red("primary released");
+    IDirectDrawPalette_Release(pal);
+    IDirectDraw_Release(dd);
+    pump(500);
+    show("released", 0);
+    DestroyWindow(w);
+}
+
 void start(void)
 {
     static WNDCLASSA wc;
     static DEVMODEA dm;
     const char *cmd = GetCommandLineA();
+    BOOL start16;
     while (*cmd && *cmd != ' ')
         ++cmd;
     wc.lpfnWndProc = proc;
@@ -515,6 +726,28 @@ void start(void)
         first_game();
         ExitProcess(0);
     }
+    if (*cmd == ' ' && cmd[1] == 'e') {
+        edges();
+        ExitProcess(0);
+    }
+    /* With START16.TXT there, Windows is to start with 16 bits a pixel. */
+    start16 = GetFileAttributesA("C:\\PRB\\START16.TXT") != 0xFFFFFFFF;
+    if (start16 && GetDeviceCaps(GetDC(NULL), BITSPIXEL) != 16) {
+        HKEY key;
+        dm.dmSize = sizeof(dm);
+        dm.dmBitsPerPel = 16;
+        dm.dmPelsWidth = 640;
+        dm.dmPelsHeight = 480;
+        dm.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+        show("CDS_NORESET", ChangeDisplaySettingsA(&dm, CDS_UPDATEREGISTRY | CDS_NORESET));
+        RegFlushKey(HKEY_LOCAL_MACHINE);
+        RegFlushKey(HKEY_CURRENT_USER);
+        RegOpenKeyExA(HKEY_CURRENT_CONFIG, "Display\\Settings", 0, KEY_ALL_ACCESS, &key);
+        RegFlushKey(key);
+        Sleep(3000);
+        line("done");
+        ExitProcess(0);
+    }
     yellow = make(3);
     Sleep(3000);
     {
@@ -527,6 +760,13 @@ void start(void)
         run('f');
         DestroyWindow(w);
     }
+    /* Started so, that is all to ask. */
+    if (start16) {
+        line("done");
+        ExitProcess(0);
+    }
+    line("== what the system palette has already");
+    run('e');
     launch("== the desktop as it is");
     dm.dmSize = sizeof(dm);
     dm.dmBitsPerPel = 8;
