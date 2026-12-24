@@ -1946,7 +1946,9 @@ fn japanese_glyphs(key: Key, face: usize, s: &japanese::Size, outline: Option<&T
         average: 0,
         max: 0,
     };
-    let drawn = outline.filter(|_| s.height >= 4).map(|t| t.draw_condensed(&m, char));
+    let drawn = outline
+        .filter(|_| s.height >= 4)
+        .map(|t| t.draw_condensed(&m, char, |b| advance(b) - bold));
     if let Some(drawn) = drawn.filter(|d| !d.iter().any(|d| d.clipped)) {
         let glyphs = (0..=255u8)
             .zip(drawn)
@@ -1954,7 +1956,7 @@ fn japanese_glyphs(key: Key, face: usize, s: &japanese::Size, outline: Option<&T
                 rows: d.rows,
                 stride: d.stride,
                 advance: advance(b),
-                offset: d.offset + (advance(b) - d.advance).div_euclid(2),
+                offset: d.offset,
             })
             .collect();
         return Glyphs {
@@ -5713,10 +5715,13 @@ mod tests {
 
     /// A "0" of the Japanese faces has the same corners left and right. One
     /// whose left side fell between two columns looked like a "D", as in
-    /// The Tower's money.
+    /// The Tower's money. Letters and digits leave the last column of their
+    /// advance free in the narrowed faces, so they don't touch the next
+    /// one.
     #[test]
     fn a_zero_of_the_japanese_faces_is_round_on_both_sides() {
-        for (i, face) in japanese::FACES.iter().enumerate() {
+        // MS P Mincho's Latin letters aren't narrowed.
+        for (i, face) in japanese::FACES.iter().enumerate().take(4) {
             for h in 10..=20 {
                 let log = logfont(-h, 0, 400, DEFAULT_CHARSET, 0, face.name);
                 let f = super::realize(&Log::of(&log), &japanese(), -h, 0);
@@ -5727,6 +5732,11 @@ mod tests {
                 let first = lit.iter().filter(|p| p.1 == top).map(|p| p.0);
                 let cut = (first.clone().min().unwrap() - left, right - first.max().unwrap());
                 assert!(cut.0 > 0 && cut.0 == cut.1, "{i} {h} {cut:?} {lit:?}");
+                for b in (b'0'..=b'9').chain(b'A'..=b'Z').chain(b'a'..=b'z') {
+                    let g = f.glyph(b);
+                    let within = |(x, _): (i32, i32)| (0..g.advance - 1).contains(&(g.offset + x));
+                    assert!(g.lit().all(within), "{i} {h} {}", b as char);
+                }
             }
         }
     }
