@@ -49,3 +49,10 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
 - Leaving a section that the thread is in twice lets nobody in. The second
   leave does.
 - No thread is kept out in any of the four crowds.
+
+The built-in Windows' log, `results-rust-dos.txt`, is the same but for the
+numbers of entries, which depend on the machine's speed. Before #5183 was
+fixed it gave the section to the first waiting thread in the order they
+were made, to a suspended one too, ran none of them before
+LeaveCriticalSection returned, and let the third thread of the crowds
+without a pause in once in two seconds.
