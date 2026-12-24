@@ -146,6 +146,9 @@ does otherwise:
   show the first of two flips in one frame. A flip's wait ends 5 us after
   the frame's start, when the emulator's display has its picture of it
   (`PICTURE_TAKEN_NS`). The probe can't show when a real monitor does.
+- After a flip made during the retrace, `Lock` on the ToadForce waits only
+  until that retrace ends. The Voodoo3 waits for the next one, as the real
+  one does.
 - While another thread has the buffer locked, `Flip` returns
   `DDERR_SURFACEBUSY`. The real cards wait for `Unlock`.
 - After a flip with `DDFLIP_NOVSYNC` no surface is held, where the

@@ -155,14 +155,21 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 
 /// The primary surface flipped at the retrace: that shows from the next
 /// frame, and takes the buffer at `offset` of video memory off the screen
-/// when the next retrace begins. To Lock on the Voodoo3 a flip made during
-/// a retrace is still to show until the one after it, a whole frame later
-/// (`fixtures/probe-flip-pending`).
+/// when the next retrace begins. For a flip made during a retrace that is
+/// the one after it on the Voodoo3, a whole frame later
+/// (`fixtures/probe-flip-pending`). The ToadForce lets go of the buffer as
+/// this retrace ends: no card like it was probed, and the longer wait
+/// would cost a game a frame.
 pub fn flipped(cpu: &mut Cpu, offset: u32) {
     let (timing, now) = timing(cpu);
+    let at = timing.next_display(now);
+    let mut until = timing.next_retrace(now);
+    if !flips_hold_video_memory(cpu) {
+        until = until.min(at);
+    }
     let display = &mut state(cpu).display;
-    display.flip_at = timing.next_display(now);
-    *display.leaving = (offset, timing.next_retrace(now));
+    display.flip_at = at;
+    *display.leaving = (offset, until);
     display.flip_polls = Default::default();
 }
 

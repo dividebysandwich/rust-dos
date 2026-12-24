@@ -1039,9 +1039,10 @@ fn shown_after(until: u32, cards: &[FlipCard]) {
 
 /// On the Voodoo3 a flip made as a retrace begins is still to show until
 /// the next one, 13.3 ms later at 75 Hz. A Lock refused for it leaves 0 as
-/// the surface's address (`fixtures/probe-flip-pending`).
+/// the surface's address (`fixtures/probe-flip-pending`). The ToadForce,
+/// whose card wasn't probed, waits only until this retrace ends.
 #[test]
-fn a_flip_made_in_the_retrace_holds_lock_for_a_frame() {
+fn a_flip_made_in_the_retrace_holds_lock_for_a_frame_on_the_voodoo3() {
     const DDLOCK_WAIT: u32 = 1;
     const ADDRESS: u32 = LOCKED + 0x24;
     let mut d = flip_chain_data();
@@ -1063,7 +1064,8 @@ fn a_flip_made_in_the_retrace_holds_lock_for_a_frame() {
         }
         finish(a, l)
     });
-    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+    // How long Lock waits, in hundredths of a frame.
+    for (card, wait) in [(FlipCard::Voodoo3, 90..=100), (FlipCard::ToadForce, 1..=10)] {
         let mut cpu = machine_with_card("flip_in_retrace", program.clone(), card);
         let mut times = Vec::new();
         for calls in 1..=2 {
@@ -1075,7 +1077,7 @@ fn a_flip_made_in_the_retrace_holds_lock_for_a_frame() {
         assert_eq!(got[6..], [0, 0, DDERR_WASSTILLDRAWING, 0], "{card:?}");
         let frame = cpu.bus.vga.timing().frame_ns();
         let held = times[1] - times[0];
-        assert!((frame * 9 / 10..=frame).contains(&held), "{card:?}: {held} ns");
+        assert!(wait.contains(&(held * 100 / frame)), "{card:?}: {held} ns");
     }
 }
 
