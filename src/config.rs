@@ -9,7 +9,8 @@
 //! commented template is written on first start.
 //!
 //! One that came with a game, `./rust-dos.conf` among them, can't start
-//! programs of the host (`confine`).
+//! programs of the host, and its paths have to lie in its own folder
+//! (`confine`).
 //!
 //! The settings window saves back into the file in use (`save`), changing
 //! only the lines of the settings and drives and keeping everything else.
@@ -45,8 +46,13 @@ pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
-pub(crate) use confine::resolved;
-pub use confine::LEFT_OUT;
+pub(crate) use confine::{
+    confine_but, game_values, resolved, with_whole_paths, without_game_keys,
+};
+pub use confine::{
+    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
+    is_drive_c, is_inside,
+};
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
     replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
@@ -192,6 +198,10 @@ pub struct Config {
     /// The lines of a file that isn't the user's own that aren't used, a
     /// message for each (`confine`). They are among `warnings` too.
     pub left_out: Vec<String>,
+    /// The folder that this file, found in the current folder and not the
+    /// user's own, has to keep to, and with it the game profiles beside it
+    /// (`games::keep_profiles_to`).
+    pub kept_to: Option<PathBuf>,
     /// True if `source` was just created from the template.
     pub created: bool,
     /// The registry keys in the `.reg` file beside `source`, with the
@@ -476,6 +486,12 @@ pub struct Config {
     /// What a profile made from a package was made from, fingerprinted
     /// (`[game]`'s `source`, see `games::add_package`).
     pub game_source: Option<String>,
+    /// `game_source` again, once the profile's host paths were looked at
+    /// (`[game]`'s `checked`). One made from a package by an older version
+    /// is without it, and is looked at each time it starts
+    /// (`games::prepare`). A package can't give it for its profile, as it
+    /// can't know its own fingerprint.
+    pub game_checked: Option<String>,
     /// The keys a game's profile presses as it starts (`[game]`'s `input`,
     /// autoinput.rs).
     pub game_input: Option<String>,
@@ -833,8 +849,17 @@ pub fn load(
     let base_dir = absolute.parent().unwrap_or(cwd);
     let foreign = own.as_deref().and_then(resolved) != resolved(&path);
     let mut left_out = Vec::new();
+    let mut text = text;
+    let mut kept_to = None;
     if foreign {
         left_out = host_code_notes(&text);
+    }
+    if foreign && source == ConfigSource::WorkingDir {
+        let confined = confine(&text, base_dir, base_dir, &[], home);
+        text = confined.text;
+        let allow = format!("(start with --config {FILE_NAME} to use it)");
+        left_out.extend(confined.notes.into_iter().map(|note| format!("{note} {allow}")));
+        kept_to = Some(base_dir.to_path_buf());
     }
     let mut config = parse(&text, base_dir, home);
     if !config.errors.is_empty() {
@@ -849,6 +874,7 @@ pub fn load(
         .collect();
     config.warnings.extend(left_out.iter().map(|note| format!("{}: {note}", path.display())));
     config.left_out = left_out;
+    config.kept_to = kept_to;
     if foreign && own::given_host_access(&text) == Some(true) {
         let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
         config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));

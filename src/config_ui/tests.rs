@@ -30,6 +30,8 @@ fn drive_info(spec: &MountSpec) -> DriveInfo {
 struct FakeHost {
     /// The Glide overlays chosen (`glide_answer`).
     glide_files: Vec<crate::voodoo::overlay::GlideFile>,
+    outside: Option<crate::outside_drives::OutsideDrives>,
+    allowed: usize,
     /// Whether a game's profile keeps the choice.
     keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
@@ -127,6 +129,8 @@ impl FakeHost {
         z.mount = None;
         Self {
             glide_files: Vec::new(),
+            outside: None,
+            allowed: 0,
             keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
@@ -186,6 +190,19 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
+    fn outside_drives(&self, _id: &str) -> Option<crate::outside_drives::OutsideDrives> {
+        self.outside.clone()
+    }
+
+    fn allow_drives(
+        &mut self,
+        asked: &crate::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        assert_eq!(self.outside.take().as_ref(), Some(asked));
+        self.allowed += 1;
+        Ok(())
+    }
+
     fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
         self.glide_files.push(file);
         Ok(self.keeps_glide_file)
@@ -3608,6 +3625,80 @@ fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
     assert!(host.glide_files.is_empty() && ui.glide_download.is_none());
     keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+}
+
+/// A game's drives outside its folder: leaving them out is what Enter and
+/// Esc do, and they can be allowed only where the picture shows them all.
+#[test]
+fn drives_outside_a_games_folder_are_asked_about() {
+    let profile = |drives: &str| {
+        let dir = std::env::temp_dir();
+        let text = format!("[game]\nname=Doom\n[drives]\n{drives}");
+        crate::outside_drives::find("doom", &text, &dir, None).unwrap()
+    };
+    let (c, long) = (profile("#outside C=..\n"), "x".repeat(3000));
+    let shown = |ui: &mut ConfigUi, width, height| {
+        ui.draw(&mut Frame::new(width, height));
+        let rows = ui.hits.iter().filter(|hit| matches!(hit.target, Target::Row(_)));
+        rows.count()
+    };
+    let mut host = FakeHost::new();
+    host.outside = Some(c.clone());
+    for leave in [&[UiKey::Enter][..], &[UiKey::Esc], &[UiKey::Down, UiKey::Up, UiKey::Enter]] {
+        let mut ui = opened(&host);
+        ui.show_outside_drives(c.clone(), true);
+        assert_eq!(shown(&mut ui, 640, 400), 2);
+        keys(&mut ui, &mut host, leave);
+        // Without its C:, it doesn't start.
+        assert!(!ui.asks_outside_drives() && ui.is_open());
+        assert!(host.allowed == 0 && host.launched.is_empty());
+    }
+    let mut ui = opened(&host);
+    ui.show_outside_drives(c.clone(), true);
+    shown(&mut ui, 320, 200);
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!((host.allowed, host.launched.pop().as_deref()), (1, Some("doom")));
+
+    // Another drive is left out, and the game starts.
+    host.running = false;
+    let d = profile("#outside D=..\n");
+    host.outside = Some(d.clone());
+    let mut ui = opened(&host);
+    ui.show_outside_drives(d, true);
+    shown(&mut ui, 640, 480);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!((host.allowed, host.launched.pop().as_deref()), (1, Some("doom")));
+
+    // An ordinary configuration of six drives fits the window.
+    host.running = false;
+    let six: String = ('C'..='H').map(|c| format!("#outside {c}=\"../Old Games/{c}\"\n")).collect();
+    let mut ui = opened(&host);
+    ui.show_outside_drives(profile(&six), true);
+    keys(&mut ui, &mut host, &[UiKey::Down]);
+    assert_eq!(shown(&mut ui, 640, 480), 2);
+
+    // A longer list has to be read to its end first, whatever is pressed
+    // before a picture has shown it.
+    let hidden = profile(&format!("#outside D=../{long}\n"));
+    host.outside = Some(hidden.clone());
+    let mut ui = opened(&host);
+    ui.show_outside_drives(hidden.clone(), true);
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Down, UiKey::Up, UiKey::Up]);
+    assert_eq!(shown(&mut ui, 640, 400), 1);
+    keys(&mut ui, &mut host, &[UiKey::End, UiKey::Enter]);
+    assert_eq!((host.allowed, host.launched.pop().as_deref()), (1, Some("doom")));
+    host.running = false;
+    let mut ui = opened(&host);
+    ui.show_outside_drives(hidden, true);
+    let mut pages = 1;
+    while shown(&mut ui, 640, 400) == 1 {
+        ui.key(UiKey::Down, &mut host);
+        pages += 1;
+        assert!(pages < 20);
+    }
+    assert!(pages > 3, "{pages}");
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!(host.allowed, 2);
 }
 
 #[test]

@@ -121,6 +121,64 @@ Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
 The libretro core's own file is the one in the frontend's system folder,
 unless that is in the game's folder.
 
+### Configurations that come with a game
+
+A game's folder or archive can have a configuration of its own. A
+`rust-dos.conf` found in the working directory, a [game
+package](GAME-PACKAGES.md) and an imported game can use only what is in
+their own folder or archive: the drives and `-overlay` folders of
+`[drives]`, and settings such as `docpath` and `soundfont`. The systems in
+your `os` folder are allowed by name, but not with `-inplace`. One that is
+a folder or a floppy image has to be mounted with `-ro` or `-overlay`,
+unless the game's changes are kept apart (`overlay=true`). `launcher=` in
+`[game]`, which reads another configuration, isn't used. A `.dosz` can go
+over another `.dosz` beside it; for an archive with another ending,
+Rust-DOS asks.
+
+Only what the configuration names itself is checked. A `MOUNT` command in
+its `[autoexec]` or in a batch file of the game mounts any folder without
+a question, and a link in a mounted folder leads to where it points. The
+`MOUNT` lines of a DOSBox configuration become drives as it is imported,
+so they are checked. The game profiles in a `games` folder beside a
+`rust-dos.conf` in the working directory keep to that directory as the
+file does. A game that you import there, or whose drives you allow, uses
+them until you close Rust-DOS; with `--config rust-dos.conf` they are
+always used. Save states and the list of installed games name folders of
+your computer too. While Rust-DOS runs with such a file, they are in
+`folders` beside your own configuration, in a folder for each working
+directory, and are there again when you start in the same one. If saves
+from an earlier version lie beside the file, a message says how to use
+them.
+
+A message over the picture and the log name each line that isn't used. If
+you trust the file, allow it:
+
+* For a `rust-dos.conf` in the working directory, name it:
+  `rust-dos --config rust-dos.conf`. A file named this way may use any
+  folder.
+* For a game's drives, answer the question that Rust-DOS asks as you
+  import the game or drop it onto the window. It lists each drive with its
+  full folder and whether the game may change files there. Leaving them
+  out is the default. A game whose C: was left out asks again when you
+  start it.
+* On the command line, `--import PATH` with `--hidden` lists the drives
+  and leaves them out; `--allow-outside-drives` allows them.
+* In a game's profile (`games/<name>.conf`), a line that was left out
+  starts with `#outside `. Take that away to use the line.
+
+DOSBox's own configuration (`dosbox.conf` and such files in the folder
+where DOSBox, DOSBox Staging or DOSBox-X keeps your settings) is yours:
+its drives are imported without a question.
+
+Your own files, and one named with `--config`, can mount any folder, a
+whole drive of your computer included: `C=C:\` in `[drives]` makes your
+C: the emulated C:, to read and write. A program can then change
+everything on that drive that you can, apart from Rust-DOS's own files.
+
+A batch file or shortcut that comes with a game and starts Rust-DOS
+itself is a program on your computer like any other, and nothing here
+limits it.
+
 Programs in the emulated machine can't change Rust-DOS's own files, even
 where a drive shows them: the executable, the libraries and
 `portable.ini` beside it, your configuration files, and what Rust-DOS

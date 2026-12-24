@@ -19,6 +19,10 @@ enum Phase {
     Downloading,
 }
 
+/// A line of a question with its color, and the choice it belongs to or
+/// the key a click on it presses.
+pub(super) type QuestionLine = (String, draw::Rgb, Option<Target>);
+
 pub(super) struct GlideBox {
     question: Question,
     phase: Phase,
@@ -141,9 +145,7 @@ impl ConfigUi {
         if cols < 20 || most < 8 {
             return;
         }
-        // Each line with its color, the choice it belongs to, and the key
-        // a click on it presses.
-        let mut lines: Vec<(String, draw::Rgb, Option<Target>)> = Vec::new();
+        let mut lines: Vec<QuestionLine> = Vec::new();
         let mut add = |text: &str, color, target: Option<Target>| {
             for line in wrap(text, cols - 6, most) {
                 lines.push((line, color, target));
@@ -221,7 +223,26 @@ impl ConfigUi {
                 add("Esc: back", draw::KEY, Some(Target::Key(UiKey::Esc)));
             }
         }
-        // A blank line where the color changes, and around the text.
+        let row = asked.row;
+        self.draw_question(frame, cols, &lines, row);
+    }
+
+    /// The columns of a question's box over the picture, None where the
+    /// picture has no room for one.
+    pub(super) fn question_cols(frame: &Frame) -> Option<usize> {
+        let cols = (frame.width as usize / 8).saturating_sub(2).min(66);
+        (cols >= 20 && Self::question_rows(frame) >= 12).then_some(cols)
+    }
+
+    /// The rows of text that the picture has.
+    fn question_rows(frame: &Frame) -> usize {
+        let height = frame.height as usize;
+        height / if height >= 300 { 16 } else { 8 }
+    }
+
+    /// The row of each of `lines`, and the rows of the box: a blank line
+    /// where the color changes, and around the text.
+    fn question_places(lines: &[QuestionLine]) -> (Vec<usize>, usize) {
         let mut rows = 1;
         let mut placed = Vec::new();
         for (i, line) in lines.iter().enumerate() {
@@ -231,7 +252,28 @@ impl ConfigUi {
             placed.push(rows);
             rows += 1;
         }
-        let rows = (rows + 1).min(height / cell_h);
+        (placed, rows + 1)
+    }
+
+    /// The rows that the picture has left with a box of `lines`.
+    pub(super) fn question_spare(frame: &Frame, lines: &[QuestionLine]) -> usize {
+        Self::question_rows(frame).saturating_sub(Self::question_places(lines).1)
+    }
+
+    /// Draw a question's `lines` in a box of `cols` columns, with the
+    /// choice `selected`.
+    pub(super) fn draw_question(
+        &mut self,
+        frame: &mut Frame,
+        cols: usize,
+        lines: &[QuestionLine],
+        selected: usize,
+    ) {
+        self.hits.clear();
+        let (width, height) = (frame.width as usize, frame.height as usize);
+        let cell_h = if height >= 300 { 16 } else { 8 };
+        let (placed, rows) = Self::question_places(lines);
+        let rows = rows.min(height / cell_h);
         let layout = Layout {
             x: (width - cols * 8) / 2,
             y: (height - rows * cell_h) / 2,
@@ -251,7 +293,7 @@ impl ConfigUi {
                 break;
             }
             if let Some(target) = target {
-                if matches!(target, Target::Row(i) if *i == asked.row) {
+                if matches!(target, Target::Row(i) if *i == selected) {
                     g.background(1, row, cols - 2, draw::SELECT);
                 }
                 self.hits.push(Hit {
