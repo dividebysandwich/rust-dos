@@ -152,15 +152,16 @@ const WIN32_VERSION: u16 = 235;
 /// through 229 (`edit::rich::FORMATS_SAVED`). Whether a multimedia thread
 /// is in a timer's function is missing through 230. The buffer that a
 /// DirectDraw flip still to show takes off the screen is missing through 231
-/// (`ddraw::display::LEAVING_SAVED`). Who holds the lock of a DirectDraw
-/// surface is missing through 234
+/// (`ddraw::display::LEAVING_SAVED`). The 3D look that a program turned on
+/// with CTL3D32.DLL is missing through 233 (`ctl3d32::SAVED`). Who holds
+/// the lock of a DirectDraw surface is missing through 234
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 94] = [
+const WIN32_LOADS: [u16; 95] = [
     136,
     137,
     138,
@@ -254,6 +255,7 @@ const WIN32_LOADS: [u16; 94] = [
     230,
     231,
     232,
+    234,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1695,7 +1697,8 @@ mod tests {
         (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
         (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
         (232, 0xA297_0BB8_A398_08A9), // the buffer a flip takes off the screen
-        (235, 0xE4DA_905C_9313_169D), // who holds the system's lock
+        (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
+        (235, 0x585B_41DB_A1FB_0A61), // who holds the system's lock
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

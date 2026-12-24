@@ -5697,3 +5697,166 @@ fn a_hot_key_control_takes_keys_as_windows_98s_does() {
     assert_eq!(peek(&cpu, at + RECORD + 4), 101 | EN_CHANGE << 16);
     assert_eq!(peek(&cpu, at + RECORD + 8), r[4]);
 }
+
+/// CTL3D32.DLL on Windows 98 (fixtures/probe-ctl3d): an edit control with
+/// a border gets a sunken frame, whose outer line lies a pixel outside the
+/// control, and a button none; the dialog and static texts get the button
+/// color. Nothing works after a Ctl3dUnregister too many.
+#[test]
+fn ctl3d32_gives_an_edit_control_a_sunken_frame() {
+    use Arg::*;
+    const WS_BORDER: u32 = 0x0080_0000;
+    const WM_NCPAINT: u32 = 0x85;
+    const WM_CTLCOLOREDIT: u32 = 0x133;
+    const WM_CTLCOLORDLG: u32 = 0x136;
+    const COLOR_BTNFACE: u32 = 15;
+    let mut imports = IMPORTS.to_vec();
+    imports.push((
+        "CTL3D32.DLL",
+        &[
+            "Ctl3dRegister",
+            "Ctl3dUnregister",
+            "Ctl3dSubclassCtl",
+            "Ctl3dCtlColorEx",
+        ],
+    ));
+    imports.push(("USER32.DLL", &["GetSysColorBrush"]));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"Button\0");
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(S_EDIT, WS_BORDER, 90, 30, 0, 1),
+        child(NAME, 0, 60, 20, 0, 2),
+        call("Ctl3dSubclassCtl", &[Res(2)]),
+        call("Ctl3dSubclassCtl", &[Res(3)]),
+        call("SendMessageA", &[Res(2), I(WM_NCPAINT), I(1), I(0)]),
+        call("GetDC", &[Res(0)]),
+        call("GetPixel", &[Res(7), I(9), I(9)]),
+        call("GetPixel", &[Res(7), I(100), I(40)]),
+        call("GetPixel", &[Res(7), I(8), I(8)]),
+        call("Ctl3dCtlColorEx", &[I(WM_CTLCOLORDLG), Res(7), Res(0)]),
+        call("GetSysColorBrush", &[I(COLOR_BTNFACE)]),
+        call("Ctl3dCtlColorEx", &[I(WM_CTLCOLOREDIT), Res(7), Res(2)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dRegister", &[I(0)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3d32", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[1], r[4], r[5]), (1, 1, 0));
+    assert_eq!(r[8], 0x80_8080, "the frame's top left corner");
+    assert_eq!(r[9], 0xFF_FFFF, "its bottom right corner");
+    assert_ne!(r[10], 0x80_8080, "outside it");
+    assert_eq!(r[11], r[12]);
+    assert_ne!(r[11], 0);
+    assert_eq!(r[13], 0);
+    assert_eq!((r[14], r[15], r[16]), (1, 1, 0));
+}
+
+/// Ctl3dSubclassDlg gives a static text another procedure for the flag 10h,
+/// and leaves an icon alone, also for all flags (fixtures/probe-ctl3d).
+#[test]
+fn ctl3d32_leaves_an_icons_procedure() {
+    use Arg::*;
+    const SS_ICON: u32 = 3;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let mut imports = IMPORTS.to_vec();
+    imports.push(("CTL3D32.DLL", &["Ctl3dRegister", "Ctl3dSubclassDlg"]));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"Static\0");
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(NAME, 0, 60, 20, 0, 1),
+        child(NAME, SS_ICON, 60, 20, 0, 2),
+        call("GetWindowLongA", &[Res(3), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassDlg", &[Res(0), I(0xFFFF)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("GetWindowLongA", &[Res(3), I(GWL_WNDPROC)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3dico", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[5], 1);
+    assert_ne!(r[6], r[4], "the text's procedure");
+    assert_eq!(r[7], r[4], "the icon's procedure");
+}
+
+/// The frame of a control without a border goes along when the control
+/// moves, and Ctl3dUnsubclassCtl ends it (fixtures/probe-ctl3d).
+#[test]
+fn ctl3d32s_frame_moves_with_its_control() {
+    use Arg::*;
+    const LISTBOX_TYPE: u32 = 1;
+    const BUTTON_TYPE: u32 = 0;
+    const WM_SETTEXT: u32 = 0x0C;
+    const WM_NCPAINT: u32 = 0x85;
+    const SWP_NOSIZE_NOZORDER: u32 = 5;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let mut imports = IMPORTS.to_vec();
+    imports.push((
+        "CTL3D32.DLL",
+        &[
+            "Ctl3dRegister",
+            "Ctl3dSubclassCtlEx",
+            "Ctl3dUnsubclassCtl",
+            "Ctl3dAutoSubclassEx",
+            "Ctl3dUnAutoSubclass",
+            "Ctl3dIsAutoSubclass",
+            "Ctl3dDlgFramePaint",
+            "Ctl3dUnregister",
+        ],
+    ));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"ListBox\0");
+    let place = [Res(2), I(0), I(10), I(60), I(0), I(0), I(SWP_NOSIZE_NOZORDER)];
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(NAME, 0, 90, 30, 0, 1),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassCtlEx", &[Res(2), I(BUTTON_TYPE)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassCtlEx", &[Res(2), I(LISTBOX_TYPE)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("SendMessageA", &[Res(2), I(WM_NCPAINT), I(1), I(0)]),
+        call("GetDC", &[Res(0)]),
+        call("GetPixel", &[Res(9), I(9), I(9)]),
+        call("SetWindowPos", &place),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetPixel", &[Res(9), I(9), I(9)]),
+        call("GetPixel", &[Res(9), I(9), I(59)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("Ctl3dAutoSubclassEx", &[I(0), I(0xFFFF)]),
+        call("Ctl3dIsAutoSubclass", &[]),
+        call("Ctl3dUnAutoSubclass", &[]),
+        call("Ctl3dIsAutoSubclass", &[]),
+        call("Ctl3dDlgFramePaint", &[Res(0), I(WM_SETTEXT), I(0), I(0)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("Ctl3dDlgFramePaint", &[Res(0), I(WM_SETTEXT), I(0), I(0)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3d32m", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[4], r[5]), (1, r[3]), "a button keeps its look");
+    assert_eq!(r[6], 1);
+    assert_ne!(r[7], r[3]);
+    assert_eq!(r[10], 0x80_8080, "the frame's top left corner");
+    assert_ne!(r[13], 0x80_8080, "where the frame was");
+    assert_eq!(r[14], 0x80_8080, "where it is");
+    assert_eq!((r[15], r[16], r[17]), (1, r[3], 1));
+    assert_eq!(r[18..=21], [1, 1, 1, 0]);
+    assert_eq!(r[22], 0, "DefWindowProc gives 1");
+    assert_eq!((r[24], r[25]), (0, 0), "with nothing registered");
+}

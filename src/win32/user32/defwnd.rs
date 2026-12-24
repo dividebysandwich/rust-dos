@@ -680,7 +680,7 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
 
 /// The caption's rectangle in window coordinates, with the line under
 /// it.
-fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
+pub fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_CAPTION != WS_CAPTION && style & WS_MINIMIZE == 0 {
