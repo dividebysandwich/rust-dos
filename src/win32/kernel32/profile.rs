@@ -847,6 +847,107 @@ pub(super) fn write_profile_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     write_string(cpu, [args[0], args[1], args[2]], None)
 }
 
+fn byte_sum(data: &[u8]) -> u8 {
+    data.iter().fold(0, |sum, &b| sum.wrapping_add(b))
+}
+
+/// The text that WritePrivateProfileStructA gives a structure of `data`:
+/// two hexadecimal digits a byte, and two of the bytes' sum at the end.
+fn struct_text(data: &[u8]) -> Vec<u8> {
+    let bytes = data.iter().copied().chain([byte_sum(data)]);
+    bytes.flat_map(|b| format!("{b:02X}").into_bytes()).collect()
+}
+
+/// The structure of `size` bytes that the value `text` holds, and
+/// whether its sum is right; None if the value has another length. A
+/// character that is no hexadecimal digit counts as Windows 98 counts it
+/// (fixtures/probe-profile-struct): its code without bit 5, less 0x37.
+fn struct_of(text: &[u8], size: usize) -> Option<(Vec<u8>, bool)> {
+    if text.len() != size.checked_mul(2)?.checked_add(2)? {
+        return None;
+    }
+    let digit = |c: u8| match c {
+        b'0'..=b'9' => c - b'0',
+        _ => (c & 0xDF).wrapping_sub(0x37),
+    };
+    let mut bytes: Vec<u8> = text
+        .chunks_exact(2)
+        .map(|p| (digit(p[0]) << 4).wrapping_add(digit(p[1])))
+        .collect();
+    let sum = bytes.pop()?;
+    let right = sum == byte_sum(&bytes);
+    Some((bytes, right))
+}
+
+/// The profile the structure calls take for the name at `at`, as `read`
+/// and `store` want it: they take WIN.INI for an empty name too, where
+/// the string calls fail.
+fn struct_file(cpu: &mut Cpu, at: u32) -> Result<Option<Vec<u8>>, ()> {
+    Ok(optional(cpu, at)?.filter(|name| !name.is_empty()))
+}
+
+/// Set the last error to the one of opening the profile `file`, if it
+/// can't be opened. Windows 98's structure calls leave it even when they
+/// then make the file and succeed.
+fn note_missing(cpu: &mut Cpu, file: Option<&[u8]>) {
+    if let Err(error) = read_file(cpu, &path_of(file)) {
+        set_error(cpu, error);
+    }
+}
+
+/// WritePrivateProfileStructA(section, key, structure, size, file). No
+/// structure removes the key, but only with a size of 0.
+pub(super) fn write_private_profile_struct_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [from, size] = [args[2], args[3]];
+    let section = optional(cpu, args[0]).ok()?;
+    let key = optional(cpu, args[1]).ok()?;
+    let file = struct_file(cpu, args[4]).ok()?;
+    let text = if from == 0 {
+        None
+    } else {
+        if !cpu.bus.guest_probe(from, size as usize, false) {
+            return None;
+        }
+        let mut data = vec![0; size as usize];
+        cpu.bus.guest_read_bytes(from, &mut data);
+        Some(struct_text(&data))
+    };
+    let Some(section) = section else {
+        return Some(FALSE);
+    };
+    if from == 0 && size != 0 {
+        return Some(FALSE);
+    }
+    note_missing(cpu, file.as_deref());
+    store(cpu, file, |sections| {
+        set_string(sections, &section, key.as_deref(), text.as_deref())
+    })
+}
+
+/// GetPrivateProfileStructA(section, key, structure, size, file). A
+/// structure of the right size is written even if its sum is wrong and
+/// the call fails.
+pub(super) fn get_private_profile_struct_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [to, size] = [args[2], args[3]];
+    let section = optional(cpu, args[0]).ok()?;
+    let key = optional(cpu, args[1]).ok()?;
+    let file = struct_file(cpu, args[4]).ok()?;
+    let (Some(section), Some(key)) = (section, key) else {
+        return Some(FALSE);
+    };
+    note_missing(cpu, file.as_deref());
+    let sections = read(cpu, file.as_deref());
+    let text = find(&sections, &section).and_then(|s| value_of(s, &key));
+    let Some((data, right)) = text.and_then(|t| struct_of(t, size as usize)) else {
+        return Some(FALSE);
+    };
+    if !cpu.bus.guest_probe(to, data.len(), true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(to, &data);
+    Some(u32::from(right))
+}
+
 /// What WritePrivateProfileSectionA and WriteProfileSectionA do: the
 /// section's lines replaced by the strings at `lines` ("key=value", each
 /// with its zero, a zero after the last), or with NULL the section
@@ -1114,6 +1215,98 @@ mod tests {
         assert_eq!(write_profile_string_a(&mut cpu, &[0, 0, 0]), Some(FALSE));
         assert_eq!(crate::win32::last_error(&mut cpu), marker);
         assert!(!dir.join("WINDOWS").join("WIN.INI").exists());
+    }
+
+    /// Vampire: The Masquerade - Redemption stopped at its start for want
+    /// of these two calls. What they give is Windows 98 SE's, from
+    /// fixtures/probe-profile-struct.
+    #[test]
+    fn structures_are_kept_in_profiles_as_windows_98_keeps_them() {
+        const SECTION: u32 = 0x80000;
+        const KEY: u32 = 0x80020;
+        const FILE: u32 = 0x80040;
+        const DATA: u32 = 0x80080;
+        const MARKER: u32 = 777;
+        let dir = crate::test_dir::path("profile-struct");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        cpu.bus.guest_write_bytes(SECTION, b"s\0");
+        cpu.bus.guest_write_bytes(KEY, b"k\0");
+        cpu.bus.guest_write_bytes(FILE, b"C:\\T.INI\0");
+        let path = dir.join("T.INI");
+        let kept = [0xA5, 0xAC, 0xB3, 0xBA];
+
+        // The section, the key, the structure, its size, the result, the
+        // last error, and the file after it.
+        let writes: &[([u32; 4], u32, u32, &str)] = &[
+            ([SECTION, KEY, DATA, 4], TRUE, 2, "[s]\r\nk=A5ACB3BABE\r\n"),
+            ([SECTION, KEY, DATA, 3], TRUE, MARKER, "[s]\r\nk=A5ACB304\r\n"),
+            ([SECTION, KEY, DATA, 0], TRUE, MARKER, "[s]\r\nk=00\r\n"),
+            ([SECTION, KEY, 0, 4], FALSE, MARKER, "[s]\r\nk=00\r\n"),
+            ([0, KEY, DATA, 4], FALSE, MARKER, "[s]\r\nk=00\r\n"),
+            ([SECTION, KEY, 0, 0], TRUE, MARKER, "[s]\r\n"),
+            ([SECTION, 0, DATA, 4], TRUE, MARKER, ""),
+        ];
+        for &([section, key, from, size], result, error, text) in writes {
+            cpu.bus.guest_write_bytes(DATA, &kept);
+            set_error(&mut cpu, MARKER);
+            let args = [section, key, from, size, FILE];
+            let what = format!("write {args:X?}");
+            let given = write_private_profile_struct_a(&mut cpu, &args);
+            assert_eq!(given, Some(result), "{what}");
+            assert_eq!(crate::win32::last_error(&mut cpu), error, "{what}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "{what}");
+        }
+
+        // The value, the size asked for, the result, and the bytes then in
+        // a buffer that was full of EE.
+        let reads: &[(&str, u32, u32, [u8; 4])] = &[
+            ("01020306", 3, TRUE, [1, 2, 3, 0xEE]),
+            ("0102abAe", 3, TRUE, [1, 2, 0xAB, 0xEE]),
+            ("'01020306'", 3, TRUE, [1, 2, 3, 0xEE]),
+            ("01020306", 2, FALSE, [0xEE; 4]),
+            ("01020306", 0, FALSE, [0xEE; 4]),
+            ("01020306x", 3, FALSE, [0xEE; 4]),
+            ("", 0, FALSE, [0xEE; 4]),
+            ("00", 0, TRUE, [0xEE; 4]),
+            // A wrong sum, and characters that aren't digits.
+            ("01020307", 3, FALSE, [1, 2, 3, 0xEE]),
+            ("01G20306", 3, TRUE, [1, 2, 3, 0xEE]),
+            ("01:20306", 3, FALSE, [1, 0x32, 3, 0xEE]),
+            ("0102@306", 3, FALSE, [1, 2, 0x93, 0xEE]),
+            ("0102`306", 3, FALSE, [1, 2, 0x93, 0xEE]),
+            ("-1020306", 3, FALSE, [0x61, 2, 3, 0xEE]),
+            ("/1020306", 3, FALSE, [0x81, 2, 3, 0xEE]),
+        ];
+        for &(value, size, result, bytes) in reads {
+            std::fs::write(&path, format!("[s]\r\nk={value}\r\n")).unwrap();
+            cpu.bus.disk.look_again();
+            cpu.bus.guest_write_bytes(DATA, &[0xEE; 4]);
+            set_error(&mut cpu, MARKER);
+            let args = [SECTION, KEY, DATA, size, FILE];
+            let given = get_private_profile_struct_a(&mut cpu, &args);
+            assert_eq!(given, Some(result), "{value}, {size} bytes");
+            assert_eq!(crate::win32::last_error(&mut cpu), MARKER, "{value}");
+            let mut got = [0; 4];
+            cpu.bus.guest_read_bytes(DATA, &mut got);
+            assert_eq!(got, bytes, "{value}, {size} bytes");
+        }
+
+        // An empty name is WIN.INI, and a missing file's error stays.
+        cpu.bus.guest_write_bytes(DATA, &kept);
+        let write = [SECTION, KEY, DATA, 4, 0];
+        assert_eq!(write_private_profile_struct_a(&mut cpu, &write), Some(TRUE));
+        cpu.bus.guest_write_bytes(FILE, b"\0");
+        let read = [SECTION, KEY, DATA, 4, FILE];
+        assert_eq!(get_private_profile_struct_a(&mut cpu, &read), Some(TRUE));
+        cpu.bus.guest_write_bytes(FILE, b"C:\\GONE.INI\0");
+        set_error(&mut cpu, MARKER);
+        assert_eq!(get_private_profile_struct_a(&mut cpu, &read), Some(FALSE));
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_FILE_NOT_FOUND);
     }
 
     #[test]
