@@ -1,0 +1,234 @@
+{
+ "cycles": 150000,
+ "start_time": "2003-01-07 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips",
+     "activity.frames_drawn",
+     "video.toadforce.commands.draws",
+     "video.toadforce.commands.primitives",
+     "video.toadforce.commands.transformed"
+    ]
+   }
+  },
+  "toadforce-gl": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips",
+     "activity.frames_drawn",
+     "video.toadforce.commands.draws",
+     "video.toadforce.commands.primitives",
+     "video.toadforce.commands.transformed"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "publisher-film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "relic-film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "profiles",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "profile-name",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 303
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "profile-made",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 328
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "campaigns",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 365
+    }
+   ]
+  },
+  {
+   "ms": 74000,
+   "shot": "tutorial-prompt",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 478,
+     "y": 316
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "loading"
+  },
+  {
+   "ms": 140000,
+   "shot": "story-film"
+  },
+  {
+   "ms": 150000,
+   "shot": "story-film-later",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 160000,
+   "shot": "opening-160"
+  },
+  {
+   "ms": 170000,
+   "shot": "opening-170",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 180000,
+   "shot": "opening-180"
+  },
+  {
+   "ms": 190000,
+   "shot": "opening-190"
+  },
+  {
+   "ms": 200000,
+   "shot": "opening-200"
+  },
+  {
+   "ms": 220000,
+   "shot": "opening-220",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 240000,
+   "shot": "play"
+  },
+  {
+   "ms": 260000,
+   "shot": "play-later",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 208
+    }
+   ]
+  },
+  {
+   "ms": 262000,
+   "shot": "selected",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "right",
+     "x": 150,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 270000,
+   "shot": "walking"
+  },
+  {
+   "ms": 290000,
+   "shot": "walked"
+  }
+ ]
+}

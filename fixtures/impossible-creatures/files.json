@@ -1,0 +1,35 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Microsoft Games/Impossible Creatures/IC.exe": "f96adc9640057fb3c732ed5eff60155b",
+   "Program Files/Microsoft Games/Impossible Creatures/Debug.dll": "99cb6d3debfc35fee020bfac1752d7c1",
+   "Program Files/Microsoft Games/Impossible Creatures/Filesystem.dll": "053e02406f9863d8415cc2fd66761d40",
+   "Program Files/Microsoft Games/Impossible Creatures/ICMod.dll": "728634c2b9fde3ab43f75c4671f6a38e",
+   "Program Files/Microsoft Games/Impossible Creatures/ICTie.dll": "609e18d2c846f4cc69147fee2ca6c5c7",
+   "Program Files/Microsoft Games/Impossible Creatures/Localizer.dll": "444c0d030ebd99ff35ef9318a837580d",
+   "Program Files/Microsoft Games/Impossible Creatures/Lua.dll": "b6d44a7158787b1d8379b30630eb1831",
+   "Program Files/Microsoft Games/Impossible Creatures/MathBox.dll": "08d32de83e5a5d773579290ec14f3f91",
+   "Program Files/Microsoft Games/Impossible Creatures/Memory.dll": "fae0a958c9d34548ea7358fbf7d63cfa",
+   "Program Files/Microsoft Games/Impossible Creatures/Platform.dll": "004a156da0a4a69bff2ac24d50530518",
+   "Program Files/Microsoft Games/Impossible Creatures/PlatHook.dll": "7af67916dd5c09ba6654d87fde682e85",
+   "Program Files/Microsoft Games/Impossible Creatures/RakNet.dll": "4141a9801842b5561a6f7ac5d49e78f1",
+   "Program Files/Microsoft Games/Impossible Creatures/SeMiles.dll": "100e588282b3c6ec512627bda7c027c2",
+   "Program Files/Microsoft Games/Impossible Creatures/SimEngine.dll": "05f4963f63858210a9a13514ab381bb1",
+   "Program Files/Microsoft Games/Impossible Creatures/Util.dll": "ad6292c16d488e6c0ac3e5834b3bbb5d",
+   "Program Files/Microsoft Games/Impossible Creatures/spDx8.dll": "01a066e446350f29de41691e2d06e456",
+   "Program Files/Microsoft Games/Impossible Creatures/binkw32.dll": "83494459498dec96470162232c23f122",
+   "Program Files/Microsoft Games/Impossible Creatures/mss32.dll": "a40fdb79483530d1851334101333c388",
+   "Program Files/Microsoft Games/Impossible Creatures/mssmp3.asi": "8d3cb344bdd74509492820f865559133",
+   "Program Files/Microsoft Games/Impossible Creatures/MSVCP70.DLL": "c00e8fccc6099b92d4c92b9834992c18",
+   "Program Files/Microsoft Games/Impossible Creatures/msvcr70.dll": "53944e01adac1b5f31f1cfd5ef507390",
+   "Program Files/Microsoft Games/Impossible Creatures/reverb3.flt": "e91dc984c3466aa259f6ff5bfa89aee6",
+   "Program Files/Microsoft Games/Impossible Creatures/Engine.sga": "92d6978f8b165af9926a1b14a72a6596",
+   "Program Files/Microsoft Games/Impossible Creatures/ICData.sga": "3fb06d65bdb9e6778383fd8ad427e830",
+   "Program Files/Microsoft Games/Impossible Creatures/ic.ini": "ba1dc2faca2e03f4346316b2876c5233",
+   "Program Files/Microsoft Games/Impossible Creatures/icmod.module": "9c4752c182aa092233dc83f84252f98b",
+   "Program Files/Microsoft Games/Impossible Creatures/Movies/Nordic_Games.bik": "71e36af086f774eddb325b196a07b055",
+   "Program Files/Microsoft Games/Impossible Creatures/Movies/relicintro.bik": "64b48e076ff487dff2e08e966572f2e0",
+   "Program Files/Microsoft Games/Impossible Creatures/Drivers/spdx8_config.txt": "20219a624b15f1920cacd6709cf7b174"
+  }
+ }
+}
