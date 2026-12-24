@@ -580,6 +580,11 @@ fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             args32[i] = at;
         }
     }
+    // A page that isn't there: the call runs again, so it can't have
+    // gone on to USER32 yet.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     let data = if args[6] != 0 {
         vec![P_RECT, s + 32, args[6]]
     } else {
@@ -1838,12 +1843,12 @@ fn dlg_dir_select_combo_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn dlg_dir_select_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    no_selection(cpu, args);
+    no_selection(cpu, args)?;
     go(cpu, "DlgDirSelectExA", args)
 }
 
 fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    no_selection(cpu, args);
+    no_selection(cpu, args)?;
     go(cpu, "DlgDirSelectComboBoxExA", args)
 }
 
@@ -1851,10 +1856,13 @@ fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// with nothing selected, which DlgDirSelect leaves alone: an empty
 /// string. Windows 98 SE writes one for a combo box, and for a list box
 /// what its own buffer happened to hold (fixtures/probe-win16-user-31).
-fn no_selection(cpu: &mut Cpu, args: &[u32]) {
+/// None when the buffer's page isn't there: the call runs again, so it
+/// can't go on to USER32 yet.
+fn no_selection(cpu: &mut Cpu, args: &[u32]) -> Option<()> {
     if args[2] != 0 && dlg_item(cpu, args[0], args[3]) != 0 {
         cpu.bus.guest_write_8(args[1], 0);
     }
+    (!cpu.bus.guest_faulted()).then_some(())
 }
 
 /// The child of `dialog` whose id is `id`.

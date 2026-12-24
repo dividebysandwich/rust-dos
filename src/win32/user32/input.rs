@@ -1010,7 +1010,8 @@ fn poll_mouse(cpu: &mut Cpu, taken: bool) {
 /// or moves the cursor, whatever program it is for, until a call enables
 /// them again, also after the program that disabled them ended. What
 /// came meanwhile is lost. Windows 98 SE does so
-/// (fixtures/probe-win16-user-31).
+/// (fixtures/probe-win16-user-31). The next session starts with them
+/// enabled (`release_session`).
 pub fn enable_hardware_input(cpu: &mut Cpu, enable: u16) -> u16 {
     super::init(cpu);
     // What the devices did before the call still counts as it did then.

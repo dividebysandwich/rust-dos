@@ -2661,6 +2661,16 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
         .call("USER", DLG_DIR_SELECT_EX);
     expect_ax(&mut p.code, 0, 13);
     expect_buffer(&mut p.code, b"\x0A\0", 14);
+    // One with nothing selected gives an empty string.
+    p.create_window(b"LISTBOX\0", CHILD, [0, 0, 50, 50], true, 8);
+    p.code
+        .emit(&[0x56]) // push si
+        .emit(&PUSH_BUFFER)
+        .push(8)
+        .push(8)
+        .call("USER", DLG_DIR_SELECT_EX);
+    expect_ax(&mut p.code, 0, 15);
+    expect_buffer(&mut p.code, b"\0\0", 16);
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("user_31_functions", p.build());
     assert_eq!(exit, 1, "{log}");
