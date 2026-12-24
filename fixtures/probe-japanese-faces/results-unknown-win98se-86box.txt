@@ -1,0 +1,172 @@
+italic
+  "No Such Font" italic 1 weight 400 set 0 pitch 00: -8 MS Serif 10/8/2/4/0i; -9 MS Serif 11/9/2/5/0i; -11 Times New Roman 14/11/3/4/0i; -12 Times New Roman 15/12/3/5/0i; -13 Times New Roman 15/12/2/5/0i; -16 Times New Roman 19/15/3/6/0i; -18 Times New Roman 20/16/2/7/0i; -24 Times New Roman 27/21/3/10/0i; 0 Arial 19/16/3/7/0i; 10 MS Serif 10/8/2/4/0i; 12 Times New Roman 12/10/2/4/0i; 13 Times New Roman 12/10/2/4/0i; 16 Times New Roman 16/13/2/6/0i; 19 Times New Roman 19/15/3/6/0i; 20 Times New Roman 20/16/2/7/0i; 24 Times New Roman 23/18/2/8/0i;
+  "No Such Font" italic 1 weight 400 set 1 pitch 00: -8 Arial 11/8/3/4/0i; -9 Arial 12/9/3/4/0i; -11 Arial 14/11/3/5/0i; -12 Arial 15/12/3/5/0i; -13 Arial 16/13/3/6/0i; -16 Arial 19/16/3/7/0i; -18 Arial 22/17/4/8/0i; -24 Arial 28/22/4/11/0i; 0 Arial 19/16/3/7/0i; 10 Arial 7/6/0/3/0i; 12 Arial 12/9/3/4/0i; 13 Arial 13/10/3/4/0i; 16 Arial 16/13/3/6/0i; 19 Arial 19/16/3/7/0i; 20 Arial 20/16/3/8/0i; 24 Arial 24/19/4/9/0i;
+  "No Such Font" italic 1 weight 400 set 0 pitch 01: -8 MS Serif 10/8/2/4/0i; -9 MS Serif 11/9/2/5/0i; -11 Courier New 15/11/4/7/0i; -12 Courier New 16/12/4/7/0i; -13 Courier New 17/13/4/8/0i; -16 Courier New 19/14/3/10/0i; -18 Courier New 20/15/2/11/0i; -24 Courier New 27/20/3/14/0i; 0 Courier New 19/14/3/10/0i; 10 MS Serif 10/8/2/4/0i; 12 Courier New 12/9/3/5/0i; 13 Courier New 12/9/2/6/0i; 16 Courier New 16/12/4/7/0i; 19 Courier New 19/14/3/10/0i; 20 Courier New 20/15/3/10/0i; 24 Courier New 24/18/3/13/0i;
+  "No Such Font" italic 1 weight 400 set 1 pitch 01: -8 Courier New 8/6/0/5/0i; -9 Courier New 12/9/3/5/0i; -11 Courier New 15/11/4/7/0i; -12 Courier New 16/12/4/7/0i; -13 Courier New 17/13/4/8/0i; -16 Courier New 19/14/3/10/0i; -18 Courier New 20/15/2/11/0i; -24 Courier New 27/20/3/14/0i; 0 Courier New 19/14/3/10/0i; 10 Courier New 8/6/0/5/0i; 12 Courier New 12/9/3/5/0i; 13 Courier New 12/9/2/6/0i; 16 Courier New 16/12/4/7/0i; 19 Courier New 19/14/3/10/0i; 20 Courier New 20/15/3/10/0i; 24 Courier New 24/18/3/13/0i;
+  "No Such Font" italic 1 weight 400 set 0 pitch 10: -8 MS Serif 10/8/2/4/0i; -9 MS Serif 11/9/2/5/0i; -11 Times New Roman 14/11/3/4/0i; -12 Times New Roman 15/12/3/5/0i; -13 Times New Roman 15/12/2/5/0i; -16 Times New Roman 19/15/3/6/0i; -18 Times New Roman 20/16/2/7/0i; -24 Times New Roman 27/21/3/10/0i; 0 Times New Roman 19/15/3/6/0i; 10 MS Serif 10/8/2/4/0i; 12 Times New Roman 12/10/2/4/0i; 13 Times New Roman 12/10/2/4/0i; 16 Times New Roman 16/13/2/6/0i; 19 Times New Roman 19/15/3/6/0i; 20 Times New Roman 20/16/2/7/0i; 24 Times New Roman 23/18/2/8/0i;
+  "No Such Font" italic 1 weight 400 set 1 pitch 10: -8 Times New Roman 9/7/1/3/0i; -9 Times New Roman 10/8/1/4/0i; -11 Times New Roman 14/11/3/4/0i; -12 Times New Roman 15/12/3/5/0i; -13 Times New Roman 15/12/2/5/0i; -16 Times New Roman 19/15/3/6/0i; -18 Times New Roman 20/16/2/7/0i; -24 Times New Roman 27/21/3/10/0i; 0 Times New Roman 19/15/3/6/0i; 10 Times New Roman 10/8/1/4/0i; 12 Times New Roman 12/10/2/4/0i; 13 Times New Roman 12/10/2/4/0i; 16 Times New Roman 16/13/2/6/0i; 19 Times New Roman 19/15/3/6/0i; 20 Times New Roman 20/16/2/7/0i; 24 Times New Roman 23/18/2/8/0i;
+  "No Such Font" italic 1 weight 400 set 0 pitch 20: -8 Small Fonts 10/8/2/4/0i; -9 Small Fonts 11/9/2/5/0i; -11 Arial 14/11/3/5/0i; -12 Arial 15/12/3/5/0i; -13 Arial 16/13/3/6/0i; -16 Arial 19/16/3/7/0i; -18 Arial 22/17/4/8/0i; -24 Arial 28/22/4/11/0i; 0 Arial 19/16/3/7/0i; 10 Small Fonts 10/8/2/4/0i; 12 Arial 12/9/3/4/0i; 13 Arial 13/10/3/4/0i; 16 Arial 16/13/3/6/0i; 19 Arial 19/16/3/7/0i; 20 Arial 20/16/3/8/0i; 24 Arial 24/19/4/9/0i;
+  "No Such Font" italic 1 weight 400 set 1 pitch 20: -8 Arial 11/8/3/4/0i; -9 Arial 12/9/3/4/0i; -11 Arial 14/11/3/5/0i; -12 Arial 15/12/3/5/0i; -13 Arial 16/13/3/6/0i; -16 Arial 19/16/3/7/0i; -18 Arial 22/17/4/8/0i; -24 Arial 28/22/4/11/0i; 0 Arial 19/16/3/7/0i; 10 Arial 7/6/0/3/0i; 12 Arial 12/9/3/4/0i; 13 Arial 13/10/3/4/0i; 16 Arial 16/13/3/6/0i; 19 Arial 19/16/3/7/0i; 20 Arial 20/16/3/8/0i; 24 Arial 24/19/4/9/0i;
+  "No Such Font" italic 1 weight 700 set 0 pitch 00: -8 MS Serif 10/8/2/4/0i; -9 MS Serif 11/9/2/6/0i; -11 Times New Roman 14/11/3/5/0i; -12 Times New Roman 15/12/3/5/0i; -13 Times New Roman 16/12/3/5/0i; -16 Times New Roman 19/15/3/7/0i; -18 Times New Roman 21/16/3/7/0i; -24 Times New Roman 28/22/4/10/0i; 0 Arial 18/15/2/8/0i; 10 MS Serif 10/8/2/4/0i; 12 Times New Roman 11/9/1/4/0i; 13 Times New Roman 11/9/1/4/0i; 16 Times New Roman 16/12/3/5/0i; 19 Times New Roman 19/15/3/7/0i; 20 Times New Roman 20/15/3/7/0i; 24 Times New Roman 24/19/3/9/0i;
+  "No Such Font" italic 1 weight 700 set 1 pitch 00: -8 Arial 10/8/2/4/0i; -9 Arial 11/9/2/4/0i; -11 Arial 13/11/2/5/0i; -12 Arial 15/12/3/6/0i; -13 Arial 16/13/3/6/0i; -16 Arial 18/15/2/8/0i; -18 Arial 21/17/3/9/0i; -24 Arial 28/22/4/11/0i; 0 Arial 18/15/2/8/0i; 10 Arial 10/8/2/4/0i; 12 Arial 11/9/1/5/0i; 13 Arial 13/11/2/5/0i; 16 Arial 16/13/3/6/0i; 19 Arial 19/15/2/8/0i; 20 Arial 19/15/2/8/0i; 24 Arial 24/19/4/10/0i;
+  "No Such Font" italic 1 weight 700 set 0 pitch 01: -8 MS Serif 10/8/2/4/0i; -9 MS Serif 11/9/2/6/0i; -11 Courier New 14/11/3/7/0i; -12 Courier New 16/12/4/7/0i; -13 Courier New 16/12/3/8/0i; -16 Courier New 19/14/3/10/0i; -18 Courier New 20/15/2/11/0i; -24 Courier New 28/21/4/14/0i; 0 Courier New 19/14/3/10/0i; 10 MS Serif 10/8/2/4/0i; 12 Courier New 12/9/3/5/0i; 13 Courier New 13/10/3/6/0i; 16 Courier New 16/12/4/7/0i; 19 Courier New 19/14/3/10/0i; 20 Courier New 20/15/3/10/0i; 24 Courier New 23/17/2/13/0i;
+  "No Such Font" italic 1 weight 700 set 1 pitch 01: -8 Courier New 11/8/3/5/0i; -9 Courier New 12/9/3/5/0i; -11 Courier New 14/11/3/7/0i; -12 Courier New 16/12/4/7/0i; -13 Courier New 16/12/3/8/0i; -16 Courier New 19/14/3/10/0i; -18 Courier New 20/15/2/11/0i; -24 Courier New 28/21/4/14/0i; 0 Courier New 19/14/3/10/0i; 10 Courier New 8/6/1/4/0i; 12 Courier New 12/9/3/5/0i; 13 Courier New 13/10/3/6/0i; 16 Courier New 16/12/4/7/0i; 19 Courier New 19/14/3/10/0i; 20 Courier New 20/15/3/10/0i; 24 Courier New 23/17/2/13/0i;
+  "No Such Font" italic 1 weight 700 set 0 pitch 10: -8 MS Serif 10/8/2/4/0i; -9 MS Serif 11/9/2/6/0i; -11 Times New Roman 14/11/3/5/0i; -12 Times New Roman 15/12/3/5/0i; -13 Times New Roman 16/12/3/5/0i; -16 Times New Roman 19/15/3/7/0i; -18 Times New Roman 21/16/3/7/0i; -24 Times New Roman 28/22/4/10/0i; 0 Times New Roman 19/15/3/7/0i; 10 MS Serif 10/8/2/4/0i; 12 Times New Roman 11/9/1/4/0i; 13 Times New Roman 11/9/1/4/0i; 16 Times New Roman 16/12/3/5/0i; 19 Times New Roman 19/15/3/7/0i; 20 Times New Roman 20/15/3/7/0i; 24 Times New Roman 24/19/3/9/0i;
+  "No Such Font" italic 1 weight 700 set 1 pitch 10: -8 Times New Roman 11/8/3/3/0i; -9 Times New Roman 11/9/2/4/0i; -11 Times New Roman 14/11/3/5/0i; -12 Times New Roman 15/12/3/5/0i; -13 Times New Roman 16/12/3/5/0i; -16 Times New Roman 19/15/3/7/0i; -18 Times New Roman 21/16/3/7/0i; -24 Times New Roman 28/22/4/10/0i; 0 Times New Roman 19/15/3/7/0i; 10 Times New Roman 8/6/1/3/0i; 12 Times New Roman 11/9/1/4/0i; 13 Times New Roman 11/9/1/4/0i; 16 Times New Roman 16/12/3/5/0i; 19 Times New Roman 19/15/3/7/0i; 20 Times New Roman 20/15/3/7/0i; 24 Times New Roman 24/19/3/9/0i;
+  "No Such Font" italic 1 weight 700 set 0 pitch 20: -8 Small Fonts 10/8/2/4/0i; -9 Small Fonts 11/9/2/6/0i; -11 Arial 13/11/2/5/0i; -12 Arial 15/12/3/6/0i; -13 Arial 16/13/3/6/0i; -16 Arial 18/15/2/8/0i; -18 Arial 21/17/3/9/0i; -24 Arial 28/22/4/11/0i; 0 Arial 18/15/2/8/0i; 10 Small Fonts 10/8/2/4/0i; 12 Arial 11/9/1/5/0i; 13 Arial 13/11/2/5/0i; 16 Arial 16/13/3/6/0i; 19 Arial 19/15/2/8/0i; 20 Arial 19/15/2/8/0i; 24 Arial 24/19/4/10/0i;
+  "No Such Font" italic 1 weight 700 set 1 pitch 20: -8 Arial 10/8/2/4/0i; -9 Arial 11/9/2/4/0i; -11 Arial 13/11/2/5/0i; -12 Arial 15/12/3/6/0i; -13 Arial 16/13/3/6/0i; -16 Arial 18/15/2/8/0i; -18 Arial 21/17/3/9/0i; -24 Arial 28/22/4/11/0i; 0 Arial 18/15/2/8/0i; 10 Arial 10/8/2/4/0i; 12 Arial 11/9/1/5/0i; 13 Arial 13/11/2/5/0i; 16 Arial 16/13/3/6/0i; 19 Arial 19/15/2/8/0i; 20 Arial 19/15/2/8/0i; 24 Arial 24/19/4/10/0i;
+Terminal
+  "Terminal" italic 0 weight 400 set 0 pitch 01: -48 Lucida Console 48/38/0/29/0; -36 Lucida Console 36/28/0/22/0; -32 Lucida Console 32/25/0/19/0; -24 Lucida Console 24/19/0/14/0; -22 Lucida Console 22/17/0/13/0; -20 Courier 20/16/0/12/0; -18 Lucida Console 18/14/0/11/0; -16 Courier 16/13/0/9/0; -14 Lucida Console 14/11/0/8/0; -13 Courier 13/11/0/8/0; -12 Fixedsys 15/12/3/8/0; -11 Lucida Console 11/9/0/7/0; -10 Lucida Console 10/8/0/6/0; -9 Lucida Console 9/7/0/5/0; -8 Lucida Console 8/6/0/5/0; -7 Lucida Console 7/6/0/4/0; -6 Lucida Console 6/5/0/4/0; -5 Lucida Console 5/4/0/3/0; -4 Lucida Console 4/3/0/2/0; 0 Courier 16/13/0/9/0; 4 Lucida Console 4/3/0/2/0; 5 Lucida Console 5/4/0/3/0; 6 Lucida Console 6/5/0/4/0; 7 Lucida Console 7/6/0/4/0; 8 Lucida Console 8/6/0/5/0; 9 Lucida Console 9/7/0/5/0; 10 Lucida Console 10/8/0/6/0; 11 Lucida Console 11/9/0/7/0; 12 Lucida Console 12/9/0/7/0; 13 Courier 13/11/0/8/0; 14 Lucida Console 14/11/0/8/0; 15 Fixedsys 15/12/3/8/0; 16 Courier 16/13/0/9/0; 17 Lucida Console 17/13/0/10/0; 18 Lucida Console 18/14/0/11/0; 20 Courier 20/16/0/12/0; 22 Lucida Console 22/17/0/13/0; 24 Lucida Console 24/19/0/14/0; 28 Lucida Console 28/22/0/17/0; 30 Lucida Console 30/24/0/18/0; 32 Lucida Console 32/25/0/19/0; 36 Lucida Console 36/28/0/22/0; 40 Lucida Console 40/32/0/24/0; 48 Lucida Console 48/38/0/29/0;
+  "Terminal" italic 0 weight 400 set 1 pitch 01: -48 Terminal 48/42/0/36/255; -36 Terminal 36/32/0/20/255; -32 Terminal 32/28/0/24/255; -24 Terminal 24/20/0/16/255; -22 Terminal 18/16/0/10/255; -20 Terminal 18/16/0/10/255; -18 Terminal 18/16/0/10/255; -16 Terminal 16/14/0/12/255; -14 Terminal 12/10/0/8/255; -13 Terminal 12/10/0/8/255; -12 Terminal 12/10/0/8/255; -11 Terminal 8/7/0/6/255; -10 Terminal 8/7/0/6/255; -9 Terminal 8/7/0/6/255; -8 Terminal 8/7/0/6/255; -7 Terminal 6/5/0/4/255; -6 Terminal 6/5/0/4/255; -5 Terminal 6/5/0/4/255; -4 Terminal 6/5/0/4/255; 0 Terminal 16/14/0/12/255; 4 Terminal 6/5/0/4/255; 5 Terminal 6/5/0/4/255; 6 Terminal 6/5/0/4/255; 7 Terminal 6/5/0/4/255; 8 Terminal 8/7/0/6/255; 9 Terminal 8/7/0/6/255; 10 Terminal 8/7/0/6/255; 11 Terminal 8/7/0/6/255; 12 Terminal 12/10/0/8/255; 13 Terminal 12/10/0/8/255; 14 Terminal 12/10/0/8/255; 15 Terminal 12/10/0/8/255; 16 Terminal 16/14/0/12/255; 17 Terminal 16/14/0/12/255; 18 Terminal 18/16/0/10/255; 20 Terminal 18/16/0/10/255; 22 Terminal 18/16/0/10/255; 24 Terminal 24/20/0/16/255; 28 Terminal 24/20/0/16/255; 30 Terminal 24/20/0/16/255; 32 Terminal 32/28/0/24/255; 36 Terminal 36/32/0/20/255; 40 Terminal 40/35/0/30/255; 48 Terminal 48/42/0/36/255;
+  "Terminal" italic 0 weight 400 set 255 pitch 01: -48 Terminal 48/42/0/36/255; -36 Terminal 36/32/0/20/255; -32 Terminal 32/28/0/24/255; -24 Terminal 24/20/0/16/255; -22 Terminal 18/16/0/10/255; -20 Terminal 18/16/0/10/255; -18 Terminal 18/16/0/10/255; -16 Terminal 16/14/0/12/255; -14 Terminal 12/10/0/8/255; -13 Terminal 12/10/0/8/255; -12 Terminal 12/10/0/8/255; -11 Terminal 8/7/0/6/255; -10 Terminal 8/7/0/6/255; -9 Terminal 8/7/0/6/255; -8 Terminal 8/7/0/6/255; -7 Terminal 6/5/0/4/255; -6 Terminal 6/5/0/4/255; -5 Terminal 6/5/0/4/255; -4 Terminal 6/5/0/4/255; 0 Terminal 16/14/0/12/255; 4 Terminal 6/5/0/4/255; 5 Terminal 6/5/0/4/255; 6 Terminal 6/5/0/4/255; 7 Terminal 6/5/0/4/255; 8 Terminal 8/7/0/6/255; 9 Terminal 8/7/0/6/255; 10 Terminal 8/7/0/6/255; 11 Terminal 8/7/0/6/255; 12 Terminal 12/10/0/8/255; 13 Terminal 12/10/0/8/255; 14 Terminal 12/10/0/8/255; 15 Terminal 12/10/0/8/255; 16 Terminal 16/14/0/12/255; 17 Terminal 16/14/0/12/255; 18 Terminal 18/16/0/10/255; 20 Terminal 18/16/0/10/255; 22 Terminal 18/16/0/10/255; 24 Terminal 24/20/0/16/255; 28 Terminal 24/20/0/16/255; 30 Terminal 24/20/0/16/255; 32 Terminal 32/28/0/24/255; 36 Terminal 36/32/0/20/255; 40 Terminal 40/35/0/30/255; 48 Terminal 48/42/0/36/255;
+  12 by 8: Terminal 12/10/0/8/255; Terminal 12/10/0/8/255;
+  18 by 10: Terminal 18/16/0/10/255; Terminal 18/16/0/10/255;
+  6 by 4: Terminal 6/5/0/4/255; Terminal 6/5/0/4/255;
+  -12 by 8: Terminal 12/10/0/8/255; Fixedsys 15/12/3/8/0;
+  8 by 6: Terminal 8/7/0/6/255; Lucida Console 8/6/0/6/0;
+  16 by 12: Terminal 16/14/0/12/255; Terminal 16/14/0/12/255;
+  16 by 8: Terminal 16/14/0/12/255; Lucida Console 16/13/0/8/0;
+  12 by 7: Terminal 12/9/0/7/255; Terminal 12/9/0/7/255;
+  8 by 8: Terminal 8/7/0/8/255; Terminal 8/7/0/8/255;
+  12 by 4: Terminal 12/10/0/5/255; Lucida Console 12/9/0/4/0;
+  12 by 5: Terminal 12/10/0/5/255; Terminal 12/10/0/5/255;
+  12 by 6: Terminal 12/10/0/5/255; Lucida Console 12/9/0/6/0;
+  8 by 4: Terminal 8/7/0/6/255; Lucida Console 8/6/0/4/0;
+  8 by 12: Terminal 8/7/0/8/255; Lucida Console 8/6/0/12/0;
+  16 by 16: Terminal 16/14/0/16/255; Lucida Console 16/13/0/16/0;
+  14 by 8: Terminal 12/10/0/8/255; Lucida Console 14/11/0/8/0;
+  24 by 12: Terminal 24/20/0/10/255; Lucida Console 24/19/0/12/0;
+no name, fixed pitch, character set 0
+  "" italic 0 weight 400 set 0 pitch 01: -8 Lucida Console 8/6/0/5/0; -9 Lucida Console 9/7/0/5/0; -11 Lucida Console 11/9/0/7/0; -12 Fixedsys 15/12/3/8/0; -13 Courier 13/11/0/8/0; -16 Courier 16/13/0/9/0; -18 Lucida Console 18/14/0/11/0; -24 Lucida Console 24/19/0/14/0; 0 Courier 16/13/0/9/0; 10 Lucida Console 10/8/0/6/0; 12 Lucida Console 12/9/0/7/0; 13 Courier 13/11/0/8/0; 16 Courier 16/13/0/9/0; 19 Lucida Console 19/15/0/11/0; 20 Courier 20/16/0/12/0; 24 Lucida Console 24/19/0/14/0;
+  "Terminal" italic 0 weight 400 set 0 pitch 31: -8 Lucida Console 8/6/0/5/0; -9 Lucida Console 9/7/0/5/0; -11 Lucida Console 11/9/0/7/0; -12 Fixedsys 15/12/3/8/0; -13 Courier 13/11/0/8/0; -16 Courier 16/13/0/9/0; -18 Lucida Console 18/14/0/11/0; -24 Lucida Console 24/19/0/14/0; 0 Courier 16/13/0/9/0; 10 Lucida Console 10/8/0/6/0; 12 Lucida Console 12/9/0/7/0; 13 Courier 13/11/0/8/0; 16 Courier 16/13/0/9/0; 19 Lucida Console 19/15/0/11/0; 20 Courier 20/16/0/12/0; 24 Lucida Console 24/19/0/14/0;
+Courier and Fixedsys, by width
+  16 by 12: Courier 16/13/0/9/0; Fixedsys 15/12/3/8/0;
+  16 by 13: Courier 16/13/0/9/0; Fixedsys 15/12/3/16/0;
+  16 by 14: Courier 16/13/0/18/0; Fixedsys 15/12/3/16/0;
+  16 by 17: Courier 16/13/0/18/0; Fixedsys 15/12/3/16/0;
+  16 by 18: Courier 16/13/0/18/0; Fixedsys 15/12/3/16/0;
+  16 by 26: Courier 16/13/0/18/0; Fixedsys 15/12/3/16/0;
+  16 by 27: Courier 16/13/0/27/0; Fixedsys 15/12/3/16/0;
+  16 by 45: Courier 16/13/0/45/0; Fixedsys 15/12/3/16/0;
+  26 by 8: Courier 26/22/0/8/0; Fixedsys 15/12/3/8/0;
+  26 by 12: Courier 20/16/0/12/0; Fixedsys 15/12/3/8/0;
+  26 by 16: Courier 26/22/0/16/0; Fixedsys 15/12/3/16/0;
+  26 by 24: Courier 26/22/0/16/0; Fixedsys 15/12/3/16/0;
+  32 by 9: Courier 32/26/0/9/0; Fixedsys 30/24/6/8/0;
+  32 by 13: Courier 32/26/0/9/0; Fixedsys 30/24/6/16/0;
+  32 by 18: Courier 32/26/0/18/0; Fixedsys 30/24/6/16/0;
+  32 by 27: Courier 32/26/0/18/0; Fixedsys 30/24/6/16/0;
+  40 by 12: Courier 40/32/0/12/0; Fixedsys 30/24/6/16/0;
+  40 by 24: Courier 40/32/0/24/0; Fixedsys 30/24/6/16/0;
+  40 by 36: Courier 40/32/0/24/0; Fixedsys 30/24/6/16/0;
+  40 by 60: Courier 40/32/0/60/0; Fixedsys 30/24/6/40/0;
+dialogs of 8 points
+  Tahoma 8 0: 600 by 650
+    its font: "Tahoma" -11 weight 400 charset 0 pitch 00, gives Tahoma 13/11/2/5/0;
+  Tahoma 8 1: 600 by 650
+    its font: "Tahoma" -11 weight 400 charset 0 pitch 00, gives Tahoma 13/11/2/5/0;
+  Tahoma 8 204: 600 by 650
+    its font: "Tahoma" -11 weight 400 charset 204 pitch 00, gives Tahoma 13/11/2/5/204;
+  Verdana 8 0: 700 by 650
+    its font: "Verdana" -11 weight 400 charset 0 pitch 00, gives Verdana 13/11/2/6/0;
+  Verdana 8 1: 700 by 650
+    its font: "Verdana" -11 weight 400 charset 0 pitch 00, gives Verdana 13/11/2/6/0;
+  Verdana 8 204: 700 by 650
+    its font: "Verdana" -11 weight 400 charset 204 pitch 00, gives Verdana 13/11/2/6/204;
+  Lucida Console 8 0: 700 by 550
+    its font: "Lucida Console" -11 weight 400 charset 0 pitch 00, gives Lucida Console 11/9/0/7/0;
+  Lucida Console 8 1: 700 by 550
+    its font: "Lucida Console" -11 weight 400 charset 0 pitch 00, gives Lucida Console 11/9/0/7/0;
+  Lucida Console 8 204: 700 by 550
+    its font: "Lucida Console" -11 weight 400 charset 204 pitch 00, gives Lucida Console 11/9/0/7/204;
+  Helvetica 8 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Helvetica 8 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Helvetica 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Times 8 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Times 8 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Times 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Tms Rmn 8 0: 600 by 650
+    its font: "MS Serif" -11 weight 400 charset 0 pitch 00, gives MS Serif 13/11/2/5/0;
+  Tms Rmn 8 1: 600 by 650
+    its font: "MS Serif" -11 weight 400 charset 0 pitch 00, gives MS Serif 13/11/2/5/0;
+  Tms Rmn 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Helv 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 204: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Arial 8 0: 600 by 700
+    its font: "Arial" -11 weight 400 charset 0 pitch 00, gives Arial 14/11/3/5/0;
+  Arial 8 1: 600 by 700
+    its font: "Arial" -11 weight 400 charset 0 pitch 00, gives Arial 14/11/3/5/0;
+  Arial 8 204: 600 by 700
+    its font: "Arial" -11 weight 400 charset 204 pitch 00, gives Arial 14/11/3/5/204;
+  Times New Roman 8 0: 600 by 700
+    its font: "Times New Roman" -11 weight 400 charset 0 pitch 00, gives Times New Roman 14/11/3/4/0;
+  Times New Roman 8 1: 600 by 700
+    its font: "Times New Roman" -11 weight 400 charset 0 pitch 00, gives Times New Roman 14/11/3/4/0;
+  Times New Roman 8 204: 600 by 700
+    its font: "Times New Roman" -11 weight 400 charset 204 pitch 00, gives Times New Roman 14/11/3/4/204;
+  Courier New 8 0: 700 by 700
+    its font: "Courier New" -11 weight 400 charset 0 pitch 00, gives Courier New 14/11/3/7/0;
+  Courier New 8 1: 700 by 700
+    its font: "Courier New" -11 weight 400 charset 0 pitch 00, gives Courier New 14/11/3/7/0;
+  Courier New 8 204: 700 by 700
+    its font: "Courier New" -11 weight 400 charset 204 pitch 00, gives Courier New 14/11/3/7/204;
+  Courier 8 0: 800 by 650
+    its font: "Courier" -11 weight 400 charset 0 pitch 00, gives Courier 13/11/0/8/0;
+  Courier 8 1: 800 by 650
+    its font: "Courier" -11 weight 400 charset 0 pitch 00, gives Courier 13/11/0/8/0;
+  Courier 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS Serif 8 0: 600 by 650
+    its font: "MS Serif" -11 weight 400 charset 0 pitch 00, gives MS Serif 13/11/2/5/0;
+  MS Serif 8 1: 600 by 650
+    its font: "MS Serif" -11 weight 400 charset 0 pitch 00, gives MS Serif 13/11/2/5/0;
+  MS Serif 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Fixedsys 8 0: 800 by 750
+    its font: "Fixedsys" -11 weight 400 charset 0 pitch 00, gives Fixedsys 15/12/3/8/0;
+  Fixedsys 8 1: 800 by 750
+    its font: "Fixedsys" -11 weight 400 charset 0 pitch 00, gives Fixedsys 15/12/3/8/0;
+  Fixedsys 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Terminal 8 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Terminal 8 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Terminal 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Wingdings 8 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Wingdings 8 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Wingdings 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Symbol 8 0: 600 by 650
+    its font: "Symbol" -11 weight 400 charset 2 pitch 00, gives Symbol 13/11/2/5/2;
+  Symbol 8 1: 600 by 650
+    its font: "Symbol" -11 weight 400 charset 2 pitch 00, gives Symbol 13/11/2/5/2;
+  Symbol 8 204: 600 by 650
+    its font: "Symbol" -11 weight 400 charset 2 pitch 00, gives Symbol 13/11/2/5/2;
+  Arial Bold 8 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Arial Bold 8 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  Arial Bold 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  No Such Font 8 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  No Such Font 8 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  No Such Font 8 204: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+done
