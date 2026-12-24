@@ -520,4 +520,24 @@ mod tests {
             assert!(disc.unwrap_err().ends_with(OUTSIDE));
         }
     }
+
+    /// An image in an archive can take its data from one outside too.
+    #[test]
+    fn an_image_in_an_archive_names_its_parent_too() {
+        let dir = scratch("archived");
+        let image = |parent: &str| crate::vhd::make_differencing(4 << 20, 1 << 20, [1; 16], parent);
+        let base = dir.join("other/base.vhd");
+        fs::write(&base, image("none.vhd")).unwrap();
+        let disk = image(&base.display().to_string());
+        let zip = rust_dos_zip::tests::zip(&[("disk.vhd", &disk, false)]);
+        fs::write(dir.join("c/GAME.zip"), zip).unwrap();
+        let guard = HostGuard::default();
+        guard.mounted(2, &dir.join("c"), &MountOptions::default());
+        let inside = dir.join("c/GAME.zip/disk.vhd");
+        let checked = guard.check_mount(3, &inside, MountOptions::default());
+        assert!(checked.unwrap_err().ends_with(OUTSIDE));
+        guard.mounted(4, &base, &MountOptions::default());
+        let checked = guard.check_mount(3, &inside, MountOptions::default());
+        assert!(checked.is_ok());
+    }
 }
