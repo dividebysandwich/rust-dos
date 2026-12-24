@@ -473,6 +473,8 @@ fn end(cpu: &mut Cpu, view: &View, saved: Option<Saved>) {
             set_state(cpu, view.device, state, mode);
         }
     }
+    // Also after a frame that is drawn without it.
+    set_state(cpu, view.device, d3d::RS_ZENABLE, 1);
     states::set_stage_texture(cpu, view.device, 0, saved.texture);
     if saved.texture != 0 {
         ddraw::release(cpu, saved.texture);
