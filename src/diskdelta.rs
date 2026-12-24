@@ -34,6 +34,10 @@ const HASHED_END: u64 = 64 << 10;
 /// Where the header has the image's path: its length in bytes (a u16; 0
 /// for none, as in files from before it was there), then its UTF-8.
 const BASE_PATH: usize = 56;
+/// Where the header has the delta file's own number, 16 random bytes that
+/// it and its snapshots share and no other delta file has (0 for none, as
+/// in files from before it was there, whose path may reach into it).
+const TAG: usize = 487;
 /// Where the header has a byte that isn't 0 while `commit` writes the
 /// changes into the image.
 const COMMITTING: usize = 503;
@@ -64,6 +68,8 @@ pub struct Delta {
     /// The file, once there is one: it is made at the first write.
     file: RefCell<Option<File>>,
     writable: bool,
+    /// The number in its header (`TAG`), given with the first snapshot.
+    tag: Cell<[u8; 16]>,
     map: RefCell<Vec<u32>>,
     /// The blocks in the file.
     blocks: Cell<u32>,
@@ -147,6 +153,7 @@ impl Delta {
             id,
             file: RefCell::new(None),
             writable: !read_only,
+            tag: Cell::default(),
             map: RefCell::new(vec![0; blocks_in_image]),
             blocks: Cell::new(0),
         };
@@ -161,14 +168,23 @@ impl Delta {
             })
             .map_err(|e| other(error(path, e)))?;
             delta.load(&file)?;
+            delta.tag.set(tag_of(&file).unwrap_or_default());
             *delta.file.borrow_mut() = Some(file);
         }
         Ok(delta)
     }
 
-    /// Whether the delta holds no changes.
+    /// Whether the delta holds no changes, and there is no file of another
+    /// run that would.
     pub fn is_empty(&self) -> bool {
-        self.blocks.get() == 0
+        self.blocks.get() == 0 && (self.file.borrow().is_some() || !hostfs::is_file(&self.path))
+    }
+
+    /// Whether `snapshot` was taken of this delta file, wherever it was
+    /// then.
+    pub fn is_of(&self, snapshot: &Path) -> bool {
+        let tag = File::open(snapshot).ok().and_then(|file| tag_of(&file));
+        tag.is_some_and(|tag| tag == self.tag.get())
     }
 
     /// Whether the delta file `file`, at `path`, is of this image, and if
@@ -406,10 +422,11 @@ impl Delta {
             .to_str()
             .map(str::as_bytes)
             .unwrap_or_default();
-        if path.len() <= COMMITTING - BASE_PATH - 2 {
+        if path.len() <= TAG - BASE_PATH - 2 {
             header[BASE_PATH..BASE_PATH + 2].copy_from_slice(&(path.len() as u16).to_le_bytes());
             header[BASE_PATH + 2..BASE_PATH + 2 + path.len()].copy_from_slice(path);
         }
+        header[TAG..COMMITTING].copy_from_slice(&self.tag.get());
         header
     }
 
@@ -420,6 +437,12 @@ impl Delta {
     /// back to it.
     pub fn snapshot_to(&self, dest: &Path) -> Result<(), String> {
         let error = |e: std::io::Error| error(dest, e);
+        if let Some(file) = self.file.borrow().as_ref().filter(|_| self.writable)
+            && self.tag.get() == [0; 16]
+        {
+            self.tag.set(*uuid::Uuid::new_v4().as_bytes());
+            write_all_at(file, 0, &self.header()).map_err(error)?;
+        }
         let partial = with_suffix(dest, ".partial");
         let copied = match self.file.borrow().is_some() {
             true => hostfs::copy(&self.path, &partial).map(drop),
@@ -491,6 +514,15 @@ impl Mismatch {
             Mismatch::Changes(e) | Mismatch::Other(e) => e,
         }
     }
+}
+
+/// The number of the delta file `file` (`TAG`), if it has one.
+fn tag_of(file: &File) -> Option<[u8; 16]> {
+    let mut header = [0u8; HEADER as usize];
+    read_exact_at(file, 0, &mut header).ok()?;
+    let path = u16::from_le_bytes([header[BASE_PATH], header[BASE_PATH + 1]]) as usize;
+    let tag: [u8; 16] = header[TAG..COMMITTING].try_into().unwrap();
+    (BASE_PATH + 2 + path <= TAG && tag != [0; 16]).then_some(tag)
 }
 
 /// `path` with `suffix` after its name.

@@ -482,8 +482,9 @@ mod tests {
     }
 
     /// Two setups over one image, each with its own overlay folder: a state
-    /// of the first doesn't replace what the second changed. Moved together
-    /// with its image, the first's folder takes its state again.
+    /// of the first doesn't replace what the second changed. The first's
+    /// folder takes its state again after it was moved, and the second
+    /// doesn't, though it was moved in the same way.
     #[test]
     fn a_state_doesnt_replace_another_setups_changes() {
         let dir = crate::test_dir::path("state-setups");
@@ -520,11 +521,39 @@ mod tests {
         load_with_disks(&mut second, &state, &file).unwrap_err();
         assert_eq!(sector(&second), 0xC3);
         drop(second);
-        for saves in ["one", "new"] {
+        // As in a folder that was renamed too.
+        std::fs::rename(dir.join("moved/one"), dir.join("moved/other")).unwrap();
+        for saves in ["other", "new"] {
             let mut cpu = boot("moved", saves);
             load_with_disks(&mut cpu, &state, &file).unwrap();
             assert_eq!(sector(&cpu), 0xC1);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two images of one name in a drive's list share a delta file: the
+    /// state's is taken, and the file isn't set aside as another disk's.
+    #[test]
+    fn a_state_finds_its_image_among_two_of_one_name() {
+        let dir = crate::test_dir::path("state-namesakes");
+        let images = ["one", "two"].map(|sub| dir.join(sub).join("disk.img"));
+        for (n, image) in images.iter().enumerate() {
+            std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+            std::fs::write(image, booter(n as u8 + 1)).unwrap();
+        }
+        let overlay = Some(dir.join("saves"));
+        let opts = crate::disk::MountOptions { overlay, ..Default::default() };
+        let mut cpu = booted_from(&[&images[0], &images[1]], opts);
+        cpu.bus.disk.select_image(UNIT_0, 1).unwrap();
+        write_sector(&cpu, 0xC1);
+        let file = dir.join("slot.state");
+        let state = save(&cpu);
+        crate::savestate::disks::save_copies(&cpu, &file).unwrap();
+        write_sector(&cpu, 0xC2);
+        load_with_disks(&mut cpu, &state, &file).unwrap();
+        assert_eq!(sector(&cpu), 0xC1);
+        assert_eq!(std::fs::read_dir(dir.join("saves")).unwrap().count(), 1);
+        drop(cpu);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

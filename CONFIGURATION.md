@@ -5510,8 +5510,10 @@ are taken, since nothing is lost by it:
 
 - a delta file without changes: to load a state into a copy of its image,
   mount the copy with `-overlay` and a new folder;
-- a hard disk image that was moved together with its delta file, as when you
-  move the folder with your games;
+- the same delta file at another place, as when you move or rename the
+  folder with your games, if it isn't at the old place any more. Each delta
+  file has a number of its own for that, which states of older versions
+  don't have;
 - an image with the same contents as the state's copy, and a floppy with
   those that the image had when it was mounted for the run that saved the
   state, if that image isn't at its old place any more. So a game that you

@@ -1012,6 +1012,15 @@ impl DiskImage {
         small && mounted.is_some_and(|hash| self.hash().is_ok_and(|now| now == hash))
     }
 
+    /// Whether a state's changes are of this disk's own delta file, which
+    /// may have been moved since.
+    pub fn is_delta_of(&self, saved: &SavedDisk) -> bool {
+        match (&self.backing, saved) {
+            (Backing::Delta(delta), SavedDisk::Changes(path)) => delta.is_of(path),
+            _ => false,
+        }
+    }
+
     /// Whether the disk has the contents of a state's whole copy already.
     /// Changes aren't compared.
     pub fn is_as_saved(&self, saved: &SavedDisk) -> bool {
