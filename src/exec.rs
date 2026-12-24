@@ -1057,7 +1057,9 @@ fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
         cpu.bus.game_fixes_applied = fixes_before;
         return false;
     }
-    cpu.almanac.last_program = Some(filename.to_string());
+    // Its full path, as the current folder is another one later.
+    let path = cpu.bus.disk.qualify_path(filename);
+    cpu.almanac.last_program = Some(path.unwrap_or_else(|| filename.to_string()));
     cpu.set_command_tail(cpu.current_psp, args);
     let ax = crate::interrupts::fcb::set_psp_fcbs(&mut cpu.bus, cpu.current_psp, &crate::dosstr::to_bytes(args));
     cpu.set_ax(ax);
