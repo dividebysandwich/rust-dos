@@ -45,14 +45,11 @@ for the two next to Small Fonts.
   characters. The built-in Windows gives 0.
 - Courier has 13, 16 and 20 pixels, and Fixedsys 15. `nearest_size` gives
   them another size at 1 of the 200 heights up to 50 pixels, Courier at 31,
-  and at 30 of the 548 above that are in the log. A width doubles them from one and a half times
-  their average, and Courier 20 pixels high goes on to 5 times. A width of
-  13 gives Courier's 16 pixels at some heights, which the built-in Windows
-  doesn't.
-
-- Of Courier's sizes, 13 goes to twice its width, and 16 and 20 to 5
-  times. An enlarged one, and an enlarged Fixedsys, is once, twice or 5
-  times as wide with a width asked for
+  and at 30 of the 548 above that are in the log. A width doubles them from
+  one and a half times their average. Courier's 16 and 20 pixels go on to 5
+  times. A width of 13 gives Courier's 16 pixels at some heights, which the
+  built-in Windows doesn't. An enlarged Courier or Fixedsys is once, twice or
+  5 times as wide with a width asked for
   (`fixtures/probe-japanese-faces/unknown.c`).
 
 Two tests replay the log: `raster_fonts_have_windows_98s_sizes` and, for
