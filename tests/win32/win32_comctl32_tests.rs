@@ -4090,6 +4090,45 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
     assert_eq!(peek(&cpu, at + ACTIVATE_APPS), 0, "WM_ACTIVATEAPP");
 }
 
+/// The page's push button that gets the focus as a property sheet opens
+/// is a default one. OK keeps its look beside one that the template made a
+/// default button, and loses it to a plain one
+/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+#[test]
+fn a_focused_button_of_a_sheets_page_is_a_default_one() {
+    use Arg::*;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const WM_GETDLGCODE: u32 = 0x0087;
+    const PUSH: u32 = 0x2020;
+    const DEFAULT: u32 = 0x2010;
+    const BUTTON: u32 = 0x55;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("GetDlgItem", &[Res(2), I(BUTTON)]),
+        send(3, WM_GETDLGCODE, I(0), I(0)),
+        call("GetDlgItem", &[Res(1), I(1)]),
+        send(5, WM_GETDLGCODE, I(0), I(0)),
+    ];
+    for (style, ok) in [(0, PUSH), (1, DEFAULT)] {
+        let mut d = sheet_data(&calls, PSH_MODELESS);
+        put(&mut d, TEMPLATE + 8, &[1, 0]);
+        let style_bits = WS_CHILD | WS_VISIBLE | WS_TABSTOP | style;
+        put32(&mut d, TEMPLATE + 28, style_bits);
+        put(&mut d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, BUTTON as u8, 0]);
+        put(&mut d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
+        let (cpu, at) = run(&format!("propsheet_button_{style}"), &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_ne!(r[3], 0, "{style}: the page has the button");
+        assert_eq!(r[4], DEFAULT, "{style}: the page's button");
+        assert_eq!(r[6], ok, "{style}: OK");
+    }
+}
+
 /// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
 /// posts, unless Cancel is disabled, where the close box closes it at
 /// once. Finish disables the sheet (fixtures/probe-propsheet-close, cases
