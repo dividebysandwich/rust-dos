@@ -321,9 +321,21 @@ impl Ttf {
         self.draw_chars(m, (0..=255u8).map(chars).collect())
     }
 
+    /// `draw` for a size narrower across than upward, whose glyphs keep
+    /// their stems: they are hinted at the size upward and then narrowed,
+    /// and a stem that falls between two columns lights the one that it
+    /// covers more of.
+    pub fn draw_condensed(&self, m: &Metrics, chars: impl Fn(u8) -> Option<u32>) -> Vec<Drawn> {
+        self.draw_with(m, (0..=255u8).map(chars).collect(), true)
+    }
+
     /// The glyphs of the characters `chars` (None for one the font draws
     /// with its missing glyph) at the size `m`.
     pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
+        self.draw_with(m, chars, false)
+    }
+
+    fn draw_with(&self, m: &Metrics, chars: Vec<Option<u32>>, condensed: bool) -> Vec<Drawn> {
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
             return chars
                 .iter()
@@ -340,7 +352,7 @@ impl Ttf {
         let size = Size::new(ppem as f32);
         let outlines = font.outline_glyphs();
         let charmap = font.charmap();
-        let hinting = (x_ppem == ppem && outlines.prefer_interpreter())
+        let hinting = ((x_ppem == ppem || condensed) && outlines.prefer_interpreter())
             .then(|| {
                 let options = HintingOptions {
                     engine: Engine::Interpreter,
@@ -374,12 +386,15 @@ impl Ttf {
                     .or_else(|| {
                         adjusted
                             .and_then(|a| a.advance_width)
+                            .map(|w| if condensed { w * stretch } else { w })
                             .map(|w| w.round() as i32)
                     })
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
                     });
-                let (mut rows, stride, offset, clipped) = pen.fill(stretch, m.ascent, m.height);
+                let thin = condensed && x_ppem != ppem;
+                let (mut rows, stride, offset, clipped) =
+                    pen.fill(stretch, m.ascent, m.height, thin);
                 if bold {
                     // Each lit pixel lights the one right of it too, the
                     // last column of a word the first of the next.
@@ -538,6 +553,59 @@ impl Segment {
             Segment::Cubic(p) => p,
         }
     }
+
+    /// The segment as straight lines, eight for a curve.
+    fn lines(&self) -> Vec<[(f32, f32); 2]> {
+        let points = self.points();
+        let steps = if points.len() == 2 { 1 } else { 8 };
+        // De Casteljau's way to the point `i` steps along.
+        let at = |i: i32| {
+            let part = i as f32 / steps as f32;
+            let mut p = points.to_vec();
+            while p.len() > 1 {
+                p = (p.windows(2))
+                    .map(|w| {
+                        let mix = |a: f32, b: f32| a + (b - a) * part;
+                        (mix(w[0].0, w[1].0), mix(w[0].1, w[1].1))
+                    })
+                    .collect();
+            }
+            p[0]
+        };
+        (0..steps).map(|i| [at(i), at(i + 1)]).collect()
+    }
+}
+
+/// Where the line across the pixels at `y` is inside the outline `lines`,
+/// each part from left to right, with their points put in place by `place`.
+fn spans(
+    lines: &[[(f32, f32); 2]],
+    y: f32,
+    place: impl Fn((f32, f32)) -> (f32, f32),
+) -> Vec<(f32, f32)> {
+    let mut crossings: Vec<(f32, i32)> = lines
+        .iter()
+        .filter_map(|&[a, b]| {
+            let (a, b) = (place(a), place(b));
+            if (a.1 <= y) == (b.1 <= y) {
+                return None;
+            }
+            let x = a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1);
+            Some((x, if a.1 <= y { 1 } else { -1 }))
+        })
+        .collect();
+    crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut parts, mut winding, mut from) = (Vec::new(), 0, 0.0);
+    for (x, way) in crossings {
+        if winding == 0 {
+            from = x;
+        }
+        winding += way;
+        if winding == 0 {
+            parts.push((from, x));
+        }
+    }
+    parts
 }
 
 impl OutlinePen for Path {
@@ -579,8 +647,16 @@ impl Path {
     /// the pixel. A row is the return's second number of words, with a
     /// column to spare right of the glyph for a bold font's smear. A
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
-    /// return's fourth tells.
-    fn fill(&self, stretch: f32, ascent: i32, height: i32) -> (Vec<u64>, usize, i32, bool) {
+    /// return's fourth tells. With `thin`, a part of the glyph that crosses
+    /// the middle of a row without lighting a pixel there lights the one at
+    /// its middle.
+    fn fill(
+        &self,
+        stretch: f32,
+        ascent: i32,
+        height: i32,
+        thin: bool,
+    ) -> (Vec<u64>, usize, i32, bool) {
         let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
         let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
@@ -633,6 +709,21 @@ impl Path {
                 rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
+        if thin {
+            let place = |(x, y): (f32, f32)| (x * stretch - left, ascent as f32 - y);
+            let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
+            for (y, row) in rows.chunks_mut(stride).enumerate() {
+                for (from, to) in spans(&lines, y as f32 + 0.5, place) {
+                    let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
+                    let last = 64 * stride as i32 - 1;
+                    let (first, end) = (from.floor() as i32, to.floor() as i32);
+                    if !(first.clamp(0, last)..=end.clamp(0, last)).any(lit) {
+                        let x = (((from + to) / 2.0).floor() as i32).clamp(0, last);
+                        row[x as usize / 64] |= 1 << (x % 64);
+                    }
+                }
+            }
+        }
         (rows, stride, left as i32, full > MOST_WIDTH)
     }
 }
@@ -821,6 +912,25 @@ pub(super) mod tests {
         sample(family, symbol)
     }
 
+    /// A thin slanted line, as the digit 2 has in Courier New, lights a
+    /// pixel in each row it goes through. In The Tower's fields it had
+    /// gaps, since it covers no pixel by half.
+    #[test]
+    fn a_thin_slanted_line_has_no_gaps() {
+        let mut path = Path::default();
+        path.move_to(0.0, 0.0);
+        path.line_to(7.0, 10.0);
+        path.line_to(7.5, 10.0);
+        path.line_to(0.5, 0.0);
+        path.close();
+        let (thin, stride, ..) = path.fill(0.8, 10, 10, true);
+        assert_eq!(stride, 1);
+        let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
+        assert_eq!(lit, [1; 10]);
+        let (plain, ..) = path.fill(0.8, 10, 10, false);
+        assert!(plain.contains(&0));
+    }
+
     /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
     /// the size and rounded, halves away from 0, and Liberation Mono's
     /// none, as it has no table. A glyph that two bytes draw has its
@@ -982,7 +1092,7 @@ pub(super) mod tests {
             p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
         }
         p.close();
-        let (rows, stride, offset, _) = p.fill(1.0, 14, 18);
+        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, false);
         assert_eq!(stride, 1);
         let drawn: Vec<String> = rows[4..14]
             .iter()
@@ -1016,7 +1126,7 @@ pub(super) mod tests {
             p.line_to(x, 10.0);
             p.close();
         }
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14);
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, false);
         assert_eq!((stride, offset, clipped), (2, 0, false));
         let row = |r: usize| &rows[r * stride..][..stride];
         assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
@@ -1035,7 +1145,7 @@ pub(super) mod tests {
         p.line_to(1500.0, 10.0);
         p.line_to(0.0, 10.0);
         p.close();
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14);
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, false);
         assert_eq!((offset, clipped), (0, false));
         let lit: Vec<u32> = rows
             .chunks(stride)
