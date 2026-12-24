@@ -122,8 +122,8 @@ Canvas) at port **330**.
 
 A General MIDI SoundFont file (`.sf2`, or compressed `.sf3`), used for
 MIDI music. Free ones such as *GeneralUser GS* or *FluidR3_GM* sound
-great with DOS games. A large `.sf3` makes Rust-DOS start some seconds
-later. Enter picks the file, Del goes back to none.
+great with DOS games. A large `.sf3` stops Rust-DOS for some seconds, when
+you pick it and at each start. Enter picks the file, Del goes back to none.
 
 # MT-32 ROMs {#mt32-roms}
 

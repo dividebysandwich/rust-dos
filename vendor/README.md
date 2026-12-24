@@ -68,9 +68,9 @@ When a release has families C and D:
    `oxideav-indeo = { path = "vendor/oxideav-indeo" }` with the release,
    pinned (`oxideav-indeo = "=0.0.N"`), and shorten the comment above
    it.
-3. In the same file, delete `exclude = ["vendor/oxideav-indeo"]` under
+3. In the same file, take `"vendor/oxideav-indeo"` out of `exclude` under
    `[workspace]`.
-4. `git rm -r vendor`
+4. `git rm -r vendor/oxideav-indeo`, and delete its section here.
 5. Update the lock files:
 
    ```
@@ -95,7 +95,8 @@ from the registry. Each folder has the crate's `src/` and `LICENSE`, and a
 `Cargo.toml` that works outside of OxiSynth's workspace. Its test fonts and
 the tests in `tests/` are left out.
 
-The copy has five changes, each a pull request there:
+The copy was changed in December 2026. Five of the changes are pull
+requests there:
 
 - [52](https://github.com/PolyMeilex/OxiSynth/pull/52): instruments with a
   scale tuning play at the right pitch;
@@ -105,14 +106,28 @@ The copy has five changes, each a pull request there:
   envelope's attack is convex, as in FluidSynth;
 - [55](https://github.com/PolyMeilex/OxiSynth/pull/55): a damaged SoundFont
   or another file gives an error, where it ended the program, samples with
-  the same name are told apart, and SF3 files
-  whose sample data has an odd length load;
+  the same name are told apart, and SF3 files whose sample data has an odd
+  length load;
 - [56](https://github.com/PolyMeilex/OxiSynth/pull/56): the drums' channel
   keeps its drums after a reset, which comes whenever a program ends.
 
+It has these changes too, which aren't sent there yet:
+
+- a coarse tuning below 64 lowers the pitch, a SoundFont parameter (NRPN)
+  out of range is ignored, where both could end the program, and All Sound
+  Off ends the notes that the pedal holds (`core/midi.rs`);
+- a zone that forces a key number ends with the key that was played
+  (`voice/mod.rs`, `modulator.rs`);
+- an instrument can move the points of its sample back, and the end's fine
+  offset counts (`voice/mod.rs`);
+- a file loads with data after the SoundFont, or with a sample type that
+  the format doesn't define (`soundfont/src/raw/`);
+- an SF3 sample keeps a loop that spans all of it
+  (`core/soundfont/sample.rs`).
+
 `oxisynth` is under the LGPL 2.1 and `soundfont` under the MIT licence.
 
-When a release has all five, name it in `crates/mpu401/Cargo.toml` in place
+When a release has them all, name it in `crates/mpu401/Cargo.toml` in place
 of the path, with the feature `sf3`, delete both folders and their entries
 in the root `Cargo.toml`'s `exclude`, update the lock files, and run
 `python tools/third_party_notices.py` and `cargo test -p rust-dos-mpu401

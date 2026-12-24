@@ -716,7 +716,7 @@ impl Voice {
         }
         self.gen[GeneratorType::Pitch].val = nominal_pitch(
             self.gen[GeneratorType::ScaleTune].val,
-            self.key,
+            self.actual_key(),
             self.root_key(),
             channel.tuning().map(|tuning| &tuning.pitch),
         );
@@ -1401,7 +1401,7 @@ impl Voice {
                 + (self.gen[gen_key2base].val
                     + self.gen[gen_key2base].mod_0
                     + self.gen[gen_key2base].nrpn)
-                    * (60.0 - self.key as f64);
+                    * (60.0 - self.actual_key() as f64);
         if is_decay != 0 {
             if timecents > 8000.0 {
                 timecents = 8000.0;
@@ -1449,7 +1449,8 @@ impl Voice {
         /// Modulators can add up to more than fits. `check_sample_sanity` moves
         /// the point back into the sample.
         fn add_offset(point: &mut u32, unit: u32, offset: f32) {
-            *point = point.saturating_add(unit.saturating_mul(offset as u32));
+            let moved = *point as i64 + unit as i64 * offset as i64;
+            *point = moved.clamp(0, u32::MAX as i64) as u32;
         }
 
         match gen {
@@ -1634,11 +1635,9 @@ impl Voice {
                 //
                 // There is a flag, which should indicate, whether a generator is
                 // enabled or not.  But here we rely on the default value of -1.
-                let val = gen_sum!(GeneratorType::KeyNum);
-
-                if val >= 0.0 {
-                    self.key = val.min(127.0) as u8;
-                }
+                //
+                // `actual_key` applies it. The voice's key stays the one that was
+                // played, or a note-off would never find it.
             }
 
             GeneratorType::Velocity => {
@@ -1694,7 +1693,7 @@ impl Voice {
 
             GeneratorType::EndAddrOfs | GeneratorType::EndAddrCoarseOfs => {
                 self.end = self.sample.end();
-                add_offset(&mut self.end, 1, gen_sum!(GeneratorType::EndAddrCoarseOfs));
+                add_offset(&mut self.end, 1, gen_sum!(GeneratorType::EndAddrOfs));
                 add_offset(
                     &mut self.end,
                     32768,
@@ -1920,8 +1919,24 @@ impl Voice {
 
 impl Voice {
     #[inline(always)]
+    /// The key that was played.
     pub(crate) fn key(&self) -> u8 {
         self.key
+    }
+
+    /// The key that the voice sounds as: the one the KeyNum generator forces, or
+    /// the one that was played.
+    pub(crate) fn actual_key(&self) -> u8 {
+        let Generator {
+            val, mod_0, nrpn, ..
+        } = &self.gen[GeneratorType::KeyNum];
+        let forced = val + mod_0 + nrpn;
+
+        if forced >= 0.0 {
+            forced.min(127.0) as u8
+        } else {
+            self.key
+        }
     }
 
     #[inline(always)]

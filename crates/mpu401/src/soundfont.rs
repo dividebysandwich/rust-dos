@@ -5,13 +5,18 @@ use std::io::BufReader;
 use std::path::Path;
 
 use oxisynth::{
-    ChorusParams, LoadError, MidiEvent, ReverbParams, SoundFont, Synth, SynthDescriptor,
+    ChorusParams, GeneratorType, LoadError, MidiEvent, ReverbParams, SoundFont, Synth,
+    SynthDescriptor,
 };
 
 /// Frames rendered at a time.
 const BLOCK: usize = 64;
 /// Bank Select's second controller.
 const BANK_LSB: u8 = 32;
+/// The sustain pedal.
+const PEDAL: u8 = 64;
+/// Reset All Controllers, a channel mode message that comes as one.
+const RESET_CONTROLLERS: u8 = 121;
 
 pub struct SoundFontSynth {
     synth: Synth,
@@ -37,21 +42,7 @@ impl SoundFontSynth {
             ..Default::default()
         })
         .map_err(|e| format!("{e:?}"))?;
-        // FluidSynth's defaults since it turned both effects down. Those of
-        // OxiSynth are its older ones, louder than the instruments.
-        synth.set_reverb_params(&ReverbParams {
-            roomsize: 0.5,
-            damp: 0.2,
-            width: 0.8,
-            level: 0.7,
-        });
-        synth.set_chorus_params(&ChorusParams {
-            nr: 3,
-            level: 0.6,
-            speed: 0.2,
-            depth: 4.25,
-            ..Default::default()
-        });
+        set_effects(&mut synth);
         synth.add_font(font, true);
         Ok(Self {
             synth,
@@ -63,6 +54,7 @@ impl SoundFontSynth {
     /// Silence everything and go back to the defaults.
     pub fn reset(&mut self) {
         self.send(MidiEvent::SystemReset);
+        set_effects(&mut self.synth);
         self.block.2 = BLOCK;
         self.played = false;
     }
@@ -77,7 +69,7 @@ impl SoundFontSynth {
     pub fn message(&mut self, status: u8, d1: u8, d2: u8) {
         let channel = status & 0x0F;
         self.played |= status & 0xF0 == 0x90 && d2 > 0;
-        self.send(match status & 0xF0 {
+        let event = match status & 0xF0 {
             0x80 => MidiEvent::NoteOff { channel, key: d1 },
             0x90 => MidiEvent::NoteOn {
                 channel,
@@ -93,6 +85,7 @@ impl SoundFontSynth {
             // controller names, as on a Roland GS module, which takes no
             // notice of the second.
             0xB0 if d1 == BANK_LSB => return,
+            0xB0 if d1 == RESET_CONTROLLERS => return self.reset_controllers(channel),
             0xB0 => MidiEvent::ControlChange {
                 channel,
                 ctrl: d1,
@@ -108,7 +101,26 @@ impl SoundFontSynth {
                 value: u16::from(d2) << 7 | u16::from(d1),
             },
             _ => return,
-        });
+        };
+        self.send(event);
+    }
+
+    /// Reset All Controllers. It lifts the pedal, which ends the notes that
+    /// the pedal holds, and the channel keeps its tuning. OxiSynth would let
+    /// those notes play on and forget the tuning.
+    fn reset_controllers(&mut self, channel: u8) {
+        let tuning = [GeneratorType::CoarseTune, GeneratorType::FineTune]
+            .map(|part| (part, self.synth.r#gen(channel, part).unwrap_or_default()));
+        for ctrl in [PEDAL, RESET_CONTROLLERS] {
+            self.send(MidiEvent::ControlChange {
+                channel,
+                ctrl,
+                value: 0,
+            });
+        }
+        for (part, value) in tuning {
+            let _ = self.synth.set_gen(channel.into(), part, value);
+        }
     }
 
     /// An event that the synthesizer refuses, such as a note on a channel
@@ -128,6 +140,30 @@ impl SoundFontSynth {
         *at += 1;
         frame
     }
+}
+
+/// Set the reverb and the chorus to FluidSynth's newer defaults, which
+/// turned both down (`FLUID_REVERB_DEFAULT_*` and `FLUID_CHORUS_DEFAULT_*`
+/// in its fluid_synth.h). OxiSynth has the older ones, with a chorus louder
+/// than the instruments. Its reset goes back to that chorus, and leaves the
+/// reverb without its room and damping, so they are set again after each
+/// one.
+fn set_effects(synth: &mut Synth) {
+    synth.set_reverb_params(&ReverbParams {
+        roomsize: 0.5,
+        damp: 0.2,
+        width: 0.8,
+        level: 0.7,
+    });
+    synth.set_chorus_params(&ChorusParams {
+        nr: 3,
+        level: 0.6,
+        // FluidSynth's is 0.2 Hz, which is slower than OxiSynth's chorus
+        // goes: this is its slowest.
+        speed: 0.29,
+        depth: 4.25,
+        ..Default::default()
+    });
 }
 
 /// What is wrong with a file, for the user.
@@ -153,6 +189,7 @@ mod tests {
     use super::*;
 
     const DRUMS: u8 = 9;
+    const ALL_SOUND_OFF: u8 = 120;
 
     /// A chunk of a RIFF file.
     fn chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
@@ -181,7 +218,14 @@ mod tests {
     /// wave: the first of 100 Hz on every key, the second of 200 Hz, and so
     /// on.
     fn soundfont(presets: &[(u16, u16)]) -> Vec<u8> {
+        soundfont_with(presets, &[])
+    }
+
+    /// The same with more generators in each instrument: pairs of a
+    /// generator and its amount.
+    fn soundfont_with(presets: &[(u16, u16)], more: &[u16]) -> Vec<u8> {
         const RATE: u32 = 44100;
+        let gens = 3 + more.len() as u16 / 2;
         let (mut samples, mut headers) = (Vec::new(), Vec::new());
         let (mut phdr, mut pbag, mut pgen) = (Vec::new(), Vec::new(), Vec::new());
         let (mut inst, mut ibag, mut igen) = (Vec::new(), Vec::new(), Vec::new());
@@ -211,9 +255,11 @@ mod tests {
             pgen.extend(words(&[41, n]));
             inst.extend(name("instrument"));
             inst.extend(words(&[n]));
-            ibag.extend(words(&[n * 3, 0]));
+            ibag.extend(words(&[n * gens, 0]));
             // Looped, the same pitch on every key, the sample.
-            igen.extend(words(&[54, 1, 56, 0, 53, n]));
+            igen.extend(words(&[54, 1, 56, 0]));
+            igen.extend(words(more));
+            igen.extend(words(&[53, n]));
         }
         let count = presets.len() as u16;
         phdr.extend(name("EOP"));
@@ -222,7 +268,7 @@ mod tests {
         pgen.extend(words(&[0, 0]));
         inst.extend(name("EOI"));
         inst.extend(words(&[count]));
-        ibag.extend(words(&[count * 3, 0]));
+        ibag.extend(words(&[count * gens, 0]));
         igen.extend(words(&[0, 0]));
         headers.extend(name("EOS"));
         headers.extend([0; 26]);
@@ -259,6 +305,12 @@ mod tests {
         let synth = SoundFontSynth::new(&path);
         std::fs::remove_file(&path).unwrap();
         synth
+    }
+
+    /// The highest level of the next 20,000 frames.
+    fn loudest(synth: &mut SoundFontSynth) -> f32 {
+        let frames = (0..20_000).map(|_| synth.render());
+        frames.fold(0.0f32, |top, f| top.max(f.0.abs()).max(f.1.abs()))
     }
 
     /// The pitch that a note on `channel` plays, in Hz.
@@ -307,16 +359,22 @@ mod tests {
         }
     }
 
-    /// The same messages after a reset give the same sound, to the bit.
+    /// The same messages after a reset give the same sound as before it, to
+    /// the bit, with the same reverb and chorus.
     #[test]
     fn a_reset_starts_over() {
         let mut synth = load("reset", &soundfont(&[(0, 0), (128, 0)])).unwrap();
+        // The first time from the loaded file, the second after a reset.
         let mut play = || {
-            synth.reset();
+            for controller in [91, 93] {
+                synth.message(0xB0, controller, 127);
+            }
             synth.message(0xE0, 0, 0x50);
             synth.message(0x90, 60, 100);
             synth.message(0x99, 40, 90);
-            (0..20_000).map(|_| synth.render()).collect::<Vec<_>>()
+            let frames: Vec<_> = (0..20_000).map(|_| synth.render()).collect();
+            synth.reset();
+            frames
         };
         let first = play();
         assert!(first.iter().any(|f| f.0.abs() > 100.0));
@@ -329,10 +387,6 @@ mod tests {
     #[test]
     fn it_is_silent_while_idle() {
         let mut synth = load("idle", &soundfont(&[(0, 0)])).unwrap();
-        let loudest = |synth: &mut SoundFontSynth| {
-            let frames = (0..20_000).map(|_| synth.render());
-            frames.fold(0.0f32, |top, f| top.max(f.0.abs()).max(f.1.abs()))
-        };
         assert!(synth.is_idle());
         assert!(loudest(&mut synth) < 0.5);
         for controller in [91, 93] {
@@ -345,6 +399,101 @@ mod tests {
         synth.reset();
         assert!(synth.is_idle());
         assert!(loudest(&mut synth) < 0.5);
+    }
+
+    /// A note that only the pedal holds ends with All Sound Off, and with
+    /// Reset All Controllers, which lifts the pedal.
+    #[test]
+    fn a_held_note_ends() {
+        let mut synth = load("held", &soundfont(&[(0, 0)])).unwrap();
+        for controller in [ALL_SOUND_OFF, RESET_CONTROLLERS] {
+            synth.reset();
+            synth.message(0xB0, PEDAL, 127);
+            synth.message(0x90, 60, 127);
+            synth.message(0x80, 60, 0);
+            loudest(&mut synth);
+            assert!(loudest(&mut synth) > 100.0, "{controller}: not held");
+            synth.message(0xB0, controller, 0);
+            // Its release.
+            loudest(&mut synth);
+            assert!(loudest(&mut synth) < 0.5, "{controller}: still plays");
+        }
+    }
+
+    /// The tuning that a program gives a channel outlasts Reset All
+    /// Controllers, and ends with the program.
+    #[test]
+    fn a_tuning_stays() {
+        let mut synth = load("tuning", &soundfont(&[(0, 0)])).unwrap();
+        // Registered parameter 2, the coarse tuning: an octave up.
+        for (controller, value) in [(101, 0), (100, 2), (6, 76)] {
+            synth.message(0xB0, controller, value);
+        }
+        assert_eq!(pitch(&mut synth, 0), 200);
+        synth.message(0xB0, RESET_CONTROLLERS, 0);
+        assert_eq!(pitch(&mut synth, 0), 200);
+        synth.reset();
+        assert_eq!(pitch(&mut synth, 0), 100);
+    }
+
+    /// The coarse tuning goes down as well as up.
+    #[test]
+    fn a_tuning_goes_down() {
+        let mut synth = load("down", &soundfont(&[(0, 0), (0, 1)])).unwrap();
+        synth.message(0xC0, 1, 0);
+        for (controller, value) in [(101, 0), (100, 2), (6, 52)] {
+            synth.message(0xB0, controller, value);
+        }
+        assert_eq!(pitch(&mut synth, 0), 100);
+    }
+
+    /// No controllers that a program sends end rust-dos: SoundFont's own
+    /// parameters are counted up, here past what the counter holds.
+    #[test]
+    fn a_parameter_out_of_range_is_ignored() {
+        let mut synth = load("range", &soundfont(&[(0, 0)])).unwrap();
+        synth.message(0xB0, 99, 120);
+        for lsb in [102, 102, 102, 102, 0] {
+            synth.message(0xB0, 98, lsb);
+        }
+        synth.message(0xB0, 6, 0);
+        assert_eq!(pitch(&mut synth, 0), 100);
+    }
+
+    /// A zone that sounds as another key than the one played ends with the
+    /// key that was played.
+    #[test]
+    fn a_zone_with_its_own_key_ends() {
+        let font = soundfont_with(&[(0, 0)], &[46, 72]);
+        let mut synth = load("key", &font).unwrap();
+        synth.message(0x90, 60, 127);
+        assert!(loudest(&mut synth) > 100.0);
+        synth.message(0x80, 60, 0);
+        loudest(&mut synth);
+        assert!(loudest(&mut synth) < 0.5);
+    }
+
+    /// An instrument can move its sample's loop back: here the loop starts
+    /// 330 points later and ends 331 earlier, which leaves a wave of 221.
+    #[test]
+    fn a_loop_can_move_back() {
+        let font = soundfont_with(&[(0, 0)], &[2, 330, 3, (-331i16) as u16]);
+        let mut synth = load("loop", &font).unwrap();
+        assert_eq!(pitch(&mut synth, 0), 200);
+    }
+
+    /// Data after the SoundFont, inside the file's length or cut off, is no
+    /// reason to refuse it.
+    #[test]
+    fn data_after_the_soundfont_is_ignored() {
+        let mut font = soundfont(&[(0, 0)]);
+        font.extend(chunk(b"junk", &[0; 6]));
+        let whole = font.len() as u32 - 8;
+        for length in [whole, whole + 100] {
+            font[4..8].copy_from_slice(&length.to_le_bytes());
+            let mut synth = load("after", &font).unwrap();
+            assert_eq!(pitch(&mut synth, 0), 100);
+        }
     }
 
     /// A file that is no SoundFont, or a part of one, is refused with the
