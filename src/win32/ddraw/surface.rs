@@ -915,7 +915,13 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
             super::release(cpu, held);
         }
     }
-    if s.is_primary() && s.palette != 0 && !s.lost.get() {
+    // Setting the mode the display has loses the surface here, but not
+    // on Windows 98 SE (#5306), so one of the mode's own size counts as
+    // there still.
+    let there = !s.lost.get()
+        || crate::win32::user32::sysparams::display_mode(cpu)
+            == (s.width, s.height, s.format.bits);
+    if s.is_primary() && s.palette != 0 && there {
         palette::unshow(cpu, id);
     }
     for p in &s.private {

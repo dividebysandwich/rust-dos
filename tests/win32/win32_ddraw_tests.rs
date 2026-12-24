@@ -4758,6 +4758,9 @@ enum Primary {
     Lost,
     /// Sets another 8-bit mode and releases the lost surface.
     LostAndReleased,
+    /// Sets the mode it has again and releases the surface, which
+    /// Windows 98 SE doesn't lose there.
+    SameAndReleased,
     /// Sets a mode of 16 bits a pixel, and the 8-bit one again.
     Deep,
     /// SetPalette(NULL).
@@ -4793,6 +4796,10 @@ fn primary_palette_program(then: Primary) -> (Vec<u8>, u32) {
                 c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
                 c.com(a, l, FRONT, S_RELEASE, &[])?;
             }
+            Primary::SameAndReleased => {
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                c.com(a, l, FRONT, S_RELEASE, &[])?;
+            }
             Primary::Deep => {
                 let deep = [Arg::I(640), Arg::I(480), Arg::I(16)];
                 c.com(a, l, DD, DD_SET_DISPLAY_MODE, &deep)?;
@@ -4816,6 +4823,7 @@ fn the_dac_has_the_primarys_palette_while_it_has_one() {
     for (then, dac_5, dac_249) in [
         (Primary::Lost, own(5), own(249)),
         (Primary::LostAndReleased, own(5), own(249)),
+        (Primary::SameAndReleased, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Deep, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Bare, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Released, [0x80, 0, 0x80], [0xFF, 0, 0]),

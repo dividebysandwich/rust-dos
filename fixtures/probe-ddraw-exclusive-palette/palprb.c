@@ -702,6 +702,109 @@ static void edges(void)
     DestroyWindow(w);
 }
 
+/* Greys that no palette here has, straight into the DAC. */
+static void grey_dac(void)
+{
+    int i;
+    __outbyte(0x3C8, 0);
+    for (i = 0; i < 768; ++i)
+        __outbyte(0x3C9, (BYTE)(63 - i / 12));
+}
+
+/* The step's result, and how many entries of the DAC are the greys. */
+static void show_grey(const char *step, long result)
+{
+    char buf[128];
+    int i, n = 0;
+    show(step, result);
+    __outbyte(0x3C7, 0);
+    for (i = 0; i < 256; ++i) {
+        int r = __inbyte(0x3C9), g = __inbyte(0x3C9), b = __inbyte(0x3C9);
+        if (r == 63 - i / 4 && g == r && b == r)
+            ++n;
+    }
+    wsprintfA(buf, "%s: %d of the greys", step, n);
+    line(buf);
+}
+
+static IDirectDrawSurface *primary_with(IDirectDraw *dd, IDirectDrawPalette *pal)
+{
+    DDSURFACEDESC d;
+    IDirectDrawSurface *primary = NULL;
+    d.dwSize = sizeof(d);
+    d.dwFlags = DDSD_CAPS;
+    d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE;
+    IDirectDraw_CreateSurface(dd, &d, &primary, NULL);
+    show("primary with its palette", IDirectDrawSurface_SetPalette(primary, pal));
+    return primary;
+}
+
+/* Mode sets and releases over a DAC with colours that neither DirectDraw
+ * nor GDI wrote, so that writing the last ones again shows too. */
+static void modes(void)
+{
+    static PALETTEENTRY red[256];
+    HWND w = CreateWindowExA(0, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
+        0, 0, 320, 200, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    Create create = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
+    IDirectDraw *dd = NULL;
+    IDirectDrawSurface *primary;
+    IDirectDrawPalette *pal = NULL;
+    HRESULT hr;
+    int i;
+    pump(500);
+    create(NULL, &dd, NULL);
+    IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    show("320x200", IDirectDraw_SetDisplayMode(dd, 320, 200, 8));
+    for (i = 0; i < 256; ++i)
+        red[i].peRed = (BYTE)i;
+    IDirectDraw_CreatePalette(dd, DDPCAPS_8BIT | DDPCAPS_ALLOW256, red, &pal, NULL);
+    primary = primary_with(dd, pal);
+    grey_dac();
+    show_grey("the same mode", IDirectDraw_SetDisplayMode(dd, 320, 200, 8));
+    show("lost", IDirectDrawSurface_IsLost(primary));
+    grey_dac();
+    IDirectDrawSurface_Release(primary);
+    show_grey("released after the same mode", 0);
+    primary = primary_with(dd, pal);
+    grey_dac();
+    show_grey("another 8-bit mode", IDirectDraw_SetDisplayMode(dd, 640, 480, 8));
+    show("lost", IDirectDrawSurface_IsLost(primary));
+    grey_dac();
+    IDirectDrawSurface_Release(primary);
+    show_grey("released after another mode", 0);
+    primary = primary_with(dd, pal);
+    IDirectDraw_SetDisplayMode(dd, 640, 480, 16);
+    show_grey("its own mode after a high-colour one", IDirectDraw_SetDisplayMode(dd, 640, 480, 8));
+    show("lost", IDirectDrawSurface_IsLost(primary));
+    grey_dac();
+    IDirectDrawSurface_Release(primary);
+    show_grey("released in its own mode after a high-colour one", 0);
+    primary = primary_with(dd, pal);
+    hr = IDirectDraw_RestoreDisplayMode(dd);
+    show("RestoreDisplayMode", hr);
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("its own mode after RestoreDisplayMode", hr);
+    show("lost", IDirectDrawSurface_IsLost(primary));
+    IDirectDrawSurface_Release(primary);
+    primary = primary_with(dd, pal);
+    show("DDSCL_NORMAL", IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL));
+    grey_dac();
+    show_grey("the same mode in DDSCL_NORMAL", IDirectDraw_SetDisplayMode(dd, 640, 480, 8));
+    grey_dac();
+    show_grey("another in DDSCL_NORMAL", IDirectDraw_SetDisplayMode(dd, 800, 600, 8));
+    show("a high-colour mode in DDSCL_NORMAL", IDirectDraw_SetDisplayMode(dd, 640, 480, 16));
+    grey_dac();
+    show_grey("an 8-bit mode after it", IDirectDraw_SetDisplayMode(dd, 640, 480, 8));
+    show("RestoreDisplayMode", IDirectDraw_RestoreDisplayMode(dd));
+    IDirectDrawSurface_Release(primary);
+    IDirectDrawPalette_Release(pal);
+    IDirectDraw_Release(dd);
+    pump(500);
+    show("released", 0);
+    DestroyWindow(w);
+}
+
 void start(void)
 {
     static WNDCLASSA wc;
@@ -728,6 +831,10 @@ void start(void)
     }
     if (*cmd == ' ' && cmd[1] == 'e') {
         edges();
+        ExitProcess(0);
+    }
+    if (*cmd == ' ' && cmd[1] == 'm') {
+        modes();
         ExitProcess(0);
     }
     /* With START16.TXT there, Windows is to start with 16 bits a pixel. */
@@ -760,6 +867,8 @@ void start(void)
         run('f');
         DestroyWindow(w);
     }
+    line("== mode sets over other colours in the DAC");
+    run('m');
     /* Started so, that is all to ask. */
     if (start16) {
         line("done");

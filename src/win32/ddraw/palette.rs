@@ -377,9 +377,9 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
 
 /// The primary surface `id` has no palette any more: SetPalette took it
 /// away, or the surface goes without being lost. In exclusive mode the
-/// DAC has the system palette's colors again at once, on Windows 98 SE.
-/// Out of it, or for a lost surface, the DAC stays as it is
-/// (fixtures/probe-ddraw-exclusive-palette).
+/// DAC has the system palette's colors again at once, on Windows 98 SE
+/// with an S3 ViRGE's driver. Out of it, or for a lost surface, the DAC
+/// stays as it is (fixtures/probe-ddraw-exclusive-palette).
 pub fn unshow(cpu: &mut Cpu, id: u32) {
     let owner = state(cpu).object(id).map_or(0, |o| o.owner);
     if owner != 0 && state(cpu).display.exclusive == owner && !deactivated(cpu, owner) {

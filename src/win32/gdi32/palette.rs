@@ -1280,13 +1280,13 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
             .filter(|&(i, m)| palette.mapping.get(i) != Some(m))
             .count() as u32
     };
-    // Windows 98 SE puts the whole system palette in the DAC, over the
-    // colors a DirectDraw palette put there, when a color of it changes,
-    // and when a palette that maps from scratch takes entries of it,
-    // even with the colors they had. A realization that does neither,
-    // such as one that only shares entries or static colors, leaves the
-    // DAC alone, in exclusive mode or not
-    // (fixtures/probe-ddraw-exclusive-palette).
+    // Windows 98 SE, with an S3 ViRGE's driver, puts the whole system
+    // palette in the DAC, over the colors a DirectDraw palette put
+    // there, when a color of it changes, and when a palette that maps
+    // from scratch takes entries of it, even with the colors they had.
+    // A realization that does neither, such as one that only shares
+    // entries or static colors, leaves the DAC alone, in exclusive mode
+    // or not (fixtures/probe-ddraw-exclusive-palette).
     let recolored = system.iter().zip(&before).any(|(&new, &old)| rgb(new) != rgb(old));
     let shown = recolored || took;
     let state = gdi(cpu);

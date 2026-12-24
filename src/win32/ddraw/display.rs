@@ -378,18 +378,21 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 /// as there (`resume_exclusive`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     let from_glide = glide_has_display(cpu);
-    let from_desktop = screen_mode(cpu).is_none();
+    let from_desktop = !owns_display(cpu);
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
         return DDERR_INVALIDMODE;
     }
     if from_glide {
         resume_exclusive(cpu);
     }
-    // On Windows 98 SE a minimized game that comes back has its mode
-    // again, with the palette of its primary surface in the DAC before
-    // it calls anything (fixtures/probe-ddraw-exclusive-palette). Here
-    // it finds the desktop's mode (#4204) and has to set its own, so
-    // the palette goes there now: Restore doesn't show it.
+    // With an S3 ViRGE's driver on Windows 98 SE, a minimized game that
+    // comes back has its mode again, with the palette of its primary
+    // surface in the DAC before it calls anything
+    // (fixtures/probe-ddraw-exclusive-palette). Here, as with 3dfx's
+    // driver, it finds the desktop's mode (#4204) and has to set its
+    // own, so the palette goes there now: Restore doesn't show it. After
+    // RestoreDisplayMode it does too, where Windows 98 SE has the
+    // system palette until the game sets its own.
     if from_desktop && bpp == 8 && state(cpu).display.exclusive == owner {
         super::directdraw::show_primary_palette(cpu, owner);
     }
@@ -401,7 +404,10 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 /// Glide's, the screen takes the mode's size (`display_changed`).
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
-    let shown = (old.2 == 8 && bpp == 8 && !glide_has_display(cpu)).then(|| screen::colors(cpu));
+    // Whether the mode is on the screen, and not the text screen or a
+    // picture that DirectDraw's or the desktop's palette isn't for.
+    let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
+    let colors = (on && old.2 == 8 && bpp == 8).then(|| screen::colors(cpu));
     // Before the mode set, which clears the new picture's part of video
     // memory. If the adapter has no such mode, the textures stay in
     // system memory, where they work as well.
@@ -414,11 +420,12 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
-    // From one mode of 256 colours to another Windows 98 SE leaves the
-    // DAC as it is, and from a mode of more colours it puts the system
-    // palette there, even if the primary surface has a palette still
+    // From one mode of 256 colours to another, the DAC keeps the colours
+    // that DirectDraw or GDI put there last. From a mode of more colours
+    // it gets the system palette, even if the primary surface has a
+    // palette still. So it is on Windows 98 SE with an S3 ViRGE's driver
     // (fixtures/probe-ddraw-exclusive-palette).
-    if let Some(colors) = shown {
+    if let Some(colors) = colors {
         screen::set_colors(cpu, 0, &colors);
     } else if owner != GLIDE {
         crate::win32::gdi32::palette::show_system_palette(cpu);

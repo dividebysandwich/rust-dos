@@ -17,7 +17,11 @@ The next one ("e") has the colours of GDI's palettes in the DAC when it sets
 modes, takes its palette off the primary surface and releases it, lost and
 not. It then realizes palettes whose colours the system palette has
 already, each with the red palette written into the DAC through port 3C9h
-before it, in exclusive mode and after DDSCL_NORMAL.
+before it, in exclusive mode and after DDSCL_NORMAL. Another ("m") sets
+modes and releases the primary surface with greys in the DAC that neither
+DirectDraw nor GDI wrote, so that a driver that writes the last colours
+again shows ("N of the greys"). It sets modes after RestoreDisplayMode and
+after DDSCL_NORMAL too.
 
 The second game ("g") runs on the desktop as it is, on one with 256 colours
 and on one with 16 bits a pixel, each of 640x480, and the third ("h") does
@@ -43,8 +47,8 @@ built-in Windows with this change.
 `results-win98se-boot16-86box.txt` is from the same install started with 16
 bits a pixel. With `C:\PRB\START16.TXT` on the disk the probe first sets
 that in the registry and ends; the second run, on the image the first one
-left, runs the first game alone. So its log says what a game finds when no
-program has realized a palette since Windows started.
+left, runs the first game and "m" alone. So its log says what a game finds
+when no program has realized a palette since Windows started.
 
 All of it is from one display driver, the one Windows 98 SE has for the
 S3 ViRGE. No other card's was probed.
@@ -71,14 +75,17 @@ What Windows 98 SE shows:
 - In exclusive mode, SetPalette(NULL) on the primary surface, and releasing
   the surface, put the system palette in the DAC at once. Releasing a lost
   surface doesn't, and neither call does after DDSCL_NORMAL.
-- Setting the mode again, or another 8-bit mode, leaves the DAC as it is,
-  with DirectDraw's colours or GDI's, though the surface is lost in the
-  other mode.
+- Setting the mode the display has writes nothing to the DAC and doesn't
+  lose the primary surface, in exclusive mode or not.
+- Another 8-bit mode writes the colours again that Windows wrote last,
+  DirectDraw's or GDI's, though the surface is lost. After DDSCL_NORMAL
+  those are GDI's.
 - Setting an 8-bit mode on a high-colour desktop, or after a high-colour
   mode, puts the system palette's colours in the DAC, even if the lost
-  primary surface has a palette still. So do minimizing the game on a
-  desktop of 256 colours and leaving exclusive mode. A high-colour desktop
-  has colours of its own there.
+  primary surface has a palette still, and after RestoreDisplayMode in
+  exclusive mode too. So do minimizing the game on a desktop of 256 colours
+  and leaving exclusive mode. A high-colour desktop has colours of its own
+  there.
 - When the game comes back from being minimized, the DAC has its DirectDraw
   palette, before it restores the primary surface. A game without one finds
   the system palette there.
@@ -99,7 +106,19 @@ differs:
   that sets its mode again then has its palette in the DAC.
 - GetSystemPaletteEntries on a high-colour desktop gives other colours,
   and a realization in the background returns 0 (#5303).
-- Setting the mode the display has loses the primary surface (#5306).
+- Setting the mode the display has loses the primary surface (#5306). Its
+  release puts the system palette in the DAC all the same, and so does that
+  of any lost one of the display's mode, such as after a high-colour mode.
+- An 8-bit mode set after RestoreDisplayMode in exclusive mode on a
+  high-colour desktop puts the palette of the lost primary surface in the
+  DAC, as if the game had come back from being minimized.
+- Colours that the program wrote into the DAC through its ports stay in
+  another 8-bit mode.
+- SetPalette on the primary surface after DDSCL_NORMAL goes through GDI's
+  system palette and changes the DAC ("SetPalette after GDI's", #5315).
+- After DDSCL_NORMAL, SetDisplayMode of another depth works. On Windows 98
+  SE it fails, and on the high-colour desktop one of another size gives
+  the desktop's depth.
 - The colours and the counts of some realizations in the game that has the
   colours already, as the built-in Windows maps palettes by other rules
   there (#5315). Where it maps from scratch and Windows 98 SE doesn't, after
