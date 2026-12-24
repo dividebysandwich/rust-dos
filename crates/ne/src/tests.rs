@@ -199,6 +199,25 @@ fn damaged_tables_are_errors_not_panics() {
     }
 }
 
+/// As Windows 98 SE reads a table that the header's size cuts short
+/// (fixtures/probe-ne-names).
+#[test]
+fn nonresident_names_end_where_the_header_says() {
+    let file = sample();
+    let ne = ne_offset(&file).unwrap();
+    let whole = Module::parse(&file).unwrap().nonresident_names;
+    assert_eq!(whole.last().unwrap(), &("OTHERPROC".to_string(), 3));
+    let size = u16::from_le_bytes([file[ne + 0x20], file[ne + 0x21]]);
+    let cut = |by: u16| {
+        let mut file = file.clone();
+        file[ne + 0x20..ne + 0x22].copy_from_slice(&(size - by).to_le_bytes());
+        Module::parse(&file).unwrap().nonresident_names
+    };
+    assert_eq!(cut(1), whole, "no empty name at the end");
+    assert_eq!(cut(2), whole, "half of the last ordinal");
+    assert_eq!(cut(4), whole[..whole.len() - 1], "a part of the last name");
+}
+
 #[test]
 fn many_entry_points_split_into_bundles() {
     let mut b = Builder::new("big", LIBMODULE | SINGLEDATA);
