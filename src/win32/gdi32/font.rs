@@ -1459,7 +1459,8 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
     };
     let terminal = || {
         let terminal = Some((TERMINAL_FACE, OEM_CHARSET)).filter(own_width);
-        terminal.filter(|_| log.height == 16 && log.pitch_family & 3 == FIXED_PITCH)
+        let size = log.height == 16 && log.width != 0;
+        terminal.filter(|_| size && log.pitch_family & 3 == FIXED_PITCH)
     };
     raster_of_size(log, japanese)
         .filter(own_width)
@@ -2532,7 +2533,13 @@ fn realize_with(
     // high as fit into the height
     // (fixtures/probe-japanese-faces/unknown.c).
     let raster_height = match device_height {
-        h if fi == FIXEDSYS_FACE && device_width > 0 && h > 15 => h / 15 * 15,
+        h if fi == FIXEDSYS_FACE && device_width > 0 && h > 0 => {
+            let one = match charset {
+                nls::SHIFTJIS_CHARSET => FIXEDSYS_JAPANESE,
+                _ => 15,
+            };
+            (h / one).max(1) * one
+        }
         h => h,
     };
     let raster = raster_of(fi, charset, raster_height);
@@ -5772,6 +5779,10 @@ mod tests {
             let picked = pick("No Such Font", DEFAULT_CHARSET, OUT_TT_PRECIS, pitch);
             assert_eq!(picked, ("Arial".into(), ANSI_CHARSET));
         }
+        // Terminal at 16 by 12 is for that width alone.
+        let log = Log::of(&logfont(16, 0, 400, DEFAULT_CHARSET, 0x11, "No Such Font"));
+        let f = super::realize(&log, &japanese(), 16, 0);
+        assert_eq!(f.charset, sjis);
         // An italic one of an unknown name is a Western font, and Arial
         // Bold is no bolder as a Japanese face.
         for (pitch, face) in [(0, "Arial"), (0x01, "Courier New"), (0x10, "Times New Roman")] {
