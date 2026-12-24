@@ -191,6 +191,9 @@ mod tests {
     #[test]
     fn get_dib_pointer_writes_the_header() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.processes.push(Default::default());
+        crate::win32::process(&mut cpu).tib = 0x2000;
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
         let header: [u32; 10] = [40, 37, -5i32 as u32, 0x0008_0001, 0, 0, 0, 0, 0, 0];
         for (i, v) in header.into_iter().enumerate() {
             cpu.bus.guest_write_32(INFO + 4 * i as u32, v);
