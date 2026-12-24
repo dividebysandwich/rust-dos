@@ -1,0 +1,183 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "41a9f93d049abd6b327157bc",
+     "label": "menu",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 45000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 576,
+     "y": 416
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ccdea041a96ea5bcc8581433",
+     "label": "players",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 1000,
+    "limit_ms": 80000
+   },
+   "shot": "players",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 130,
+     "y": 406
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 16000,
+    "limit_ms": 128000
+   },
+   "shot": "court",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 24000,
+    "limit_ms": 152000
+   },
+   "shot": "play-24",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 32000,
+    "limit_ms": 176000
+   },
+   "shot": "play-32",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 40000,
+    "limit_ms": 200000
+   },
+   "shot": "play-40",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 48000,
+    "limit_ms": 224000
+   },
+   "shot": "play-48",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 56000,
+    "limit_ms": 248000
+   },
+   "shot": "play-56",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "action": "press",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "players",
+    "ms": 64000,
+    "limit_ms": 272000
+   },
+   "shot": "end"
+  }
+ ]
+}
