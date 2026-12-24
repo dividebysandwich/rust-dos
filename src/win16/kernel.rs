@@ -134,7 +134,7 @@ static APIS: &[Api16] = &[
     rust("SetSwapAreaSize", 106, "w", set_swap_area_size),
     rust("SetErrorMode", 107, "w", set_error_mode),
     rust("GlobalWire", 111, "w", global_wire),
-    rust("GlobalUnWire", 112, "w", global_unlock),
+    rust("GlobalUnWire", 112, "w", global_unwire),
     value("__AHSHIFT", 113, |_| ldt::AHSHIFT),
     value("__AHINCR", 114, |_| ldt::AHINCR),
     rust("OutputDebugString", 115, "p", output_debug_string),
@@ -240,7 +240,7 @@ static APIS: &[Api16] = &[
     value("__C000H", 195, |cpu| task::real_selector(cpu, 0xC000)),
     rust("SelectorAccessRights", 196, "www", selector_access_rights),
     rust("GlobalFix", 197, "w", global_fix),
-    rust("GlobalUnfix", 198, "w", zero),
+    rust("GlobalUnfix", 198, "w", global_unfix),
     rust("SetHandleCount", 199, "w", set_handle_count),
     rust("ValidateFreeSpaces", 200, "", zero),
     rust("DebugBreak", 203, "", zero),
@@ -594,8 +594,10 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GlobalLock: the block's first byte. A non-discardable resource is
-/// already fixed for GlobalLock, so its lock count stays as it was.
+/// GlobalLock: the block's first byte. Only a discardable block counts
+/// GlobalLock and GlobalUnlock: the others stay where they are anyway.
+/// GlobalWire and GlobalFix count for every block
+/// (fixtures/probe-win16-globalunwire).
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     gdi_heap::reached(cpu, args[0] as u16);
     let sel = resource::lock_global(cpu, args[0] as u16);
@@ -609,7 +611,18 @@ fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::unlock(cpu, args[0] as u16) as u32)
+    let h = args[0] as u16;
+    let counts = global::flags(cpu, h) & global::GMEM_DISCARDABLE != 0;
+    Some((counts && global::unlock(cpu, h)) as u32)
+}
+
+/// GlobalUnWire: 0 while the block is still locked, and FFFFh once it
+/// isn't. EcoQuest 2 calls it until it gives that. 0 for no block
+/// (fixtures/probe-win16-globalunwire).
+fn global_unwire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = args[0] as u16;
+    let free = global::get(cpu, h).is_some() && !global::unlock(cpu, h);
+    Some(if free { 0xFFFF } else { 0 })
 }
 
 fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -775,6 +788,11 @@ fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     gdi_heap::reached(cpu, args[0] as u16);
     global::lock(cpu, args[0] as u16);
     Some(global::handle_to_sel(args[0] as u16) as u32)
+}
+
+fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    global::unlock(cpu, args[0] as u16);
+    Some(0)
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,
@@ -2530,6 +2548,34 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// GlobalUnWire gives FFFFh once the block isn't locked, which
+    /// EcoQuest 2 waits for, and GlobalUnfix undoes GlobalFix. GlobalLock
+    /// and GlobalUnlock count only for a discardable block. As on Windows
+    /// 98 SE (fixtures/probe-win16-globalunwire).
+    #[test]
+    fn a_blocks_locks_count_as_on_windows() {
+        let mut cpu = win16_process();
+        let cpu = &mut cpu;
+        for discardable in [0, global::GMEM_DISCARDABLE] {
+            let flags = (global::GMEM_MOVEABLE | discardable) as u32;
+            let h = global_alloc(cpu, &[flags, 1000]).unwrap();
+            let count = |cpu: &mut Cpu| global_flags(cpu, &[h]).unwrap() & 0xFF;
+            global_wire(cpu, &[h]);
+            global_fix(cpu, &[h]);
+            global_lock(cpu, &[h]);
+            let locks = (discardable != 0) as u32;
+            assert_eq!(count(cpu), 2 + locks);
+            assert_eq!(global_unlock(cpu, &[h]), Some(locks));
+            assert_eq!(count(cpu), 2);
+            global_unfix(cpu, &[h]);
+            assert_eq!(count(cpu), 1);
+            global_wire(cpu, &[h]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0));
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+        }
+    }
 
     /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
     /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,

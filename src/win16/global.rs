@@ -431,7 +431,7 @@ pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     }
 }
 
-/// GlobalUnlock: whether the block is still locked.
+/// Take one from the lock count: whether the block is still locked.
 pub fn unlock(cpu: &mut Cpu, handle: u16) -> bool {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) => {
