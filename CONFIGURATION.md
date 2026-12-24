@@ -5124,7 +5124,9 @@ disk*.img`, or the same in `[drives]`) puts the first disk in the drive.
 **Ctrl+F4** changes every drive with a list to its next disk, as in DOSBox;
 files a program has open keep reading the disk they were opened on, and
 INT 13h's disk change line tells the program another disk went in. CD image
-lists work the same way.
+lists work the same way. A CD image that you change in the settings window
+or with `MOUNT`, or unmount, keeps its open files too, so an installer that
+asks for disc 2 and then for disc 1 again goes on where it was.
 
 ### New disk images
 
