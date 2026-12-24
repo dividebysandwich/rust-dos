@@ -544,6 +544,7 @@ mod tests {
             let overlay = Some(dir.join("saves"));
             booted_from(&[&image], crate::disk::MountOptions { overlay, ..opts(read_only) })
         };
+        crate::savestate::disks::delete_copies(&file);
         let first = boot(false);
         write_sector(&first, 0xD2);
         crate::savestate::disks::save_copies(&first, &file).unwrap();
