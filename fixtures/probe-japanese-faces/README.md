@@ -108,8 +108,8 @@ from one run to the next.
 - It has no Tahoma, Lucida Console, Comic Sans MS, Symbol, Webdings,
   Wingdings and Marlett. Asked for by name, they are MS Sans Serif or the
   raster font of the pitch and family, and a Japanese face in
-  `SHIFTJIS_CHARSET`, where Windows keeps Symbol. Where Windows takes one of them for
-  an unknown name, a Japanese face or Arial stands in.
+  `SHIFTJIS_CHARSET`, where Windows keeps Symbol. Where Windows takes one of
+  them for an unknown name, a Japanese face or Arial stands in.
 - Its glyphs for the Japanese faces are its own: Latin letters from
   Liberation, the others from the font in `C:\WINDOWS\FONTS` or Unifont, set
   into these widths. The 168 characters have the scaled width, a pixel off
