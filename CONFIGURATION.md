@@ -1963,6 +1963,12 @@ order.
   II), no more than the host has. Either goes back to its speed 100 ms after
   the work stops. Resetting the Sound Blaster, as a sound driver does before
   it times the card with delay loops, ends the loading speed at once.
+
+  When the host can't run a protected-mode program at this speed for a
+  moment, as in a load, and the sound queued for the host's device runs
+  short, the program runs at the speed the host manages for the rest of
+  the frame, so that its sound goes on. It goes no lower than 20000, or
+  the number after `auto` if that is higher.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such

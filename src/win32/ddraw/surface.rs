@@ -115,10 +115,12 @@ pub const MEM_VIDEO: u32 = 2;
 pub const MEM_CARD: u32 = 3;
 
 /// How much larger than its pixels a surface's block of the process heap
-/// is, and where in it the pixels start: every address and block
-/// measured on Windows 98 SE fits a block of the pixels' size and 8
-/// bytes with the pixels at `(block + 8) & !7`. How Windows works them
-/// out isn't known.
+/// is, and where in it the pixels start. Most blocks measured on Windows
+/// 98 SE fit the pixels' size and 8 bytes, with the pixels at
+/// `(block + 8) & !7`. The smallest levels of a mipmap had larger ones, and
+/// a few kinds blocks of the pixels alone
+/// (fixtures/probe-ddraw-surface-range). How Windows works them out isn't
+/// known.
 const HEAP_EXTRA: u32 = 8;
 
 /// A DDSURFACEDESC or DDSURFACEDESC2, as its fields are.
@@ -585,7 +587,7 @@ fn on_card(cpu: &mut Cpu, id: u32) -> bool {
 /// system memory or video memory is full and it didn't ask for that.
 /// The primary surface is the picture on the screen. On the 3dfx
 /// device, the card's buffer, or system memory. With `in_heap`
-/// (`plain_system`), the system memory is a block of the process heap.
+/// (`asks_system`), the system memory is a block of the process heap.
 fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
     let Some(s) = state(cpu).surface(id).cloned() else {
         return Err(DDERR_INVALIDOBJECT);
@@ -621,7 +623,12 @@ fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
         }
         (MEM_VIDEO, 0)
     } else if in_heap {
-        (MEM_SYSTEM, alloc_heap(cpu, size).ok_or(com::E_OUTOFMEMORY)?)
+        let row = match dxt_format(&s.format) {
+            Some(dxt) => dxt.row_bytes(s.width) as u32,
+            None => s.pitch,
+        };
+        let bits = alloc_heap(cpu, size, row).ok_or(com::E_OUTOFMEMORY)?;
+        (MEM_SYSTEM, bits)
     } else if s.caps[0] & DDSCAPS_SYSTEMMEMORY != 0 {
         let bits = crate::win32::kernel32::alloc_pages(cpu, size).ok_or(com::E_OUTOFMEMORY)?;
         (MEM_SYSTEM, bits)
@@ -698,34 +705,38 @@ fn level_of_block(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
     None
 }
 
-/// Whether `desc`, a program's, asks for a plain off-screen surface in
-/// system memory and nothing more. On the one Windows 98 SE installation
-/// measured, DirectDraw has those in blocks of the process's default
-/// heap, at each size and depth measured (16x16 to 640x480, 8 to 32 bits
-/// a pixel, 24 only in a 16-bit mode, and up to 1600x1200 at the screen's
-/// depth, 8 and 16 bits); other sizes follow them here. Surfaces of
-/// other kinds, and those in system memory because video memory is full,
-/// have pages of their own: what Windows does for them wasn't measured.
-fn plain_system(desc: &Desc, format: &Format) -> bool {
-    desc.caps[0] == DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY
-        && desc.caps[1] == 0
-        && format.flags & DDPF_FOURCC == 0
+/// Whether `desc`, a program's, asks for system memory. Windows 98 SE has
+/// the pixels of every such surface measured in blocks of the process's
+/// default heap: plain off-screen ones at each size and depth, textures
+/// (compressed ones and those allocated on load too), each level of a
+/// mipmap, the faces of a cube map, the buffers of a flip chain, Z
+/// buffers, render targets, and those that name system memory alone
+/// (fixtures/probe-ddraw-surface-range). M.I.A.: Missing in Action reads
+/// the row after a texture's last one. Surfaces that didn't ask for
+/// system memory and are there all the same have pages of their own, as
+/// what Windows does for them wasn't measured: those that video memory
+/// had no room for, managed textures, and compressed ones asked for
+/// without a memory.
+fn asks_system(desc: &Desc) -> bool {
+    desc.caps[0] & DDSCAPS_SYSTEMMEMORY != 0
 }
 
 /// A surface's `size` bytes of pixels in a block of the running
 /// process's heap, zeroed: their address, or None when there is no
-/// memory. The block has a range of the heap to itself (`Heap::adopt`),
-/// which is this DirectDraw's own choice: Windows 98 SE has it among the
-/// heap's other blocks (fixtures/probe-ddraw-surface-range). With a range
-/// of its own, every page and address of a surface goes back when it is
-/// released, as those of a surface with pages of its own do, and no page
-/// is given back in a range other blocks use. The bytes after the pixels
-/// are the heap's, as after any block, and so are the two pages in front
-/// of them.
-fn alloc_heap(cpu: &mut Cpu, size: u32) -> Option<u32> {
+/// memory. The `row` bytes after them can be read and written, as after
+/// every uncompressed texture that fixtures/probe-ddraw-surface-range made
+/// on Windows 98 SE. The block has a range of the heap to itself
+/// (`Heap::adopt`), which is this DirectDraw's own choice: Windows 98 SE
+/// has it among the heap's other blocks. With a range of its own, every
+/// page and address of a surface goes back when it is released, as those
+/// of a surface with pages of its own do, and no page is given back in a
+/// range other blocks use. The bytes after the pixels are the heap's, as
+/// after any block, and so are the two pages in front of them.
+fn alloc_heap(cpu: &mut Cpu, size: u32, row: u32) -> Option<u32> {
     use crate::win32::heap::Heap;
     let len = size.checked_add(HEAP_EXTRA)?;
-    let range = crate::win32::kernel32::alloc_pages(cpu, Heap::alone_len(len)?)?;
+    let committed = Heap::alone_len(len.checked_add(row)?)?;
+    let range = crate::win32::kernel32::alloc_pages(cpu, committed)?;
     match crate::win32::with_process(cpu, |p, _| p.heap.adopt(&p.memory, range, len)) {
         Some(block) => Some((block + HEAP_EXTRA) & !7),
         None => {
@@ -1249,11 +1260,11 @@ pub fn make(
     make_for(cpu, dd, version, level, desc, false)
 }
 
-/// `make`, for CreateSurface with `program`: the pixels of a plain
-/// system memory surface (`plain_system`) are then in the process heap,
-/// except on the 3dfx device. The surfaces' own caps can't tell: those
-/// put in system memory because video memory is full, and Direct3D 8's
-/// image surfaces, have the same ones.
+/// `make`, for CreateSurface with `program`: the pixels of a surface
+/// that asks for system memory (`asks_system`) are then in the process
+/// heap, except on the 3dfx device. The surfaces' own caps can't tell:
+/// those put in system memory because video memory is full, and Direct3D
+/// 8's image surfaces, have the same ones.
 fn make_for(
     cpu: &mut Cpu,
     dd: u32,
@@ -1586,7 +1597,7 @@ fn make_for(
     // ask for it.
     let wants_video = caps[0] & DDSCAPS_VIDEOMEMORY != 0;
     let texture = caps[0] & DDSCAPS_TEXTURE != 0;
-    let in_heap = program && !card && plain_system(desc, &format);
+    let in_heap = program && !card && asks_system(desc);
     // The 3dfx device's textures take the card's texture memory; when
     // there isn't room for all their levels they are in system memory,
     // unless they asked for video memory.

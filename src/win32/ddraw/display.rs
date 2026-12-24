@@ -53,7 +53,7 @@ const VDD: u32 = u32::MAX - 2;
 /// A task took the VGA through the Win16 DISPDIB entry points.
 const DISPDIB16: u32 = u32::MAX - 3;
 pub const VDD_SAVED: u16 = 154;
-const LEAVING_SAVED: u16 = 231;
+const LEAVING_SAVED: u16 = 232;
 const DISPDIB16_SAVED: u16 = 160;
 
 #[derive(Clone, Debug, Default)]

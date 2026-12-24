@@ -612,6 +612,7 @@ impl MainHost<'_, '_> {
         // The state's time stamp counter goes on at this machine's speed.
         self.cpu.set_tsc_speed(self.settings.cycles);
         self.pacer.rebase(&mut self.cpu.bus, std::time::Instant::now());
+        self.pacer.forget_held_sound(&mut self.cpu.bus);
         *self.state_loaded = true;
         self.cpu.bus.log_string(&format!("[STATE] Loaded {} (saved {})", path.display(), header.saved));
         Ok(header)
@@ -720,6 +721,7 @@ impl Host for MainHost<'_, '_> {
         }
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
+            self.pacer.forget_held_sound(&mut self.cpu.bus);
             self.cpu.set_tsc_speed(new.cycles);
             // A speed `auto` found to go back to isn't the new setting's.
             self.cpu.bus.activity.work_return = None;
