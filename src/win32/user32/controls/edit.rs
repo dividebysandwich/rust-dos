@@ -2017,7 +2017,16 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         EM_SETSEL => {
             c.set_sel(wp, lp, false);
-            c.scroll_caret(cpu);
+            // Windows 98 SE leaves an edit's view of several lines as it
+            // is, and scrolls one of a single line
+            // (fixtures/probe-edit-scroll). A rich edit scrolls. 16-bit
+            // programs aren't probed: they ask for it with a flag that
+            // `win16::message` drops.
+            let tid = user(cpu).window(hwnd).map_or(0, |w| w.tid);
+            let win16 = crate::win16::is_task(&cpu.bus.win32, tid);
+            if !c.e.ml() || c.e.flags & EF_RICH != 0 || win16 {
+                c.scroll_caret(cpu);
+            }
             1
         }
         EM_GETRECT => {
