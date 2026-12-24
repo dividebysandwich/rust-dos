@@ -873,8 +873,7 @@ impl Voice {
         } else {
             self.start
         };
-        let index_in_sample = (self.phase >> 32) as u32;
-        if index_in_sample < 3 && index_in_sample < first_index {
+        if (self.phase as i64) < (first_index.min(3) as i64) << 32 {
             self.phase = (first_index as u64) << 32;
         }
 
@@ -1446,11 +1445,10 @@ impl Voice {
             }};
         }
 
-        /// Modulators can add up to more than fits. `check_sample_sanity` moves
-        /// the point back into the sample.
-        fn add_offset(point: &mut u32, unit: u32, offset: f32) {
-            let moved = *point as i64 + unit as i64 * offset as i64;
-            *point = moved.clamp(0, u32::MAX as i64) as u32;
+        /// `check_sample_sanity` moves the point back into the sample.
+        fn add_offsets(point: u32, fine: f32, coarse: f32) -> u32 {
+            let moved = point as i64 + fine as i32 as i64 + 32768 * (coarse as i32 as i64);
+            moved.clamp(0, u32::MAX as i64) as u32
         }
 
         match gen {
@@ -1680,11 +1678,9 @@ impl Voice {
             // end point ahead of the loop start point => invalid, then
             // move the loop start point forward => valid again.
             GeneratorType::StartAddrOfs | GeneratorType::StartAddrCoarseOfs => {
-                self.start = self.sample.start();
-                add_offset(&mut self.start, 1, gen_sum!(GeneratorType::StartAddrOfs));
-                add_offset(
-                    &mut self.start,
-                    32768,
+                self.start = add_offsets(
+                    self.sample.start(),
+                    gen_sum!(GeneratorType::StartAddrOfs),
                     gen_sum!(GeneratorType::StartAddrCoarseOfs),
                 );
 
@@ -1692,11 +1688,9 @@ impl Voice {
             }
 
             GeneratorType::EndAddrOfs | GeneratorType::EndAddrCoarseOfs => {
-                self.end = self.sample.end();
-                add_offset(&mut self.end, 1, gen_sum!(GeneratorType::EndAddrOfs));
-                add_offset(
-                    &mut self.end,
-                    32768,
+                self.end = add_offsets(
+                    self.sample.end(),
+                    gen_sum!(GeneratorType::EndAddrOfs),
                     gen_sum!(GeneratorType::EndAddrCoarseOfs),
                 );
 
@@ -1704,15 +1698,9 @@ impl Voice {
             }
 
             GeneratorType::StartLoopAddrOfs | GeneratorType::StartLoopAddrCoarseOfs => {
-                self.loopstart = self.sample.loop_start();
-                add_offset(
-                    &mut self.loopstart,
-                    1,
+                self.loopstart = add_offsets(
+                    self.sample.loop_start(),
                     gen_sum!(GeneratorType::StartLoopAddrOfs),
-                );
-                add_offset(
-                    &mut self.loopstart,
-                    32768,
                     gen_sum!(GeneratorType::StartLoopAddrCoarseOfs),
                 );
 
@@ -1720,15 +1708,9 @@ impl Voice {
             }
 
             GeneratorType::EndLoopAddrOfs | GeneratorType::EndLoopAddrCoarseOfs => {
-                self.loopend = self.sample.loop_end();
-                add_offset(
-                    &mut self.loopend,
-                    1,
+                self.loopend = add_offsets(
+                    self.sample.loop_end(),
                     gen_sum!(GeneratorType::EndLoopAddrOfs),
-                );
-                add_offset(
-                    &mut self.loopend,
-                    32768,
                     gen_sum!(GeneratorType::EndLoopAddrCoarseOfs),
                 );
 
