@@ -484,9 +484,15 @@ fn search_directories(cpu: &mut Cpu) -> Vec<String> {
     let mut dirs = vec![
         program_directory(cpu),
         current_directory(cpu, cpu.bus.disk.get_current_drive()),
-        SYSTEM.to_string(),
-        WINDOWS.to_string(),
     ];
+    dirs.extend(shared_directories(cpu));
+    dirs
+}
+
+/// The directories every program finds files in: the system and Windows
+/// directories, and those of PATH.
+fn shared_directories(cpu: &mut Cpu) -> Vec<String> {
+    let mut dirs = vec![SYSTEM.to_string(), WINDOWS.to_string()];
     if let Some(path) = environment(cpu, "PATH") {
         dirs.extend(
             path.split(';')
@@ -536,6 +542,20 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
         .filter(|d| !d.is_empty())
         .map(|d| full_path(cpu, &format!("{}\\{}", d.trim_end_matches('\\'), name)))
         .find(|full| cpu.bus.disk.is_file(&dos_path(full)))
+}
+
+/// `search` as ShellExecuteExA and FindExecutableA look for a file: in
+/// `directory`, or the current one when it is empty, then in the system
+/// and Windows directories and PATH's. The running program's directory
+/// isn't one of them (fixtures/probe-application-name).
+pub(super) fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+    let mut dirs = vec![if directory.is_empty() {
+        current_directory(cpu, cpu.bus.disk.get_current_drive())
+    } else {
+        directory.to_string()
+    }];
+    dirs.extend(shared_directories(cpu));
+    search(cpu, Some(&dirs.join(";")), name)
 }
 
 /// Find the copy usable by VerFindFile. Its explicit directories skip

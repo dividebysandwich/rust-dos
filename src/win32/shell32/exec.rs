@@ -227,8 +227,11 @@ fn argify(
     (out, found_file)
 }
 
-/// The file `name` as SearchPathA finds it in `directory` and then the
-/// usual places, ".exe" added if it has no extension.
+/// The file `name` in `directory`, or the current one if it is empty, and
+/// then in the system and Windows directories and on PATH, ".exe" added if
+/// it has no extension. The running program's directory isn't looked in:
+/// a "setup.exe" that goes to another folder and opens "setup.exe" gets
+/// the one there (fixtures/probe-application-name, on Windows 98 SE).
 fn search(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
     let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
     let candidates = if file.contains('.') {
@@ -237,10 +240,7 @@ fn search(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
         vec![name.to_string(), format!("{}.exe", name)]
     };
     for candidate in candidates {
-        let dirs = (!directory.is_empty()).then_some(directory);
-        let found = files::search(cpu, dirs, &candidate)
-            .or_else(|| dirs.and_then(|_| files::search(cpu, None, &candidate)));
-        if let Some(found) = found {
+        if let Some(found) = files::search_from(cpu, directory, &candidate) {
             // The file system drops dots at the end of a name.
             let file = found.rsplit(['\\', '/']).next().unwrap_or(&found);
             if file.trim_end_matches('.').is_empty() {

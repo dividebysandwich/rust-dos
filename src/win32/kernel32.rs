@@ -1514,6 +1514,11 @@ pub mod files {
         path::search(cpu, dirs, name)
     }
 
+    /// Where ShellExecuteExA looks for `name`, from `directory`.
+    pub fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+        path::search_from(cpu, directory, name)
+    }
+
     /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
     /// it writes there, and the size the whole expansion needs.
     pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {

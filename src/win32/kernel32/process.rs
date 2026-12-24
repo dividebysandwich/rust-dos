@@ -156,6 +156,39 @@ fn find_program(cpu: &mut Cpu, name: &str) -> Option<String> {
     Some(cpu.program_path(&super::path::dos_path(&found)))
 }
 
+/// The DOS path of the program `name` that CreateProcessA's
+/// lpApplicationName gives, or the error. Windows 98 SE completes the
+/// name from the current directory alone and adds no extension: a program
+/// of that name in the running program's directory, in the Windows
+/// directories or on PATH isn't found, and nor is NAME for NAME.EXE, or
+/// "C:NAME.EXE" without a path after the drive. A directory gives error 5
+/// and a file without an extension 1157 (fixtures/probe-application-name).
+/// The setup of Sydney 2000 is SETUP.EXE in the CD's root, which goes to
+/// DISK1 and starts the "setup.exe" there.
+fn program_given(cpu: &mut Cpu, name: &str) -> Result<String, u32> {
+    const ERROR_ACCESS_DENIED: u32 = 5;
+    const ERROR_DLL_NOT_FOUND: u32 = 1157;
+    let after_drive = name.as_bytes().get(1..).and_then(|n| n.strip_prefix(b":"));
+    if name.is_empty() || after_drive.is_some_and(|n| !n.starts_with(b"\\") && !n.starts_with(b"/"))
+    {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    let full = super::path::full_path(cpu, name);
+    let path = super::path::dos_path(&full);
+    if !cpu.bus.disk.is_file(&path) {
+        return Err(if crate::win32::kernel32::is_directory(cpu, &full) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_FILE_NOT_FOUND
+        });
+    }
+    let file = path.rsplit('\\').next().unwrap_or(&path);
+    if file.split_once('.').is_none_or(|(_, extension)| extension.is_empty()) {
+        return Err(ERROR_DLL_NOT_FOUND);
+    }
+    Ok(cpu.program_path(&path))
+}
+
 /// The environment block at `at`: "NAME=value" strings, each ended by a
 /// zero, the last by two.
 fn environment_at(cpu: &mut Cpu, mut at: u32) -> Option<Vec<String>> {
@@ -304,7 +337,15 @@ fn spawn_in(
     let (path, line, arguments, launch_name) = match (app, line) {
         // Given the program, Windows passes the line on as it is.
         (Some(app), line) => {
-            let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
+            let path = program_given(cpu, app)?;
+            // COMMAND.COM gets a batch file's line, so the name in that
+            // has to be there too.
+            if let Some(line) = line
+                && path.ends_with(".BAT")
+                && program_in_line(cpu, line).is_none()
+            {
+                return Err(ERROR_FILE_NOT_FOUND);
+            }
             let arguments = line.map_or("", arguments_in);
             let line = match line {
                 Some(line) => line.to_string(),

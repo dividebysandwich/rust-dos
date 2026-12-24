@@ -1155,6 +1155,164 @@ fn a_program_started_without_a_command_line_gets_its_path() {
     );
 }
 
+/// CreateProcessA completes the program name it is given from the current
+/// directory alone, adds no ".EXE", and gives error 5 for a directory
+/// and 1157 for a file without an extension, where a name in the command
+/// line is looked for in the program's own directory first
+/// (fixtures/probe-application-name, on Windows 98 SE). Sydney 2000's
+/// SETUP.EXE goes to the CD's DISK1 and starts the "setup.exe" there, and
+/// started itself again without end.
+#[test]
+fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
+    // The names, and whether each is the command line.
+    const NAMES: [(&[u8], bool); 9] = [
+        (b"R.EXE\0", false),
+        (b"R.EXE\0", true),
+        (b"DEEP\\R.EXE\0", false),
+        (b"R\0", false),
+        (b"ROOT.EXE\0", false),
+        (b"W.EXE\0", false),
+        (b"C:R.EXE\0", false),
+        (b"DEEP\0", false),
+        (b"PLAIN\0", false),
+    ];
+    const INFO: u32 = 0x120;
+    const PROCESS: u32 = 0x170;
+    const FOLDER: u32 = 0x180;
+    let names = &["CreateProcessA", "Sleep", "SetCurrentDirectoryA", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = Vec::new();
+    for (name, _) in NAMES {
+        data.extend_from_slice(name);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    data.resize(0x190, 0);
+    data[INFO as usize] = 68;
+    data[FOLDER as usize..][..7].copy_from_slice(b"C:\\SUB\0");
+    // The exit code is the low byte of the errors' sum.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(FOLDER) as i32)?;
+        a.call(l.import(2))?;
+        for (i, (_, in_line)) in (0u32..).zip(NAMES) {
+            let (mut failed, mut next) = (a.create_label(), a.create_label());
+            let name = l.at(i * 0x20) as i32;
+            a.push(l.at(PROCESS) as i32)?;
+            a.push(l.at(INFO) as i32)?;
+            for _ in 0..6 {
+                a.push(0)?;
+            }
+            a.push(if in_line { name } else { 0 })?;
+            a.push(if in_line { 0 } else { name })?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.je(failed)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.jmp(next)?;
+            a.set_label(&mut failed)?;
+            a.call(l.import(3))?;
+            a.add(ebx, eax)?;
+            a.set_label(&mut next)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("ROOT.EXE", notes_its_command_line()),
+        ("WINDOWS/W.EXE", notes_its_command_line()),
+        ("SUB/R.EXE", notes_its_command_line()),
+        ("SUB/PLAIN", notes_its_command_line()),
+        ("SUB/DEEP/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("application_name", &files);
+    // R, ROOT.EXE, W.EXE and C:R.EXE aren't found, DEEP is a directory.
+    let errors = 4 * 2 + 5 + 1157;
+    assert_eq!(run_in(&base, "T.EXE"), errors as u8, "the errors' sum");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let lines: Vec<&str> = ran.lines().collect();
+    assert_eq!(lines, ["C:\\SUB\\R.EXE", "R.EXE", "C:\\SUB\\DEEP\\R.EXE"]);
+}
+
+/// ShellExecuteA and MSVCRT.DLL's _spawnl and _spawnlp don't look in the
+/// program's own directory: the current one comes first, _spawnl looks
+/// nowhere else, and _spawnlp goes on to PATH
+/// (fixtures/probe-application-name, on Windows 98 SE).
+#[test]
+fn shellexecute_and_spawn_skip_the_programs_own_directory() {
+    const FOLDER: u32 = 0x60;
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetCurrentDirectoryA", "Sleep"]),
+        ("SHELL32.DLL", &["ShellExecuteA"]),
+        ("MSVCRT.DLL", &["_spawnl", "_spawnlp"]),
+    ];
+    let mut data = Vec::new();
+    for name in [&b"R.EXE\0"[..], b"ROOT.EXE\0", b"W.EXE\0", b"C:\\SUB\0"] {
+        data.extend_from_slice(name);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    let (r, root, w) = (0, 0x20, 0x40);
+    let (spawnl, spawnlp) = (3, 4);
+    // The exit code has a bit for each call that started its program.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(FOLDER) as i32)?;
+        a.call(l.import(0))?;
+        for (bit, name) in [(1, r), (2, root)] {
+            let mut failed = a.create_label();
+            for argument in [1, 0, 0, l.at(name) as i32, 0, 0] {
+                a.push(argument)?;
+            }
+            a.call(l.import(2))?;
+            a.cmp(eax, 32)?;
+            a.jbe(failed)?;
+            a.or(ebx, bit)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+            a.nop()?;
+        }
+        let calls = [
+            (4, spawnl, r),
+            (8, spawnl, root),
+            (0x10, spawnl, w),
+            (0x20, spawnlp, root),
+            (0x40, spawnlp, w),
+        ];
+        for (bit, function, name) in calls {
+            let mut failed = a.create_label();
+            // (_P_WAIT, name, name, NULL) gives the program's exit code.
+            for argument in [0, l.at(name) as i32, l.at(name) as i32, 0] {
+                a.push(argument)?;
+            }
+            a.call(l.import(function))?;
+            a.add(esp, 16)?;
+            a.cmp(eax, 5)?;
+            a.jne(failed)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut failed)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("ROOT.EXE", notes_its_command_line()),
+        ("WINDOWS/W.EXE", notes_its_command_line()),
+        ("SUB/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("shell_and_spawn_names", &files);
+    let code = run_in(&base, "T.EXE");
+    assert_eq!(code, 0x45, "ShellExecuteA R, _spawnl R and _spawnlp W start");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    assert_eq!(ran.lines().next(), Some("\"C:\\SUB\\R.EXE\" "));
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.
