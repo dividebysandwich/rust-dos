@@ -15949,22 +15949,154 @@ fn int_68h_finds_no_debugger() {
     assert_eq!(code, 3, "the checks that failed: {:02b} {}", !code & 3, text);
 }
 
-/// HLT, which only the system may run, raises a privileged-instruction
-/// exception (C0000096) for the program's handlers, as on Windows 98.
-/// The handler ends the program with 1 for that code, 0 for another.
+/// The instructions only the system may run that Windows 98 passes over in
+/// a program do nothing there, and the program goes on
+/// (fixtures/probe-ring3-privileged): moves to and from the control
+/// registers, CLTS, INVD, HLT, CLI and STI. DR0 to DR3 keep what is written
+/// to them, and the other debug registers can't be read. Tomb Raider: The Lost
+/// Artifact sets a bit of CR4, and SafeDisc 2.30 brackets its writes to
+/// the IDT with CLI and STI. The machine keeps its control registers,
+/// paging with them. A handler would end the program with 2.
 #[test]
-fn hlt_raises_a_privileged_instruction_exception() {
+fn privileged_instructions_windows_98_passes_over_do_nothing() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["ExitProcess", "Sleep"])];
+    let passed: &[&[u8]] = &[
+        &[0x0F, 0x20, 0xE0],       // mov eax, cr4
+        &[0x0F, 0x20, 0xC7],       // mov edi, cr0
+        &[0x2E, 0x0F, 0x20, 0xD8], // mov eax, cr3, a segment before it
+        &[0x0F, 0x20, 0xC8],       // mov eax, cr1, which there isn't
+        &[0x0F, 0x22, 0xE0],       // mov cr4, eax
+        &[0x0F, 0x22, 0xC0],       // mov cr0, eax: paging and protection off
+        &[0x0F, 0x22, 0xD8],       // mov cr3, eax
+        &[0x0F, 0x22, 0xD0],       // mov cr2, eax
+        &[0x0F, 0x06],             // clts
+        &[0x0F, 0x08],             // invd
+        &[0xF4],                   // hlt
+        &[0xFA],                   // cli
+        &[0xFB],                   // sti
+    ];
+    let exe = program(BASE, false, imports, &[0; 4], |a, l| {
+        let mut setup = a.create_label();
+        let mut fail = a.create_label();
+        a.call(setup)?;
+        a.push(2)?;
+        a.call(l.import(0))?;
+        a.int3()?;
+        a.set_label(&mut setup)?;
+        a.push(dword_ptr(0u64).fs())?;
+        a.mov(dword_ptr(0u64).fs(), esp)?;
+        a.mov(edi, 0x1111_1110)?;
+        for code in passed {
+            a.mov(eax, 0x1111_1110)?;
+            a.xor(ebx, ebx)?;
+            a.db(code)?;
+            a.inc(ebx)?;
+            a.inc(ebx)?;
+            a.cmp(eax, 0x1111_1110)?;
+            a.jne(fail)?;
+            a.cmp(ebx, 2)?;
+            a.jne(fail)?;
+        }
+        a.cmp(edi, 0x1111_1110)?;
+        a.jne(fail)?;
+        a.db(&[0x0F, 0x21, 0xC1])?; // mov ecx, dr0
+        a.test(ecx, ecx)?;
+        a.jne(fail)?;
+        a.db(&[0x0F, 0x23, 0xC7])?; // mov dr0, edi
+        a.db(&[0x0F, 0x23, 0xFF])?; // mov dr7, edi
+        a.db(&[0x0F, 0x21, 0xC1])?; // mov ecx, dr0
+        a.cmp(ecx, edi)?;
+        a.jne(fail)?;
+        a.xor(ecx, ecx)?;
+        a.db(&[0x0F, 0x21, 0xF9])?; // mov ecx, dr7
+        a.test(ecx, ecx)?;
+        a.jne(fail)?;
+        // Another turn of the processor with the tables as they are.
+        a.push(50)?;
+        a.call(l.import(1))?;
+        a.db(&[0x0F, 0x21, 0xC1])?; // mov ecx, dr0
+        a.cmp(ecx, edi)?;
+        a.jne(fail)?;
+        a.push(1)?;
+        a.call(l.import(0))?;
+        a.int3()?;
+        a.set_label(&mut fail)?;
+        a.push(3)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let (code, text) = run("passed_over", exe);
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// The page that holds the start of an instruction that Windows 98 passes
+/// over can be the last one there is: MOV EAX, CR4 in the last bytes of a
+/// block, with nothing after it, and a RET at the start of the next page
+/// that comes only once the program committed it.
+#[test]
+fn a_passed_over_instruction_can_end_its_page() {
+    const RESERVE: i32 = 0x2000;
+    const COMMIT: i32 = 0x1000;
+    const EXECUTE_READ_WRITE: i32 = 0x40;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["ExitProcess", "VirtualAlloc"])];
+    let exe = program(BASE, false, imports, &[0; 4], |a, l| {
+        push_args(a, &[0, 0x2000, RESERVE, EXECUTE_READ_WRITE])?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0x1000, COMMIT, EXECUTE_READ_WRITE])?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.lea(edi, dword_ptr(esi + 0xFFD))?;
+        a.mov(dword_ptr(edi - 1), 0xE020_0F90u32 as i32)?; // nop; mov eax, cr4
+        // The handler commits the next page and puts a RET there.
+        let mut setup = a.create_label();
+        a.call(setup)?;
+        // The address that faulted.
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(eax + 0x18))?;
+        push_args(a, &[0x1000, COMMIT, EXECUTE_READ_WRITE])?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.mov(byte_ptr(eax), 0xC3)?;
+        a.xor(eax, eax)?; // ExceptionContinueExecution
+        a.ret()?;
+        a.set_label(&mut setup)?;
+        a.push(dword_ptr(0u64).fs())?;
+        a.mov(dword_ptr(0u64).fs(), esp)?;
+        a.call(edi)?;
+        a.push(1)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let (code, text) = run("passed_over_page_end", exe);
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// The instructions only the system may run that Windows 98 doesn't pass
+/// over raise an access violation (fixtures/probe-ring3-privileged). The
+/// handler ends the program with 1 for that code, 0 for another.
+#[test]
+fn the_other_privileged_instructions_raise_an_access_violation() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["ExitProcess"])];
-    let (code, text) = run(
-        "privileged",
-        program(BASE, false, imports, &[0; 4], |a, l| {
+    let codes: &[(&str, &[u8])] = &[
+        ("wbinvd", &[0x0F, 0x09]),
+        ("invlpg", &[0x0F, 0x01, 0x3C, 0x24]),
+        ("lgdt", &[0x0F, 0x01, 0x14, 0x24]),
+        ("lidt", &[0x0F, 0x01, 0x1C, 0x24]),
+        ("lldt", &[0x0F, 0x00, 0xD0]),
+        ("ltr", &[0x0F, 0x00, 0xD8]),
+        ("lmsw", &[0x0F, 0x01, 0xF0]),
+        ("mov eax, tr6", &[0x0F, 0x24, 0xF0]),
+    ];
+    for (name, bytes) in codes {
+        let exe = program(BASE, false, imports, &[0; 4], |a, l| {
             let mut setup = a.create_label();
             // The CALL pushes the handler's address, which follows it.
             a.call(setup)?;
             a.mov(eax, dword_ptr(esp + 4))?;
             a.mov(eax, dword_ptr(eax))?;
             a.xor(ecx, ecx)?;
-            a.cmp(eax, 0xC000_0096u32 as i32)?;
+            a.cmp(eax, 0xC000_0005u32 as i32)?;
             a.sete(cl)?;
             a.push(ecx)?;
             a.call(l.import(0))?;
@@ -15972,40 +16104,14 @@ fn hlt_raises_a_privileged_instruction_exception() {
             a.set_label(&mut setup)?;
             a.push(dword_ptr(0u64).fs())?;
             a.mov(dword_ptr(0u64).fs(), esp)?;
-            a.hlt()?;
-            a.ret()
-        }),
-    );
-    assert_eq!(code, 1, "{}", text);
-}
-
-/// CLI and STI at level 3 go on with no exception, as Windows 98's VMM
-/// simulates them for the system VM. SafeDisc 2.30 brackets its writes
-/// to the IDT with them. A handler would end the program with 2.
-#[test]
-fn cli_and_sti_go_on_as_on_windows_98() {
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["ExitProcess"])];
-    let (code, text) = run(
-        "cli_sti",
-        program(BASE, false, imports, &[0; 4], |a, l| {
-            let mut setup = a.create_label();
-            a.call(setup)?;
+            a.db(bytes)?;
             a.push(2)?;
             a.call(l.import(0))?;
-            a.int3()?;
-            a.set_label(&mut setup)?;
-            a.push(dword_ptr(0u64).fs())?;
-            a.mov(dword_ptr(0u64).fs(), esp)?;
-            a.cli()?;
-            a.sti()?;
-            a.cli()?;
-            a.sti()?;
-            a.push(1)?;
-            a.call(l.import(0))?;
             a.int3()
-        }),
-    );
-    assert_eq!(code, 1, "{}", text);
+        });
+        let (code, text) = run(&format!("access_{}", name.replace([',', ' '], "_")), exe);
+        assert_eq!(code, 1, "{name}: {text}");
+    }
 }
 
 /// The GDT has Windows 98's level 0 flat code segment at 28h. SafeDisc
