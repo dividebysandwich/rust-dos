@@ -32,7 +32,7 @@ const LABEL_VERSION: u16 = 1;
 const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const OPEN_DISC_VERSION: u16 = 1;
-const FLOPPIES_VERSION: u16 = 1;
+const IMAGES_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
@@ -623,12 +623,12 @@ impl Bus {
         if !joined.is_empty() {
             w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
         }
-        // What a booted system's floppy images are known by, only with
-        // any, so other states are as they were. Before the drives, which
-        // are checked against it.
-        let floppies = disk.saved_floppies();
-        if !floppies.is_empty() {
-            w.section(b"FLOP", FLOPPIES_VERSION, |w| floppies.save(w));
+        // The images that a booted system writes to, only with any, so
+        // other states are as they were. Before the drives, which are
+        // checked against them.
+        let images = disk.saved_images();
+        if !images.is_empty() {
+            w.section(b"DIMG", IMAGES_VERSION, |w| images.save(w));
         }
         w.section(b"DOS ", DOS_VERSION, |w| {
             save_all!(w; xms, mouse, mscdex, disk_io);
@@ -1156,9 +1156,9 @@ impl Bus {
         if r.next_is(b"JOIN") {
             disk.joined_from_state.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
         }
-        disk.floppies_from_state.clear();
-        if r.next_is(b"FLOP") {
-            disk.floppies_from_state.load(&mut r.section(b"FLOP", FLOPPIES_VERSION)?)?;
+        disk.images_from_state.clear();
+        if r.next_is(b"DIMG") {
+            disk.images_from_state.load(&mut r.section(b"DIMG", IMAGES_VERSION)?)?;
         }
         // The drives before the sound: the CD playing is in one.
         let mut section = r.section(b"DOS ", DOS_VERSION)?;

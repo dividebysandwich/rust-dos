@@ -1593,7 +1593,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
     ("ODSC", "the discs of open files that aren't in their drives: the run changes no disc"),
     ("JOIN", "the discs that joined a drive's own: the run changes no disc"),
-    ("FLOP", "what floppy images are known by: the disks are a booted system's"),
+    ("DIMG", "the disk images written to are a booted system's"),
 ];
 
 /// Parts of the save state that the run doesn't change, and why.

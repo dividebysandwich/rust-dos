@@ -969,13 +969,6 @@ impl DiskImage {
         matches!(self.backing, Backing::Memory { .. })
     }
 
-    /// Whether what is written goes to a delta file that held no changes
-    /// when the disk was mounted: the image stays as it is, and nothing
-    /// from before this run is lost.
-    pub fn has_new_delta(&self) -> bool {
-        matches!(&self.backing, Backing::Delta(delta) if delta.was_empty())
-    }
-
     /// A hash of all of the disk as it was mounted, which a state keeps of
     /// a floppy image it was written over, to know a copy of the image by.
     /// None for other disks.
@@ -1002,14 +995,40 @@ impl DiskImage {
         Ok(hash.finalize().to_vec())
     }
 
-    /// Whether the disk is a copy of the one that a state has `saved` of:
-    /// it has the same contents already, or those that the state's image
-    /// was mounted with (`as_mounted`). The disks of one set have the same
-    /// size, and often the same label and serial number, so these don't
-    /// count.
-    pub fn is_copy_of(&self, saved: &Path, mounted: Option<&[u8]>) -> bool {
-        let as_saved = || -> std::io::Result<bool> {
-            let mut source = File::open(saved)?;
+    /// Whether a state's `saved` can go into this disk without a loss,
+    /// though it isn't of the file that this one writes to: the disk has
+    /// the same contents already, those that the state's image was mounted
+    /// with (`mounted`, from `as_mounted`), or a delta file without
+    /// changes. The disks of one set have the same size, and often the same
+    /// label and serial number, so these don't count.
+    pub fn is_copy_of(&self, saved: &SavedDisk, mounted: Option<&[u8]>) -> bool {
+        if self.is_as_saved(saved) {
+            return true;
+        }
+        if let Backing::Delta(delta) = &self.backing {
+            return delta.is_empty();
+        }
+        let small = self.sectors <= HASHED_SECTORS;
+        small && mounted.is_some_and(|hash| self.hash().is_ok_and(|now| now == hash))
+    }
+
+    /// Whether a state's changes are of this disk's own delta file, which
+    /// may have been moved since.
+    pub fn is_delta_of(&self, saved: &SavedDisk) -> bool {
+        match (&self.backing, saved) {
+            (Backing::Delta(delta), SavedDisk::Changes(path)) => delta.is_of(path),
+            _ => false,
+        }
+    }
+
+    /// Whether the disk has the contents of a state's whole copy already.
+    /// Changes aren't compared.
+    pub fn is_as_saved(&self, saved: &SavedDisk) -> bool {
+        let SavedDisk::Whole(copy) = saved else {
+            return false;
+        };
+        let same = || -> std::io::Result<bool> {
+            let mut source = File::open(copy)?;
             if source.len()?.div_ceil(SECTOR_SIZE as u64) != self.sectors {
                 return Ok(false);
             }
@@ -1027,10 +1046,7 @@ impl DiskImage {
                 at += n as u64;
             }
         };
-        as_saved().unwrap_or(false)
-            || mounted.is_some_and(|hash| {
-                self.sectors <= HASHED_SECTORS && self.hash().is_ok_and(|now| now == hash)
-            })
+        same().unwrap_or(false)
     }
 
     /// Whether `saved` can go back into this disk (`revert_to`), and if it

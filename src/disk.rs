@@ -32,7 +32,7 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::{FilesOnDiscs, HeldDisk, JoinedDiscs, SavedDisc};
+pub(crate) use state::{FilesOnDiscs, JoinedDiscs, SavedDisc, SavedImage};
 use host_dir::{DirCount, HostDirCache, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
@@ -1345,11 +1345,15 @@ pub struct DiskController {
     /// The overlay folders of the drives the state being loaded mounts
     /// with other ones, by drive number (savestate/overlays.rs).
     pub overlays_from_state: Vec<(u8, PathBuf)>,
-    /// What a state being loaded keeps of its floppies (`saved_floppies`).
-    pub(crate) floppies_from_state: Vec<(u8, Vec<u8>)>,
+    /// What a state being loaded keeps of the images its system writes to
+    /// (`saved_images`).
+    pub(crate) images_from_state: Vec<SavedImage>,
     /// The drives that have another image than the state being loaded
-    /// names, and that name (`check_image`).
+    /// names, and the file that its system wrote to (`check_image`).
     other_images: Vec<(u8, Option<PathBuf>)>,
+    /// While a state loads, the drives it replaced, the latest last
+    /// (`put_drives_back`). None at any other time.
+    replaced: Option<Vec<state::Replaced>>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1376,10 +1380,6 @@ pub struct DiskController {
     /// The discs that joined the drives' own in a state (`saved_joined`),
     /// for `load_state` to put in.
     pub(crate) joined_from_state: Vec<JoinedDiscs>,
-    /// The disk images in the drives before a load that failed, for the
-    /// load that goes back: a booted system's have journals of its writes.
-    /// Empty at any other time.
-    pub(crate) held_disks: Vec<HeldDisk>,
     /// The files on discs that were open before a load that failed, for
     /// the load that goes back: a disc held in memory can't be read again.
     /// Empty at any other time.
@@ -1441,7 +1441,8 @@ impl DiskController {
             copies_from: None,
             folders_from_state: Vec::new(),
             overlays_from_state: Vec::new(),
-            floppies_from_state: Vec::new(),
+            images_from_state: Vec::new(),
+            replaced: None,
             other_images: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
@@ -1452,7 +1453,6 @@ impl DiskController {
             aliases_from_state: None,
             discs_from_state: None,
             joined_from_state: Vec::new(),
-            held_disks: Vec::new(),
             held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,

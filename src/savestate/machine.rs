@@ -66,10 +66,13 @@ fn write(cpu: &Cpu, w: &mut Writer) {
 /// tells.
 pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     let before = save(cpu);
-    let disks = cpu.bus.disk.disks_in_drives();
     let discs = cpu.bus.disk.files_on_discs();
+    cpu.bus.disk.keep_replaced();
     let loaded = load_sections(cpu, data);
-    if loaded.is_err() {
+    if loaded.is_ok() {
+        cpu.bus.disk.drop_replaced();
+    } else {
+        cpu.bus.disk.put_drives_back();
         // Folders a debugger load asked for are the failed state's, not
         // the machine's from before: a load that failed ahead of the DOS
         // section didn't take them.
@@ -77,8 +80,6 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.bus.disk.overlays_from_state.clear();
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
-        // The way back needs the disks that were open, with their journals.
-        cpu.bus.disk.held_disks = disks;
         cpu.bus.disk.held_discs = discs;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
@@ -401,11 +402,15 @@ mod tests {
         assert_eq!((on_host(&one), on_host(&two), sector(&turned)), (1, 0xA2, 0xA2));
         drop(turned);
 
-        // Copies of disk 2: as it was mounted, and as the state has it,
-        // which isn't written to.
+        // A copy of disk 2 as it was mounted, maybe the player's clean one:
+        // only once disk 2 itself isn't there any more.
         let mut moved = booted_from(&[&copy], opts());
+        load_with_disks(&mut moved, &state, &file).unwrap_err();
+        assert_eq!((on_host(&copy), sector(&moved)), (2, 2));
+        std::fs::rename(&two, dir.join("away.img")).unwrap();
         load_with_disks(&mut moved, &state, &file).unwrap();
         assert_eq!((on_host(&copy), sector(&moved)), (0xA2, 0xA2));
+        // One as the state has it isn't written to.
         let time = || std::fs::metadata(&saved).unwrap().modified().unwrap();
         let before = time();
         let mut same = booted_from(&[&saved], opts());
@@ -425,6 +430,210 @@ mod tests {
         load_with_disks(&mut over, &state, &file).unwrap_err();
         assert_eq!(sector(&over), 0xD1);
         drop(over);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A load that is refused after it changed other drives puts them back
+    /// as they were: a folder that the system has as a disk, with what was
+    /// written to it, and an image that the state has in another drive.
+    #[test]
+    fn a_refused_load_puts_the_drives_back() {
+        use crate::disk::{DriveKind, MountOptions};
+        let dir = crate::test_dir::path("refused-load");
+        std::fs::create_dir_all(dir.join("shared")).unwrap();
+        std::fs::write(dir.join("shared/README.TXT"), b"shared").unwrap();
+        let file = dir.join("slot.state");
+        let [one, two, disc] = ["disk1.img", "disk2.img", "game.img"].map(|name| dir.join(name));
+        std::fs::write(&one, booter(1)).unwrap();
+        std::fs::write(&two, booter(2)).unwrap();
+        crate::diskimage::DiskImage::blank_hard_disk("game.img", 8 << 20, None)
+            .unwrap()
+            .copy_to(&disc)
+            .unwrap();
+        let hard_disk = || MountOptions { kind: DriveKind::HardDisk, ..Default::default() };
+
+        // The state has the image in F:, and no E:.
+        let mut first = booted_from(&[&two], Default::default());
+        first.bus.mount_drive(5, &disc, hard_disk(), false).unwrap();
+        write_sector(&first, 0xA2);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(1000);
+        cpu.load_shell();
+        cpu.bus.mount_drive(3, &dir.join("shared"), hard_disk(), false).unwrap();
+        cpu.bus.mount_drive(4, &disc, hard_disk(), false).unwrap();
+        cpu.bus.mount_drive(UNIT_0, &one, Default::default(), false).unwrap();
+        crate::exec::run_command_line(&mut cpu, "BOOT -l A");
+        assert!(cpu.bus.boot.is_some(), "the image booted");
+        let shared = cpu.bus.disk.bios_image(3).expect("the folder is a disk");
+        shared.write(200, &[0xE1; 512]).unwrap();
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        let now = cpu.bus.disk.bios_image(3).unwrap();
+        assert!(std::rc::Rc::ptr_eq(&shared, &now));
+        let mut sector = [0u8; 512];
+        now.read(200, &mut sector).unwrap();
+        assert_eq!(sector, [0xE1; 512]);
+        assert!(cpu.bus.disk.images(4).is_some() && cpu.bus.disk.images(5).is_none());
+        drop((shared, now, cpu));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A refused load leaves no disk made of a folder that the system
+    /// doesn't have as one, though the state's did.
+    #[test]
+    fn a_refused_load_leaves_a_folder_a_folder() {
+        let dir = crate::test_dir::path("refused-folder");
+        std::fs::create_dir_all(dir.join("shared")).unwrap();
+        std::fs::write(dir.join("shared/README.TXT"), b"shared").unwrap();
+        let file = dir.join("slot.state");
+        let [one, two] = ["disk1.img", "disk2.img"].map(|name| dir.join(name));
+        std::fs::write(&one, booter(1)).unwrap();
+        std::fs::write(&two, booter(2)).unwrap();
+        let folder = |cpu: &mut Cpu| {
+            let kind = crate::disk::DriveKind::HardDisk;
+            let opts = crate::disk::MountOptions { kind, ..Default::default() };
+            cpu.bus.mount_drive(3, &dir.join("shared"), opts, false).unwrap();
+        };
+        let mut first = Cpu::new(std::path::PathBuf::from("."));
+        first.bus.set_cycles_per_ms(1000);
+        first.load_shell();
+        folder(&mut first);
+        first.bus.mount_drive(UNIT_0, &two, Default::default(), false).unwrap();
+        crate::exec::run_command_line(&mut first, "BOOT -l A");
+        assert!(first.bus.disk.bios_image(3).is_some(), "the folder is a disk");
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+
+        let mut cpu = booted_from(&[&one], Default::default());
+        folder(&mut cpu);
+        assert!(cpu.bus.disk.bios_image(3).is_none());
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert!(cpu.bus.disk.bios_image(3).is_none());
+        drop(cpu);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A state of a write-protected disk doesn't replace what was written
+    /// to its image since.
+    #[test]
+    fn a_state_of_a_write_protected_disk_replaces_nothing() {
+        let dir = crate::test_dir::path("state-protected");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, image) = (dir.join("slot.state"), dir.join("disk.img"));
+        std::fs::write(&image, booter(1)).unwrap();
+        let opts = |read_only| crate::disk::MountOptions { read_only, ..Default::default() };
+        let first = booted_from(&[&image], opts(true));
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let mut cpu = booted_from(&[&image], opts(false));
+        load_with_disks(&mut cpu, &state, &file).unwrap();
+        write_sector(&cpu, 0xD1);
+        drop(cpu);
+        let mut cpu = booted_from(&[&image], opts(false));
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert_eq!(sector(&cpu), 0xD1);
+        drop(cpu);
+
+        // Nor in its delta file, which has a number from a state before.
+        let boot = |read_only| {
+            let overlay = Some(dir.join("saves"));
+            booted_from(&[&image], crate::disk::MountOptions { overlay, ..opts(read_only) })
+        };
+        let first = boot(false);
+        write_sector(&first, 0xD2);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let first = boot(true);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        write_sector(&boot(false), 0xD3);
+        let mut cpu = boot(false);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert_eq!(sector(&cpu), 0xD3);
+        drop(cpu);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two setups over one image, each with its own overlay folder: a state
+    /// of the first doesn't replace what the second changed. The first's
+    /// folder takes its state again after it was moved, and the second
+    /// doesn't, though it was moved in the same way.
+    #[test]
+    fn a_state_doesnt_replace_another_setups_changes() {
+        let dir = crate::test_dir::path("state-setups");
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let file = dir.join("slot.state");
+        std::fs::write(dir.join("games/base.img"), booter(1)).unwrap();
+        let boot = |games: &str, saves: &str| {
+            let games = dir.join(games);
+            let overlay = Some(games.join(saves));
+            let opts = crate::disk::MountOptions { overlay, ..Default::default() };
+            booted_from(&[&games.join("base.img")], opts)
+        };
+        let first = boot("games", "one");
+        write_sector(&first, 0xC1);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        write_sector(&first, 0xC2);
+        drop(first);
+        let second = boot("games", "two");
+        write_sector(&second, 0xC3);
+        drop(second);
+
+        let two = dir.join("games/two/base.img.rdelta");
+        let before = std::fs::read(&two).unwrap();
+        let mut second = boot("games", "two");
+        let refused = load_with_disks(&mut second, &state, &file).unwrap_err().to_string();
+        assert!(refused.contains("one") && refused.contains("two"), "{refused}");
+        assert_eq!(sector(&second), 0xC3);
+        drop(second);
+        assert_eq!(std::fs::read(&two).unwrap(), before);
+
+        std::fs::rename(dir.join("games"), dir.join("moved")).unwrap();
+        let mut second = boot("moved", "two");
+        load_with_disks(&mut second, &state, &file).unwrap_err();
+        assert_eq!(sector(&second), 0xC3);
+        drop(second);
+        // As in a folder that was renamed too.
+        std::fs::rename(dir.join("moved/one"), dir.join("moved/other")).unwrap();
+        for saves in ["other", "new"] {
+            let mut cpu = boot("moved", saves);
+            load_with_disks(&mut cpu, &state, &file).unwrap();
+            assert_eq!(sector(&cpu), 0xC1);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two images of one name in a drive's list share a delta file: the
+    /// state's is taken, and the file isn't set aside as another disk's.
+    #[test]
+    fn a_state_finds_its_image_among_two_of_one_name() {
+        let dir = crate::test_dir::path("state-namesakes");
+        let images = ["one", "two"].map(|sub| dir.join(sub).join("disk.img"));
+        for (n, image) in images.iter().enumerate() {
+            std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+            std::fs::write(image, booter(n as u8 + 1)).unwrap();
+        }
+        let overlay = Some(dir.join("saves"));
+        let opts = crate::disk::MountOptions { overlay, ..Default::default() };
+        let mut cpu = booted_from(&[&images[0], &images[1]], opts);
+        cpu.bus.disk.select_image(UNIT_0, 1).unwrap();
+        cpu.bus.disk.keep_journals(true);
+        write_sector(&cpu, 0xC1);
+        let file = dir.join("slot.state");
+        let state = save(&cpu);
+        crate::savestate::disks::save_copies(&cpu, &file).unwrap();
+        write_sector(&cpu, 0xC2);
+        load_with_disks(&mut cpu, &state, &file).unwrap();
+        assert_eq!(sector(&cpu), 0xC1);
+        assert_eq!(std::fs::read_dir(dir.join("saves")).unwrap().count(), 1);
+        drop(cpu);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
