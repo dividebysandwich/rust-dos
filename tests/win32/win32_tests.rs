@@ -16859,13 +16859,15 @@ fn msvcrt_has_rtti_and_the_exception_class() {
     );
 }
 
-/// __RTDynamicCast reads no further than the program may, wherever the
-/// decorated names it compares lie: a name that runs into a page the
-/// program can't read is the access violation the runtime throws as a
-/// __non_rtti_object, though it differs from the other before that, and
-/// one that ends with its page or goes on in the next is compared.
+/// __RTDynamicCast reads the decorated names it compares only up to the
+/// first character that differs, wherever they lie, as Visual C++ 6's
+/// MSVCRT.DLL does on Windows 98 SE (`fixtures/probe-msvcrt-cast-names`).
+/// Names that are the same up to a page the program can't read are the
+/// access violation the runtime throws as a __non_rtti_object. Ones that
+/// differ before it are two types, and one that ends with its page or
+/// goes on in the next is compared whole.
 #[test]
-fn a_dynamic_cast_reads_type_names_up_to_a_page_it_may_not_read() {
+fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
     const PAGES: u32 = 0x6000_0000;
     const NEXT: u32 = PAGES + 0x1000;
     const MEM_COMMIT_RESERVE: u32 = 0x3000;
@@ -16899,11 +16901,11 @@ fn a_dynamic_cast_reads_type_names_up_to_a_page_it_may_not_read() {
     // The target's name, how much of it is in the first page, whether
     // the next one can be read, and what the cast gives.
     let cases: &[(Vec<u8>, usize, bool, u32)] = &[
-        (other(10), 70, false, CXX_EXCEPTION),
+        (other(69), 70, false, 0),
+        (other(70), 70, false, CXX_EXCEPTION),
         (equal.clone(), 70, false, CXX_EXCEPTION),
         (other(10), len, false, 0),
         (equal.clone(), len, false, FOUND),
-        (other(10), 70, true, 0),
         (other(80), 70, true, 0),
         (equal.clone(), 70, true, FOUND),
     ];

@@ -583,8 +583,6 @@ struct Reader<'a> {
     /// Pages the program may read, and the place of the next one.
     pages: [Option<u32>; 4],
     next: usize,
-    /// The two names compared last, kept for their memory.
-    names: [Vec<u8>; 2],
 }
 
 impl<'a> Reader<'a> {
@@ -593,7 +591,6 @@ impl<'a> Reader<'a> {
             cpu,
             pages: [None; 4],
             next: 0,
-            names: [Vec::new(), Vec::new()],
         }
     }
 
@@ -617,27 +614,29 @@ impl<'a> Reader<'a> {
         (self.readable(at) && self.readable(last)).then(|| self.cpu.bus.guest_read_32(at))
     }
 
-    /// Put the decorated name at `at` in `names[i]`, if the program may
-    /// read it. It is read in runs that end with its page at the latest,
-    /// so none reaches a page that the name doesn't.
-    fn read_name(&mut self, i: usize, at: u32) -> Option<()> {
-        self.names[i].clear();
-        while self.names[i].len() < 0x1000 {
-            let lin = at.wrapping_add(self.names[i].len() as u32);
-            if !self.readable(lin) {
+    /// Whether the 0-ended names at `a` and `b` are the same. They are read
+    /// side by side, as the real function's strcmp does, up to the first
+    /// character that differs or the end: a page past that isn't touched,
+    /// so it doesn't matter whether the program may read it
+    /// (`fixtures/probe-msvcrt-cast-names`). They come in runs that end
+    /// with the page of either at the latest.
+    fn same_name(&mut self, mut a: u32, mut b: u32) -> Option<bool> {
+        let left = |at: u32| 0x1000 - (at & 0xFFF) as usize;
+        loop {
+            if !self.readable(a) || !self.readable(b) {
                 return None;
             }
-            let mut run = [0; 64];
-            let len = run.len().min(0x1000 - (lin & 0xFFF) as usize);
-            let run = &mut run[..len];
-            self.cpu.bus.guest_read_bytes(lin, run);
-            let end = run.iter().position(|&b| b == 0);
-            self.names[i].extend_from_slice(&run[..end.unwrap_or(len)]);
-            if end.is_some() {
-                return (self.names[i].len() < 0x1000).then_some(());
+            let mut runs = [[0; 64]; 2];
+            let len = runs[0].len().min(left(a)).min(left(b));
+            let [x, y] = runs.each_mut().map(|run| &mut run[..len]);
+            self.cpu.bus.guest_read_bytes(a, x);
+            self.cpu.bus.guest_read_bytes(b, y);
+            if let Some(i) = (0..len).find(|&i| x[i] != y[i] || x[i] == 0) {
+                return Some(x[i] == y[i]);
             }
+            a = a.wrapping_add(len as u32);
+            b = b.wrapping_add(len as u32);
         }
-        None
     }
 
     /// Whether the type descriptors at `a` and `b` are of the same type:
@@ -647,9 +646,7 @@ impl<'a> Reader<'a> {
         if a == b {
             return Some(true);
         }
-        self.read_name(0, a.wrapping_add(8))?;
-        self.read_name(1, b.wrapping_add(8))?;
-        Some(self.names[0] == self.names[1])
+        self.same_name(a.wrapping_add(8), b.wrapping_add(8))
     }
 }
 
@@ -1084,6 +1081,23 @@ mod tests {
         for class in &CLASSES {
             assert_eq!(var_at(class.vtable_var), var_at(class.header_var) + 8);
         }
+    }
+
+    /// Type names of any length are compared, as Visual C++ 6's
+    /// MSVCRT.DLL compares them (`fixtures/probe-msvcrt-cast-names`):
+    /// ones of 5,000 characters, which cross pages at different places.
+    #[test]
+    fn long_type_names_are_compared_whole() {
+        const LAST: usize = 4_999;
+        let (a, b) = (0x10_0000, 0x11_0123);
+        let mut cpu = cast_bench(std::path::PathBuf::from(".")).cpu;
+        let mut name = [b'L'; LAST + 2];
+        name[LAST + 1] = 0;
+        cpu.bus.guest_write_bytes(a + 8, &name);
+        cpu.bus.guest_write_bytes(b + 8, &name);
+        assert_eq!(Reader::new(&mut cpu).same_type(a, b), Some(true));
+        cpu.bus.guest_write_8(b + 8 + LAST as u32, b'X');
+        assert_eq!(Reader::new(&mut cpu).same_type(a, b), Some(false));
     }
 
     /// The benchmark's casts find the target, so it counts a whole search.
